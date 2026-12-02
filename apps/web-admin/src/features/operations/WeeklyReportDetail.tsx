@@ -11,7 +11,7 @@ import { reportApi, type WeeklyReport } from './reportApi';
 import WeeklySupplementDrawer from './WeeklySupplementDrawer';
 import './weekly-reports.css';
 import { WeeklyAmount, WeeklyCalculationTables, WeeklyCostBreakdown, WeeklyMetricAmount, WeeklyReportStatus, WeeklySourceVerification, WeeklyStaffing } from './WeeklyCalculation';
-import { calculationDetail, formatWeeklyNumber } from './weeklyCalculationModel';
+import { calculationDetail, formatWeeklyNumber, managerPeriodSubtotal } from './weeklyCalculationModel';
 import { WeeklyBillingBasis, WeeklyCheckedQuantity, WeeklySystemQuantity } from './WeeklyBillingQuantities';
 
 const financeStatuses: Record<string, string> = { NOT_APPLICABLE: '不适用', UNPAID: '未回款', PAID: '已回款', PARTIAL: '部分完成', INVOICED: '已开票', UNINVOICED: '未开票', ADJUSTMENT_PENDING: '差额待处理', PENDING: '待开票', COMPLETED: '开票已完成' };
@@ -48,6 +48,7 @@ export default function WeeklyReportDetail({ id, navigate }: { id: number; navig
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const report = state.data;
   const detail = calculationDetail(report);
+  const periodSubtotal = managerPeriodSubtotal(report);
   const metricItems = (section: 'operating' | 'staffing') => report.metrics.filter(metric => metric.section === section && !(detail && ['automatic_quantity', 'value', 'cost', 'profit', 'margin', 'internal_cost', 'external_cost', 'external_trial_cost'].includes(metric.key))).map(metric => ({ key: metric.key, label: metric.label, children: <WeeklyMetricAmount report={report} metric={metric} /> }));
   const sourceIssues = [...new Map([...(detail?.issues ?? []), ...report.issues, ...(report.scope_issues ?? [])].map(issue => [issue.code, issue])).values()];
   const pending = report.calculated_version !== report.input_version;
@@ -73,8 +74,9 @@ export default function WeeklyReportDetail({ id, navigate }: { id: number; navig
         {commentDirty && <span className="weekly-note">批注尚未保存</span>}
       </div>}
       <dl className="weekly-report-metrics" aria-label="本周经营指标">
-        {([['value', '产值（元）'], ['cost', '理论成本（元）'], ['profit', '利润（元）'], ['margin', '利润率']] as const).map(([key, label]) => <div key={key}><dt>{label}</dt><dd><WeeklyAmount report={report} metricKey={key} /></dd></div>)}
+        {([['value', '产值（元）'], ['cost', periodSubtotal ? '范围内理论成本（元）' : '原单整周理论成本（元）'], ['profit', '利润（元）'], ['margin', '利润率']] as const).map(([key, label]) => <div key={key}><dt>{label}</dt><dd><WeeklyAmount report={report} metricKey={key} /></dd></div>)}
       </dl>
+      <p className="weekly-note">{periodSubtotal ?? '原单保留整周成本。按周合计按所选期间汇总项目成本，并扣除失败试标期间由公司承担的内部成本。'}</p>
     </div>
     {report.calculation_status === 'FAILED' && <Alert type="error" showIcon title="本次更新失败" description={report.computed_at ? `当前显示上次成功结果（${timestamp(report.computed_at)}）。` : '本次尚未生成计算结果。'} action={sourceIssues.length > 0 && <Button size="small" onClick={() => setTab('sources')}>查看核对项</Button>} />}
     {pending && report.calculation_status !== 'FAILED' && report.computed_at && <Alert type="info" showIcon title={`当前显示上次成功结果（${timestamp(report.computed_at)}），新输入仍待计算`} />}

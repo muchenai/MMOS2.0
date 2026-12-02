@@ -49,7 +49,7 @@ test("staged acceptance keeps delivery independent from invoices and receipts un
     await expect(creator.getByRole("combobox", { name: "项目", exact: true })).toHaveCount(0);
     await creator.getByLabel("批次名称", { exact: true }).fill(`第一期-${suffix}`);
     await creator.getByLabel("交付范围", { exact: true }).fill("首批交付");
-    await creator.getByLabel("验收金额（CNY）", { exact: true }).fill("100.00");
+    await creator.getByLabel("验收金额（元）", { exact: true }).fill("100.00");
     await creator.getByLabel("交付材料链接", { exact: true }).fill("https://example.com/batch1");
     const createdResponse = pmPage.waitForResponse(response => new URL(response.url()).pathname === `${base}acceptances` && response.request().method() === "POST");
     await creator.getByRole("button", { name: /^保\s*存$/ }).click();
@@ -164,9 +164,9 @@ test("staged acceptance keeps delivery independent from invoices and receipts un
     await adminPage.getByRole("button", { name: "返回项目详情", exact: true }).click();
     await adminPage.getByRole("button", { name: /^开票与回款：/ }).click();
     await expect(adminPage).toHaveURL(new RegExp(`/projects/${projectId}/finance$`));
-    await expect(adminPage.getByText("待收金额（CNY）", { exact: true })).toBeVisible();
+    await expect(adminPage.getByText("待收金额（元）", { exact: true })).toBeVisible();
     await expect(adminPage.getByText("160.00", { exact: true }).first()).toBeVisible();
-    for (const [label, endpoint] of [["开票台账", "invoices"], ["应收明细", "receivables"], ["收款台账", "receipts"]]) {
+    for (const [label, endpoint] of [["发票", "invoices"], ["应收明细", "receivables"], ["回款", "receipts"]]) {
       const loaded = adminPage.waitForResponse(response => response.url().includes(`/settlement/${endpoint}?`) && response.request().method() === "GET");
       await adminPage.getByRole("tab", { name: label, exact: true }).click();
       const response = await loaded;
@@ -231,7 +231,7 @@ test("ordinary explicit historical finance source retains real receipt entry whi
     await page.goto(`/projects/${projectId}/finance`); expect((await projectLoaded).status()).toBe(200);
     await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
     const loaded = page.waitForResponse(response => response.url().includes(`${base}settlement/receipts?`) && response.request().method() === "GET");
-    await page.getByRole("tab", { name: "收款台账", exact: true }).click(); expect((await loaded).status()).toBe(200);
+    await page.getByRole("tab", { name: "回款", exact: true }).click(); expect((await loaded).status()).toBe(200);
     await page.getByRole("button", { name: "登记收款", exact: true }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("收款流水号", { exact: true }).fill(`SOURCE-${suffix}`);

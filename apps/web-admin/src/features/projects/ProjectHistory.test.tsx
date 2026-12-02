@@ -2,6 +2,17 @@ import { render, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { ProjectHistory } from "./ProjectHistory";
+import { HistoricalImportEvidence } from "./HistoricalImportEvidence";
+
+it("shows only supplied import fields in the related records tab", () => {
+  const { rerender } = render(<HistoricalImportEvidence compact metadata={undefined} />);
+  expect(screen.queryByText("导入批次")).not.toBeInTheDocument();
+  expect(screen.getByText(/历史流程完成情况无法核实/)).toBeVisible();
+  rerender(<HistoricalImportEvidence compact metadata={{ batch_id: 17, source_label: "导入清单" }} />);
+  expect(screen.getByText("17")).toBeVisible();
+  expect(screen.getByText("导入清单")).toBeVisible();
+  expect(screen.queryByText("原项目编号")).not.toBeInTheDocument();
+});
 
 it("labels failed output source validation and retains its safe reason", () => {
   render(<AppProviders><ProjectHistory history={{

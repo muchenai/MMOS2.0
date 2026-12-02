@@ -24,6 +24,7 @@ from .subproject_queries import (
 )
 from .use_cases.acceptance_billing import billing_requests, complete_zero_request
 from .use_cases.acceptance_eligibility import acceptance_project_options
+from .use_cases.acceptance_tax import correct_acceptance_tax
 from .use_cases.acceptance_v2 import (
     acceptance_retry_billing_v2,
     acceptance_review_v2,
@@ -118,11 +119,7 @@ from .use_cases.catalog import (
 )
 from .use_cases.creation import create_project
 from .use_cases.delivery import project_delivery_action, project_settlement_summary
-from .use_cases.execution_recruitment import (
-    create_execution_recruitment_request,
-    execution_recruitment_demands,
-    retry_execution_recruitment_request,
-)
+from .use_cases.execution_recruitment import execution_recruitment_demands
 from .use_cases.external_people import (
     external_people,
     external_people_reconcile_capabilities,
@@ -130,6 +127,7 @@ from .use_cases.external_people import (
     external_person_facts,
     link_external_person,
     reconcile_external_people,
+    resolve_external_project_conflict,
     split_external_person,
     verify_external_person,
 )
@@ -170,7 +168,7 @@ from .use_cases.operations.cash_commands import (
     cash_update_entry,
     cash_void_entry,
 )
-from .use_cases.operations.cash_queries import cash_entries, cash_entry, cash_overview
+from .use_cases.operations.cash_queries import cash_entries, cash_entry, cash_overview, cash_summary
 from .use_cases.operations.invoice_receipts import register_invoice_receipt
 from .use_cases.operations.report_queries import detail as operating_report_detail
 from .use_cases.operations.report_queries import financial_summary as operating_finance_summary
@@ -254,12 +252,17 @@ from .use_cases.requirement_lifecycle import (
 from .use_cases.settlement_options import settlement_allocation_options, settlement_invoice_options
 from .use_cases.settlements import (
     settlement_allocate_receipt,
+    settlement_billing_trend,
     settlement_create_invoice,
     settlement_create_receipt,
     settlement_invoice_detail,
+    settlement_invoice_summary,
     settlement_invoices,
     settlement_receipt_detail,
+    settlement_receipt_summary,
     settlement_receipts,
+    settlement_receivable_aging,
+    settlement_receivable_summary,
     settlement_receivables,
     settlement_reverse_allocation,
     settlement_reverse_invoice,
@@ -286,7 +289,6 @@ from .use_cases.trial_recommendations import (
     apply_recommendation_result,
     create_recommendation_request,
 )
-from .use_cases.trial_recruitment import create_trial_recruitment_request
 from .use_cases.trial_revision7 import retry_trial_review_work, sync_trial_review_work
 from .use_cases.trial_secondments import apply_secondment_result, create_secondment_request
 from .use_cases.trials import (
@@ -327,6 +329,7 @@ __all__ = [
     "reconcile_external_people",
     "split_external_person",
     "verify_external_person",
+    "resolve_external_project_conflict",
     "record_operating_report_failure",
     "operating_finance_summary",
     "operating_issue_count",
@@ -352,6 +355,7 @@ __all__ = [
     "cash_entries",
     "cash_entry",
     "cash_overview",
+    "cash_summary",
     "cash_balance",
     "legacy_cash_balance",
     "cash_opening_history",
@@ -389,6 +393,7 @@ __all__ = [
     "application_summary",
     "trial_summary",
     "acceptance_review_v2",
+    "correct_acceptance_tax",
     "acceptance_withdraw_v2",
     "acceptance_task_scope",
     "acceptance_retry_billing_v2",
@@ -406,11 +411,16 @@ __all__ = [
     "project_settlement_summary",
     "project_delivery_action",
     "settlement_invoice_detail",
+    "settlement_invoice_summary",
     "settlement_invoices",
     "settlement_invoice_options",
     "settlement_allocation_options",
     "settlement_receipt_detail",
+    "settlement_receipt_summary",
     "settlement_receipts",
+    "settlement_receivable_summary",
+    "settlement_receivable_aging",
+    "settlement_billing_trend",
     "settlement_receivables",
     "settlement_create_invoice",
     "settlement_create_receipt",
@@ -488,10 +498,7 @@ __all__ = [
     "apply_external_secondment_result",
     "create_secondment_request",
     "apply_secondment_result",
-    "create_trial_recruitment_request",
-    "create_execution_recruitment_request",
     "execution_recruitment_demands",
-    "retry_execution_recruitment_request",
     "project_v1_preflight",
     "project_flow_rev7_preflight",
 ]
@@ -573,6 +580,24 @@ def project_personnel(actor, project_id):
     from .use_cases.project_personnel import project_personnel as execute
 
     return execute(actor, project_id)
+
+
+def project_personnel_output_history(actor, project_id, key, **query):
+    from .use_cases.project_personnel import project_personnel_output_history as execute
+
+    return execute(actor, project_id, key, **query)
+
+
+def project_personnel_summary(actor, **query):
+    from .use_cases.project_personnel import project_personnel_summary as execute
+
+    return execute(actor, **query)
+
+
+def authorize_personnel_handoff(actor, project_id, trigger):
+    from .use_cases.project_personnel import authorize_personnel_handoff as execute
+
+    return execute(actor, project_id, trigger)
 
 
 def end_person_project_members(*, actor, person_id, effective_at, source_change_id):
@@ -1087,6 +1112,24 @@ def invalidate_operating_sources(
     return execute(project_id, date_from=date_from, date_to=date_to, week_starts=week_starts)
 
 
+def recalculate_december_preview(target_id):
+    from .use_cases.operations.december_previews import recalculate_december_preview as execute
+
+    return execute(target_id)
+
+
+def invalidate_person_cost_labels(person_ids, month, *, until_month=None):
+    from .use_cases.operations.grade_recalculation import invalidate_costs
+
+    return invalidate_costs(month, until_month, person_ids=person_ids)
+
+
+def invalidate_grade_costs(label, start_month, until_month):
+    from .use_cases.operations.grade_recalculation import invalidate_costs
+
+    return invalidate_costs(start_month, until_month, grade=label)
+
+
 def invalidate_operating_calendar(company_id, day):
     from .use_cases.operations.recalculation import invalidate_operating_calendar as execute
 
@@ -1462,7 +1505,25 @@ def get_contract(*args, **kwargs):
     return execute(*args, **kwargs)
 
 
-__all__ += ["apply_contract_source_row", "list_contracts", "get_contract"]
+def contract_filter_options(*args, **kwargs):
+    from .use_cases.contracts import contract_filter_options as execute
+
+    return execute(*args, **kwargs)
+
+
+def contract_summary(*args, **kwargs):
+    from .use_cases.contracts import contract_summary as execute
+
+    return execute(*args, **kwargs)
+
+
+__all__ += [
+    "apply_contract_source_row",
+    "list_contracts",
+    "get_contract",
+    "contract_filter_options",
+    "contract_summary",
+]
 
 
 def preview_position_cost_impact(*, position_id, company_id, intervals):
@@ -1525,6 +1586,8 @@ __all__ += [
     "position_cost_recalculation_status",
     "retry_position_cost_recalculation",
     "recover_position_cost_recalculations",
+    "invalidate_grade_costs",
+    "invalidate_person_cost_labels",
     "invalidate_position_cost_mapping",
     "invalidate_legacy_position_cost_snapshots",
     "retry_position_cost_identity_job",
@@ -1563,7 +1626,13 @@ def operating_dashboard_read(actor, **query):
     return dashboard_read(actor, **query)
 
 
-__all__ += ["operating_dashboard_read"]
+def operating_weekly_groups(actor, **query):
+    from .use_cases.operations.weekly_groups import weekly_groups
+
+    return weekly_groups(actor, **query)
+
+
+__all__ += ["operating_dashboard_read", "operating_weekly_groups"]
 
 
 def person_type_permissions(actor):
@@ -2440,6 +2509,15 @@ from .use_cases.part_time_settlement_cost import (  # noqa: E402
 from .use_cases.part_time_settlement_import import (  # noqa: E402
     import_part_time_attachment as import_part_time_attachment,
 )
+
+
+def request_part_time_attachment_import(record_id, attachment_id, *, generation):
+    """Queue the annotation-owned import of an archived part-time attachment."""
+    from .tasks import import_part_time_attachment_task
+
+    import_part_time_attachment_task.delay(record_id, attachment_id, generation=generation)
+
+
 from .use_cases.part_time_settlement_import import (  # noqa: E402
     match_part_time_settlement_people as match_part_time_settlement_people,
 )
@@ -2535,6 +2613,9 @@ from .use_cases.personnel_todos import (  # noqa: E402
 )
 from .use_cases.personnel_todos import (  # noqa: E402
     personnel_schedule_todos as personnel_schedule_todos,  # noqa: E402
+)
+from .use_cases.personnel_todos import (  # noqa: E402
+    scheduling_pending_inbox_items as scheduling_pending_inbox_items,
 )
 from .use_cases.personnel_transfers import (  # noqa: E402
     activate_personnel_transfer as activate_personnel_transfer,

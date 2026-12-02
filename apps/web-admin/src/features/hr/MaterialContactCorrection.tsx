@@ -7,17 +7,27 @@ import { ResourceState } from "../projects/ResourceState";
 import { useMutation, useResource } from "../projects/useResource";
 import { hrApi, type SubmittedOnboardingMaterial } from "./api";
 
-type Access = NonNullable<SubmittedOnboardingMaterial["contact_correction" | "education_correction"]>;
+type Category = "contact" | "education" | "personal" | "bank";
+type Access = NonNullable<SubmittedOnboardingMaterial[`${Category}_correction`]>;
 type FormValues = Partial<Record<Access["fields"][number]["key"], string>> & { reason: string };
+const labels = { contact: "联系资料", education: "学历与能力资料", personal: "本人及证件资料", bank: "银行资料" };
+const historyLabels = { contact: "查看更正记录", education: "查看学历与能力更正记录", personal: "查看本人资料更正记录", bank: "查看银行资料更正记录" };
+const attachmentLabels = { identity_file: "证件附件", education_file: "学历证明附件", bank_file: "银行卡附件" };
+
+function requestId() {
+  return createIdempotencyKey().replace(/^(\w{8})(\w{4})(\w{4})(\w{4})(\w{12})$/, "$1-$2-$3-$4-$5");
+}
 
 export function MaterialCorrection({ intakeId, access, category, deny, reload, onSaved }: {
-  intakeId: number; access: Access; category: "contact" | "education";
+  intakeId: number; access: Access; category: Category;
   deny: (error: Error) => void; reload: () => void; onSaved: () => void;
 }) {
-  const education = category === "education";
-  const label = education ? "学历与能力资料" : "联系资料";
-  const save = education ? hrApi.correctMaterialEducation : hrApi.correctMaterialContacts;
-  const readHistory = education ? hrApi.materialEducationHistory : hrApi.materialContactHistory;
+  const label = labels[category];
+  const readHistory = useCallback((id: number, offset: number, signal: AbortSignal) => {
+    if (category === "contact") return hrApi.materialContactHistory(id, offset, signal);
+    if (category === "education") return hrApi.materialEducationHistory(id, offset, signal);
+    return hrApi.materialProfileHistory(id, category, offset, signal);
+  }, [category]);
   const [editing, setEditing] = useState(false);
   const [history, setHistory] = useState(false);
   const [validation, setValidation] = useState("");
@@ -30,7 +40,7 @@ export function MaterialCorrection({ intakeId, access, category, deny, reload, o
     for (const field of access.fields) {
       const value = (values[field.key] ?? "").trim();
       if (value === (field.value ?? "")) continue;
-      if (!value) {
+      if (!value && (!("required" in field) || field.required)) {
         setValidation("请填写" + field.label);
         return;
       }
@@ -44,18 +54,21 @@ export function MaterialCorrection({ intakeId, access, category, deny, reload, o
     const reason = values.reason.trim();
     const content = JSON.stringify([changes, reason, access.version]);
     if (attempt.current?.content !== content) {
-      const id = createIdempotencyKey().replace(/^(\w{8})(\w{4})(\w{4})(\w{4})(\w{12})$/, "$1-$2-$3-$4-$5");
-      attempt.current = { content, id };
+      attempt.current = { content, id: requestId() };
     }
     const body = { changes, reason, expected_version: access.version, request_id: attempt.current.id };
-    void mutation.run(() => save(intakeId, body), onSaved);
+    void mutation.run(() => {
+      if (category === "contact") return hrApi.correctMaterialContacts(intakeId, body);
+      if (category === "education") return hrApi.correctMaterialEducation(intakeId, body);
+      return hrApi.correctMaterialProfile(intakeId, category, body);
+    }, onSaved);
   }
 
   return <section aria-label={"入职" + label + "更正"}>
     <Space wrap>
       {!access.blocked_reason && !editing && <Button onClick={() => setEditing(true)}>更正{label}</Button>}
       {(access.has_history ?? access.version > 0) && <Button type="link" onClick={() => setHistory(!history)}>
-        {history ? "收起更正记录" : education ? "查看学历与能力更正记录" : "查看更正记录"}
+        {history ? "收起更正记录" : historyLabels[category]}
       </Button>}
     </Space>
     {access.blocked_reason && <Alert type="info" showIcon title={access.blocked_reason} />}
@@ -64,8 +77,9 @@ export function MaterialCorrection({ intakeId, access, category, deny, reload, o
       {access.fields.map(field => <Form.Item key={field.key} name={field.key} label={field.label}
         extra={"needs_review" in field && field.needs_review ? "缺少有效值，请补齐" : undefined}>
         {"options" in field && field.options.length > 0
-          ? <Select options={field.options.map(value => ({ value, label: value }))} />
-          : <Input maxLength={field.max_length ?? undefined} />}
+          ? <Select allowClear={"required" in field && !field.required}
+              options={field.options.map(value => ({ value, label: "option_labels" in field ? field.option_labels[value] ?? value : value }))} />
+          : <Input maxLength={field.max_length ?? undefined} type={"input_type" in field ? field.input_type : "text"} />}
       </Form.Item>)}
       <Form.Item name="reason" label="更正原因" rules={[{ required: true, whitespace: true, message: "请填写更正原因" }]}>
         <Input.TextArea maxLength={300} />
@@ -75,6 +89,58 @@ export function MaterialCorrection({ intakeId, access, category, deny, reload, o
         <Button type="primary" htmlType="submit" loading={mutation.pending}>保存更正</Button>
         {stale ? <Button disabled={false} onClick={reload}>重新读取资料</Button> :
           <Button onClick={() => { setEditing(false); setValidation(""); }}>取消</Button>}
+      </Space>
+    </Form>}
+    {history && <CorrectionHistory intakeId={intakeId} readHistory={readHistory} />}
+  </section>;
+}
+
+type AttachmentField = NonNullable<SubmittedOnboardingMaterial["attachment_correction"]>["fields"][number];
+
+export function MaterialAttachmentCorrection({ intakeId, field, blockedReason, deny, reload, onSaved }: {
+  intakeId: number; field: AttachmentField; blockedReason: string;
+  deny: (error: Error) => void; reload: () => void; onSaved: () => void;
+}) {
+  const label = attachmentLabels[field.key];
+  const [editing, setEditing] = useState(false);
+  const [history, setHistory] = useState(false);
+  const [file, setFile] = useState<File>();
+  const attempt = useRef<{ file: File; reason: string; id: string } | null>(null);
+  const mutation = useMutation(deny);
+  const stale = mutation.error instanceof ApiError && mutation.error.status === 409;
+  const readHistory = useCallback((id: number, offset: number, signal: AbortSignal) =>
+    hrApi.materialAttachmentHistory(id, field.key, offset, signal), [field.key]);
+
+  function submit({ reason }: { reason: string }) {
+    if (!file) return;
+    reason = reason.trim();
+    if (attempt.current?.file !== file || attempt.current.reason !== reason) {
+      attempt.current = { file, reason, id: requestId() };
+    }
+    const body = { field: field.key, expected_version: field.version, reason, request_id: attempt.current.id };
+    void mutation.run(() => hrApi.correctMaterialAttachment(intakeId, body, file), onSaved);
+  }
+
+  return <section aria-label={label + "更正"}>
+    <Space wrap>
+      {!blockedReason && !editing && <Button onClick={() => setEditing(true)}>更正{label}</Button>}
+      {field.version > 0 && <Button type="link" onClick={() => setHistory(!history)}>
+        {history ? "收起版本记录" : "查看" + label + "版本"}
+      </Button>}
+    </Space>
+    {editing && <Form<{ reason: string }> layout="vertical" disabled={mutation.pending || stale} onFinish={submit}>
+      <Form.Item label={label} htmlFor={field.key + "-correction"}>
+        <Input id={field.key + "-correction"} type="file" accept={field.key === "bank_file" ? ".pdf" : ".pdf,.png,.jpg"}
+          onChange={event => setFile(event.target.files?.[0])} />
+      </Form.Item>
+      <Form.Item name="reason" label="更正原因" rules={[{ required: true, whitespace: true }]}>
+        <Input.TextArea maxLength={300} />
+      </Form.Item>
+      {mutation.error && <Alert type={stale ? "warning" : "error"} showIcon title={mutation.error.message} />}
+      <Space>
+        <Button type="primary" htmlType="submit" disabled={!file} loading={mutation.pending}>保存附件更正</Button>
+        {stale ? <Button disabled={false} onClick={reload}>重新读取资料</Button> :
+          <Button onClick={() => { setEditing(false); setFile(undefined); }}>取消</Button>}
       </Space>
     </Form>}
     {history && <CorrectionHistory intakeId={intakeId} readHistory={readHistory} />}
@@ -93,7 +159,7 @@ function CorrectionHistory({ intakeId, readHistory }: {
     {state.data.items.map(row => <div key={row.version}>
       <Typography.Text strong>{formatDateTime(row.created_at)} · {row.actor_name}</Typography.Text>
       <ul>{row.changes.map(change => <li key={change.label}>
-        {change.label}：{change.before || "未填写"} → {change.after}
+        {change.label}：{change.before || "未填写"} → {change.after || "未填写"}
       </li>)}</ul>
       <Typography.Paragraph>更正原因：{row.reason}</Typography.Paragraph>
     </div>)}

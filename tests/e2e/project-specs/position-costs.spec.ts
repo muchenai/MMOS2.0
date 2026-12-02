@@ -15,6 +15,9 @@ test('administrator imports cost history, preserves precise prices and appends v
   try {
     const page = await context.newPage();
     await page.goto('/position-costs');
+    await expect(page.getByRole('columnheader', { name: '成本级别' })).toBeVisible();
+    await expect(page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'L3', exact: true }) })).toHaveCount(1);
+    await page.getByRole('button', { name: '历史岗位标准' }).click();
     await expect(page.getByRole('tab', { name: '适用标准' })).toBeVisible();
     await page.getByRole('button', { name: '导入历史数据', exact: true }).click();
     const input = page.getByLabel('CSV内容', { exact: true });
@@ -53,7 +56,7 @@ test('administrator imports cost history, preserves precise prices and appends v
     const drawer = page.getByRole('dialog', { name: '批量维护岗位成本' });
     await drawer.getByRole('searchbox', { name: '搜索岗位', exact: true }).fill('合成成本岗位A');
     await drawer.getByRole('checkbox', { name: '选择岗位 合成成本岗位A', exact: true }).check();
-    await drawer.getByLabel('月份或季度').fill('2026-10');
+    await drawer.getByLabel('月份或季度').fill('2025-10');
     await drawer.getByLabel('月份或季度').press('Tab');
     await drawer.getByRole('radio', { name: '季度', exact: true }).check();
     await drawer.getByLabel('日成本（元/人天）').fill('300');
@@ -61,14 +64,14 @@ test('administrator imports cost history, preserves precise prices and appends v
     await drawer.getByLabel('跳过').check();
     await drawer.getByRole('button', { name: '预览影响' }).click();
     await expect(drawer.getByLabel('影响预览')).toBeVisible();
-    await expect(drawer.getByText('2027-01', { exact: true })).toBeVisible();
-    const novemberMode = drawer.locator('select[aria-label$="2026-11 调整方式"]');
+    await expect(drawer.getByText('2026-01', { exact: true })).toBeVisible();
+    const novemberMode = drawer.locator('select[aria-label$="2025-11 调整方式"]');
     await novemberMode.selectOption('FORWARD');
     await expect(drawer.getByRole('button', { name: '确认保存' })).toHaveCount(0);
     await novemberMode.selectOption('MONTH_ONLY');
     await drawer.getByRole('button', { name: '重新预览逐月调整' }).click();
-    await expect(drawer.getByRole('row').filter({ hasText: '2026-10' }).last()).toContainText('200.00（沿用 2020-09）');
-    await drawer.getByText('2027-01', { exact: true }).scrollIntoViewIfNeeded();
+    await expect(drawer.getByRole('row').filter({ hasText: '2025-10' }).last()).toContainText('200.00（沿用 2020-09）');
+    await drawer.getByText('2026-01', { exact: true }).scrollIntoViewIfNeeded();
     await drawer.screenshot({ path: info.outputPath('position-costs-preview-desktop.png') });
     await page.setViewportSize({ width: 390, height: 844 });
     const scrollableTables = drawer.locator('.ant-table-content');
@@ -88,33 +91,33 @@ test('administrator imports cost history, preserves precise prices and appends v
       expect(response.status()).toBe(200);
       return (await response.json()).items[0].daily_cost;
     };
-    for (const month of ['2026-10', '2026-11', '2026-12']) expect(await readCost(month)).toBe('300.00');
-    expect(await readCost('2027-01')).toBe('200.00');
+    for (const month of ['2025-10', '2025-11', '2025-12']) expect(await readCost(month)).toBe('300.00');
+    expect(await readCost('2026-01')).toBe('200.00');
     await drawer.getByRole('button', { name: '关闭' }).click();
     await page.getByRole('button', { name: '批量维护' }).click();
     await drawer.getByRole('searchbox', { name: '搜索岗位', exact: true }).fill('合成成本岗位A');
     await drawer.getByRole('checkbox', { name: '选择岗位 合成成本岗位A', exact: true }).check();
-    await drawer.getByLabel('月份或季度').fill('2027-02');
+    await drawer.getByLabel('月份或季度').fill('2026-02');
     await drawer.getByLabel('月份或季度').press('Tab');
     await drawer.getByLabel('日成本（元/人天）').fill('400');
     await drawer.getByRole('radio', { name: '从所选月份起持续生效', exact: true }).check();
     await drawer.getByLabel('跳过').check();
     await drawer.getByRole('button', { name: '预览影响' }).click();
-    await expect(drawer.getByLabel('影响预览')).toContainText('200.00（沿用 2027-01）');
+    await expect(drawer.getByLabel('影响预览')).toContainText('200.00（沿用 2026-01）');
     await drawer.getByRole('button', { name: '确认保存' }).click();
     await expect(drawer.getByText(/已保存，(等待重算|重算中|重算成功|无需重算)/)).toBeVisible();
-    expect(await readCost('2027-03')).toBe('400.00');
+    expect(await readCost('2026-03')).toBe('400.00');
     await drawer.getByRole('button', { name: '关闭' }).click();
     await page.getByRole('tab', { name: '月度维护' }).click();
-    await page.locator('#cost-month').fill('2027-02'); await page.locator('#cost-month').press('Tab');
+    await page.locator('#cost-month').fill('2026-02'); await page.locator('#cost-month').press('Tab');
     const selectedRow = page.getByRole('row').filter({ has: page.getByRole('cell', { name: '合成成本岗位A', exact: true }) });
     await selectedRow.getByRole('button', { name: '删除', exact: true }).click();
     const deletion = page.getByRole('dialog', { name: '删除选中月份标准' });
     await deletion.getByRole('button', { name: '预览影响' }).click();
-    await expect(deletion.getByLabel('影响预览')).toContainText('200.00（沿用 2027-01）');
+    await expect(deletion.getByLabel('影响预览')).toContainText('200.00（沿用 2026-01）');
     await deletion.getByRole('button', { name: '确认删除' }).click();
     await expect(deletion.getByText(/已保存，(等待重算|重算中|重算成功|无需重算)/)).toBeVisible();
-    expect(await readCost('2027-03')).toBe('200.00');
+    expect(await readCost('2026-03')).toBe('200.00');
 
   } finally { await context.close().catch(error => { if (!String(error).includes('has been closed')) throw error; }); }
 });
@@ -125,8 +128,9 @@ for (const role of ['pm1', 'pmo']) {
     try {
       const page = await context.newPage();
       await page.goto('/position-costs');
-      await expect(page.getByRole('region', { name: '岗位成本', exact: true })).toHaveCount(0);
+      await expect(page.getByRole('region', { name: '成本级别', exact: true })).toHaveCount(0);
       await expect(page.getByRole('button', { name: '批量维护', exact: true })).toHaveCount(0);
+      expect((await context.request.get('/api/v1/payroll/cost-grade-rates')).status()).toBe(403);
       expect((await context.request.get('/api/v1/payroll/position-costs?mode=history')).status()).toBe(403);
       const capabilities = await (await context.request.get('/api/v1/annotation-projects/capabilities')).json();
       expect(capabilities.manage_position_costs).toBe(false);
@@ -140,11 +144,13 @@ test('summary reader only receives current four-field rates', async ({ browser }
   try {
     const page = await context.newPage();
     await page.goto('/position-costs');
-    await expect(page.getByRole('columnheader', { name: '岗位名称' })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: '成本级别' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '历史岗位标准' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '改价', exact: true })).toHaveCount(0);
     await expect(page.getByRole('tab')).toHaveCount(0);
     await expect(page.getByRole('button', { name: '批量维护' })).toHaveCount(0);
     expect((await context.request.get('/api/v1/payroll/position-costs?mode=history')).status()).toBe(403);
-    expect((await context.request.get('/api/v1/payroll/position-costs/summary/current')).status()).toBe(200);
+    expect((await context.request.get('/api/v1/payroll/cost-grade-rates')).status()).toBe(200);
   } finally { await context.close(); }
 });
 
@@ -154,6 +160,7 @@ test('archives raw and edited CSV with private downloads and completed history',
   try {
     const page = await context.newPage();
     await page.goto('/position-costs');
+    await page.getByRole('button', { name: '历史岗位标准' }).click();
     await page.getByRole('button', { name: '导入历史数据', exact: true }).click();
     const content = '生效月份,岗位名称,日成本（元/人天）,小时成本展示值（元/小时）\n2019-07,合成成本岗位A,182.73,22.84\n';
     const original = Buffer.from('\ufeff' + content.replaceAll('\n', '\r\n'), 'utf8');

@@ -1,3 +1,11 @@
+import { formatDateTime } from '../../shared/presentation/dateTime';
+import type { Schema } from '../projects/api';
+
+export function staleRangeLabel(span: Schema['OperatingStaleRange']) {
+  const computed = span.computed_at ? `${formatDateTime(span.computed_at)}（北京时间）` : '时间未记录';
+  return `项目 #${span.project_id}：${span.start} 至 ${span.end}；上次计算：${computed}`;
+}
+
 /** Decimal API amounts stay exact in labels; chart coordinates alone use floating point. */
 export function operatingAmount(value: string | null | undefined): string {
   if (value == null) return '—';

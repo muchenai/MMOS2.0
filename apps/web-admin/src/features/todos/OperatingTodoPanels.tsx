@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Button, Drawer, Select, Space, Table, Tabs } from 'antd';
+import { Button, Drawer, Select, Space, Table } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
 import { useResource } from '../projects/useResource';
 import { ResourceState } from '../projects/ResourceState';
@@ -59,20 +59,18 @@ function IssueList({ navigate, pmId, scope, compact }: { navigate: (path: string
   </section>;
 }
 
-export function ManagerTodos({ navigate }: { navigate: (path: string) => void }) {
+export function ManagerTodos({ navigate, showBusiness }: { navigate: (path: string) => void; showBusiness: boolean }) {
   const managers = useResource(useCallback((signal: AbortSignal) => operatingTodoApi.managers(signal), []), { refreshOnPermissionsChanged: true });
   if (!managers.data) return <ResourceState error={managers.error} reload={managers.reload} />;
-  return <ManagerQueues navigate={navigate} managers={managers.data.items} />;
+  return <ManagerQueues navigate={navigate} managers={managers.data.items} showBusiness={showBusiness} />;
 }
 
-function ManagerQueues({ navigate, managers }: { navigate: (path: string) => void; managers: { pm_id: number; pm_name: string }[] }) {
+function ManagerQueues({ navigate, managers, showBusiness }: { navigate: (path: string) => void; managers: { pm_id: number; pm_name: string }[]; showBusiness: boolean }) {
   const [manager, setManager] = useTodoChoice('manager', '', ['', ...managers.map(item => String(item.pm_id))]);
-  const [tab, setTab] = useTodoChoice('supervision', 'operating', ['operating', 'business']);
   const pmId = managers.some(item => String(item.pm_id) === manager) ? Number(manager) : undefined;
   return <section aria-label="项目经理待办督办">
-    <Tabs className="todo-primary-tabs" activeKey={tab} onChange={value => setTab(value as typeof tab)} items={[{ key: 'operating', label: '经营核对' }, { key: 'business', label: '业务待办' }]} />
     <div className="todo-manager-filter"><label htmlFor="operating-todo-pm">项目经理</label><Select id="operating-todo-pm" aria-label="项目经理" placeholder="全部经理" allowClear value={pmId ? String(pmId) : undefined} options={managers.map(item => ({ value: String(item.pm_id), label: item.pm_name }))} onChange={value => setManager(value ?? '')} /><span className="todo-muted">只读督办，办理仍遵循原业务权限。</span></div>
-    {tab === 'operating' ? <OperatingIssues key={pmId ?? 'all'} navigate={navigate} pmId={pmId} scope="supervision" compact /> : <ManagerBusinessList key={pmId ?? 'all'} pmId={pmId} />}
+    {showBusiness ? <ManagerBusinessList key={pmId ?? 'all'} pmId={pmId} /> : <OperatingIssues key={pmId ?? 'all'} navigate={navigate} pmId={pmId} scope="supervision" compact />}
   </section>;
 }
 

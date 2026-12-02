@@ -1,19 +1,13 @@
 """Explicit module capabilities, independent of HR/project role names."""
 
-from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
 
 
 def part_time_settlement_actor(actor, *, capability=None):
     from ..services import business_permission_scope, business_permissions_enabled
+    from .active_users import active_user
 
-    fresh = (
-        get_user_model()
-        .objects.filter(
-            pk=getattr(actor, "pk", None), is_active=True, is_integration_principal=False
-        )
-        .first()
-    )
+    fresh = active_user(actor, exclude_authorities=False)
     if fresh is None:
         raise PermissionDenied
     if capability:

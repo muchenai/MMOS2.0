@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { Alert, Button, Checkbox, Form, Input, Modal, Typography } from "antd";
+import { CalendarOutlined, ExportOutlined, FileTextOutlined, TableOutlined } from "@ant-design/icons";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import { startupApi } from "./startupApi";
 import { useMutation, useResource } from "./useResource";
@@ -95,19 +96,39 @@ export function ProjectDocuments({ projectId, projectCode, projectName, onChange
     refreshAfterClose.current = true;
     setOpen(false);
   };
-  return <section aria-label="项目文档">
+  return <section className="project-documents" aria-label="项目文档">
     {!open && detail.progression_status === "FAILED" && <Alert type="warning" showIcon title="资料已保存，流程更新未完成" description="无需重新填写资料。" action={detail.can_retry ? <Button loading={repair.pending} onClick={() => void repair.run(() => startupApi.retry(projectId), next => { setSaved(next); refreshTodos(); onChanged(); })}>重试更新</Button> : undefined} />}
     {!open && repair.error && <Alert type="error" showIcon title={repair.error.message} />}
-    {!open && detail.project_status === "WAITING_START" && detail.missing_conditions.length > 0 && <Typography.Paragraph type="secondary">待完成：{detail.missing_conditions.map(key => conditions[key] ?? key).join("、")}</Typography.Paragraph>}
-    <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 16 }}><Button disabled={repair.pending} onClick={() => { if (!repair.pending) setOpen(true); }}>维护文档</Button>{detail.can_view_output && <Button disabled={repair.pending} onClick={() => setOutputOpen(true)}>{detail.can_manage_output ? "配置产出表" : "查看产出表"}</Button>}</div>
-    <dl className="pd-field-grid">
-      <div className="pd-field"><dt>管理文档</dt><dd>{safeLink(management) ? <a href={management} target="_blank" rel="noreferrer">打开管理文档</a> : "—"}</dd></div>
-      {!detail.can_view_output && <div className="pd-field"><dt>产出表</dt><dd>{output?.source_kind === "FILE"
-        ? `已上传产出文件：${output.file_name || "文件"}`
-        : safeLink(output?.url || "") ? <a href={output?.url} target="_blank" rel="noreferrer">查看当前产出表</a> : "尚未配置产出来源"}</dd></div>}
-      <div className="pd-field"><dt>激励方案</dt><dd><ProjectIncentivePlans key={projectId} projectId={projectId} onDenied={onDenied} /></dd></div>
-      <div className="pd-field"><dt>出勤表链接</dt><dd>{safeLink(detail.latest_attendance_url || "") ? <a href={detail.latest_attendance_url} target="_blank" rel="noreferrer">查看最近出勤表</a> : "—"}</dd></div>
-    </dl>
+    {!open && detail.project_status === "WAITING_START" && detail.missing_conditions.length > 0 && <Alert type="info" showIcon title={`待完成：${detail.missing_conditions.map(key => conditions[key] ?? key).join("、")}`} />}
+    <section className="project-documents-panel" aria-label="项目资料">
+      <header className="project-documents-panel-heading"><h3>项目资料</h3></header>
+      <dl className="project-documents-resources">
+        <div>
+          <dt><FileTextOutlined aria-hidden />管理文档</dt>
+          <dd>
+            {safeLink(management)
+              ? <a href={management} target="_blank" rel="noreferrer">打开管理文档 <ExportOutlined aria-hidden /></a>
+              : <span>{management ? "管理文档链接不可用" : "尚未填写管理文档"}</span>}
+            <Button size="small" disabled={repair.pending} onClick={() => { if (!repair.pending) setOpen(true); }}>维护文档</Button>
+          </dd>
+        </div>
+        <div>
+          <dt><TableOutlined aria-hidden />产出表</dt>
+          <dd>{detail.can_view_output
+            ? <Button size="small" disabled={repair.pending} onClick={() => setOutputOpen(true)}>{detail.can_manage_output ? "配置产出表" : "查看产出表"}</Button>
+            : output?.source_kind === "FILE" ? <span>已上传产出文件：{output.file_name || "文件"}</span>
+            : safeLink(output?.url || "") ? <a href={output?.url} target="_blank" rel="noreferrer">查看当前产出表 <ExportOutlined aria-hidden /></a>
+            : <span>{output?.url ? "产出表链接不可用" : "尚未配置产出来源"}</span>}</dd>
+        </div>
+        <div>
+          <dt><CalendarOutlined aria-hidden />出勤表</dt>
+          <dd>{safeLink(detail.latest_attendance_url || "")
+            ? <a href={detail.latest_attendance_url} target="_blank" rel="noreferrer">查看最近出勤表 <ExportOutlined aria-hidden /></a>
+            : <span>{detail.latest_attendance_url ? "出勤表链接不可用" : "暂无出勤表链接"}</span>}</dd>
+        </div>
+      </dl>
+    </section>
+    <ProjectIncentivePlans key={projectId} projectId={projectId} onDenied={onDenied} />
     {outputOpen && detail.can_view_output && <OutputSourceModal projectId={projectId} projectCode={projectCode} projectName={projectName} initialUrl={detail.links.OUTPUT?.url}
       editable={detail.can_manage_output} onClose={() => setOutputOpen(false)} onDenied={denied}
       onSaved={() => { setOutputOpen(false); setSaved(undefined); state.reload(); onChanged(); }} />}

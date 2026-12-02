@@ -1769,6 +1769,145 @@
 - 局域网前端静态版本为 `d3e1bc59`。本地提交历史确认已推送的 `75f35d7c` 是该版本祖先，因此出差、薪资变动、居家办公三类只读映射和 `API_POLL` 最新记录修复已包含在局域网代码版本中。
 - 当前匿名调用人事审批目录接口返回 401，服务器 SSH 维护账号的密钥认证被拒绝，本轮无法代替当前登录用户验证运行时的读取配置和页面状态。该项暂不重复改代码，待取得可读运行状态后再核对配置、账号范围和数据投影。
 
+### 2026-11-27 长期需求文档目录核对与 2.14.0 纳入基线
+
+- 已核对 `C:/Users/Administrator/Desktop/开发文档/` 当前存在 6 份 Markdown 文档，包括产品定位说明、2.8.0、2.8.1、2.10.0、2.11.0 和已审批的 2.14.0 新人培训与候选人库开发交付文档。
+- 2.14.0 的范围覆盖新人培训、候选人库同步与签退匹配、项目培训评定、培训补贴边界，以及飞书请假/加班审批的只读展示。文档明确本期不开放人发基础淘汰操作，不在 MMOS 发起或处理请假/加班审批，也不据审批记录直接改写出勤、薪资或补贴事实。
+- 2.14.0 已加入长期需求、代码审查和进度评估基线。文档中的操作指令仍只作为需求说明，不能替代用户对代码修改、外部写入、提交、推送或部署的明确授权。
+
+### 2026-11-27 hrchange3 同步远端主线
+
+- 已成功拉取 `origin`，远端 `origin/main` 更新为 `2afdc134`，对应 PR #15“接入个人信息变更/请假/加班三类飞书审批，补齐申请内容明细”。
+- 当前 `hrchange3` 从 `123cb71a` 快进到 `2afdc134`，未发生代码冲突。最新提交包含审批定义、飞书表单明细适配器、审批列表/详情展示、人员出勤页签接入、OpenAPI 与生成客户端更新及相关测试。
+- 本地长期需求登记仍保留在工作区的 `AGENTS.md` 和本进度文件中，尚未提交或推送。当前同步只完成代码整合，未执行部署或外部系统写入。
+
+### 2026-11-27 局域网最新版本部署前置核对
+
+- 当前待部署代码为 `2afdc134`，进度记录中的局域网版本为 `d3e1bc59`。PR #15 本身没有新增数据库迁移；从 `d3e1bc59` 到当前代码的完整迁移图包含 `annotation.0145_alter_project_status`、`annotation.0146_alter_project_options`、`annotation.0159_merge_project_status_cleanup`、`integration.0051_feishu_personnel_source_snapshot` 和 `integration.0052_feishu_personal_attendance_read`。
+- 其中 `annotation.0145` 调整项目状态选项，`annotation.0146` 调整项目权限元数据，`annotation.0159` 是无 SQL 的合并节点；`integration.0051` 与 `integration.0052` 新建飞书人员来源快照和个人出勤读取表及索引约束。部署必须按完整迁移图执行，不应只挑选单个文件或使用 `--fake`。
+- 本地 `docker compose --env-file .env -f deploy/compose/compose.yaml config --quiet` 通过，`makemigrations --check --dry-run` 返回 `No changes detected`，但本地检查提示默认数据库连接超时，尚未替代局域网数据库迁移状态证据。
+- 本轮尝试只读连接 `mc@192.168.109.52` 时被 `Permission denied (publickey,password)` 拒绝，尚未核实局域网实际镜像、备份、已应用迁移和服务健康状态。当前没有执行局域网部署、数据库迁移或外部系统写入。
+
+### 2026-11-27 局域网部署 `2afdc134` 完成
+
+- 已通过 SSH 在 `mc@192.168.109.52` 完成固定提交 `2afdc1349811f3f80cde60d220e22ff715de595f` 的正式发布。当前后端镜像为 `mmos-server:deploy-2afdc134-20261127`，前端镜像为 `mmos-web:deploy-2afdc134-frontend-20261127`。原正式服务从 `8c0dace2` 切换到目标版本，attendance-test 专用服务保持原版本未动。
+- 发布归档目录为 `/home/mc/mmos/builds/main-2afdc134-20261127-1505`。该目录保存源码包、前端包、镜像构建日志、旧 Compose/配置备份、迁移日志、健康检查、容器清单和回滚所需的旧镜像标签。
+- 正式切换前生成 PostgreSQL custom-format 备份 `/home/mc/mmos/builds/main-2afdc134-20261127-1505/backup/enterprise_erp.dump`，大小 `196653016` 字节，SHA-256 为 `c1483ec718d900546ce01c3660ecf37da0cf57f079371447816f350ff53d65a3`。在 PostgreSQL 容器内执行 `pg_restore --list` 校验到 336 个表数据条目。
+- 数据库按完整迁移图应用 `integration.0051_feishu_personnel_source_snapshot` 和 `integration.0052_feishu_personal_attendance_read`。`annotation.0145`、`annotation.0146`、`annotation.0159` 及 `hr.0057` 已在部署前处于已应用状态。迁移后 `migrate --check` 通过。
+- 发布验证通过：`http://192.168.109.52:4175/health/ready` 返回数据库和缓存正常，前端 `runtime-version.json` 与后端 `/app/REVISION` 均为 `2afdc1349811f3f80cde60d220e22ff715de595f`，人员、审批和续签接口匿名访问均返回 401。尚未使用内置浏览器完成登录后的页面验收。
+- 切换前正式服务和入口已停写，迁移完成后 API、前端、Worker、Beat、审批监听器和调度器均恢复到目标版本。回滚优先使用已归档的旧 Compose 与旧镜像，不反向删除本次新表；如新版本已经产生业务写入，恢复数据库备份前需另行评估备份后的数据差异。
+
+
+### 2026-11-27 候选人字段与七组详情页本地交付（hr-candidate，待独立审查）
+
+- 全栈开发 5 号实际工作目录为 `C:/MMOS2.0`，分支为用户指定的 `hr-candidate`，基线完整提交为 `2afdc1349811f3f80cde60d220e22ff715de595f`。本批代码处于本地未提交状态，独立审查、推送和部署待办。进入任务前已有的 `AGENTS.md` 与本进度文件改动已保留。最初旧 Codex 工作区中的本批改动已迁入此目录并在旧目录撤回，旧目录原有开发改动予以保留。
+- 需求依据为桌面开发文档中的 2.8.0 §6.1、§6.3、§6.4，2.8.1 相关数据与权限变更，2.14.0 第 4 章及用户确认的组长字段诉求。本批交付范围为候选来源字段、列表和详情。签退、可变培训周期、双字段回写及招聘提醒等其余 2.14 流程另行核对实现状态。
+- 已核对当前飞书源表 71 项字段，排除副本、邮箱 (1)、进入offer审批 (1)、tx、父记录这 5 项，完整映射保留 66 项。其中 65 项承接文档历史来源基线，1 项为当前新增的“创建时间”。映射和类型登记分别位于 `deploy/config/candidate-fields.json`、`integration/feishu/candidate_reader.py`。本地忽略的 `.env` 已扩为 66 项映射并设 `mapping_version=2`，本批没有启动业务同步或全表回填任务。
+- 同步层支持文本、单选、电话、日期、数字零、多选、人员、Lookup、公式、关联记录与附件结构。按钮字段保存来源定义及空值。附件保留稳定文件标识和元数据，下载由受保护接口复核当前候选来源记录。真实飞书只读单条核验得到 66 项解析结果、31 项非空值，证据只保留数量、类型与哈希。
+- `training_result` 统一表示“培训结果评定”，读取兼容旧配置和旧快照中的 `second_day_status`。人员类型有值时按人员类型分流，人员类型为空时回退已核验的应聘岗位，未知人员类型进入待核对。本地培训评定、补贴、编号及入职办理继续通过原有领域服务维护，来源为空时保留已有有效资料。
+- 候选列表使用文档默认 9 个业务列，操作另列。姓名跳转 `/hr/candidates/{id}`，详情按基础信息、应聘与项目、教育履历、能力资料、招聘跟进、培训记录、入职摘要的顺序展示。详情引用现有入职办理投影，并展示本地结果与来源差异、读取状态和安全失败原因。已有列表办理弹窗继续调用现有操作服务。
+- 历史候选详情通过稳定 `record_id` 单条实时读取。读取失败回退已保存资料。实时读取前后复核当前身份、候选范围、资料核对与薪资权限，权限撤销时拒绝返回资料。新增候选附件下载接口复核当前记录与文件标识。OpenAPI 快照与生成 TypeScript Client 已同步。
+- 后端定向回归 78/78 通过，覆盖字段保留、类型转换、旧键兼容、兼职口径、历史单条读取、失败保留资料、本地事实保护、权限撤销、真实 HTTP 查询和附件入口，以及已有培训、签署与合同附件回归。测试使用 `erp_server.settings.test` 与独立可丢弃数据库 `test_mmos_granular_5bd82803dccb71f7f71d`。前端 5 个测试文件共 174/174 通过，覆盖姓名路由、七组详情、刷新失败和权限拒绝，以及原 HR 页面、菜单与面包屑回归。
+- 本批 17 个 Python 文件的 Ruff 与格式检查通过，`pnpm lint`、`pnpm typecheck`、`pnpm build:web`、Django check、迁移漂移检查、契约一致性和差异检查通过。生产构建存在体积提示。本批新增数据库迁移为 0，来源内容沿用现有 JSON 字段。
+- 全仓 `pnpm verify:static` 被基线 `tests/test_project_signing_management.py` 的 I001 导入排序阻断。按共享检查脚本相同工作目录另行检查，发现 13 个基线文件格式问题，其中包含已应用迁移。上述 14 个文件的 Git 内容均与 HEAD 相同。本批目标文件检查通过，全仓统一门禁仍未通过，当前未提交代码也没有对应的远端 CI 结果。
+- ChatGPT 内置浏览器使用合成只读数据验收了默认 9 列、姓名进入独立详情、七组复杂类型展示、读取失败保留资料、返回列表及 390px 窄屏布局。最终重新加载复核时，页面控制台错误和警告均为 0。局域网实际登录账号的端到端验收待执行。
+- 交付哈希与验证范围保存在 `docs/project-progress-evidence/2026-11-27-hr-candidate-2afdc134.json`。部署映射及回退注意事项保存在 `docs/runbooks/candidate-sync-fields.md`。扩展快照含数组及附件结构，回退时须保留受权限控制的兼容读取层，或停用候选详情后回退旧后端，并保留已有候选和办理事实。
+
+
+### 2026-11-27 管理员释放 4185 并恢复完整本地验收入口
+
+- 用户明确授权使用管理员权限释放 Windows 动态端口池中的 4185。实际使用项目现有 PowerShell 7 运行管理员脚本，确认 elevated=true。操作前将 IPv4/IPv6 TCP 动态端口池、保留范围和 NAT 服务状态保存到 `scratch/local-dev/hr-candidate-preview-20261127/network-before-4185.json`。
+- 原 IPv4/IPv6 TCP 动态端口池均为 1024 起、13977 个端口，即 1024–15000；4185 位于动态保留段 4178–4277 内。已将两者持久恢复为默认 49152 起、16384 个端口，即 49152–65535，并短暂停止和恢复 Windows NAT 服务重新分配端口。完成后 3978–4277 的旧保留段消失，管理员脚本和普通开发进程均成功绑定 4185。操作日志和结果位于同目录 `release-4185.log` 与 `release-4185-result.json`，NAT 最终为 Running。
+- 完整默认前端现运行在 `http://127.0.0.1:4185/`，源码为 `C:/MMOS2.0` 的 `hr-candidate` 工作区。Django 后端运行于 127.0.0.1:8080，登录回调和本地 CSRF 来源已切回 4185，候选库和手动同步运行开关已开启。Celery 本地 worker 使用 `mmos-hr-candidate-preview` 队列，已进入 ready。临时 5173 前端已停止。
+- 本地启动时已按完整迁移图应用基线中的 `annotation.0145_alter_project_status`、`annotation.0146_alter_project_options` 和 `annotation.0159_merge_project_status_cleanup`。候选字段开发本身新增迁移为 0。
+- 通过 4185 代理读取 `/health/ready` 返回 status=ok、database=ok、cache=ok。页面和业务验收由用户执行。本地运行参数保存在忽略的 `scratch/local-dev/hr-candidate-preview-20261127/start-erp-preview.ps1`，源码仍为本地未提交交付。
+
+
+### 2026-11-27 2.14 新人培训与审批只读本地交付（hr-candidate，待独立审查及企业联调）
+
+- 全栈开发5号按用户本轮“进行214开发文档的开发工作”继续实现。实际目录为 `C:/MMOS2.0`，分支 `hr-candidate`，基线完整提交为 `2afdc1349811f3f80cde60d220e22ff715de595f`。保留开工前候选资料批次、`AGENTS.md` 和共享进度已有改动。本批仍为未提交工作区，未推送，2.14 尚未部署局域网。需求原文与开工哈希见 `docs/project-progress-evidence/2026-11-27-214-start-2afdc134.json`。
+- 候选同步增加到岗区间类型。自动同步在北京时间零点覆盖当天前后各7个日历日，手动同步使用自选完整区间并包含首尾。区间读取后按已知源记录补读未签退人员，改期到区间外时更新原候选。读取阶段和逐条回执持久保存，重试继续原阶段，来源刷新保护本地最终评定、编号及入职事实。
+- 新增独立新人飞书签退表单、二维码下载与复制、已签退及人工核对入口。本人身份与ERP员工登录使用独立会话，账号一次由数据库唯一约束及事务保证。零匹配、多匹配、来源已最终评定及项目未核对均保留原提交。参与只回写第一天状态为培训中，主动放弃只写岗前培训中放弃，来源群链接和工作地点按关联候选带出。
+- 项目周期默认3个工作日，版本化配置并按首次提交时点锁定。人工晚核对沿用原提交时点，休息和调休采用公司日历。日历缺项保留原提交、周期及异常，补齐后可重算。周期配置权限与项目评定权限独立，PM按当前负责项目办理，PA需要当前可办理项目的显式 `training_assess` 授权。
+- 新流程采用一次项目评定，通过即可进入既有入职清单。项目在项人员和培训待办共用评定服务，汇总待办不能通过通用审批接口整体批准。项目淘汰必须核定0至锁定周期的补贴天数，0有效，1.2天按80元/天计算为96元。本次选择最多8位小数保存天数和金额，配置天数使用64位正整数的存储边界。通过保留未核定，新流程通过后再确认不入职也不自动生成历史固定160元补贴。关联清单终止或关联人员离职、停用时，培训关系退出项目当前名单。
+- 正式运行时服务层冻结人发基础淘汰和对应补贴填报，页面由后端能力字段隐藏入口。历史两阶段事实继续读取，新流程通过带 `project_v1` 标记的兼容投影衔接原入职办理。入职关联或薪资应发生成失败保留已确认培训事实和恢复入口。
+- 本地评定与来源回写请求同一事务保存，提交后投递任务。候选行锁串行化有界外部请求，旧请求不得覆盖新结论。15点招聘五字段名单、17点项目分组待办与站内及PM私聊投递、18点逾期和补评已实现去重及有限重试。未签退跟进排除唯一关联的参与和放弃，待核对提交继续保留应到人员。
+- 请假、加班新事件即时建立持久读取请求，独立于业务执行开关，每次读取来源当前状态。历史扫描按10小时窗口和分页令牌保存游标。读取失败保留上次成功字段，迟到通过事件不会恢复当前已撤销的审批。无法可靠关联人员时保留异常。人事分类列表显示授权范围内全部状态，个人详情按当前人员只显示已通过且有效记录，两个入口按实际时段交集查询。个人飞书出勤记录按每日打卡、请假记录、加班记录顺序共用月份或自定义日期范围，界面显示历史补读状态。
+- 最新定向后端回归为251/251，补充审批事件及候选来源读取回归29/29，合计280/280通过。覆盖签退唯一和并发、周期与调休、提前通过、补贴精度和边界、权限拒绝、来源重试、待办及通知、只读审批、原候选资料、项目成员授权和原SSO。分别使用独立可丢弃测试库，审批观察中的迁移回退测试与其他套件隔离。前端8个文件139/139通过，覆盖本期表单及项目评定、候选列表和详情、既有入职、HR、待办和项目人员。
+- 本批全部76个Python文件的Ruff与格式检查通过，ESLint、TypeScript、生产构建、Django check、Migration漂移检查、契约一致性、Compose配置及差异检查通过。构建有大于500kB的产物体积提示。全仓 `pnpm verify:static` 仍被与HEAD完全相同的 `tests/test_project_signing_management.py` I001导入排序阻断。产出参与扩大回归另行在纯HEAD源码和当前工作区用相同环境、独立测试库对照，两版各46例，均5通过、41失败，失败用例集合一致；该模块整体仍失败，本次未将其计为通过。日志和逐例对照见本批交付证据。当前未提交代码没有对应远端CI结果。
+- 本地业务库迁移前生成custom-format备份 `scratch/local-dev/hr-candidate-preview-20261127/pre-214-20261127-8575445c.dump`，大小1821172字节，SHA-256为 `51f7d22b0766e863588a972fe4647fc4944ad5f54b4674d713adc978779ec390`，哈希和 `pg_restore --list` 已校验。随后完整应用annotation.0160、hr.0058、integration.0053至0056、payroll.0012共7个新增迁移，`migrate --check` 通过。回退保留新事实表和扩展后的薪资精度，恢复整库备份前需核对新增业务事实。
+- 本地首次启动beat时误用小写配置别名，实际载入37项全仓调度。已停止调度及worker并核对影响，额外执行80次飞书审批元数据读取和本地快照更新，其他业务任务处理数均为0。该时间段业务审计只有1条空名单培训通知完成记录，培训消息发送回执为0、培训回写记录为0。现改用 `CELERY_BEAT_SCHEDULE` 并在实际调度器初始化时断言本期4项集合，backend、worker、beat统一改用 `mmos-hr-candidate-214-preview` 独立队列。旧队列保留且核对时队列和未确认消息均为0。最终日志已观察到限定任务正常投递和处理。
+- 完整默认前端继续运行于 `http://127.0.0.1:4185/`，Django为 `127.0.0.1:8080`，数据库和缓存健康，worker就绪，限定beat已运行。公开新人会话返回未授权、OAuth配置可用、4个地点及12个可选语言。只完成自动化与接口运行检查，页面及业务操作验收按用户要求由用户执行。本地运行脚本将培训真实回写和通知显式设为关闭。
+- 新人OAuth默认复用已登记员工登录回调，并以独立state及PKCE识别签退流程，也支持单独回调。新人真实授权范围、候选字段写权限、招聘群、PM同应用身份映射、可读取历史起点及旧通过通知话术仍需企业联调确认。本批没有执行一次性真实历史补读，没有自动向实际账号授予新权限。独立审查、真实发送和回写联调及2.14局域网发布待办。最终实现说明为 `docs/designs/2.14-training-implementation.md`，运行与回退说明为 `docs/runbooks/training-214.md`，交付哈希及验证证据为 `docs/project-progress-evidence/2026-11-27-214-delivery-2afdc134.json`。
+
+
+### 2026-11-28 跨版本缺口核对与定向修复（hr-candidate，待独立审查）
+
+- 全栈开发5号按用户提供的2.8.0、2.8.1、2.10、2.11和2.14问题清单进行开发自查并修复已确认的局部缺陷。实际目录为 `C:/MMOS2.0`，分支 `hr-candidate`，基线完整提交仍为 `2afdc1349811f3f80cde60d220e22ff715de595f`。读取相关原文并保留既有候选及2.14改动，开工快照为 `docs/project-progress-evidence/2026-11-28-reported-gaps-start-2afdc134.json`。本轮属于开发窗口自查，独立质量审查待办。
+- 2.14“新人主线整体空白”不符合当前工作区，已有签退、周期、评定、提醒、补贴及回写实现，仍待真实企业联调和发布。2.14第11章要求回写核定天数，金额按80元/天在MMOS计算。2.11文件原“只读、不推进状态”的说明已落后于代码，已有决定、重新发起、转人工、不续签和关联归档合同完成登记。本轮更正文档头，并修复实际PM姓名被员工姓名替代的问题。
+- 2.8.1第22项存在范围缺口。已有 `scripts/rehearse_customer_sequence_history.py` 受控快照、隔离恢复和全表指纹对照，以及招聘历史导入命令，不能称相关能力全无。跨身份、编号、任职、账号、合同、项目关系、补贴和附件归属的完整人事预检尚未形成统一执行及报告。本轮未执行旧演练脚本或整个人事数据升级。
+- 修复2.10每月3日自动读取上月飞书考勤、读取方式始终MANUAL、手动同步缺少独立权限、公司合同入口名称四项问题。自动任务采用持久请求、配置摘要、人员月份唯一、租约、最多4次尝试及每分钟恢复。自动写PREVIOUS_MONTH，本月手动写MANUAL，过去月份写REREAD。保留首次成功自动快照和后续版本，较早批次的迟到重试保留回执并保护新的有效重读结果。并发首次读取也按人员月份锁分配不同版本。
+- 每月3日具体时刻原文未指定，本次技术选择为北京时间03:00。新增 `hr.sync_person_attendance` 独立操作，服务执行前后复核操作权及人员范围，前端使用服务端 `can_refresh` 决定显示按钮。仅有读取范围的账号不能触发同步。本批只创建权限定义，没有自动向实际用户或角色授权。
+- 历史任职缺段补录仍未完成。清单引用的 `historical_person_source_ready()` 控制历史人员建档，不能直接解除该保护。现有 `EmploymentAssignment` 已支持起止日期及部门、岗位、地点、经理和名称快照，尚需专门补录入口、材料依据、冲突核对及恢复链路。本轮未改写历史人员或任职事实。
+- 修复2.8.0入职资料花名册缺列，补姓名、有效联系方式、员工编号和可靠企业账号关联，支持姓名、资料编号、招聘编号、员工编号及Offer来源查找。信息沿用授权资料和稳定关联，重复及冲突账号不认定已关联。原始资料与授权更正结果继续保留。岗位关键类型和奖金级别维护、非通过更正为有效通过、入职意愿提醒、项目人员阶段/异常/计划及汇总入口仍存在待开发项。试用期和首次参加工作日期已有108项来源映射中的对应三项，统一业务日期核验和展示仍未完成。本轮没有重读其真实原值。原清单提到的截图三条缺少具体内容，未作判断。
+- 2.11自动到期识别建记录、自动发放及重试、续签签署与PDF自动归档、撤销结果衔接、飞书即时通知、完整接收人规则、D3/D7催办、指定确认人、日薪快照、六组签约资料及EDATE期限计算仍未完成完整闭环。人员合同PDF上传与续签人工关联完成登记已有实现，“人工PDF全无”不属实。上述核心续签功能未在本轮补齐，也未计为交付完成。
+- 本轮后端相关回归162/162通过，追加配置核验后的考勤专项12/12通过，两套合并去重为163条用例。覆盖权限正常及拒绝、三种模式、周末和跨年调度、持久去重、有限重试、迟到批次、并发版本、当前续签办理、历史合同PDF、入职资料、候选资料及2.14培训。前端7文件224/224通过，花名册增加横向滚动后对该页12条再验通过。使用独立可丢弃数据库和模拟来源，没有据此宣称生产联调完成。
+- 本批全部89个Python变更文件的Ruff和格式检查通过，ESLint、TypeScript、生产构建、Django check、Migration漂移、契约一致性及差异检查通过。构建仍有包体积提示。全仓 `pnpm verify:static` 继续被与HEAD一致的 `tests/test_project_signing_management.py` I001导入排序阻断，未修改该文件。当前未提交代码没有对应远端CI结果。
+- 本地迁移前暂停开发后端、worker和beat，生成备份 `scratch/local-dev/hr-candidate-gaps-20261128/pre-reported-gaps-20261128-4dbfd309.dump`，大小2056426字节，SHA-256为 `ce3113f72a45ce9a5a7fe054b76e9672cd37c81853eadd5460b57bb18c3c787d`，`pg_restore --list` 目录校验3530行。随后完整应用 `hr.0059_attendance_sync_permission` 与 `integration.0057_monthly_personal_attendance_reads` 两个新增迁移，`migrate --check` 通过。既有迁移文件保持原有内容。
+- 完整默认前端恢复为 `http://127.0.0.1:4185/`，Django为127.0.0.1:8080，数据库和缓存健康。worker与beat在独立 `mmos-hr-candidate-214-preview` 队列运行，实际调度器在原2.14四项基础上增加月度考勤读取及恢复两项，初始化已校验六项集合。日志已观察到恢复任务正常处理。培训真实发送和来源回写开关继续显式关闭，未执行本期真实月度考勤读取、续签发放或外部通知。页面验收由用户执行。
+- 本批核对报告为 `C:/Users/Administrator/Desktop/学/2026-11-28_人事缺口核对与修复_2afdc134.md`，考勤运行说明为 `docs/runbooks/personal-attendance-sync.md`，交付哈希与验证结果为 `docs/project-progress-evidence/2026-11-28-reported-gaps-delivery-2afdc134.json`。本次修复尚未提交、推送或部署局域网，独立审查与真实企业验收待办。
+
+
+### 2026-11-28 人事全板块需求逐行开发自查（hr-candidate）
+
+- 全栈开发5号按用户最新要求扩大到五份人事文档全文核对。实际目录为 `C:/MMOS2.0`，分支 `hr-candidate`，基线完整提交为 `2afdc1349811f3f80cde60d220e22ff715de595f`，核对包含当前未提交的候选资料、2.14及上一轮考勤修复。本轮为开发自查和关键路径局部复现，独立质量审查待办。
+- 完整读取2.8.0、2.8.1、2.10.0、2.11.0、2.14.0，共3051行。逐行矩阵保留1839条非空行，包括标题、表格结构、范围声明、规范和验收案例，记录原文行号、判断、代码入口、验证限制及问题编号。产品定位文档仅作背景。按2.8.1的准入、次日离职、外部15日及详情规则，2.10和2.11的合同范围，2.14的新周期和单次项目评定处理覆盖关系。本轮不按行数推算完成率。
+- 开工证据为 `docs/project-progress-evidence/2026-11-28-hr-full-review-start-2afdc134.json`，固定3779个仓库文件SHA-256与需求版本。结束前复核全部固定文件未变化，业务代码本轮未修改。新增内容为核对报告、逐行矩阵、证据及忽略目录内的合成数据测试。
+- 隔离复现确认7类问题。雇主责任险来源字段缺权限过滤，旧员工决定请求可确认新续签轮次，员工选择不续签仍创建PENDING的PM待办，PM决定缺少本轮员工同意复核，无入职清单的未完培训无法交接HR，11至14日重点提醒被跳过，职能异常接收人缺少HR。具体触发、证据与位置分别见报告F01至F07。
+- 其余待开发项包含历史人员正式补录固定关闭、历史任职段材料补录、108项历史来源整理至对应业务区域、顶部日期账号计划、完整人员阶段及未签筛选、授权工作资料、银行14项与有效信息变更审批消费、银行独立页签、岗位关键类型和奖金维护、表单选填与完整更正、意愿跟进提醒、入职异常实际投递、项目人员双入口与详情、自动合同维护覆盖及版本追溯、完整人事升级预检。已有模型、原值读取及局部服务分别记为部分实现。
+- 2.11核心自动主线仍待开发，包含主合同到期识别建记录、EDATE期限、薪资和签约资料快照、飞书员工卡片、指定确认人、自动发放及未知结果恢复、续签签署和PDF自动归档、撤销终止结果衔接、真实到期及即时通知、D3/D7催办和六组详情。已有员工及PM决定、经理改派、转人工、重新发起和人工关联归档合同完成登记，本轮未误报为全无写入。
+- 2.14签退、周期、项目评定、补贴、回写outbox及请假加班只读有本地实现。真实新人OAuth、源写权限、招聘群及PM身份、旧群话术、实际数值回写、一次性全部可读历史补读仍待企业联调与发布。每月3日考勤读取、三种模式、自动快照和独立同步权限沿上轮实现，本轮未做真实月度读取。新增银行清单仍待业务确认，人发基础淘汰本期冻结，完整薪资计算和实付继续按后续范围处理。
+- 本轮合计66条定向自动化，主套件61条为56通过、5条新增需求断言失败，提醒专项5条需求断言失败，总计56通过、10失败，归为上述7类问题。使用独立可丢弃测试库 `test_mmos_granular_0ad2a85d176231099a6c` 和合成数据。未将前轮测试数累加成本轮结果。测试脚本及XML日志在 `scratch/local-dev/hr-full-review-20261128/`。
+- 全文静态覆盖与实际验收分别记录。本轮未执行浏览器、真实外部发送、签约或源回写，也未重跑完整前后端门禁和迁移。前轮全仓静态及产出参与回归的失败证据保留，未宣称当前工作区全面通过。当前未提交工作区没有对应完整远端CI，本轮未检索基线CI或重新核验局域网运行态。
+- 完整报告为 `C:/Users/Administrator/Desktop/学/2026-11-28_人事全板块逐条核对_2afdc134.md`，逐行矩阵为 `C:/Users/Administrator/Desktop/学/2026-11-28_人事需求逐行对照矩阵_2afdc134.md`，机器可读原文对照及代码证据为 `docs/project-progress-evidence/2026-11-28-hr-full-review-matrix-2afdc134.json`。新功能仍为本地未提交交付，独立审查、真实企业验收及后续发布待办。
+
+### 2026-11-28 人事第一批七类缺陷修复（hr-candidate，开发自测）
+
+- 全栈开发5号按用户“逐步推进”推进第一批修复。实际目录为 `C:/MMOS2.0`，分支 `hr-candidate`，基线完整提交为 `2afdc1349811f3f80cde60d220e22ff715de595f`。开工快照为 `docs/project-progress-evidence/2026-11-28-hr-fixes-stage1-start-2afdc134.json`，保留候选资料、2.14及考勤批次的已有未提交改动。本批仍为本地未提交交付，独立审查与企业联调待办。
+- F01将雇主责任险纳入现有受限来源字段并验证正常授权及遮蔽。F02员工与PM决定新增必需的轮次和记录版本输入，前端保存打开确认框时的版本，待办绑定自身轮次。F03员工拒签结束该决定阶段，增加遗留无效PM待办的幂等关闭与审计。F04复核员工当前轮次已同意及当前归属经理，相同决定可重试，冲突决定返回409。
+- F05新增无入职清单的独立培训交接，支持项目结束后配置的人事负责人从原候选及原待办接续。校正项目改派、关闭及最终验收动作的权限衔接，原PM的后续评定被拒绝。按候选交接记录校验范围，兼容历史两阶段培训和已解决结果重试。配置缺失时保留待核对原因，维护任务逐人锁定并重验培训事实，补齐配置后恢复，最终结果办结交接。原培训日期、锁定周期和截止日保留。覆盖正常项目入口及细粒度人事账号待办操作。
+- F06补齐10至15日每天的人事合同未签、资料不全重点记录。常规5/10/15/20/30日仍保留三类，2月用月末，10日和15日合并。F07补齐职能异常的人事与部门经理目标，按实际账号去重，保留无效接收人原因，并处理项目结束时已有同一HR异常的合并及审计。实际入职异常通知消费和渠道回执仍待开发。
+- 最终扩大后端259条为258通过、1条项目财务用例失败。该用例后续创建到账记录缺银行账户，在基线同样失败。最后调整恢复与历史培训后，培训、交接及原培训流程70条再次通过，两套计数有重叠。更早扩大到整份项目操作测试时出现7失败及1夹具错误，在基线重跑后用例和错误类型集合一致，已保存逐例对照。隔离基线目录2022个Python源文件与HEAD统一换行后内容全部一致。前端5文件119条通过，覆盖续签、待办、候选、入职和培训。
+- 本批28个Python文件Ruff及格式、ESLint、TypeScript、生产构建、Django check、Migration漂移、契约及生成客户端一致性检查通过。构建有产物体积提示。全仓 `pnpm verify:static` 仍被与HEAD一致的 `tests/test_project_signing_management.py` I001导入排序阻断，状态为失败。当前未提交工作区没有对应完整远端CI结果，浏览器验收继续由用户执行。
+- 新增 `hr.0060_training_handoff_without_onboarding`，修改交接清单外键为可空，增加独立培训交接唯一约束及事项类型约束。已应用的历史迁移字节保持原状。迁移前暂停本地后端、worker和beat，生成备份 `scratch/local-dev/hr-fixes-stage1-20261128/pre-hr-fixes-stage1-20261128-7f36c92a.dump`，2063148字节，SHA-256为 `4d9fe175b8221804f95822c156877b1d3ae1bd05ca040436ffd0353d9b40c5ef`，目录校验3542行。完整应用迁移并通过 `migrate --check`。回退需保留新增交接事实及兼容数据库结构。
+- 本地默认前端恢复于 `http://127.0.0.1:4185/`，Django为127.0.0.1的8080端口，页面HTTP200，数据库与缓存健康。worker和限定六项beat在原独立队列正常运行，日志已观察到新版培训维护任务成功。预览真实培训发送与来源回写开关继续关闭。续签自动识别、自动签署归档、实际通知、历史补录、银行及人员详情等余项继续沿原矩阵推进，局域网发布待办。
+- 阶段报告为 `C:/Users/Administrator/Desktop/学/2026-11-28_人事第一批缺陷修复_2afdc134.md`。交付哈希与验证索引为 `docs/project-progress-evidence/2026-11-28-hr-fixes-stage1-delivery-2afdc134.json`，自动化、基线对照、备份及本地运行日志位于 `scratch/local-dev/hr-fixes-stage1-20261128/`。原逐条核对及逐行矩阵作为历史证据保留。
+
+### 2026-11-28 续签到期识别与记录生成（hr-candidate，开发自测）
+
+- 全栈开发5号承接用户“继续推进”，按2.11 §3.1、§5.1、§7.1及2.10现有合同执行规则完成本批续签识别。实际目录为 `C:/MMOS2.0`，分支 `hr-candidate`，基线完整提交为 `2afdc1349811f3f80cde60d220e22ff715de595f`。开工快照为 `docs/project-progress-evidence/2026-11-28-renewal-discovery-start-2afdc134.json`。保留此前未提交的候选资料、2.14、考勤及第一批修复，本批仍为本地未提交交付，独立审查待办。
+- 对有效内部在职人员检查可靠签署的用工主合同，覆盖30天、到期当天及逾期。离职中尚未正式离职的人员继续核对实际资格。无固定期限、未来、已终止、替代、主辅合同及模拟来源按实际执行事实处理。兼容平铺及嵌套期限、字符串及整数标识，原合同和人员别名冲突保留核对原因。正式候选直签合同要求公司所需签署完成，原件链接使用对应入职入口。
+- 在校及往届实习生分别采用实习生协议与兼职劳务合同，期间使用EDATE日历月计算，覆盖月末、闰年和跨年。普通全职进入待人事办理，已有人工期限保留。泛称实习生、类型未确认、期限缺失和主合同不唯一进入待人事核对。已确认员工或PM决定、轮次、待发放、签署中、转人工及完成结果继续承接。同一原合同有多条历史续签时标记冲突并暂停确认。
+- 来源在已有决定后变化时保留原期限、原意见和阶段，暂停后续确认。人事重新发起会复核当前主合同并保存前轮条件及核对历史。员工同意后待处理人更新为当前归属PM，缺少PM时显示待人事指定，查询和提醒使用当前归属，已有PM同意结果保留。人员标识冲突的原始续签不向列表、详情或确认入口开放。
+- 新增 `POST /api/v1/hr/contract-renewals/discover`，要求合同维护权限及人员读取范围，页面增加检查按钮、结果数量和员工类型待核对入口。接口DTO、OpenAPI及生成客户端已同步。扫描按每人独立事务与现有决定共用写入锁，新增可空唯一识别键防止并发重复。每10分钟系统扫描是本批技术选择，部分失败和数据库不可用时最多重试3次、间隔60秒，日志仅含对象编号及错误类型。
+- 首次纳入建立最近可执行的北京时间10点提醒事实，支持非固定到期节点，与同日到期节点合并。每日10点任务先补扫。真实飞书发送、接收回执、D3/D7催办、日薪及签约资料快照、六组完整详情、指定确认人、自动发放及未知结果恢复、续签签署和PDF自动归档、撤销终止结果衔接仍待继续开发。其他人事待办继续按原逐行矩阵跟踪。
+- 最终相关后端业务回归115/115通过，其中识别专项53条。覆盖真实HTTP响应的非空期限数据、普通账号权限及范围、重复并发、单人失败恢复、历史承接、来源更正、人工办理、现有直签及离职合同。前端续签、待办和合同3个文件80/80通过。本批17个Python文件Ruff及格式、ESLint、TypeScript、生产构建、Django check、Migration漂移、契约一致性和差异检查通过。构建保留包体积提示。
+- 模型归属检查最终142条为137通过、5失败，分别涉及Project、ProjectRequirement、Candidate、PendingOnboarding和EmploymentContract。隔离纯HEAD同份检查141条为136通过、5失败，用例集合相同。本轮重新比对1974个后端Python文件，隔离源码统一换行后全部与HEAD一致。本批识别键增加明示单字段结构许可及迁移声明验证，通过后关闭新增字段引起的那一条失败。全仓 `pnpm verify:static` 仍因与HEAD相同的 `tests/test_project_signing_management.py` I001导入排序失败。当前未提交改动没有完整远端CI结果，页面验收由用户执行。
+- 本地迁移前暂停预览后端、worker和beat，生成备份 `scratch/local-dev/renewal-discovery-20261128/pre-renewal-discovery-20261128-f8f431fd.dump`，2063767字节，SHA-256为 `1c9ba916991b5b4229508a73b31f689ddb64ef12e74aa31954648b6763662828`，目录校验3543行。完整应用 `hr.0061_renewal_discovery_key` 并通过迁移图检查，已应用历史迁移字节保留。运行版本回退先停新增扫描并关闭识别开关，保留新列及续签事实，整库恢复前核对并留存新增业务事实。
+- 默认前端在 `http://127.0.0.1:4185/`，后端为127.0.0.1的8080端口，两端HTTP200，数据库与缓存健康。预览脚本开启本地续签识别，限定beat从6项增加至9项，新增扫描、PM待办维护及续签提醒事实。实际调度器初始化已校验九项完整集合，继续使用独立 `mmos-hr-candidate-214-preview` 队列。worker实际扫描11人，新增1条待核对记录，原因为合同期限类型待核对，失败0。培训真实发送和来源回写开关继续关闭，真实续签发放、企业通知、外部回写及局域网发布待办。
+- 阶段报告为 `C:/Users/Administrator/Desktop/学/2026-11-28_续签到期识别与本地交付_2afdc134.md`，设计为 `docs/designs/2.11-renewal-discovery.md`，交付哈希与验证索引为 `docs/project-progress-evidence/2026-11-28-renewal-discovery-delivery-2afdc134.json`。本批自动化、基线对照、备份及运行日志位于 `scratch/local-dev/renewal-discovery-20261128/`。共享记录仅追加本角色开发结果，独立审查及真实企业验收分别记录。
+
+
+### 2026-11-28 合并远端主线并按负责模块验证后推送（hr-candidate）
+
+- 全栈开发5号实际目录为 `C:/MMOS2.0`，分支 `hr-candidate`。已拉取并合并远端主线 `0460318e276198fe6a082ac456e9aeb3b915c961`，合并提交为 `c33aeccc59964c4681e00329a5864d32c7991110`。原本地候选资料、2.14、出勤和续签开发由检查点 `c7d6c7b5c8bec8b724a46346462263e862fcf83d` 保留。修复源码 `75103505563e5e8eba8898f6b825528c1ffe2bd0` 已推送 `origin/hr-candidate`，远端完整提交号已核对一致。
+- 用户明确“不需要全绿，主要是我负责的模块没问题就行”。本轮范围为候选资料与同步、2.14培训签退/评定/补贴/交接、入职衔接、个人出勤、续签和相关权限及人事审批。其余全仓失败保留为遗留诊断。本条为开发自测交付，独立审查及真实企业联调沿原记录跟踪。
+- 补齐三项人事新操作独立授权转换登记并更新转换器v25，校正离职中人员在实际截止前的资格及离职计划重试，按2.8.1第2项校正迟到审批用例。待办监督查询复用已有任务类型。前端mock按路径匹配，两处异步断言使用5秒就绪等待。Windows运行器按实际拥有者保存私有路径ACL修改。
+- 最终后端48文件826/826通过，失败、错误及跳过均0，前后2034个后端跟踪文件内容一致。前端涉及8文件176/176通过。全仓前端2893项中2892通过、1项等待超时，修复后该文件37/37通过。测试工具69/69、运行器安全24/24、CLI十文件164/164通过。各套件有重叠，未累计为一个总数。
+- 最终 `pnpm verify:static`、TypeScript、生产构建、Django check、Migration漂移、`migrate --check`、契约、Compose和差异检查通过。构建保留包体积提示，SDK保留两条弃用提示。远端CI尚未核验，浏览器验收由用户执行。
+- 全仓后端计划10638项、610文件，完成分片2594通过、65失败、1夹具错误，另3分片超过7200秒。2070项补跑按用户收束范围停止并保留部分日志。远端主线59项样本为7通过、51失败、1夹具错误，静态目录648项与历史用例155项断言不符。样本只证明对应范围，其余失败按具体用例核对。
+- 新增 `hr.0062_merge_dashboard_and_training` 保留两侧人员权限，已在备份后完整应用。备份2065367字节，SHA-256 `edd3fee2960607678e82fad93fe6c2f6fc52fe3fdc0f5ce7ea3b2b1d990acb07`，目录校验通过。工作区归档SHA-256 `39b960de7335d8954837cc0508842dc1a7ce686e851ea3640322bc8fad15d3fc`。本轮测试库和诊断缓存按归属清理，本地业务库与数据卷保留。
+- 默认前端4185、后端8080恢复，database/cache健康。Worker使用 `mmos-hr-candidate-214-preview`，Beat限定9项任务，培训真实通知和来源回写关闭。已观察维护与扫描成功，回写0、扫描11人、失败0。报告为 `C:/Users/Administrator/Desktop/学/2026-11-28_远端合并与负责模块本地回归_75103505.md`，证据为 `C:/MMOS2.0/docs/project-progress-evidence/2026-11-28-hr-main-integration-75103505.json`，日志位于 `C:/MMOS2.0/scratch/local-dev/hr-candidate-merge-20261128`。
 ### 2026-11-27 权限「找得到」改造：按菜单定位、反查与就地开通（feature/permission-locator，待合并）
 
 - 目录 `D:\project\Intelligent Business Analysis Platform\.worktrees\permission-locator`，分支 `feature/permission-locator`，基于 main `db8ddfd2`。功能提交 `bffc55d92b0ebe135c6f77d62c5e2dfaaac6f01a`、`c9c408850977b66a0de21c8188af0bac7907b0d0`、`65d32dac048ba2ab4a612527a458f55608121949`、`870e23d5121dbe1a993ad36b45c75baf448f3ad1`、`f6da8860b4afac1645eecd2384053881efd571c3`、`870e4344b4da5d69f04882b12c1f5bf8f7c13430`，另含本条文档提交。未合并 main、未推送、未部署。
@@ -1884,3 +2023,330 @@
 - 增量复审（同一子代理，审查 `fe562d53`）：代码与测试无问题，新用例在 main 和去掉快照分支检查的变异体上均由复审方复现失败；指出本记录 2 处低级误述（复审自测项数、与 `acceptance_task_scope` 一致的范围），已在后续提交改正，待复核文档 diff。未采纳的优化建议：审核人分支再断言 `can_approve` 为真（不阻塞）。
 - 未验证：远端 CI 与全量回归；HTTP 层合并审批候选接口未在仓库测试中断言（复审时用临时探针验证过，未保留）。
 - 下一步：增量复审确认后，待用户确认合并入 main 并清理 worktree 与分支；推送另行确认。
+- 2026-12-02：按用户要求合并 origin/main `1edf2eef`（仅本文件冲突，两侧记录均保留），推送分支并开 PR 合入 main。远端 CI 以 PR 检查结果为准。
+
+### 2026-11-28 在项人员与待分配人员重构（feat/personnel-pool-refactor，待合并）
+
+- 角色：全栈工程师。目录 `D:\project\Intelligent Business Analysis Platform\.worktrees\personnel-pool-refactor`，分支 `feat/personnel-pool-refactor`，基于本地 main `fad59b9cd7bfcadd21aeb2df93daa1f88f5ea95e`。提交：`188176ee164395bf2f01a96a7b0e7f04d149a20b`（后端：短期使用须主动归还）、`95e58ac9d52594635c027b03105111aad0c17069`（测试按显式归还规则对齐）、`c5602567a70142a74774787b6224a9b254efe641`（契约与 API Client）、`1850c647039f44d53d9137ee96dc18465264758d`（前端拆页与统一提人弹窗），另含本条文档提交。未合并 main、未推送、未部署。
+- 需求口径（用户 2026-11-28 确认，详见 `docs/domain/personnel-scheduling.md` “2026-11-28 用户确认”）：
+  - 记录类页签只放在“在项人员”，“待分配人员”只保留人员池；
+  - 短期使用到期不自动结束，显示“已到期待归还”，提醒借入 PM 和 PA，归还前继续占用；只有借入项目当前 PM 或其 PA 能归还，原 PM 不能代为归还；
+  - 调休实习生保持直接提取，无需审批，也不选长短期；
+  - 借调确认后到归还或取消前，此人从全职池隐藏，不能再对其发起或确认短期、长期使用；存量预订通过预检人工处理。
+- 后端（annotation 模块，无模型改动、无新迁移）：
+  - 新增未归还借调占用规则：冲突按 `[starts_on, ∞)` 计算，每日覆盖到归还为止；
+  - 新错误码 `LOAN_NOT_RETURNED`、`FOLLOWING_PLAN_EXISTS`、`AWAITING_RETURN`；
+  - 到期任务中，`end_loan` 仅处理历史补办借调；新增 `overdue_loan`，按 `loan_overdue:{pk}:{version}` 每个版本只提醒一次，收件人为借入 PM 和借入项目 PA；
+  - 允许超期归还，归还后 `ends_on` 为当日；
+  - 在项人员借入行带 `return` 动作与 `overdue` 字段；新增待办 `PERSONNEL_RETURN`；
+  - 预检命令 `preview_personnel_scheduling` 新增 `BOOKED_BEFORE_RETURN`。
+  - 按用户 2026-11-28 确认，人员调配通知（`personnel_notices.LABELS`）与待归还待办标题统一为“长期使用”“短期使用”“预计释放”（提交 `66b1475d2c7f00bda20e29f8a4e526abfc0ed20d`）；权限名称（如“人员预释放”“归还借调人员”）和内部代码保持原名，改权限名需新增迁移，未做。
+- 契约：`ScheduleRow.overdue` 与待归还待办计数已导出到 `contracts/openapi`，并重新生成 `packages/api-client`。本机没有 uv，改用主仓库 venv python 直接运行 `scripts/export_openapi.py`。
+- 前端：
+  - `PersonnelSchedulingPage` 拆为 `ProjectPeoplePage`（人员列表、申请与审批、调休记录、产出核实与补办、通知与日志）和 `PersonnelPoolPage`（调休实习生、已释放全职）；旧的待分配人员记录链接替换跳转到在项人员对应页签；
+  - 抽出 `useSchedulingWorkspace`、`viewConfig`、`ScheduleFilters`、`ProjectSidebar`、`ScheduleTable`；
+  - 已释放全职的按钮、拖拽和批量操作都进入同一个“提到我的项目”弹窗。弹窗内选择长期或短期使用，分别提交原有的 `transfer`、`loan` 命令；短期使用必填“计划使用至”；
+  - 预计释放时间提供快捷选项；借入行显示“归还”与“已到期待归还”；文案统一为长期使用、短期使用、预计释放。
+- 本地验证：
+  - 后端：改动文件经测试门禁定向运行 109 项通过；Ruff（`scripts/static_checks.py`）、`python manage.py check`、`makemigrations --check --dry-run` 通过，无新迁移。
+  - 前端：ESLint、`pnpm typecheck`、`pnpm build:web` 通过。没有 uv，所以 `pnpm verify:static` 拆为 `static_checks.py` 与 `pnpm lint` 两步运行。
+  - Vitest：人员调配、待办与 `src/app` 目录共 25 个文件 302 项，首次运行 2 项失败。一项是新增归还用例未等待弹窗完成显示，补上等待后 `ProjectPeoplePage.test.tsx` 19 项通过。另一项是 `App.test.tsx` 在 25 个文件并发时超过 15 秒，单独重跑 35 项通过，未改代码。`preview` 相关 11 个文件 90 项通过。
+- 数据库基线不一致：AGENTS.md 所写的 `C:\MMOS2.0\.env` 不存在，`C:\MMOS2.0` 整个目录也不存在。主仓库 `.env` 中没有数据库连接项，Django 和 Pytest 使用 settings 默认值连接 `127.0.0.1:5432`。2026-11-28 复查时，该端口由 `enterprise-erp-postgres-1` 映射；`mmos12-local-postgres-1` 未映射宿主机端口，AGENTS.md 所写的 `15432` 当前没有映射。本轮测试结果基于实际连接的库，基线问题待用户确认后修正。
+- 进度主记录：AGENTS.md 指定的 `C:/MMOS2.0/docs/project-progress.md` 不存在，本条写在仓库副本 `docs/project-progress.md` 中。
+- 未完成项：ChatGPT 内置浏览器实际验收未执行；定向 Playwright 主流程未运行；指定提交的完整远端 CI 未运行。待用户确认后再合并 main，并清理 worktree 与分支。
+
+### 2026-11-28 在项人员与待分配人员重构合并入 main
+
+- 用户 2026-11-28 确认两项：后端通知文案统一，分支合并。
+- 文案统一：提交 `66b1475d2c7f00bda20e29f8a4e526abfc0ed20d`、`b128f31b7d7b1f9783de40b533f1d77ba3fa6de1`。人员调配通知标题和待归还待办标题改为“长期使用”“短期使用”“预计释放”，例如“长期使用已同意”“短期使用已到期待归还”“预计释放已取消”。权限名称和内部代码不变。测试断言同步更新：PA 代办通知写明“长期使用已同意”，到期提醒不再出现“借调”。
+- 同步 main：分支同步本地 main `7173414a491d584bf66e2109fa630040e6891db9`，同步提交 `ed9245180730c376be692e9883d17278e7f70f58`。唯一冲突在本文件末尾，两边都追加了条目，已按时间顺序保留。main 新增改动只涉及财务、薪资和测试，与人员调配代码没有重叠。
+- 同步后复验（本地局部验证）：
+  - 全仓 Ruff（`scripts/static_checks.py`）退出 0；
+  - `manage.py check` 无问题；`makemigrations --check --dry-run` 无变更；
+  - 测试门禁 `backend-fc7cda18fd6b`（HEAD `ed924518`，6 个人员调配测试文件 222 项）：221 项通过，1 项失败。失败项是 `test_pa_notice_failure_retry_deduplicates_without_business_replay` 仍断言标题含“确认”，与新文案不符。修正断言后，门禁对该文件复跑（HEAD `b128f31b`，29 项）全部通过；
+  - 前端与契约没有新改动，本轮未复跑前端检查。
+- 合并：以 `--no-ff` 合入本地 main，随后移除 worktree 和分支。未推送，未部署。
+- 未完成项不变：ChatGPT 内置浏览器实际验收、定向 Playwright 主流程、远端 CI 均未执行。数据库基线问题见上一条。
+
+### 2026-11-29 同步远端主线、推送并局域网部署 `53019950`
+
+- 用户 2026-11-29 明确要求“推送然后部署到服务器”。
+- 同步：在 worktree `chore/sync-origin-main` 中，把本地 main `29731253561667d06fc0a3ae7ad90bbe704448b8` 与 origin/main `b9a03c37982c42a12df213e8f720cfb71d1f0c23` 合并，得到 `53019950e37d16c580aa0cdbc9d111a07e53f031`。origin 一侧包含 PR #21（后端测试套件卡住修复）和 PR #22（HR 候选人库与项目培训），共 8 个非合并提交。冲突有三处：`apps/erp-server/tests/test_model_ownership.py` 和 `apps/erp-server/tests/test_resignation_authorization_boundaries.py` 采用 origin 版本；本文件两边都追加了条目，按时间顺序保留。
+- 本地验证（指定提交 `53019950`）：
+  - `scripts/static_checks.py`、`corepack pnpm lint`、`pnpm typecheck`、`manage.py check` 通过，`makemigrations --check --dry-run` 无变更；重新导出 OpenAPI 后契约无差异。
+  - 测试门禁 `backend-6f16b44b0bb6`：按改动范围选中 474 项（全量 10674 项），4 个分片均退出 0，`passed: true`，用时 1217 秒。
+  - Vitest：45 个文件与门禁并发运行时，`App.test.tsx:506` 超时失败；单独复跑该文件 35 项通过，未改代码。
+  - `pnpm build:web` 通过，`runtime-version.json` 的 revision 为 `53019950e37d16c580aa0cdbc9d111a07e53f031`，不带 `-dirty`。
+- 推送：主工作区 main 快进到 `53019950`。用户未提交的 `AGENTS.md` 先用唯一标签暂存，再按 SHA 恢复，恢复后内容与演练合并结果逐字一致。`git push origin main` 的范围为 `b9a03c37..53019950`，其中也包括此前只在本地 main 上的合并提交，例如 `7173414a`、`29731253`。
+- 部署：已通过 SSH 在 `mc@192.168.109.52` 完成发布。后端镜像为 `mmos-server:deploy-53019950-20261129`，前端镜像为 `mmos-web:deploy-53019950-frontend-20261129`，分别以 `2afdc134` 的两个镜像为基础覆盖源码和前端产物。正式服务从 `2afdc134` 切换到目标版本，attendance-test 专用服务仍停在 `64faa2ce`，未动。
+  - 发布归档目录为 `/home/mc/mmos/builds/main-53019950-20261129-0048`。目录中保存源码包、前端包、镜像构建日志、旧 Compose 与配置备份、sqlmigrate 预览、迁移日志、健康检查、容器清单，以及部署前后的 Beat 列表。
+  - 准备阶段只构建镜像和做检查，不触碰运行中的服务。结果：`manage.py check` 无问题，迁移计划共 13 条，漂移检查无变更。sqlmigrate 预览的语句为 ALTER TABLE 47 条、CREATE INDEX 25 条、CREATE TABLE 10 条、CREATE UNIQUE 3 条。第一次准备时，compose diff 管道在 `pipefail` 下退出 1，脚本中止，运行中的服务未受影响。确认没有容器使用新标签后，删除新标签，在该行末尾加上 `|| true` 后重跑，通过。
+  - 只读数据核对：`payroll_trainingsubsidypayable` 有 1 行，`min(days)=0.5`；`hr_onboardinghandoff` 和 `feishu_personal_attendance_read` 均为 0 行。`payroll.0012`、`hr.0060`、`integration.0057` 中的约束和精度变更对存量数据都成立。
+  - 切换前停止了 11 个写入服务和入口，然后生成 PostgreSQL custom-format 备份 `/home/mc/mmos/builds/main-53019950-20261129-0048/backup/enterprise_erp.dump`。备份大小 `216360135` 字节，SHA-256 为 `8106e06dff6c0d299aa883b52d71ed8b5d45eb3599b0c1b055413d0bb3ec397b`。在 PostgreSQL 容器内执行 `pg_restore --list`，校验到 338 个表数据条目。
+  - 数据库按完整迁移图应用了 13 条迁移：`annotation.0160`，`hr.0058`（两条）、`hr.0059` 至 `hr.0062`，`integration.0053` 至 `integration.0057`，以及 `payroll.0012`。迁移后 `migrate --check` 通过。
+  - 发布验证通过：`http://192.168.109.52:4175/health/ready` 返回数据库和缓存正常；前端 `runtime-version.json` 与后端 `/app/REVISION` 均为 `53019950e37d16c580aa0cdbc9d111a07e53f031`；11 个服务都运行在新镜像上；部署后 3 分钟内，5 个关键容器日志中没有 Traceback 或 ERROR。
+  - Beat 定时任务列表在部署前后一致，共 18 项。服务器 `backend.json` 中的 `CELERY_BEAT_SCHEDULE` 会覆盖代码中的定义，所以代码新增的定时任务（例如 `recover-attendance-approval-reads`）目前没有在服务器上启用。是否把它加入服务器配置，需要另行决定。
+  - 回滚时优先使用已归档的旧 Compose 和 `2afdc134` 旧镜像，不反向删除本次新增的表。如果新版本已经产生业务写入，恢复数据库备份前需要另行评估备份之后的数据差异。
+- 远端 CI：Engineering baseline run `46167098982`（push 触发，headSha `53019950`，创建于 2026-11-28T16:48:18Z）。2026-11-29 复查时状态仍为 queued，不能声明通过。
+- 未完成项：内置浏览器的登录后页面验收和定向 Playwright 主流程均未执行；远端 CI 尚未完成。AGENTS.md 指定的 `C:/MMOS2.0/docs/project-progress.md` 仍不存在，本条写在仓库副本中。
+
+### 2026-11-29 产出核实原因中文文案合并入 main
+
+- 用户 2026-11-29 要求补上“产出核实与补办”页签“核实原因”列缺少的中文文案，随后同意合并到 main 并推送到 origin。
+- 改动：提交 `9888a73d82d676bb9996a172b13c5ec0f7fc04f5`，分支 `fix/output-review-reason-labels`，基于 origin/main `dda81357208695cf4cf8744efdc0327d7ac113c5`。在 `apps/web-admin/src/features/personnel-scheduling/labels.ts` 中补上 11 个原因代码的中文文案：`IDENTITY_UNVERIFIED`、`SOURCE_INACTIVE`、`SOURCE_UNVERIFIED`、`UNCONFIRMED`、`MISSING_HOURS`、`ZERO_HOURS`、`NEGATIVE_HOURS`、`FUTURE_ATTENDANCE`、`PROJECT_PM_UNVERIFIED`、`MANAGEMENT_UNVERIFIED`、`CLASSIFICATION_UNVERIFIED`。这些代码来自 `personnel_reconciliation.py` 的 `_source_reason` 和 `_coverage`。批量结果中的错误码用的是同一个 `label`，也随之显示中文。`WITHDRAWN` 沿用与状态共用的“已撤回”。只改前端，不涉及后端、契约或迁移。
+- 测试：`ProjectPeoplePage.test.tsx` 新增用例，断言 cases 视图的原因列显示中文、不出现原因代码，并逐一检查 `refresh_output_cases` 会生成记录的 14 种原因都有文案。
+- 本地验证（提交 `9888a73d`）：`corepack pnpm lint`、`corepack pnpm typecheck`、`scripts/static_checks.py` 通过；`personnel-scheduling` 目录 Vitest 6 个文件 40 项通过。
+- 合并：主工作区 main 先从 `181eca62` 快进到 origin/main `dda81357`，再以 `--no-ff` 合入，合并提交 `1633d1941402d345a9a4aaea331b5a86baad2bb0`。它的树与 `9888a73d` 相同，本地验证结论适用。用户未提交的 `AGENTS.md` 与两份 superpowers 草稿未改动。
+- 未完成项：真实页面未点验；远端 CI 以推送后的实际状态为准；本次未部署。
+
+### 2026-11-29 申请记录与待办入口合并入 main
+
+- 用户 2026-11-29 询问在项人员“申请与审批”中的审批是否放到待办更好，确认按推荐做法开分支实现，随后同意合并到 main，并要求合并完推送到 origin。
+- 改动：提交 `3f39c06bba26e34058b1d4f717543677183109b1`，分支 `feat/personnel-requests-todo-entry`，基于 `181eca62`。业务口径见 `docs/domain/personnel-scheduling.md` 的“2026-11-29 用户确认”，接口与页面说明见 `docs/runbooks/personnel-scheduling.md` 的“2026-11-29 申请记录与待办入口”。
+  - 后端：`scheduling/rows` 新增可选参数 `todo`（`confirm` / `return`），仅限 `view=requests`，其他视图返回 422。筛选复用 `personnel_schedule_todos` 待办投影，与 `todo-counts` 口径一致；全部记录中待我处理的排在最前。权限、数据范围、状态校验不变，无迁移。
+  - 前端：页签“申请与审批”改名为“申请记录”，新增“全部记录 / 待我确认 / 待归还”切换；待办中心“人员调配待确认”“短期使用待归还”分别带 `todo=confirm`、`todo=return` 跳转。
+  - 契约与生成客户端已重新导出并提交。
+- 同步：main 在开发期间前进到 `f1fb58c93d17819d5ac110bf6f88abc96ec08362`（与 origin/main 一致），在分支上合并为 `889c3c1a05db1b880e4dc9179ca9b3059fb789a9`，无冲突；重新导出契约和客户端与合并结果一致。
+- 本地验证（指定提交 `889c3c1a`）：`scripts/static_checks.py`、`corepack pnpm lint`、`corepack pnpm typecheck`、`manage.py check` 通过，`makemigrations --check --dry-run` 无变更；`test_scheduling_workspace.py` 与 `test_personnel_transfers.py` 直接 pytest 共 96 项通过（其中新增 2 项）；`personnel-scheduling` 目录及 `SchedulingTodoLinks`、`TodoPage`、`TodoWorkspace` Vitest 9 个文件 78 项通过（其中新增 5 项）。
+- 合并：主工作区 main 以 `--no-ff` 合入，合并提交 `185c8840140dc4a5a99683da091013477981f21b`，树与 `889c3c1a` 相同，本地验证结论适用。用户未提交的 `AGENTS.md` 与两份 superpowers 草稿未改动。
+- 未完成项：内置浏览器实际验收、定向 Playwright、`pnpm build:web`、后端测试门禁 `test-backend.py` 均未执行；推送范围为 `f1fb58c9..`（至包含本条记录的提交），远端 CI 以推送后的实际状态为准，不能据本地结果声明通过；本次未部署。
+
+### 2026-11-29 财务模块交互与排版 P0（分支待合并）
+
+- 用户 2026-11-29 要求审查财务模块的交互、冗余、入口与排版，确认“客户入口留在顶级菜单，财务首页新建一个，PMO是需要有带开票入，按照建议执行”（“带开票入”按 PMO 待开票入口理解）。依据为 `C:/Users/Administrator/Desktop/学/2026-11-29-财务模块交互与排版审查-e016a75b.md`；财务首页 `/finance` 放到 P1。
+- 分支 `feat/finance-ux-p0`，worktree `.worktrees/feat-finance-ux-p0`，基于 `e016a75b`，共 6 个提交：
+  - `cfadcfc4be1c0ab6308e08bacbad6e50524039aa` 菜单重组为“资金 / 开票与回款 / 审批与付款”，新增 PMO“开票安排”入口 `/billing-applications`（后端菜单位置目录同步登记）。
+  - `15c10531b498d2a7dbf2e7e126fe5a82945a88d2` 统一财务术语（含后端 3 条只读提示由“银行管理”改为“银行账户”）。
+  - `0221d3e610a8f7bd2269a80826da705428093191` 技术信息折叠、隐藏原始 ID。折叠只是前端展示，不是权限边界。
+  - `27478138441a5c2c7d00ce7b6030c6bf2a0be820` 详情页保留返回上下文；日记账入口带当前分析期；修正若干小缺陷。
+  - `a4dbae12bf3d3699afaaef8f9c00ea0be6b75d49` 删除无挂载点的余额面板、期初历史、核对弹窗，旧开票申请列表与合并组切换，以及空组件 FinanceEditor 和无调用方的前端写入包装。后端接口与 OpenAPI 契约不变，未重新生成 api-client。
+  - `6eb9f42e8be9bfa3fc0c748d76ba4caac0a188d1` 每个工具栏只保留一个主按钮；财务概览的收付款方搜索并入筛选行；合同的搜索、类型、状态筛选在停止输入 300ms 后生效，清空时立即生效。
+- 合同类型和状态仍为文本框，因为它们来自飞书同步的自由文本，后端按完整值精确匹配，也没有选项接口。改成下拉需要后端新增选项接口，放到 P1。
+- 本地验证（指定提交 `6eb9f42e`）：
+  - `corepack pnpm lint`、`corepack pnpm typecheck`、`scripts/static_checks.py`、`manage.py check` 通过；`makemigrations --check --dry-run` 无变更。
+  - 定向 Vitest 覆盖本分支改动所在目录（settlement、todos、shared/navigation、app、banking、contracts、finance-approvals、operations、part-time-settlements、position-costs，以及 QuotationAmendment、MasterDataPage），共 95 个文件 1131 项通过。
+  - 后端门禁 `test-backend.py` 选取 7 个相关文件 80 项，77 项通过，`test_permission_locations.py` 3 项失败。在基线 `e016a75b` 上复现同样 3 项失败，属于既有问题：
+    - 人事培训相关的 2 个权限没有登记页面；
+    - 委托类权限数量为 13，测试期望 12；
+    - `/project-personnel` 路由没有登记（基线上被更早失败的合同名称断言遮住，本分支修正合同名称后才暴露）。
+  - 本次未修改人事权限目录。
+- Playwright（document-specs，模拟接口）：
+  - `cash-balance.spec.ts`（在 `a4dbae12` 上运行）剩余场景在两种宽度下均失败，属于基线问题：测试未模拟 `bank-account-options` 接口，弹窗标题已改为“收支详情”。
+  - `finance-dashboard.spec.ts` 在“当前公司余额”处失败，这段文字在基线上已不存在。
+  - 两个用例都未修复。`project-specs/finance-cash.spec.ts` 的主按钮断言已同步更新，但需要真实后端，未运行。
+- 未完成项：
+  - 真实页面未点验，`pnpm build:web` 未执行；
+  - 合并到 main 和推送需要用户明确同意，远端 CI 未运行，不能据本地结果声明通过；
+  - 本次未部署。
+  - 后续 P1：`/finance` 财务首页、岗位成本名称字段、合同类型/状态选项接口；之后做 P2。
+
+### 2026-11-29 财务模块交互与排版 P0 合并入 main
+
+- 用户 2026-11-29 同意“合并推送”。
+- 同步：合并前 origin/main 已前进到 `87d91810`（PR #25 `hrchange3`，人事流程与档案归档）。先把 main 合入分支，同步合并提交 `a3efdafd22e9f7a444c7923cde0d5f9c84838f21`。两边都改过的 4 个文件（`HistoricalContractsDrawer.tsx`、`MasterDataPage.tsx`、`TodoList.tsx`、`ContractsPage.test.tsx`）自动合并，没有冲突，两侧改动都保留。
+- 本地验证（指定提交 `a3efdafd`）：
+  - `scripts/static_checks.py`、`corepack pnpm lint`、`corepack pnpm typecheck`、`manage.py check` 通过；`makemigrations --check --dry-run` 无变更。
+  - 定向 Vitest 95 个文件 1131 项通过（与上一条记录同一范围）。
+  - 后端门禁 run `backend-98c6029cc0ba` 选取 7 个文件 80 项，77 项通过；`test_permission_locations.py` 3 项失败，断言内容与基线 `e016a75b` 相同（2 个培训权限无登记页面、委托数 13≠12、`/project-personnel` 未登记），合入上游后没有新增失败。
+- 合并：主工作区 main 以 `--no-ff` 合入，合并提交 `efd6eb4c1ac741b4ecbfd797886bfe8e4e5b18ca`，树与 `a3efdafd` 相同，本地验证结论适用。用户未提交的 `AGENTS.md` 与两份 superpowers 草稿未改动。
+- 推送范围为 `87d91810..`（至包含本条记录的提交）。远端 CI 以推送后的实际状态为准，不能据本地结果声明通过。
+- 未完成项：
+  - 真实页面未点验；`pnpm build:web` 和需要真实后端的 `project-specs` Playwright 未执行；
+  - `document-specs` 中 `cash-balance`、`finance-dashboard` 两个基线失败未修；
+  - 本次未经独立审查窗口复审，用户直接同意合并推送；
+  - 本次未部署。
+
+### 2026-11-29 远端 CI 后端基线失败修复合并入 main
+
+- 背景：远端 CI “Engineering baseline” 自 2026-10-14 起没有通过过。在 `dda81357`（run 46208600533）上，“Verify Django and migrations” 步骤失败 120 项：主后端套件 115 项，事务套件 5 项。本地门禁抽样复现结果相同，属于代码或测试问题，不是 CI 环境问题。
+- 用户 2026-11-29 同意把 `fix/ci-baseline-failures` 合并到 main 并推送，不部署。
+- 范围：10 个主题分支先合入集成分支 `fix/ci-baseline-failures`，分别是 `fix/ci-boundaries`、`fix/ci-org-hr`、`fix/ci-migrations`、`fix/ci-outputs`、`fix/ci-project-read-budget`、`fix/ci-todo-budget`、`fix/ci-finance`、`fix/ci-requirements`、`fix/ci-receipt-budget`、`fix/ci-acceptance-review-conversion`。大多数提交只是让测试跟上已有的有意改动；改变运行行为的提交如下：
+  - `fe7b1fe1`：停用客户下的需求不能重新上架。
+  - `7022b565`、`fd872505`：引用非 READY 文件时返回 404 `HttpError`。
+  - `6cc54ea6`：跨模块导入改走公开的 `types` 和 `services`。
+  - `4802ac41`：登记 2.14.0 培训权限和当前菜单页面。
+  - `8d7c359a`、`56bd64d7`、`0dae20aa`：复用请求内的 IAM 快照，不再重复计算权限。
+  - `4cdd605e`：回款关联目标只加载一次；回款响应的 SQL 预算重新定为 LEGACY 245、GRANULAR 325。
+  - `f665c455`：转换时只把验收审核复制给 PMO 审核策略角色的绑定；转换器补上资格检查，runbook 和规格同步修改。
+- 用户确认的口径（2026-11-29）：
+  - 停用客户下的需求不能重新上架；
+  - PA 查看本人月度出勤保持现状；
+  - 冻结公司的开票候选测试属于旧测试；
+  - 试用资源返回已退出成员，并带 `current_member=False`；
+  - 非 READY 文件返回 404；
+  - 财务合同菜单保持“公司合同”。
+- 同步 main：合并前 origin/main 已前进到 `48e502a8`，同步合并提交为 `40451986519ee77b5d9a7198e7d05b9d862c23d5`，解决了 6 处冲突：
+  - 转换器覆盖版本：两边都从 v26 升到了 v27，所以改为 `material-profile-explicit-grants.v28`；
+  - 菜单名称：取 main 的“公司合同”；
+  - `test_output_read_authorization`：项目状态取 `OPERATING`；
+  - `onboarding_anomalies.py`：同时保留改走公开 `annotation.types` 的导入和 main 新增的审批服务导入；
+  - `test_hr_approval_definitions`：取 main 版本，其中已包含个人信息变更的执行。
+
+  同步后，固定业务目录的测试缺少 main 新增的 `hr.correct_onboarding_material_personal` 和 `hr.correct_onboarding_material_bank`，在 `dfdbfa58bbfa5bd57e4f17ac690d7361b081fd3a` 补上。
+- 本地验证（`40451986`）：
+  - `scripts/static_checks.py`、`corepack pnpm lint`、`corepack pnpm typecheck` 通过；
+  - OpenAPI schema、生成的 TS client 和 CLI manifest 与导出结果逐字节一致。本机没有 uv，`pnpm contracts:check` 无法运行，按它的比对逻辑手工完成；
+  - 后端门禁 run `backend-950773b4c465`：选取 192 个文件，共 4531 项（总数 10787），覆盖 CI 基线 120 个失败项所在的全部文件。结果 4526 项通过、3 项跳过、2 项失败。`manage.py check` 和 `makemigrations --check --dry-run` 在门禁内执行并通过。
+  - 2 项失败：
+    - `test_directory_account_confirmation.py::test_leaving_person_is_not_eligible_for_account`：基线已知项，归 `fix/leaving-access-until-cutoff` 处理，本分支未修；
+    - `test_granular_settlement_catalog.py::test_catalog_extends_43_operations_without_automatic_grants`：同步带来的固定清单缺项，已由 `dfdbfa58` 修复。门禁 run `backend-781f07e3948b` 在 `dfdbfa58` 上复跑该文件，4 项全部通过。
+- 分阶段的历史结果：
+  - `f665c455` 选取 703 项，全部通过；
+  - `4cdd605e` 的 run `backend-a7faabdc5f73` 共 509 项，全部通过；
+  - 同步前的集成提交 `7ee6bd4a`，run `backend-615d9dfb5a45` 共 3560 项：3558 项通过、1 项跳过、1 项失败（即上面那项基线已知失败）。
+- 合并：在主工作区的 main 上用 `--no-ff` 合入，合并提交为 `81c5cf8c6eec05a52c5f4b1fbf28e02aaf9313c7`，它的树与 `dfdbfa58` 相同，本地验证结论适用。用户未提交的 `AGENTS.md` 和两份 superpowers 草稿没有改动。
+- 推送范围为 `48e502a8..`（到包含本条记录的提交为止）。本地只跑了选定范围，不是全量回归；远端 CI 以推送后的实际结果为准，不能据本地结果声明通过。
+- 未完成项：
+  - 需要用户定口径：HR 审批定义的 schema 哈希、capabilities 去重、runbook 里“有效产出量”的表述、422 还是 404 以及 `save_customer` 的校验顺序、`settlements.py:630` 的账期来源、服务器 `backend.json` 的 beat 配置覆盖了代码默认值、AGENTS.md 中进度主记录路径 `C:/MMOS2.0/...` 不存在；
+  - 优化建议，未实施：
+    - LEGACY 下能力接口汇总的 `approve_acceptance`/`return_acceptance` 没有叠加 PMO 审核资格，与验收单按钮的判断不一致。按钮本身已正确把关，所以不算缺陷；
+    - 现金接口按项目校验回款，固定成本约 56 条 SQL/项目；
+    - `validate_links` 仍逐行查询；
+    - 入职合同失败时的飞书提醒应改走 `transaction.on_commit` 加 Celery；
+    - 任职快照可以批量获取；
+    - `access.py:810/815` 可以改用 `select_related`；
+  - 本次未经独立审查窗口复审，用户直接同意合并推送；
+  - 本次未部署。
+
+### 2026-11-30 财务模块交互与排版 P1（分支待合并）
+
+- 用户 2026-11-29 要求在 P0 合并推送后开始 P1：财务首页 `/finance`；合同类型/状态改为下拉（后端新增选项接口）；岗位成本显示名称（后端新增名称字段）；各台账顶部加金额卡片。依据仍是 `C:/Users/Administrator/Desktop/学/2026-11-29-财务模块交互与排版审查-e016a75b.md` 第 157–169 行，其中第 4 条要求把工作台的“财务概览”页签改成指向财务首页的链接。
+- 分支 `feat/finance-ux-p1`，worktree `.worktrees/feat-finance-ux-p1`，基于 `48e502a8`。`bc455bb3e44a474590ba60a141c2d4bafcb18bdd` 合入 main `86fd625d`，该次合并只涉及后端和文档，自动合并，无冲突。主要提交：
+  - `82051205`：合同类型、状态改为下拉，选项按当前账号可见范围提供（新增选项接口）。
+  - `2c0aba3b`：岗位成本显示作业员和公司名称。
+  - `3ddef845`：`packages/ui` 新增金额卡片和列表汇总插槽。
+  - `fe52fe7a`、`57ceb6a9`：回款台账、应收台账的金额卡片，以及应收范围筛选。
+  - `21316755`、`40d2b687`、`abcc5ef9`、`146d7ef6`：开票台账的金额卡片，“待开票”卡可跳转。
+  - `ba47cfbc`、`e6605702`：审批台账的付款金额卡片。
+  - `d5fd3774`、`a7a1a447`：合同台账的“生效中”“即将到期”计数。
+  - `19d939da`：财务首页的应收账龄、月度开票/回款对比和日记账待办。
+  - `9253fa5f`：能力接口补上回款、应收的字段权限，此前缺失。
+  - `68a8576d`：登记财务首页的菜单位置，现金余额的位置改到首页。
+  - `c399beca`：前端财务首页，工作台的“财务概览”页签改为“财务首页”链接。
+  - `0cb8d7c18faa57a2dbe3734d0bd568cec7bfef4a`：e2e 改为从工作台链接进入财务首页。
+- 口径：
+  - 开票台账：只有“待开票”卡可点击，另有“本月已冲销”卡。
+  - 审批台账：“已付”是累计金额，外币和未成功读取的记录不计入。项目付款页没有这组卡片；分组账号的付款卡不可点击。
+  - 合同台账：两张卡都不可点击。
+  - 财务首页：
+    - 待核对包含已作废但仍处于待核对的流水；未关联金额只统计有效流水，并扣除退款。
+    - 无到期日的应收计入“未到期”。
+    - 月度对比中，开票只计 ISSUED，回款只计 POSTED 的 BANK_RECEIPT。
+    - 余额差额取最近一次对账记录，可能已过期（`is_stale`）。
+  - 入口：只有余额权限的账号不显示首页或工作台的财务入口。只有财务权限的账号进入工作台，或打开旧链接 `?tab=cash`，都会重定向到 `/finance`。
+- 本地验证：
+  - `corepack pnpm typecheck`、`corepack pnpm lint`、`scripts/static_checks.py`、`corepack pnpm build:web` 通过（`0cb8d7c1`）。
+  - `manage.py check` 无问题，`makemigrations --check --dry-run` 无变更；OpenAPI schema、CLI manifest 与重新导出的结果一致，api-client 已重新生成并提交（合并 main 后复核）。
+  - 定向 Vitest 80 项通过。`test:web:changed` 976 项中 975 项通过，唯一失败的 `ProjectSigningEditor` 用例在高负载下不稳定，单独复跑通过。
+  - 后端门禁 run `backend-b6164cce12ab`（HEAD `0cb8d7c1`）选取 9 个文件 132 项，全部通过。这 9 个文件是 `test_permission_locations`、`test_finance_capabilities`、`test_finance_home_summary`、`test_settlement_ledger_summary`、`test_settlement_invoice_summary`、`test_finance_approval_summary`、`test_contract_summary`、`test_contract_filter_options`、`payroll/tests/test_position_cost_commands`。合并 main 后，`test_permission_locations.py` 的 3 项基线失败已由 main 的 `4802ac41` 修复。
+- Playwright（operating-ui，模拟接口，自动化测试）：
+  - 财务首页和导航两条用例通过。原 fixture 缺少 `finance_access`、`field_access`，导致金额显示为“无权限”；日记账页另外需要模拟 `bank-account-options`。这些已补上。
+  - 日记账登记流程由 `project-specs/finance-cash.spec.ts` 覆盖，该用例需要真实后端，未运行。
+  - 另有 4 条失败，在 main `86fd625d` 上以同样的断言复现，属于基线问题，本分支未修：
+    - 成本待核对按钮缺失；
+    - 查看上期周报后“详细周报”页签未被选中；
+    - 周报表单填写超时；
+    - partial ratios 用例模拟的是 `operations/summary`，而页面实际读取 `dashboard/read`。
+- 未完成项：
+  - 真实页面未点验；
+  - 本次未经独立审查窗口复审；
+  - 合并到 main 和推送需要用户明确同意，远端 CI 未运行，不能据本地结果声明通过；
+  - 本次未部署。
+
+### 2026-11-30 财务模块交互与排版 P1 合并入 main 并局域网部署 `6ddb3228`
+
+- 用户 2026-11-30 明确要求“合并推送然后部署到服务器”。
+- 合并：合并前 `git fetch` 确认 origin/main 仍为 `86fd625d`，分支领先 20 个提交、落后 0 个。主工作区 main 以 `--no-ff` 合入 `feat/finance-ux-p1`，合并提交 `6ddb3228ee9233a9b6183e3c51e07d137ea7c06b`，树与分支 `426db827` 相同，上一条记录的本地验证结论适用。用户未提交的 `AGENTS.md`（哈希 `005081f7`）与两份 superpowers 草稿未改动。
+- 推送：`git push origin main`，范围 `86fd625d..6ddb3228`。
+- 部署：已通过 SSH 在 `mc@192.168.109.52` 发布。服务器发布前版本为 `53019950`，本次部署实际包含 `53019950..6ddb3228` 的 104 个提交，不只 P1，还包括 PR #25（人事流程与档案归档）、财务 P0 和 CI 基线修复。
+  - 镜像：后端 `mmos-server:deploy-6ddb3228-20261130`，前端 `mmos-web:deploy-6ddb3228-frontend-20261130`，以 `53019950` 的两个镜像为基础覆盖源码和前端产物。`2afdc134..6ddb3228` 之间依赖只多了开发用的 `pytest-xdist`，运行镜像不需要重装依赖；新增的环境变量在代码中都有关闭或为空的默认值，服务器 Compose 未改。前端在合并提交的干净检出上构建，`runtime-version.json` 不带 `-dirty`。
+  - 发布归档目录为 `/home/mc/mmos/builds/main-6ddb3228-20261130-0919`。
+  - 准备阶段一次通过：`manage.py check` 无问题，迁移计划 9 条，漂移检查无变更；sqlmigrate 预览为 ALTER TABLE 26 条、CREATE INDEX 15 条、CREATE TABLE 4 条，没有 DROP TABLE/COLUMN。
+  - 只读数据核对：`iam.0044` 和 `integration.0058` 会删除后重建检查约束。存量 `iam_integrationauthoritygrant.operation` 和 `feishu_approval_evidence.change_type` 的取值都在新约束允许的范围内。
+  - 切换前停止了 11 个写入服务和入口，生成 PostgreSQL custom-format 备份 `backup/enterprise_erp.dump`：大小 `235245130` 字节，SHA-256 `1e8ad0ac501b70e884c0a8ac1efef93e2bc8b8d0d5dda453aaeb805a07ce1bb2`，`pg_restore --list` 校验到 348 个表数据条目。
+  - 迁移：按完整迁移图应用 9 条，即 `hr.0063` 至 `hr.0068`、`iam.0044`、`integration.0058`、`integration.0059`。迁移后 `migrate --check` 通过。
+  - 发布验证通过：
+    - `/health/ready` 显示数据库和缓存正常；
+    - 前端 `runtime-version.json` 与后端 `/app/REVISION` 均为 `6ddb3228ee9233a9b6183e3c51e07d137ea7c06b`；
+    - 11 个服务都运行在新镜像上，attendance-test 专用服务仍停在 `64faa2ce`，未动；
+    - 未登录访问 `contracts/summary`、`contracts/filter-options/contract_type`、`cash-journal/summary` 返回 401（接口已上线），`/finance` 返回 200；
+    - 部署后 3 分钟内，6 个关键容器日志中没有 Traceback、ERROR 或 CRITICAL。
+  - Beat 定时任务列表在部署前后一致，共 18 项。服务器 `backend.json` 中的 `CELERY_BEAT_SCHEDULE` 覆盖了代码，所以 PR #25 新增的 `recover-personnel-attachments` 目前没有在服务器上启用，是否加入需要另行决定。
+  - 回滚时优先使用已归档的旧 Compose 和 `53019950` 旧镜像，不反向删除本次新增的表；如果新版本已经产生业务写入，恢复数据库备份前要另行评估差异。
+- 清理：`.worktrees/feat-finance-ux-p1` 已移除；Windows 残留的 1178 个 pnpm junction 和空目录已逐个非递归删除；分支 `feat/finance-ux-p1` 已删除。门禁报告 `backend-b6164cce12ab` 已复制到私有发布备份目录。
+- 远端 CI：Engineering baseline run `46333810309`（push 触发，headSha `6ddb3228`，创建于 2026-11-30T01:15:41Z），写本条时仍在运行，不能声明通过。上一轮 `86fd625d` 的 run 有 2 项已知失败。
+- 未完成项：
+  - 登录后的真实页面未点验；
+  - 需要真实后端的 `finance-cash.spec.ts` 未运行；
+  - 本次未经独立审查窗口复审；
+  - 远端 CI 尚未完成。
+
+### 2026-11-30 财务首页并入工作台页签（feat/workbench-finance-tab，待合并）
+
+- 用户 2026-11-30 要求把财务首页从独立页面 `/finance` 移进工作台，作为页签，顺序为财务首页 → 经营看板 → 详细周报 → 人事看板，并删除财务首页顶部的“财务首页”标题栏。确认的决策：
+  - 各账号原有的落地页不变：有经营看板的进经营看板，否则有人事看板的进人事看板，只有财务权限的进财务首页；
+  - “刷新”按钮一并删除，底部收支分析保留“刷新财务数据”；
+  - 删除左侧“财务 > 财务首页”菜单，`/finance` 跳转到 `/?tab=finance`。
+  - 这替代了上一条 P1 记录中的“工作台页签栏右侧的财务首页链接”和“只有财务权限的账号重定向到 `/finance`”。
+- 分支 `feat/workbench-finance-tab`，worktree `.worktrees/workbench-finance-tab`，基于 main `2c800a4d`。提交 `d169aad084fd70d6f8670c53efd92898373bba57`：
+  - 前端：工作台按权限显示并懒加载财务首页页签；旧链接 `?tab=cash` 视为 `finance`；硬刷新 `/?tab=finance` 时先等全局能力返回再决定页签；删除页签栏的“财务首页”链接、`/finance` 菜单项及其图标；`/finance` 改为跳转；财务首页删除 PageHeader 和刷新按钮。未激活的财务页签不渲染，默认停在经营看板时不请求财务接口。
+  - 后端（仅权限位置元数据）：`finance_home` 改为 `("工作台", "财务首页")`，路由 `/?tab=finance`，`in_navigation=False`；`cash_balance`、`cash_overview` 的位置不变。接口 schema 未变，OpenAPI 和 api-client 无需重新生成。
+  - 测试：新增 `features/finance-home/access.test.ts`，承接从 `navigation.test.tsx` 移出的财务首页可见性用例；同步更新工作台、工作台权限、财务首页、导航的 Vitest 和 `operating-workbench.spec.ts`。
+- 本地验证（`d169aad0`）：
+  - `scripts/static_checks.py`、`corepack pnpm lint`、`corepack pnpm typecheck`、`corepack pnpm build:web` 通过。
+  - 定向 Vitest 6 个文件 137 项通过。`test:changed` 21 个文件中只有 `HrPages.test.tsx` 一项在高负载下超时，单独复跑 62/62 通过，与本次改动无关。
+  - 后端：worktree 中已提交的 AGENTS.md 仍是旧版数据库基线，实际按主工作区 2026-11-28 基线连接 `127.0.0.1:5432`。`tests/test_permission_locations.py` 9 项通过，`manage.py check` 无问题，`makemigrations --check --dry-run` 无变更。
+  - Playwright（operating-ui，模拟接口，无头 Chromium 自动化测试）：本次改动相关的 2 条通过；另有 4 条失败，在 main `2c800a4d` 上以同样的断言复现，即上一条记录中的基线问题，本分支未修。
+  - 实机：在 `127.0.0.1:4186` 启动了分支预览并确认提供的是分支代码；未完成飞书登录，未人工点验，未使用 ChatGPT 内置浏览器。
+- 未完成项：
+  - 登录后的真实页面未点验；
+  - 本次未经独立审查窗口复审；
+  - 远端 CI 未运行，不能据本地结果声明通过；
+  - 本次未部署。
+
+### 2026-11-30 财务首页并入工作台页签合并入 main `2eba2a99`
+
+- 用户 2026-11-30 回复“同意”合并并推送；未要求部署。
+- 合并：合并前 `git fetch` 确认 origin/main 仍为 `2c800a4d`，分支领先 2 个提交、落后 0 个。主工作区 main 以 `--no-ff` 合入 `feat/workbench-finance-tab`，合并提交 `2eba2a9934c989c4fad9dda085903f33d2aa37ad`，树与分支 `2b1caf36` 相同，上一条记录的本地验证结论适用。用户未提交的 `AGENTS.md`（哈希 `005081f7`）与两份 superpowers 草稿未改动。
+- 推送：`git push origin main`，范围 `2c800a4d..2eba2a99`。
+- 远端 CI：Engineering baseline run `46345374801`（push 触发，headSha `2eba2a99`，创建于 2026-11-30T03:10:26Z），写本条时仍在排队，不能声明通过。上一轮 `6ddb3228` 的 run `46333810309` 结论为 failure，失败在 `Verify Django and migrations` 步骤：后端 2 项失败（`test_leaving_person_is_not_eligible_for_account`、`test_detail_separates_unconnected_legacy_from_conflicting_receipt`），10481 项通过。
+- 清理：4186 分支预览已停止；`.worktrees/workbench-finance-tab` 已移除，移除前先删除了 `apps/web-admin/dist`，残留的 1178 个 pnpm junction 和 619 个空目录已逐个非递归删除（无残留文件，junction 目标均在该目录内）；分支 `feat/workbench-finance-tab` 已删除。
+- 未完成项：
+  - 登录后的真实页面未点验；
+  - 本次未经独立审查窗口复审；
+  - 远端 CI 尚未完成；
+  - 本次未部署，局域网服务器仍为 `6ddb3228`。
+
+### 2026-11-30 全栈开发交接 · MMOS-158 人员主库工作经历自动提取
+
+- 本地工作区 `/Users/alyn/Documents/MMOS2.0`，分支 `feat/work-experience-summary`，HEAD 及本机重新查询的 `origin/main` 均为 `59f2409ab39e6863082e437f18dab51e756df0f1`。未提交开发快照排除本进度文件后共 44 个文件：按 UTF-8 路径排序的 `路径 + NUL + 文件 SHA-256 + LF` 清单摘要为 `469c61ebd4420eade239fba067b3b1e85d08c167dfa6bb94366aef554249390d`。未经独立复审，未提交、未推送、未开 PR，暂无对应远端 CI。
+- 依据已审批《人员主库工作经历自动提取开发交付文档》及招聘判断规则 V1.0。用户后续指定专用 PP-OCR 替代大模型 OCR；有有效文本层的 PDF、DOCX、TXT 直接取文字，扫描 PDF 和图片走 PP-OCR，摘要服务只收文字。新增 HR `0070`，既有入职流程凭原关联承接，候选人与人员两侧不新增人工修改、复核或附件访问权。授权详情保持 `workExperienceSummary: string | null`；未确认独立招聘工具实际调用路径。
+- OCR 单独部署在 `mc01` 的 `/opt/mmos-ppocr`，容器 `mmos-ppocr-ocr-1` 健康，只绑定 `127.0.0.1:18761`；PaddlePaddle 3.3.0、PaddleX 3.3.10、`PP-OCRv5_mobile_det` / `PP-OCRv5_mobile_rec`，限制 2 CPU / 2 GiB。通过 SSH 临时转发，由本地 MMOS 适配器验证合成中文 PNG（1.53 秒）及无文本层的 11 页 PDF（16.32 秒，验证末页）。未提交真实简历、未修改生产 MMOS/反代/ACL。当前 MMOS 容器无已接通的私有 OCR 路径，摘要 Key 未配置，功能开关保持关闭；详见 [配置、上线与停用](runbooks/work-experience.md)。
+- 飞书只读核对：候选人与主库的简历字段 ID 和附件类型都匹配。两表各抽 50 行，仅查看附件元数据，分别有 50 / 30 个附件，样本无多附件记录，且所有附件均未返回 `upload_time`。官方文档未承诺附件数组按上传时间排序。本地以时间唯一证明最新时选择该附件；缺失或并列时安全停止并记原因，不猜测顺序。生产多附件顺序验证是上线前阻塞项。
+
+| 第 9 章用例 | 本地结论与证据 |
+| --- | --- |
+| 9.1 A/B 公司、互补课程项目、两池命中、详情全文 | 自动化通过：有具体交付的 A 优先于更新的 B，含 6 个月，课程标注项目实践；两池按「字幕」「语音转写」查对应句，前端高亮，详情显示全文。见规则、人员池接口及组件测试。未做登录后内置浏览器点验。 |
+| 9.2 摘要依据 | 自动化通过：保留年份、原时长、至今；日期冲突省略时间但保留有据职责；不把他人、协助或团队成果改作个人事实。摘要网关仍是 mock。 |
+| 9.2 存量范围与最近附件 | 自动化通过：在职全职、实习生、在途候选可补；已离职、拒绝、源表淘汰及已有摘要跳过；两份有时间的简历正确选最新。真实多附件没有可信时间来源，按失败留痕，不计真实验收通过。 |
+| 9.2 空结果与临时故障 | 自动化通过：读完无经历与 OCR 超时分别留痕；超时可自动补投至上限，其他记录正常完成，不覆盖已有摘要。Broker 投递 mock，实际 OCR 单独通过合成烟测。 |
+| 9.2 承接顺序 | 自动化通过：先提取、先入职后重试、处理时建档均归同一人；拒绝或关联凭证不一致不写主库，重投不重复生效。 |
+| 9.2 权限与搜索 | 自动化通过：两个不同权限的测试账号验证范围外无命中，未入池不匹配，姓名/工号兼容且不因摘要为空失效，双命中去重；详情和简历下载仍分别授权。 |
+
+- 本地验证：`pnpm verify:static`（含 Ruff 与 ESLint）、Django check、迁移漂移检查、OpenAPI 和客户端生成、一致性检查、TypeScript 检查、生产前端构建通过；隔离 PostgreSQL 18 后端专项 69 项、人员池/详情/人员跳转组件 98 项通过。全量前端首次 3033 通过 / 5 失败；其中 2 项缺少 `python` 命令，补 PATH 后通过；项目签约的可见性断言复测仍有失败，原始基线同一批 53 项一次通过，未判定为基线缺陷或本次回归，不作为全量通过。更广的 HR、标注和集成模块回归在约 69% 时因耗时过长中断，不计入通过。
+- 下一步：补齐飞书多附件时序的可信数据来源、获准配置 worker 私有 OCR 路径与摘要密钥并用合成数据端到端核验，确认既有招聘工具消费路径；固定快照交独立审查。未在生产执行迁移或补提，发布需单独批准。
+
+### 2026-12-01 全栈开发补充 · MMOS-158 多附件内容分流、身份防串人与 PP-OCR 调优
+
+- 飞书全量只读核查（临时文件已清理）：人员主库 1,499 行中 47 条多附件（全在职，27 条简历+作品集/视频/压缩包、6 条纯重复、5 条同人多版、3 条双图分页简历、2 条 PDF+截图、2 条简历+证书、2 条同名不同人串挂）；候选人库 22,879 行中 155 条多附件（58 条简历+作品集/证书、58 条多图分页截屏、17 条纯重复、11 条文档+图、11 条多文档，含 3 条异人误挂）。
+- 代码增强（仍位于未提交分支 `feat/work-experience-summary`，基线 `59f2409ab39e6863082e437f18dab51e756df0f1`）：
+  - `work_experience_sources.py`：前置剔除非简历后缀（`.mp4/.zip/.rar/.pptx` 等）、>10 MiB 大文件及显式作品集/证书文件名；全带 `upload_time` 时仍走唯一最新项，否则返回最多 8 份候选附件集合；
+  - 新增 `hr/use_cases/work_experience_attachments.py`：字节 SHA-256 去重、证书/成绩单与未标注作品集过滤、纯多图分页简历自动排序合并、身份一致性校验（异名 `resume_identity_mismatch` 与同名不同院校 `resume_identity_conflict` 均拒写并留痕）、同人多版按文档内修改时间与经历完整度择优；
+  - `work_experience_provider.py`：剥离 BOSS 直聘水印串并拦截 `/gid` 字形乱码触发 OCR 降级，送 OCR 前对 >1800px 图片做 EXIF 纠偏与等比缩放；
+  - `tests/test_model_ownership.py`：登记 `Candidate` 与 `Person` 的 `0070` 增量字段 `work_experience_summary`。
+- `mc01` `/opt/mmos-ppocr` 调优：`OCR.yaml` 改为 `limit_side_len: 1280`、`limit_type: max`、`max_side_limit: 1920`、`batch_size: 8`；`docker-compose.yml` 调整为 `cpus: 4` 与 `OMP_NUM_THREADS=4`（实测 Paddle 3.3.0 PIR 不支持 oneDNN，继续保持关闭），容器健康；合成 30 行 1800px 密集文本图实测耗时由约 39 秒降至 21.16 秒。
+- 本轮验证：隔离 PostgreSQL 18 目标后端回归 **299 项全部通过**（含 `test_service_boundaries.py`、`test_model_ownership.py`、候选人入库/正式入职、工作经历规则/流程/适配器、两池调度）；前端人员池/详情/人员跳转 **98 项全部通过**；`pnpm verify:static`、`manage.py check`、`makemigrations --check --dry-run`、`pnpm contracts:check` 均通过。尚未提交、推送或开启生产开关。
+- 私有链路与真实端到端合成联调（2026-12-01）：
+  - `mmos-ppocr-ocr-1` 已接入 `mmos-linux_default` 私有网络（别名 `mmos-ppocr`），仍仅宿主机回环 `127.0.0.1:18761` 暴露；`work_experience_provider.py` 已放行单标签内网容器主机名（如 `http://mmos-ppocr:8080/ocr`）并继续拦截外部明文 HTTP/IP；
+  - 经 92 主站 NewAPI Admin API 签发 MMOS 项目通用 Key（Token ID `1457`，名称 `MMOS-项目通用`，脱敏 `sk-YfNL****lODl`，`default` 分组，`$100` 护栏），已写入 `mc01` `/home/mc/mmos/current/.env`（`0600`），`WORK_EXPERIENCE_ENABLED=false` 保持关闭、`WORK_EXPERIENCE_TIMEOUT=90`、`WORK_EXPERIENCE_OCR_URL=http://mmos-ppocr:8080/ocr`；
+  - 在 `mmos-linux-mmos-project-worker-1` 内执行无真实个人信息的第 9.1 章合成端到端联调（临时文件已清理）：合成 DOCX 直取 + `gemini-4-hydrogen` + 规则引擎耗时 `17.18s`，合成中文 PNG 经 `http://mmos-ppocr:8080/ocr`（`8.36s`）+ `gemini-4-hydrogen` + 规则引擎总耗时 `23.94s`，两者均准确产出含「约 6 个月」「字幕」「语音转写」「项目实践」且 A 优于 B 的摘要。

@@ -68,7 +68,8 @@ describe('offline preview API', () => {
         if (actual?.route.path !== r.path) throw Error('matched ' + actual?.route.path);
         const reply = new DemoStore().dispatch(r.method, url(p),
           r.method === 'PUT' && p.endsWith('/member-permissions') ? {version:1,defaults:{PA:[],QA:[]},members:[]} : {});
-        const validatedCommand = r.method !== 'GET' && (/\/acceptances(?:\/|$)/.test(p) || /\/settlement\/invoices\/\d+\/receipts$/.test(p));
+        const validatedCommand = r.method !== 'GET' && (/\/acceptances(?:\/|$)/.test(p) || /\/settlement\/invoices\/\d+\/receipts$/.test(p)
+          || /\/output-config(?:\/(?:source-options|preview))?$/.test(p) || /\/projects\/\d+\/reassign$/.test(p));
         if (reply.status >= 400 && !(validatedCommand && [409, 422].includes(reply.status))) throw Error(JSON.stringify(reply));
         if (r.shape && r.status !== 204 && reply.body === undefined) throw Error('missing body');
       } catch (e) {

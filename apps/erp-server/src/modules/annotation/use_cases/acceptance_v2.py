@@ -46,6 +46,7 @@ from .acceptance_eligibility import (
     delegated_acceptance_action,
 )
 from .acceptance_numbering import next_acceptance_number
+from .acceptance_tax import review_tax, tax_snapshot, validate_tax
 from .acceptances import _event, _snapshot, _validate_edit_amount, _write_result
 from .access import check_url, manages_projects, project_for_actor, visible_projects
 from .customer_companies import basic_company_snapshot
@@ -218,6 +219,8 @@ def _files(actor, project_id, data):
 
 
 def _validate(data, *, submit=False):
+    if "amount" in data:
+        validate_tax(data.get("tax_basis"), data.get("tax_amount"), data["amount"])
     quantity = data.get("quantity_description", "").strip()
     if quantity and (
         len(quantity) > 2000
@@ -262,7 +265,10 @@ def acceptance_create_v2(actor, data):
     data["amount"] = data["amount"].quantize(Decimal("0.01"))
     for field in ("title", "delivery_scope", "material_url"):
         data[field] = data[field] or ""
-    intent_hash = fingerprint(data)
+    # 历史创建请求的幂等指纹不含这两个可选字段。
+    intent_hash = fingerprint(
+        {k: v for k, v in data.items() if v is not None or k not in {"tax_basis", "tax_amount"}}
+    )
     project = project_for_actor(actor, data.pop("project_id"), lock=True, include_members=True)
     _authorize(actor, project, operation="create_acceptance")
     lock_idempotency(actor, key, "acceptance-create")
@@ -319,6 +325,8 @@ def acceptance_update_v2(actor, acceptance_id, data):
             data.pop(key)
     if batch.status not in EDITABLE:
         raise HttpError(409, "当前验收状态不可修改")
+    if data["tax_basis"] is None and data["tax_amount"] is None:
+        data["tax_basis"], data["tax_amount"] = batch.tax_basis, batch.tax_amount
     _validate(data)
     _files(actor, batch.project_id, data)
     preserve_redacted_originals(actor, batch, data)
@@ -355,6 +363,7 @@ def acceptance_submit_v2(actor, acceptance_id, data):
         "quantity_description": batch.quantity_description,
     }
     _validate(fields, submit=True)
+    validate_tax(batch.tax_basis, batch.tax_amount, batch.amount, required=True)
     _files(actor, batch.project_id, fields)
     before = _snapshot(batch)
     if not batch.acceptance_no:
@@ -371,6 +380,7 @@ def acceptance_submit_v2(actor, acceptance_id, data):
         initiator_id=actor.pk,
         round=batch.submission_number,
         snapshot={
+            **tax_snapshot(batch),
             "project_id": batch.project_id,
             "project_name": batch.project.project_name,
             "customer_name": batch.project.customer.customer_name,
@@ -424,6 +434,8 @@ def validate_acceptance_review(actor, batch, payload, task, *, task_id=None):
     start = payload["period_start"] or batch.period_start
     end = payload["period_end"] or batch.period_end
     _validate({"period_start": start, "period_end": end})
+    if payload["approve"]:
+        review_tax(batch, payload)
     return reason, start, end
 
 
@@ -458,6 +470,10 @@ def acceptance_review_v2(actor, acceptance_id, data, *, task_id=None):
             batch.period_end = end
             batch.approved_by = actor
             batch.approved_at = timezone.now()
+            batch.tax_basis, batch.tax_amount = review_tax(batch, payload)
+            batch.tax_confirmed_by = actor
+            batch.tax_confirmed_at = batch.approved_at
+            _event(actor, batch, "TAX_CONFIRM", before)
             batch.status = S.ACCEPTED
             batch.effective_at = batch.approved_at
             if batch.is_final and batch.project.status != "CLOSED":
@@ -475,6 +491,7 @@ def acceptance_review_v2(actor, acceptance_id, data, *, task_id=None):
         billing_snapshot = None
         if payload["approve"]:
             billing_snapshot = {
+                **tax_snapshot(batch),
                 "project_id": batch.project_id,
                 "customer_id": batch.project.customer_id,
                 "company_id": approved_company.pk if approved_company else None,

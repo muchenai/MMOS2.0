@@ -9,13 +9,19 @@ from zoneinfo import ZoneInfo
 from django.core.exceptions import EmptyResultSet, PermissionDenied
 from django.db import connection, transaction
 from django.db.models import Case, CharField, Exists, F, OuterRef, Q, Subquery, Value, When
-from django.db.models.functions import Coalesce
+from django.db.models.fields.json import KeyTextTransform
+from django.db.models.functions import Coalesce, Substr
 from django.http import Http404
 
 from modules.hr.models import Person
 
 from ..feishu.approval_field_mapping import DISPLAY_MAPPINGS
-from ..models import ApprovalDisplayMetadata, ApprovalEvidence, ApprovalExecutionJob
+from ..models import (
+    ApprovalDisplayMetadata,
+    ApprovalEvidence,
+    ApprovalExecutionJob,
+    AttendanceApprovalRead,
+)
 from .approval_display_access import (
     approval_read_scopes,
     bound_metadata,
@@ -349,10 +355,23 @@ def approval_display_page(
     erp_status=None,
     received_from=None,
     received_to=None,
+    occurred_from=None,
+    occurred_to=None,
+    _attendance_person=False,
 ):
-    scope = _scope(actor)
+    if _attendance_person:
+        from modules.iam.services import business_read_scope
+
+        people_scope = business_read_scope(actor, "hr.view_people")
+        ids = Person.objects.filter(people_scope.people_filter(), pk=person_id).values("pk")
+        if approval_type not in {"LEAVE", "OVERTIME"} or person_id is None or not ids.exists():
+            raise PermissionDenied
+        scope = ids, False
+        feishu_status = "APPROVED"
+    else:
+        scope = _scope(actor)
     visible = _visible(actor, scope=scope)
-    read = {"visible": visible, "changes": _changes(actor, visible)}
+    read = {"visible": visible, "changes": None if _attendance_person else _changes(actor, visible)}
     # Materialize only one ID per instance, not the historical event payloads.
     # The full display boundary and latest selection precede every user filter;
     # otherwise an old matching event can reappear after a newer status/app cutover.
@@ -380,6 +399,21 @@ def approval_display_page(
         )
     if person_id is not None:
         rows = rows.filter(person_id=person_id)
+    if _attendance_person:
+        valid = bound_metadata().filter(
+            person_mapping__person_id=person_id, outing_fields__feishu_status="APPROVED"
+        )
+        rows = rows.filter(metadata_id__in=valid.values("pk"))
+    if occurred_from or occurred_to:
+        periods = display_metadata().annotate(
+            start_day=Substr(KeyTextTransform("start_at", "outing_fields"), 1, 10),
+            end_day=Substr(KeyTextTransform("end_at", "outing_fields"), 1, 10),
+        )
+        if occurred_from:
+            periods = periods.filter(end_day__gte=occurred_from.isoformat())
+        if occurred_to:
+            periods = periods.filter(start_day__lte=occurred_to.isoformat())
+        rows = rows.filter(metadata_id__in=periods.values("pk"))
     if approval_type:
         rows = rows.filter(approval_code=DISPLAY_MAPPINGS[approval_type].approval_code)
     if feishu_status:
@@ -395,7 +429,35 @@ def approval_display_page(
     if erp_status:
         rows = rows.filter(erp_status=erp_status)
     summary, statistics, page = _summary_page(rows, offset, limit)
+    history_state = None
+    if approval_type in {"LEAVE", "OVERTIME"}:
+        from .attendance_approval_reads import attendance_history_state
+
+        history_state = attendance_history_state(DISPLAY_MAPPINGS[approval_type].approval_code)
+    known_reads = AttendanceApprovalRead.objects.none()
+    if approval_type in {"LEAVE", "OVERTIME"}:
+        known_reads = AttendanceApprovalRead.objects.filter(
+            Exists(
+                visible.filter(
+                    config_id=OuterRef("config_id"), instance_code=OuterRef("instance_code")
+                )
+            )
+        )
+    if _attendance_person:
+        known = bound_metadata().filter(
+            person_mapping__person_id=person_id,
+            config_id=OuterRef("config_id"),
+            instance_code=OuterRef("instance_code"),
+        )
+        known_reads = AttendanceApprovalRead.objects.filter(Exists(known))
+    if approval_type:
+        known_reads = known_reads.filter(
+            approval_code=DISPLAY_MAPPINGS[approval_type].approval_code
+        )
     return {
+        "history_read_state": history_state,
+        "read_failures": known_reads.exclude(error_code="").count(),
+        "pending_reads": known_reads.filter(state__in=["pending", "running"]).count(),
         "count": sum(summary.values()),
         "summary": summary,
         "statistics": statistics,

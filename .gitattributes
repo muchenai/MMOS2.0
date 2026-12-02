@@ -1,5 +1,6 @@
 # 契约检查按字节比对生成结果，Windows 检出也必须保持生成器的 LF 换行。
 /contracts/openapi/schema.json text eol=lf
+/contracts/cli/manifest.json text eol=lf
 /packages/api-client/src/generated/schema.d.ts text eol=lf
 # pnpm 锁文件记录补丁哈希，所有平台保持相同补丁字节。
 /patches/*.patch text eol=lf

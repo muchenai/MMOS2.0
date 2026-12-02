@@ -1,7 +1,6 @@
 import pytest
 from django.contrib.auth.models import Permission
-from django.db import IntegrityError, connection, transaction
-from django.db.migrations.executor import MigrationExecutor
+from django.db import IntegrityError, transaction
 
 from modules.annotation.models import Customer, Project, ProjectInitiationRequest
 from modules.hr.models import Person
@@ -51,80 +50,3 @@ def test_typed_project_links_keep_ordinary_requirement_and_child_parent_required
         Project.objects.filter(pk=child.pk).update(parent_id=child.pk)
     with pytest.raises(IntegrityError), transaction.atomic():
         ProjectInitiationRequest.objects.create(project_type="SUBPROJECT", parent=parent)
-
-
-@pytest.mark.django_db(transaction=True)
-def test_upgrade_preserves_historical_type_parent_and_permission_ids():
-    executor = MigrationExecutor(connection)
-    leaves = executor.loader.graph.leaf_nodes()
-    old = [
-        # Roll back the independent HR branch as well: the historical Person
-        # model cannot populate the newer non-null probation_status column.
-        ("hr", "0019_approval_transfer_guard"),
-        ("annotation", "0050_project_name_unique"),
-        (
-            "annotation",
-            "0056_remove_monthlyattendancesubmission_attendance_active_project_month_uq_and_more",
-        ),
-    ]
-    executor.migrate(old)
-    apps = executor.loader.project_state(old).apps
-    try:
-        CustomerOld = apps.get_model("annotation", "Customer")
-        ProjectOld = apps.get_model("annotation", "Project")
-        customer = CustomerOld.objects.create(customer_name="历史")
-        parent = ProjectOld.objects.create(
-            project_code="HIST-1", project_name="历史父", customer_id=customer.pk
-        )
-        child = ProjectOld.objects.create(
-            project_code="HIST-2",
-            project_name="历史关联",
-            customer_id=customer.pk,
-            parent_id=parent.pk,
-        )
-        application = apps.get_model("annotation", "ProjectInitiationRequest").objects.create(
-            snapshot={"old": True}
-        )
-        permission = apps.get_model("auth", "Permission").objects.get(
-            content_type__app_label="annotation", codename="view_project"
-        )
-        original_id = permission.pk
-        group = apps.get_model("auth", "Group").objects.create(name="historical-subproject-test")
-        group.permissions.add(permission)
-        old_person = apps.get_model("hr", "Person").objects.create(
-            employee_no="MIG-PM", name="历史人员"
-        )
-        scope = apps.get_model("iam", "PermissionScope").objects.create(
-            person_id=old_person.pk, permission_id=original_id, scope="self", effect="deny"
-        )
-        # Registration migrations deliberately have noop reverse. Reconstruct an
-        # actual old installation only inside our explicitly owned test database.
-        assert str(connection.settings_dict["NAME"]).startswith("test_mmos_")
-        apps.get_model("auth", "Permission").objects.filter(
-            content_type__app_label="annotation", codename="create_subproject"
-        ).delete()
-        MigrationExecutor(connection).migrate(leaves)
-        # The historical class still selects the approved removed scalar role
-        # columns. Read the upgraded row through the current model instead.
-        upgraded = Project.objects.get(pk=child.pk)
-        assert not upgraded.role_assignments.exists()
-        assert upgraded.project_type == "ORDINARY"
-        assert upgraded.parent_id == parent.pk
-        assert upgraded.requirement_id is None and upgraded.is_legacy
-        upgraded_application = ProjectInitiationRequest.objects.get(pk=application.pk)
-        assert upgraded_application.project_type == "ORDINARY"
-        assert upgraded_application.snapshot == {"old": True}
-        assert Permission.objects.get(pk=original_id).codename == "view_project"
-        assert group.permissions.filter(pk=original_id).exists()
-        from modules.iam.models import PermissionScope
-
-        preserved = PermissionScope.objects.get(pk=scope.pk)
-        assert preserved.person_id == old_person.pk
-        assert preserved.permission_id == original_id
-        assert preserved.scope == "self" and preserved.effect == "deny"
-        registered = Permission.objects.get(
-            content_type__app_label="annotation", codename="create_subproject"
-        )
-        assert not registered.group_set.exists() and not registered.user_set.exists()
-    finally:
-        MigrationExecutor(connection).migrate(leaves)

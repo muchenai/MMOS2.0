@@ -2,6 +2,18 @@
 
 默认关闭，不改变业务授权或数据，也不要求开启 Django DEBUG。
 
+## 核验部署使用的中间件
+
+在待发布实例的实际 settings 下执行 `python manage.py check --deploy --tag mmos_runtime`。显式设置 `MIDDLEWARE` 的运行配置会覆盖仓库默认列表。检查会报告请求内权限复用缺失、重复或顺序错误，也会报告启用查询观测却未加载观测中间件的情况。
+
+如部署使用独立的 `backend.json`，可在受限的发布暂存目录准备配置副本：
+
+```sh
+python manage.py prepare_read_scope_config backend.json backend.staged.json
+```
+
+命令只向新文件写入副本，保留其他配置项，并使 `ReadRequestScopeMiddleware` 在 Django 身份认证中间件之后生效一次。用目标镜像加载暂存副本，再执行上述部署检查。副本包含原配置的敏感值，应使用与原文件相同的访问控制。正式替换和重新加载由发布流程执行。
+
 ## 启用
 
 在经过授权的目标环境设置并重启后端：

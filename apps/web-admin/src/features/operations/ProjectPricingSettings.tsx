@@ -9,6 +9,9 @@ import { ResourceState } from "../projects/ResourceState";
 import { sourceApi, type ExternalRate, type MonthDays, type OperatingSources } from "./sourceApi";
 import "./project-pricing.css";
 
+const costRateFormat = new Intl.NumberFormat("zh-CN", {
+  minimumFractionDigits: 3, maximumFractionDigits: 3, useGrouping: false,
+});
 const costMethodLabel = (method: string) => method === "计件" ? "计件（元/件）" : method === "包时" ? "包时（元/小时）" : `${method}（历史小时单价）`;
 const numericRules = [{ required: true, message: "请填写数值" }, { pattern: /^\d{1,18}(\.\d{1,6})?$/, message: "请输入非负数字，最多6位小数" }];
 const stageLabels: Record<string, string> = { TRIAL: "试标", PRODUCTION: "生产" };
@@ -55,7 +58,7 @@ function PricingContents({ projectId, allowManage = true, data, saved, onSaved, 
         { title: "人员类型", dataIndex: "person_type", render: personTypeLabel },
         { title: "工作阶段", dataIndex: "work_stage", render: (value: string) => <>{stageLabels[value] ?? value}{value === "TRIAL" && <div className="project-pricing-note">不参与当前试标计算</div>}</> },
         { title: "成本结算方式", dataIndex: "pricing_method", render: costMethodLabel },
-        { title: "生效日期", dataIndex: "effective_from" }, { title: "成本单价", dataIndex: "unit_rate", align: "right", render: (value: string, row) => <span>{value}<span className="project-pricing-note"> {row.pricing_method === "计件" ? "元/件" : "元/小时"}</span></span> },
+        { title: "生效日期", dataIndex: "effective_from" }, { title: "成本单价", dataIndex: "unit_rate", align: "right", render: (value: string, row) => <span>{costRateFormat.format(value as `${number}`)}<span className="project-pricing-note"> {row.pricing_method === "计件" ? "元/件" : "元/小时"}</span></span> },
         ...(canManageRates ? [{ title: "操作", render: (_: unknown, row: ExternalRate) => <Button type="link" onClick={() => setRate(row)}>修改费率</Button> }] : []),
       ]} />}
     </section>

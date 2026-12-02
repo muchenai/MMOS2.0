@@ -27,6 +27,12 @@ class AcceptanceBatch(models.Model):
     title = models.CharField(max_length=200)
     delivery_scope = models.TextField()
     amount = models.DecimalField(max_digits=18, decimal_places=2)
+    tax_basis = models.CharField(max_length=9, null=True, blank=True)
+    tax_amount = models.DecimalField(max_digits=18, decimal_places=2, null=True, blank=True)
+    tax_confirmed_by = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    tax_confirmed_at = models.DateTimeField(null=True, blank=True)
     material_url = models.URLField(max_length=2000, blank=True)
     is_final = models.BooleanField(default=False)
     status = models.CharField(
@@ -106,6 +112,31 @@ class AcceptanceBatch(models.Model):
             ("view_acceptance_history", "查看验收历史"),
         ]
         constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(tax_basis__isnull=True, tax_amount__isnull=True)
+                    | models.Q(
+                        tax_basis__isnull=False, tax_basis="EXCLUSIVE", tax_amount__isnull=True
+                    )
+                    | models.Q(
+                        tax_basis__isnull=False,
+                        tax_basis="INCLUSIVE",
+                        tax_amount__isnull=False,
+                        tax_amount__gte=0,
+                        tax_amount__lt=models.F("amount"),
+                    )
+                ),
+                name="acceptance_tax_basis_valid",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(tax_confirmed_by__isnull=True, tax_confirmed_at__isnull=True)
+                | models.Q(
+                    tax_confirmed_by__isnull=False,
+                    tax_confirmed_at__isnull=False,
+                    tax_basis__isnull=False,
+                ),
+                name="acceptance_tax_confirmation_valid",
+            ),
             models.UniqueConstraint(
                 fields=["recorded_by", "creation_key"],
                 condition=~models.Q(creation_key=""),

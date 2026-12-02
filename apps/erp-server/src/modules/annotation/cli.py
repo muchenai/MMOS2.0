@@ -195,6 +195,7 @@ class SettlementListInput(ProjectListInput):
 
 class ReceivableListInput(SettlementListInput):
     outstanding_only: bool = False
+    overdue_only: bool = False
 
 
 class AcceptanceListInput(SettlementListInput):

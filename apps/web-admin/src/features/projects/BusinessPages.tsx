@@ -26,6 +26,7 @@ const PersonDetailPage = lazy(() => import('../hr/PersonDetailPage').then(module
 const LocalOnboardingPage = lazy(() => import('../hr/LocalOnboardingPage').then(module => ({ default: module.LocalOnboardingPage })));
 const OfferMaterialsPage = lazy(() => import('../hr/OfferMaterialsPage').then(module => ({ default: module.OfferMaterialsPage })));
 const FormalCandidatesPage = lazy(() => import("../hr/FormalCandidatesPage").then(module => ({ default: module.FormalCandidatesPage })));
+const CandidateDetailPage = lazy(() => import("../hr/CandidateDetailPage").then(module => ({ default: module.CandidateDetailPage })));
 const CandidateListPage = lazy(() => import('../hr/CandidateListPage').then(module => ({ default: module.CandidateListPage })));
 const ExternalPeoplePage = lazy(() => import('../external-people/ExternalPeople').then(module => ({ default: module.ExternalPeoplePage })));
 const ExternalPersonDetail = lazy(() => import('../external-people/ExternalPeople').then(module => ({ default: module.ExternalPersonDetail })));
@@ -43,6 +44,7 @@ const ApplicationList = lazy(() => import("./ApplicationList").then((module) => 
 const TrialDetail = lazy(() => import("./TrialsPage").then((module) => ({ default: module.TrialDetail })));
 const TrialsList = lazy(() => import("./TrialsPage").then((module) => ({ default: module.TrialsList })));
 const BillingApplicationDetail = lazy(() => import("../settlement/BillingApplications").then(module => ({ default: module.BillingApplicationDetail })));
+const BillingArrangementPage = lazy(() => import("../settlement/BillingApplications").then(module => ({ default: module.BillingArrangementPage })));
 const AcceptanceGroupDetail = lazy(() => import("../settlement/AcceptanceGroupDetail").then(module => ({ default: module.AcceptanceGroupDetail })));
 const AcceptancePage = lazy(() => import("../settlement/AcceptancePage").then((module) => ({ default: module.AcceptancePage })));
 const InvoiceLedger = lazy(() => import("../settlement/FinanceLedgers").then((module) => ({ default: module.InvoiceLedger })));
@@ -92,12 +94,16 @@ function BusinessRoute({
     const canReview = can("hr.review_onboarding_materials");
     if (canIssue || canReview) return <OfferMaterialsPage canIssue={canIssue} canReview={canReview} />;
   }
+  const candidateDetail = /^\/hr\/candidates\/(\d+)$/.exec(path);
+  if (candidateDetail && can("hr.view_onboarding_candidates") && can("hr.view_formal_candidate_register")) {
+    return <CandidateDetailPage key={path} id={Number(candidateDetail[1])} navigate={navigate} />;
+  }
   if (path === "/hr/candidates" && can("hr.view_onboarding_candidates")) {
     if (can("hr.view_formal_candidate_register")) return <FormalCandidatesPage syncPermissions={{
       view: can("integration.view_candidate_sync"),
       sync: can("integration.sync_candidates"),
       supplement: can("integration.supplement_candidates"),
-    }} />;
+    }} navigate={navigate} />;
     return <CandidateListPage canImportCandidates={can("hr.manage_onboarding_candidate_scope")}
       canViewExternalPeople={can("annotation.view_project") && can("annotation.view_external_people")} />;
   }
@@ -142,7 +148,7 @@ function BusinessRoute({
     if (kind === "invoices") return <InvoiceRecordPage projectId={projectId} id={id} capabilities={capabilities} navigate={navigate} />;
     if (kind === "receipts") return <ReceiptRecordPage projectId={projectId} id={id} capabilities={capabilities} navigate={navigate} />;
     if (kind === "requests") return <ProjectFinancialRead><BillingRequestRecordPage projectId={projectId} id={id} navigate={navigate} /></ProjectFinancialRead>;
-    return <ProjectFinancialRead><ObjectDetailPage title="项目合并开票事项" back={{ label: "返回项目财务", onClick: () => navigate(`/projects/${projectId}/finance`) }}><AcceptanceGroupDetail groupId={id} projectId={projectId} finance /></ObjectDetailPage></ProjectFinancialRead>;
+    return <ProjectFinancialRead><ObjectDetailPage title="项目合并开票申请" back={{ label: "返回项目财务", onClick: () => navigate(`/projects/${projectId}/finance`) }}><AcceptanceGroupDetail groupId={id} projectId={projectId} finance /></ObjectDetailPage></ProjectFinancialRead>;
   }
   const customer = /^\/finance\/customers\/(\d+)$/.exec(path);
   if (customer && finance && can("annotation.view_customers")) return <CustomerDetail key={path} id={Number(customer[1])} capabilities={capabilities} navigate={navigate} />;
@@ -171,6 +177,8 @@ function BusinessRoute({
     return <TrialsList navigate={navigate} canViewQuotation={capabilities.permissions_mode === "LEGACY" ? capabilities.can_view_projects : can("annotation.view_quotation")} />;
   if (path === "/acceptances" && capabilities.operations?.["annotation.manage_billing_applications"] === true)
     return <AcceptancePage capabilities={capabilities} navigate={navigate} canView={can("annotation.view_acceptance")} canCreate={can("annotation.create_acceptance")} />;
+  if (path === "/billing-applications") return capabilities.operations?.["annotation.manage_billing_applications"] === true
+    ? <BillingArrangementPage key={`billing-arrangement:${userId}`} navigate={navigate} /> : <PageState state="forbidden" />;
   const billingApplication = /^\/(finance\/)?billing-applications\/([1-9]\d*)$/.exec(path);
   if (billingApplication) {
     const isFinance = Boolean(billingApplication[1]);
@@ -184,14 +192,14 @@ function BusinessRoute({
     if (acceptanceGroup[1] === "finance-groups") {
       if (!finance) return <PageState state="forbidden" />;
       const source = new URLSearchParams(window.location.search).get("return_to")?.split("?")[0];
-      const back = financeReturnTo("/invoices?invoice_tab=requests&billing_mode=groups", source && /^\/projects\/[1-9]\d*\/finance$/.test(source) ? ["/invoices", "/todos", source] : ["/invoices", "/todos"]);
-      return <ObjectDetailPage title="合并开票事项" back={{ label: back.startsWith("/todos") ? "返回开票待办" : back.startsWith("/projects/") ? "返回项目财务" : "返回开票事项", onClick: () => navigate(back) }}><AcceptanceGroupDetail key={path} groupId={Number(acceptanceGroup[2])} finance /></ObjectDetailPage>;
+      const back = financeReturnTo("/invoices?invoice_tab=matters", source && /^\/projects\/[1-9]\d*\/finance$/.test(source) ? ["/invoices", "/todos", source] : ["/invoices", "/todos"]);
+      return <ObjectDetailPage title="合并开票申请" back={{ label: back.startsWith("/todos") ? "返回待开票" : back.startsWith("/projects/") ? "返回项目财务" : "返回开票申请", onClick: () => navigate(back) }}><AcceptanceGroupDetail key={path} groupId={Number(acceptanceGroup[2])} finance /></ObjectDetailPage>;
     }
     return <ObjectDetailPage title="合并验收详情" back={{ label: "返回列表", onClick: () => navigate("/acceptances") }}><AcceptanceGroupDetail key={path} groupId={Number(acceptanceGroup[2])} /></ObjectDetailPage>;
   }
   if (can("annotation.view_project")) {
     const billingRecord = /^\/invoices\/requests\/([1-9]\d*)$/.exec(path);
-    if (billingRecord && finance && can("annotation.view_settlement_invoice")) return <BillingRequestRecordPage id={Number(billingRecord[1])} canManage={can("annotation.create_settlement_invoice")} navigate={navigate} />;
+    if (billingRecord && finance && can("annotation.view_settlement_invoice")) return <BillingRequestRecordPage id={Number(billingRecord[1])} navigate={navigate} />;
     const invoiceRecord = /^\/invoices\/([1-9]\d*)$/.exec(path);
     const receiptRecord = /^\/receipts\/([1-9]\d*)$/.exec(path);
     if (invoiceRecord && finance && can("annotation.view_settlement_invoice")) return <InvoiceRecordPage id={Number(invoiceRecord[1])} capabilities={capabilities} navigate={navigate} />;
@@ -239,15 +247,15 @@ function BusinessRoute({
   const stage = projectStages.find((item) => item.key === stageMatch?.[2]);
   if (stageMatch && stage && can("annotation.view_project"))
     return <ProjectDetail key={path} id={Number(stageMatch[1])} section="stages" stageKey={stage.key} manageAll={capabilities.manage_all_projects} capabilities={capabilities} navigate={navigate} />;
-  const match = /^\/projects\/(\d+)(?:\/(stages|acceptances|finance|history|signing|pricing|external-metrics))?$/.exec(path);
+  const match = /^\/projects\/(\d+)(?:\/(personnel|stages|acceptances|finance|history|signing|pricing|external-metrics))?$/.exec(path);
   if (match?.[2] === "pricing" && !can("annotation.view_project") && (can("annotation.view_operating_reports") || can("annotation.view_operating_finance")))
     return <ProjectPricingSettings key={path} projectId={Number(match[1])} standalone navigate={navigate} canViewQuote={can("annotation.view_quotation")} allowManage={capabilities.operations?.["annotation.manage_operating_sources"] === true} />;
-  if (match && can("annotation.view_project"))
+  if (match && (can("annotation.view_project") || match[2] === 'personnel' && capabilities.can_view_projects))
     return (
       <ProjectDetail
         key={path}
         id={Number(match[1])}
-        section={(match[2] as "stages" | "acceptances" | "finance" | "history" | "signing" | "pricing" | "external-metrics") || "overview"}
+        section={(match[2] as "personnel" | "stages" | "acceptances" | "finance" | "history" | "signing" | "pricing" | "external-metrics") || "overview"}
         capabilities={capabilities}
         manageAll={capabilities.manage_all_projects}
         navigate={navigate}

@@ -14,6 +14,7 @@ import { hasBusinessAccess } from "../features/projects/permissions";
 import { requirementSection } from "../features/projects/requirementSections";
 import { canGroupFinanceApprovals, canViewFinanceApprovals } from "../features/finance-approvals/access";
 import { canOpenRenewalManagement } from "../features/hr/permissions";
+import { canViewFinanceHome } from "../features/finance-home/access";
 
 const CliPlanPage = lazy(() => import('../features/cli/CliPlanPage').then(module => ({ default: module.CliPlanPage })));
 const CliAuthorizePage = lazy(() => import('../features/cli/CliAuthorizePage').then(module => ({ default: module.CliAuthorizePage })));
@@ -25,7 +26,8 @@ const ScrollableListDemoPage = import.meta.env.DEV
 
 const RecruitmentPage = lazy(() => import("../features/recruitment/RecruitmentPage"));
 const BankingPage = lazy(() => import('../features/banking/BankingPage'));
-const PersonnelSchedulingPage = lazy(() => import('../features/personnel-scheduling/PersonnelSchedulingPage'));
+const ProjectPeoplePage = lazy(() => import('../features/personnel-scheduling/ProjectPeoplePage'));
+const PersonnelPoolPage = lazy(() => import('../features/personnel-scheduling/PersonnelPoolPage'));
 
 const SystemStatusPage = lazy(() => import("../features/system-status/SystemStatusPage").then(module => ({ default: module.SystemStatusPage })));
 
@@ -72,6 +74,11 @@ function ProjectPaymentRedirect({ to, navigate }: { to: string; navigate: AppRou
   return <PageState state="loading" />;
 }
 
+function PageRedirect({ to, navigate }: { to: string; navigate: AppRoutesProps['navigate'] }) {
+  useEffect(() => { navigate(to, { replace: true }); }, [to, navigate]);
+  return <PageState state="loading" />;
+}
+
 export function AppRoutes({
   path,
   user,
@@ -81,9 +88,19 @@ export function AppRoutes({
   approvalDirectory,
   navigate,
 }: AppRoutesProps): ReactNode {
+  if (path === '/project-personnel') {
+    return <PageRedirect to="/project-people?view=directory" navigate={navigate} />;
+  }
   if (path === '/project-people' || path === '/project-intern-pool') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
-    return canReadScheduling(capabilities) ? <PersonnelSchedulingPage key={user.id} pool={path === '/project-intern-pool'} navigate={navigate} canReadPerson={hasBusinessAccess(capabilities,'hr.view_people')} /> : <PageState state="forbidden"/>;
+    const canReadSchedule = canReadScheduling(capabilities);
+    const canViewDirectory = capabilities.can_view_projects;
+    const canReadPerson = hasBusinessAccess(capabilities, 'hr.view_people');
+    if (path === '/project-intern-pool') return canReadSchedule
+      ? <PersonnelPoolPage key={user.id} navigate={navigate} canReadPerson={canReadPerson} /> : <PageState state="forbidden" />;
+    return canReadSchedule || canViewDirectory
+      ? <ProjectPeoplePage key={user.id} navigate={navigate} canReadPerson={canReadPerson} canReadSchedule={canReadSchedule} canViewDirectory={canViewDirectory} />
+      : <PageState state="forbidden" />;
   }
   const legacyPayment = legacyProjectPaymentPath(path);
   if (legacyPayment || path === projectPaymentPath || path.startsWith(projectPaymentPath + '/') || path === '/finance/approvals') {
@@ -95,6 +112,7 @@ export function AppRoutes({
     }
     if (legacyPayment) return <PageState state="forbidden" />;
   }
+  if (path === '/finance') return <PageRedirect to="/?tab=finance" navigate={navigate} />;
   if (path === '/finance/banking') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
     return financeAllowed(capabilities) && capabilities.operations?.['annotation.view_bank_accounts'] === true ? <BankingPage key={`banking:${user.id}`} capabilities={capabilities} /> : <PageState state="forbidden" />;
@@ -106,13 +124,13 @@ export function AppRoutes({
   }
   if (/^\/todos(?:\/|$)/.test(path)) return <TodoPage
     path={path} navigate={navigate}
-    canReadScheduling={Boolean(capabilities && canReadScheduling(capabilities))}
     canManageSigning={capabilities?.can_manage_project_signing === true}
     canViewInvoiceTasks={Boolean(financeAllowed(capabilities) && capabilities && hasBusinessAccess(capabilities, "annotation.view_project") && hasBusinessAccess(capabilities, "annotation.view_settlement_invoice"))}
     canProcessInvoices={Boolean(financeAllowed(capabilities) && capabilities && hasBusinessAccess(capabilities, "annotation.create_settlement_invoice"))}
   />;
-  if (path === '/' || /^\/workbench(?:\/|$)/.test(path)) return <OperationsWorkbench path={path} navigate={navigate}
-    canViewPeopleDashboard={capabilities ? hasBusinessAccess(capabilities, 'hr.view_people_dashboard') : capabilitiesFailed ? false : null} />;
+  if (path === '/' || /^\/workbench(?:\/|$)/.test(path)) return <OperationsWorkbench path={path} navigate={navigate} capabilities={capabilities}
+    canViewPeopleDashboard={capabilities ? hasBusinessAccess(capabilities, 'hr.view_people_dashboard') : capabilitiesFailed ? false : null}
+    canViewFinanceHome={capabilities ? canViewFinanceHome(capabilities) : capabilitiesFailed ? false : null} />;
   if (path === '/company-calendar') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
     return <CompanyCalendarPage canManage={hasBusinessAccess(capabilities, 'organization.manage_operating_calendar')} />;
@@ -175,7 +193,7 @@ export function AppRoutes({
       : <PageState state="forbidden" />;
   }
 
-  const isBusinessRoute = (path === "/hr/candidates" || path === "/hr/onboarding-materials" || /^\/hr\/onboarding(?:\/\d+)?$/.test(path)) ||
+  const isBusinessRoute = (/^\/hr\/candidates(?:\/\d+)?$/.test(path) || path === "/hr/onboarding-materials" || /^\/hr\/onboarding(?:\/\d+)?$/.test(path)) ||
     /^\/finance\/(?:customers|billing-applications)(?:\/|$)/.test(path) ||
     /^\/(projects|requirements|applications|trials|quotations|acceptances|acceptance-groups|billing-applications|finance-groups|invoices|receipts|customers|people|external-people|hr-approvals|personnel-changes|organization|directory-sync)(\/|$)/.test(
       path,

@@ -18,8 +18,10 @@ type ApplicationFields = Omit<Schema["ApplicationUpdate"], "version">;
 export function ApplicationDetail({ id, navigate }: { id: number; navigate: (path: string) => void }) {
   const state = useResource(useCallback((signal: AbortSignal) => api.application(id, signal), [id]), { refreshOnPermissionsChanged: true });
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
-  if (state.data.project_type === "SUBPROJECT") return <SubprojectApplication application={state.data} navigate={navigate} reload={state.reload} deny={state.deny} />;
-  return <OrdinaryApplicationDetail application={state.data} navigate={navigate} reload={state.reload} deny={state.deny} />;
+  const Detail = state.data.project_type === "SUBPROJECT" ? SubprojectApplication : OrdinaryApplicationDetail;
+  return <div className="application-detail-page">
+    <Detail application={state.data} navigate={navigate} reload={state.reload} deny={state.deny} />
+  </div>;
 }
 
 function OrdinaryApplicationDetail({ application, navigate, reload, deny }: { application: Schema["InitiationApplicationOut"]; navigate: (path: string) => void; reload: () => void; deny: (error: Error) => void }) {

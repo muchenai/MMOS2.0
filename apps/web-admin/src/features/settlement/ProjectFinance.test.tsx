@@ -1,7 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { ProjectFinance } from "./ProjectFinance";
-import { FinanceEditor } from "./FinanceEditor";
 import { legacyCapabilities, projectFixture } from "../../test/fixtures";
 import { ProjectDetail } from "../projects/ProjectDetail";
 import type { Capabilities, Project } from "../projects/api";
@@ -46,7 +45,7 @@ it.each(["LEGACY", "GRANULAR"] as const)("opens authorized child financial adjus
   fireEvent.click(screen.getByRole("tab", { name: "报价财务差额" }));
   expect(await screen.findByRole("region", { name: "报价财务差额" })).toBeVisible();
   expect(get).toHaveBeenCalledWith(expect.stringContaining("quotation-adjustments"), expect.objectContaining({ params: { path: { project_id: 7 }, query: { offset: 0, limit: 20 } } }));
-  for (const [label, column] of [["开票台账", "发票号码"], ["收款台账", "流水号"]]) {
+  for (const [label, column] of [["发票", "发票号码"], ["回款", "流水号"]]) {
     fireEvent.click(screen.getByRole("tab", { name: label }));
     await screen.findByRole("columnheader", { name: column });
     expect(screen.getByRole("heading", { name: "有权查看的财务项目" })).toBeVisible();
@@ -59,7 +58,7 @@ it.each(["LEGACY", "GRANULAR"] as const)("keeps signing-only child finance from 
   mountFinanceDetail("SUBPROJECT", mode, false, true);
   await screen.findByText("345.67");
   expect(screen.queryByRole("tab", { name: "报价财务差额" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("tab", { name: "开票台账" }));
+  fireEvent.click(screen.getByRole("tab", { name: "发票" }));
   await screen.findByRole("columnheader", { name: "发票号码" });
   expect(get.mock.calls.some(([path]) => path.includes("quotation"))).toBe(false);
 });
@@ -76,44 +75,30 @@ it("loads summary only initially and fixes every ledger query to the current pro
   await screen.findByText("345.67");
   expect(get).toHaveBeenCalledTimes(1);
   expect(get).toHaveBeenCalledWith(expect.stringContaining("settlement-summary"), expect.objectContaining({ params: { path: { project_id: 7 } } }));
-  for (const [label, endpoint] of [["开票台账", "invoices"], ["应收明细", "receivables"], ["收款台账", "receipts"]]) {
+  for (const [label, endpoint] of [["发票", "invoices"], ["应收明细", "receivables"], ["回款", "receipts"]]) {
     fireEvent.click(screen.getByRole("tab", { name: label }));
     await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringContaining(`/settlement/${endpoint}`), expect.objectContaining({ params: { path: { project_id: 7 }, query: expect.objectContaining({ offset: 0, limit: 20 }) } })));
   }
   expect(get.mock.calls.some(([path]) => path.endsWith("/projects"))).toBe(false);
-});
-it("does not create independent project receipts outside the unified cash commands", () => {
-  render(<FinanceEditor kind="receipt" projectId={7} onChanged={vi.fn()} onDenied={vi.fn()} />);
-  expect(screen.queryByRole("button", { name: "登记收款" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  expect(get).not.toHaveBeenCalled();
-  expect(post).not.toHaveBeenCalled();
 });
 it("clears summary and propagates a denied ledger request", async () => {
   const denied = vi.fn();
   render(<ProjectFinance projectId={7} permissions={permissions} onDenied={denied} />);
   await screen.findByText("345.67");
   get.mockResolvedValue({ error: { detail: "无权限" }, response: new Response(null, { status: 403 }) });
-  fireEvent.click(screen.getByRole("tab", { name: "开票台账" }));
+  fireEvent.click(screen.getByRole("tab", { name: "发票" }));
   await waitFor(() => expect(denied).toHaveBeenCalled());
   expect(screen.queryByText("345.67")).not.toBeInTheDocument();
-});
-
-it("retires free invoice allocation even when an old caller supplies a project", () => {
-  render(<FinanceEditor kind="invoice" projectId={7} onChanged={vi.fn()} onDenied={vi.fn()} />);
-  expect(screen.queryByRole("button", { name: "登记发票" })).not.toBeInTheDocument();
-  expect(get).not.toHaveBeenCalled();
-  expect(post).not.toHaveBeenCalled();
 });
 
 it("keeps the selected ledger while loading another project", async () => {
   const { rerender } = render(<ProjectFinance projectId={7} permissions={permissions} />);
   await screen.findByText("345.67");
-  fireEvent.click(screen.getByRole("tab", { name: "收款台账" }));
+  fireEvent.click(screen.getByRole("tab", { name: "回款" }));
   await screen.findByRole("columnheader", { name: "流水号" });
   rerender(<ProjectFinance projectId={8} permissions={permissions} />);
   await screen.findByRole("columnheader", { name: "流水号" });
-  expect(screen.getByRole("tab", { name: "收款台账" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("tab", { name: "回款" })).toHaveAttribute("aria-selected", "true");
 });
 it("preserves finance-only ledger access without offering a quotation-protected adjustment probe", async () => {
   render(<ProjectFinance projectId={7} permissions={{ ...permissions, can_view_settlement_summary: false, can_view_settlement_receivable: false, can_view_settlement_receipt: false }} />);
@@ -131,6 +116,6 @@ it("keeps a summary-only difference notice informative without an unauthorized a
 it("loads complete project invoice matters through the scoped endpoint without finance workspace access", async () => {
   render(<AppProviders><ProjectFinance projectId={7} permissions={permissions} capabilities={{ ...legacyCapabilities, finance_access: false }} initialTab="requests" /></AppProviders>);
   await waitFor(() => expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/projects/{project_id}/invoice-matters", expect.objectContaining({ params: { path: { project_id: 7 }, query: expect.objectContaining({ offset: 0, limit: 20 }) } })));
-  expect(screen.getByRole("tab", { name: "开票事项" })).toHaveAttribute("aria-selected", "true");
-  expect(screen.getByRole("heading", { name: "开票事项" })).toBeVisible();
+  expect(screen.getByRole("tab", { name: "开票申请" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("heading", { name: "开票申请" })).toBeVisible();
 });

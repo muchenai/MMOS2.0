@@ -1,5 +1,6 @@
 """薪资计算、复核和结果的用例、事务与跨模块公开服务。"""
 
+from .use_cases.cost_grade_rates import cost_grade_rates, monthly_cost_rates, set_cost_grade_rate
 from .use_cases.position_cost_commands import (
     apply_position_cost_batch,
     fail_position_cost_finalization,
@@ -43,6 +44,9 @@ from .use_cases.position_costs import (
 )
 
 __all__ = [
+    "cost_grade_rates",
+    "monthly_cost_rates",
+    "set_cost_grade_rate",
     "import_position_cost_csv",
     "parse_position_cost_csv",
     "resolve_position_cost",
@@ -77,6 +81,14 @@ __all__ = [
 ]
 
 
+def approved_pay_facts(person_ids, months):
+    """项目分摊使用的核定工资端口。岗位成本不是应发工资，不以零替代缺数。"""
+    return {"status": "NOT_AVAILABLE", "monthly": {}, "daily": {}}
+
+
+__all__ += ["approved_pay_facts"]
+
+
 def position_cost_reminder_company_scope(actor):
     """Return current cost-maintenance ownership for safe reminder routing."""
     from django.core.exceptions import PermissionDenied
@@ -103,18 +115,20 @@ def position_cost_reminder_company_scope(actor):
 __all__ += ["position_cost_reminder_company_scope"]
 
 
-def parse_training_subsidy_days(value):
+def parse_training_subsidy_days(value, *, maximum=2, decimal_places=1):
     from .use_cases.training_subsidy import training_days
 
-    return training_days(value)
+    return training_days(value, maximum=maximum, decimal_places=decimal_places)
 
 
-def record_training_subsidy(candidate_id, *, basis, days, actor_id, reason=""):
+def record_training_subsidy(candidate_id, *, basis, days, actor_id, reason="", maximum=2):
     from .use_cases.training_subsidy import PayableAlreadyUsed
     from .use_cases.training_subsidy import record_training_subsidy as record
 
     try:
-        record(candidate_id, basis=basis, days=days, actor_id=actor_id, reason=reason)
+        record(
+            candidate_id, basis=basis, days=days, actor_id=actor_id, reason=reason, maximum=maximum
+        )
     except PayableAlreadyUsed:
         return False
     return True
@@ -124,3 +138,12 @@ def read_training_subsidies(candidate_ids, *, include_amount):
     from .use_cases.training_subsidy import read_training_subsidies as read
 
     return read(candidate_ids, include_amount=include_amount)
+
+
+from .use_cases.december_cost_rates import (  # noqa: E402
+    december_cost_labels,
+    december_cost_rates,
+    publish_december_cost_rates,
+)
+
+__all__ += ["december_cost_labels", "december_cost_rates", "publish_december_cost_rates"]

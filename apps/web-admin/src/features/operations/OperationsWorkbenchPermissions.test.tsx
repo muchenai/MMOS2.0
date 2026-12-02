@@ -34,7 +34,8 @@ let pendingCaps: ReturnType<typeof deferred> | undefined;
 let pendingSummary: ReturnType<typeof deferred> | undefined;
 const calls = (endpoint: string) => get.mock.calls.filter(([path]) => path === `/api/v1/annotation-projects/operations/${endpoint}`);
 
-beforeAll(async () => { await import('./OperationsWorkbench'); });
+// Preload the lazily imported workbench and its finance home tab so the first render is not timed against module loading.
+beforeAll(async () => { await Promise.all([import('./OperationsWorkbench'), import('../finance-home/FinanceHomePage')]); });
 beforeEach(() => {
   sessionStorage.clear();
   window.history.replaceState({}, '', '/?tab=dashboard&project=1');
@@ -52,32 +53,64 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-it('allows a bank-only finance overview without cash-journal permission', async () => {
+const financeReads = () => get.mock.calls.filter(([path]) => /\/(cash-journal|cash-journal\/summary|cash-overview|bank-balances)$/.test(path)).map(([path]) => path);
+
+it('sends the former /finance address of a bank-only finance account to the workbench finance tab without cash-journal reads', async () => {
   caps = { ...baseCaps, can_view: false, can_view_bank_accounts: true };
+  window.history.replaceState({}, '', '/finance');
   const originalGet = get.getMockImplementation()!;
-  get.mockImplementation(async (path: string, options: unknown) => path.endsWith('/bank-balances') ? ok({ account_mode_active: true, items: [], field_access: fullFinanceAccess('bank') }) : originalGet(path, options));
+  get.mockImplementation(async (path: string, options: unknown) => path === '/api/v1/annotation-projects/capabilities'
+    ? ok({ ...EMPTY_CAPABILITIES, finance_access: true, can_view_bank_accounts: true, operations: { 'annotation.view_bank_accounts': true } })
+    : path.endsWith('/bank-balances') ? ok({ account_mode_active: true, items: [], field_access: fullFinanceAccess('bank') }) : originalGet(path, options));
   render(<AppProviders><App /></AppProviders>);
-  expect(await screen.findByRole('region', { name: '银行账户余额' })).toBeInTheDocument();
-  expect(get.mock.calls.some(([path]) => path.endsWith('/cash-journal'))).toBe(false);
+  const home = await screen.findByRole('region', { name: '财务首页' }, { timeout: 10000 });
+  expect(window.location.pathname).toBe('/');
+  expect(new URLSearchParams(window.location.search).get('tab')).toBe('finance');
+  expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['财务首页']);
+  expect(await within(home).findByText('账户总余额')).toBeVisible();
+  expect(get.mock.calls.some(([path]) => path.endsWith('/cash-journal') || path.endsWith('/cash-overview'))).toBe(false);
 });
 
-it('defaults a combined operations and finance account to the operations dashboard', async () => {
+it('defaults a combined operations and finance account to the operations dashboard with the finance tab unopened', async () => {
   caps = { ...baseCaps, can_view_cash: true, can_view_bank_accounts: true };
   window.history.replaceState({}, '', '/');
   const originalGet = get.getMockImplementation()!;
-  get.mockImplementation(async (path: string, options: unknown) => path.endsWith('/cash-overview')
-    ? ok({ field_access: fullFinanceAccess('cash_overview'), income: '1', expense: '0', net: '1', count: 1, trend: [], composition: [], payers: [], exclusions: [] })
-    : path.endsWith('/bank-balances')
-      ? ok({ account_mode_active: true, items: [], field_access: fullFinanceAccess('bank') })
-      : originalGet(path, options));
+  get.mockImplementation(async (path: string, options: unknown) => path === '/api/v1/annotation-projects/capabilities'
+    ? ok({ ...EMPTY_CAPABILITIES, finance_access: true, can_view_bank_accounts: true, operations: { 'annotation.view_cash_journal': true, 'annotation.view_bank_accounts': true } })
+    : originalGet(path, options));
   render(<AppProviders><App /></AppProviders>);
-  expect(await screen.findByRole('table', { name: '当日当周当月经营概览' })).toBeVisible();
-  expect(get.mock.calls.some(([path]) => path.endsWith('/cash-overview'))).toBe(false);
+  expect(await screen.findByRole('table', { name: '当日当周当月经营概览' }, { timeout: 10000 })).toBeVisible();
+  expect(screen.getByRole('tab', { name: '财务首页' })).toHaveAttribute('aria-selected', 'false');
+  expect(screen.getByRole('tab', { name: '经营看板' })).toHaveAttribute('aria-selected', 'true');
+  // The unopened finance tab is not rendered, so the dashboard landing reads no finance ledger.
+  expect(financeReads()).toEqual([]);
+});
+
+it('pauses dashboard polling on the finance tab and reads once with the retained filters on return', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  const originalGet = get.getMockImplementation()!;
+  get.mockImplementation(async (path: string, options: unknown) => path === '/api/v1/annotation-projects/capabilities'
+    ? ok({ ...EMPTY_CAPABILITIES, finance_access: true, can_view_bank_accounts: true, operations: { 'annotation.view_bank_accounts': true } })
+    : path.endsWith('/bank-balances') ? ok({ account_mode_active: true, items: [], field_access: fullFinanceAccess('bank') }) : originalGet(path, options));
+  render(<AppProviders><App /></AppProviders>);
+  await screen.findByRole('table', { name: '当日当周当月经营概览' });
+  const amountModes = within(screen.getByRole('radiogroup', { name: '项目金额对比模式' }));
+  await act(async () => { fireEvent.click(amountModes.getByRole('radio', { name: '仅正值' })); });
+  fireEvent.click(screen.getByRole('tab', { name: '财务首页' }));
+  await screen.findByRole('region', { name: '财务首页' });
+  expect(calls('dashboard/read')).toHaveLength(1);
+  await act(async () => { await vi.advanceTimersByTimeAsync(45000); window.dispatchEvent(new Event('focus')); });
+  expect(calls('dashboard/read')).toHaveLength(1);
+  await act(async () => { fireEvent.click(screen.getByRole('tab', { name: '经营看板' })); });
+  expect(calls('dashboard/read')).toHaveLength(2);
+  expect(calls('dashboard/read')[1][1].params.query).toMatchObject({ project_ids: '1', mode: 'positive' });
+  await act(async () => { await vi.advanceTimersByTimeAsync(15000); });
+  expect(calls('dashboard/read')).toHaveLength(3);
 });
 
 it.each(['retry', 'filter'])('does not remount or revive a scoped 403 during capability refresh; permits explicit %s', async recovery => {
   render(<AppProviders><App /></AppProviders>);
-  expect(await screen.findByRole('table', { name: '当日当周当月经营概览' })).toBeVisible();
+  expect(await screen.findByRole('table', { name: '当日当周当月经营概览' }, { timeout: 10000 })).toBeVisible();
   vi.useFakeTimers();
   const amountModes = () => within(screen.getByRole('radiogroup', { name: '项目金额对比模式' }));
   await act(async () => { fireEvent.click(amountModes().getByRole('radio', { name: '仅正值' })); });
@@ -109,7 +142,7 @@ it.each(['retry', 'filter'])('does not remount or revive a scoped 403 during cap
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /重\s*试/ })); });
   } else {
     fireEvent.mouseDown(screen.getByRole('combobox', { name: '经营项目' }));
-    await act(async () => { fireEvent.click(screen.getByText('P2 · 授权项目乙', { selector: '.ant-select-item-option-content' })); });
+    await act(async () => { fireEvent.click(within(screen.getByRole('tree')).getByText('P2 · 授权项目乙')); });
     expect(calls('dashboard/read').at(-1)![1].params.query.project_ids).toBe('2');
   }
   expect(calls('dashboard/read')).toHaveLength(3);
@@ -119,7 +152,7 @@ it.each(['retry', 'filter'])('does not remount or revive a scoped 403 during cap
 
 it('clears data immediately for explicit permission changes, applies revoked capability and recovers when authorized again', async () => {
   render(<AppProviders><App /></AppProviders>);
-  expect(await screen.findByRole('table', { name: '当日当周当月经营概览' })).toBeVisible();
+  expect(await screen.findByRole('table', { name: '当日当周当月经营概览' }, { timeout: 10000 })).toBeVisible();
   vi.useFakeTimers();
   pendingCaps = deferred(); pendingSummary = deferred();
   act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));

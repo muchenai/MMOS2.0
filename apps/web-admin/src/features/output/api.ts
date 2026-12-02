@@ -13,7 +13,6 @@ export type WorkspaceQuery = {
   limit: number;
 };
 export const outputApi = {
-  metricBasis: (project_id: number, body: Schema["OutputMetricBasisInput"]) => result(erpApi.PATCH("/api/v1/annotation-projects/projects/{project_id}/output-config/metric-basis", { params: { path: { project_id } }, body })),
   sourceOptions: (project_id: number, url: string) =>
     result(erpApi.POST("/api/v1/annotation-projects/projects/{project_id}/output-config/source-options", {
       params: { path: { project_id } }, body: { url },

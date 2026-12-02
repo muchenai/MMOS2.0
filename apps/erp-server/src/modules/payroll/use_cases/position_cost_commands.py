@@ -19,6 +19,7 @@ from modules.organization.models import Position
 
 from ..models import PositionCostBatchRequest, PositionCostChange, PositionCostVersion
 from ..schemas import PositionCostCommand, PositionCostEnvelopeCommand
+from .december_cost_rates import DECEMBER
 from .position_cost_access import authorize
 from .position_cost_projection import cost_response, require_cost_input
 from .position_cost_timeline import changed_cost_intervals, plan_cost_change
@@ -215,6 +216,8 @@ def _plan(position, snapshot, commands):
         if command.get("_invalid"):
             raise ValueError("INVALID_COMMAND")
         month = date.fromisoformat(command["month"] + "-01")
+        if month >= DECEMBER:
+            raise ValueError("USE_GRADE_COST_STANDARD")
         if command["mode"] == "MONTH_ONLY" and month != date(9999, 12, 1):
             next_year = month.year + (month.month == 12)
             next_month = 1 if month.month == 12 else month.month + 1
@@ -252,7 +255,7 @@ def _plan(position, snapshot, commands):
                 if len(planned.keys() - prior.keys() - {month})
                 else None
             )
-            if recovery is not None:
+            if recovery is not None and recovery < DECEMBER:
                 key = recovery.strftime("%Y-%m")
                 if key not in selected:
                     restored = planned[recovery]
@@ -271,8 +274,9 @@ def _plan(position, snapshot, commands):
                     )
     after = [selected[key] for key in sorted(selected)]
     intervals = [
-        dict(start=start.isoformat(), end=end.isoformat() if end else None)
+        dict(start=start.isoformat(), end=min(end or DECEMBER, DECEMBER).isoformat())
         for start, end in changed_cost_intervals(original, _timeline(after))
+        if start < DECEMBER
     ]
     return after, intervals
 
@@ -465,7 +469,11 @@ def apply_position_cost_batch(actor, commands, *, preview_digest, idempotency_ke
 
 def get_position_cost_change(change_id):
     """Internal sensitive read projection; domain caller must authorize before exposure."""
-    row = PositionCostChange.objects.get(pk=change_id)
+    return position_cost_change_dto(PositionCostChange.objects.get(pk=change_id))
+
+
+def position_cost_change_dto(row):
+    """Raw change projection for a row the caller already loaded and authorized."""
     return dict(
         change_id=str(row.pk),
         position_id=row.position_id,

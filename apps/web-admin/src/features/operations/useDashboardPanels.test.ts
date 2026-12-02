@@ -33,6 +33,44 @@ function snapshot(id: number): Aggregate {
 
 afterEach(() => { vi.restoreAllMocks(); });
 
+it('invalidates hidden amounts immediately and ignores stale responses until returning to the latest query', async () => {
+  const stale = deferred<Aggregate>();
+  const read = vi.spyOn(dashboardApi, 'read').mockResolvedValueOnce(snapshot(1))
+    .mockReturnValueOnce(stale.promise).mockResolvedValueOnce(snapshot(3));
+  const view = renderHook(({ active, project }: { active: boolean; project: string }) =>
+    useDashboardPanels({ ...query, project_ids: project }, active), { initialProps: { active: true, project: '1' } });
+  await act(async () => {});
+  act(() => window.dispatchEvent(new Event('focus')));
+  view.rerender({ active: false, project: '1' });
+  act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));
+  expect(view.result.current.data).toBeUndefined();
+  expect(read.mock.calls[1][1].aborted).toBe(true);
+  view.rerender({ active: false, project: '3' });
+  await act(async () => stale.resolve(snapshot(1)));
+  expect(view.result.current.data).toBeUndefined();
+  expect(read).toHaveBeenCalledTimes(2);
+  view.rerender({ active: true, project: '3' });
+  await act(async () => {});
+  expect(read).toHaveBeenCalledTimes(3);
+  expect(read.mock.lastCall?.[0].project_ids).toBe('3');
+  expect(view.result.current.trend.data?.project_ids).toEqual([3]);
+});
+
+it('reuses an in-flight aggregate on return and keeps a denied scope closed across tab switches', async () => {
+  const pending = deferred<Aggregate>();
+  const read = vi.spyOn(dashboardApi, 'read').mockReturnValue(pending.promise);
+  const view = renderHook((active: boolean) => useDashboardPanels(query, active), { initialProps: true });
+  view.rerender(false);
+  view.rerender(true);
+  expect(read).toHaveBeenCalledTimes(1);
+  expect(read.mock.calls[0][1].aborted).toBe(false);
+  view.rerender(false);
+  await act(async () => pending.reject(new ApiError(403, '范围已不可访问')));
+  view.rerender(true);
+  expect(view.result.current.error?.message).toBe('范围已不可访问');
+  expect(read).toHaveBeenCalledTimes(1);
+});
+
 it('merges a global response only into panels still owned by that request', async () => {
   const first = snapshot(1);
   const poll = deferred<Aggregate>();

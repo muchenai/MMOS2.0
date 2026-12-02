@@ -46,3 +46,18 @@ def test_catalogue_explains_company_boundary_and_business_dependencies():
     assert "annotation.allocate_cash_entry" in items["annotation.create_cash_entry"]["dependencies"]
     assert any("数学" in text for text in items["annotation.view_operating_cost"]["conditions"])
     assert all(item["scope_description"] for item in items.values())
+
+
+def test_statement_import_actions_require_the_cash_journal_they_are_entered_from():
+    items = {row["code"]: row for row in catalog_items()}
+    for key in (
+        "import_bank_statements",
+        "post_bank_statements",
+        "match_bank_statements",
+        "cancel_bank_imports",
+    ):
+        item = items["annotation." + key]
+        assert item["dependencies"] == ["annotation.view_cash_journal"], key
+        assert any("日记账「导入流水」" in text for text in item["conditions"]), key
+    for key in ("view_bank_sources", "confirm_bank_opening", "view_bank_accounts"):
+        assert "annotation.view_cash_journal" not in items["annotation." + key]["dependencies"]

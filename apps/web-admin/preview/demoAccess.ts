@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { allFields, readFields, isRow, type Row } from './contractSamples';
+import { canReassignDemoProject, demoAdminPerson } from './projectManager';
 
 // Collect the operation names referenced by this checkout, including lazy pages.
 // This profile is served by the loopback demo only; it never changes an IAM grant.
@@ -63,14 +64,14 @@ export const demoAuthorization = {
   catalog,
   roles: [role],
   people: [
-    { id: 7, name: '陈宁', employee_no: 'SAMPLE001', status: 'ACTIVE', department_id: 2, parent_id: null },
+    { id: demoAdminPerson.id, name: demoAdminPerson.name, employee_no: demoAdminPerson.employee_no, status: 'ACTIVE', department_id: 2, parent_id: null },
   ],
   bindings: [
     {
       id: 1,
       kind: 'binding',
       name: role.name,
-      person_id: 7,
+      person_id: demoAdminPerson.id,
       role_id: role.id,
       target_type: 'person',
       effect: 'allow',
@@ -78,7 +79,7 @@ export const demoAuthorization = {
       is_legacy_source: false,
       reason: role.description,
       scopes: [],
-      person_ids: [7],
+      person_ids: [demoAdminPerson.id],
     },
   ],
   departments: [],
@@ -119,7 +120,14 @@ function grant(value: unknown, capability: boolean): unknown {
 export function previewAccess(path: string, value: unknown) {
   const data = grant(value, path.endsWith('/capabilities'));
   if (!isRow(data)) return data;
+  if (/^\/api\/v1\/annotation-projects\/projects\/\d+$/.test(path))
+    data.can_reassign = canReassignDemoProject(data);
+  if (path === '/api/v1/annotation-projects/projects' && Array.isArray(data.items))
+    for (const project of data.items) {
+      if (isRow(project)) project.can_reassign = canReassignDemoProject(project);
+    }
   if (path === '/api/v1/annotation-projects/capabilities') {
+    data.person_id = demoAdminPerson.id;
     data.operations = { ...(isRow(data.operations) ? data.operations : {}), ...flags };
     data.position_costs = Object.fromEntries(costPermissions.map((k) => [k, true]));
     data.contracts = {
@@ -132,10 +140,10 @@ export function previewAccess(path: string, value: unknown) {
       history: true,
     };
   }
-  if (path === '/api/v1/iam/authorization/people/7') {
+  if (path === '/api/v1/iam/authorization/people/' + demoAdminPerson.id) {
     Object.assign(data, {
-      person_id: 7,
-      name: '陈宁',
+      person_id: demoAdminPerson.id,
+      name: demoAdminPerson.name,
       login_ready: true,
       status: 'ACTIVE',
       is_superuser: true,
@@ -151,6 +159,8 @@ export function previewAccess(path: string, value: unknown) {
   if (path === '/api/v1/iam/session' && isRow(data.user)) {
     data.user = {
       ...data.user,
+      display_name: demoAdminPerson.name,
+      employee_no: demoAdminPerson.employee_no,
       permissions: [
         ...new Set([
           ...(Array.isArray(data.user.permissions) ? data.user.permissions : []),

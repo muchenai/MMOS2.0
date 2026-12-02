@@ -57,7 +57,8 @@ def test_pa_notice_failure_retry_deduplicates_without_business_replay(
     event = PersonnelScheduleEvent.objects.get(action="transfer_confirmed")
     assert hasattr(event, "notices")
     notice = event.notices.get(person=f.original_person)
-    assert "代办" in notice.title and "确认" in notice.title
+    # PA 同意后通知原 PM：标题写明代办人和“长期使用已同意”。
+    assert "代办" in notice.title and "长期使用已同意" in notice.title
     calls = []
 
     def send(person_id, text, *, message_key):
@@ -200,17 +201,87 @@ def test_recovery_processes_unhandled_source_and_keeps_backfill_until_confirmed(
     assert PersonnelOutputObservation.objects.get(pk=obs.pk).processed
     (todo,) = services.personnel_schedule_todos(f.receiver)
     assert todo["kind"] == "PERSONNEL_BACKFILL"
+    [inbox] = services.scheduling_pending_inbox_items(f.receiver)
+    assert inbox["key"] == f"PERSONNEL_BACKFILL:{todo['case_id']}"
+    assert inbox["target_url"] == todo["target_url"]
+    assert services.personnel_schedule_todo_counts(f.receiver)["backfill"] == 1
     row.update(evidence_ids=[obs.evidence_id])
     (pending,) = services.request_personnel_backfills(
         f.receiver, kind="TRANSFER", request_key="past", rows=[row]
     )
     assert services.personnel_schedule_todos(f.receiver)[0]["case_id"] == todo["case_id"]
+    assert services.scheduling_pending_inbox_items(f.receiver) == []
+    assert services.personnel_schedule_todo_counts(f.receiver)["backfill"] == 0
     assert services.personnel_schedule_todos(f.original)[0]["historical"]
     (decided,) = services.decide_personnel_backfills(
         f.original, kind="TRANSFER", request_key="past-ok", rows=[decision_row(f, pending)]
     )
     assert decided["status"] == "SUCCEEDED"
     assert services.personnel_schedule_todos(f.receiver) == []
+
+
+def test_backfill_inbox_keeps_historical_read_and_excludes_denied_current_project(historical):
+    from django.core.exceptions import PermissionDenied
+    from tests.granular_helpers import grant_operation
+
+    from modules.annotation.models import ProjectOutputFact
+
+    from .test_personnel_reconciliation import configure, publish
+
+    f, _, _ = historical
+    configure(f)
+    publish(ProjectOutputFact.objects.get(project=f.target))
+    f.target.pm = f.original_person
+    f.target.save(update_fields=["pm"])
+    [item] = services.scheduling_pending_inbox_items(f.receiver)
+    assert item["kind"] == "PERSONNEL_BACKFILL"
+    assert services.personnel_schedule_todo_counts(f.receiver)["backfill"] == 1
+
+    f.target.pm = f.receiver_person
+    f.target.save(update_fields=["pm"])
+    grant_operation(f.receiver_person, "annotation.read_personnel_schedule", "all")
+    grant_operation(f.receiver_person, "annotation.read_personnel_schedule", "self", effect="deny")
+    case_id = int(item["key"].split(":")[1])
+    with pytest.raises(PermissionDenied):
+        services.personnel_output_case(f.receiver, project_id=f.target.pk, case_id=case_id)
+    assert services.scheduling_pending_inbox_items(f.receiver) == []
+    assert services.personnel_schedule_todo_counts(f.receiver)["backfill"] == 0
+
+
+def test_inbox_backfill_remains_for_a_later_unrequested_observation(historical):
+    from datetime import timedelta
+
+    from modules.annotation.models import ProjectOutputFact, SchedulingProjectManagerPeriod
+
+    from .test_personnel_reconciliation import configure, publish
+
+    f, command, _ = historical
+    configure(f)
+    fact = ProjectOutputFact.objects.get(project=f.target)
+    publish(fact)
+    [case] = services.personnel_output_reviews(f.receiver, project_id=f.target.pk)
+    command["evidence_ids"] = [case["details"][0]["evidence_id"]]
+    [loan] = services.request_personnel_backfills(
+        f.receiver, kind="SECONDMENT", request_key="first-day-only", rows=[command]
+    )
+    assert loan["status"] == "SUCCEEDED"
+    assert services.scheduling_pending_inbox_items(f.receiver) == []
+
+    next_day = fact.work_date + timedelta(days=1)
+    SchedulingProjectManagerPeriod.objects.filter(project__in=[f.source, f.target]).update(
+        ends_on=next_day
+    )
+    fact.pk = None
+    fact.work_date = next_day
+    fact.source_record_key = "next-day"
+    fact.save(force_insert=True)
+    publish(fact)
+    [mixed] = services.personnel_output_reviews(f.receiver, project_id=f.target.pk)
+    assert mixed["case_id"] == case["case_id"] and mixed["status"] == "PENDING_CONFIRMATION"
+    assert [d["pending"] for d in mixed["details"]] == [True, False]
+    [item] = services.scheduling_pending_inbox_items(f.receiver)
+    assert item["key"] == f"PERSONNEL_BACKFILL:{case['case_id']}"
+    assert services.personnel_schedule_todo_counts(f.receiver)["backfill"] == 1
 
 
 def test_real_transfer_reassigns_outstanding_loan_to_new_pm(loan_roster, settings, monkeypatch):
@@ -323,10 +394,13 @@ def test_future_rest_notice_includes_planned_business_date_and_pa(intern):
     event = PersonnelScheduleEvent.objects.get(action="rest_planned")
     assert event.actor_id == f.pa.pk
     inbox = event.notices.get(person=f.original_person)
-    assert "调休" in inbox.title and "换项" not in inbox.title
+    assert "调休" in inbox.title and "长期使用" not in inbox.title
     assert TOMORROW.isoformat() in inbox.title
     assert f.pa_role.person.name in inbox.title
-    assert str(planned["result"]["arrangement_id"]) in inbox.target_url
+    # 调休记录统一在在项人员页的调休页签打开。
+    assert inbox.target_url.startswith(
+        f"/project-people?view=rests&arrangement_id={planned['result']['arrangement_id']}"
+    )
 
 
 def test_release_due_without_live_project_notifies_original_and_coordinator(
@@ -428,21 +502,116 @@ def test_manual_notice_redelivery_after_retry_limit_only_resends_notice(
     assert len(services.personnel_schedule_todos(f.original)) == 1
 
 
+def test_pending_inbox_requires_read_and_matches_confirmation_record(roster):
+    from tests.granular_helpers import grant_operation
+
+    f = roster
+    requested = request(f, release(f))
+    assert services.scheduling_pending_inbox_items(f.pa) == []
+    assert services.personnel_schedule_todo_counts(f.pa)["confirm"] == 0
+    grant_operation(f.pa_role.person, "annotation.read_personnel_schedule", "self")
+    [item] = services.scheduling_pending_inbox_items(f.pa)
+    pk = requested["result"]["arrangement_id"]
+    assert item["key"] == f"PERSONNEL_CONFIRM:{pk}"
+    assert item["project_id"] == f.source.pk and item["person_name"] == f.worker.name
+    assert "arrangement_id=" + str(pk) in item["target_url"]
+    assert services.scheduling_pending_inbox_items(f.receiver) == []
+    assert services.personnel_schedule_todo_counts(f.pa)["confirm"] == 1
+    decide(f, requested, actor=f.pa)
+    assert services.scheduling_pending_inbox_items(f.pa) == []
+
+
 def test_work_center_and_badge_match_confirmation_authority(roster):
+    from tests.granular_helpers import grant_operation
+
     from modules.approval import services as approval
 
     f = roster
+    grant_operation(f.pa_role.person, "annotation.read_personnel_schedule", "self")
+    grant_operation(f.pa_role.person, "annotation.view_project", "self")
     before = approval.todo_count(f.pa)["count"]
     pending = request(f, release(f))
     assert approval.todo_count(f.pa)["count"] == before + 1
-    rows = services.project_work_items(f.pa, category="PROJECT")
+    project_rows = services.project_work_items(f.pa, category="PROJECT")
+    assert all(row["kind"] != "PERSONNEL_CONFIRM" for row in project_rows["items"])
+    rows = services.project_work_items(f.pa, category="ALL")
     actionable = [row for row in rows["items"] if row["kind"] == "PERSONNEL_CONFIRM"]
     assert len(actionable) == 1
     assert f"arrangement_id={pending['result']['arrangement_id']}" in actionable[0]["target_url"]
     counts = services.personnel_schedule_todo_counts(f.pa)
-    assert counts == {"confirm": 1, "backfill": 0, "coordination": 0}
+    assert counts == {"confirm": 1, "backfill": 0, "coordination": 0, "returns": 0}
     decide(f, pending, actor=f.pa)
     assert approval.todo_count(f.pa)["count"] == before
+
+
+def test_inbox_does_not_offer_return_when_read_scope_excludes_borrowing_project(
+    loan_roster, monkeypatch
+):
+    from datetime import timedelta
+
+    from tests.granular_helpers import grant_operation
+
+    from .test_personnel_loans import decide as decide_loan
+    from .test_personnel_loans import request as request_loan
+    from .test_personnel_loans import start
+    from .test_personnel_transfers import TODAY
+
+    f = loan_roster
+    active = start(decide_loan(f, request_loan(f, release(f, starts_on=TODAY))))
+    set_date(monkeypatch, TOMORROW + timedelta(days=1))
+    grant_operation(f.receiver_person, "annotation.read_personnel_schedule", "all")
+    grant_operation(f.receiver_person, "annotation.read_personnel_schedule", "self", effect="deny")
+    page = services.scheduling_rows(
+        f.receiver, view="requests", project_id=f.target.pk, arrangement_id=active["arrangement_id"]
+    )
+    assert "return" not in page["items"][0]["actions"]
+    assert services.scheduling_pending_inbox_items(f.receiver) == []
+    assert services.personnel_schedule_todo_counts(f.receiver)["returns"] == 0
+
+
+def test_overdue_loan_return_todo_reaches_only_borrowing_side(loan_roster, monkeypatch):
+    from datetime import timedelta
+
+    from tests.granular_helpers import grant_operation
+
+    from modules.annotation.models import ProjectRoleAssignment
+    from modules.approval import services as approval
+
+    from .test_personnel_loans import decide as decide_loan
+    from .test_personnel_loans import request as request_loan
+    from .test_personnel_loans import return_loan, start
+    from .test_personnel_transfers import TODAY
+
+    f = loan_roster
+    active = start(decide_loan(f, request_loan(f, release(f, starts_on=TODAY))))
+    grant_operation(f.pa_role.person, "annotation.return_personnel_schedule", scope="self")
+    grant_operation(f.pa_role.person, "annotation.read_personnel_schedule", scope="self")
+    ProjectRoleAssignment.objects.create(project=f.target, person=f.pa_role.person, role="PA")
+    # 原 PM 即使有归还权限，也不是借入方，不收归还待办。
+    grant_operation(f.original_person, "annotation.return_personnel_schedule", scope="self")
+    set_date(monkeypatch, TOMORROW)
+    assert services.personnel_schedule_todo_counts(f.receiver)["returns"] == 0
+    set_date(monkeypatch, TOMORROW + timedelta(days=1))
+    before = approval.todo_count(f.receiver)["count"]
+    target = (
+        f"/project-people?view=requests&arrangement_id={active['arrangement_id']}"
+        f"&project_id={f.target.pk}"
+    )
+    for actor in (f.receiver, f.pa):
+        (todo,) = [
+            t for t in services.personnel_schedule_todos(actor) if t["kind"] == "PERSONNEL_RETURN"
+        ]
+        assert todo["target_url"] == target
+        assert todo["title"] == "短期使用已到期待归还"
+        assert todo["represented_pm_id"] == f.receiver_person.pk
+        assert services.personnel_schedule_todo_counts(actor)["returns"] == 1
+        [inbox] = services.scheduling_pending_inbox_items(actor)
+        assert inbox["key"] == f"PERSONNEL_RETURN:{active['arrangement_id']}"
+        assert inbox["target_url"] == target
+    assert services.personnel_schedule_todo_counts(f.original)["returns"] == 0
+    assert return_loan(f, active)["result"]["status"] == "RETURNED"
+    assert services.personnel_schedule_todo_counts(f.receiver)["returns"] == 0
+    assert approval.todo_count(f.receiver)["count"] == before - 1
 
 
 def test_same_output_revision_requeued_after_project_history_change(historical, monkeypatch):
@@ -640,6 +809,7 @@ def test_unrelated_pm_plans_do_not_increase_badge_queries(roster, coordinate):
                 "confirm": 0,
                 "backfill": 0,
                 "coordination": 0,
+                "returns": 0,
             }
         return len(queries)
 

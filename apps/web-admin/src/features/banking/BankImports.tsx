@@ -12,30 +12,35 @@ import { ResourceState } from '../projects/ResourceState';
 import { BankAccountSelect } from './BankAccountField';
 import { BALANCE_HINTS } from './balanceHints';
 import { bankingApi, type BankBatch } from './api';
+import './banking.css';
 
 type Decision = Schema['BankImportConfirm']['decisions'][number];
 type ImportRow = BankBatch['rows'][number];
 const states: Record<string, string> = { PREVIEW: '待入账', CONFIRMED: '已入账', CANCELLED: '已撤销', READY: '可入账', ERROR: '错误', CONFLICT: '冲突', DUPLICATE: '重复', SUSPECT: '疑似重复', POSTED: '已入账', MATCHED: '已匹配', SKIPPED: '已跳过' };
 const previewState = (batch: BankBatch) => batch.status === 'PREVIEW';
-export function BankImportWizard({ onClose, onChanged }: { onClose: () => void; onChanged: () => void }) {
-  const [step, setStep] = useState(0);
+export function BankImportWizard({ onClose, onConfirmed, canViewBankAccounts }: { onClose: () => void; onConfirmed: () => void; canViewBankAccounts: boolean }) {
+  const [inputStep, setInputStep] = useState<0 | 1>(0);
   const [accountId, setAccountId] = useState<number>();
   const [file, setFile] = useState<File>();
   const [batch, setBatch] = useState<BankBatch>();
+  const step = batch ? (previewState(batch) ? 2 : 3) : inputStep;
   const mutation = useMutation();
   const attempt = useRef<{ content: string; key: string } | undefined>(undefined);
   useEffect(() => { const close = () => onClose(); window.addEventListener(PERMISSIONS_CHANGED_EVENT, close); return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, close); }, [onClose]);
   return <Modal open title="导入流水" width={1200} footer={null} onCancel={() => { if (!mutation.pending) onClose(); }} mask={{ closable: false }} styles={{ body: { maxHeight: '76vh', overflowY: 'auto' } }}>
     <Steps className="banking-import-steps" current={step} items={['选择账户', '上传文件', '预览流水', '完成入账'].map(title => ({ title }))} />
-    {step >= 2 && <Typography.Paragraph type="secondary">本次导入可在“银行账户 → 账户详情 → 导入记录”中查看和继续处理。</Typography.Paragraph>}
-    {step === 0 && <><Form layout="vertical"><Form.Item label="银行账户" required><BankAccountSelect value={accountId} onChange={setAccountId} /></Form.Item></Form><Button type="primary" disabled={!accountId} onClick={() => setStep(1)}>下一步</Button></>}
-    {step === 1 && <><Form layout="vertical"><Form.Item label="流水文件" required><input type="file" aria-label="流水文件" accept=".xlsx" disabled={mutation.pending} onChange={event => { setFile(event.target.files?.[0]); }} /></Form.Item></Form>{mutation.error && <Alert type="error" title={mutation.error.message} />}<Space><Button disabled={mutation.pending} onClick={() => setStep(0)}>上一步</Button><Button type="primary" disabled={!file || !accountId} loading={mutation.pending} onClick={() => void mutation.run(async () => {
+    {step >= 2 && canViewBankAccounts && <Typography.Paragraph type="secondary">本次导入可在“银行账户 → 账户详情 → 导入记录”中查看和继续处理。</Typography.Paragraph>}
+    {step === 0 && <><Form layout="vertical"><Form.Item label="银行账户" required><BankAccountSelect value={accountId} onChange={setAccountId} /></Form.Item></Form><Button type="primary" disabled={!accountId} onClick={() => setInputStep(1)}>下一步</Button></>}
+    {step === 1 && <><Form layout="vertical"><Form.Item label="流水文件" required><input type="file" aria-label="流水文件" accept=".xlsx" disabled={mutation.pending} onChange={event => { setFile(event.target.files?.[0]); }} /></Form.Item></Form>{mutation.error && <Alert type="error" title={mutation.error.message} />}<Space><Button disabled={mutation.pending} onClick={() => setInputStep(0)}>上一步</Button><Button type="primary" disabled={!file || !accountId} loading={mutation.pending} onClick={() => void mutation.run(async () => {
       if (!file || !accountId) throw new Error('请选择账户和文件');
       const content = `${accountId}:${file.name}:${file.size}:${file.lastModified}`;
       if (attempt.current?.content !== content) attempt.current = { content, key: createIdempotencyKey() };
       return bankingApi.preview({ file, account_id: accountId, idempotency_key: attempt.current.key });
-    }, result => { setBatch(result); setStep(previewState(result) ? 2 : 3); })}>预览</Button></Space></>}
-    {step === 2 && batch && <BankBatchReview key={`${batch.id}:${batch.version}`} batch={batch} onChanged={result => { setBatch(result); setStep(3); onChanged(); }} />}
+    }, setBatch)}>预览</Button></Space></>}
+    {step === 2 && batch && <BankBatchReview key={`${batch.id}:${batch.version}`} batch={batch} onChanged={result => {
+      setBatch(result);
+      if (result.status === 'CONFIRMED') onConfirmed();
+    }} />}
     {step === 3 && batch && <><Alert type={batch.status === 'CONFIRMED' ? 'success' : 'info'} title={states[batch.status] ?? batch.status} /><BatchFacts batch={batch} /><Space><Button type="primary" onClick={onClose}>完成</Button></Space></>}
   </Modal>;
 }
@@ -87,7 +92,7 @@ export function BankBatchReview({ batch, onChanged }: { batch: BankBatch; onChan
   ]} />
     {mutation.error && <Alert type="error" title={mutation.error.message} style={{ marginBottom: 12 }} />}
     {preview && batch.capabilities.can_confirm && <Button type="primary" disabled={!valid || batch.opening_confirmed === false} loading={mutation.pending} onClick={() => void submit(decisions)}>确认入账</Button>}
-    {entryId != null && <CashDetail entryId={entryId} canManage={false} onClose={() => setEntryId(undefined)} onChanged={() => undefined} />}
+    {entryId != null && <CashDetail entryId={entryId} canManage={false} readOnly currentBatchId={batch.id} onClose={() => setEntryId(undefined)} onChanged={() => undefined} />}
   </>;
 }
 /** One account's import batches, shown under 账户详情 → 导入记录. */

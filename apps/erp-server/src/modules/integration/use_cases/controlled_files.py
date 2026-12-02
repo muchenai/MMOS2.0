@@ -197,9 +197,12 @@ def _file_fingerprint(row):
 def _authorized_file_reference(actor, file_id, *, project_id, purpose, write, row=None):
     if row is None:
         row = get_object_or_404(FileObject, pk=file_id, status="READY")
+    elif row.status != "READY":
+        # A locked prefetch must answer exactly like the READY lookup (404 "Not Found"), yet
+        # stay an HttpError so callers that bind files reject cleanup-requested rows.
+        raise HttpError(404, "Not Found")
     if (
-        row.status != "READY"
-        or row.owner_kind != "PROJECT"
+        row.owner_kind != "PROJECT"
         or row.project_id != project_id
         or (purpose is not None and row.purpose != purpose)
     ):

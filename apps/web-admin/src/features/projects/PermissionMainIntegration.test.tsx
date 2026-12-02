@@ -15,14 +15,22 @@ beforeEach(() => vi.resetAllMocks());
 it("clears mounted current-personnel rows before a revoked reload resolves", async () => {
   let complete!: (value: ReturnType<typeof forbidden>) => void;
   // The current roster only lists rows the server marks as current members.
-  get.mockResolvedValueOnce(ok([{ key: "person:7", employee_no: "E007", name: "私有角色人员", position: "专员", roles: ["PA"], current_member: true, member_type: "INTERNAL", sources: ["项目成员"] }]))
-    .mockImplementationOnce(() => new Promise(resolve => { complete = resolve; }));
+  let personnelReads = 0;
+  get.mockImplementation((path: string) => {
+    if (path.endsWith("/personnel")) {
+      personnelReads += 1;
+      return personnelReads === 1
+        ? Promise.resolve(ok([{ key: "person:7", employee_no: "E007", name: "私有角色人员", position: "专员", roles: ["PA"], current_member: true, member_type: "INTERNAL", sources: ["项目成员"] }]))
+        : new Promise(resolve => { complete = resolve; });
+    }
+    return Promise.resolve(ok({ project_id: 7, days: 3, version: 0, can_configure: false }));
+  });
   const denied = vi.fn();
   render(<AppProviders><ProjectPersonnel projectId={7} onDenied={denied} /></AppProviders>);
   expect(await screen.findByText("私有角色人员")).toBeVisible();
   act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));
   expect(screen.queryByText("私有角色人员")).not.toBeInTheDocument();
-  await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(personnelReads).toBe(2));
   await act(async () => complete(forbidden()));
   await waitFor(() => expect(denied).toHaveBeenCalledTimes(1));
   expect(screen.queryByText("私有角色人员")).not.toBeInTheDocument();

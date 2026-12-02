@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { DateInput, EntityListPage, FilterPanel, SummaryCards, clickableRow } from '@mmos/ui';
-import { Alert, Button, Input, Select, Table, Tag } from 'antd';
+import { Alert, Button, DatePicker, Input, Select, Table, Tag } from 'antd';
+import dayjs from 'dayjs';
 import type { Schema } from '../projects/api';
 import { ResourceState } from '../projects/ResourceState';
 import { useMutation, useResource } from '../projects/useResource';
@@ -64,7 +65,7 @@ export function ApprovalTable({ data, navigate, page = 1, onPage, sticky = false
         { title: 'ERP同步状态', dataIndex: 'erp_status', width: 140, render: value => <EnumTag domain="hrExecution" value={value} /> },
         { title: '接收时间', dataIndex: 'received_at', width: 170, render: formatDateTime },
         { title: '生效时间', dataIndex: 'effective_at', width: 170, render: formatDateTime },
-        { title: '执行说明', dataIndex: 'execution_error', width: 260, ellipsis: true, render: value => value || '—' },
+        { title: '处理说明', key: 'processing', width: 260, ellipsis: true, render: (_, row) => row.execution_error || ({ approval_subject_unmatched: '飞书身份与人员主库关联待核对', approval_subject_missing: '来源业务人员身份待核对', approval_subject_ambiguous: '来源包含多名业务人员，归属待核对' } as Record<string, string>)[row.metadata_error_code] || (row.metadata_status === 'FAILED' ? '来源资料读取失败' : '—') },
       ]}
     />
   );
@@ -76,9 +77,10 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
   // Only three top-level categories participate. Embedded/person/generic lists
   // keep component state and never write to the bounded account memory.
   const remember = !!filterSlot && !embedded && personId === undefined;
-  const query = remember ? savedQuery : localQuery;
+  const query: ApprovalQuery = remember ? savedQuery : localQuery;
   const setQuery = remember ? setSavedQuery : setLocalQuery;
   const [search, setSearch] = useState(query.q ?? '');
+  const attendance = approvalType === 'LEAVE' || approvalType === 'OVERTIME';
   const state = useResource(useCallback((signal: AbortSignal) => hrApi.approvals({ ...query, person_id: personId, ...(approvalType ? { approval_type: approvalType } : {}) }, signal), [query, personId, approvalType]), { refreshOnPermissionsChanged: true });
   const sync = useMutation(state.deny);
   const update = (patch: Partial<ApprovalQuery>) => setQuery((value: ApprovalQuery) => ({ ...value, offset: 0, ...patch }));
@@ -88,11 +90,19 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
     <Select aria-label="飞书审批状态" placeholder="飞书审批状态" value={query.feishu_status} allowClear style={{ minWidth: 150 }} options={feishuOptions.map(value => ({ value, label: enumLabel('feishuApproval', value) }))} onChange={feishu_status => update({ feishu_status })} />
     <Select aria-label="ERP同步状态" placeholder="ERP同步状态" value={query.erp_status} allowClear style={{ minWidth: 150 }} options={erpOptions.map(value => ({ value, label: enumLabel('hrExecution', value) }))} onChange={erp_status => update({ erp_status })} />
     {!embedded && <Button loading={sync.pending} onClick={() => void sync.run(hrApi.syncApprovals, () => { state.reload(); })}>同步飞书记录</Button>}
-    <label className="hr-approval-date-field">接收日期起<DateInput aria-label="接收日期起" value={query.received_from ?? ''} onChange={value => update({ received_from: value || undefined })} /></label>
-    <label className="hr-approval-date-field">接收日期止<DateInput aria-label="接收日期止" value={query.received_to ?? ''} onChange={value => update({ received_to: value || undefined })} /></label>
+    {attendance ? <>
+      <DatePicker aria-label="审批实际发生月份" picker="month" onChange={value => update({ occurred_from: value?.startOf('month').format('YYYY-MM-DD'), occurred_to: value?.endOf('month').format('YYYY-MM-DD') })} />
+      <DatePicker.RangePicker aria-label="审批实际发生日期区间" value={query.occurred_from && query.occurred_to ? [dayjs(query.occurred_from), dayjs(query.occurred_to)] : undefined} onChange={value => update({ occurred_from: value?.[0]?.format('YYYY-MM-DD'), occurred_to: value?.[1]?.format('YYYY-MM-DD') })} />
+    </> : <>
+      <label className="hr-approval-date-field">接收日期起<DateInput aria-label="接收日期起" value={query.received_from ?? ''} onChange={value => update({ received_from: value || undefined })} /></label>
+      <label className="hr-approval-date-field">接收日期止<DateInput aria-label="接收日期止" value={query.received_to ?? ''} onChange={value => update({ received_to: value || undefined })} /></label>
+    </>}
   </FilterPanel></div>;
   const content = !state.data ? <ResourceState error={state.error} reload={state.reload} errorTitle="审批记录读取失败" /> : <>
     {sync.error && <Alert type="error" showIcon title={sync.error.message} />}
+    {state.data.history_read_state && state.data.history_read_state !== 'COMPLETED' && <Alert type="info" title={state.data.history_read_state === 'NOT_READ' ? '历史审批尚未补读，当前显示已取得的记录' : state.data.history_read_state === 'FAILED' ? '历史审批补读失败，当前结果尚未完整' : '正在补读历史审批，当前结果尚未完整'} />}
+    {!!state.data.read_failures && <Alert type="warning" title="部分审批读取失败，当前结果可能尚未完整" />}
+    {!!state.data.pending_reads && <Alert type="info" title="部分审批正在读取" />}
     <ApprovalTable sticky={!embedded} data={state.data} navigate={navigate} page={(query.offset ?? 0) / 20 + 1} onPage={page => update({ offset: (page - 1) * 20 })} />
   </>;
   if (embedded) return <>{filters}{content}</>;

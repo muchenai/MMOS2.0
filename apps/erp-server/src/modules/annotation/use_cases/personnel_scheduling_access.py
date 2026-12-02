@@ -4,7 +4,6 @@ from django.core.exceptions import PermissionDenied
 
 from modules.annotation.models import Project
 from modules.annotation.project_roles import is_project_operator
-from modules.iam.models import User
 from modules.iam.services import (
     active_person_id,
     business_permission_scope,
@@ -25,12 +24,9 @@ ACTIONS = (
 
 
 def active_schedule_actor(actor):
-    fresh = User.objects.filter(
-        pk=getattr(actor, "pk", None),
-        is_active=True,
-        is_integration_principal=False,
-        integration_authorities__isnull=True,
-    ).first()
+    from modules.iam.services import active_user
+
+    fresh = active_user(actor)
     if fresh is None:
         raise PermissionDenied
     return fresh

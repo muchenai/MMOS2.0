@@ -3,7 +3,9 @@
 from datetime import date
 
 from django.core.exceptions import PermissionDenied
-from django.db.models import F, Q
+from django.db.models import F, OuterRef, Q, Subquery, TextField, Value
+from django.db.models.fields.json import KeyTextTransform
+from django.db.models.functions import Coalesce, NullIf, Trim, Upper
 from django.utils import timezone
 from ninja.errors import HttpError
 
@@ -13,6 +15,12 @@ from ..models import (
     Person,
     PersonnelChange,
     ProbationConversion,
+)
+from .monthly_cost_labels import (
+    current_label_month,
+    empty_monthly_cost_label,
+    monthly_cost_labels,
+    pending_label_people,
 )
 from .people import require_people_admin
 
@@ -111,11 +119,14 @@ def people_page(
     limit=50,
     employment_status=None,
     probation_status=None,
+    personnel_stage=None,
+    onboarding_contract_status=None,
     department_id=None,
     position_id=None,
     work_location_id=None,
     employment_type=None,
     include_filter_options=False,
+    cost_label_pending=False,
     hire_from=None,
     hire_to=None,
 ):
@@ -146,13 +157,43 @@ def people_page(
         "hire_date__lte": hire_to,
     }
     rows = rows.filter(**{field: value for field, value in filters.items() if value is not None})
+    cost_month = current_label_month()
+    if cost_label_pending:
+        rows = pending_label_people(rows, cost_month)
+    if personnel_stage is not None:
+        rows = rows.alias(normalized_type=Upper(Trim("employment_type")))
+        if personnel_stage == "INTERNSHIP":
+            rows = rows.filter(normalized_type__in=_INTERNSHIP_TYPES)
+        elif personnel_stage == "REEMPLOYED":
+            rows = rows.filter(normalized_type__in=_REEMPLOYED_TYPES)
+        else:
+            rows = rows.exclude(normalized_type__in=_INTERNSHIP_TYPES | _REEMPLOYED_TYPES)
+            if personnel_stage == "UNKNOWN":
+                rows = rows.exclude(probation_status__in=["PROBATION", "REGULAR"])
+            else:
+                rows = rows.filter(probation_status=personnel_stage)
+    if onboarding_contract_status == "UNSIGNED":
+        latest = (
+            _current_onboarding_rows()
+            .filter(person_id=OuterRef("pk"))
+            .annotate(
+                contract_state=Coalesce(
+                    NullIf(KeyTextTransform("direct_contract_status", "details"), Value("")),
+                    NullIf(KeyTextTransform("local_contract_status", "details"), Value("")),
+                    "signing_receipt__state",
+                    output_field=TextField(),
+                )
+            )
+            .values("contract_state")[:1]
+        )
+        rows = rows.alias(contract_state=Subquery(latest)).filter(contract_state="unsigned")
     count = rows.count()
     page = list(
         rows.select_related(
             "company", "organization", "position", "work_location_ref", "manager"
         ).order_by("person_id")[offset : offset + limit]
     )
-    result = {"count": count, "items": directory_entries(page)}
+    result = {"count": count, "items": directory_entries(page, cost_month=cost_month)}
     if include_filter_options:
         result["filter_options"] = _people_filter_options(scoped_rows)
     return result
@@ -205,20 +246,24 @@ def people_projection(actor, person_ids):
     )
 
 
-def directory_entries(page):
+def directory_entries(page, *, cost_month=None):
     from modules.iam.services import company_assignment_qualifications
 
+    person_ids = [person.pk for person in page]
+    cost_month = cost_month or current_label_month()
+    labels = monthly_cost_labels(person_ids, cost_month)
+    empty_label = empty_monthly_cost_label(cost_month)
     onboarding_contract_statuses = _onboarding_contract_statuses(page)
     on_duty_days = _on_duty_days(page)
     statuses = company_assignment_qualifications(
-        (person.pk for person in page),
+        person_ids,
         expected_versions={person.pk: person.assignment_version for person in page},
     )
     # Legacy JSON and unapplied plans do not establish a conversion date.
     conversions = {}
     for person_id, conversion_date in (
         ProbationConversion.objects.filter(
-            person_id__in=[person.pk for person in page],
+            person_id__in=person_ids,
             person_id=F("change__person_id"),
             change__change_type="PROBATION_CONVERSION",
             change__status__in=["APPLIED", "COMPENSATION_REQUIRED"],
@@ -233,6 +278,7 @@ def directory_entries(page):
     return [
         {
             "person_id": person.pk,
+            "monthly_cost_label": labels.get(person.pk, empty_label),
             "employee_no": person.employee_no,
             "name": person.name,
             "person_type": person.person_type,
@@ -250,6 +296,9 @@ def directory_entries(page):
             "manager_id": person.manager_id,
             # 列表使用现有人员资料与直属经理引用。
             "hire_date": person.hire_date,
+            "probation_start_date": person.probation_start_date,
+            "first_work_date": person.first_work_date,
+            "special_plans": person.special_plans,
             "employment_type": person.employment_type,
             "current_manager": (
                 {"id": manager.pk, "name": manager.name}
@@ -273,15 +322,21 @@ def directory_entries(page):
     ]
 
 
+def _current_onboarding_rows():
+    return PendingOnboarding.objects.filter(status="ACTIVE").order_by(
+        "person_id", "-updated_at", "-pk"
+    )
+
+
 def _onboarding_contract_statuses(page):
     """Project a locally verified onboarding contract state onto the directory."""
     person_ids = [person.pk for person in page]
     if not person_ids:
         return {}
     rows = (
-        PendingOnboarding.objects.filter(person_id__in=person_ids, status="ACTIVE")
+        _current_onboarding_rows()
+        .filter(person_id__in=person_ids)
         .select_related("signing_receipt")
-        .order_by("person_id", "-updated_at", "-pk")
     )
     statuses = {}
     for row in rows:

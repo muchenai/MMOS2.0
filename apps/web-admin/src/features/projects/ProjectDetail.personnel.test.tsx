@@ -43,7 +43,8 @@ it("configures PA and QA from the personnel tab and refreshes the roster without
   render(detail());
   await peopleTab();
   fireEvent.click(await screen.findByRole("button", { name: "管理人员配置" }));
-  const dialog = screen.getByRole("dialog", { name: "管理人员配置" });
+  const dialog = screen.getByRole("dialog");
+  expect(within(dialog).getByText("管理人员配置", { selector: ".ant-modal-title" })).toBeInTheDocument();
   expect(dialog).toHaveTextContent(initial.project_code);
   expect(within(dialog).queryByLabelText("项目名称")).not.toBeInTheDocument();
   expect(within(dialog).getByRole("combobox", { name: "带教 PM" })).toBeInTheDocument();

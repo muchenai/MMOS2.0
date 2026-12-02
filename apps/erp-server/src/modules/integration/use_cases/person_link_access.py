@@ -2,7 +2,7 @@
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
-from django.db.models import Case, CharField, Exists, F, OuterRef, Q, Subquery, Value, When
+from django.db.models import Case, CharField, Count, Exists, F, OuterRef, Q, Subquery, Value, When
 from django.db.models.fields.json import KeyTextTransform, KeyTransform
 from django.db.models.functions import Cast, Coalesce
 from django.shortcuts import get_object_or_404
@@ -18,6 +18,26 @@ from ..feishu.apps import business_app, login_app
 from ..models import FeishuPersonMapping, FeishuSyncConfig, PersonIdentityLinkItem
 
 LINK_STATES = frozenset({"UNLINKED", "LINKED", "REVIEW_REQUIRED", "CONFIG_UNAVAILABLE"})
+
+
+def verified_hr_account_person_ids(person_ids):
+    """Read account associations for a caller's already-authorized HR objects."""
+    return set(
+        FeishuPersonMapping.objects.filter(
+            person_id__in=person_ids,
+            app_id=business_app("hr").app_id,
+            tenant__tenant_key__in=settings.FEISHU_ALLOWED_TENANT_KEYS,
+            tenant__status="ACTIVE",
+            employee_no_snapshot=F("person__employee_no"),
+        )
+        .exclude(employee_no_snapshot="")
+        .exclude(user_id="")
+        .exclude(user_id__isnull=True)
+        .values("person_id")
+        .annotate(mapping_count=Count("pk"))
+        .filter(mapping_count=1)
+        .values_list("person_id", flat=True)
+    )
 
 
 def person_link_configs():

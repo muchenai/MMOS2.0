@@ -25,7 +25,7 @@ export function activeNavigationKey(path: string, groupFinanceApprovals = true):
   for (const prefix of ['/recruitment-requests', '/people', '/external-people', '/hr/onboarding', '/hr-approvals']) if (path.startsWith(`${prefix}/`)) return prefix;
   if (/^\/(invoices|receipts)(?:\/|$)/.test(path)) return `/${path.split("/")[1]}`;
   if (/^\/finance\/billing-applications\//.test(path)) return "/invoices";
-  if (/^\/billing-applications\//.test(path)) return "/acceptances";
+  if (/^\/billing-applications\//.test(path)) return "/billing-applications";
   if (/^\/finance-groups\//.test(path)) return "/invoices";
   if (/^\/projects(?:\/|$)/.test(path)) return "/projects";
   if (/^\/finance\/approvals(?:\/|$)/.test(path)) return "/finance/approvals";

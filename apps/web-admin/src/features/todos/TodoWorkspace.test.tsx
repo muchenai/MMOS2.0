@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { AppProviders } from '../../app/AppProviders';
 import { TodoList } from './TodoList';
 import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
+import { pendingApproval } from '../../test/pendingInboxFixture';
 
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock('../../shared/api/client', () => ({ erpApi: { GET: get } }));
@@ -16,10 +17,25 @@ function reply(path: string) {
   if (path.endsWith('/operations/managers')) return ok({ items: [{ pm_id: 3, pm_name: '张经理' }] });
   if (path.endsWith('/project-manager-todos')) return ok({ count: 1, items: [{ id: '3:8', pm_id: 3, pm_name: '张经理', title: '经理业务事项', type: 'PROJECT_QUOTATION', owner_basis: 'REVIEWER', status: 'PENDING', created_at: '2026-10-23T01:00:00Z' }] });
   if (path.endsWith('/project-work-items')) return ok({ count: 1, items: [{ id: 3, project_id: 7, project_code: 'C007', project_name: '待启动项目', title: '提交产出表链接', status: 'OPEN', created_at: '2026-10-23T10:00:00+08:00', completed_at: null, target_url: '/projects/7/startup/OUTPUT' }] });
-  return ok({ count: 21, items: [approval] });
+  return ok({ count: 21, items: path.endsWith('/pending-inbox') ? [pendingApproval(approval)] : [approval] });
 }
 beforeEach(() => { vi.resetAllMocks(); sessionStorage.clear(); window.history.replaceState(null, '', '/todos'); get.mockImplementation(async (path: string) => reply(path)); });
 function mount() { return render(<AppProviders><TodoList navigate={vi.fn()} /></AppProviders>); }
+
+it('keeps the scope switch on the primary tab bar in both personal and supervision views', async () => {
+  mount();
+  const managers = await screen.findByRole('radio', { name: '项目经理督办' });
+  const personalBar = screen.getByRole('tab', { name: '审批待办' }).closest('.ant-tabs-nav');
+  expect.soft(personalBar).toContainElement(managers);
+  expect.soft(screen.queryByRole('heading', { name: '待办中心' })).not.toBeInTheDocument();
+
+  fireEvent.click(managers);
+  const supervisionBar = (await screen.findByRole('tab', { name: '业务待办' })).closest('.ant-tabs-nav');
+  const mine = screen.getByRole('radio', { name: '我的待办' });
+  expect(supervisionBar).toContainElement(mine);
+  fireEvent.click(mine);
+  expect(await screen.findByRole('tab', { name: '审批待办' })).toHaveAttribute('aria-selected', 'true');
+});
 
 it('sends separate personal and supervision scopes and returns to personal on switching back', async () => {
   mount();
@@ -85,7 +101,7 @@ it('removes operating data and supervision immediately on revoked permissions', 
 it('returns to the last available page when a saved page becomes empty after handling tasks', async () => {
   sessionStorage.setItem('mmos.todo-page.approval.PENDING', JSON.stringify({ page: 2, pageSize: 10 }));
   get.mockImplementation(async (path: string, options: { params?: { query?: { offset?: number } } }) => {
-    if (path.endsWith('/todos')) return ok({ count: 10, items: options.params?.query?.offset === 0 ? [approval] : [] });
+    if (path.endsWith('/pending-inbox')) return ok({ count: 10, items: options.params?.query?.offset === 0 ? [pendingApproval(approval)] : [] });
     return reply(path);
   });
   mount();

@@ -8,7 +8,7 @@ from ninja import Schema
 from pydantic import BeforeValidator, Field, model_validator
 
 from erp_server.business import NonEmpty, PositiveId, StrictSchema
-from modules.iam.finance_schemas import FinanceFieldAccessMap
+from modules.iam.types import FinanceFieldAccessMap
 
 from .operating_amount_schemas import OperatingAmountPermissions
 
@@ -111,13 +111,20 @@ class OperatingCapabilities(Schema):
     current_week_end: date
 
 
+class OperatingPeriodManager(Schema):
+    id: int
+    name: str
+
+
 class OperatingProject(Schema):
+    managers: list[OperatingPeriodManager] | None = None
     amount_permissions: OperatingAmountPermissions = Field(
         default_factory=OperatingAmountPermissions
     )
     id: int
     name: str
     code: str
+    group_id: int | None = None
     pm_id: int | None
     pm_name: str
     can_submit: bool
@@ -185,6 +192,7 @@ class OperatingCalculationRow(Schema):
     external_rate_date: date | None = None
     external_person_type: str | None = None
     cost_effective_month: str | None = None
+    cost_label: str | None = None
     value: str | None
     cost: str | None
     issues: list[OperatingIssue]

@@ -68,13 +68,25 @@ def test_granular_hr_workflow_requires_independent_person_status_permission(clie
         ).status_code
         == 200
     )
+    # 首日通过不再自动生成入职案例，历史「培训储备」选项已停止新选。
+    candidate.refresh_from_db()
+    assert candidate.details["local_training"]["day_1"]["outcome"] == "passed"
     assert (
         client.post(
-            f"{training}/{candidate.pk}", {"action": "day_two"}, content_type="application/json"
+            f"{training}/{candidate.pk}",
+            {"action": "day_two_reserve"},
+            content_type="application/json",
         ).status_code
-        == 200
+        == 422
     )
-    case = PendingOnboarding.objects.get()
+
+    case = PendingOnboarding.objects.create(
+        details={
+            "local_training_candidate_id": candidate.pk,
+            "recruitment_number": "DEMO-REVIEW",
+            "local_contract_status": "unsigned",
+        }
+    )
     onboarding = f"/api/v1/hr/onboarding-samples/{case.pk}"
 
     def post(path, **payload):

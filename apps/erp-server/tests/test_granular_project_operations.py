@@ -25,6 +25,65 @@ from modules.iam.models import AuthorizationBinding, ProjectAuthorizationPolicy,
 
 pytestmark = pytest.mark.django_db
 
+# Annotation operations registered by feature work after the frozen settlement catalogue.
+LATER_ANNOTATION_CODES = frozenset(
+    f"annotation.{code}"
+    for code in (
+        # 8c15158d customer company subjects and project company attribution
+        "change_project_company",
+        "reconcile_customer_companies",
+        # e99c09ce PMO billing applications
+        "manage_billing_applications",
+        # 78094087 audited company cash balance
+        "confirm_cash_opening",
+        "correct_cash_entry",
+        "correct_cash_opening",
+        "reconcile_cash_balance",
+        "review_cash_history",
+        "view_cash_balance",
+        # 25a03ffa / 42578cb0 bank accounts, statement imports and openings
+        "cancel_bank_imports",
+        "confirm_bank_opening",
+        "import_bank_statements",
+        "manage_bank_accounts",
+        "manage_bank_transfers",
+        "manage_banks",
+        "match_bank_statements",
+        "post_bank_statements",
+        "reconcile_bank_accounts",
+        "view_bank_accounts",
+        "view_bank_sources",
+        # 8be32793 part-time settlements
+        "link_part_time_settlement_person",
+        "reveal_part_time_identity",
+        "view_part_time_settlements_all",
+        # 81e650c2 per-project PA/QA delegation
+        "delegate_project_member_acceptance",
+        "delegate_project_member_cost",
+        "delegate_project_member_invoice",
+        "delegate_project_member_output_config",
+        "delegate_project_member_profit",
+        "delegate_project_member_quote",
+        "delegate_project_member_receipt",
+        "delegate_project_member_recruitment",
+        "delegate_project_member_training_assess",
+        "delegate_project_member_trial_fail",
+        "delegate_project_member_trial_pass",
+        "delegate_project_member_trial_review",
+        "delegate_project_member_value",
+        # f95de4ca personnel scheduling
+        "change_personnel_schedule",
+        "confirm_personnel_schedule",
+        "extract_personnel_schedule",
+        "leave_personnel_schedule",
+        "read_personnel_schedule",
+        "recheck_personnel_schedule",
+        "release_personnel_schedule",
+        "request_personnel_schedule",
+        "return_personnel_schedule",
+    )
+)
+
 
 @pytest.mark.parametrize(
     ("actions", "expected"),
@@ -412,6 +471,19 @@ def test_project_editor_cannot_read_trial_without_trial_view(ctx):
 def test_trial_failure_requires_both_result_and_review_permissions(ctx, flow_revision, expected):
     ctx.project.flow_revision = flow_revision
     ctx.project.save(update_fields=["flow_revision"])
+    if flow_revision == 7:
+        from modules.annotation.models import ProjectOutputConfiguration
+
+        # Revision 7 results require a validated output binding; keep only the
+        # permission split under test as the missing prerequisite.
+        ProjectOutputConfiguration.objects.create(
+            project=ctx.project,
+            updated_by=ctx.actor,
+            source_status="CONFIGURED",
+            logical_source_id="permission-source",
+            version=1,
+            validated_at=timezone.now(),
+        )
     grant(ctx, "view_project", "view_trial", "record_trial_result")
     detail = services.trial_detail(ctx.actor, ctx.project.pk)
     assert detail["can_record_result"] is True
@@ -493,7 +565,7 @@ def test_legacy_policy_binding_cannot_qualify_granular_reviewer(ctx):
         )
 
 
-@pytest.mark.parametrize("kind", ["recommendation", "secondment", "recruitment"])
+@pytest.mark.parametrize("kind", ["recommendation", "secondment"])
 def test_each_resource_action_is_independent_and_rechecked_on_replay(ctx, kind):
     from datetime import timedelta
 
@@ -506,9 +578,6 @@ def test_each_resource_action_is_independent_and_rechecked_on_replay(ctx, kind):
     if kind == "recommendation":
         command["pool"] = "IDLE"
         fn = services.create_recommendation_request
-    elif kind == "recruitment":
-        command.update(headcount=2, requirement_text="文本")
-        fn = services.create_trial_recruitment_request
     else:
         recommendation = TrialRecommendationRequest.objects.create(
             trial=ctx.trial,
@@ -605,12 +674,18 @@ def test_requirement_intake_sources_submit_and_correct_legacy_incomplete(ctx, mo
     requirement_submit_actor(ctx, mode)
     grant(ctx, "edit_requirement")
     data = {"name": "intake", "customer_id": ctx.customer.pk, "business_type": "文本"}
+    # Validated creation publishes in one step; an older client's submit is a no-op.
     row = services.save_requirement(ctx.actor, data)
-    assert row.status == ("ACTIVE" if mode == "LEGACY" else "DRAFT")
+    assert row.status == "AVAILABLE"
+    assert services.requirement_detail(ctx.actor, row.pk).can_submit is False
+    replay = services.submit_requirement(ctx.actor, row.pk, {"version": row.version})
+    assert (replay.status, replay.version, replay.can_submit) == ("AVAILABLE", row.version, False)
+    # Historical intake rows with unsupported values still require correction;
+    # blank pricing is valid and the corrected save publishes the row.
+    ProjectRequirement.objects.filter(pk=row.pk).update(
+        status="ACTIVE" if mode == "LEGACY" else "DRAFT", pricing_method="按量"
+    )
     assert services.requirement_detail(ctx.actor, row.pk).can_submit is True
-    # Historical unsupported values still require correction; blank pricing is valid.
-    row.pricing_method = "按量"
-    row.save(update_fields=["pricing_method"])
     incomplete = services.submit_requirement(ctx.actor, row.pk, {"version": row.version})
     assert (incomplete.status, incomplete.can_submit) == ("INCOMPLETE", True)
     edited = services.save_requirement(
@@ -618,8 +693,9 @@ def test_requirement_intake_sources_submit_and_correct_legacy_incomplete(ctx, mo
         {**data, "pricing_method": "", "version": incomplete.version},
         requirement_id=row.pk,
     )
+    assert (edited.status, edited.can_submit) == ("AVAILABLE", False)
     available = services.submit_requirement(ctx.actor, row.pk, {"version": edited.version})
-    assert (available.status, available.can_submit) == ("AVAILABLE", False)
+    assert (available.status, available.version) == ("AVAILABLE", edited.version)
 
 
 @pytest.mark.parametrize("mode", ["LEGACY", "GRANULAR"])
@@ -644,11 +720,18 @@ def test_requirement_submit_cannot_reopen_published_or_claimed_state(ctx, mode, 
     before_requirement = ProjectRequirement.objects.filter(pk=ctx.requirement.pk).values().get()
     before_applications = list(ProjectInitiationRequest.objects.values())
     before_audits = list(BusinessOperation.objects.values())
-    with pytest.raises(HttpError) as denied:
-        services.submit_requirement(
+    if status == "AVAILABLE":
+        # Published rows answer an older client's submit without reopening them.
+        replay = services.submit_requirement(
             ctx.actor, ctx.requirement.pk, {"version": ctx.requirement.version}
         )
-    assert denied.value.status_code == 409
+        assert (replay.status, replay.version) == ("AVAILABLE", ctx.requirement.version)
+    else:
+        with pytest.raises(HttpError) as denied:
+            services.submit_requirement(
+                ctx.actor, ctx.requirement.pk, {"version": ctx.requirement.version}
+            )
+        assert denied.value.status_code == 409
     assert (
         ProjectRequirement.objects.filter(pk=ctx.requirement.pk).values().get()
         == before_requirement
@@ -971,7 +1054,11 @@ def test_granular_business_catalog_is_integrated_after_hr_organization_callers(c
     from modules.iam.models import BusinessPermissionCutover
     from modules.iam.permission_catalog import BUSINESS_CATALOG
     from modules.iam.services import preview_permission_conversion
-    from test_granular_settlement_catalog import EXPECTED_BUSINESS_CODES, QUOTATION_AMENDMENT_SCOPES
+    from test_granular_settlement_catalog import (
+        EXPECTED_BUSINESS_CODES,
+        QUOTATION_AMENDMENT_SCOPES,
+        REFINEMENT_CODES,
+    )
 
     ctx.actor.is_superuser = True
     ctx.actor.save()
@@ -981,9 +1068,11 @@ def test_granular_business_catalog_is_integrated_after_hr_organization_callers(c
     assert all(not code.startswith("annotation.") for code in report["pending_integrations"])
     annotation_codes = {code for code in BUSINESS_CATALOG if code.startswith("annotation.")}
     assert annotation_codes == {
-        code for code in EXPECTED_BUSINESS_CODES if code.startswith("annotation.")
+        code
+        for code in EXPECTED_BUSINESS_CODES | REFINEMENT_CODES | LATER_ANNOTATION_CODES
+        if code.startswith("annotation.")
     }
-    assert len(annotation_codes) == 90
+    assert len(annotation_codes) == 167
     assert annotation_codes.intersection(QUOTATION_AMENDMENT_SCOPES) == set(
         QUOTATION_AMENDMENT_SCOPES
     )

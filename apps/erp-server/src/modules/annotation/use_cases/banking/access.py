@@ -9,6 +9,7 @@ from django.core.exceptions import PermissionDenied
 from modules.iam.models import User
 from modules.iam.services import (
     authorization_read_scope,
+    business_permission_dependencies,
     finance_field_access,
     mask_finance_value,
     require_finance_fields,
@@ -26,6 +27,7 @@ ALIASES = {
     "reconcile": "reconcile_bank_accounts",
     "transfer": "manage_bank_transfers",
 }
+JOURNAL_VIEW = "annotation.view_cash_journal"
 
 
 _bank_read_cache = ContextVar("bank_read_permissions", default=None)
@@ -62,11 +64,20 @@ def allowed(actor, action):
 def _allowed(actor, action):
     context = require_finance_workspace(actor)
     code = "annotation." + ALIASES.get(action, action).removeprefix("annotation.")
-    return (
+    granted = (
         context.scopes.get(code) == "all"
         if context.granular
         else User.objects.get(pk=actor.pk).has_perm(code)
     )
+    if granted and JOURNAL_VIEW in business_permission_dependencies(code):
+        # Imports are entered from, and write to, the cash journal in both permission modes.
+        from ..operations.access import require_cash_permission
+
+        try:
+            require_cash_permission(actor)
+        except PermissionDenied:
+            return False
+    return granted
 
 
 def require_bank_action(actor, action):

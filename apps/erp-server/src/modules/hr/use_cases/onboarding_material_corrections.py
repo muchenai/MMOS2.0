@@ -1,6 +1,7 @@
 """Authorized HR corrections with immutable original materials and attachments."""
 
 import json
+from datetime import date
 from hashlib import sha256
 
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -15,8 +16,7 @@ from modules.iam import services as iam
 from modules.organization import services as organization
 
 from ..material_intake_form import (
-    CONTACT_FIELDS,
-    EDUCATION_FIELDS,
+    OVERRIDE_FIELDS,
     MaterialIntakeForm,
     contact_text,
     effective_material_fields,
@@ -38,8 +38,14 @@ from .onboarding_access import permits_material_review
 CONTACT = "contact"
 EDUCATION = "education"
 ATTACHMENT = "attachment"
-FIELDS = {CONTACT: CONTACT_FIELDS, EDUCATION: EDUCATION_FIELDS}
-LABELS = {CONTACT: "联系资料", EDUCATION: "学历与能力资料"}
+PERSONAL = "personal"
+BANK = "bank"
+LABELS = {
+    CONTACT: "联系资料",
+    EDUCATION: "学历与能力资料",
+    PERSONAL: "本人及证件资料",
+    BANK: "银行资料",
+}
 REGISTERED = "资料已建档，请通过飞书人员信息变更审批办理。"
 STOPPED = "本次入职办理已终止或已判定放弃，资料已停止更正。"
 UNVERIFIED = "资料来源或人员关联待核对，请先核实本次办理。"
@@ -57,6 +63,8 @@ def _in_correction_scope(actor, intake, candidate, category):
         CONTACT: "hr.correct_onboarding_material_contacts",
         EDUCATION: "hr.correct_onboarding_material_education",
         ATTACHMENT: "hr.correct_onboarding_material_attachments",
+        PERSONAL: "hr.correct_onboarding_material_personal",
+        BANK: "hr.correct_onboarding_material_bank",
     }[category]
     if not permits_material_review(actor):
         return False
@@ -178,17 +186,23 @@ def correction_access(actor, intake, *, category=CONTACT):
     fields = effective_material_fields(intake)
     editable = []
     if not reason:
-        for key in FIELDS[category]:
+        for key in OVERRIDE_FIELDS[category]:
             field = MaterialIntakeForm.base_fields[key]
             value = fields.get(key)
             item = {
                 "key": key,
                 "label": field.label,
-                "value": value if isinstance(value, str) else None,
+                "value": ("1" if value else "0") if type(value) is bool else contact_text(value),
                 "max_length": getattr(field, "max_length", None),
             }
-            if category == EDUCATION:
-                item["options"] = [option for option, _ in getattr(field, "choices", ())]
+            if category != CONTACT:
+                options = list(getattr(field, "choices", ()))
+                item["options"] = [str(option) for option, _ in options if option != ""]
+                item["option_labels"] = {
+                    str(option): str(label) for option, label in options if option != ""
+                }
+                item["required"] = field.required
+                item["input_type"] = "date" if key in {"entered_on", "leaves_on"} else "text"
                 try:
                     field.clean(item["value"])
                     item["needs_review"] = False
@@ -223,11 +237,11 @@ def correction_history(actor, intake_id, *, offset, category=CONTACT):
                 "changes": [
                     {
                         "label": MaterialIntakeForm.base_fields[key].label,
-                        "before": contact_text(entry.before.get(key)),
-                        "after": entry.after[key],
+                        "before": _history_value(entry.before.get(key)),
+                        "after": _history_value(entry.after[key]) or "",
                     }
                     for key in entry.after
-                    if key in FIELDS[category]
+                    if key in OVERRIDE_FIELDS[category]
                 ],
             }
             for entry in rows[offset : offset + 20]
@@ -237,18 +251,25 @@ def correction_history(actor, intake_id, *, offset, category=CONTACT):
 
 @sensitive_variables()
 def _clean_changes(changes, category):
-    if not changes or not changes.keys() <= set(FIELDS[category]):
+    if not changes or not changes.keys() <= set(OVERRIDE_FIELDS[category]):
         raise HttpError(422, f"请至少选择一项可更正的{LABELS[category]}")
     result = {}
     for key, raw in changes.items():
         field = MaterialIntakeForm.base_fields[key]
         try:
-            result[key] = field.clean(raw)
+            value = field.clean(raw)
+            result[key] = value.isoformat() if isinstance(value, date) else value
         except ValidationError as exc:
             limit = getattr(field, "max_length", None)
             message = f"必填，最多 {limit} 字" if limit else "请选择表单中的有效选项"
             raise HttpError(422, f"请核对{field.label}（{message}）") from exc
     return result
+
+
+def _history_value(value):
+    if type(value) is bool:
+        return "有" if value else "没有"
+    return contact_text(value)
 
 
 def _receipt(entry):
@@ -311,11 +332,12 @@ def correct_material(actor, intake_id, payload, *, category=CONTACT):
     )
     record_business_operation(
         actor=actor,
-        action=(
-            "onboarding.material_contacts_corrected"
-            if category == CONTACT
-            else "onboarding.material_education_corrected"
-        ),
+        action={
+            CONTACT: "onboarding.material_contacts_corrected",
+            EDUCATION: "onboarding.material_education_corrected",
+            PERSONAL: "onboarding.material_personal_corrected",
+            BANK: "onboarding.material_bank_corrected",
+        }[category],
         object_type="onboarding_material_intake",
         object_id=intake.pk,
         before={"version": payload.expected_version},

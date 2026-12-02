@@ -39,7 +39,6 @@ from .personnel_scheduling_state import (
     check_version,
     day_start,
     effective_management_periods,
-    effective_secondments,
     employment_type_evidence,
     has_work_project,
     lock_schedule_projects,
@@ -50,6 +49,8 @@ from .personnel_scheduling_state import (
     schedule_date,
     schedule_today,
     scheduling_operation,
+    secondment_conflicts,
+    unreturned_secondments,
 )
 
 
@@ -83,18 +84,15 @@ def _verified_work(work):
     )
 
 
-def _transfer_conflicts(person_id, project_id, starts_on, period, *, existing=None):
+def _transfer_conflicts(person_id, project_id, starts_on, period, *, existing=None, booking=True):
     version = existing.version if existing else 0
     if (period.ends_on is not None and period.ends_on < starts_on) or (
         effective_management_periods(person_id).filter(starts_on__gt=period.starts_on).exists()
     ):
         raise SchedulingConflict("OWNERSHIP_BOUNDARY", current_version=version)
-    if (
-        effective_secondments(person_id)
-        .filter(Q(ends_on__isnull=True) | Q(ends_on__gte=starts_on))
-        .exists()
-    ):
-        raise SchedulingConflict("SECONDMENT_OVERLAP", current_version=version)
+    code = secondment_conflicts(person_id, starts_on, booking=booking)
+    if code:
+        raise SchedulingConflict(code, current_version=version)
     confirmed = PersonnelArrangement.objects.filter(
         person_id=person_id, kind="TRANSFER", status="CONFIRMED"
     )
@@ -217,6 +215,9 @@ def request_personnel_transfers(actor, *, request_key, rows):
                 person_id=item.person_id, kind="TRANSFER", status="CONFIRMED"
             ).exists():
                 raise SchedulingConflict("TRANSFER_OCCUPIED")
+            # 已确认或使用中的借调归还前，任何 PM 都不能再预订此人。
+            if unreturned_secondments(item.person_id).exists():
+                raise SchedulingConflict("LOAN_NOT_RETURNED")
         source = {
             "original_pm_id": period.manager_id,
             "original_project_id": original.pk,
@@ -421,7 +422,9 @@ def _revalidate_activation(transfer, person, today):
         personnel_schedule_project(
             User.objects.get(pk=approver_id), original.pk, period.manager_id, "confirm"
         )
-    _transfer_conflicts(person.pk, target.pk, transfer.starts_on, period, existing=transfer)
+    _transfer_conflicts(
+        person.pk, target.pk, transfer.starts_on, period, existing=transfer, booking=False
+    )
     if today > transfer.starts_on:
         historical_work = PersonnelArrangement.objects.filter(
             person=person,
@@ -605,6 +608,9 @@ def activate_personnel_transfer(arrangement_id, *, version):
         return {"status": "NOT_DUE", "version": transfer.version}
     try:
         lock_schedule_projects(transfer.project_id, handling_project(transfer))
+        # 上线前已存在的长期使用预订：使用中的借调归还前不生效。
+        if unreturned_secondments(person.pk).filter(status="ACTIVE").exists():
+            raise SchedulingConflict("AWAITING_RETURN", current_version=transfer.version)
         period, actor = _revalidate_activation(transfer, person, today)
     except (SchedulingConflict, SchedulingVerificationRequired) as exc:
         return {"status": "BLOCKED", "version": transfer.version, "error_code": exc.code}

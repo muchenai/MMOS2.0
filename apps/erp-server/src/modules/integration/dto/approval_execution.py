@@ -5,13 +5,15 @@ from pydantic import Field, model_validator
 
 from erp_server.business import StrictSchema
 
-ApprovalExecutionType = Literal["PROBATION_CONVERSION", "POSITION_TRANSFER", "RESIGNATION"]
+ApprovalExecutionType = Literal[
+    "PROBATION_CONVERSION", "POSITION_TRANSFER", "RESIGNATION", "PERSONAL_INFO_CHANGE"
+]
 
 
 class ApprovalExecutionInput(StrictSchema):
     version: int = Field(ge=0)
     enabled: bool
-    enabled_types: list[ApprovalExecutionType] = Field(min_length=1, max_length=3)
+    enabled_types: list[ApprovalExecutionType] = Field(min_length=1, max_length=4)
     valid_until: datetime | None = None
     idempotency_key: str = Field(min_length=1, max_length=128, pattern=r"^\S+$")
 
@@ -32,6 +34,7 @@ class ApprovalExecutionConfiguration(StrictSchema):
     enabled: bool
     enabled_types: list[ApprovalExecutionType]
     started_at: datetime | None
+    personal_info_started_at: datetime | None = None
     valid_until: datetime | None
     runtime_enabled: bool
     can_manage: bool

@@ -32,6 +32,7 @@ from .cash_schemas import (
     CashEntryPage,
     CashEntryUpdate,
     CashEntryVoid,
+    CashJournalSummary,
     CashOverviewOut,
     CashTargetPage,
 )
@@ -111,6 +112,11 @@ def append_allocations(request, entry_id: PositiveId, payload: CashAllocationApp
     return services.cash_append_allocations(
         request.auth, entry_id, payload.model_dump(exclude_unset=True)
     )
+
+
+@router.get("cash-journal/summary", response={200: CashJournalSummary, **ERRORS})
+def summary(request):
+    return services.cash_summary(request.auth)
 
 
 @router.get("cash-journal/{entry_id}", response={200: CashEntryOut, **ERRORS})

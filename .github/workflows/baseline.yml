@@ -1,25 +1,142 @@
 name: Engineering baseline
 
+# Every event starts the workflow and the changes job picks the jobs to run, so documentation-only
+# changes still report ci-result. See docs/runbooks/ci-pipeline.md.
 on:
   pull_request:
-    paths-ignore:
-      - "docs/**"
-      - "**/*.md"
   push:
     branches: [main]
-    paths-ignore:
-      - "docs/**"
-      - "**/*.md"
+  schedule:
+    # 02:00 Asia/Shanghai, clear of the 04:15 runner cleanup.
+    - cron: "0 18 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # 同一 PR 只保留最新提交。其他事件逐次分组，连续推送的 main 提交也能排队跑完。
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  verify:
-    runs-on: [self-hosted, linux, x64, mmos2]
-    # Backend pytest (~5.9k tests, serial) takes ~80 min on the self-hosted runner.
-    timeout-minutes: 150
+  changes:
+    # Runner variables hold JSON label arrays such as ["self-hosted","linux","x64","mmos2-light"];
+    # while a variable is unset its jobs stay on mmos2.
+    runs-on: ${{ fromJSON(vars.CI_LIGHT_RUNS_ON || '["self-hosted","linux","x64","mmos2"]') }}
+    timeout-minutes: 10
+    outputs:
+      any: ${{ steps.scopes.outputs.any }}
+      frontend: ${{ steps.scopes.outputs.frontend }}
+      backend: ${{ steps.scopes.outputs.backend }}
+      e2e: ${{ steps.scopes.outputs.e2e }}
+      docker: ${{ steps.scopes.outputs.docker }}
+      nightly: ${{ steps.scopes.outputs.nightly }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # A pull request checks out its merge commit, whose first parent is the base branch tip.
+          fetch-depth: 2
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: 0.11.14
+          python-version: "3.13.13"
+          enable-cache: false
+
+      - name: Detect changed scopes
+        id: scopes
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # Path rules live in scripts/test_gate/ci.py. Without a change list every scope runs.
+          changed="$RUNNER_TEMP/changed-files"
+          rm -f "$changed"
+          case "$EVENT_NAME" in
+            pull_request)
+              git diff --name-only --no-renames -z HEAD^1 HEAD > "$changed" || rm -f "$changed"
+              ;;
+            push)
+              if [[ "$BEFORE" =~ ^[0-9a-f]{40}$ && "$BEFORE" != 0000000000000000000000000000000000000000 ]] \
+                && git fetch --no-tags --depth=1 origin "$BEFORE"; then
+                git diff --name-only --no-renames -z "$BEFORE" HEAD > "$changed" || rm -f "$changed"
+              fi
+              ;;
+          esac
+          args=(--event "$EVENT_NAME")
+          if [ -f "$changed" ]; then
+            args+=(--changed-files "$changed")
+          fi
+          uv run --no-project python scripts/test-gate.py ci-scopes "${args[@]}" > "$RUNNER_TEMP/ci-scopes"
+          cat "$RUNNER_TEMP/ci-scopes"
+          cat "$RUNNER_TEMP/ci-scopes" >> "$GITHUB_OUTPUT"
+
+  frontend-static:
+    needs: changes
+    if: needs.changes.outputs.any == 'true'
+    runs-on: ${{ fromJSON(vars.CI_LIGHT_RUNS_ON || '["self-hosted","linux","x64","mmos2"]') }}
+    timeout-minutes: 30
+    env:
+      # Set the VITEST_MAX_WORKERS variable to the CPU quota of the runner that takes this job.
+      VITEST_MAX_WORKERS: ${{ vars.VITEST_MAX_WORKERS || '6' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.27.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: 0.11.14
+          python-version: "3.13.13"
+          enable-cache: true
+          cache-dependency-glob: apps/erp-server/uv.lock
+
+      - name: Install JavaScript dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Python dependencies
+        working-directory: apps/erp-server
+        run: uv sync --locked --dev
+
+      - name: Verify static checks
+        run: pnpm verify:static
+
+      - name: Verify test planning tool
+        run: pnpm verify:test-tools
+
+      # Contract and client changes enable the frontend scope, whose pnpm typecheck also covers
+      # @mmos/api-client.
+      - name: Verify generated contracts
+        run: pnpm contracts:check
+
+      - name: Type-check frontend packages
+        if: needs.changes.outputs.frontend == 'true'
+        run: pnpm typecheck
+
+      - name: Test frontend
+        if: needs.changes.outputs.frontend == 'true'
+        run: pnpm test:web
+
+      - name: Build frontend
+        if: needs.changes.outputs.frontend == 'true'
+        # pnpm typecheck 已执行 web-admin 的 tsc -b；此处执行同一生产构建的 Vite 步骤。
+        run: pnpm --filter @mmos/web-admin exec vite build
+
+  backend:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ${{ fromJSON(vars.CI_BACKEND_RUNS_ON || '["self-hosted","linux","x64","mmos2"]') }}
+    # Ephemeral tmpfs + fsync=off Postgres cuts DDL/migration flush overhead; two -n 8 passes.
+    timeout-minutes: 120
     services:
       postgres:
         image: postgres:18-alpine
@@ -27,9 +144,14 @@ jobs:
           POSTGRES_DB: enterprise_erp
           POSTGRES_USER: enterprise_erp
           POSTGRES_PASSWORD: ci-only-password
+          # Ephemeral CI database: raise lock table for 8 parallel transactional flushes
+          # and disable crash-safety fsync/WAL overhead for migration-heavy test suites.
+          POSTGRES_INITDB_ARGS: "-c max_locks_per_transaction=1024 -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c shared_buffers=512MB -c work_mem=32MB -c max_wal_size=2GB -c checkpoint_timeout=30min"
         ports:
           - 5432
         options: >-
+          --shm-size=512m
+          --tmpfs /var/lib/postgresql:rw,size=6g
           --health-cmd "pg_isready -U enterprise_erp -d enterprise_erp"
           --health-interval 5s
           --health-timeout 5s
@@ -64,15 +186,6 @@ jobs:
 
       - uses: actions/checkout@v4
 
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10.27.0
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-
       - uses: astral-sh/setup-uv@v7
         with:
           version: 0.11.14
@@ -80,33 +193,56 @@ jobs:
           enable-cache: true
           cache-dependency-glob: apps/erp-server/uv.lock
 
-      - name: Install JavaScript dependencies
-        run: pnpm install --frozen-lockfile
-
       - name: Install Python dependencies
         working-directory: apps/erp-server
         run: uv sync --locked --dev
 
-      - name: Verify static checks
-        run: pnpm verify:static
-
-      - name: Verify test planning tool
-        run: pnpm verify:test-tools
-
-      - name: Verify frontend
-        run: |
-          pnpm typecheck
-          pnpm test:web
-          pnpm build:web
-
       - name: Verify Django and migrations
+        id: django
         working-directory: apps/erp-server
         run: |
           uv run python ../../scripts/test-backend.py preflight
           uv run python manage.py check
           uv run python manage.py makemigrations --check --dry-run
           uv run python manage.py migrate --noinput
-          uv run pytest --junitxml=../../scratch/test-results/backend.xml --durations=25
+
+      # Each worker gets its own test_mmos_*_gwN database, Redis database and media directory
+      # (settings/test.py allows at most 8); loadfile keeps a module on one worker. Transactional
+      # tests flush data-migration rows, so they run in a second invocation (see conftest.py).
+      # Both rounds run once the Django checks pass, and either failing fails the job. -rfE
+      # prints every failure and error in the summary.
+      - name: Run non-transactional backend tests
+        if: ${{ !cancelled() && steps.django.outcome == 'success' }}
+        working-directory: apps/erp-server
+        run: uv run pytest -n 8 --dist loadfile --db-tests non-transactional -rfE --junitxml=../../scratch/test-results/backend.xml --durations=25
+
+      - name: Run transactional backend tests
+        if: ${{ !cancelled() && steps.django.outcome == 'success' }}
+        working-directory: apps/erp-server
+        run: uv run pytest -n 8 --dist loadfile --db-tests transactional -rfE --junitxml=../../scratch/test-results/backend-transactional.xml --durations=25
+
+      - name: Summarize backend test timings
+        if: ${{ !cancelled() && steps.django.outcome == 'success' }}
+        # Totals and the slowest files and tests go to the step summary, which needs no artifact
+        # storage. A summary problem never changes the test results above.
+        continue-on-error: true
+        run: |
+          uv run --no-project python scripts/test-gate.py ci-timings \
+            --backend apps/erp-server \
+            --report non-transactional=scratch/test-results/backend.xml \
+            --report transactional=scratch/test-results/backend-transactional.xml \
+            --json-output scratch/test-results/backend-timings.json \
+            --summary-output "$GITHUB_STEP_SUMMARY"
+
+      - name: Save backend timing history
+        # Full runs on main keep per-file seconds for later scheduling; readers restore the newest
+        # entry by the backend-timings-v1- key prefix. The file exists only when both rounds parsed.
+        if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && hashFiles('scratch/test-results/backend-timings.json') != '' }}
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: scratch/test-results/backend-timings.json
+          key: backend-timings-v1-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Upload backend test timings
         id: backend_timings
@@ -117,31 +253,168 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: backend-test-timings
-          path: scratch/test-results/backend.xml
+          path: |
+            scratch/test-results/backend.xml
+            scratch/test-results/backend-transactional.xml
           if-no-files-found: ignore
           retention-days: 7
 
       - name: Warn when backend timings cannot be uploaded
         if: ${{ always() && steps.backend_timings.outcome == 'failure' }}
-        run: echo "::warning::Backend test timings could not be uploaded. Check the upload step and Actions storage quota. Test results remain in the Verify Django and migrations log; required checks are unchanged."
+        run: echo "::warning::JUnit 上传失败，请检查上传步骤和 Actions 存储配额。两轮 pytest 各自的日志保留了测试结果。"
 
-      - name: Verify generated contracts
+  e2e:
+    needs: changes
+    # Image builds share this job: they need Docker on a heavy runner and are short on their own.
+    if: needs.changes.outputs.e2e == 'true' || needs.changes.outputs.docker == 'true'
+    runs-on: ${{ fromJSON(vars.CI_E2E_RUNS_ON || '["self-hosted","linux","x64","mmos2"]') }}
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: enterprise_erp
+          POSTGRES_USER: enterprise_erp
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_INITDB_ARGS: "-c max_locks_per_transaction=1024 -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c shared_buffers=256MB -c work_mem=32MB"
+        ports:
+          - 5432
+        options: >-
+          --shm-size=512m
+          --tmpfs /var/lib/postgresql:rw,size=4g
+          --health-cmd "pg_isready -U enterprise_erp -d enterprise_erp"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:8-alpine
+        ports:
+          - 6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    env:
+      DJANGO_SETTINGS_MODULE: erp_server.settings.test
+      POSTGRES_DB: enterprise_erp
+      POSTGRES_USER: enterprise_erp
+      POSTGRES_PASSWORD: ci-only-password
+      POSTGRES_HOST: 127.0.0.1
+
+    steps:
+      - name: Export dynamic service ports
         run: |
-          pnpm contracts:check
-          pnpm --filter @mmos/api-client typecheck
+          PG_PORT="${{ job.services.postgres.ports['5432'] }}"
+          REDIS_PORT="${{ job.services.redis.ports['6379'] }}"
+          test -n "$PG_PORT" && test -n "$REDIS_PORT"
+          echo "POSTGRES_PORT=${PG_PORT}" >> "$GITHUB_ENV"
+          echo "REDIS_URL=redis://127.0.0.1:${REDIS_PORT}/0" >> "$GITHUB_ENV"
+          echo "CELERY_BROKER_URL=redis://127.0.0.1:${REDIS_PORT}/1" >> "$GITHUB_ENV"
+          echo "CELERY_RESULT_BACKEND=redis://127.0.0.1:${REDIS_PORT}/2" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v4
+        id: source
+
+      - uses: pnpm/action-setup@v4
+        if: needs.changes.outputs.e2e == 'true'
+        with:
+          version: 10.27.0
+
+      - uses: actions/setup-node@v4
+        if: needs.changes.outputs.e2e == 'true'
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - uses: astral-sh/setup-uv@v7
+        if: needs.changes.outputs.e2e == 'true'
+        with:
+          version: 0.11.14
+          python-version: "3.13.13"
+          enable-cache: true
+          cache-dependency-glob: apps/erp-server/uv.lock
+
+      - name: Install JavaScript dependencies
+        if: needs.changes.outputs.e2e == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Python dependencies
+        if: needs.changes.outputs.e2e == 'true'
+        working-directory: apps/erp-server
+        run: uv sync --locked --dev
+
+      - name: Migrate smoke test database
+        # The smoke webServer runs manage.py runserver against this job's PostgreSQL service.
+        if: needs.changes.outputs.e2e == 'true'
+        working-directory: apps/erp-server
+        run: uv run python manage.py migrate --noinput
+
+      - name: Install Playwright headless shell
+        # Both suites run headless Chromium. A cold download once took over an hour on mc01, so
+        # runners keep the shell pre-seeded in ~/.cache/ms-playwright (see the CI runbook).
+        if: needs.changes.outputs.e2e == 'true'
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          export PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-${XDG_CACHE_HOME:-$HOME/.cache}/ms-playwright}"
+          printf 'PLAYWRIGHT_BROWSERS_PATH=%s\n' "$PLAYWRIGHT_BROWSERS_PATH" >> "$GITHUB_ENV"
+          pnpm --filter @mmos/e2e exec playwright install --only-shell chromium
+
+      - name: Run Playwright smoke test
+        if: needs.changes.outputs.e2e == 'true'
+        run: pnpm test:e2e
+
+      - name: Run real PostgreSQL project workflow with synthetic SSO identities
+        if: needs.changes.outputs.e2e == 'true'
+        env:
+          NIGHTLY: ${{ needs.changes.outputs.nightly }}
+        run: |
+          uv run --project apps/erp-server python tests/e2e/test_runner_safety.py
+          # Production starts in GRANULAR mode; scheduled and manual runs also cover LEGACY.
+          if [ "$NIGHTLY" = "true" ]; then
+            pnpm test:e2e:project
+          else
+            uv run --project apps/erp-server python tests/e2e/run-project-e2e.py --mode GRANULAR
+          fi
 
       - name: Validate and build deployment images
+        # Last, so image builds never delay end-to-end results; they still run after a failure.
+        if: ${{ !cancelled() && steps.source.outcome == 'success' && needs.changes.outputs.docker == 'true' }}
+        env:
+          MMOS_RELEASE_REVISION: ${{ github.sha }}
         run: |
           docker compose -f deploy/compose/compose.yaml config --quiet
           docker compose -f deploy/compose/compose.yaml build erp-server nginx
 
-      - name: Install Playwright browser
-        run: pnpm --filter @mmos/e2e exec playwright install chromium
-
-      - name: Run Playwright smoke test
-        run: pnpm test:e2e
-
-      - name: Run real PostgreSQL project workflow with synthetic SSO identities
+  ci-result:
+    # The single check for branch protection. Skipped jobs pass; failed or cancelled jobs fail.
+    # always() keeps this job from being skipped, because a skipped required check counts as passed.
+    if: always()
+    needs: [changes, frontend-static, backend, e2e]
+    runs-on: ${{ fromJSON(vars.CI_LIGHT_RUNS_ON || '["self-hosted","linux","x64","mmos2"]') }}
+    timeout-minutes: 5
+    steps:
+      - name: Check job results
+        shell: bash
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          FRONTEND_STATIC: ${{ needs.frontend-static.result }}
+          BACKEND: ${{ needs.backend.result }}
+          E2E: ${{ needs.e2e.result }}
         run: |
-          uv run --project apps/erp-server python tests/e2e/test_runner_safety.py
-          pnpm test:e2e:project
+          echo "changes=$CHANGES frontend-static=$FRONTEND_STATIC backend=$BACKEND e2e=$E2E"
+          if [ "$CHANGES" != "success" ]; then
+            echo "::error::Scope detection finished as $CHANGES, so skipped jobs prove nothing."
+            exit 1
+          fi
+          for result in "$FRONTEND_STATIC" "$BACKEND" "$E2E"; do
+            case "$result" in
+              success | skipped) ;;
+              *)
+                echo "::error::A required job finished as $result."
+                exit 1
+                ;;
+            esac
+          done

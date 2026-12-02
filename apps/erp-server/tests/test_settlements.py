@@ -10,7 +10,7 @@ from tests.legacy_cash_helpers import seed_receipt
 from tests.legacy_invoice_helpers import seed_invoice
 from tests.test_finance_1030_cash import default_cash_account
 
-from finance_test_helpers import business_values, saved_customer_model
+from finance_test_helpers import attach_company, business_values
 from modules.annotation import services
 from modules.annotation.models import Customer, Project, ProjectRequirement
 from modules.annotation.models.acceptance import AcceptanceBatch
@@ -190,14 +190,32 @@ def test_unaccepted_batch_cannot_be_invoiced(ledger_project):
     assert not SettlementInvoice.objects.exists()
 
 
-def _process_customer_syncs(customer):
-    from modules.annotation.use_cases.customer_finance_sync import process_customer_finance_sync
+def _attach_ledger_company(project):
+    """Invoices freeze the project company; its payment terms drive receivable dates."""
+    from modules.annotation.use_cases.customer_companies import basic_company_snapshot
 
-    for job in customer.finance_syncs.exclude(status="COMPLETE"):
-        process_customer_finance_sync(job.pk)
+    company = attach_company(project)
+    AcceptanceBatch.objects.filter(project=project).update(
+        company=company, company_snapshot=basic_company_snapshot(company)
+    )
+    return company
 
 
-def test_customer_terms_recalculate_unpaid_and_partial_but_preserve_paid_dates(ledger_project):
+def _save_company_terms(user, company, payment_terms_days):
+    company.refresh_from_db()
+    services.save_customer_company(
+        user,
+        {"version": company.version, "payment_terms_days": payment_terms_days},
+        company_id=company.pk,
+    )
+    from modules.annotation.use_cases.company_finance_sync import process_company_finance_sync
+
+    for job in company.finance_syncs.exclude(status="COMPLETE"):
+        process_company_finance_sync(job.pk)
+    company.refresh_from_db()
+
+
+def test_company_terms_recalculate_unpaid_and_partial_but_preserve_paid_dates(ledger_project):
     from django.core.files.uploadedfile import SimpleUploadedFile
     from tests.test_controlled_files import PNG
 
@@ -206,7 +224,6 @@ def test_customer_terms_recalculate_unpaid_and_partial_but_preserve_paid_dates(l
     from modules.integration import services as file_services
 
     user, project, batches = ledger_project
-    first = seed_invoice(user, invoice_payload(project, batches))
     third = AcceptanceBatch.objects.create(
         project=project,
         sequence=3,
@@ -216,6 +233,9 @@ def test_customer_terms_recalculate_unpaid_and_partial_but_preserve_paid_dates(l
         status="ACCEPTED",
         recorded_by=user,
     )
+    company = _attach_ledger_company(project)
+    assert company.payment_terms_days == 0
+    first = seed_invoice(user, invoice_payload(project, batches))
     second_file = file_services.upload_file(
         user, project.pk, "INVOICE", SimpleUploadedFile("second.png", PNG, content_type="image/png")
     )
@@ -244,7 +264,7 @@ def test_customer_terms_recalculate_unpaid_and_partial_but_preserve_paid_dates(l
             ],
         ),
     )
-    customer = project.customer
+    assert set(SettlementInvoice.objects.values_list("company_id", flat=True)) == {company.pk}
     old_due = timezone.localdate() - timedelta(days=1)
     assert list(SettlementReceivable.objects.order_by("pk").values_list("due_date", flat=True)) == [
         old_due,
@@ -253,16 +273,7 @@ def test_customer_terms_recalculate_unpaid_and_partial_but_preserve_paid_dates(l
     ]
     before_receipts = list(SettlementReceipt.objects.values_list("id", "amount"))
     before_allocations = list(ReceiptAllocation.objects.values_list("id", "amount"))
-    saved_customer_model(
-        user,
-        {
-            "customer_name": customer.customer_name,
-            "version": customer.version,
-            "payment_terms_days": 10,
-        },
-        customer_id=customer.pk,
-    )
-    _process_customer_syncs(customer)
+    _save_company_terms(user, company, 10)
     assert list(SettlementReceivable.objects.order_by("pk").values_list("due_date", flat=True)) == [
         old_due + timedelta(days=10),
         old_due,
@@ -276,17 +287,7 @@ def test_customer_terms_recalculate_unpaid_and_partial_but_preserve_paid_dates(l
         ).count()
         == 2
     )
-    customer.refresh_from_db()
-    saved_customer_model(
-        user,
-        {
-            "customer_name": customer.customer_name,
-            "version": customer.version,
-            "payment_terms_days": None,
-        },
-        customer_id=customer.pk,
-    )
-    _process_customer_syncs(customer)
+    _save_company_terms(user, company, None)
     assert list(SettlementReceivable.objects.order_by("pk").values_list("due_date", flat=True)) == [
         None,
         old_due,
@@ -294,33 +295,24 @@ def test_customer_terms_recalculate_unpaid_and_partial_but_preserve_paid_dates(l
     ]
 
 
-def test_customer_term_date_overflow_retains_customer_and_failed_sync(ledger_project):
+def test_company_term_date_overflow_retains_company_and_failed_sync(ledger_project):
     from modules.annotation.models.settlement import SettlementReceivable
+    from modules.annotation.use_cases.company_finance_sync import company_sync_status
     from modules.audit.models import BusinessOperation
 
     user, project, batches = ledger_project
+    company = _attach_ledger_company(project)
     seed_invoice(user, invoice_payload(project, batches))
-    customer = project.customer
     before_dates = list(
         SettlementReceivable.objects.order_by("pk").values_list("due_date", flat=True)
     )
     before_audit = BusinessOperation.objects.count()
-    saved_customer_model(
-        user,
-        {
-            "customer_name": customer.customer_name,
-            "version": customer.version,
-            "payment_terms_days": 2147483647,
-        },
-        customer_id=customer.pk,
-    )
-    _process_customer_syncs(customer)
-    from modules.annotation.use_cases.customer_finance_sync import customer_sync_result
-
-    assert customer_sync_result(customer).sync_status == "FAILED"
-    customer.refresh_from_db()
-    assert customer.payment_terms_days == 2147483647
-    assert customer.version == 2
+    _save_company_terms(user, company, 2147483647)
+    status = company_sync_status(company)
+    assert status["sync_status"] == "FAILED"
+    assert status["sync_error"]
+    assert company.payment_terms_days == 2147483647
+    assert company.version == 2
     assert (
         list(SettlementReceivable.objects.order_by("pk").values_list("due_date", flat=True))
         == before_dates

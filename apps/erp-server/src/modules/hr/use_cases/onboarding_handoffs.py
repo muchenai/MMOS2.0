@@ -1,7 +1,13 @@
 """负责人变更及项目结束后的培训、入职待办交接。"""
 
+from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
+from django.db.models import Q
+from django.utils import timezone
+from ninja.errors import HttpError
 
+from modules.annotation.models import Project
+from modules.annotation.types import TERMINAL_PROJECT_STATUSES
 from modules.audit.services import record_business_operation
 from modules.iam.models import UserPersonLink
 
@@ -11,26 +17,38 @@ from ..models import (
     OnboardingAnomalyDispatch,
     OnboardingHandoff,
     PendingOnboarding,
+    ProjectTrainingEnrollment,
 )
 from .local_onboarding_account import _visible_local_onboarding
-from .onboarding_access import authorize_onboarding_action, onboarding_enabled
+from .onboarding_access import (
+    authorize_onboarding_action,
+    onboarding_enabled,
+    permits_onboarding_action,
+)
 from .onboarding_anomalies import _hr_target, _sync_dispatch, _target_user
 
 
 def _candidate_onboardings(candidate):
     """JSON legacy links are read as evidence and never rewritten here."""
-    rows = PendingOnboarding.objects.filter(status="ACTIVE").order_by("pk")
-    return [
-        row
-        for row in rows
-        if str(row.details.get("local_training_candidate_id", "")) == str(candidate.pk)
-    ]
+    return list(
+        PendingOnboarding.objects.filter(
+            Q(details__local_training_candidate_id=candidate.pk)
+            | Q(details__local_training_candidate_id=str(candidate.pk)),
+            status="ACTIVE",
+        ).order_by("pk")
+    )
 
 
 def _training_pending(candidate):
+    if candidate.details.get("training_flow") == "project_v1":
+        return ProjectTrainingEnrollment.objects.filter(
+            candidate=candidate, state="training"
+        ).exists()
     training = candidate.details.get("local_training") or {}
+    if (training.get("day_1") or {}).get("outcome") == "eliminated":
+        return False
     second = training.get("day_2") or {}
-    return second.get("outcome") not in {"passed", "eliminated", "reserve"}
+    return not second or second.get("outcome", "passed") not in {"passed", "eliminated", "reserve"}
 
 
 def _person_recipient(person_id):
@@ -45,9 +63,22 @@ def _person_recipient(person_id):
     return f"user:{links[0].user.pk}", user, reason
 
 
-def _recipient(trigger, new_pm_id):
+def _recipient(trigger, new_pm_id, *, training=False):
     if trigger == OnboardingHandoff.Trigger.PROJECT_ENDED:
         key, user, reason = _hr_target()
+        if (
+            training
+            and user
+            and not all(
+                permits_onboarding_action(user, permission)
+                for permission in (
+                    "hr.view_candidate",
+                    "hr.manage_candidate_training_scope",
+                    "hr.correct_candidate_training",
+                )
+            )
+        ):
+            user, reason = None, "人事接收人缺少培训查看或接续办理权限"
         return OnboardingHandoff.RecipientRole.HR, key, user, reason
     key, user, reason = _person_recipient(new_pm_id)
     return OnboardingHandoff.RecipientRole.PROJECT_MANAGER, key, user, reason
@@ -83,22 +114,28 @@ def _create_handoff(
         "handoff_basis": trigger.lower(),
         "resolved_at": None,
     }
+    identity = {"onboarding": onboarding, "item_kind": item_kind, "trigger_key": trigger_key}
+    if onboarding is None:
+        identity["candidate"] = candidate
     try:
         with transaction.atomic():
             handoff, created = OnboardingHandoff.objects.select_for_update().get_or_create(
-                onboarding=onboarding,
-                item_kind=item_kind,
-                trigger_key=trigger_key,
+                **identity,
                 defaults={"trigger": trigger, **defaults},
             )
             if not created:
+                defaults.pop("original_recipient_key")
+                defaults.pop("original_recipient_user")
+                if (
+                    all(getattr(handoff, field) == value for field, value in defaults.items())
+                    and handoff.trigger == trigger
+                ):
+                    return handoff
                 for field, value in {"trigger": trigger, **defaults}.items():
                     setattr(handoff, field, value)
                 handoff.save(update_fields=[*defaults, "trigger"])
     except IntegrityError:
-        handoff = OnboardingHandoff.objects.get(
-            onboarding=onboarding, item_kind=item_kind, trigger_key=trigger_key
-        )
+        handoff = OnboardingHandoff.objects.get(**identity)
         created = False
     record_business_operation(
         actor=actor,
@@ -116,6 +153,73 @@ def _create_handoff(
     return handoff
 
 
+def resolve_training_handoffs(actor, candidate_id):
+    for handoff in (
+        OnboardingHandoff.objects.select_for_update()
+        .filter(candidate_id=candidate_id, item_kind=OnboardingHandoff.ItemKind.TRAINING)
+        .exclude(state=OnboardingHandoff.State.RESOLVED)
+    ):
+        handoff.state = OnboardingHandoff.State.RESOLVED
+        handoff.resolved_at = timezone.now()
+        handoff.save(update_fields=["state", "resolved_at"])
+        record_business_operation(
+            actor=actor,
+            action="onboarding.handoff_recorded",
+            object_type="onboarding_handoff",
+            object_id=handoff.pk,
+            after={"state": handoff.state, "item_kind": handoff.item_kind},
+            reason="培训评定已完成，交接事项办结",
+        )
+
+
+def recover_training_handoffs():
+    """Reconcile ended-project training after missing HR configuration is repaired."""
+    if not onboarding_enabled():
+        return 0
+    existing = (
+        OnboardingHandoff.objects.filter(
+            trigger=OnboardingHandoff.Trigger.PROJECT_ENDED,
+            item_kind=OnboardingHandoff.ItemKind.TRAINING,
+        )
+        .exclude(state=OnboardingHandoff.State.RESOLVED)
+        .values("candidate_id")
+    )
+    pending = Candidate.objects.filter(
+        Q(project_training__state="training") | Q(pk__in=existing),
+        training_project__status__in=TERMINAL_PROJECT_STATUSES,
+        status="ACTIVE",
+    )
+    count = 0
+    for candidate_id in pending.values_list("pk", flat=True):
+        with transaction.atomic():
+            # Assessments lock the candidate before the enrollment. Recheck the
+            # fact under the same candidate lock so recovery cannot reopen it.
+            candidate = Candidate.objects.select_for_update().get(pk=candidate_id)
+            if (
+                not _training_pending(candidate)
+                or not Project.objects.filter(
+                    pk=candidate.training_project_id, status__in=TERMINAL_PROJECT_STATUSES
+                ).exists()
+            ):
+                continue
+            recipient = _recipient(OnboardingHandoff.Trigger.PROJECT_ENDED, None, training=True)
+            for onboarding in _candidate_onboardings(candidate) or [None]:
+                _create_handoff(
+                    actor=None,
+                    candidate=candidate,
+                    onboarding=onboarding,
+                    anomaly=None,
+                    item_kind=OnboardingHandoff.ItemKind.TRAINING,
+                    trigger=OnboardingHandoff.Trigger.PROJECT_ENDED,
+                    trigger_key=f"project_ended:{candidate.training_project_id}:training",
+                    original_key="",
+                    original_user=None,
+                    recipient=recipient,
+                )
+                count += 1
+    return count
+
+
 @transaction.atomic
 def handoff_project_onboarding_items(
     actor,
@@ -126,28 +230,32 @@ def handoff_project_onboarding_items(
     new_pm_id=None,
 ):
     """Create or refresh idempotent handoff records for one project."""
-    if onboarding_enabled():
-        authorize_onboarding_action(actor, "hr.change_pendingonboarding")
+    if actor is None or not actor.is_active or not actor.is_authenticated:
+        raise PermissionDenied
+    if trigger not in OnboardingHandoff.Trigger.values:
+        raise HttpError(422, "不支持的人员交接类型")
+    if onboarding_enabled() and not permits_onboarding_action(actor, "hr.change_pendingonboarding"):
+        from modules.annotation import services as annotation
+
+        annotation.authorize_personnel_handoff(actor, project_id, trigger)
+    project = Project.objects.select_for_update().get(pk=project_id)
+    if trigger == "PROJECT_ENDED" and project.status not in TERMINAL_PROJECT_STATUSES:
+        raise HttpError(409, "项目尚未结束，不能转交人事")
+    if trigger == "RESPONSIBLE_CHANGED" and project.pm_id != new_pm_id:
+        raise HttpError(409, "项目负责人已变化，请核对当前负责人")
     candidates = list(
-        Candidate.objects.select_for_update()
-        .filter(training_project_id=project_id, status="ACTIVE")
-        .order_by("pk")
+        Candidate.objects.filter(training_project_id=project_id, status="ACTIVE").order_by("pk")
     )
     recipient = _recipient(trigger, new_pm_id)
     result = []
     for candidate in candidates:
         rows = _candidate_onboardings(candidate)
-        for onboarding in rows:
-            original_key = ""
-            original_user = None
-            if trigger == OnboardingHandoff.Trigger.RESPONSIBLE_CHANGED and previous_pm_id:
-                original_key, original_user, _ = _person_recipient(previous_pm_id)
-            anomalies = list(
-                OnboardingAnomaly.objects.filter(onboarding=onboarding).exclude(
-                    state=OnboardingAnomaly.State.RESOLVED
-                )
-            )
-            if _training_pending(candidate):
+        original_key = ""
+        original_user = None
+        if trigger == OnboardingHandoff.Trigger.RESPONSIBLE_CHANGED and previous_pm_id:
+            original_key, original_user, _ = _person_recipient(previous_pm_id)
+        if _training_pending(candidate):
+            for onboarding in rows or [None]:
                 result.append(
                     _create_handoff(
                         actor=actor,
@@ -159,10 +267,21 @@ def handoff_project_onboarding_items(
                         trigger_key=f"{trigger.lower()}:{project_id}:training",
                         original_key=original_key,
                         original_user=original_user,
-                        recipient=recipient,
+                        recipient=_recipient(trigger, new_pm_id, training=True),
                     )
                 )
+        for onboarding in rows:
+            anomalies = list(
+                OnboardingAnomaly.objects.filter(onboarding=onboarding).exclude(
+                    state=OnboardingAnomaly.State.RESOLVED
+                )
+            )
             for anomaly in anomalies:
+                if (
+                    trigger == OnboardingHandoff.Trigger.RESPONSIBLE_CHANGED
+                    and anomaly.recipient_role == OnboardingAnomaly.RecipientRole.HR
+                ):
+                    continue
                 handoff = _create_handoff(
                     actor=actor,
                     candidate=candidate,
@@ -188,6 +307,40 @@ def _retarget_anomaly(anomaly, *, recipient, actor):
         "recipient_key": anomaly.recipient_key,
         "recipient_user_id": anomaly.recipient_user_id,
     }
+    existing = (
+        OnboardingAnomaly.objects.filter(
+            onboarding=anomaly.onboarding,
+            kind=anomaly.kind,
+            reminder_date=anomaly.reminder_date,
+            recipient_key=key,
+        )
+        .exclude(pk=anomaly.pk)
+        .first()
+    )
+    if existing:
+        anomaly.state = OnboardingAnomaly.State.RESOLVED
+        anomaly.resolved_at = timezone.now()
+        anomaly.reason = "已交接至同一接收人的现有异常待办"
+        anomaly.handoff_basis = "project_ended" if role == "HR" else "responsible_changed"
+        anomaly.save(
+            update_fields=["state", "resolved_at", "reason", "handoff_basis", "evaluated_at"]
+        )
+        _sync_dispatch(
+            anomaly,
+            recipient_key=anomaly.recipient_key,
+            recipient_user=anomaly.recipient_user,
+            state=OnboardingAnomaly.State.RESOLVED,
+        )
+        record_business_operation(
+            actor=actor,
+            action="onboarding.anomaly_recipient_changed",
+            object_type="onboarding_anomaly",
+            object_id=anomaly.pk,
+            before=before,
+            after={"state": anomaly.state, "merged_into_anomaly_id": existing.pk},
+            reason="交接至同一接收人已有异常，保留原记录并关闭重复待办",
+        )
+        return
     anomaly.recipient_role = role
     anomaly.recipient_key = key
     anomaly.recipient_user = user
@@ -237,9 +390,16 @@ def _retarget_anomaly(anomaly, *, recipient, actor):
 
 
 def list_onboarding_handoffs(actor, *, project_id=None, onboarding_id=None):
-    authorize_onboarding_action(actor, "hr.view_pendingonboarding")
-    visible, _ = _visible_local_onboarding(actor)
-    query = OnboardingHandoff.objects.filter(onboarding_id__in=visible.values("pk"))
+    if not permits_onboarding_action(actor, "hr.view_candidate"):
+        authorize_onboarding_action(actor, "hr.view_pendingonboarding")
+    try:
+        visible, _ = _visible_local_onboarding(actor)
+    except PermissionDenied:
+        visible = PendingOnboarding.objects.none()
+    standalone = Q(onboarding__isnull=True, recipient_user=actor)
+    if permits_onboarding_action(actor, "hr.manage_candidate_training_scope"):
+        standalone = Q(onboarding__isnull=True)
+    query = OnboardingHandoff.objects.filter(Q(onboarding_id__in=visible.values("pk")) | standalone)
     if project_id is not None:
         query = query.filter(project_id=project_id)
     if onboarding_id is not None:

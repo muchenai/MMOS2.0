@@ -47,7 +47,12 @@ def invoke(ctx, code):
         return services.acceptance_review(
             ctx.actor,
             ctx.batch.pk,
-            payload | {"approve": code == "approve_acceptance", "reason": "需要整改"},
+            payload
+            | {
+                "approve": code == "approve_acceptance",
+                "reason": "需要整改",
+                "tax_basis": "EXCLUSIVE",
+            },
         )
     if code in {"confirm_acceptance", "return_customer_acceptance"}:
         return services.acceptance_confirm(
@@ -97,7 +102,10 @@ def test_each_write_needs_its_own_current_operation_and_read_scope(
         result = invoke(ctx, code)
         assert result["status"] == want
         assert result["version"] == 2
-        assert AcceptanceEvent.objects.count() == BusinessOperation.objects.count() == 1
+        expected_events = 2 if code == "approve_acceptance" else 1
+        assert (
+            AcceptanceEvent.objects.count() == BusinessOperation.objects.count() == expected_events
+        )
     else:
         # Invisible batch is 404; visible batch with missing action is 403.
         with pytest.raises(Http404 if authorization == "no_view" else PermissionDenied):
@@ -714,7 +722,13 @@ def test_unowned_project_write_requires_object_scope_not_ownerless_capability(
     assert services.acceptance_detail(ctx.actor, ctx.batch.pk)[flag] is True
     result = invoke(ctx, code)
     assert (result["status"], result["version"]) == (want, 2)
-    assert AcceptanceEvent.objects.count() == BusinessOperation.objects.count() == 1
+    if code == "approve_acceptance":
+        assert list(AcceptanceEvent.objects.values_list("action", flat=True)) == [
+            "TAX_CONFIRM",
+            "APPROVE",
+        ]
+    expected_events = 2 if code == "approve_acceptance" else 1
+    assert AcceptanceEvent.objects.count() == BusinessOperation.objects.count() == expected_events
 
 
 @pytest.mark.parametrize(

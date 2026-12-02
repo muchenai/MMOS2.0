@@ -60,11 +60,23 @@ def test_menu_entry_conditions_reference_grantable_permissions():
                 assert definition.integration_status == "integrated", (page.key, code)
 
 
+def test_project_people_menu_accepts_either_directory_or_scheduling_access():
+    page = PAGES["project_people"]
+    assert set(page.entry) == {
+        ("annotation.view_project",),
+        ("annotation.read_personnel_schedule",),
+    }
+    assert "/project-personnel" not in {page.route for page in MENU_PAGES}
+    assert "project_people" in items_by_code()["annotation.view_project"]["also_on_pages"]
+
+
 def test_kinds_separate_fields_gates_delegations_and_scope_extensions():
     items = items_by_code()
     kinds = Counter(item["kind"] for item in items.values())
     assert kinds["field"] == len(FINANCE_PERMISSION_FIELDS)
-    assert kinds["delegation"] == 12
+    # 2.14.0 adds the PM-delegable project training assessment (training_assess).
+    assert kinds["delegation"] == 13
+    assert items["annotation.delegate_project_member_training_assess"]["kind"] == "delegation"
     assert [c for c, i in items.items() if i["kind"] == "module_gate"] == ["iam.access_finance"]
     assert {c for c, i in items.items() if i["kind"] == "scope_extension"} == {
         "annotation.view_all_requirements",
@@ -80,21 +92,46 @@ def test_known_misfiled_permissions_land_on_their_menu_pages():
     expected = {
         "annotation.view_bank_accounts": "banking",
         "annotation.manage_bank_transfers": "banking",
+        "annotation.import_bank_statements": "cash_journal",
         "annotation.view_cash_journal": "cash_journal",
-        "annotation.view_cash_balance": "workbench",
+        "annotation.view_cash_balance": "finance_home",
         "annotation.view_customer_contacts": "customers",
         "annotation.view_customer_visits": "customers",
         "annotation.view_monthly_attendance": "output_attendance",
         "annotation.view_attendance_month_summary": "output_attendance",
         "annotation.read_personnel_schedule": "project_people",
         "annotation.view_part_time_settlements_all": "finance_approvals",
+        "annotation.manage_billing_applications": "billing_arrangement",
         "integration.view_sync": "directory_sync",
         "approval.configure_project_approval": "project_settings",
         "iam.access_finance": "finance_module",
     }
     assert {code: items[code]["page_key"] for code in expected} == expected
-    assert items["annotation.view_cash_balance"]["page_area"] == "财务概览页签"
+    assert items["annotation.view_cash_balance"]["page_area"] == "收支分析"
+    # The finance home is the workbench's first tab, not a finance menu item.
+    assert PAGES["finance_home"].path == ("工作台", "财务首页")
+    assert not PAGES["finance_home"].in_navigation
+    assert "cash_journal" in items["annotation.view_cash_balance"]["also_on_pages"]
     assert "renewals" in items["hr.change_employmentcontract"]["also_on_pages"]
+
+
+def test_statement_import_permissions_follow_the_journal_entry_point():
+    items = items_by_code()
+    expected = {
+        "import_bank_statements": ("cash_journal", "导入流水", ["banking"]),
+        "post_bank_statements": ("cash_journal", "导入流水 · 预览审核", ["banking"]),
+        "match_bank_statements": ("cash_journal", "导入流水 · 预览审核", ["banking"]),
+        "cancel_bank_imports": ("banking", "账户详情 · 导入记录", ["cash_journal"]),
+        "view_bank_sources": ("banking", "账户详情 · 导入记录", ["cash_journal"]),
+        "confirm_bank_opening": ("banking", "账户详情 · 期初", ["cash_journal"]),
+    }
+    for key, (page, area, also) in expected.items():
+        item = items["annotation." + key]
+        assert (item["page_key"], item["page_area"], item["also_on_pages"]) == (page, area, also)
+        assert item["kind"] == "operation", key
+    # Account maintenance itself stays on the bank account page.
+    assert items["annotation.manage_bank_accounts"]["page_key"] == "banking"
+    assert items["annotation.manage_bank_accounts"]["also_on_pages"] == []
 
 
 def test_finance_fields_carry_backend_labels_for_every_resource():

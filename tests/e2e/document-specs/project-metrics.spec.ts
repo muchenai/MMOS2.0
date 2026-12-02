@@ -9,7 +9,7 @@ for (const width of [1280, 390]) test(`project metrics filter, attendance and ma
     const url = new URL(route.request().url());
     const data = structuredClone(projectMetricsFixture);
     if (url.pathname.endsWith("/metrics")) {
-      data.month = url.searchParams.get("month") || data.month;
+      data.month = url.searchParams.get("attendance_month") || data.month;
       const [year, month] = data.month.split("-").map(Number);
       data.date_from = `${data.month}-01`;
       data.date_to = `${data.month}-${new Date(Date.UTC(year, month, 0)).getUTCDate()}`;
@@ -23,15 +23,21 @@ for (const width of [1280, 390]) test(`project metrics filter, attendance and ma
     return route.fulfill({ status: 404, json: { detail: "Unexpected test request" } });
   });
   await page.goto("/src/test/browser/project-metrics.html");
-  await expect(page.getByText("内部产量", { exact: true })).toBeVisible();
-  await page.getByRole("textbox", { name: "统计月份" }).fill("2026-09");
-  await page.getByRole("textbox", { name: "统计月份" }).press("Enter");
+  await expect(page.getByRole("heading", { name: "总产量", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "人力投入" })).toBeVisible();
+  const dates = page.getByRole("textbox", { name: "产出日期范围" });
+  await dates.first().fill("2026-09-01");
+  await dates.first().press("Enter");
+  await dates.last().fill("2026-09-30");
+  await dates.last().press("Enter");
   await expect.poll(() => recordQueries.some(query => query.get("date_from") === "2026-09-01" && query.get("date_to") === "2026-09-30")).toBe(true);
   await page.getByRole("combobox", { name: "产出确认状态" }).click();
   await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: /^已确认$/ }).click();
   await expect.poll(() => recordQueries.some(query => query.get("confirmation_status") === "已确认" && query.get("logical_source_id") === "source-1")).toBe(true);
-  await page.getByRole("tab", { name: "月度出勤" }).click();
+  await page.goto("/src/test/browser/project-metrics.html?view=attendance");
+  await expect(page.getByRole("textbox", { name: "出勤月份" })).toBeVisible();
   await expect(page.getByText("人员甲", { exact: true })).toBeVisible();
+  await page.goto("/src/test/browser/project-metrics.html");
   await page.getByRole("button", { name: "手动同步产出", exact: true }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.getByLabel("开始日期", { exact: true }).fill("2026-10-20");

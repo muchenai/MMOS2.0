@@ -27,7 +27,8 @@ async function mockProject(page: Page, flowRevision: 1 | 7, longName = false) {
       operations: { "annotation.view_project": true, "annotation.view_quotation": true } },
     "/api/v1/annotation-projects/projects/12": project,
     "/api/v1/annotation-projects/projects/12/quotation-context": quotation,
-    ...(flowRevision === 7 ? { "/api/v1/annotation-projects/projects/12/startup": startup } : {}),
+    "/api/v1/annotation-projects/projects/12/startup": startup,
+    "/api/v1/annotation-projects/projects/12/incentive-plans": { total: 0, items: [] },
   };
   // Fall back to the fixture's deny-by-default handler; never reach business APIs.
   await page.route("**/api/**", route => {
@@ -39,7 +40,7 @@ async function mockProject(page: Page, flowRevision: 1 | 7, longName = false) {
   });
   await page.goto("/projects/12");
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
-  await expect(page.getByText("启动资料", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "项目资料", exact: true })).toHaveCount(0);
   expect(startupReads).toBe(0);
   return { ...control, name, startupReads: () => startupReads };
 }
@@ -121,18 +122,14 @@ for (const flowRevision of [1, 7] as const) {
       await documents.focus();
       await page.keyboard.press("Enter");
       await expect(documents).toHaveAttribute("aria-selected", "true");
-      if (flowRevision === 7) {
-        await expect(page.getByText("启动资料", { exact: true })).toBeVisible();
-        expect(control.startupReads()).toBeGreaterThan(0);
-        if (width === 1920) await page.screenshot({ path: test.info().outputPath("startup-documents.png"), fullPage: true, animations: "disabled" });
-      } else {
-        await expect(page.getByText("启动资料", { exact: true })).toHaveCount(0);
-        expect(control.startupReads()).toBe(0);
-      }
+      const materials = page.getByRole("region", { name: "项目资料", exact: true });
+      await expect(materials.getByText("尚未填写管理文档", { exact: true })).toBeVisible();
+      expect(control.startupReads()).toBeGreaterThan(0);
+      if (flowRevision === 7 && width === 1920) await page.screenshot({ path: test.info().outputPath("startup-documents.png"), fullPage: true, animations: "disabled" });
       const startupReads = control.startupReads();
       await page.getByRole("tab", { name: "基本信息", exact: true }).focus();
       await page.keyboard.press("Enter");
-      await expect(page.getByText("启动资料", { exact: true })).not.toBeVisible();
+      await expect(materials).toBeHidden();
       expect(control.startupReads()).toBe(startupReads);
       await assertNavigation(page);
       expect(control.unexpected).toEqual([]);
@@ -144,14 +141,22 @@ for (const flowRevision of [1, 7] as const) {
     test(`revision ${flowRevision} stages reflow at actual container width ${containerWidth}px`, async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 1000 });
       const control = await mockProject(page, flowRevision);
+      // The container query measures the content box of .pd-hero-identity, inside the card's own padding.
       const extraWidth = await page.locator(".pd-hero").evaluate(el => {
-        const style = getComputedStyle(el);
-        return parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)
-          + parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth);
+        const horizontal = (node: Element) => {
+          const style = getComputedStyle(node);
+          return parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)
+            + parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth);
+        };
+        return horizontal(el) + horizontal(el.querySelector(".pd-hero-identity")!);
       });
       // Constrain the real card; the viewport stays wide to exercise the container query.
       await page.addStyleTag({ content: `.pd-hero { box-sizing: border-box; width: ${containerWidth + extraWidth}px; max-width: 100%; }` });
-      await expect.poll(() => page.locator(".pd-hero-identity").evaluate(el => el.getBoundingClientRect().width)).toBe(containerWidth);
+      await expect.poll(() => page.locator(".pd-hero-identity").evaluate(el => {
+        const style = getComputedStyle(el);
+        return el.getBoundingClientRect().width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+          - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth);
+      })).toBe(containerWidth);
       const flow = await assertStagesFit(page, containerWidth <= 419);
       if (containerWidth >= 420) expect((await flow.boundingBox())!.width).toBe(420);
       expect(control.unexpected).toEqual([]);

@@ -33,7 +33,6 @@ from .personnel_scheduling_state import (
     check_version,
     day_start,
     effective_management_periods,
-    effective_secondments,
     employment_type_evidence,
     has_work_project,
     lock_schedule_projects,
@@ -45,6 +44,7 @@ from .personnel_scheduling_state import (
     schedule_date,
     schedule_today,
     scheduling_operation,
+    secondment_conflicts,
 )
 from .personnel_transfers import _verified_work, _work_from_prior_transfer
 
@@ -83,18 +83,16 @@ def _successful_request(actor, request_key, action, person_id):
     ).exists()
 
 
-def _rest_origin(person, project_id, pm_id, starts_on, *, version=0):
+def _rest_origin(person, project_id, pm_id, starts_on, *, version=0, booking=True):
     period = require_scheduling_person(person, "INTERN", day=starts_on)
     if period.manager_id != pm_id or not has_work_project(person.pk, project_id, starts_on):
         raise SchedulingConflict("OWNERSHIP_CHANGED", current_version=version)
     if effective_management_periods(person.pk).filter(starts_on__gt=starts_on).exists():
         raise SchedulingConflict("OWNERSHIP_BOUNDARY", current_version=version)
-    if (
-        effective_secondments(person.pk)
-        .filter(Q(ends_on__isnull=True) | Q(ends_on__gte=starts_on))
-        .exists()
-    ):
-        raise SchedulingConflict("SECONDMENT_OVERLAP", current_version=version)
+    # 调休自开始日起无截止日；未归还的当前借调同样占用此人。
+    code = secondment_conflicts(person.pk, starts_on, booking=booking)
+    if code:
+        raise SchedulingConflict(code, current_version=version)
     if PersonnelArrangement.objects.filter(
         person=person, kind="TRANSFER", status="CONFIRMED"
     ).exists():
@@ -331,7 +329,12 @@ def start_intern_rest(arrangement_id, *, version):
         lock_schedule_projects(leave.project_id)
         personnel_schedule_project(leave.actor, leave.project_id, leave.manager_id, "leave")
         period, classification = _rest_origin(
-            person, leave.project_id, leave.manager_id, leave.starts_on, version=leave.version
+            person,
+            leave.project_id,
+            leave.manager_id,
+            leave.starts_on,
+            version=leave.version,
+            booking=False,
         )
         work_to_close = _prepare_rest_projects(leave)
     except (

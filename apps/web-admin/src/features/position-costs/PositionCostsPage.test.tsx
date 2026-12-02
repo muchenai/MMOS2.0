@@ -7,7 +7,7 @@ import { AppProviders } from '../../app/AppProviders';
 import { AppRoutes } from '../../app/AppRoutes';
 import { legacyCapabilities } from '../../test/fixtures';
 import type { Schema } from '../projects/api';
-import PositionCostsPage from './PositionCostsPage';
+import { HistoricalPositionCosts } from './PositionCostsPage';
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock('../../shared/api/client', () => ({ erpApi: { GET: get, POST: post } }));
@@ -15,7 +15,7 @@ const ok = (data: unknown) => ({ data: withFinanceFields(data, "position_cost"),
 const caps = { ...legacyCapabilities, finance_fields: { position_cost: fullFinanceAccess("position_cost") }, position_costs: { view_position_costs: true, create_position_costs: true, change_position_costs: true, delete_position_costs: true, import_position_costs: true } };
 const row = { id: 1, position_id: 21, version: 1, is_carried: false, position_name: '测试岗位', effective_month: '2026-09', daily_cost: '0.00', hourly_cost: '0.000000', hourly_cost_display: '0.00', status: 'available', source_reference: '' };
 const imported = { total_count: 2, created_count: 1, unchanged_count: 1, missing_count: 1, preview: true, digest: 'digest-1' };
-const mount = (allowed = true) => render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}><PositionCostsPage capabilities={{ ...caps, position_costs: allowed ? caps.position_costs : {} }} /></ConfigProvider></AppProviders>);
+const mount = (allowed = true) => render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}><HistoricalPositionCosts onBack={vi.fn()} capabilities={{ ...caps, position_costs: allowed ? caps.position_costs : {} }} /></ConfigProvider></AppProviders>);
 beforeEach(() => {
   vi.resetAllMocks();
   get.mockResolvedValue(ok({ items: [row, { ...row, id: 2, position_name: '缺失岗位', daily_cost: null, hourly_cost: null, hourly_cost_display: null, status: 'missing' }], total: 25, offset: 0, limit: 20, mode: 'current', month: '2026-10' }));
@@ -42,16 +42,16 @@ it('keeps maintenance actions in the list header row when the change log has no 
 it('loads daily-only fields without sending unauthorized filters on the first request or after revocation', async () => {
   const partial = { daily_cost: { read: "full" as const, editable: false, exportable: false } };
   get.mockResolvedValue(ok({ items: [{ ...row, field_access: partial }], total: 1, offset: 0, limit: 20, mode: 'current' }));
-  const view = render(<AppProviders><PositionCostsPage capabilities={{ ...caps, finance_fields: { position_cost: partial } }} /></AppProviders>);
+  const view = render(<AppProviders><HistoricalPositionCosts onBack={vi.fn()} capabilities={{ ...caps, finance_fields: { position_cost: partial } }} /></AppProviders>);
   await screen.findByText('0.00');
   expect(get.mock.calls[0][1].params.query.month).toBeUndefined();
   expect(get.mock.calls[0][1].params.query.search).toBeUndefined();
   expect(screen.queryByLabelText('适用月份')).not.toBeInTheDocument();
   expect(screen.queryByLabelText('搜索岗位')).not.toBeInTheDocument();
-  view.rerender(<AppProviders><PositionCostsPage capabilities={caps} /></AppProviders>);
+  view.rerender(<AppProviders><HistoricalPositionCosts onBack={vi.fn()} capabilities={caps} /></AppProviders>);
   fireEvent.change(await screen.findByLabelText('搜索岗位'), { target: { value: '原筛选' } });
   await waitFor(() => expect(get).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ params: { query: expect.objectContaining({ search: '原筛选' }) } })));
-  view.rerender(<AppProviders><PositionCostsPage capabilities={{ ...caps, finance_fields: { position_cost: partial } }} /></AppProviders>);
+  view.rerender(<AppProviders><HistoricalPositionCosts onBack={vi.fn()} capabilities={{ ...caps, finance_fields: { position_cost: partial } }} /></AppProviders>);
   await waitFor(() => expect(get).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ params: { query: expect.objectContaining({ search: undefined, month: undefined }) } })));
   expect(screen.queryByLabelText('搜索岗位')).not.toBeInTheDocument();
 });
@@ -78,10 +78,10 @@ it('opens change history by stable position ID', async () => {
   fireEvent.click(screen.getByRole('button', { name: '查看变更记录' }));
   await waitFor(() => expect(get).toHaveBeenCalledWith('/api/v1/payroll/position-costs/changes', expect.objectContaining({ params: { query: expect.objectContaining({ position_id: 21 }) } })));
   expect(screen.queryByLabelText('搜索岗位')).not.toBeInTheDocument();
-  expect((await screen.findByRole('columnheader', { name: '调整月份' })).closest('.erp-scroll-list-table')).toBeInTheDocument();
+  expect((await screen.findByRole('columnheader', { name: '适用月份' })).closest('.erp-scroll-list-table')).toBeInTheDocument();
 });
 it('separately gates batch and CSV actions', () => {
-  render(<AppProviders><PositionCostsPage capabilities={{ ...caps, position_costs: { view_position_costs: true, import_position_costs: true } }} /></AppProviders>);
+  render(<AppProviders><HistoricalPositionCosts onBack={vi.fn()} capabilities={{ ...caps, position_costs: { view_position_costs: true, import_position_costs: true } }} /></AppProviders>);
   expect(screen.getByRole('button', { name: '导入历史数据' })).toBeEnabled();
   expect(screen.queryByRole('button', { name: '批量维护' })).not.toBeInTheDocument();
 });
@@ -272,11 +272,11 @@ it('allows closing while only reading and ignores the read after the modal unmou
 });
 
 it('closes an open editor and clears rows immediately when view permission is revoked', async () => {
-  const view = render(<AppProviders><PositionCostsPage capabilities={caps} /></AppProviders>);
+  const view = render(<AppProviders><HistoricalPositionCosts onBack={vi.fn()} capabilities={caps} /></AppProviders>);
   await screen.findByText('测试岗位');
   fireEvent.click(screen.getByRole('button', { name: '批量维护' }));
   expect(screen.getByText('批量维护岗位成本')).toBeInTheDocument();
-  view.rerender(<AppProviders><PositionCostsPage capabilities={{ ...caps, position_costs: {} }} /></AppProviders>);
+  view.rerender(<AppProviders><HistoricalPositionCosts onBack={vi.fn()} capabilities={{ ...caps, position_costs: {} }} /></AppProviders>);
   expect(screen.queryByText('测试岗位')).not.toBeInTheDocument();
   await waitFor(() => expect(screen.queryByText('批量维护岗位成本')).not.toBeInTheDocument());
 });
@@ -284,8 +284,8 @@ it('closes an open editor and clears rows immediately when view permission is re
 it('allows the summary route without the old sensitive management gate', async () => {
   get.mockResolvedValue(ok({ items: [], total: 0, offset: 0, limit: 20 }));
   render(<AppProviders><Suspense><AppRoutes path="/position-costs" capabilities={{ ...legacyCapabilities, manage_position_costs: false, position_costs: { view_current_position_cost_summary: true } }} capabilitiesFailed={false} canReadAudit={false} user={{ id: 1 } as Schema['SessionUser']} navigate={vi.fn()} /></Suspense></AppProviders>);
-  await waitFor(() => expect(get).toHaveBeenCalledWith('/api/v1/payroll/position-costs/summary/current', expect.anything()));
-  expect(get.mock.calls.every(call => call[0] === '/api/v1/payroll/position-costs/summary/current')).toBe(true);
+  await waitFor(() => expect(get).toHaveBeenCalledWith('/api/v1/payroll/cost-grade-rates', expect.anything()));
+  expect(get.mock.calls.every(call => call[0] === '/api/v1/payroll/cost-grade-rates')).toBe(true);
 });
 
 it.each([401, 403])('revokes rows after a %s response on refresh', async status => {
@@ -309,12 +309,25 @@ it('polls pending change records while visible', async () => {
   expect(count()).toBe(after);
 });
 
+it('names the operator of each change and hides it without field access', async () => {
+  const base = { change_id: 'abc', position_id: 21, actor_id: 7, created_at: '2026-10-01T00:00:00Z', before: [], after: [], commands: [], intervals: [], recalculation_status: 'SUCCEEDED', recalculation_error_code: '', recalculation_summary: {} };
+  const hidden = { ...fullFinanceAccess('position_cost'), actor_name: { read: 'hidden', editable: false, exportable: false } } as const;
+  const changes = [{ ...base, actor_name: '测试操作人' }, { ...base, change_id: 'def', actor_name: '隐藏操作人', field_access: hidden }];
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/changes') ? { items: changes, total: 2, offset: 0, limit: 20 } : { items: [row], total: 1, offset: 0, limit: 20 })));
+  mount(); await screen.findByText('测试岗位');
+  fireEvent.click(screen.getByRole('tab', { name: '变更记录' }));
+  expect(await screen.findByText('测试操作人')).toBeInTheDocument();
+  expect(screen.queryByText('隐藏操作人')).not.toBeInTheDocument();
+  expect(screen.queryByText('用户 7')).not.toBeInTheDocument();
+  expect(screen.getByText('无权限')).toBeInTheDocument();
+});
+
 it.each([500, 0])('keeps change history visible and shows retry failure for status %s', async status => {
   const failed = { change_id: 'abc', position_id: 21, actor_id: 1, created_at: '2026-10-01T00:00:00Z', before: [], after: [], commands: [], intervals: [], recalculation_status: 'FAILED', recalculation_error_code: '', recalculation_summary: {} };
   get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/changes') ? { items: [failed], total: 1, offset: 0, limit: 20 } : { items: [row], total: 1, offset: 0, limit: 20 })));
   if (status) post.mockResolvedValue({ error: { detail: '服务暂不可用' }, response: new Response(null, { status }) });
   else post.mockRejectedValue(new Error('网络失败'));
-  render(<AppProviders><PositionCostsPage capabilities={{ ...caps, position_costs: { ...caps.position_costs, retry_position_cost_recalculation: true } }} /></AppProviders>);
+  render(<AppProviders><HistoricalPositionCosts onBack={vi.fn()} capabilities={{ ...caps, position_costs: { ...caps.position_costs, retry_position_cost_recalculation: true } }} /></AppProviders>);
   fireEvent.click(screen.getByRole('tab', { name: '变更记录' }));
   fireEvent.click(await screen.findByRole('button', { name: /重\s*试/ }));
   expect(await screen.findByText(status ? '服务暂不可用' : '网络失败')).toBeInTheDocument();
@@ -326,7 +339,7 @@ it.each([401, 403])('clears change history when a retry is denied with %s', asyn
   const failed = { change_id: 'abc', position_id: 21, actor_id: 1, created_at: '2026-10-01T00:00:00Z', before: [], after: [], commands: [], intervals: [], recalculation_status: 'FAILED', recalculation_error_code: '', recalculation_summary: {} };
   get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/changes') ? { items: [failed], total: 1, offset: 0, limit: 20 } : { items: [row], total: 1, offset: 0, limit: 20 })));
   post.mockResolvedValue({ error: { detail: '权限已失效' }, response: new Response(null, { status }) });
-  render(<AppProviders><PositionCostsPage capabilities={{ ...caps, position_costs: { ...caps.position_costs, retry_position_cost_recalculation: true } }} /></AppProviders>);
+  render(<AppProviders><HistoricalPositionCosts onBack={vi.fn()} capabilities={{ ...caps, position_costs: { ...caps.position_costs, retry_position_cost_recalculation: true } }} /></AppProviders>);
   fireEvent.click(screen.getByRole('tab', { name: '变更记录' }));
   fireEvent.click(await screen.findByRole('button', { name: /重\s*试/ }));
   expect(await screen.findByText(accessDeniedMessage(status))).toBeInTheDocument();

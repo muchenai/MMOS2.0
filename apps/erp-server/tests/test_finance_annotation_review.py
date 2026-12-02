@@ -119,6 +119,10 @@ def test_hidden_business_date_uses_technical_id_order_before_pagination(settings
         seeded_cash(ctx, key=f"sort-{i}", day=day)
         for i, day in enumerate(("2026-10-30", "2026-10-10", "2026-10-20"))
     ]
+    # Effective cash counts only posted entries; new entries default to pending review.
+    CashJournalEntry.objects.filter(pk__in=[row.pk for row in rows]).update(
+        inclusion_state="POSTED"
+    )
     assert [row["id"] for row in services.cash_entries(ctx.actor, **query)["items"]] == [
         rows[i].pk for i in (0, 2, 1)
     ]

@@ -3,6 +3,9 @@
 .cash-records-table .ant-table-cell { white-space: nowrap; }
 /* Only the free-text summary is capped; every other column sizes to its content. */
 .cash-records-table .cash-summary-cell { display: block; max-width: 240px; }
+.cash-journal-amount { display: inline-block; padding: 1px 6px; border-radius: 4px; font-variant-numeric: tabular-nums; }
+.cash-journal-amount--income { color: #166534; background-color: #eaf7ed; }
+.cash-journal-amount--expense { color: #991b1b; background-color: #fff0f0; }
 .cash-records-shell {
   display: flex;
   flex: 1 1 auto;
@@ -119,8 +122,6 @@
 .cash-overview { gap: 20px; }
 .cash-analysis-heading { display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; }
 .cash-analysis-heading h4.ant-typography { margin:0 0 4px; font-size:18px; }
-.cash-analysis-payer { display:flex; align-items:center; gap:12px; font-size:13px; color:var(--mmos-text-secondary,#64748b); }
-.cash-analysis-payer .ant-input-search { width:260px; }
 .cash-trend-grid { display:grid; grid-template-columns:minmax(0, 3fr) minmax(0, 2fr); gap:20px; }
 .cash-trend-grid > :only-child { grid-column:1 / -1; }
 .cash-trend-grid > *, .cash-charts > * { min-width:0; }
@@ -143,4 +144,4 @@
 .cash-composition-list small { color:var(--mmos-text-secondary,#64748b); }
 @media(max-width:1100px) { .cash-trend-grid { grid-template-columns:minmax(0,1fr); } }
 @media(max-width:767px) { .cash-charts { grid-template-columns:minmax(0,1fr); } .cash-composition { grid-template-columns:minmax(0,1fr); } }
-@media(max-width:540px) { .cash-analysis-payer { width:100%; flex-wrap:wrap; } .cash-analysis-payer .ant-input-search { width:100%; } .cash-kpis { grid-template-columns:minmax(0,1fr); } }
+@media(max-width:540px) { .cash-kpis { grid-template-columns:minmax(0,1fr); } }

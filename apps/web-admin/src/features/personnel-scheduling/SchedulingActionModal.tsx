@@ -5,13 +5,14 @@ import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
 import { useMutation } from '../projects/useResource';
 import { schedulingApi, type Command, type Outcome, type Project, type Row } from './api';
 import { label } from './labels';
-import { eligibleTarget, targetActions } from './access';
+import { eligibleTarget, targetActions, usageActions } from './access';
 
 export type Operation = { action: string; rows: Row[]; target?: number; onSuccess?: () => void };
 type Values = {
   target?: number;
   original?: number;
   method?: string;
+  usage?: string;
   starts?: Dayjs;
   ends?: Dayjs;
   approved?: boolean;
@@ -23,11 +24,18 @@ const needsStart = [
   'release_date',
   'transfer',
   'loan',
+  'pick',
   'rest',
   'claim',
   'edit_transfer',
   'backfill',
 ];
+const shanghaiToday = () =>
+  dayjs(new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date()));
+const usageHints: Record<string, string> = {
+  transfer: '审批通过并生效后，此人的管理 PM 变更为目标项目 PM。',
+  loan: '短期使用到期不会自动结束，须由你或本项目 PA 主动归还；归还前不能再安排此人。',
+};
 export function SchedulingActionModal({
   operation,
   projects,
@@ -47,10 +55,15 @@ export function SchedulingActionModal({
   const attempt = useRef<{ fingerprint: string; key: string } | null>(null);
   const [invalid, setInvalid] = useState('');
   const decide = action.startsWith('decide_'),
-    backfill = action === 'backfill';
+    backfill = action === 'backfill',
+    // 发起调配时在弹窗中选择长期（transfer）或短期（loan）使用。
+    pick = action === 'pick';
+  const usages = usageActions.filter((a) => rows.every((r) => r.actions.includes(a)));
   const targetRequired = targetActions.includes(action);
   const method = Form.useWatch('method', form);
-  const endRequired = action === 'loan' || (backfill && method === 'backfill_loan');
+  const usage = Form.useWatch('usage', form);
+  const effective = pick ? usage : action;
+  const endRequired = effective === 'loan' || (backfill && method === 'backfill_loan');
   const targets = projects.filter((p) => eligibleTarget(p, action, rows));
   const approved = Form.useWatch('approved', form);
   const evidence = rows[0].details?.filter((d) => !d.resolved && !d.pending) ?? [];
@@ -72,11 +85,12 @@ export function SchedulingActionModal({
       }
       verifiedThrough = selectedDates[selectedDates.length - 1];
     }
+    const command = backfill ? v.method! : pick ? v.usage! : action;
+    const targetCommand = ['transfer', 'loan', 'claim'].includes(command);
     const body: Command['rows'] = [];
     for (const row of rows) {
       const dest = projects.find((p) => p.id === v.target);
       const context = projects.find((p) => p.id === row.project_id);
-      const targetCommand = ['transfer', 'loan', 'claim'].includes(action);
       const project = decide ? row.action_project_id : targetCommand ? dest?.id : row.project_id;
       const pm = decide
         ? row.action_pm_id
@@ -98,7 +112,7 @@ export function SchedulingActionModal({
         reason: v.reason?.trim() ?? '',
         original_project_id: backfill || (row.historical && action.startsWith('cancel_'))
           ? v.original
-          : ['transfer', 'loan'].includes(action)
+          : usageActions.includes(command)
             ? row.project_id
             : undefined,
         release_id: row.kind === 'RELEASE' ? row.arrangement_id : undefined,
@@ -110,7 +124,6 @@ export function SchedulingActionModal({
         evidence_ids: v.evidence,
       });
     }
-    const command = backfill ? v.method! : action;
     const fingerprint = JSON.stringify([command, body]);
     if (attempt.current?.fingerprint !== fingerprint)
       attempt.current = { fingerprint, key: createIdempotencyKey() };
@@ -146,6 +159,7 @@ export function SchedulingActionModal({
     : targets.length === 1
       ? targets[0].id
       : undefined;
+  const today = shanghaiToday();
   return (
     <Modal
       open
@@ -168,6 +182,9 @@ export function SchedulingActionModal({
       </div>
       {invalid && <Alert type="error" title={invalid} />}
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
+      {pick && <Alert type="info" title="跨 PM 需原 PM 或其项目 PA 审批；PA 办理后会通知原 PM。" />}
+      {pick && !usages.length && <Alert type="warning" title="所选人员可用的使用方式不同，请分开办理。" />}
+      {action === 'return' && <Alert type="info" title="归还当日仍计入短期使用，此人次日回到原项目。" />}
       <Form
         layout="vertical"
         form={form}
@@ -176,12 +193,13 @@ export function SchedulingActionModal({
           target: initialTarget,
           approved: decide ? true : undefined,
           method: backfill ? 'backfill_loan' : undefined,
+          usage: pick && usages.length === 1 ? usages[0] : undefined,
           original: rows[0].origin_choices?.length === 1 ? rows[0].origin_choices[0].id : undefined,
           starts:
             backfill || action === 'edit_transfer' || action === 'release_date'
               ? dayjs(rows[0].starts_on)
               : action === 'rest'
-                ? dayjs(new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date()))
+                ? today
                 : undefined,
           ends: backfill ? dayjs(rows[0].ends_on) : undefined,
           evidence: backfill ? evidence.map((d) => d.evidence_id) : undefined,
@@ -190,6 +208,27 @@ export function SchedulingActionModal({
         {targetRequired && (
           <Form.Item label="目标项目" name="target" rules={[{ required: true, message: '请选择目标项目' }]}>
             <Select options={targets.map((p) => ({ value: p.id, label: p.name }))} />
+          </Form.Item>
+        )}
+        {pick && (
+          <Form.Item
+            label="使用方式"
+            name="usage"
+            rules={[{ required: true, message: '请选择使用方式' }]}
+            extra={usage ? usageHints[usage] : undefined}
+          >
+            <Radio.Group
+              options={usageActions.map((value) => ({
+                value,
+                label: label(value === 'transfer' ? 'TRANSFER' : 'SECONDMENT'),
+                disabled: !usages.includes(value),
+              }))}
+            />
+          </Form.Item>
+        )}
+        {action === 'transfer' && (
+          <Form.Item label="使用方式" extra="在同一 PM 名下调整所属项目。">
+            {label('TRANSFER')}
           </Form.Item>
         )}
         {backfill && (
@@ -228,24 +267,34 @@ export function SchedulingActionModal({
             </Form.Item>
           </>
         )}
-        {needsStart.includes(action) && (
-          <Form.Item
-            label={
-              action === 'claim'
-                ? '恢复日期'
-                : ['publish', 'release_date'].includes(action)
-                  ? '预计可用日期'
-                  : '开始 / 生效日期'
-            }
-            name="starts"
-            rules={[{ required: true, message: '请选择日期' }]}
-          >
-            <DatePicker />
-          </Form.Item>
-        )}
+        {needsStart.includes(action) &&
+          (['publish', 'release_date'].includes(action) ? (
+            <Form.Item
+              label="预计可用日期"
+              name="starts"
+              rules={[{ required: true, message: '请选择日期' }]}
+              extra="从这一天起，其他 PM 可在待分配人员中申请使用此人。"
+            >
+              <DatePicker
+                presets={[
+                  { label: '1 周后', value: today.add(1, 'week') },
+                  { label: '2 周后', value: today.add(2, 'week') },
+                  { label: '1 个月后', value: today.add(1, 'month') },
+                ]}
+              />
+            </Form.Item>
+          ) : (
+            <Form.Item
+              label={action === 'claim' ? '恢复日期' : '开始 / 生效日期'}
+              name="starts"
+              rules={[{ required: true, message: '请选择日期' }]}
+            >
+              <DatePicker />
+            </Form.Item>
+          ))}
         {endRequired && (
           <Form.Item
-            label={backfill ? '核实截止日期（含当日）' : '预计归还日期（含当日）'}
+            label={backfill ? '核实截止日期（含当日）' : '计划使用至（含当日）'}
             name="ends"
             preserve={false}
             dependencies={['starts']}

@@ -45,9 +45,11 @@ it("opens the external metrics entry with an external personnel scope", async ()
     response: new Response(),
   }));
   render(<BusinessPages path="/projects/42/external-metrics" capabilities={{ ...legacyCapabilities, can_view_projects: true }} userId={1} navigate={navigate} />);
-  expect(await screen.findByText("内部产量")).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "总产量" }, { timeout: 5000 })).toBeVisible();
   const metrics = get.mock.calls.find(([path]) => path.endsWith("/metrics"));
   expect(metrics?.[1].params.query.person_scope).toBe("external");
+  const records = get.mock.calls.find(([path]) => path.endsWith("/output-records"));
+  expect(records?.[1].params.query.person_scope).toBe("external");
   expect(screen.getByRole("button", { name: "返回外部人员库" })).toBeVisible();
 });
 
@@ -220,11 +222,11 @@ it("switches field categories, preserves source navigation and never invents met
   const navigate = vi.fn();
   render(<ProjectDetail id={42} manageAll={false} navigate={navigate} />);
   await screen.findByRole("heading", { name: "真实语音项目" });
-  fireEvent.click(screen.getByRole("tab", { name: "产量与出勤" }));
+  fireEvent.click(screen.getByRole("tab", { name: "产量" }));
   const fields = screen.getByRole("region", { name: "按分类查看" });
   expect(within(fields).queryByRole("heading", { name: "按分类查看" })).not.toBeInTheDocument();
   expect(await within(fields).findByText("无权查看产出数据")).toBeInTheDocument();
-  expect(within(await screen.findByRole("region", { name: "项目产量与出勤" })).queryByText("暂未接入")).not.toBeInTheDocument();
+  expect(within(await screen.findByRole("region", { name: "项目产量" })).queryByText("暂未接入")).not.toBeInTheDocument();
   expect(within(fields).queryByText("样本验证")).not.toBeInTheDocument();
   expect(screen.queryByRole("tab", { name: "成本与利润" })).not.toBeInTheDocument();
   expect(screen.queryByText("已回款金额")).not.toBeInTheDocument();
@@ -386,7 +388,7 @@ it("keeps every category and distinguishes unfilled current data from unconnecte
   const fields = await screen.findByRole("region", { name: "按分类查看" });
   expect(within(fields).queryByRole("tab", { name: "全部" })).not.toBeInTheDocument();
   expect(within(fields).getByRole("tab", { name: "基本信息" })).toHaveAttribute("aria-selected", "true");
-  const titles = ["基本信息", "项目人员", "生命周期与风险", "产量与出勤", "成本与利润", "验收与回款", "客户标识与签单", "规则与经营", "文档与附件"];
+  const titles = ["基本信息", "项目人员", "生命周期与风险", "产量", "出勤", "成本与利润", "验收与回款", "客户标识与签单", "规则与经营", "文档与附件"];
   for (const title of titles) {
     expect(within(fields).getByRole("tab", { name: title })).toBeInTheDocument();
   }
@@ -409,8 +411,8 @@ it("keeps every category and distinguishes unfilled current data from unconnecte
     expect(within(outputPeople).getByRole("columnheader", { name: title })).toBeInTheDocument();
   expect(within(people).getByText("E008")).toBeInTheDocument();
   expect(within(people).getByText("主管")).toBeInTheDocument();
-  fireEvent.click(within(fields).getByRole("tab", { name: "产量与出勤" }));
-  expect(within(await screen.findByRole("region", { name: "项目产量与出勤" })).queryByText("暂未接入")).not.toBeInTheDocument();
+  fireEvent.click(within(fields).getByRole("tab", { name: "产量" }));
+  expect(within(await screen.findByRole("region", { name: "项目产量" })).queryByText("暂未接入")).not.toBeInTheDocument();
   fireEvent.click(within(fields).getByRole("tab", { name: "基本信息" }));
   expect(await within(fields).findByText("计件 · 5.00 元")).toBeVisible();
   expect(within(fields).queryByRole("button", { name: "查看报价记录" })).not.toBeInTheDocument();
@@ -466,7 +468,7 @@ it("opens the inline output configuration dialog from project metrics without lo
   const navigate = vi.fn();
   render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}><ProjectDetail id={42} manageAll={false} navigate={navigate} /></ConfigProvider></AppProviders>);
   await screen.findByRole("heading", { name: project.project_name });
-  fireEvent.click(screen.getByRole("tab", { name: "产量与出勤" }));
+  fireEvent.click(screen.getByRole("tab", { name: "产量" }));
   fireEvent.click(await screen.findByRole("button", { name: "配置产出表" }));
   expect((await screen.findByText("产出来源配置")).closest('[role="dialog"]')).toBeInTheDocument();
   expect(navigate).not.toHaveBeenCalled();

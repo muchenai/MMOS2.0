@@ -21,7 +21,7 @@ from .recalculation import issue_message
 
 def build_calculation_detail(report, source, calculated, metrics, *, include_rows=False):
     from .report_queries import DETAIL_METRICS
-    from .sources import _decimal, amount_text, position_cost_lineage
+    from .sources import RETAINED_OUTPUT, _decimal, amount_text, position_cost_lineage
 
     rows = source["inputs"]
     facts = {fact.pk: fact for fact in source["facts"]}
@@ -92,6 +92,13 @@ def build_calculation_detail(report, source, calculated, metrics, *, include_row
     coverage_context = source.get("coverage_context")
     if coverage_context and "incomplete:output_date_coverage" in groups:
         groups["incomplete:output_date_coverage"].update(coverage_context)
+    # A failed refresh names its dates and job while earlier imports stay in use.
+    retained = source.get("retained_context") or {}
+    if retained.get("count"):
+        collect(RETAINED_OUTPUT)
+        groups[RETAINED_OUTPUT].update(
+            count=retained["count"], dates=retained["dates"], job_id=retained["job_id"]
+        )
     if metrics["value"].value is None:
         for code in source["price_issues"] or list(metrics["formula_price"].issues):
             if code not in groups:

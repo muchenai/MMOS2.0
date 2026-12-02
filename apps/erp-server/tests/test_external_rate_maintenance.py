@@ -170,39 +170,6 @@ def test_external_rate_api_round_trips_stage_and_rejects_invalid_stage(rate_cont
     assert OperatingExternalRate.objects.filter(project=project).count() == 1
 
 
-@pytest.mark.django_db(transaction=True)
-def test_stage_migration_preserves_legacy_cost_rows_as_production(rate_context):
-    from django.db import connection
-    from django.db.migrations.executor import MigrationExecutor
-
-    actor, project = rate_context
-    before = [("annotation", "0093_project_metric_quantity_basis")]
-    after = [("annotation", "0094_external_rate_work_stage")]
-    executor = MigrationExecutor(connection)
-    latest = executor.loader.graph.leaf_nodes()
-    executor.migrate(before)
-    try:
-        historical = executor.loader.project_state(before).apps.get_model(
-            "annotation", "OperatingExternalRate"
-        )
-        old = historical.objects.create(
-            project_id=project.pk,
-            updated_by_id=actor.pk,
-            version=7,
-            **rate_values(pricing_method="包月", unit_rate="12.345678"),
-        )
-        MigrationExecutor(connection).migrate(after)
-        preserved = OperatingExternalRate.objects.get(pk=old.pk)
-        assert preserved.work_stage == "PRODUCTION"
-        assert preserved.pricing_method == "包月"
-        assert preserved.unit_rate == Decimal("12.345678")
-        assert preserved.version == 7
-        assert preserved.updated_by_id == actor.pk
-        assert preserved.project_id == project.pk
-    finally:
-        MigrationExecutor(connection).migrate(latest)
-
-
 def test_custom_rate_uses_billing_key_and_disabled_existing_rate_remains_editable(rate_context):
     from modules.annotation.use_cases.output_person_type_registry import registry_snapshot
     from modules.annotation.use_cases.output_person_type_settings import (

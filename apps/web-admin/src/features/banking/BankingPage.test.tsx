@@ -20,19 +20,18 @@ it('keeps tabs, actions and filters in the fixed chrome and each tab table in th
   const tablist = screen.getByRole('tablist');
   const tabs = within(tablist.closest<HTMLElement>('.erp-scroll-list-tabs-row')!);
   const addBank = tabs.getByRole('button', { name: '新增银行' });
-  const importAction = tabs.getByRole('button', { name: '导入流水' });
+  expect(screen.queryByRole('button', { name: '导入流水' })).not.toBeInTheDocument();
   const refresh = tabs.getByRole('button', { name: /刷\s*新/ });
   const lastTab = tabs.getByRole('tab', { name: '银行账户' });
   expect(within(tablist).getAllByRole('tab').map(tab => tab.textContent)).toEqual(['银行汇总', '银行账户']);
   expect(within(tablist).queryByRole('button', { name: '新增银行' })).not.toBeInTheDocument();
   expect(lastTab.compareDocumentPosition(addBank) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(addBank.compareDocumentPosition(importAction) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(importAction.compareDocumentPosition(refresh) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  const page = screen.getByRole('region', { name: '银行管理' });
+  expect(addBank.compareDocumentPosition(refresh) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const page = screen.getByRole('region', { name: '银行账户' });
   expect(page).toHaveAttribute('id', 'page-title');
   expect(page).toHaveAttribute('tabindex', '-1');
   expect(page).toHaveClass('erp-scroll-list');
-  expect(within(page).queryByRole('heading', { name: '银行管理' })).not.toBeInTheDocument();
+  expect(within(page).queryByRole('heading', { name: '银行账户' })).not.toBeInTheDocument();
   const filters = page.querySelector('.erp-scroll-list-filters')!;
   expect(filters).toContainElement(within(page).getByText(/^全部银行余额/));
   const bankHeader = await screen.findByRole('columnheader', { name: '银行名称' });
@@ -45,10 +44,7 @@ it('keeps tabs, actions and filters in the fixed chrome and each tab table in th
   expect(filters).toContainElement(screen.getByLabelText('搜索账户'));
   expect(await within(page.querySelector<HTMLElement>('.erp-scroll-list-pager')!).findByText('共 2 条')).toBeInTheDocument();
   expect(tabs.getByRole('button', { name: '新增银行' })).toBeVisible();
-  fireEvent.click(tabs.getByRole('button', { name: '导入流水' }));
-  const dialog = await screen.findByRole('dialog');
-  expect(dialog.closest('[data-sticky-stack]')).toBeNull();
-  expect(dialog.querySelector('.ant-modal-body')).toHaveStyle({ overflowY: 'auto' });
+  expect(screen.queryByRole('button', { name: '导入流水' })).not.toBeInTheDocument();
 });
 
 it('opens one bank\'s journal flows in a drawer instead of stacking a second list', async () => {
@@ -120,7 +116,7 @@ it('uses bank summaries without an account activation gate', async () => {
 });
 
 it.each([
-  ['确认期初', BALANCE_HINTS.opening, '期初金额'],
+  ['确认期初', BALANCE_HINTS.opening, '期初余额'],
   ['余额核对', BALANCE_HINTS.reconcile, '银行余额'],
 ])('explains %s on hover and again inside its dialog', async (name, hint, field) => {
   openPage();
@@ -189,25 +185,4 @@ it.each([500, 403])('distinguishes balance request failure from denied permissio
   const { container } = openPage();
   await waitFor(() => expect(container.querySelector('.banking-status')).toHaveTextContent(status === 403 ? '无权限' : '加载失败'));
   if (status === 500) expect(container.querySelector('.banking-status')).not.toHaveTextContent('无权限');
-});
-
-
-it('uploads against the selected account without an additional confirmation checkbox', async () => {
-  const originalGet = get.getMockImplementation()!;
-  get.mockImplementation((path: string, options: unknown) => path.endsWith('/bank-account-options') ? Promise.resolve(ok({ items: [account], count: 1, field_access: access })) : originalGet(path, options));
-  post.mockResolvedValue(ok({ id: 9, status: 'CONFIRMED', warnings: [], field_access: access }));
-  openPage();
-  fireEvent.click(screen.getByRole('button', { name: '导入流水' }));
-  fireEvent.mouseDown(await screen.findByRole('combobox', { name: '银行账户' }));
-  fireEvent.click(await screen.findByTitle(/^测试银行 · 基本户/));
-  fireEvent.click(screen.getByRole('button', { name: '下一步' }));
-  expect(screen.queryByRole('checkbox', { name: '确认本方账户' })).not.toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText('流水文件'), { target: { files: [new File(['synthetic'], 'statement.xlsx')] } });
-  fireEvent.click(screen.getByRole('button', { name: /^预\s*览$/ }));
-  await waitFor(() => expect(post).toHaveBeenCalledOnce());
-  const options = post.mock.calls[0][1];
-  expect(options.body.account_id).toBe(1);
-  expect(options.body).not.toHaveProperty('confirm_account');
-  expect(options.bodySerializer().has('confirm_account')).toBe(false);
-  expect(await screen.findByText('本次导入可在“银行账户 → 账户详情 → 导入记录”中查看和继续处理。')).toBeInTheDocument();
 });

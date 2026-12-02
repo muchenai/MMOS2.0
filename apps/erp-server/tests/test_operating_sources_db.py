@@ -1404,13 +1404,10 @@ def test_partial_sync_coverage_is_local_to_current_week(data, error_date, expect
     assert ("incomplete:output_date_coverage" in source["issues"]) is expected
 
 
-def test_later_failure_revokes_successful_coverage_and_replacement_restores_it(data):
+def _week_source(data, start):
     from types import SimpleNamespace
 
-    from modules.annotation.use_cases.operations.sources import load_report_sources
-
     actor, _, project, config = data
-    start = date(2026, 10, 16)
     common = dict(
         project=project,
         actor=actor,
@@ -1419,7 +1416,6 @@ def test_later_failure_revokes_successful_coverage_and_replacement_restores_it(d
         source_version=config.version,
         logical_source_id=config.logical_source_id,
     )
-    ProjectOutputSyncJob.objects.create(**common, status="SUCCEEDED")
     report = SimpleNamespace(
         project=project,
         week_start=start,
@@ -1428,11 +1424,93 @@ def test_later_failure_revokes_successful_coverage_and_replacement_restores_it(d
         version=0,
         desired_version=0,
     )
+    return common, report
+
+
+def test_later_row_failure_revokes_successful_coverage_and_replacement_restores_it(data):
+    from modules.annotation.use_cases.operations.sources import load_report_sources
+
+    common, report = _week_source(data, date(2026, 10, 16))
+    ProjectOutputSyncJob.objects.create(**common, status="SUCCEEDED")
     assert "incomplete:output_date_coverage" not in load_report_sources(report)["issues"]
-    ProjectOutputSyncJob.objects.create(**common, status="FAILED")
+    # Every row of the window failed validation: the source was read and its
+    # data problem must keep blocking the earlier import (2.15.0 §8).
+    ProjectOutputSyncJob.objects.create(**common, status="FAILED", error_code="row_errors")
     assert "incomplete:output_date_coverage" in load_report_sources(report)["issues"]
     ProjectOutputSyncJob.objects.create(**common, status="SUCCEEDED")
     assert "incomplete:output_date_coverage" not in load_report_sources(report)["issues"]
+
+
+@pytest.mark.parametrize(
+    "status,error_code",
+    [
+        ("FAILED", "feishu_unavailable"),
+        ("FAILED", "retry_exhausted"),
+        ("FAILED", "permission_denied"),
+        ("QUEUED", "feishu_rate_limited"),
+        ("RUNNING", ""),
+        ("PENDING_APPROVAL", ""),
+        ("REJECTED", ""),
+        ("CANCELED", "source_changed"),
+    ],
+)
+def test_unread_refresh_keeps_the_last_successful_import(data, status, error_code):
+    from modules.annotation.use_cases.operations.sources import (
+        RETAINED_OUTPUT,
+        load_report_sources,
+    )
+
+    start = date(2026, 10, 16)
+    common, report = _week_source(data, start)
+    ProjectOutputSyncJob.objects.create(**common, status="SUCCEEDED")
+    # The later one-day read imported this row; the week read covers the rest.
+    fact = add_week_detail(data, start)
+    blocking = {"incomplete:output_date_coverage", "stale:output_fact"}
+    before = load_report_sources(report)
+    assert not blocking & set(before["issues"])
+    assert RETAINED_OUTPUT not in before["warnings"]
+
+    failed = ProjectOutputSyncJob.objects.create(**common, status=status, error_code=error_code)
+    source = load_report_sources(report)
+    assert not blocking & set(source["issues"])
+    assert [row.source_id for row in source["inputs"]] == [fact.pk]
+    assert {RETAINED_OUTPUT, "incomplete:latest_output_sync"} <= set(source["warnings"])
+    days = [str(start + timedelta(days=offset)) for offset in range(7)]
+    assert source["retained_context"] == {
+        "count": 7,
+        "dates": days,
+        "job_ids": [failed.pk],
+        "job_id": failed.pk,
+    }
+    # The failed refresh changes the input snapshot, so the week is recalculated
+    # once the source recovers instead of treating the failure as caught up.
+    assert source["snapshot"]["jobs"] != before["snapshot"]["jobs"]
+
+
+def test_unread_refresh_without_an_earlier_import_keeps_blocking(data):
+    from modules.annotation.use_cases.operations.sources import (
+        RETAINED_OUTPUT,
+        load_report_sources,
+    )
+
+    start = date(2026, 10, 16)
+    common, report = _week_source(data, start)
+    imported = ProjectOutputSyncJob.objects.create(
+        **{**common, "date_to": start}, status="SUCCEEDED"
+    )
+    failed = ProjectOutputSyncJob.objects.create(
+        **common, status="FAILED", error_code="feishu_unavailable"
+    )
+    source = load_report_sources(report)
+    # Only the first day was ever read; the other six stay missing data.
+    assert "incomplete:output_date_coverage" in source["issues"]
+    assert source["coverage_context"]["dates"] == [
+        str(start + timedelta(days=offset)) for offset in range(1, 7)
+    ]
+    assert source["coverage_context"]["job_id"] == failed.pk
+    assert source["retained_context"]["dates"] == [str(start)]
+    assert RETAINED_OUTPUT in source["warnings"]
+    assert imported.pk not in source["retained_context"]["job_ids"]
 
 
 def test_unsubmitted_calculation_rows_are_authorized_and_omitted_from_lists(data, settings):

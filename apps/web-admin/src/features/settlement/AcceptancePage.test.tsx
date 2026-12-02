@@ -14,7 +14,7 @@ import type { Acceptance } from "./api";
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATCH: vi.fn() } }));
 const name = "超长验收项目".repeat(25) + "完整末尾";
-const batch: Acceptance = { acceptance_id: 5, project_id: 12, project_name: name, project_code: "P12", workflow_version: 1, version: 3, title: "待验收批次", delivery_scope: "受保护交付资料", amount: "120.00", status: "SUBMITTED", sequence: 1, submission_number: 1, material_url: "", evidence_url: "", can_return: true, can_edit: true, revisions: [],
+const batch: Acceptance = { can_correct_tax: false, acceptance_id: 5, project_id: 12, project_name: name, project_code: "P12", workflow_version: 1, version: 3, title: "待验收批次", delivery_scope: "受保护交付资料", amount: "120.00", status: "SUBMITTED", sequence: 1, submission_number: 1, material_url: "", evidence_url: "", can_return: true, can_edit: true, revisions: [],
   flow_revision: 1, project_status: "ACCEPTING", is_final: false, confirmed_on: null,
   recorded_by_id: 1, recorded_by_name: "测试人员", evidence_file_name: "", acceptance_file_name: "",
   created_at: "2026-11-06T00:00:00Z", updated_at: "2026-11-06T00:00:00Z",
@@ -45,6 +45,12 @@ it("opens acceptance creation at the end of the search row", async () => {
   const picker = within(await screen.findByRole("dialog"));
   expect(picker.getByText("选择验收项目")).toBeInTheDocument();
   expect(picker.getByRole("combobox", { name: "项目" })).toBeEnabled();
+});
+
+it("pins the project header and its data cells on the acceptance list", async () => {
+  render(<AppProviders><AcceptancePage canCreate={false} navigate={vi.fn()} /></AppProviders>);
+  expect(await screen.findByRole("columnheader", { name: "项目" })).toHaveClass("ant-table-cell-fix-start");
+  expect(screen.getByRole("button", { name }).closest("td")).toHaveClass("ant-table-cell-fix-start");
 });
 
 it("copies the full project name directly without triggering either navigation", async () => {

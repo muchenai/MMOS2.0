@@ -115,6 +115,10 @@ export function PositionCostBatchEditor({ caps, onClose, onSaved, onDenied }: {
     const token = revision.current;
     try {
       const months = period === 'quarter' ? quarterMonths(month) : [month];
+      if (months.some(value => value > '2026-11')) {
+        setError('历史岗位标准仅维护至 2026 年 11 月');
+        return;
+      }
       if (positions.length * months.length > 300) {
         setError('每次最多维护 300 个岗位月份，请拆分批次。');
         return;
@@ -261,7 +265,7 @@ export function PositionCostBatchEditor({ caps, onClose, onSaved, onDenied }: {
   const periodLabel = months.length > 1 ? `${months[0]} ～ ${months.at(-1)}` : month ?? '未选择期间';
   const fieldIssues = {
     positions: positions.length ? undefined : '请至少选择一个岗位',
-    month: month ? undefined : '请选择适用期间',
+    month: month ? undefined : '请选择适用月份',
     amount: !amount ? '请填写日成本' : /^\d+(\.\d{1,2})?$/.test(amount) ? undefined : '请输入非负金额，最多保留两位小数',
     mode: mode ? undefined : '请选择调整方式',
     duplicate: duplicate ? undefined : '请选择已有标准的处理方式',
@@ -323,7 +327,7 @@ export function PositionCostBatchEditor({ caps, onClose, onSaved, onDenied }: {
                 onChange={event => selectPositions(event.target.checked ? [...new Set([...positions, ...pageIds])] : positions.filter(id => !pageIds.includes(id)))} />,
             }}
             columns={[{ title: '岗位名称', key: 'position', render: (_, row) => <div className="cost-batch-position">
-              <span>{row.position_name}</span><small>{row.position_code} · 公司 {row.company_id}</small>
+              <span>{row.position_name}</span><small>{row.position_code} · {row.company_name ?? `公司 ${row.company_id}`}</small>
             </div> }]}
             pagination={{ current: optionOffset / 20 + 1, pageSize: 20, total: options?.total ?? 0,
               size: 'small', showSizeChanger: false, hideOnSinglePage: true, disabled: busy || optionsLoading,
@@ -333,11 +337,12 @@ export function PositionCostBatchEditor({ caps, onClose, onSaved, onDenied }: {
         <section className="cost-batch-settings" aria-labelledby="cost-settings-heading">
           <h3 id="cost-settings-heading">调整设置</h3>
           <Form layout="vertical" component="div">
-            <Form.Item label="适用期间" required validateStatus={issue('month') ? 'error' : undefined} help={issue('month')}>
+            <Form.Item label="适用月份" required validateStatus={issue('month') ? 'error' : undefined} help={issue('month')}>
               <Radio.Group disabled={busy} value={period} onChange={event => { invalidate(); setPeriod(event.target.value); }}
                 options={[{ label: '单月', value: 'month' }, { label: '季度', value: 'quarter' }]} />
               <DatePicker id="batch-month" aria-label="月份或季度" disabled={busy}
                 picker={period === 'quarter' ? 'quarter' : 'month'}
+                maxDate={dayjs(period === 'quarter' ? '2026-09-30' : '2026-11-30')}
                 value={month ? dayjs(`${month}-01`) : null}
                 onChange={value => { invalidate(); setMonth(value?.format('YYYY-MM')); }} />
               {month && <div className="cost-batch-period" aria-label="实际月份范围">{periodLabel}</div>}

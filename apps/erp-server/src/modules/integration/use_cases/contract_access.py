@@ -3,20 +3,19 @@
 from django.core.exceptions import PermissionDenied
 
 from modules.hr.models import Person
-from modules.iam.models import User
-from modules.iam.services import active_person_id, business_permission_scope, person_access_ended
+from modules.iam.services import (
+    active_person_id,
+    active_user,
+    business_permission_scope,
+    person_access_ended,
+)
 
 
 def authorize_contract(actor, code):
     from modules.iam.services import require_finance_workspace
 
     require_finance_workspace(actor)
-    user = User.objects.filter(
-        pk=getattr(actor, "pk", None),
-        is_active=True,
-        is_integration_principal=False,
-        integration_authorities__isnull=True,
-    ).first()
+    user = active_user(actor)
     if user is None or person_access_ended(user.pk):
         raise PermissionDenied
     if user.is_superuser:
@@ -57,12 +56,7 @@ def _contract_decisions(actor, codes):
         context = require_finance_workspace(actor)
     except PermissionDenied:
         return result
-    user = User.objects.filter(
-        pk=context.actor_id,
-        is_active=True,
-        is_integration_principal=False,
-        integration_authorities__isnull=True,
-    ).first()
+    user = active_user(context.actor_id)
     if user is None or person_access_ended(user.pk):
         return result
     if user.is_superuser:

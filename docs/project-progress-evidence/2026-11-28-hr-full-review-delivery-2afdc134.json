@@ -1,0 +1,68 @@
+{
+  "created_at": "2026-11-28T14:12:30.729101+08:00",
+  "root": "C:\\MMOS2.0",
+  "branch": "hr-candidate",
+  "head": "2afdc1349811f3f80cde60d220e22ff715de595f",
+  "fixed_baseline_files": 3779,
+  "changed_baseline_files": [],
+  "requirements_changed": [],
+  "source_lines": 3051,
+  "nonempty_rows": 1839,
+  "test_counts": {
+    "failed": 10,
+    "passed": 56
+  },
+  "scope": "full-text static coverage plus targeted local developer verification",
+  "not_executed": [
+    "full frontend/backend checks",
+    "browser acceptance",
+    "live external reads and writes",
+    "remote CI and server state verification"
+  ],
+  "artifacts": {
+    "C:/Users/Administrator/Desktop/学/2026-11-28_人事全板块逐条核对_2afdc134.md": {
+      "sha256": "e77beab6593a65b9e9ef8154833428edd6accab94d9dc5d3e41905ece70c97c1",
+      "bytes": 28726
+    },
+    "C:/Users/Administrator/Desktop/学/2026-11-28_人事需求逐行对照矩阵_2afdc134.md": {
+      "sha256": "0affdbd4083d1d60ede6dc137fc79534b93611ed68be4e9b85a478549bd27efb",
+      "bytes": 1258795
+    },
+    "C:/MMOS2.0/docs/project-progress-evidence/2026-11-28-hr-full-review-matrix-2afdc134.json": {
+      "sha256": "7bd85ef777467de1bb69b783f0a91aaad94414a35d380d5eed0123ac4cbbeb69",
+      "bytes": 1298487
+    },
+    "C:/MMOS2.0/docs/project-progress.md": {
+      "sha256": "088c53f1ae0cbc54d4cb994667110c6d02ecd170cf51a162790ec960ae88f137",
+      "bytes": 340095
+    },
+    "C:/MMOS2.0/scratch/local-dev/hr-full-review-20261128/build_matrix.py": {
+      "sha256": "dca6f6fa6ffe2fec6421893bdd689914b81a0d25e15f57b1f9ffdf1864e2d1d0",
+      "bytes": 34813
+    },
+    "C:/MMOS2.0/scratch/local-dev/hr-full-review-20261128/reminders.log": {
+      "sha256": "36305e56f241ac1aca4fdfd74311c223bb4bffa80a6a7fb19cb94b718ca7fe6f",
+      "bytes": 5895
+    },
+    "C:/MMOS2.0/scratch/local-dev/hr-full-review-20261128/reminders.xml": {
+      "sha256": "3a8e794d8fe16044c2a1605f240bfee10cc28b4f3f63515545c15c05e974d034",
+      "bytes": 8293
+    },
+    "C:/MMOS2.0/scratch/local-dev/hr-full-review-20261128/requirements.log": {
+      "sha256": "dc71c2a3503048e3547c6032d8e0a80b41e201aaea46586ac9701a7b2c5a2c25",
+      "bytes": 6372
+    },
+    "C:/MMOS2.0/scratch/local-dev/hr-full-review-20261128/requirements.xml": {
+      "sha256": "5debd190d7d9dd94072aa26bd1add3d27fa8075eadacdc31633734465f94881a",
+      "bytes": 15609
+    },
+    "C:/MMOS2.0/scratch/local-dev/hr-full-review-20261128/test_reminder_requirements.py": {
+      "sha256": "74c076a1c1633ad790de71db442c3f6a50292c500cfa73aa9309d7b43c3ad8c2",
+      "bytes": 1043
+    },
+    "C:/MMOS2.0/scratch/local-dev/hr-full-review-20261128/test_requirement_gaps.py": {
+      "sha256": "6d2565d7533ae70a1cfe7f66ac162e4c9200f6db9c405753cf246f829f306f23",
+      "bytes": 3778
+    }
+  }
+}

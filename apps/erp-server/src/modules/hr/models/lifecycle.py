@@ -37,6 +37,9 @@ class EmploymentContract(models.Model):
             ("view_employmentcontract_original", "查看人员合同原件及其敏感内容"),
             ("export_employmentcontracts", "导出人员合同原件"),
         ]
+        indexes = [
+            models.Index(fields=["status"], name="hr_contract_status_idx"),
+        ]
 
     def __str__(self):
         return f"EmploymentContract:{self.pk}"
@@ -170,6 +173,7 @@ class SalaryAdjustment(models.Model):
 
 class ContractRenewal(models.Model):
     id = models.BigAutoField(primary_key=True)
+    discovery_key = models.CharField(max_length=128, null=True, blank=True, unique=True)
     status = models.CharField(max_length=32, default="ACTIVE")
     details = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)

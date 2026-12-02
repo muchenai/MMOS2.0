@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { DetailPageHeader, EntityListPage, FilterPanel } from "@mmos/ui";
-import { Alert, Button, Descriptions, Flex, Input, Segmented, Select, Space, Table, Typography } from "antd";
+import { Alert, Button, Descriptions, Flex, Input, Segmented, Select, Space, Table, Typography, Tag } from "antd";
 import { api, ApiError } from "../projects/api";
 import { ResourceState } from "../projects/ResourceState";
 import { useResource } from "../projects/useResource";
@@ -59,13 +59,14 @@ export function ExternalPeoplePage({ navigate }: { navigate: (path: string) => v
         { title: "人员编号", dataIndex: "subject_code", render: (value, row) => <Button type="link" onClick={() => navigate(`/external-people/${row.id}`)}>{value}</Button> },
         { title: "来源姓名", dataIndex: "display_name" },
         { title: "身份状态", dataIndex: "identity_status", render: identityLabel },
+        { title: '项目核对', render: (_, row) => row.relation_review_state === 'PENDING_REVIEW' ? <Tag color="orange">项目关系冲突待核对</Tag> : '正常' },
         { title: "参与项目", dataIndex: "projects", render: (projects: ExternalPersonRow["projects"]) => {
           if (currentProjectsAvailable) {
             const project = projects[0];
             if (!project || projects.length !== 1 || !Number.isSafeInteger(project.project_id) || project.project_id < 1)
               return "暂无明确的当前项目";
             return <Button type="link" onClick={() => navigate(`/projects/${project.project_id}/external-metrics`)}>
-              {project.project_code} {project.project_name} · 产量与出勤
+              {project.project_code} {project.project_name} · 产量
             </Button>;
           }
           return projects.map(project => `${project.project_code} ${project.project_name}`).join("、") || "—";
@@ -88,12 +89,13 @@ function DetailContent({ person, navigate, manageEnabled, reload, deny }: { pers
   const canVerify = canManage && person.can_verify;
   const canMerge = canManage && person.can_merge;
   const canSplit = canManage && person.can_split;
-  const commandAllowed = command === "verify" ? canVerify : command === "link" ? canMerge : canSplit;
+  const commandAllowed = command === 'project_conflict' ? person.can_resolve_project_conflict : command === "verify" ? canVerify : command === "link" ? canMerge : canSplit;
   const id = person.id;
   return <Flex vertical gap={20}>
     <DetailPageHeader title={person.display_name} back={{ label: "返回外部人员库", onClick: () => navigate("/external-people") }}
       actions={canManage && <Space wrap>{canVerify && <Button onClick={() => setCommand("verify")}>核实身份</Button>}{canMerge && <Button onClick={() => setCommand("link")}>关联档案</Button>}{canSplit && <Button disabled={!factIds.length} onClick={() => setCommand("split")}>拆分同名人员</Button>}</Space>} />
     <Alert type="info" showIcon title="同源同名仅表示来源身份；不同来源默认独立。核实和拆分需人工核对，后续同名记录仍需确认。" />
+    {person.relation_review_state === 'PENDING_REVIEW' && <Alert type="warning" title="项目关系冲突待核对" description="请核对实际在项项目与来源依据。确认后结束其他当前关系，历史产出保留。" action={person.can_resolve_project_conflict && <Button onClick={() => setCommand('project_conflict')}>核对当前项目</Button>} />}
     <Descriptions bordered column={{ xs: 1, sm: 2, lg: 3 }} items={[
       { key: "code", label: "人员编号", children: person.subject_code },
       { key: "status", label: "身份状态", children: identityLabel(person.identity_status) },

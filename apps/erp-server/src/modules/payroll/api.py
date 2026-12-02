@@ -8,6 +8,8 @@ from erp_server.business import ERRORS, Error
 
 from . import services
 from .schemas import (
+    CostGradeRates,
+    CostGradeRateUpdate,
     PositionCostBatchApply,
     PositionCostBatchPreview,
     PositionCostBatchPreviewOut,
@@ -31,6 +33,16 @@ from .schemas import (
 )
 
 router = Router(tags=["payroll"])
+
+
+@router.get("cost-grade-rates", response={200: CostGradeRates, **ERRORS})
+def cost_grade_rates(request, month: str | None = None):
+    return services.cost_grade_rates(request.auth, month)
+
+
+@router.put("cost-grade-rates/{label}", response={200: CostGradeRates, **ERRORS})
+def update_cost_grade_rate(request, label: str, payload: CostGradeRateUpdate):
+    return services.set_cost_grade_rate(request.auth, label, **payload.model_dump())
 
 
 @router.get("position-costs/options", response={200: PositionCostOptionsOut, **ERRORS})

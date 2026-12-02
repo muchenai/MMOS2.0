@@ -178,7 +178,7 @@ def test_changed_transfer_notifies_origin_and_invalid_change_preserves_plan(rost
 
 
 @pytest.mark.parametrize("withdraw", [True, False])
-def test_cancel_transfer_respects_source_release_and_existing_loan(
+def test_cancel_transfer_respects_source_release_and_returned_loan(
     loan_roster, monkeypatch, withdraw
 ):
     f = loan_roster
@@ -193,7 +193,14 @@ def test_cancel_transfer_respects_source_release_and_existing_loan(
             )[0]["status"]
             == "SUCCEEDED"
         )
-    confirmed = transfers.decide(f, pending)
+    # 2026-11-28 口径：借调确认后到归还前，任何 PM 都不能确认此人的长期使用。
+    blocked = transfers.decide(f, pending)
+    assert (blocked["status"], blocked["error_code"]) == ("FAILED", "LOAN_NOT_RETURNED")
+    plan = PersonnelArrangement.objects.get(pk=pending["result"]["arrangement_id"])
+    assert (plan.status, plan.version) == ("PENDING", pending["version"])
+    returned = loans.return_loan(f, loans.start(loan))
+    assert returned["result"]["status"] == "RETURNED"
+    confirmed = transfers.decide(f, pending, key="decide-after-return")
     assert confirmed["status"] == "SUCCEEDED"
     assert (
         services.cancel_personnel_transfers(
@@ -201,9 +208,10 @@ def test_cancel_transfer_respects_source_release_and_existing_loan(
         )[0]["status"]
         == "SUCCEEDED"
     )
+    # 归还当日仍计入借调；取消长期使用不改动已归还的借调。
     assert transfers.pool(f) == []
     assert (
-        PersonnelArrangement.objects.get(pk=loan["result"]["arrangement_id"]).status == "CONFIRMED"
+        PersonnelArrangement.objects.get(pk=loan["result"]["arrangement_id"]).status == "RETURNED"
     )
     transfers.set_date(monkeypatch, TOMORROW)
     assert bool(transfers.pool(f)) is (not withdraw)
@@ -321,27 +329,19 @@ def test_each_pa_action_notifies_the_represented_pm_once(roster, action):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_early_return_and_expiry_concurrently_produce_one_terminal_event(loan_roster, monkeypatch):
-    from threading import current_thread
-
-    from modules.annotation.use_cases import personnel_loans
-
+def test_overdue_return_and_reminder_concurrently_produce_one_terminal_event(
+    loan_roster, monkeypatch
+):
     f = loan_roster
     active = loans.start(loans.decide(f, loans.request(f, transfers.release(f, starts_on=TODAY))))
-    key = active["arrangement_id"]
+    key, version = active["arrangement_id"], active["version"]
+    overdue_day = TOMORROW + timedelta(days=1)
     barrier = Barrier(2)
-    # A last-day return overlaps a late worker execution across the midnight boundary.
-    monkeypatch.setattr(
-        personnel_loans,
-        "schedule_today",
-        lambda: (
-            TOMORROW if current_thread().name == "return-at-close" else TOMORROW + timedelta(days=1)
-        ),
-    )
+    # 借入方在超期当天归还，与同一时刻的到期提醒任务竞争同一把人员锁。
+    transfers.set_date(monkeypatch, overdue_day)
 
-    def run(name, operation):
+    def run(operation):
         close_old_connections()
-        current_thread().name = name
         try:
             barrier.wait(timeout=10)
             return operation()
@@ -349,22 +349,24 @@ def test_early_return_and_expiry_concurrently_produce_one_terminal_event(loan_ro
             connections.close_all()
 
     with ThreadPoolExecutor(max_workers=2) as executor:
-        early = executor.submit(run, "return-at-close", lambda: loans.return_loan(f, active))
-        expiry = executor.submit(
-            run, "expiry", lambda: services.expire_personnel_loan(key, version=active["version"])
+        returning = executor.submit(run, lambda: loans.return_loan(f, active))
+        reminding = executor.submit(
+            run, lambda: services.run_personnel_job("overdue_loan", key, version)
         )
-        return_result = early.result(timeout=20)
-        expire_result = expiry.result(timeout=20)
+        return_result = returning.result(timeout=20)
+        remind_result = reminding.result(timeout=20)
     plan = PersonnelArrangement.objects.get(pk=key)
-    assert plan.status in {"ENDED", "RETURNED"}
-    assert plan.version == active["version"] + 1
-    assert (return_result["status"] == "SUCCEEDED") != (expire_result["status"] == "ENDED")
-    assert (
-        PersonnelScheduleEvent.objects.filter(action__in=["loan_returned", "loan_ended"]).count()
-        == 1
+    assert return_result["status"] == "SUCCEEDED"
+    assert (plan.status, plan.version, plan.ends_on) == ("RETURNED", version + 1, overdue_day)
+    assert remind_result["status"] in {"COMPLETE", "STALE"}
+    events = PersonnelScheduleEvent.objects
+    assert events.filter(action="loan_returned").count() == 1
+    assert not events.filter(action="loan_ended").exists()
+    assert events.filter(action="loan_overdue").count() == (
+        1 if remind_result["status"] == "COMPLETE" else 0
     )
-    assert plan.ends_on == TOMORROW
-    assert services.expire_personnel_loan(key, version=active["version"])["status"] == "STALE"
+    assert ("overdue_loan", key, version) not in services.discover_personnel_jobs()
+    assert services.expire_personnel_loan(key, version=version)["status"] == "STALE"
 
 
 @pytest.mark.parametrize("kind", ["TRANSFER", "EXTRACT"])

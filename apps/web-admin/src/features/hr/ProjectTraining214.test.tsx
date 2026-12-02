@@ -1,0 +1,229 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, expect, it, vi } from "vitest";
+import { ConfigProvider } from "antd";
+import { AppProviders } from "../../app/AppProviders";
+import { ProjectTrainingPanel } from "./ProjectTrainingPanel";
+import { TrainingCheckoutPage } from "./TrainingCheckoutPage";
+import { PersonAttendanceRecords } from "./PersonAttendanceRecords";
+import type { Schema } from "../projects/api";
+
+const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
+vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
+const ok = <T,>(data: T) => ({ data, response: new Response(null, { status: 200 }) });
+const training: Schema["ProjectTrainingOut"] = {
+  id: 1,
+  version: 1,
+  project_id: 2,
+  state: "training",
+  locked_days: 5,
+  started_on: "2026-11-27",
+  deadline_on: "2026-12-03",
+  calendar_issue: "",
+  overdue: false,
+  assessed_at: null,
+  assessed_day: null,
+  schedule_dates: ["2026-11-27", "2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03"],
+  can_assess: true,
+  subsidy_days: null,
+  subsidy_amount: null,
+  writeback_state: "pending",
+  writeback_error: "",
+  can_retry_writeback: false,
+  can_repair_schedule: false,
+};
+const row = { id: 3, project_training: training, first_day_status: "培训中", onboarding_id: null };
+function page(element: React.ReactNode) {
+  return render(
+    <AppProviders>
+      <ConfigProvider theme={{ token: { motion: false } }}>{element}</ConfigProvider>
+    </AppProviders>,
+  );
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  post.mockResolvedValue(ok({ ...training, state: "eliminated" }));
+});
+
+it("supports dynamic per-day assessment dropdowns for the locked period", async () => {
+  const saved = vi.fn();
+  page(<ProjectTrainingPanel row={row} saved={saved} />);
+  expect(screen.getByText("5 个工作日")).toBeVisible();
+  expect(screen.getByText("可在培训周期内提前评定")).toBeVisible();
+  expect(screen.getByText(/通过即衔接入职，不必等到周期结束/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "首日通过" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "培训储备" })).not.toBeInTheDocument();
+  expect(screen.getByRole("combobox", { name: "第一天评定" })).toBeEnabled();
+  expect(screen.getByRole("combobox", { name: "第五天评定" })).toBeEnabled();
+  expect(screen.getByText("2026-11-30")).toBeVisible();
+
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "第二天评定" }));
+  fireEvent.click(await screen.findByText("通过"));
+  expect(await screen.findByText("确认第二天评定通过")).toBeInTheDocument();
+  fireEvent.click(await screen.findByRole("button", { name: "确认通过" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      "/api/v1/hr/candidates/{candidate_id}/project-assessment",
+      expect.objectContaining({
+        params: { path: { candidate_id: 3 } },
+        body: { outcome: "passed", expected_version: 1, subsidy_days: undefined, day: 2 },
+      }),
+    ),
+  );
+  expect(saved).toHaveBeenCalledOnce();
+});
+
+it("requires subsidy input on elimination and preserves an explicit zero", async () => {
+  page(<ProjectTrainingPanel row={row} saved={vi.fn()} />);
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "第一天评定" }));
+  fireEvent.click(await screen.findByText("不通过（淘汰）"));
+  fireEvent.click(await screen.findByRole("button", { name: "确认淘汰" }));
+  expect(await screen.findByText("请核定补贴天数")).toBeVisible();
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "0" } });
+  fireEvent.click(screen.getByRole("button", { name: "确认淘汰" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      "/api/v1/hr/candidates/{candidate_id}/project-assessment",
+      expect.objectContaining({
+        body: { outcome: "eliminated", expected_version: 1, subsidy_days: "0", day: 1 },
+      }),
+    ),
+  );
+});
+
+it("shows the independent Feishu authorization entry for a newcomer", async () => {
+  get.mockResolvedValue(
+    ok({ authenticated: false, configured: true, locations: [], languages: [], submission: null }),
+  );
+  page(<TrainingCheckoutPage />);
+  expect(await screen.findByRole("link", { name: "使用飞书授权" })).toHaveAttribute(
+    "href",
+    "/api/v1/hr/training-checkout/oauth/start",
+  );
+  expect(screen.getByText(/每个账号只能成功提交一次/)).toBeVisible();
+  expect(get).toHaveBeenCalledWith("/api/v1/hr/training-checkout/session", expect.anything());
+});
+
+it("returns the original completed submission without another editable form", async () => {
+  get.mockResolvedValue(
+    ok({
+      authenticated: true,
+      configured: true,
+      locations: ["线上培训"],
+      languages: [],
+      submission: {
+        id: "receipt",
+        name: "新人",
+        phone: "13800000000",
+        intention: "decline",
+        decline_reason: "个人安排",
+        training_location: "线上培训",
+        match_state: "pending",
+        language: "",
+        submitted_at: "2026-11-27T06:00:00Z",
+        match_issue: "candidate_not_found",
+      },
+    }),
+  );
+  page(<TrainingCheckoutPage />);
+  expect(await screen.findByText("签退已保存")).toBeVisible();
+  expect(screen.getByText("个人安排")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "确认签退" })).not.toBeInTheDocument();
+});
+
+it("uses the same selected dates for the current person's leave and overtime tabs", async () => {
+  get.mockImplementation((path: string) =>
+    Promise.resolve(
+      ok(
+        path.endsWith("/attendance")
+          ? {
+              month: "2026-11",
+              state: "NOT_CONNECTED",
+              daily: [],
+              history: [],
+              source: "FEISHU_PERSONAL_ATTENDANCE",
+            }
+          : {
+              count: 0,
+              items: [],
+              summary: {},
+              statistics: {},
+              pending_reads: 0,
+              read_failures: 0,
+            },
+      ),
+    ),
+  );
+  const view = page(<PersonAttendanceRecords personId={7} />);
+  fireEvent.click(screen.getByRole("tab", { name: "请假记录" }));
+  await waitFor(() =>
+    expect(get).toHaveBeenCalledWith(
+      "/api/v1/hr/people/{person_id}/attendance-approvals",
+      expect.objectContaining({
+        params: {
+          path: { person_id: 7 },
+          query: expect.objectContaining({
+            kind: "LEAVE",
+            date_from: expect.stringMatching(/^\d{4}-\d{2}-01$/),
+            date_to: expect.any(String),
+          }),
+        },
+      }),
+    ),
+  );
+  fireEvent.click(screen.getByRole("tab", { name: "加班记录" }));
+  await waitFor(() =>
+    expect(get).toHaveBeenLastCalledWith(
+      "/api/v1/hr/people/{person_id}/attendance-approvals",
+      expect.objectContaining({
+        params: { path: { person_id: 7 }, query: expect.objectContaining({ kind: "OVERTIME" }) },
+      }),
+    ),
+  );
+  view.unmount();
+  page(<PersonAttendanceRecords personId={8} />);
+  fireEvent.click(screen.getByRole("tab", { name: "请假记录" }));
+  await waitFor(() =>
+    expect(get).toHaveBeenLastCalledWith(
+      "/api/v1/hr/people/{person_id}/attendance-approvals",
+      expect.objectContaining({
+        params: { path: { person_id: 8 }, query: expect.objectContaining({ kind: "LEAVE" }) },
+      }),
+    ),
+  );
+});
+
+it.each([false, true])(
+  "uses the server attendance-sync capability %s and labels original reads",
+  async (canRefresh) => {
+    get.mockResolvedValue(
+      ok({
+        month: "2026-11",
+        state: "AVAILABLE",
+        can_refresh: canRefresh,
+        total_hours: "80.000",
+        total_days: "10.000",
+        daily: [],
+        source: "FEISHU_PERSONAL_ATTENDANCE",
+        history: [
+          {
+            read_at: "2026-12-03T03:00:00+08:00",
+            total_hours: "80.000",
+            total_days: "10.000",
+            source: "FEISHU_PERSONAL_ATTENDANCE",
+            read_mode: "PREVIOUS_MONTH",
+            version: 1,
+            state: "SUCCESS",
+            is_original_snapshot: true,
+          },
+        ],
+      }),
+    );
+    page(<PersonAttendanceRecords personId={7} />);
+    expect(await screen.findByText("每月3日自动读取 · 3日原始快照")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /刷新本月出勤|重读所选月份出勤/ }) !== null).toBe(
+      canRefresh,
+    );
+  },
+);

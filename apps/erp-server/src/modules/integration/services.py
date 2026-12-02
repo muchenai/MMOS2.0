@@ -93,6 +93,7 @@ from .use_cases.finance_approval_source import (
     read_finance_approval_snapshot,
     read_finance_approval_source,
 )
+from .use_cases.finance_approval_summary import finance_approval_payment_summary
 from .use_cases.finance_part_time_snapshot import part_time_source_snapshot
 from .use_cases.holiday_calendar import (
     HolidayCalendarError,
@@ -117,10 +118,20 @@ from .use_cases.outing_pilot import (
     refresh_outing_test,
     start_outing_test,
 )
-from .use_cases.person_link_access import person_link_people, person_link_status
+from .use_cases.person_link_access import (
+    person_link_people,
+    person_link_status,
+    verified_hr_account_person_ids,
+)
 from .use_cases.personal_attendance import (
+    can_refresh_personal_attendance,
     personal_attendance,
     refresh_personal_attendance,
+)
+from .use_cases.personal_attendance_schedule import (
+    read_monthly_personal_attendance,
+    recover_monthly_personal_attendance,
+    schedule_monthly_personal_attendance,
 )
 from .use_cases.personnel_source import personnel_source_snapshot, refresh_personnel_source
 from .use_cases.personnel_source_preflight import check_personnel_source, read_personnel_record
@@ -138,6 +149,9 @@ from .use_cases.trial_resource_processing import (
     process_trial_resource_inbox_event,
     recover_trial_resource_inbox_events,
 )
+from .work_experience_provider import ResumeError as ResumeError
+from .work_experience_provider import experience_provider as experience_provider
+from .work_experience_provider import inspect_resume_metadata as inspect_resume_metadata
 
 __all__ = [
     "read_finance_approval_snapshot",
@@ -156,7 +170,12 @@ __all__ = [
     "personnel_source_snapshot",
     "refresh_personnel_source",
     "personal_attendance",
+    "verified_hr_account_person_ids",
     "refresh_personal_attendance",
+    "can_refresh_personal_attendance",
+    "read_monthly_personal_attendance",
+    "recover_monthly_personal_attendance",
+    "schedule_monthly_personal_attendance",
     "prepare_hr_application",
     "approval_display_detail",
     "approval_display_page",
@@ -559,6 +578,7 @@ __all__ += ["apply_confirmed_directory_person"]
 
 __all__ += [
     "finance_approval_records",
+    "finance_approval_payment_summary",
     "finance_approval_connection",
     "finance_approval_detail",
     "observe_finance_approval_event",
@@ -1213,6 +1233,42 @@ def get_direct_contract_provider():
     return import_string(factory)() if factory else None
 
 
+def personnel_contract_source(person_id):
+    from .use_cases.personnel_source import personnel_contract_source as execute
+
+    return execute(person_id)
+
+
+def personnel_bank_source(actor, person_id):
+    from .use_cases.personnel_source import personnel_bank_source as execute
+
+    return execute(actor, person_id)
+
+
+def personnel_source_attachment(actor, person_id, field_id, key):
+    from .use_cases.personnel_source import personnel_source_attachment as execute
+
+    return execute(actor, person_id, field_id, key)
+
+
+def get_renewal_contract_provider():
+    from .adapters.fadada_renewal import FadadaRenewalProvider
+
+    return FadadaRenewalProvider()
+
+
+def send_renewal_notification(**payload):
+    from .use_cases.renewal_notifications import send_renewal_notification as execute
+
+    return execute(**payload)
+
+
+def receive_renewal_card(body, headers):
+    from .use_cases.renewal_notifications import receive_renewal_card as execute
+
+    return execute(body, headers)
+
+
 def validate_direct_contract_pdf(data: bytes) -> bool:
     from django.core.files.base import ContentFile
     from ninja.errors import HttpError
@@ -1269,6 +1325,18 @@ def active_candidate_number_scope_digest():
         return current_candidate_sync_config().number_scope_digest
     except ValueError:
         return ""
+
+
+def read_candidate_source(source, record_id, *, transport=None):
+    from .use_cases.candidate_source import read_candidate_source as execute
+
+    return execute(source, record_id, transport=transport)
+
+
+def read_candidate_attachment(source, record_id, field, key, *, transport=None):
+    from .use_cases.candidate_source import read_candidate_attachment as execute
+
+    return execute(source, record_id, field, key, transport=transport)
 
 
 def candidate_sync_capabilities(actor):
@@ -1389,6 +1457,36 @@ def part_time_settlement_is_finance(actor):
     return execute(actor)
 
 
+def recover_part_time_approval_costs():
+    """Let annotation rebuild part-time costs after approval reads were recovered."""
+    from modules.annotation import services as annotation_services
+
+    return annotation_services.recover_part_time_approval_costs()
+
+
+def send_hr_user_notice(user_id, text, *, message_key):
+    """Send an HR-bot text to the user's HR-app Feishu identity.
+
+    Returns False when the user has no identity for the HR app; credential and
+    delivery errors propagate so the caller can keep its own best-effort policy.
+    """
+    from modules.iam.models import FeishuIdentity
+
+    from .feishu.apps import business_app
+    from .feishu.bot_client import FeishuBotClient
+
+    app = business_app("hr").require_credentials()
+    feishu_user_id = (
+        FeishuIdentity.objects.filter(app_id=app.app_id, user_id=user_id)
+        .values_list("feishu_user_id", flat=True)
+        .first()
+    )
+    if not feishu_user_id:
+        return False
+    FeishuBotClient("hr").send_text(feishu_user_id, text, message_key=message_key)
+    return True
+
+
 def send_personnel_schedule_notice(person_id, text, *, message_key):
     """Use only a unique, current employee mapping belonging to the project bot."""
     from django.conf import settings
@@ -1415,3 +1513,135 @@ def send_personnel_schedule_notice(person_id, text, *, message_key):
     if len(ids) != 1 or not ids[0]:
         raise FeishuError("bot_recipient_unverified")
     return FeishuBotClient("project").send_text(ids[0], text, message_key=message_key)
+
+
+def fetch_training_checkout_identity(code, verifier, redirect_uri, *, transport=None):
+    from .feishu.oauth_client import FeishuError, FeishuOAuthClient
+
+    try:
+        return FeishuOAuthClient(transport=transport).fetch_checkout_subject(
+            code, verifier, redirect_uri
+        )
+    except FeishuError:
+        raise ValueError("training_identity_unavailable") from None
+
+
+def write_candidate_training_source(source, record_id, values, *, transport=None):
+    from .use_cases.training_source import write_candidate_training_source as execute
+
+    return execute(source, record_id, values, transport=transport)
+
+
+def send_training_notification(**payload):
+    from .use_cases.training_notifications import send_training_notification as execute
+
+    return execute(**payload)
+
+
+def request_attendance_event_read(event_id):
+    from .use_cases.attendance_approval_reads import request_attendance_event_read as execute
+
+    return execute(event_id)
+
+
+def request_attendance_approval_history(**payload):
+    from .use_cases.attendance_approval_reads import request_attendance_approval_history as execute
+
+    return execute(**payload)
+
+
+def read_attendance_approval(pk):
+    from .use_cases.attendance_approval_reads import read_attendance_approval as execute
+
+    return execute(pk)
+
+
+def read_attendance_approval_history(pk):
+    from .use_cases.attendance_approval_reads import read_attendance_approval_history as execute
+
+    return execute(pk)
+
+
+def recover_attendance_approval_reads():
+    from .use_cases.attendance_approval_reads import recover_attendance_approval_reads as execute
+
+    return execute()
+
+
+def person_attendance_approvals(actor, person_id, *, kind, date_from, date_to, offset=0, limit=20):
+    from .use_cases.approval_display import approval_display_page
+
+    return approval_display_page(
+        actor,
+        person_id=person_id,
+        approval_type=kind,
+        occurred_from=date_from,
+        occurred_to=date_to,
+        offset=offset,
+        limit=limit,
+        _attendance_person=True,
+    )
+
+
+def personnel_approval_attachments(actor, person_id):
+    from .use_cases.personnel_source import personnel_approval_attachments as execute
+
+    return execute(actor, person_id)
+
+
+__all__ += ["personnel_approval_attachments"]
+
+
+def archive_personnel_attachment(archive_id):
+    from .use_cases.personnel_attachment_archive import archive_personnel_attachment as execute
+
+    return execute(archive_id)
+
+
+def recover_personnel_attachments():
+    from .use_cases.personnel_attachment_archive import recover_personnel_attachments as execute
+
+    return execute()
+
+
+def backfill_personnel_attachment_archives(*, after_id, limit, apply):
+    from .use_cases.personnel_source import backfill_personnel_attachment_archives as execute
+
+    return execute(after_id=after_id, limit=limit, apply=apply)
+
+
+__all__ += [
+    "archive_personnel_attachment",
+    "recover_personnel_attachments",
+    "backfill_personnel_attachment_archives",
+]
+
+
+def capture_december_cost_source(source, *, persist=False):
+    from .use_cases.december_cost_import import capture_december_cost_source as execute
+
+    return execute(source, persist=persist)
+
+
+def apply_december_cost_batch(batch_id):
+    from .use_cases.december_cost_import import apply_december_cost_batch as execute
+
+    return execute(batch_id)
+
+
+def december_cost_batch_issues(batch_id):
+    from .use_cases.december_cost_import import december_cost_batch_issues as execute
+
+    return execute(batch_id)
+
+
+def candidate_resume_source(source, record_id, attachments, fingerprint=""):
+    from .use_cases.work_experience_sources import candidate_resume_source as read
+
+    return read(source, record_id, attachments, fingerprint)
+
+
+def personnel_resume_source(employee_no, fingerprint="", *, transport=None):
+    from .use_cases.work_experience_sources import personnel_resume_source as read
+
+    return read(employee_no, fingerprint, transport=transport)

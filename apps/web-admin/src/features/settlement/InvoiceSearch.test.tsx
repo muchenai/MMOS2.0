@@ -9,9 +9,9 @@ const caps = {...EMPTY_CAPABILITIES, finance_access:true, finance_fields:{invoic
 beforeEach(() => { vi.clearAllMocks(); window.history.replaceState(null,'','/invoices'); get.mockResolvedValue({data:{items:[],count:41},response:new Response()}); });
 it('keeps one page focus target and pins the active invoice tab and filters', async () => {
   const { container } = render(<InvoiceLedger canManage={false} capabilities={caps} />);
-  const page = screen.getByRole('region', { name: '开票台账' });
+  const page = screen.getByRole('region', { name: '开票' });
   expect(page).toHaveAttribute('tabindex', '-1');
-  for (const [tab, column] of [['开票事项', '事项'], ['历史开票', '发票号码']]) {
+  for (const [tab, column] of [['开票申请', '事项'], ['发票', '发票号码']]) {
     fireEvent.click(screen.getByRole('tab', { name: tab }));
     const header = await screen.findByRole('columnheader', { name: column });
     expect(page.querySelector('.erp-scroll-list-table')).toContainElement(header);
@@ -26,10 +26,10 @@ it('keeps one page focus target and pins the active invoice tab and filters', as
 });
 it('searches historical invoices directly by project keyword and keeps record pagination', async () => {
  render(<InvoiceLedger canManage={false} capabilities={caps} />);
- fireEvent.click(screen.getByRole('tab',{name:'历史开票'}));
+ fireEvent.click(screen.getByRole('tab',{name:'发票'}));
  const input = await screen.findByPlaceholderText('项目名称或编号');
  await screen.findByTitle('2');
- expect(screen.getByRole('region', { name: '开票台账' }).querySelector('.erp-scroll-list-table')).toContainElement(screen.getByRole('columnheader', { name: '发票号码' }));
+ expect(screen.getByRole('region', { name: '开票' }).querySelector('.erp-scroll-list-table')).toContainElement(screen.getByRole('columnheader', { name: '发票号码' }));
  expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
  expect(screen.queryByRole('button',{name:/刷\s*新/})).not.toBeInTheDocument();
  const before=get.mock.calls.length;

@@ -145,6 +145,62 @@ def effective_secondments(person_id):
     )
 
 
+# 当前办理的短期使用（借调）到期不自动结束，须借入方主动归还；历史补办的借调仍按截止日结束。
+UNRETURNED_SECONDMENT_STATUSES = ("CONFIRMED", "ACTIVE")
+LIVE_SECONDMENT = ~Q(source__has_key="historical_evidence")
+
+
+def unreturned_secondments(person_id):
+    """确认后、归还或取消前的当前借调；计划截止日已过也继续占用此人。"""
+    return PersonnelArrangement.objects.filter(
+        LIVE_SECONDMENT,
+        person_id=person_id,
+        kind="SECONDMENT",
+        status__in=UNRETURNED_SECONDMENT_STATUSES,
+    )
+
+
+def secondment_conflicts(person_id, starts_on, ends_on=None, *, exclude=None, booking=True):
+    """Return the code blocking an occupation of [starts_on, ends_on], or None.
+
+    Planned intervals still overlap as SECONDMENT_OVERLAP. A new booking is also refused
+    while any current loan is unreturned. Other checks (historical backfill, starting an
+    existing plan) treat an unreturned active loan as held from its start until returned.
+    """
+    loans = effective_secondments(person_id)
+    if exclude is not None:
+        loans = loans.exclude(pk=exclude)
+    window = loans if ends_on is None else loans.filter(starts_on__lte=ends_on)
+    if window.filter(Q(ends_on__isnull=True) | Q(ends_on__gte=starts_on)).exists():
+        return "SECONDMENT_OVERLAP"
+    held = (
+        loans.filter(status__in=UNRETURNED_SECONDMENT_STATUSES)
+        if booking
+        else window.filter(status="ACTIVE")
+    )
+    if held.filter(LIVE_SECONDMENT).exists():
+        return "LOAN_NOT_RETURNED"
+    return None
+
+
+def covering_secondments(query, day):
+    """Loans covering day; an unreturned current loan stays on its project past its plan."""
+    return query.filter(starts_on__lte=day).filter(
+        Q(ends_on__isnull=True) | Q(ends_on__gte=day) | (Q(status="ACTIVE") & LIVE_SECONDMENT)
+    )
+
+
+def is_overdue_loan(plan, day=None):
+    """A current loan whose planned end has passed but which has not been returned."""
+    return (
+        plan.kind == "SECONDMENT"
+        and plan.status == "ACTIVE"
+        and "historical_evidence" not in (plan.source or {})
+        and plan.ends_on is not None
+        and plan.ends_on < (day or schedule_today())
+    )
+
+
 def active_memberships(person_id):
     return ProjectMember.objects.filter(
         person_id=person_id,

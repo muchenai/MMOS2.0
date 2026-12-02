@@ -14,7 +14,6 @@ import { formatDateTime } from "../../shared/presentation/dateTime";
 import type { Schema } from "../projects/api";
 import { OutputBackfillTodo } from "./OutputBackfillTodo";
 import { TodoList } from "./TodoList";
-import { SchedulingTodoLinks } from './SchedulingTodoLinks';
 import "./todos.css";
 
 import { AttendanceTodo } from '../attendance/AttendanceTodo';
@@ -26,8 +25,9 @@ import { QuotationSigningDetails } from "../quotations/QuotationSigningDetails";
 import "../quotations/quotations.css";
 import { ReviewFacts, SubmissionDetails } from "./SubmissionDetails";
 import { AmendmentComparison, AmendmentDecision } from "../quotations/QuotationAmendmentReview";
+import { ProjectTrainingTodo } from "./ProjectTrainingTodo";
 
-type TaskDetail = Schema["AttendanceMonthTodoDetail"] | Schema["TodoDetail"] | Schema["QuotationTodoDetail"] | Schema["AcceptanceTodoDetail"] | Schema["OutputBackfillTodoDetail"] | Schema['AttendanceTodoDetail'] | Schema["QuotationAmendmentTodoDetail"] | Schema["ContractRenewalTodoDetail"];
+type TaskDetail = Schema["AttendanceMonthTodoDetail"] | Schema["TodoDetail"] | Schema["QuotationTodoDetail"] | Schema["AcceptanceTodoDetail"] | Schema["OutputBackfillTodoDetail"] | Schema['AttendanceTodoDetail'] | Schema["QuotationAmendmentTodoDetail"] | Schema["ContractRenewalTodoDetail"] | Schema["ProjectTrainingTodoDetail"];
 const amendmentStatus: Record<string, string> = { APPLIED: "已生效", RETURNED: "已退回", WITHDRAWN: "已撤回" };
 function isAcceptance(task: TaskDetail): task is Schema["AcceptanceTodoDetail"] { return "acceptance" in task; }
 
@@ -53,7 +53,7 @@ function ContractRenewalTodo({ task, navigate, reload, deny }: { task: Schema["C
   const submit = (decision: "APPROVE" | "RETURN") => {
     if (!task.can_review || mutation.pending) return;
     void mutation.run(
-      () => todoApi.review(task.id, task.round, decision, ""),
+      () => todoApi.review(task.id, task.renewal.version, decision, ""),
       () => { refreshTodos(); reload(); },
     );
   };
@@ -112,6 +112,13 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
   }, []);
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const task = state.data;
+  if ("onboarding_id" in task && task.onboarding_id) return <ReviewWorkspace title={task.title} description="入职跟进"
+    back={{ label: "返回待办中心", onClick: () => navigate("/todos") }}
+    actions={<Button type="primary" onClick={() => navigate(`/hr/onboarding/${task.onboarding_id}`)}>查看入职清单</Button>}
+    status={<EnumTag domain="todo" value={task.status} />} metadata={todoMetadata(task)} history={null} decision={null}>
+    <Alert type="info" showIcon title="请在入职清单核对办理结果" />
+  </ReviewWorkspace>;
+  if ("training" in task) return <ProjectTrainingTodo task={task} navigate={navigate} reload={state.reload} />;
   if (task.type === "RECRUITMENT_REQUEST" && task.recruitment_request_id) return <RecruitmentPage path={`/recruitment-requests/${task.recruitment_request_id}`} navigate={navigate} />;
   if ("renewal" in task) return <ContractRenewalTodo task={task} navigate={navigate} reload={state.reload} deny={state.deny} />;
   if ("attendance_month_change" in task) return <AttendanceMonthTodo task={task} navigate={navigate} reload={state.reload} />;
@@ -178,8 +185,8 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
   </ReviewWorkspace>;
 }
 
-export default function TodoPage({ path, navigate, canManageSigning = false, canViewInvoiceTasks = false, canProcessInvoices = false, canReadScheduling = false }: { path: string; navigate: (path: string) => void; canManageSigning?: boolean; canViewInvoiceTasks?: boolean; canProcessInvoices?: boolean; canReadScheduling?: boolean }) {
-  if (path === "/todos") return <>{canReadScheduling && <SchedulingTodoLinks navigate={navigate}/>}<TodoList navigate={navigate} canManageSigning={canManageSigning} canViewInvoiceTasks={canViewInvoiceTasks} canProcessInvoices={canProcessInvoices} /></>;
+export default function TodoPage({ path, navigate, canManageSigning = false, canViewInvoiceTasks = false, canProcessInvoices = false }: { path: string; navigate: (path: string) => void; canManageSigning?: boolean; canViewInvoiceTasks?: boolean; canProcessInvoices?: boolean }) {
+  if (path === "/todos") return <TodoList navigate={navigate} canManageSigning={canManageSigning} canViewInvoiceTasks={canViewInvoiceTasks} canProcessInvoices={canProcessInvoices} />;
 
   const match = /^\/todos\/(\d+)$/.exec(path);
   return match ? <TodoDetail key={match[1]} id={Number(match[1])} navigate={navigate} /> : <PageState state="forbidden" />;

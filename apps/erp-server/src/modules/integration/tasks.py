@@ -200,9 +200,7 @@ def recover_finance_approval_reads_task():
             "part_time_attachment_recovery_failed", extra={"error_type": type(exc).__name__}
         )
     try:
-        from modules.annotation.services import recover_part_time_approval_costs
-
-        recover_part_time_approval_costs()
+        services.recover_part_time_approval_costs()
     except Exception as exc:
         logging.getLogger(__name__).error(
             "part_time_cost_recovery_failed", extra={"error_type": type(exc).__name__}
@@ -238,6 +236,21 @@ def schedule_candidate_syncs_task():
 @shared_task(max_retries=0)
 def recover_candidate_syncs_task():
     return services.recover_candidate_syncs()
+
+
+@shared_task(ignore_result=True)
+def read_attendance_approval_task(pk):
+    return services.read_attendance_approval(pk)
+
+
+@shared_task(ignore_result=True)
+def read_attendance_approval_history_task(pk):
+    return services.read_attendance_approval_history(pk)
+
+
+@shared_task(ignore_result=True)
+def recover_attendance_approval_reads_task():
+    return services.recover_attendance_approval_reads()
 
 
 @shared_task(max_retries=0)
@@ -310,3 +323,28 @@ def archive_part_time_attachment_task(record_id, attachment_id, *, generation, v
         generation=generation,
         verify_source=verify_source,
     )
+
+
+@shared_task(max_retries=0, acks_late=True, reject_on_worker_lost=True)
+def read_monthly_personal_attendance_task(pk):
+    return services.read_monthly_personal_attendance(pk)
+
+
+@shared_task(max_retries=0)
+def schedule_monthly_personal_attendance_task():
+    return services.schedule_monthly_personal_attendance()
+
+
+@shared_task(max_retries=0)
+def recover_monthly_personal_attendance_task():
+    return services.recover_monthly_personal_attendance()
+
+
+@shared_task(max_retries=0)
+def archive_personnel_attachment_task(archive_id):
+    return services.archive_personnel_attachment(archive_id)
+
+
+@shared_task(max_retries=0)
+def recover_personnel_attachments_task():
+    return services.recover_personnel_attachments()

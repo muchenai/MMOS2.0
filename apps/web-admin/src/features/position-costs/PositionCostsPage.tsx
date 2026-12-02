@@ -16,50 +16,38 @@ import { deletionCommand } from './batch';
 import { errorLabel, operationLabel, statusLabel, summaryLabel } from './labels';
 import { PositionCostImpactPreview } from './PositionCostImpactPreview';
 import { ImportHistory } from './ImportHistory';
+import { CostGradeRates } from './CostGradeRates';
 import './position-costs.css';
 
 export default function PositionCostsPage({ capabilities }: { capabilities: Capabilities }) {
+  const [history, setHistory] = useState(false);
+  const { position_costs: costs } = capabilities;
+  if (!financeAllowed(capabilities) || !(costs?.view_position_costs || costs?.view_current_position_cost_summary)) {
+    return <PageState state="forbidden" />;
+  }
+  if (history && costs.view_position_costs) return <HistoricalPositionCosts capabilities={capabilities} onBack={() => setHistory(false)} />;
+  const fields = capabilities.finance_fields?.position_cost;
+  return <CostGradeRates key={JSON.stringify([costs, fields])}
+    allowMonthSelection={costs.view_position_costs === true && fields?.effective_month?.read === 'full'}
+    openHistory={costs.view_position_costs ? () => setHistory(true) : undefined} />;
+}
+
+export function HistoricalPositionCosts({ capabilities, onBack }: { capabilities: Capabilities; onBack: () => void }) {
   if (!financeAllowed(capabilities)) return <PageState state="forbidden" />;
   const fields = capabilities.finance_fields?.position_cost;
   const costs = capabilities.position_costs;
   const create = ["position_name", "effective_month", "daily_cost"].every(key => canEditField(fields, key));
   const change = ["effective_month", "daily_cost"].every(key => canEditField(fields, key));
   const allowed = { ...costs, create_position_costs: costs?.create_position_costs === true && create, change_position_costs: costs?.change_position_costs === true && change, import_position_costs: costs?.import_position_costs === true && create, delete_position_costs: costs?.delete_position_costs === true && canEditField(fields, "effective_month") };
-  if (costs?.view_position_costs) return <CostList key={JSON.stringify([costs, fields])} caps={allowed} fields={fields} />;
-  if (capabilities.position_costs?.view_current_position_cost_summary) return <CurrentSummary />;
+  if (costs?.view_position_costs) return <CostList key={JSON.stringify([costs, fields])} caps={allowed} fields={fields} onBack={onBack} />;
   return <PageState state="forbidden" />;
 }
 
-function CurrentSummary() {
-  const [offset, setOffset] = useState(0);
-  const state = useResource(useCallback((signal: AbortSignal) => positionCostApi.summary({ offset, limit: 20 }, signal), [offset]), { refreshOnPermissionsChanged: true });
-  return <div className="position-costs"><ScrollableListPage title="岗位成本" showTitle={false}
-    footer={state.data ? <>
-      <Pagination size="small" current={offset / 20 + 1} pageSize={20} total={state.data.total} showSizeChanger={false} onChange={page => setOffset((page - 1) * 20)} />
-      <span className="erp-scroll-list-total">共 {state.data.total} 条</span>
-    </> : undefined}>
-    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<Schema['PositionCostSummaryRow']>
-      rowKey="summaryKey" dataSource={state.data.items.map((item, index) => ({ ...item, summaryKey: `${offset}-${index}` }))} loading={state.loading} scroll={{ x: 600 }}
-      pagination={false}
-      columns={[
-        { title: '岗位名称', dataIndex: 'position_name', render: name => <span className="cost-position-name">{name}</span> },
-        { title: '适用月份', dataIndex: 'month' },
-        { title: '日成本(元/人天)', dataIndex: 'daily_cost', align: 'right', render: value => <span className="cost-number">{value ?? '—'}</span> },
-        { title: '小时成本(元/小时)', dataIndex: 'hourly_cost', align: 'right', render: value => <span className="cost-number">{value ?? '—'}</span> },
-      ]} />}
-  </ScrollableListPage></div>;
-}
-
-function beijingMonth() {
-  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit' }).formatToParts(new Date());
-  return `${parts.find(part => part.type === 'year')!.value}-${parts.find(part => part.type === 'month')!.value}`;
-}
-
-function CostList({ caps, fields }: { caps: NonNullable<Capabilities['position_costs']>; fields?: FieldAccessMap }) {
+function CostList({ caps, fields, onBack }: { caps: NonNullable<Capabilities['position_costs']>; fields?: FieldAccessMap; onBack: () => void }) {
   const canFilterMonth = fields?.effective_month?.read === 'full';
   const canFilterSearch = fields?.position_name?.read === 'full';
   const [tab, setTab] = useState<'current' | 'monthly' | 'changes'>('current');
-  const [month, setMonth] = useState(() => canFilterMonth ? beijingMonth() : ''); const [search, setSearch] = useState('');
+  const [month, setMonth] = useState(() => canFilterMonth ? '2026-11' : ''); const [search, setSearch] = useState('');
   const [offset, setOffset] = useState(0); const [position, setPosition] = useState<number>();
   const [dialog, setDialog] = useState<'batch' | 'import'>();
   const [deletion, setDeletion] = useState<Schema['PositionCostEnvelopeCommand']>();
@@ -144,19 +132,20 @@ function CostList({ caps, fields }: { caps: NonNullable<Capabilities['position_c
     onTabChange={key => { state.reload(); changed.reload(); setTab(key as typeof tab); setPosition(undefined); setOffset(0); pollCount.current = 0; }}
     tabs={[{ key: 'current', label: '适用标准' }, { key: 'monthly', label: '月度维护' }, { key: 'changes', label: '变更记录' }]}
     actions={<Space wrap>
+      <Button onClick={onBack}>返回成本级别</Button>
       {(caps.create_position_costs || caps.change_position_costs) && <Button type="primary" onClick={() => setDialog('batch')}>批量维护</Button>}
       {caps.import_position_costs && <Button onClick={() => setDialog('import')}>导入历史数据</Button>}
       <Button onClick={saved}>刷新</Button>
     </Space>}
     filters={tab !== 'changes' && (canFilterMonth || canFilterSearch) ? <FilterPanel>
-      {canFilterMonth && <><label htmlFor="cost-month">适用月份</label><DatePicker id="cost-month" picker="month" allowClear={false} value={month ? dayjs(`${month}-01`) : null} onChange={value => { state.reload(); if (value) setMonth(value.format('YYYY-MM')); setOffset(0); }} /></>}
+      {canFilterMonth && <><label htmlFor="cost-month">适用月份</label><DatePicker id="cost-month" picker="month" maxDate={dayjs('2026-11-30')} allowClear={false} value={month ? dayjs(`${month}-01`) : null} onChange={value => { state.reload(); if (value) setMonth(value.format('YYYY-MM')); setOffset(0); }} /></>}
       {canFilterSearch && <Input aria-label="搜索岗位" placeholder="搜索岗位" allowClear value={search} onChange={event => { state.reload(); setSearch(event.target.value); setPosition(undefined); setOffset(0); }} />}
     </FilterPanel> : undefined}
     footer={footer}>
     {tab === 'changes' ? (!changed.data ? <ResourceState error={changed.error} reload={changed.reload} /> : <Table<Schema['PositionCostChangeRow']> rowKey="change_id" dataSource={changed.data.items} loading={changed.loading} scroll={{ x: 900 }} pagination={false} expandable={{ expandedRowRender: row => <PositionCostImpactPreview preview={{ field_access: row.field_access, digest: '', commands: row.commands, groups: [{ field_access: row.field_access, position_id: row.position_id, before_version: row.before_version, before: row.before, after: row.after, intervals: row.intervals, error: null }] }} /> }} columns={[
       { title: '岗位', render: (_, row) => row.after[0]?.position_name ?? row.before[0]?.position_name ?? `岗位 ${row.position_id}` },
-      { title: '时间', dataIndex: 'created_at', render: value => dayjs(value).format('YYYY-MM-DD HH:mm') }, { title: '操作人', render: (_, row) => `用户 ${row.actor_id}` },
-      { title: '调整月份', render: (_, row) => row.commands.map(command => `${command.month} ${operationLabel(command.operation)}`).join('；') },
+      { title: '时间', dataIndex: 'created_at', render: value => dayjs(value).format('YYYY-MM-DD HH:mm') }, { title: '操作人', dataIndex: 'actor_name', render: (value: string | null) => value ?? '—' },
+      { title: '适用月份', render: (_, row) => row.commands.map(command => `${command.month} ${operationLabel(command.operation)}`).join('；') },
       {
         title: '重算状态',
         render: (_, row) => <>
@@ -171,7 +160,7 @@ function CostList({ caps, fields }: { caps: NonNullable<Capabilities['position_c
       },
     ]} />) : (!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<Schema['PositionCostRow']> rowKey="id" dataSource={state.data.items} loading={state.loading} scroll={{ x: 760 }} pagination={false} columns={[
       { title: '岗位名称', dataIndex: 'position_name', width: 240, render: name => <span className="cost-position-name">{name}</span> },
-      { title: '生效月份', dataIndex: 'effective_month', render: (value, row) => <>{value} {row.is_carried && <Tag>沿用</Tag>}</> },
+      { title: '适用月份', dataIndex: 'effective_month', render: (value, row) => <>{value} {row.is_carried && <Tag>沿用</Tag>}</> },
       { title: '日成本(元/人天)', dataIndex: 'daily_cost', align: 'right', render: value => <span className="cost-number">{value ?? '待补齐'}</span> },
       { title: '小时成本(元/小时)', align: 'right', render: (_, row) => !canReadField(row.field_access, 'hourly_cost') ? '无权限' : row.hourly_cost === null ? '缺失' : <Tooltip title={`精确小时成本：${row.hourly_cost}`}><span className="cost-number">{row.hourly_cost_display}</span></Tooltip> },
       { title: '操作', render: (_, row) => <>{row.position_id && <Button type="link" onClick={() => { setPosition(row.position_id!); setTab('changes'); setOffset(0); pollCount.current = 0; }}>查看变更记录</Button>}{caps.delete_position_costs && deletionCommand(row, month) && <Button type="link" onClick={() => setDeletion(deletionCommand(row, month))}>删除</Button>}</> },

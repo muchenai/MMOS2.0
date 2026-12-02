@@ -14,14 +14,14 @@ export function ReceiptDetail({ receipt: sourceReceipt }: { receipt: Receipt; ca
         { key: "project", label: "项目", children: receipt.project_name },
         { key: "reference", label: "流水号", children: receipt.reference },
         { key: "source", label: "来源", children: receipt.source_kind === "INTERNAL_TRANSFER" ? "内部转预收" : "银行到账" },
-        { key: "date", label: "收款日期", children: receipt.received_on },
+        { key: "date", label: "回款日期", children: receipt.received_on },
         { key: "amount", label: "本项目金额", children: `${receipt.amount} ${receipt.currency}` },
         { key: "cash", label: "关联日记账", children: receipt.cash_entry_id ? `#${receipt.cash_entry_id}` : "历史独立记录，尚未建立资金对应关系" },
-        ...(receipt.cash_entry_id ? [{ key: "cashAmount", label: "同笔日记账实际收入", children: receipt.cash_amount == null ? "待核对" : `${receipt.cash_amount} ${receipt.currency}` }] : []),
+        ...(receipt.cash_entry_id ? [{ key: "cashAmount", label: "同笔日记账实际收入", children: receipt.cash_amount == null ? "—" : `${receipt.cash_amount} ${receipt.currency}` }] : []),
         { key: "unallocated", label: "历史未分配", children: `${receipt.unallocated_amount} ${receipt.currency}` },
         { key: "status", label: "状态", children: status(receipt.status) },
         { key: "evidence", label: "凭证", children: receipt.evidence_url || "—" },
         { key: "reason", label: "冲销原因", children: receipt.reason || "—" },
         { key: "reversal", label: "冲销凭证", children: receipt.reversal_evidence_url || "—" },
-      ], projectRead)} /><Typography.Title level={5}>应收核销明细</Typography.Title><Table rowKey="id" pagination={false} size="small" dataSource={receipt.allocations} locale={{ emptyText: "暂无核销记录" }} columns={[{ title: "发票", dataIndex: "invoice_no" }, { title: "批次", dataIndex: "batch_title" }, { title: "核销金额（CNY）", dataIndex: "amount" }, { title: "状态", dataIndex: "status", render: status }, { title: "历史冲销原因", dataIndex: "reason" }]} /></>;
+      ], projectRead)} /><Typography.Title level={5}>应收核销明细</Typography.Title><Table rowKey="id" pagination={false} size="small" dataSource={receipt.allocations} locale={{ emptyText: "暂无核销记录" }} columns={[{ title: "发票", dataIndex: "invoice_no" }, { title: "批次", dataIndex: "batch_title" }, { title: "核销金额（元）", dataIndex: "amount" }, { title: "状态", dataIndex: "status", render: status }, { title: "历史冲销原因", dataIndex: "reason" }]} /></>;
 }

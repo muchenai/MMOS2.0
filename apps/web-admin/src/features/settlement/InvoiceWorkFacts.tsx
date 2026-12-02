@@ -40,7 +40,7 @@ export function InvoiceWorkFacts({ member: sourceMember }: { member: Member }) {
       fact("购买方税号", member.taxpayer_id), fact("OCR备注", member.ocr_remark, "", "待识别"),
       fact("开票项目名称", member.invoice_project_name), fact("税收编码", member.tax_classification_code),
       fact("数量", member.quantity), fact("单价", member.unit_price),
-      fact("金额", member.current_target_amount, " CNY"), fact("税率", member.tax_rate, "%"),
+      fact("金额", member.current_target_amount, " 元"), fact("税率", member.tax_rate, "%"),
     ].filter(item => projectRead ? item.key === "金额" : canReadField(member.field_access, keys[item.key]))} />
 
   </section>;

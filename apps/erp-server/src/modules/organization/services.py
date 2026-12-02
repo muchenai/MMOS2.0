@@ -34,6 +34,7 @@ from .use_cases.foundation import (
 from .use_cases.foundation import (
     manager_options as manager_options,
 )
+from .use_cases.foundation import position_configuration_options as position_configuration_options
 from .use_cases.foundation import (
     position_is_selectable as position_is_selectable,
 )

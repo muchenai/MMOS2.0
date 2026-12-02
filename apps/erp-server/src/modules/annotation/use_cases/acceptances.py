@@ -32,6 +32,7 @@ from ..project_status import ProjectStatus
 from .acceptance_company import freeze_company
 from .acceptance_eligibility import creation_status_allowed
 from .acceptance_read import AcceptanceReadProjection, acceptance_read_rows
+from .acceptance_tax import can_correct_tax, review_tax, tax_snapshot, validate_tax
 from .access import check_url, project_for_actor, visible_projects
 from .company_history import historical_company_display
 from .project_read_authorization import ProjectReadAuthorization
@@ -57,6 +58,7 @@ def _operable(batch):
 def _snapshot(batch, *, company_facts=None):
     company_id, company_snapshot = historical_company_display(batch, facts=company_facts)
     snapshot = {
+        **tax_snapshot(batch),
         "company_id": company_id,
         "company_snapshot": basic_company_display(company_snapshot),
         "sequence": batch.sequence,
@@ -103,6 +105,7 @@ def _result(actor, batch, *, names=None, created=False, projection=None):
     result = _batch_result(
         actor, batch, authorization, names=names, created=created, projection=projection
     )
+    result["can_correct_tax"] = can_correct_tax(actor, batch, authorization=authorization)
     return redact_acceptance_originals(
         result, acceptance_amount_vetoes(batch.project, authorization)
     )
@@ -506,6 +509,7 @@ def acceptance_create(actor, data):
     data = validated(AcceptanceInput, data)
     if data["amount"] <= 0:
         raise HttpError(422, "验收金额必须大于零")
+    validate_tax(data["tax_basis"], data["tax_amount"], data["amount"])
     check_url(data["material_url"])
     batch = AcceptanceBatch(project=project, recorded_by=actor, **data)
     freeze_company(batch)
@@ -549,12 +553,16 @@ def acceptance_update(actor, acceptance_id, data):
         raise HttpError(409, "当前验收状态不可修改")
     if batch.project.status == ProjectStatus.ACCEPTING and data["is_final"] != batch.is_final:
         raise HttpError(409, "最终验收期间不可变更最终批次标记，请先退回执行")
+    if data["tax_basis"] is None and data["tax_amount"] is None:
+        data["tax_basis"], data["tax_amount"] = batch.tax_basis, batch.tax_amount
+    validate_tax(data["tax_basis"], data["tax_amount"], data["amount"])
     check_url(data["material_url"])
     _validate_edit_amount(batch, data["amount"], _invoiced(batch))
     preserve_redacted_originals(actor, batch, data)
     before = _snapshot(batch)
     for key, value in data.items():
         setattr(batch, key, value)
+    batch.tax_confirmed_by = batch.tax_confirmed_at = None
     if not _operable(batch):
         raise HttpError(409, "当前项目状态不允许普通验收批次")
     return _save(actor, batch, "UPDATE", before)
@@ -617,6 +625,11 @@ def acceptance_review(actor, acceptance_id, data):
     if not data["approve"] and not data["reason"]:
         raise HttpError(422, "退回必须填写原因")
     before = _snapshot(batch)
+    if data["approve"]:
+        batch.tax_basis, batch.tax_amount = review_tax(batch, data)
+        batch.tax_confirmed_at = timezone.now()
+        batch.tax_confirmed_by = actor
+        _event(actor, batch, "TAX_CONFIRM", before)
     batch.status = S.INTERNAL_APPROVED if data["approve"] else S.NEEDS_CHANGES
     if not data["approve"] and batch.is_final:
         from .delivery import reopen_after_final_rejection

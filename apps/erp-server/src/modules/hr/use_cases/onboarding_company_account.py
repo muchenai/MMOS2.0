@@ -211,7 +211,7 @@ def _case_facts(job):
     source = candidate.formal_source
     number = row.details.get("employee_no")
     reservation = CandidateNumberReservation.objects.filter(
-        employee_no=number, source_key=candidate.source_key
+        employee_no=number, source_key=candidate.source_key, ownership_review={}
     ).first()
     if (
         not number
@@ -270,7 +270,8 @@ def _create_fields(row, candidate):
     name = candidate.formal_source.snapshot.get("name")
     if not isinstance(name, str) or not name.strip():
         raise AccountReview("identity_conflict")
-    return name.strip(), phone, department
+    personnel_type = candidate.formal_source.snapshot.get("personnel_type")
+    return name.strip(), phone, department, personnel_type
 
 
 @transaction.atomic
@@ -285,7 +286,7 @@ def _reserve_send(job, identity):
         raise AccountReview("identity_conflict")
     if not settings.FEISHU_ONBOARDING_ACCOUNT_CREATION_ENABLED:
         raise AccountReview("creation_disabled")
-    name, phone, department = _create_fields(row, candidate)
+    name, phone, department, personnel_type = _create_fields(row, candidate)
     external = integration.onboarding_provisioning_department(
         identity["app_id"], identity["tenant_key"], department
     )
@@ -296,7 +297,13 @@ def _reserve_send(job, identity):
     )
     current.sent_at = timezone.now()
     current.save(update_fields=["app_id", "tenant_key", "employee_no", "sent_at", "updated_at"])
-    return {"reference": current.reference, "name": name, "phone": phone, "department_id": external}
+    return {
+        "reference": current.reference,
+        "name": name,
+        "phone": phone,
+        "department_id": external,
+        "employee_type": personnel_type,
+    }
 
 
 @transaction.atomic

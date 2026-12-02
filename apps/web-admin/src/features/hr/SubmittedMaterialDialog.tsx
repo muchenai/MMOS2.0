@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { MaterialCorrection } from "./MaterialContactCorrection";
+import { MaterialAttachmentCorrection, MaterialCorrection } from "./MaterialContactCorrection";
 import { Alert, Button, Descriptions, Modal, Space, Spin, Tag } from "antd";
 import { ResourceState } from "../projects/ResourceState";
 import { useResource } from "../projects/useResource";
@@ -7,6 +7,7 @@ import { materialCheckLabels, materialMatchIssues } from "./materialMatchIssues"
 import { hrApi } from "./api";
 
 const attachmentLabels = { identity_file: "证件附件", education_file: "学历证明", bank_file: "银行卡附件（正反面）" };
+const profileLabels = { contact: "联系资料", education: "学历与能力资料", personal: "本人及证件资料", bank: "银行资料" };
 
 function materialFieldValue(value: unknown) {
   const hasValue = value !== null && value !== undefined && value !== "";
@@ -23,6 +24,8 @@ export function SubmittedMaterialDialog({ intakeId, close, onSaved }: {
   const [saved, setSaved] = useState<string>();
   const load = useCallback((signal: AbortSignal) => hrApi.submittedOnboardingMaterial(intakeId, signal), [intakeId]);
   const state = useResource(load, { refreshOnPermissionsChanged: true });
+  const savedCategory = (label: string) => { setSaved(label); state.reload(); onSaved?.(); };
+  const reload = () => { setSaved(undefined); state.reload(); };
 
   return <Modal open title="入职资料" onCancel={close} footer={null} width={650}>
     {state.error ? <ResourceState error={state.error} reload={state.reload} /> : !state.data ? <Spin /> : <>
@@ -45,18 +48,17 @@ export function SubmittedMaterialDialog({ intakeId, close, onSaved }: {
       <Space wrap>{state.data.attachments.map(field => <Button key={field} href={
         "/api/v1/hr/onboarding-materials/" + intakeId + "/attachments/" + field + "/"
       }>{attachmentLabels[field]}</Button>)}</Space>
-      {(["contact", "education"] as const).map(category => {
-        const access = state.data?.[category === "contact" ? "contact_correction" : "education_correction"];
+      {(["contact", "education", "personal", "bank"] as const).map(category => {
+        const access = state.data?.[`${category}_correction`];
         if (!access) return null;
         return <MaterialCorrection key={category + "-" + intakeId + "-" + access.version}
           category={category} intakeId={intakeId} access={access} deny={state.deny}
-          reload={() => { setSaved(undefined); state.reload(); }}
-          onSaved={() => {
-            setSaved(category === "contact" ? "联系资料" : "学历与能力资料");
-            state.reload();
-            onSaved?.();
-          }} />;
+          reload={reload} onSaved={() => savedCategory(profileLabels[category])} />;
       })}
+      {state.data.attachment_correction?.fields.map(field => <MaterialAttachmentCorrection
+        key={field.key + "-" + field.version} intakeId={intakeId} field={field}
+        blockedReason={state.data?.attachment_correction?.blocked_reason ?? ""}
+        deny={state.deny} reload={reload} onSaved={() => savedCategory(attachmentLabels[field.key])} />)}
     </>}
   </Modal>;
 }

@@ -14,8 +14,11 @@ from modules.annotation.types import (
     QuotationAmendmentOut,
     QuotationOut,
 )
-from modules.hr.schemas import ContractRenewalDetail
-from modules.hr.types import RecruitmentRequestOut
+from modules.hr.types import (
+    ContractRenewalDetail,
+    RecruitmentRequestOut,
+    TrainingReminderDetail,
+)
 
 from . import services
 from .schemas import ApprovalApplicationOut, Limit, Offset, TodoReview
@@ -27,6 +30,8 @@ from .routing_schemas import RoutingAssignmentOut  # noqa: E402
 
 
 class TodoOut(RoutingAssignmentOut):
+    overdue: bool | None = None
+    remaining_count: int | None = None
     recruitment_request_id: int | None = None
     amendment_id: int | None = None
     type: str
@@ -45,7 +50,7 @@ class TodoOut(RoutingAssignmentOut):
     status: str
     round: int
     title: str
-    initiator_id: int
+    initiator_id: int | None
     created_at: datetime
     handled_at: datetime | None
     can_review: bool
@@ -54,6 +59,22 @@ class TodoOut(RoutingAssignmentOut):
 class TodoPage(Schema):
     count: int
     items: list[TodoOut]
+
+
+class PendingInboxItem(Schema):
+    key: str
+    kind: Literal["APPROVAL", "PERSONNEL_CONFIRM", "PERSONNEL_BACKFILL", "PERSONNEL_RETURN"]
+    title: str
+    created_at: datetime | None
+    target_url: str
+    approval: TodoOut | None
+    project_name: str
+    person_name: str
+
+
+class PendingInboxPage(Schema):
+    count: int
+    items: list[PendingInboxItem]
 
 
 class TodoCount(Schema):
@@ -71,6 +92,7 @@ class TodoReviewRecord(Schema):
 
 class TodoDetail(TodoOut):
     recruitment_request: dict | None = None
+    onboarding_id: int | None = None
     application: ApprovalApplicationOut | None
     submitted_snapshot: dict
     review_history: list[TodoReviewRecord] = Field(default_factory=list)
@@ -111,6 +133,11 @@ class ContractRenewalTodoDetail(TodoOut):
     submitted_snapshot: dict
 
 
+class ProjectTrainingTodoDetail(TodoOut):
+    training: TrainingReminderDetail
+    submitted_snapshot: dict
+
+
 @router.get("todos", response={200: TodoPage, **ERRORS})
 def todos(
     request,
@@ -119,6 +146,11 @@ def todos(
     limit: Limit = 50,
 ):
     return services.todos(request.auth, tab=tab, offset=offset, limit=limit)
+
+
+@router.get("pending-inbox", response={200: PendingInboxPage, **ERRORS})
+def pending_inbox(request, offset: Offset = 0, limit: Limit = 50):
+    return services.pending_inbox(request.auth, offset=offset, limit=limit)
 
 
 @router.get("todos/count", response={200: TodoCount, **ERRORS})
@@ -162,7 +194,8 @@ def project_manager_todos(
         | AttendanceTodoDetail
         | AttendanceMonthTodoDetail
         | QuotationAmendmentTodoDetail
-        | ContractRenewalTodoDetail,
+        | ContractRenewalTodoDetail
+        | ProjectTrainingTodoDetail,
         **ERRORS,
     },
 )

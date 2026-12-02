@@ -87,7 +87,7 @@ function mount(initialStatus: Project["status"], billingAmount = "0.00", withAdj
 
 it("does not complete historical zero items outside a PMO application", async () => {
   mount("DELIVERY_COMPLETED");
-  fireEvent.click(await screen.findByRole("tab", { name: "开票事项" }));
+  fireEvent.click(await screen.findByRole("tab", { name: "开票申请" }));
   await screen.findByText(/2610000001/);
   expect(screen.queryByRole("button", { name: "确认无需开票" })).not.toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
@@ -105,7 +105,7 @@ it("keeps historical project invoice details read-only without reopening a close
 
 it("does not invoice historical project requests without a PMO application", async () => {
   mount("DELIVERY_COMPLETED", "10.00");
-  fireEvent.click(await screen.findByRole("tab", { name: "开票事项" }));
+  fireEvent.click(await screen.findByRole("tab", { name: "开票申请" }));
   await screen.findByText(/2610000001/);
   expect(screen.queryByRole("button", { name: "登记发票" })).not.toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
@@ -113,7 +113,7 @@ it("does not invoice historical project requests without a PMO application", asy
 
 it("keeps the unified cash entry available after a V2 project has ended", async () => {
   mount("CLOSED");
-  fireEvent.click(await screen.findByRole("tab", { name: "收款台账" }));
+  fireEvent.click(await screen.findByRole("tab", { name: "回款" }));
   expect(await screen.findByRole("button", { name: "前往日记账登记收入" })).toBeVisible();
   expect(screen.queryByRole("button", { name: "登记收款" })).not.toBeInTheDocument();
   expect(screen.getByText("项目结束")).toBeVisible();
@@ -135,7 +135,7 @@ it("refreshes project closure without leaving the selected quotation difference 
 
 it.each([
   ["PENDING", "待开票"],
-  ["COMPLETED", "开票事项已完成"],
+  ["COMPLETED", "开票申请已完成"],
 ])("shows V2 %s billing independently of outstanding receipt adjustments", async (status, label) => {
   get.mockResolvedValue(ok({
     project_id: 7, project_status: "CLOSED", invoice_status: status,

@@ -45,10 +45,12 @@ export function ProjectCustomerInformation({
   projectId,
   customerId,
   onChanged,
+  variant,
 }: {
   projectId: number;
   customerId: number;
   onChanged?: () => void;
+  variant?: "signing";
 }) {
   const state = useResource(
     useCallback(
@@ -63,17 +65,34 @@ export function ProjectCustomerInformation({
   const [history, setHistory] = useState(false);
   if (!state.data)
     return <ResourceState error={state.error} reload={state.reload} />;
-  return (
-    <Space orientation="vertical" style={{ width: "100%", marginBottom: 24 }}>
-      <Space>
+  const information = state.data;
+  const actions = <>
+    {state.data.can_edit && <Button onClick={() => setEditing(true)}>配置项目客户信息</Button>}
+    {state.data.can_change_company && <Button onClick={() => setCompanyEditing(true)}>补填或更正公司主体</Button>}
+    <Button onClick={() => setHistory(true)}>客户信息变更历史</Button>
+  </>;
+  const content = (
+    <>
+      {variant === "signing" ? <header className="pd-signing-header">
         <h3>项目客户信息</h3>
-        {state.data.can_edit && (
-          <Button onClick={() => setEditing(true)}>配置项目客户信息</Button>
-        )}
-        {state.data.can_change_company && <Button onClick={() => setCompanyEditing(true)}>补填或更正公司主体</Button>}
-        <Button onClick={() => setHistory(true)}>客户信息变更历史</Button>
-      </Space>
-      <CustomerInformationSummary value={state.data} />
+        <div className="pd-signing-actions">{actions}</div>
+      </header> : <Space><h3>项目客户信息</h3>{actions}</Space>}
+      {variant === "signing" ? <dl className="pd-customer-facts">
+        <div className="pd-customer-identity">
+          <dt>公司主体</dt>
+          <dd>{companyLabel(state.data.company_snapshot)}</dd>
+        </div>
+        <div className="pd-customer-identity">
+          <dt>客户类型</dt>
+          <dd>{customerTypeLabel(state.data.customer_type)}</dd>
+        </div>
+        {customerContactRoles.map(({ role, label }) => (
+          <div key={role}>
+            <dt>{label}</dt>
+            <dd>{contactNames(information[role])}</dd>
+          </div>
+        ))}
+      </dl> : <CustomerInformationSummary value={state.data} />}
       <Modal title="补填或更正公司主体" open={companyEditing && state.data.can_change_company} onCancel={() => setCompanyEditing(false)} footer={null} destroyOnHidden width={640}>
         {companyEditing && <ProjectCompanyEditor projectId={projectId} customerId={customerId} onDenied={state.deny} onSaved={() => { setCompanyEditing(false); state.reload(); onChanged?.(); }} />}
       </Modal>
@@ -105,8 +124,11 @@ export function ProjectCustomerInformation({
       >
         {history && <InformationHistory projectId={projectId} />}
       </Modal>
-    </Space>
+    </>
   );
+  return variant === "signing"
+    ? <section className="pd-signing-panel" aria-label="项目客户信息">{content}</section>
+    : <Space orientation="vertical" style={{ width: "100%", marginBottom: 24 }}>{content}</Space>;
 }
 function InformationEditor({
   value,

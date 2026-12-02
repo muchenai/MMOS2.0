@@ -60,6 +60,8 @@ def _verified_intake(person_id):
             "materials",
             "contact_overrides",
             "education_overrides",
+            "personal_overrides",
+            "bank_overrides",
             "receipt__candidate_id",
             "receipt__source_submission_key",
         )
@@ -80,9 +82,12 @@ def person_dossier(actor, person_id):
     # The caller already checked the employee's scope. Directory access alone never grants PII.
     if iam.business_permission_scope(actor, "hr.review_onboarding_materials") != "all":
         return None
+    from modules.integration.services import personnel_approval_attachments
+
+    from .personal_information import approved_personal_information
+
     state, intake = _verified_intake(person_id)
-    if intake is None:
-        return {"state": state}
+    changes, approved_at, review_required = approved_personal_information(person_id)
     try:
         sensitive_scope = iam.business_object_scope(actor, "hr.view_person_sensitive_profile")
         can_sensitive = Person.objects.filter(
@@ -97,7 +102,18 @@ def person_dossier(actor, person_id):
         ).exists()
     except PermissionDenied:
         can_attachments = False
-    fields = effective_material_fields(intake)
+    documents = (
+        [
+            attachment
+            for _, field, attachment in personnel_approval_attachments(actor, person_id)
+            if field == "enrollment_proof"
+        ]
+        if can_attachments
+        else []
+    )
+    if intake is None and not changes and not documents:
+        return {"state": state}
+    fields = {**(effective_material_fields(intake) if intake else {}), **changes}
     values = {}
     for key in (
         "gender",
@@ -126,12 +142,15 @@ def person_dossier(actor, person_id):
             values[key] = value
         else:
             values[key] = None
-    attachment_fields = readable_material_attachments(actor, intake)
+    attachment_fields = readable_material_attachments(actor, intake) if intake else ()
     return {
-        "state": state,
-        "submitted_at": intake.submitted_at,
+        "state": "AVAILABLE",
+        "submitted_at": intake.submitted_at if intake else None,
+        "approved_info_at": approved_at,
+        "approved_info_review_required": review_required,
+        "approval_attachments": documents,
         "values": values,
-        "intake_id": intake.pk if can_attachments else None,
+        "intake_id": intake.pk if intake and can_attachments else None,
         "attachment_fields": [
             key
             for key in ("identity_file", "education_file", "bank_file")

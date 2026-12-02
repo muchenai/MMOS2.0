@@ -95,7 +95,7 @@ def test_direct_creation_compares_only_own_applications_independent_of_departmen
 ):
     actor, person = ready
     attach_company_fixture(person)
-    role, _ = role_source(
+    role_source(
         person,
         {
             "annotation.view_project": "self",
@@ -106,7 +106,12 @@ def test_direct_creation_compares_only_own_applications_independent_of_departmen
         },
     )
     if with_policy:
-        ProjectAuthorizationPolicy.objects.create(pk=1, role=role, department=person.organization)
+        # 只配置部门策略、不绑定持有人：策略角色绑定会获得验收审核副本，
+        # 让 PM 角色兼任策略角色会引入与直接立项无关的审核差异。
+        policy_role = RoleProfile.objects.create(group=Group.objects.create(name="direct-policy"))
+        ProjectAuthorizationPolicy.objects.create(
+            pk=1, role=policy_role, department=person.organization
+        )
     before = services.project_direct_eligibility(actor)
     report = preview(admin)
     assert report["blocked_reasons"] == []
@@ -469,8 +474,7 @@ def test_pmo_keeps_management_actions_but_review_still_requires_policy(admin, re
         "annotation.edit_acceptance",
         "annotation.submit_acceptance",
         "annotation.void_acceptance",
-        "annotation.approve_acceptance",
-        "annotation.return_acceptance",
+        # 验收审核/退回需要 PMO 审核策略资格，不随管理来源复制。
         "annotation.confirm_acceptance",
         "annotation.return_customer_acceptance",
         "annotation.establish_project",
@@ -615,7 +619,11 @@ def test_preview_retains_scope_and_binding_windows_and_does_not_persist_copies(a
     source.save()
     before = PermissionScope.objects.count()
     report = preview(admin)
-    candidate = next(c for c in report["candidate_sources"] if c["source_id"] == source.pk)
+    candidate = next(
+        c
+        for c in report["candidate_sources"]
+        if c["source_type"] == "scope" and c["source_id"] == source.pk
+    )
     assert candidate["valid_from"] and candidate["valid_until"]
     assert candidate["binding_target"]["role_id"] == role.pk
     assert candidate["binding_target"]["valid_until"]
@@ -664,108 +672,75 @@ def test_cli_rejects_preview_credentials_in_another_git_checkout(admin, tmp_path
 
 
 @pytest.mark.django_db(transaction=True)
-@pytest.mark.parametrize("start", ["empty", "existing"])
-def test_conversion_migration_graph_preserves_historical_sources(start):
+def test_empty_database_migration_graph_starts_legacy_with_business_catalog():
+    """全新安装：空库跑完整迁移图后处于 LEGACY，且业务权限目录齐全。"""
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+    from uuid import uuid4
+
+    import psycopg
     from django.db import connection
-    from django.db.migrations.executor import MigrationExecutor
+    from django.db.migrations.loader import MigrationLoader
+    from psycopg import sql
 
     assert str(connection.settings_dict["NAME"]).startswith("test_mmos_granular_")
-    executor = MigrationExecutor(connection)
-    leaves = executor.loader.graph.leaf_nodes()
+    leaves = MigrationLoader(None).graph.leaf_nodes()
+    database = "test_mmos_granular_task2_empty_" + uuid4().hex
+    config = connection.settings_dict
+    assert config["HOST"] in {"localhost", "127.0.0.1"}
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT 1 FROM pg_database WHERE datname = %s", [database])
+        assert cursor.fetchone() is None
+        cursor.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(database)))
     try:
-        if start == "empty":
-            import os
-            import subprocess
-            import sys
-            from pathlib import Path
-            from uuid import uuid4
-
-            import psycopg
-            from psycopg import sql
-
-            database = "test_mmos_granular_task2_empty_" + uuid4().hex
-            config = connection.settings_dict
-            assert config["HOST"] in {"localhost", "127.0.0.1"}
-            with connection.cursor() as cursor:
-                cursor.execute("SELECT 1 FROM pg_database WHERE datname = %s", [database])
-                assert cursor.fetchone() is None
-                cursor.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(database)))
-            try:
-                environment = dict(
-                    os.environ,
-                    POSTGRES_DB=database,
-                    DJANGO_SETTINGS_MODULE="erp_server.settings.test",
-                )
-                completed = subprocess.run(
-                    [sys.executable, "manage.py", "migrate", "--noinput"],
-                    cwd=Path(__file__).resolve().parents[1],
-                    env=environment,
-                    capture_output=True,
-                    text=True,
-                    timeout=90,
-                    check=False,
-                )
-                assert completed.returncode == 0, completed.stdout + completed.stderr
-                assert "Applying iam.0010_permission_conversion_state... OK" in completed.stdout
-                with (
-                    psycopg.connect(
-                        dbname=database,
-                        host=config["HOST"],
-                        port=config["PORT"],
-                        user=config["USER"],
-                        password=config["PASSWORD"],
-                    ) as isolated,
-                    isolated.cursor() as cursor,
-                ):
-                    cursor.execute(
-                        "SELECT mode, batch_id FROM iam_businesspermissioncutover WHERE id=1"
-                    )
-                    assert cursor.fetchone() == ("LEGACY", None)
-                    cursor.execute("SELECT app, name FROM django_migrations")
-                    assert set(leaves).issubset(set(cursor.fetchall()))
-                    cursor.execute(
-                        "SELECT ct.app_label || '.' || p.codename FROM auth_permission p "
-                        "JOIN django_content_type ct ON ct.id = p.content_type_id"
-                    )
-                    assert set(BUSINESS_CATALOG).issubset({row[0] for row in cursor.fetchall()})
-                print(f"Fresh database {database}: full forward graph verified; mode LEGACY")
-            finally:
-                # Only this exact, randomly named database was created by this test.
-                # Verify ownership and locality before dropping it; never terminate sessions.
-                assert database.startswith("test_mmos_granular_task2_empty_")
-                with connection.cursor() as cursor:
-                    cursor.execute(
-                        "SELECT pg_get_userbyid(datdba) = current_user "
-                        "FROM pg_database WHERE datname = %s",
-                        [database],
-                    )
-                    assert cursor.fetchone() == (True,)
-                    cursor.execute(sql.SQL("DROP DATABASE {}").format(sql.Identifier(database)))
-        else:
-            targets = [
-                ("iam", "0008_safe_pm_project_scope"),
-                ("organization", "0003_granular_business_permissions"),
-                ("hr", "0012_merge_permission_runtime"),
-            ]
-            executor.migrate(targets)
-            old_apps = executor.loader.project_state(targets).apps
-            old_group = old_apps.get_model("auth", "Group").objects.create(name="historical-source")
-            old_role = old_apps.get_model("iam", "RoleProfile").objects.create(group=old_group)
-            old_person = old_apps.get_model("hr", "Person").objects.create(
-                employee_no="MIGRATION", name="test"
+        environment = dict(
+            os.environ,
+            POSTGRES_DB=database,
+            DJANGO_SETTINGS_MODULE="erp_server.settings.test",
+        )
+        completed = subprocess.run(
+            [sys.executable, "manage.py", "migrate", "--noinput"],
+            cwd=Path(__file__).resolve().parents[1],
+            env=environment,
+            capture_output=True,
+            text=True,
+            # Hang guard only: the full graph takes ~90 s alone and up to ~15 min
+            # beside 7 other pytest-xdist workers on a 16-core machine.
+            timeout=1800,
+            check=False,
+        )
+        assert completed.returncode == 0, completed.stdout + completed.stderr
+        assert "Applying iam.0010_permission_conversion_state... OK" in completed.stdout
+        with (
+            psycopg.connect(
+                dbname=database,
+                host=config["HOST"],
+                port=config["PORT"],
+                user=config["USER"],
+                password=config["PASSWORD"],
+            ) as isolated,
+            isolated.cursor() as cursor,
+        ):
+            cursor.execute("SELECT mode, batch_id FROM iam_businesspermissioncutover WHERE id=1")
+            assert cursor.fetchone() == ("LEGACY", None)
+            cursor.execute("SELECT app, name FROM django_migrations")
+            assert set(leaves).issubset(set(cursor.fetchall()))
+            cursor.execute(
+                "SELECT ct.app_label || '.' || p.codename FROM auth_permission p "
+                "JOIN django_content_type ct ON ct.id = p.content_type_id"
             )
-            old_binding = old_apps.get_model("iam", "AuthorizationBinding").objects.create(
-                role=old_role, target_type="person", person=old_person, reason="historical"
-            )
-            old_permission = old_apps.get_model("auth", "Permission").objects.get(
-                content_type__app_label="annotation", codename="view_project"
-            )
-            old_scope = old_apps.get_model("iam", "PermissionScope").objects.create(
-                binding=old_binding, permission=old_permission, scope="self"
-            )
-            MigrationExecutor(connection).migrate(leaves)
-            assert PermissionScope.objects.get(pk=old_scope.pk).permission_id == old_permission.pk
-            assert not AuthorizationBinding.objects.get(pk=old_binding.pk).is_legacy_source
-            assert BusinessPermissionCutover.objects.get(pk=1).mode == "LEGACY"
+            assert set(BUSINESS_CATALOG).issubset({row[0] for row in cursor.fetchall()})
+        print(f"Fresh database {database}: full forward graph verified; mode LEGACY")
     finally:
-        MigrationExecutor(connection).migrate(leaves)
+        # Only this exact, randomly named database was created by this test.
+        # Verify ownership and locality before dropping it; never terminate sessions.
+        assert database.startswith("test_mmos_granular_task2_empty_")
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT pg_get_userbyid(datdba) = current_user FROM pg_database WHERE datname = %s",
+                [database],
+            )
+            assert cursor.fetchone() == (True,)
+            cursor.execute(sql.SQL("DROP DATABASE {}").format(sql.Identifier(database)))

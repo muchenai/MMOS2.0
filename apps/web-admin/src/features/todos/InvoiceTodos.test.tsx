@@ -55,8 +55,8 @@ it("retains search and page in the return link and resets page on a new search",
   const source = new URL(new URL(navigate.mock.calls[0][0], window.location.origin).searchParams.get("return_to")!, window.location.origin);
   expect(source.searchParams.get("invoice_todo_page")).toBe("2");
   expect(source.searchParams.get("invoice_todo_search")).toBe("客户");
-  fireEvent.change(screen.getByRole("searchbox", { name: "搜索开票待办" }), { target: { value: "P7" } });
-  fireEvent.keyDown(screen.getByRole("searchbox", { name: "搜索开票待办" }), { key: "Enter", code: "Enter" });
+  fireEvent.change(screen.getByRole("searchbox", { name: "搜索待开票" }), { target: { value: "P7" } });
+  fireEvent.keyDown(screen.getByRole("searchbox", { name: "搜索待开票" }), { key: "Enter", code: "Enter" });
   await waitFor(() => expect(get).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ params: { query: expect.objectContaining({ offset: 0, search: "P7" }) } })));
   expect(new URLSearchParams(window.location.search).get("invoice_todo_page")).toBeNull();
 });
@@ -70,5 +70,5 @@ it("offers a read-only detail action without invoice registration authority", as
 it("clears the list when invoice processing has completed", async () => {
   get.mockResolvedValue(ok({ count: 0, items: [] }));
   render(<AppProviders><InvoiceTodos navigate={vi.fn()} /></AppProviders>);
-  expect(await screen.findByText("暂无待开票事项")).toBeInTheDocument();
+  expect(await screen.findByText("暂无待开票申请")).toBeInTheDocument();
 });

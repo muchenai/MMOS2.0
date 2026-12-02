@@ -19,8 +19,8 @@ for (const width of [1440, 390]) test(`finance overview layout and independent b
   await expect(page.getByText("更正期初余额", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   const readsBefore = balanceReads.length;
-  await page.getByLabel("筛选收付款人").fill("客户甲");
-  await page.getByLabel("筛选收付款人").press("Enter");
+  await page.getByLabel("筛选收付款方").fill("客户甲");
+  await page.getByLabel("筛选收付款方").press("Enter");
   await expect.poll(() => cashReads.some(search => new URLSearchParams(search).get("payer") === "客户甲")).toBe(true);
   expect(balanceReads.length).toBe(readsBefore);
   expect(balanceReads.every(search => !search.includes("payer"))).toBe(true);

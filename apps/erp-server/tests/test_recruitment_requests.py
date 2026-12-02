@@ -7,10 +7,17 @@ from ninja.errors import HttpError
 
 from modules.hr.models import RecruitmentDelivery, RecruitmentRequest
 from modules.hr.recruitment_schemas import RecruitmentForm
-from modules.hr.use_cases.recruitment_requests import (
-    end_recruitment_request,
-    validate_recruitment_form,
-)
+from modules.hr.tasks import maintain_recruitment_requests_task
+from modules.hr.use_cases.recruitment_requests import validate_recruitment_form
+
+
+def test_recruitment_maintenance_is_scheduled_once_per_minute(settings):
+    schedules = [
+        (name, entry["schedule"])
+        for name, entry in settings.CELERY_BEAT_SCHEDULE.items()
+        if entry["task"] == maintain_recruitment_requests_task.name
+    ]
+    assert schedules == [("recruitment-maintenance", 60.0)]
 
 
 def test_reassign_recruitment_request_service_delegates(monkeypatch):
@@ -621,7 +628,7 @@ def test_optional_department_values_are_cleared():
 
 
 @pytest.mark.django_db
-def test_ended_request_stops_unsent_creation_but_keeps_known_record_update():
+def test_repeated_maintenance_ends_request_without_sending_or_dropping_known_update(settings):
     from modules.hr.models import Person
     from modules.iam.models import User
     from modules.organization.models import Organization, Position
@@ -653,8 +660,12 @@ def test_ended_request_stops_unsent_creation_but_keeps_known_record_update():
     update = RecruitmentDelivery.objects.create(
         request=row, version=1, assignment_version=2, operation="UPDATE_HR", record_id="rec1"
     )
-    with patch("modules.approval.services.finish_business_task"):
-        end_recruitment_request(row)
+    settings.FEISHU_RECRUITMENT_WRITE_ENABLED = False
+    with patch("modules.approval.services.finish_business_task") as finish:
+        assert maintain_recruitment_requests_task.run() == 0
+        assert maintain_recruitment_requests_task.run() == 0
+    finish.assert_called_once()
+    assert row.events.filter(action="ENDED").count() == 1
     row.refresh_from_db()
     create.refresh_from_db()
     update.refresh_from_db()

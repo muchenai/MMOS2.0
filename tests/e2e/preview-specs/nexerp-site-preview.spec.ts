@@ -14,9 +14,9 @@ const landings = [
   ["/output-attendance", "产出出勤", ["项目中心", "项目管理"], null, "合成产出项目"],
   ["/acceptances", "验收管理", ["项目中心", "项目管理"], null, "暂无数据"],
   ["/project-group-settings", "项目配置", ["项目中心"], "项目配置", "暂无已验证的同步配置"],
-  ["/finance/customers", "客户管理", ["财务"], "客户管理", "合成客户"],
-  ["/invoices", "开票台账", ["财务"], null, "SYNTH-INV-002"],
-  ["/receipts", "收款台账", ["财务"], null, "SYNTH-RCP-003"],
+  ["/finance/customers", "客户管理", [], "客户管理", "合成客户"],
+  ["/invoices", "开票", ["财务", "开票与回款"], null, "SYNTH-INV-002"],
+  ["/receipts", "回款", ["财务", "开票与回款"], null, "SYNTH-RCP-003"],
   ["/people", "人员主库", ["人事管理"], "人员主库", "合成人员"],
   ["/hr-approvals/types/OUTING_REQUEST", "外出申请", ["人事管理", "人事审批"], "外出申请", "审批记录待接入"],
   ["/hr-approvals/types/PERSONAL_INFO_CHANGE", "主库个人信息变更申请/提交", ["人事管理", "人事审批"], "主库个人信息变更申请/提交", "接入暂缓"],
@@ -44,8 +44,8 @@ for (const [path, label, ancestors, heading, content] of landings) {
     await nav.getByRole("menuitem", { name: label, exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`${path.replaceAll("/", "\\/")}$`));
     if (path === "/invoices") {
-      await expect(page.getByRole("tab", { name: "开票事项" })).toHaveAttribute("aria-selected", "true");
-      await page.getByRole("tab", { name: "历史开票" }).click();
+      await expect(page.getByRole("tab", { name: "开票申请" })).toHaveAttribute("aria-selected", "true");
+      await page.getByRole("tab", { name: "发票" }).click();
     }
     await expect(page.locator("#main-content")).toContainText(content);
     if (heading) {
@@ -115,6 +115,6 @@ test("account settings and todo header preserve original surfaces", async ({ pag
   await expect(page.getByRole("heading", { name: "我的设置", exact: true })).toBeVisible();
   await expect(page.getByText("暂无可配置的个人设置", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "待办，2 项待处理", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "待办中心", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "待办中心", exact: true })).toBeVisible();
   await expect(page.getByRole("table")).toContainText("多语种客服语音质量评估");
 });

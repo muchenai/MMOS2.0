@@ -193,6 +193,8 @@ class Candidate(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    work_experience_summary = models.TextField(null=True, blank=True, editable=False)
+
     class Meta:
         db_table = "candidate"
         permissions = [
@@ -210,6 +212,12 @@ class Candidate(models.Model):
                 | models.Q(training_department__isnull=True),
                 name="hr_candidate_training_single_scope",
             ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["status", "training_department_id"], name="hr_cand_status_dept_idx"
+            ),
+            models.Index(fields=["status", "training_project_id"], name="hr_cand_status_proj_idx"),
         ]
 
     def __str__(self):
@@ -237,6 +245,9 @@ class PendingOnboarding(models.Model):
         permissions = [
             ("view_onboarding_cases", "查看入职办理"),
             ("manage_onboarding_cases", "办理入职"),
+        ]
+        indexes = [
+            models.Index(fields=["status", "person"], name="hr_pending_status_person_idx"),
         ]
 
     def __str__(self):
@@ -377,14 +388,17 @@ class OnboardingMaterialIntake(models.Model):
     recruitment_number = models.CharField(max_length=128)
     token_digest = models.CharField(max_length=64, unique=True)
     issued_by = models.ForeignKey("iam.User", on_delete=models.PROTECT)
-    expires_at = models.DateTimeField()
+    # 为空表示长期有效：入职资料填写页链接不设有效期（2026-12-01 需求）。
+    expires_at = models.DateTimeField(null=True, blank=True)
     receipt = models.OneToOneField(
         "hr.OnboardingMaterialReceipt", null=True, blank=True, on_delete=models.PROTECT
     )
     materials = models.JSONField(default=dict, blank=True)
-    # Applicant evidence stays in materials. Only the five permitted contact overrides live here.
+    # Applicant evidence stays in materials. Each correction scope owns its overrides.
     contact_overrides = models.JSONField(default=dict, blank=True)
     education_overrides = models.JSONField(default=dict, blank=True)
+    personal_overrides = models.JSONField(default=dict, blank=True)
+    bank_overrides = models.JSONField(default=dict, blank=True)
     # Shared revision for all authorized corrections to this submission.
     contact_version = models.PositiveIntegerField(default=0)
     attachment_paths = models.JSONField(default=dict, blank=True)
@@ -397,6 +411,8 @@ class OnboardingMaterialIntake(models.Model):
             ("correct_onboarding_material_contacts", "更正未建档入职联系资料"),
             ("correct_onboarding_material_education", "更正未建档入职学历与能力资料"),
             ("correct_onboarding_material_attachments", "更正未建档入职资料附件"),
+            ("correct_onboarding_material_personal", "更正未建档入职本人及证件资料"),
+            ("correct_onboarding_material_bank", "更正未建档入职银行资料"),
         ]
         constraints = [
             models.CheckConstraint(

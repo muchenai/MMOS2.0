@@ -16,6 +16,13 @@ it("shows a real zero amount and lets restricted views see state without any amo
   expect(screen.queryByText("单价")).not.toBeInTheDocument();
 });
 
+it("keeps training days visible and hides payroll amounts in project profiles", () => {
+  render(<TrainingSubsidySummary showAmounts={false} reload={() => {}}
+    subsidy={{ state: "generated", basis: "day_one", can_retry: false, money: { days: "2", unit_rate: 80, amount: 160, history: [] } }} />);
+  expect(screen.getByText("2 天")).toBeInTheDocument();
+  expect(screen.queryByText(/单价|应发金额|160 元|80 元/)).not.toBeInTheDocument();
+});
+
 it("reads failed state without writing and retries the same candidate only on action", async () => {
   const submit = vi.mocked(hrApi.recordLocalTrainingAction).mockResolvedValue(true);
   const reload = vi.fn();

@@ -31,6 +31,17 @@ from .onboarding_handoffs import OnboardingHandoff
 from .people import (
     EmploymentAssignment,
     Person,
+    PersonMonthlyCostLabel,
+)
+from .personal_information import PersonInformationChange
+from .project_training import (
+    CandidateTrainingWriteback,
+    ProjectTrainingEnrollment,
+    ProjectTrainingPolicyRevision,
+    ProjectTrainingReminder,
+    ProjectTrainingReminderRead,
+    TrainingCheckout,
+    TrainingNotificationDelivery,
 )
 from .recruitment import (
     Candidate,
@@ -58,8 +69,17 @@ from .recruitment_requests import (
     RecruitmentRequestEvent,
     RecruitmentRequestRevision,
 )
+from .work_experience import WorkExperienceJob
 
 __all__ = [
+    "WorkExperienceJob",
+    "CandidateTrainingWriteback",
+    "ProjectTrainingEnrollment",
+    "ProjectTrainingPolicyRevision",
+    "ProjectTrainingReminder",
+    "ProjectTrainingReminderRead",
+    "TrainingCheckout",
+    "TrainingNotificationDelivery",
     "CandidateNumberCounter",
     "CandidateNumberReservation",
     "CandidateSourceRecord",
@@ -104,7 +124,12 @@ __all__ = [
     "SocialInsuranceRecord",
     "InternInsurance",
     "Person",
+    "PersonInformationChange",
+    "PersonMonthlyCostLabel",
     "EmploymentAssignment",
     "PersonBankAccount",
     "PersonBankAccountSource",
 ]
+from .renewal_execution import RenewalNotification, RenewalSigningAttempt
+
+__all__ += ["RenewalNotification", "RenewalSigningAttempt"]

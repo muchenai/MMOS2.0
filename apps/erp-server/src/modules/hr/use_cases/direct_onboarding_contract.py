@@ -21,7 +21,7 @@ from ninja.errors import HttpError
 
 from modules.audit.services import record_business_operation
 from modules.integration import services as integration_services
-from modules.integration.direct_contract_types import (
+from modules.integration.types import (
     DirectContractNonCreationEvidence,
     DirectContractResult,
 )
@@ -730,34 +730,24 @@ def _mark_contract_failed(row, result: DirectContractResult) -> None:
 
 def _notify_contract_failed(onboarding_id: int, reason: str) -> None:
     """Best-effort Feishu notice to the configured HR owner; never raises."""
-    from modules.iam.models import FeishuIdentity
-    from modules.integration.feishu.apps import business_app
-    from modules.integration.feishu.bot_client import FeishuBotClient
-
     owner_id = getattr(settings, "HR_ONBOARDING_BUSINESS_OWNER_USER_ID", None)
     if not owner_id:
         logger.info("contract_failed_notice_skipped onboarding=%s reason=no_owner", onboarding_id)
         return
     try:
-        app = business_app("hr").require_credentials()
-        user_id = (
-            FeishuIdentity.objects.filter(app_id=app.app_id, user_id=owner_id)
-            .values_list("feishu_user_id", flat=True)
-            .first()
-        )
-        if not user_id:
-            logger.info(
-                "contract_failed_notice_skipped onboarding=%s reason=no_feishu_identity",
-                onboarding_id,
-            )
-            return
-        FeishuBotClient("hr").send_text(
-            user_id,
+        sent = integration_services.send_hr_user_notice(
+            owner_id,
             f"入职合同未完成签署：{reason}。入职单 {onboarding_id} 已转入待核对。",
             message_key=f"onboarding-contract-failed:{onboarding_id}",
         )
     except Exception:
         logger.warning("contract_failed_notice_failed onboarding=%s", onboarding_id, exc_info=True)
+        return
+    if not sent:
+        logger.info(
+            "contract_failed_notice_skipped onboarding=%s reason=no_feishu_identity",
+            onboarding_id,
+        )
 
 
 @transaction.atomic

@@ -6,6 +6,7 @@ current HR role and payroll versions are accessed only through public services.
 
 import hashlib
 import json
+from copy import copy
 from datetime import timedelta
 from decimal import Context, Decimal, localcontext
 from fractions import Fraction
@@ -47,7 +48,20 @@ from .aggregation import (
     select_external_rate,
 )
 from .formulas import FormulaResult, weekly_value
+from .monthly_pricing import (
+    GRADE_START,
+    LABEL_MISSING,
+    RATE_MISSING,
+    read_monthly_pricing,
+)
 from .numeric_policy import BASELINE, EMPTY_PROJECT_PAYMENT_DIGEST, MissingSourceColumn
+
+# "report": dashboard/weekly reports use the submitted checked quantity when present.
+# "output": project details always use the output-table quantity (2.15.0 §4).
+VALUE_BASES = frozenset({"report", "output"})
+# Non-blocking: a later sync read nothing, so an earlier successful import stays
+# in effect for the named dates (2.15.0 §8).
+RETAINED_OUTPUT = "retained:output_sync_failure"
 
 SOURCE_NUMERIC_COLUMNS = {
     "attendance_hours": "出勤工时",
@@ -115,6 +129,12 @@ def _hash(value):
 def position_cost_lineage(source, fact, role, day):
     """Read ID lineage; old saved snapshots retain explicit name compatibility."""
     snapshot = source["snapshot"]
+    labels = snapshot.get("monthly_cost_labels", {})
+    if f"{fact.person_id}:{day:%Y-%m}" in labels:
+        return [day.replace(day=1).isoformat()]
+    # Snapshots written by the December pilot keyed labels by person alone.
+    if day.replace(day=1) == GRADE_START and str(fact.person_id) in labels:
+        return [GRADE_START.isoformat()]
     if not snapshot.get("position_cost_identity"):
         return snapshot.get("role_costs", {}).get(f"{role}:{day:%Y-%m}")
     roles = snapshot.get("roles", {})
@@ -165,6 +185,20 @@ def job_has_current_locator(job, config):
 def fact_has_current_attempt(fact, latest):
     return bool(
         latest and fact.last_job_id == latest.pk and latest.status in {"SUCCEEDED", "PARTIAL"}
+    )
+
+
+def job_read_source(job):
+    """Whether an attempt read the source; only its rows can replace imported facts.
+
+    Row-level failures read the source and keep blocking the affected dates. A
+    whole-read failure, an unfinished or unapproved request and a canceled job
+    read nothing, so the last successful import stays in effect (2.15.0 §8).
+    Facts are written only by the successful read transaction, so none of these
+    attempts leaves partial rows behind.
+    """
+    return job.status in {"SUCCEEDED", "PARTIAL"} or (
+        job.status == "FAILED" and job.error_code == "row_errors"
     )
 
 
@@ -285,14 +319,21 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
         jobs=type_jobs,
     )
     rejected_fact_ids = {pk for issue in type_issues for pk in issue["_fact_ids"]}
-    # Later overlapping attempts replace earlier coverage, including failures.
+    # Later overlapping reads replace earlier coverage, including row failures.
+    # Attempts that read nothing never replace an earlier read (2.15.0 §8).
     coverage = set()
     latest_by_day = {}
+    unread_by_day = {}
     for job in jobs:
-        errors = list(job.row_errors.all())
+        read = job_read_source(job)
+        errors = list(job.row_errors.all()) if read else []
         lo, hi = max(start, job.date_from), min(cutoff, job.date_to)
         for offset in range((hi - lo).days + 1):
             day = lo + timedelta(days=offset)
+            if not read:
+                unread_by_day[day] = job
+                continue
+            unread_by_day.pop(day, None)
             latest_by_day[day] = job
             if not job_has_current_locator(job, config) or job_blocks_date(job, errors, day):
                 coverage.discard(day)
@@ -305,10 +346,10 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
         required_start + timedelta(days=i)
         for i in range(max(0, (cutoff - required_start).days + 1))
     }
-    # Empty dates need no output and no sync proof. Only actual attempted reads
-    # that failed remain blocking; never confuse an unreadable row with no work.
-    uncovered = (required & latest_by_day.keys()) - coverage
-    uncovered_jobs = {latest_by_day[day].pk for day in uncovered if day in latest_by_day}
+    # Empty dates need no output and no sync proof. Attempted dates without a
+    # successful read stay blocking: a failed refresh never completes a period.
+    uncovered = (required & (latest_by_day.keys() | unread_by_day.keys())) - coverage
+    uncovered_jobs = {(latest_by_day.get(day) or unread_by_day[day]).pk for day in uncovered}
     coverage_context = {
         "count": len(uncovered),
         "dates": sorted(day.isoformat() for day in uncovered),
@@ -319,6 +360,18 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
     warnings = []
     if jobs and jobs[-1].status != "SUCCEEDED":
         (issues if uncovered else warnings).append("incomplete:latest_output_sync")
+    # Dates still shown from an earlier successful read after a later attempt
+    # read nothing: keep the result, but name the failed refresh and its range.
+    retained = sorted(day for day in required & unread_by_day.keys() if day in coverage)
+    retained_jobs = sorted({unread_by_day[day].pk for day in retained})
+    retained_context = {
+        "count": len(retained),
+        "dates": [day.isoformat() for day in retained],
+        "job_ids": retained_jobs,
+        "job_id": retained_jobs[0] if len(retained_jobs) == 1 else None,
+    }
+    if retained:
+        warnings.append(RETAINED_OUTPUT)
     roles = (
         source_reads.roles_for(facts)
         if source_reads is not None
@@ -347,6 +400,14 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
     )
     inputs, role_lineage, rate_ids = [], {}, set()
     cost_cache = {}
+    monthly_lineage = {}
+    pricing = {}
+    if any(fact.work_date >= GRADE_START for fact in facts):
+        pricing = (
+            source_reads.monthly_pricing
+            if source_reads is not None
+            else read_monthly_pricing(facts)
+        )
     for fact in facts:
         projection = roles.get(fact.person_id, {})
         kind = _classification(fact, projection.get("person_type"))
@@ -354,6 +415,8 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
         position_id, company_id = projection.get("position_id"), projection.get("company_id")
         cost_key = (position_id, company_id, fact.work_date.replace(day=1))
         needs_position_cost = kind == "internal" and fact.work_type != "培训"
+        monthly_cost = needs_position_cost and fact.work_date >= GRADE_START
+        needs_position_cost = needs_position_cost and not monthly_cost
         if position_id and needs_position_cost and cost_key not in cost_cache:
             cost_cache[cost_key] = (
                 source_reads.position_cost(position_id, company_id, fact.work_date)
@@ -363,6 +426,23 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
                 )
             )
         cost = cost_cache.get(cost_key) if needs_position_cost else None
+        hourly_cost = cost.hourly_cost if cost else None
+        label, monthly_issue = None, None
+        if monthly_cost:
+            labels, monthly_rates = pricing[fact.work_date.replace(day=1)]
+            assignment = labels.get(fact.person_id, {})
+            label = assignment.get("label") or None
+            rate = monthly_rates.get(label)
+            hourly_cost = rate / 8 if rate is not None else None
+            if rate is None:
+                monthly_issue = (
+                    LABEL_MISSING if not label and assignment.get("pending") else RATE_MISSING
+                )
+            monthly_lineage[f"{fact.person_id}:{fact.work_date:%Y-%m}"] = [
+                label,
+                monthly_issue,
+                str(rate) if rate is not None else None,
+            ]
         if role and cost:
             role_lineage[f"{position_id}:{company_id}:{fact.work_date:%Y-%m}"] = [
                 cost.effective_month.isoformat() if cost.effective_month else None,
@@ -423,7 +503,9 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
                 if piecework
                 else fact.effective_quantity,
                 qc_passed_quantity=qc_passed_quantity(fact),
-                hourly_cost=cost.hourly_cost if cost else None,
+                hourly_cost=hourly_cost,
+                cost_label=label,
+                monthly_cost_issue=monthly_issue,
                 external_rate=rate.unit_rate if rate else None,
                 external_pricing_method=rate.pricing_method if rate else None,
                 external_rate_date=rate.effective_from if rate else None,
@@ -488,6 +570,8 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
         "calendar_company_id": calendar_company_id,
         "cutoff": str(cutoff),
     }
+    if monthly_lineage:
+        snapshot["monthly_cost_labels"] = monthly_lineage
     if piecework:
         snapshot["piecework_quantity_source"] = "有效产出量"
     classifications = {
@@ -513,6 +597,7 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
         "latest_job": jobs[-1] if jobs else None,
         "warnings": tuple(warnings),
         "coverage_context": coverage_context,
+        "retained_context": retained_context,
     }
 
 
@@ -520,11 +605,24 @@ def calculate_report(
     report,
     *,
     include_cost_detail=False,
+    include_calculation_detail=True,
     include_calculation_rows=False,
     coverage_start=None,
     source_reads=None,
+    value_basis="report",
 ):
-    """Internal deterministic read calculation; never updates report or source facts."""
+    """Internal deterministic read calculation; never updates report or source facts.
+
+    ``value_basis="output"`` ignores the PM-checked quantity, so project details
+    always show the output-table value (2.15.0 §1.2, §4). Costs, manual charges
+    and the first submission month still come from the report, and the input
+    fingerprint excludes the checked quantity, so cache freshness is unchanged.
+    """
+    if value_basis not in VALUE_BASES:
+        raise ValueError(f"unsupported value basis: {value_basis}")
+    if value_basis == "output" and _decimal(report.checked_quantity) is not None:
+        report = copy(report)
+        report.checked_quantity = None
     source = (
         load_report_sources(report, coverage_start=coverage_start)
         if source_reads is None
@@ -625,16 +723,29 @@ def calculate_report(
     all_issues.extend(
         issue for issue in allocation.issues + charges.issues if issue not in all_issues
     )
-    costs_by_day = {}
+    inputs_by_day = {}
+    internal_by_day = {}
     for item in source["inputs"]:
-        costs_by_day.setdefault(item.day, []).append(result.source_costs[item.source_id])
+        inputs_by_day.setdefault(item.day, []).append(item)
+        if item.source_kind != "external":
+            item_cost = result.source_costs[item.source_id]
+            internal_by_day.setdefault(item.day, []).append(
+                item_cost
+                if item.source_kind == "internal"
+                else FormulaResult(None, ("unknown:source_kind",))
+            )
+    monthly_pricing = bool(source["snapshot"].get("monthly_cost_labels"))
+    people_by_fact = (
+        {fact.pk: fact.person_id for fact in source["facts"]} if monthly_pricing else {}
+    )
     daily = []
     shares = {row.day: row for row in allocation.days}
     charge_shares = {row.day: row for row in charges.days}
     for offset in range(7):
         day = report.week_start + timedelta(days=offset)
         share = shares.get(day)
-        day_costs = costs_by_day.get(day, [])
+        day_inputs = inputs_by_day.get(day, [])
+        day_costs = [result.source_costs[item.source_id] for item in day_inputs]
         # Inputs are already bounded by cutoff. An empty day contributes zero;
         # absence (including future dates) is not a failed or unreadable record.
         known_cost = not source["issues"] and all(
@@ -647,7 +758,15 @@ def calculate_report(
             if known_cost and not charges.issues
             else None
         )
-        value = (share.value if share else Fraction(0)) if not allocation.issues else None
+        allocated_value = (share.value if share else Fraction(0)) if not allocation.issues else None
+        value = allocated_value
+        internal_costs = internal_by_day.get(day, ())
+        internal = (
+            sum((item.value for item in internal_costs), Fraction(0))
+            if not source["issues"]
+            and all(item.value is not None and not item.issues for item in internal_costs)
+            else None
+        )
         if (
             not zero_revenue
             and _decimal(report.checked_quantity) is None
@@ -672,6 +791,8 @@ def calculate_report(
                 if value is not None and cost is not None
                 else None,
                 "value_exact": _exact(value),
+                "operating_allocated_value_exact": _exact(allocated_value),
+                "internal_cost_exact": _exact(internal),
                 "cost_exact": _exact(cost),
                 "profit_exact": _exact(value - cost)
                 if value is not None and cost is not None
@@ -679,6 +800,17 @@ def calculate_report(
                 "allocation_basis": "按周核对产值及人工费用按公司工作日均摊，非实际逐日产值",
             }
         )
+        if monthly_pricing:
+            from .monthly_pricing import daily_pricing_evidence
+
+            daily[-1]["monthly_pricing"] = daily_pricing_evidence(
+                day_inputs,
+                result.source_costs,
+                people_by_fact,
+                manual,
+                source_issues=source["issues"],
+                charge_issues=charges.issues,
+            )
     details = {
         key: {
             "value": amount_text(metric.value),
@@ -757,13 +889,22 @@ def calculate_report(
         "cost_complete": details["cost"]["complete"],
         "profit_complete": details["value"]["complete"] and details["cost"]["complete"],
     }
-    if include_cost_detail:
+    grade_detail = monthly_pricing or any(
+        row.day >= GRADE_START and row.source_kind == "internal" and row.work_type != "培训"
+        for row in source["inputs"]
+    )
+    if include_cost_detail or (grade_detail and report.pk):
         from .cost_detail import project_cost_detail
 
         payload["cost_detail"] = project_cost_detail(report, source, result, metrics, charges)
-    from .calculation_detail import build_calculation_detail
+        if grade_detail:
+            for line in payload["cost_detail"]["rows"]:
+                line["work_date"] = line["work_date"].isoformat()
+                line["week_start"] = line["week_start"].isoformat()
+    if include_calculation_detail:
+        from .calculation_detail import build_calculation_detail
 
-    payload["calculation_detail"] = build_calculation_detail(
-        report, source, result, metrics, include_rows=include_calculation_rows
-    )
+        payload["calculation_detail"] = build_calculation_detail(
+            report, source, result, metrics, include_rows=include_calculation_rows
+        )
     return payload

@@ -4,7 +4,7 @@ from ninja.errors import HttpError
 
 from erp_server.business import ERRORS
 from modules.integration import services as integration
-from modules.integration.dto.finance_approval_source import FinanceApprovalSourceError
+from modules.integration.types import FinanceApprovalSourceError
 
 from . import services
 from .part_time_settlement_schemas import (

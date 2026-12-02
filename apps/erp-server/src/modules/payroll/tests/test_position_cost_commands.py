@@ -8,6 +8,8 @@ import pytest
 from django.contrib.auth.models import Permission
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from ninja.errors import HttpError
 from tests.granular_helpers import (
     activate_granular_permissions,
@@ -351,6 +353,48 @@ def test_full_options_expose_codes_for_same_name_positions(roster, client):
     assert items[peer.pk] == "distinguishable-peer"
 
 
+def test_options_and_history_name_the_company_and_operator(roster, client):
+    actor, person, company, position = roster
+    apply(actor, [command(position)])
+    login(client, actor)
+    options = client.get("/api/v1/payroll/position-costs/options")
+    assert options.status_code == 200
+    names = {item["id"]: item["company_name"] for item in options.json()["items"]}
+    assert names[position.pk] == company.organization_name
+    history = client.get("/api/v1/payroll/position-costs/changes")
+    assert history.status_code == 200
+    row = history.json()["items"][0]
+    assert (row["actor_id"], row["actor_name"]) == (actor.pk, person.name)
+
+
+def test_hidden_operator_field_hides_both_operator_id_and_name(roster):
+    actor, person, _, position = roster
+    apply(actor, [command(position)])
+    grant_operation(person, "iam.fin_position_cost_actor_name_view", effect="deny")
+    row = services.list_position_cost_changes(actor)["items"][0]
+    assert row["field_access"]["actor_name"]["read"] != "full"
+    assert (row["actor_id"], row["actor_name"]) == (None, None)
+
+
+def test_history_page_reads_operator_names_in_bounded_queries(roster):
+    actor, _, company, position = roster
+    peers = [
+        Position.objects.create(
+            position_code=f"history-{index}", position_name=f"history {index}", company=company
+        )
+        for index in range(5)
+    ]
+    apply(actor, [command(item) for item in (position, *peers)])
+    services.list_position_cost_changes(actor, limit=1)  # Warm per-process caches first.
+    counts = []
+    for limit in (1, 6):
+        with CaptureQueriesContext(connection) as queries:
+            page = services.list_position_cost_changes(actor, limit=limit)
+        assert len(page["items"]) == limit
+        counts.append(len(queries))
+    assert counts[0] == counts[1]
+
+
 def test_noninteractive_principal_and_legacy_ordinary_rejected(roster):
     actor, _, _, position = roster
     User.objects.filter(pk=actor.pk).update(is_integration_principal=True, password="!")
@@ -384,8 +428,8 @@ def test_mixed_modes_restore_evolving_batch_timeline(roster):
         daily_cost="100",
     )
     commands = [
-        command(position, value="180"),
-        command(position, "2026-11", value="200", mode="MONTH_ONLY"),
+        command(position, "2026-09", value="180"),
+        command(position, "2026-10", value="200", mode="MONTH_ONLY"),
     ]
     result = apply(actor, commands)
     assert result["groups"][0]["status"] == "APPLIED"
@@ -394,16 +438,16 @@ def test_mixed_modes_restore_evolving_batch_timeline(roster):
             "effective_month", "daily_cost"
         )
     )
-    assert rows[date(2026, 12, 1)] == Decimal("180")
+    assert rows[date(2026, 11, 1)] == Decimal("180")
 
 
 @pytest.mark.parametrize(
     ("months", "expected"),
     [
-        (("2026-10", "2026-11", "2026-12"), {date(2027, 1, 1): Decimal("100")}),
+        (("2026-08", "2026-09", "2026-10"), {date(2026, 11, 1): Decimal("100")}),
         (
-            ("2026-10", "2026-12"),
-            {date(2026, 11, 1): Decimal("100"), date(2027, 1, 1): Decimal("100")},
+            ("2026-08", "2026-10"),
+            {date(2026, 9, 1): Decimal("100"), date(2026, 11, 1): Decimal("100")},
         ),
     ],
 )
@@ -467,22 +511,33 @@ def test_month_only_and_delete_later_boundary_remain_allowed(roster):
     later = PositionCostVersion.objects.create(
         position=position,
         position_name=position.position_name,
-        effective_month=date(2026, 12, 1),
+        effective_month=date(2026, 11, 1),
         daily_cost="200",
     )
     result = apply(
         actor,
         [
-            command(position, mode="MONTH_ONLY"),
-            command(position, "2026-12", operation="DELETE", version=1),
+            command(position, "2026-09", mode="MONTH_ONLY"),
+            command(position, "2026-11", operation="DELETE", version=1),
         ],
     )
     assert result["groups"][0]["status"] == "APPLIED"
     later.refresh_from_db()
     assert later.deleted_at is not None
     assert PositionCostVersion.objects.get(
-        position=position, effective_month=date(2026, 11, 1), deleted_at__isnull=True
+        position=position, effective_month=date(2026, 10, 1), deleted_at__isnull=True
     ).daily_cost == Decimal("100")
+
+
+def test_grade_cutover_closes_legacy_writes_and_implicit_restoration(roster):
+    actor, _, _, position = roster
+    preview = services.preview_position_cost_batch(actor, [command(position, "2026-12")])
+    assert preview["groups"][0]["error"] == "USE_GRADE_COST_STANDARD"
+    result = apply(actor, [command(position, "2026-11", mode="MONTH_ONLY")])
+    assert result["groups"][0]["status"] == "APPLIED"
+    change = services.get_position_cost_change(result["groups"][0]["change_id"])
+    assert change["intervals"] == [{"start": "2026-11-01", "end": "2026-12-01"}]
+    assert not PositionCostVersion.objects.filter(effective_month__gte=date(2026, 12, 1)).exists()
 
 
 @pytest.mark.parametrize("filter_key", ["search", "position_name"])

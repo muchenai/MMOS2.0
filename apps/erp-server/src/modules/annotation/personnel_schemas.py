@@ -6,8 +6,14 @@ from pydantic import Field, StrictBool
 
 from erp_server.business import PositiveId, StrictSchema
 
+from .output_schemas import OutputFactPage
+
 
 class ProjectPersonnelOut(Schema):
+    person_id: int | None = None
+    candidate_id: int | None = None
+    onboarding_id: int | None = None
+    can_assess_training: bool = False
     key: str
     employee_no: str
     name: str
@@ -15,6 +21,9 @@ class ProjectPersonnelOut(Schema):
     member_type: str = "INTERNAL"
     external_subject_id: int | None = None
     identity_status: str | None = None
+    training_stage: str | None = None
+    onboarding_anomalies: list[str] = Field(default_factory=list)
+    special_plans: list[str] = Field(default_factory=list)
     current_member: bool = False
     roles: list[str]
     sources: list[str] = Field(default_factory=list)
@@ -22,6 +31,28 @@ class ProjectPersonnelOut(Schema):
     first_work_date: date | None = None
     last_work_date: date | None = None
     relation_review_state: Literal["NORMAL", "HISTORICAL", "PENDING_REVIEW"] = "NORMAL"
+
+
+class ProjectPersonnelSummaryRow(ProjectPersonnelOut):
+    project_id: int
+    project_code: str
+    project_name: str
+
+
+class ProjectPersonnelSummary(Schema):
+    count: int
+    people_count: int
+    items: list[ProjectPersonnelSummaryRow]
+
+
+class ProjectPersonnelHistoryProject(Schema):
+    id: int
+    name: str
+    logical_source_id: str | None = None
+
+
+class ProjectPersonnelHistory(OutputFactPage):
+    projects: list[ProjectPersonnelHistoryProject]
 
 
 class ProjectMemberAction(Schema):
