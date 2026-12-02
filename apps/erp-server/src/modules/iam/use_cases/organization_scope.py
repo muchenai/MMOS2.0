@@ -75,7 +75,7 @@ def _department_chain(department_id, company_id, context):
 def resolve_read_scope(person, operation, context):
     """纯求值：该次即时解释器的完整来源，不把局部范围压成 self/all。"""
     company_id = _company(context)
-    assignment = qualify(person, context)[1]
+    assignment = qualify(person, context, allow_leaving=True)[1]
     partitions = []
     for effect in ("allows", "denies"):
         everything, departments, people = False, set(), set()

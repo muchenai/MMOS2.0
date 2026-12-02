@@ -20,6 +20,7 @@ from modules.iam.services import (
     active_person_id,
     business_permission_scope,
     business_permissions_enabled,
+    existing_rights_employment,
 )
 from modules.organization.models import Organization, Position
 from modules.organization.services import position_is_selectable
@@ -200,8 +201,9 @@ def _current_assignments_for_people(person_ids):
 
 def _assignment(actor):
     person_id = active_person_id(actor)
+    # The actor's own assignment: a LEAVING actor keeps it until the access cutoff.
     person = Person.objects.filter(
-        pk=person_id, status="ACTIVE", employment_status="EMPLOYED"
+        existing_rights_employment(timezone.now()), pk=person_id, status="ACTIVE"
     ).first()
     rows = list(_current_assignments(person_id)) if person else []
     if len(rows) != 1:
@@ -228,8 +230,11 @@ def recruitment_manager_eligible(actor):
     if not position_id or not Position.objects.filter(pk=position_id, status="ACTIVE").exists():
         return False
     person_id = active_person_id(actor)
+    # A position-based existing right: kept by a LEAVING manager until the access cutoff.
     return (
-        Person.objects.filter(pk=person_id, status="ACTIVE", employment_status="EMPLOYED").exists()
+        Person.objects.filter(
+            existing_rights_employment(timezone.now()), pk=person_id, status="ACTIVE"
+        ).exists()
         and _current_assignments(person_id).filter(position_id=position_id).count() == 1
         and _current_assignments(person_id).count() == 1
     )
@@ -250,7 +255,7 @@ def recruitment_manager_eligibilities(actors):
         return result
     links = active_person_ids(actors)
     people = Person.objects.filter(
-        pk__in=links.values(), status="ACTIVE", employment_status="EMPLOYED"
+        existing_rights_employment(timezone.now()), pk__in=links.values(), status="ACTIVE"
     ).values_list("pk", flat=True)
     counts = (
         _current_assignments_for_people(people)

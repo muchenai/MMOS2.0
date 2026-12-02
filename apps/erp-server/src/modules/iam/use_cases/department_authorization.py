@@ -21,7 +21,8 @@ from .organization_scope import resolve_read_scope
 
 def _signature(person, context, now):
     """包含未来角色及未开通账号人员，比较真实范围而不只比较范围标签。"""
-    assignment = qualify(person, context)[1]
+    # Same qualification as the runtime evaluator, so the simulation reports real scopes.
+    assignment = qualify(person, context, allow_leaving=True)[1]
     if assignment is None:
         return {}
     scopes = []

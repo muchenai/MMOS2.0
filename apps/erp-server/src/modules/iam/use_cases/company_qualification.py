@@ -11,7 +11,7 @@ from modules.organization.models import Organization, Position
 
 
 def assignment_context(now, *, person_ids):
-    from .lifecycle_access import access_ended_person_ids
+    from .lifecycle_access import access_ended_person_ids, resignation_pending_person_ids
 
     assignments = {}
     today = timezone.localdate(now)
@@ -24,8 +24,14 @@ def assignment_context(now, *, person_ids):
     )
     people = {}
     pending = set(person_ids)
+    # Projected in the same person reads (managers included), never an extra query.
+    resigning = Q(pk__in=resignation_pending_person_ids(now))
     while pending:
-        loaded = list(Person.objects.filter(pk__in=pending).order_by("pk"))
+        loaded = list(
+            Person.objects.filter(pk__in=pending)
+            .annotate(resignation_pending=resigning)
+            .order_by("pk")
+        )
         people.update((row.pk, row) for row in loaded)
         pending = {row.manager_id for row in loaded if row.manager_id} - people.keys()
     departments = {
@@ -51,15 +57,25 @@ def assignment_context(now, *, person_ids):
         people=people,
         assignments=assignments,
         access_ended=set(ended),
+        resignation_pending={pk for pk, row in people.items() if row.resignation_pending},
     )
 
 
-def employee_valid(person):
+def employee_valid(person, *, resigning=frozenset()):
+    """在职内部人员。
+
+    离职中（LEAVING）只在 ``resigning`` 列出的人员上仍算有效：已核验、尚未到访问截止的
+    离职计划内，现有权限保留到最后工作日。新业务选择不传 ``resigning``，仍只认在职。
+    """
     return bool(
         person
         and person.status == "ACTIVE"
         and person.person_type == "INTERNAL"
-        and person.employment_status in {None, "EMPLOYED", "LEAVING"}
+        and (
+            person.employment_status in {None, "EMPLOYED"}
+            or person.employment_status == "LEAVING"
+            and person.pk in resigning
+        )
     )
 
 
@@ -117,21 +133,31 @@ def _department_structure_valid(department_id, company_id, context, *, existing)
     return False
 
 
-def manager_valid(manager_id, person, context):
+def manager_valid(manager_id, person, context, *, resigning=frozenset()):
     visited = {person.pk}
     while manager_id:
         if manager_id in visited:
             return False
         visited.add(manager_id)
         manager = context["people"].get(manager_id)
-        if not employee_valid(manager) or manager.company_id != person.company_id:
+        if (
+            not employee_valid(manager, resigning=resigning)
+            or manager.company_id != person.company_id
+        ):
             return False
         manager_id = manager.manager_id
     return True
 
 
-def qualify(person, context):
-    if not employee_valid(person):
+def qualify(person, context, *, allow_leaving=False):
+    """现有权限、目录开户和账号就绪均可使用 ``allow_leaving``。
+
+    仅已核验且未取消的离职计划可在截止前保留任职资格。新任职、新主管等选择默认排除离职中人员。
+
+    访问截止仍以 ``access_ended`` 为准，定时任务未运行也不会在截止后保留权限。
+    """
+    resigning = context.get("resignation_pending", frozenset()) if allow_leaving else frozenset()
+    if not employee_valid(person, resigning=resigning):
         return "PERSON_INELIGIBLE", None
     if person.pk in context.get("access_ended", set()):
         return "PERSON_INELIGIBLE", None
@@ -156,19 +182,22 @@ def qualify(person, context):
         not existing_department_valid(row.organization_id, row.company_id, context)
         or row.position_id is not None
         and (not _resource_valid(position, existing=True) or position.company_id != row.company_id)
-        or not manager_valid(row.manager_id, person, context)
+        or not manager_valid(row.manager_id, person, context, resigning=resigning)
     ):
         return "STRUCTURE_INVALID", None
     return "VALID", row
 
 
-def company_assignment_qualification(person_id):
+def company_assignment_qualification(person_id, *, allow_leaving=False):
     """内部只读资格服务，不返回人员信息；业务查询仍由调用域检查访问范围。"""
-    return company_assignment_qualifications([person_id])[person_id]
+    return company_assignment_qualifications([person_id], allow_leaving=allow_leaving)[person_id]
 
 
 def company_assignment_qualifications(
-    person_ids: Iterable[int], *, expected_versions: Mapping[int, int] | None = None
+    person_ids: Iterable[int],
+    *,
+    expected_versions: Mapping[int, int] | None = None,
+    allow_leaving=False,
 ) -> dict[int, str]:
     """一次查询上下文评估已授权的人员集合；不跨请求缓存，不返回其他人员。"""
     ids = set(person_ids)
@@ -184,7 +213,7 @@ def company_assignment_qualifications(
             # 只读响应的时效提示，不是任职生命周期状态或持久化异常结论。
             result[person_id] = "READ_CHANGED"
         else:
-            result[person_id] = qualify(person, context)[0]
+            result[person_id] = qualify(person, context, allow_leaving=allow_leaving)[0]
     return result
 
 

@@ -12,18 +12,53 @@ from modules.organization.services import lock_structure_mutation
 from ..models import LoginGrant, User, UserPersonLink
 
 
-def _access_ended_changes(now):
+def _accepted_resignations():
+    """Verified, uncanceled plans: their accepted cutoff is the single access boundary."""
     return PersonnelChange.objects.filter(
         change_type="RESIGNATION",
-        access_cutoff_at__lte=now,
         source_event__provider="FEISHU_APPROVAL_V1",
         source_event__verified_at__isnull=False,
         approval_evidence__isnull=False,
     ).exclude(status="CANCELED")
 
 
+def _access_ended_changes(now):
+    return _accepted_resignations().filter(access_cutoff_at__lte=now)
+
+
 def access_ended_person_ids(now):
     return _access_ended_changes(now).values_list("person_id", flat=True)
+
+
+def resignation_pending_person_ids(now):
+    """Accepted resignations whose access cutoff is still ahead.
+
+    The same plans as ``_access_ended_changes``, split at the cutoff. A plan held for
+    review keeps its accepted cutoff, so it keeps existing rights until then too. A
+    LEAVING person without such a plan cannot place the boundary and stays ineligible.
+    """
+    return (
+        _accepted_resignations()
+        .filter(access_cutoff_at__gt=now)
+        .values_list("person_id", flat=True)
+    )
+
+
+def existing_rights_employment(now):
+    """Person filter for an actor's own existing rights where a module checks employment.
+
+    In service, or LEAVING inside an accepted resignation before its cutoff. Choosing
+    people for new work keeps filtering on EMPLOYED.
+
+    It only replaces an ``employment_status="EMPLOYED"`` filter and is narrower than
+    ``employee_valid``: it does not accept an empty employment status, and it does not
+    by itself exclude a person whose access already ended (for example an EMPLOYED
+    person whose late resignation awaits application). Callers keep their IAM scope
+    checks, which apply the access cutoff.
+    """
+    return Q(employment_status="EMPLOYED") | Q(
+        employment_status="LEAVING", pk__in=resignation_pending_person_ids(now)
+    )
 
 
 def access_ended_user_ids(now):
