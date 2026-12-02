@@ -136,6 +136,10 @@ body {
   grid-template-columns: minmax(0, 1fr);
   gap: 20px;
 }
+.erp-workspace .ant-table-wrapper {
+  /* Keep Ant Design fixed-column z-indexes (up to columns * 2) below sticky .erp-page-header. */
+  isolation: isolate;
+}
 .erp-page-header {
   display: flex;
   align-items: flex-start;
