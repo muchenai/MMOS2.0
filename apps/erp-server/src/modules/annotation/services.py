@@ -119,11 +119,7 @@ from .use_cases.catalog import (
 )
 from .use_cases.creation import create_project
 from .use_cases.delivery import project_delivery_action, project_settlement_summary
-from .use_cases.execution_recruitment import (
-    create_execution_recruitment_request,
-    execution_recruitment_demands,
-    retry_execution_recruitment_request,
-)
+from .use_cases.execution_recruitment import execution_recruitment_demands
 from .use_cases.external_people import (
     external_people,
     external_people_reconcile_capabilities,
@@ -288,7 +284,6 @@ from .use_cases.trial_recommendations import (
     apply_recommendation_result,
     create_recommendation_request,
 )
-from .use_cases.trial_recruitment import create_trial_recruitment_request
 from .use_cases.trial_revision7 import retry_trial_review_work, sync_trial_review_work
 from .use_cases.trial_secondments import apply_secondment_result, create_secondment_request
 from .use_cases.trials import (
@@ -495,10 +490,7 @@ __all__ = [
     "apply_external_secondment_result",
     "create_secondment_request",
     "apply_secondment_result",
-    "create_trial_recruitment_request",
-    "create_execution_recruitment_request",
     "execution_recruitment_demands",
-    "retry_execution_recruitment_request",
     "project_v1_preflight",
     "project_flow_rev7_preflight",
 ]

@@ -36,7 +36,6 @@ def _permissions(ctx, mode):
             "view_trial",
             "record_trial_result",
             "complete_trial_retrospective",
-            "retry_execution_recruitment",
         ):
             grant_operation(ctx.person, "annotation." + code, "all")
 
@@ -120,8 +119,8 @@ def _demand(ctx, index, *, confirmed=0, dispatch_status="FAILED", demand_type="E
 
 
 @pytest.mark.parametrize("mode", ["LEGACY", "GRANULAR"])
-def test_failed_execution_demands_count_and_retry_queries_are_bounded(ctx, mode):
-    # Per-demand .count() or retry authorization would each make five reads more costly.
+def test_historical_execution_demand_counts_have_bounded_queries(ctx, mode):
+    # Per-demand .count() would make reading five rows more costly.
     _permissions(ctx, mode)
     Project.objects.filter(pk=ctx.project.pk).update(status="OPERATING")
     first = _demand(ctx, 0, confirmed=2)
@@ -136,7 +135,7 @@ def test_failed_execution_demands_count_and_retry_queries_are_bounded(ctx, mode)
     assert single[0]["confirmed_count"] == 2
     assert [row["demand_id"] for row in page] == [*(row.pk for row in reversed(extra)), first.pk]
     assert [row["confirmed_count"] for row in page] == [1, 0, 2, 1, 2]
-    assert [row["can_retry"] for row in page] == [True, True, True, True, True]
+    assert all(row["can_retry"] is False for row in page)
     assert [row["demand_type"] for row in page] == ["EXECUTION"] * 5
     assert len(queries) <= baseline + 1
     assert len(queries) <= 40
@@ -149,7 +148,7 @@ def test_trial_detail_keeps_independent_buttons_with_bounded_queries(ctx):
         result = services.trial_detail(ctx.actor, ctx.project.pk)
     print(f"trial detail granular: {len(queries)}")
     assert result["can_record_result"] is True
-    assert result["can_request_recruitment"] is True
+    assert result["can_request_recruitment"] is False
     assert result["can_request_secondment"] is False
     assert result["can_request_recommendation"] is False
     assert result["can_correct_result"] is False
@@ -239,11 +238,10 @@ def test_next_trial_and_recruitment_reads_recheck_same_actor_identity(ctx, revok
             read()
 
 
-def test_trial_scope_and_retry_flags_recheck_revocation_and_project_state(ctx):
+def test_trial_and_execution_history_recheck_project_scope(ctx):
     view = grant_operation(ctx.person, "annotation.view_project", "self")
     trial_view = grant_operation(ctx.person, "annotation.view_trial", "self")
     record = grant_operation(ctx.person, "annotation.record_trial_result", "self")
-    retry = grant_operation(ctx.person, "annotation.retry_execution_recruitment", "self")
     other = _trial_clone(ctx, 1, project_status="TRIAL", trial_status="IN_PROGRESS")
     Project.objects.filter(pk=other.project_id).update(pm=ctx.other_person)
     assert services.trials(ctx.actor)["count"] == 1
@@ -258,18 +256,12 @@ def test_trial_scope_and_retry_flags_recheck_revocation_and_project_state(ctx):
     assert [row["trial_id"] for row in services.trials(ctx.actor)["items"]] == [other.pk]
     with pytest.raises(Http404):
         services.trial_detail(ctx.actor, ctx.project.pk)
+    _demand(ctx, 0)
+    with pytest.raises(Http404):
+        services.execution_recruitment_demands(ctx.actor, ctx.project.pk)
     own_denial.delete()
     view.scope = "self"
     view.save()
-    Project.objects.filter(pk=ctx.project.pk).update(status="OPERATING")
-    _demand(ctx, 0)
-    assert services.execution_recruitment_demands(ctx.actor, ctx.project.pk)[0]["can_retry"] is True
-    retry.delete()
-    assert (
-        services.execution_recruitment_demands(ctx.actor, ctx.project.pk)[0]["can_retry"] is False
-    )
-    grant_operation(ctx.person, "annotation.retry_execution_recruitment", "self")
-    Project.objects.filter(pk=ctx.project.pk).update(status="PAUSED")
-    assert (
-        services.execution_recruitment_demands(ctx.actor, ctx.project.pk)[0]["can_retry"] is False
-    )
+    assert len(services.execution_recruitment_demands(ctx.actor, ctx.project.pk)) == 1
+    with pytest.raises(Http404):
+        services.execution_recruitment_demands(ctx.actor, other.project_id)

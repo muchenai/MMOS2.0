@@ -1,3 +1,3 @@
-from .trial_recruitment import TrialRecruitmentCommand, TrialRecruitmentPersonCommand
+from .trial_recruitment import TrialRecruitmentPersonCommand
 
-__all__ = ["TrialRecruitmentCommand", "TrialRecruitmentPersonCommand"]
+__all__ = ["TrialRecruitmentPersonCommand"]

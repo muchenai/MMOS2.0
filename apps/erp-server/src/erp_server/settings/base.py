@@ -500,8 +500,6 @@ CELERY_BEAT_SCHEDULE["recover-cli-file-cleanup"] = {
     "schedule": 600.0,
 }
 
-# Recruitment rollout is separate from deploying code. No real Feishu writes by default.
-RECRUITMENT_REQUESTS_ENABLED = os.getenv("RECRUITMENT_REQUESTS_ENABLED", "false").lower() == "true"
 RECRUITMENT_MANAGER_POSITION_ID = int(os.getenv("RECRUITMENT_MANAGER_POSITION_ID", "0"))
 RECRUITMENT_HR_DEPARTMENT_ID = int(os.getenv("RECRUITMENT_HR_DEPARTMENT_ID", "0"))
 RECRUITMENT_CONDITIONAL_DEPARTMENT_IDS = json.loads(
@@ -528,11 +526,10 @@ FEISHU_RECRUITMENT_WRITE_ENABLED = (
     os.getenv("FEISHU_RECRUITMENT_WRITE_ENABLED", "false").lower() == "true"
 )
 FEISHU_RECRUITMENT_TENANT_KEY = os.getenv("FEISHU_RECRUITMENT_TENANT_KEY", "")
-if RECRUITMENT_REQUESTS_ENABLED:
-    CELERY_BEAT_SCHEDULE["recruitment-maintenance"] = {
-        "task": "modules.hr.tasks.maintain_recruitment_requests_task",
-        "schedule": 60.0,
-    }
+CELERY_BEAT_SCHEDULE["recruitment-maintenance"] = {
+    "task": "modules.hr.tasks.maintain_recruitment_requests_task",
+    "schedule": 60.0,
+}
 
 
 # An approved company provider maps verified onboarding evidence and FASC results.
