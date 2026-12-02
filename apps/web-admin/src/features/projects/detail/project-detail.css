@@ -10,8 +10,8 @@
 .pd-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 16px 24px; }
 .pd-screen-actions { justify-content: flex-end; min-width: 0; max-width: 100%; }
 .pd-screen-actions .ant-btn { height: 32px; font-size: 13px; border-radius: 4px; }
-.pd-hero { min-width: 0; padding: 18px 24px 20px; }
-.pd-hero-identity { container-type: inline-size; min-width: 0; margin-top: 16px; }
+.pd-hero { min-width: 0; padding-bottom: 20px; }
+.pd-hero-identity { container-type: inline-size; min-width: 0; margin-top: 16px; padding-inline: 24px; }
 .pd-summary-meta { display: flex; flex: 1 1 580px; flex-wrap: wrap; align-items: center; gap: 10px 20px; min-width: 0; margin: 0; }
 .pd-summary-meta > div { display: flex; align-items: baseline; gap: 8px; min-width: 0; max-width: 100%; }
 .pd-summary-meta dt { flex-shrink: 0; color: var(--pd-muted); font-size: 12px; }
@@ -175,8 +175,9 @@
   .pd-field-groups--single .pd-field-grid, .pd-field-group--wide .pd-field-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 520px) {
-  .pd-hero, .pd-process, .pd-page-content--nested { padding: 16px; }
-  .pd-business-panels, .pd-category-navigation { padding-inline: 16px; }
+  .pd-hero { padding-bottom: 16px; }
+  .pd-process, .pd-page-content--nested { padding: 16px; }
+  .pd-hero-identity, .pd-business-panels, .pd-category-navigation { padding-inline: 16px; }
   .pd-details > .pd-field-groups { padding: 0 16px 16px; }
   .pd-summary-meta { gap: 8px 16px; }
   .pd-category-navigation { flex-wrap: wrap; }

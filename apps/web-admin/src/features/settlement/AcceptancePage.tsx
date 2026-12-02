@@ -1,10 +1,11 @@
 import { FilePreviewLink } from "../../shared/files/FilePreviewLink";
 import { useCallback, useState } from "react";
-import { Alert, Button, Descriptions, Drawer, Input, Modal, Pagination, Select, Space, Table } from "antd";
+import { Alert, Button, Descriptions, Input, Modal, Pagination, Select, Space, Table } from "antd";
 import { CommercialListPage, ProjectNameCell, clickableRow } from "@mmos/ui";
 import { usePilotFilters } from "../../shared/navigation/pilotNavigation";
 import { FileTextOutlined, PlusOutlined } from "@ant-design/icons";
 import { useResource } from "../projects/useResource";
+import { useProjectTableDrag } from "../projects/useProjectTableDrag";
 import { ResourceState } from "../projects/ResourceState";
 import { settlementApi, type Acceptance } from "./api";
 import { AcceptanceActions } from "./AcceptanceActions";
@@ -28,7 +29,7 @@ export function AcceptanceTable({ items, capabilities, navigate, onChanged, onDe
   const selected = items.find((row) => row.acceptance_id === selectedId);
   if (selectedId !== undefined && !selected) setSelectedId(undefined);
   return <><Table<Acceptance> sticky={!projectScoped} tableLayout="fixed" onRow={(row) => clickableRow(() => onSelect ? onSelect(row.acceptance_id) : setSelectedId(row.acceptance_id))} rowKey="acceptance_id" dataSource={items} pagination={false} scroll={{ x: projectScoped ? 1320 : 1600 }} columns={[
-    ...(!projectScoped ? [{ title: "项目", width: 280, render: (_: unknown, row: Acceptance) => <ProjectNameCell name={row.project_name} subtitle={row.project_code} icon={<FileTextOutlined />} onClick={() => onSelect ? onSelect(row.acceptance_id) : navigate(`/projects/${row.project_id}`)} /> }] : []),
+    ...(!projectScoped ? [{ title: "项目", fixed: "left" as const, width: 280, render: (_: unknown, row: Acceptance) => <ProjectNameCell name={row.project_name} subtitle={row.project_code} icon={<FileTextOutlined />} onClick={() => onSelect ? onSelect(row.acceptance_id) : navigate(`/projects/${row.project_id}`)} /> }] : []),
     { title: "验收编号 / 批次", width: 210, ellipsis: true, render: (_, row) => row.workflow_version === 2 ? `${row.acceptance_no || "提交后生成"} · 第 ${row.sequence} 批` : `第 ${row.sequence} 批 · 第 ${row.submission_number} 次提交` },
     { title: "名称", width: 180, ellipsis: true, dataIndex: "title" },
     { title: "类型", width: 100, render: (_, row) => row.is_final ? "最终验收" : "阶段验收" },
@@ -38,27 +39,42 @@ export function AcceptanceTable({ items, capabilities, navigate, onChanged, onDe
     { title: "开票结果", width: 130, render: (_, row) => row.workflow_version === 2 ? invoiceLabels[row.invoice_status] ?? row.invoice_status ?? "—" : "历史流程" },
     { title: "操作", width: 260, render: (_, row) => <Space wrap><Button type="link" onClick={() => onSelect ? onSelect(row.acceptance_id) : setSelectedId(row.acceptance_id)}>查看详情</Button>{row.workflow_version === 2 ? <AcceptanceV2Actions navigate={navigate} batch={row} onChanged={onChanged} onDenied={onDenied} /> : <AcceptanceActions capabilities={capabilities} batch={row} onChanged={onChanged} onDenied={onDenied} />}</Space> },
   ]} />
-    <Drawer title={selected ? `第 ${selected.sequence} 批 · ${selected.title}` : "验收详情"} open={!!selected} onClose={() => setSelectedId(undefined)} destroyOnHidden size="large" styles={{ wrapper: { maxWidth: "100vw" }, body: { overflowWrap: "anywhere" } }}>
-      {selected && <><Descriptions column={1} items={[
+    <Modal
+      title={selected ? `第 ${selected.sequence} 批 · ${selected.title}` : "验收详情"}
+      open={!!selected}
+      onCancel={() => setSelectedId(undefined)}
+      closable={{ "aria-label": "关闭" }}
+      centered
+      width={840}
+      footer={null}
+      destroyOnHidden
+      styles={{ body: { maxHeight: "70dvh", overflowY: "auto", overflowWrap: "anywhere" } }}
+    >
+      {selected && <><Descriptions bordered size="small" column={{ xs: 1, sm: 2 }} items={[
         ...(selected.workflow_version === 2 ? [
           { key: "no", label: "验收编号", children: selected.acceptance_no || "提交后生成" },
           { key: "period", label: "验收周期", children: `${selected.period_start || "—"} 至 ${selected.period_end || "—"}` },
           { key: "quantity", label: "数据量", children: selected.quantity_description || "—" },
-          { key: "screenshot", label: "验收截图", children: selected.evidence_file_id ? <FilePreviewLink fileId={selected.evidence_file_id} label="查看截图" /> : "—" },
-          { key: "document", label: "验收文件", children: selected.acceptance_file_id ? <FilePreviewLink fileId={selected.acceptance_file_id} label="查看文件" /> : materialLink(selected.acceptance_url) },
-          { key: "remarks", label: "备注", children: selected.remarks || "—" },
           { key: "handoff", label: "财务交接", children: selected.billing_error_code ? handoffFailureMessage(selected.billing_error_code) : selected.billing_request_status ? billingLabels[selected.billing_request_status] ?? selected.billing_request_status : "尚未交接" },
           { key: "invoice", label: "开票状态", children: invoiceLabels[selected.invoice_status] ?? selected.invoice_status },
           { key: "receipt", label: "回款状态", children: receiptLabels[selected.receipt_status] ?? selected.receipt_status },
+          { key: "screenshot", label: "验收截图", children: selected.evidence_file_id ? <FilePreviewLink fileId={selected.evidence_file_id} label="查看截图" /> : "—" },
+          { key: "document", label: "验收文件", children: selected.acceptance_file_id ? <FilePreviewLink fileId={selected.acceptance_file_id} label="查看文件" /> : materialLink(selected.acceptance_url) },
+          { key: "remarks", label: "备注", span: "filled" as const, children: selected.remarks || "—" },
         ] : [
           { key: "evidence", label: "客户确认凭证", children: materialLink(selected.evidence_url) },
           { key: "date", label: "客户确认日期", children: selected.confirmed_on || "—" },
         ]),
-        { key: "scope", label: "交付范围", children: selected.delivery_scope },
+        { key: "scope", label: "交付范围", span: "filled", children: selected.delivery_scope },
         { key: "material", label: "交付材料", children: materialLink(selected.material_url) },
         { key: "final", label: "最终批次", children: selected.is_final ? "是" : "否" },
-      ]} />{canUseObjectAction(capabilities, "annotation.view_acceptance_history", selected.can_view_history) && <AcceptanceHistory revisions={selected.revisions} />}</>}
-    </Drawer>
+      ]} />
+        {canUseObjectAction(capabilities, "annotation.view_acceptance_history", selected.can_view_history) && <section>
+          <h3>操作记录</h3>
+          <AcceptanceHistory revisions={selected.revisions} />
+        </section>}
+      </>}
+    </Modal>
   </>;
 }
 function CreateForSelectedProject({ projectId, capabilities, onCancel, onChanged, onDenied }: { projectId: number; capabilities?: Capabilities; onCancel: () => void; onChanged: () => void; onDenied: (error: Error) => void }) {
@@ -70,6 +86,7 @@ function CreateForSelectedProject({ projectId, capabilities, onCancel, onChanged
 }
 function AcceptanceReviewList({ capabilities, navigate, canCreate, canView = true }: { capabilities?: Capabilities; canView?: boolean; navigate: (path: string) => void; canCreate: boolean }) {
   const [filters, setFilters] = usePilotFilters("acceptances");
+  const dragHandlers = useProjectTableDrag();
   const { page, search, status, stage } = filters;
   const [searchInput, setSearchInput] = useState(search);
   const [selected, setSelected] = useState<number>();
@@ -92,7 +109,12 @@ function AcceptanceReviewList({ capabilities, navigate, canCreate, canView = tru
       {canCreate && !state.error && (!canView || state.data) && <Button className="commercial-toolbar-action" type="primary" icon={<PlusOutlined aria-hidden />}
         onClick={() => { setCreateProject(undefined); setCreating(true); }}>发起验收</Button>}
     </>}>
-    {state.error ? <ResourceState error={state.error} reload={state.reload} /> : !canView ? <Alert type="info" title="可发起验收，但无权查看验收列表。" /> : !state.data ? <ResourceState error={state.error} reload={state.reload} /> : <><AcceptanceTable capabilities={capabilities} items={state.data.items} navigate={navigate} onChanged={state.reload} onDenied={state.deny} onSelect={capabilities?.permissions_mode === "GRANULAR" ? undefined : setSelected} /><Pagination current={page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={value => setFilters(previous => ({ ...previous, page: value }))} /></>}
+    {state.error ? <ResourceState error={state.error} reload={state.reload} /> : !canView ? <Alert type="info" title="可发起验收，但无权查看验收列表。" /> : !state.data ? <ResourceState error={state.error} reload={state.reload} /> : <>
+      <div className="acceptance-list-table" {...dragHandlers}>
+        <AcceptanceTable capabilities={capabilities} items={state.data.items} navigate={navigate} onChanged={state.reload} onDenied={state.deny} onSelect={capabilities?.permissions_mode === "GRANULAR" ? undefined : setSelected} />
+      </div>
+      <Pagination current={page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={value => setFilters(previous => ({ ...previous, page: value }))} />
+    </>}
     {!state.error && creating && createProject === undefined && <Modal width={720} title="选择验收项目" open={!canView || !!state.data} onCancel={() => setCreating(false)} footer={null} destroyOnHidden><ProjectSelect purpose="acceptance" value={createProject} onChange={setCreateProject} /></Modal>}
     {!state.error && creating && createProject !== undefined && <CreateForSelectedProject capabilities={capabilities} key={createProject} projectId={createProject} onCancel={() => { setCreating(false); setCreateProject(undefined); }} onChanged={() => { setCreating(false); setCreateProject(undefined); state.reload(); }} onDenied={state.deny} />}
 

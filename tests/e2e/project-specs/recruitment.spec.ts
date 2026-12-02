@@ -40,10 +40,11 @@ for (const width of [1440, 390]) {
     await expect(modal.getByLabel("需求归属")).toHaveValue("招聘验收项目");
     await expect(modal.getByLabel("需求归属")).toHaveAttribute("readonly");
     for (const label of ["工作地点", "岗位", "能力方向", "申请优先级", "用工类型", "是否在职", "专业", "院校层次", "关键词", "性别", "跳槽频率", "学历要求", "经验要求"]) {
-      await modal.getByLabel(label, { exact: true }).click();
-      await modal.getByLabel(label, { exact: true }).press("ArrowDown");
-      await modal.getByLabel(label, { exact: true }).press("Enter");
-      await page.keyboard.press("Escape");
+      const select = modal.getByLabel(label, { exact: true });
+      await select.click();
+      await select.press("ArrowDown");
+      await select.press("Enter");
+      await modal.getByLabel("需求归属").focus();
     }
     await modal.getByLabel("人数", { exact: true }).fill("3");
     await modal.getByLabel("年龄", { exact: true }).fill("不限");
@@ -51,7 +52,7 @@ for (const width of [1440, 390]) {
       await modal.getByLabel(label, { exact: true }).fill(value); await page.keyboard.press("Tab");
     }
     await modal.getByRole("button", { name: "提交招聘提报", exact: true }).click();
-    await expect(page.getByRole("tab", { name: "招聘进度", exact: true })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "招聘内容", selected: true })).toBeVisible();
     await page.getByRole("button", { name: "审批通过", exact: true }).click();
     await page.getByRole("button", { name: "分配HR", exact: true }).click();
     const assign = page.getByRole("dialog", { name: "分配对接招聘HR" });
@@ -61,7 +62,8 @@ for (const width of [1440, 390]) {
     await assign.getByRole("button", { name: /完\s*成/ }).click();
     const detail = page.getByRole("dialog", { name: "招聘提报 #4" });
     await expect(detail.getByText("招聘中", { exact: true })).toBeVisible();
-    await detail.getByRole("tab", { name: "提报内容" }).click();
+    await detail.getByRole("tab", { name: "招聘进度" }).click();
+    await detail.getByRole("tab", { name: "招聘内容" }).click();
     const navigation = detail.getByRole("tablist");
     const before = await navigation.boundingBox();
     const scrollTop = await detail.getByRole("tabpanel").evaluate(panel => {
@@ -98,7 +100,11 @@ for (const width of [1440, 390]) {
       unexpected.push(path); return route.fulfill({ status: 500, json: { detail: "禁止未声明的API" } });
     });
     await page.goto("/test/browser/recruitment.html");
-    await expect(page.getByText("招聘验收项目", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "标注员", exact: true })).toBeVisible();
+    const summary = page.getByRole("region", { name: "招聘概况" });
+    await expect(summary.getByText("3 人", { exact: true })).toBeVisible();
+    await expect(summary.getByText("招聘验收项目", { exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: "用工安排" }).getByText("线上", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "审批通过", exact: true }).click();
     await page.getByRole("button", { name: "分配HR", exact: true }).click();
     await page.getByRole("dialog").getByRole("combobox").click();

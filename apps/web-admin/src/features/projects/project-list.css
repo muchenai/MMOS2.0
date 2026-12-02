@@ -1,6 +1,4 @@
 .project-master-page { min-width: 0; }
-.project-master-sticky[data-table-dragging] { cursor: grabbing; user-select: none; }
-.project-master-sticky[data-table-dragging] .project-master-table * { cursor: grabbing; }
 .project-master-sticky .commercial-entity-list > .erp-table-region { overflow: clip; }
 .project-master-sticky .erp-table-region > [data-sticky-layer="pinned"] {
   position: sticky;
