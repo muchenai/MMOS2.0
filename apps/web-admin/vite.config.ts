@@ -9,6 +9,9 @@ const backendProxy = {
 };
 
 const buildMetadata = runtimeMetadata({ cwd: process.cwd(), releaseRevision: process.env.MMOS_RELEASE_REVISION });
+const parsedVitestMaxWorkers = Number.parseInt(process.env.VITEST_MAX_WORKERS ?? "", 10);
+const vitestMaxWorkers =
+  Number.isInteger(parsedVitestMaxWorkers) && parsedVitestMaxWorkers > 0 ? parsedVitestMaxWorkers : 2;
 
 export default defineConfig({
   define: { __MMOS_BUILD__: JSON.stringify(buildMetadata) },
@@ -45,7 +48,7 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: "./src/test/setup.ts",
     reporters: ["default"],
-    maxWorkers: 2,
+    maxWorkers: vitestMaxWorkers,
     testTimeout: 15_000,
   },
 

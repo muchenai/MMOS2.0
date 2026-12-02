@@ -1,7 +1,8 @@
 import { AppProviders } from "../../app/AppProviders";
+import { ConfigProvider } from "antd";
 import { projectFixture } from "../../test/fixtures";
 import { EMPTY_CAPABILITIES } from "../projects/permissions";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AcceptanceTable } from "./AcceptancePage";
 import type { Acceptance } from "./api";
@@ -12,12 +13,18 @@ vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATC
 const ok = (data: unknown) => ({ data, response: new Response() });
 beforeEach(() => vi.clearAllMocks());
 const batch = { acceptance_id: 1, project_id: 3, project_name: "项目", sequence: 2, title: "第二批", delivery_scope: "私有交付范围", amount: "120.00", status: "ACCEPTED", submission_number: 2, material_url: "https://example.com/material", evidence_url: "https://example.com/evidence", confirmed_on: "2026-09-30", can_view_history: true, revisions: [{ id: 1, action: "CONFIRM", reason: "客户书面确认", recorded_at: "2026-09-30" }] } as Acceptance;
-it("shows scope and revision history only after opening the batch drawer", () => {
-  render(<AcceptanceTable items={[batch]} navigate={vi.fn()} onChanged={vi.fn()} onDenied={vi.fn()} />);
+it("opens and closes the batch detail modal with its scope and revision history", async () => {
+  render(<ConfigProvider theme={{ token: { motion: false } }}>
+    <AcceptanceTable items={[batch]} navigate={vi.fn()} onChanged={vi.fn()} onDenied={vi.fn()} />
+  </ConfigProvider>);
   expect(screen.queryByText("私有交付范围")).not.toBeInTheDocument();
   fireEvent.click(screen.getByText("第二批"));
-  expect(screen.getByRole("dialog")).toHaveTextContent("私有交付范围");
-  expect(screen.getByRole("dialog")).toHaveTextContent("客户书面确认");
+  const modal = screen.getByRole("dialog", { name: "第 2 批 · 第二批" });
+  expect(modal).toHaveTextContent("私有交付范围");
+  expect(modal).toHaveTextContent("客户书面确认");
+  fireEvent.click(within(modal).getByRole("button", { name: "关闭" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(screen.getByText("第二批")).toBeVisible();
 });
 
 it("loads only project acceptances and keeps finance out of the acceptance tab", async () => {
@@ -43,7 +50,7 @@ it("refreshes parent and project batches after a command", async () => {
   expect(await screen.findByText("新增验收批次")).toBeInTheDocument();
 });
 
-it("clears an open drawer and notifies the parent after access is lost", async () => {
+it("clears an open batch detail modal and notifies the parent after access is lost", async () => {
   get.mockResolvedValue(ok({ count: 1, items: [batch] }));
   const denied = vi.fn();
   const { rerender } = render(<ProjectAcceptances projectId={3} navigate={vi.fn()} onChanged={vi.fn()} onDenied={denied} />);

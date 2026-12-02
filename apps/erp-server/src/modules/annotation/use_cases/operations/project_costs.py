@@ -27,11 +27,9 @@ from .approved_settlement import approved_settlement_projection
 from .cost_detail import COMPONENTS, archived_cost_detail
 from .cost_visibility import cost_visibility_decision
 from .dashboard import _entry, _fraction, _metric, _ReportReads, _today, aggregate_entries
-from .december_costs import (
+from .monthly_pricing import (
     ARCHIVE_MISSING,
-    CUTOVER,
-    DECEMBER,
-    JANUARY,
+    GRADE_START,
     LABEL_MISSING,
     LAST_SUCCESS,
     RATE_MISSING,
@@ -294,11 +292,8 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
             and report.calculation_status == "FAILED"
             and report.calculation_version
             and report.result
-            and _today() >= CUTOVER
-            and period.end >= DECEMBER
-            and period.start < JANUARY
-            and report.week_start < JANUARY
-            and report.week_start + timedelta(days=6) >= DECEMBER
+            and period.end >= GRADE_START
+            and report.week_start + timedelta(days=6) >= GRADE_START
         )
         if previous:
             # Read the previously published snapshot without mixing in new operands.
@@ -316,21 +311,37 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
         entry["issues"] = [
             code for code in entry["issues"] if code not in {LABEL_MISSING, RATE_MISSING}
         ]
-        if entry["calculation_state"] == "success":
+        ready = entry["calculation_state"] == "success"
+        if ready:
             selected_days = [
                 row
                 for row in report.result.get("daily", [])
                 if period.start.isoformat() <= row["day"] <= period.end.isoformat()
             ]
-            pricing_days.extend(
-                row["monthly_pricing"] for row in selected_days if "monthly_pricing" in row
-            )
+            window = getattr(report, "trial_cost_window", None)
+            overlap = window.intersection(report, period) if window else None
+            for row in selected_days:
+                evidence = row.get("monthly_pricing")
+                if evidence is None:
+                    continue
+                if (
+                    overlap
+                    and overlap[0].isoformat() <= row["day"] <= overlap[1].isoformat()
+                    and evidence["known_internal_cost"] is not None
+                ):
+                    known = Fraction(evidence["known_cost"]) - Fraction(
+                        evidence["known_internal_cost"]
+                    )
+                    evidence = {**evidence, "known_cost": str(known), "known_internal_cost": "0"}
+                pricing_days.append(evidence)
             if (
                 not any("monthly_pricing" in row for row in selected_days)
                 and entry["cost_complete"]
                 and (entry["cost"] or report.result.get("source_snapshot", {}).get("facts"))
             ):
                 internal, complete, _ = _component(report, period, "internal_cost", True)
+                if complete and entry["company_borne_cost"] is not None:
+                    internal -= entry["company_borne_cost"]
                 known_internal = complete and (
                     internal
                     or any(
@@ -353,7 +364,6 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
         for code, context in _issue_contexts(report, entry).items():
             contexts.setdefault(code, []).append(context)
         entries.append(entry)
-        ready = entry["calculation_state"] == "success"
         if ready:
             for offset_days in range(7):
                 day = report.week_start + timedelta(days=offset_days)
@@ -377,8 +387,6 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
                     value -= borne
             pieces[key].append((value, complete, issues))
         if ready and allowed:
-            window = getattr(report, "trial_cost_window", None)
-            overlap = window.intersection(report, period) if window else None
             for row in report.result.get("cost_detail", {}).get("rows", []):
                 # Archived last-success rows keep work_date as an ISO string.
                 work_date = str(row["work_date"])

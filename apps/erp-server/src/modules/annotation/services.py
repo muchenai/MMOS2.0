@@ -119,11 +119,7 @@ from .use_cases.catalog import (
 )
 from .use_cases.creation import create_project
 from .use_cases.delivery import project_delivery_action, project_settlement_summary
-from .use_cases.execution_recruitment import (
-    create_execution_recruitment_request,
-    execution_recruitment_demands,
-    retry_execution_recruitment_request,
-)
+from .use_cases.execution_recruitment import execution_recruitment_demands
 from .use_cases.external_people import (
     external_people,
     external_people_reconcile_capabilities,
@@ -136,11 +132,6 @@ from .use_cases.external_people import (
     verify_external_person,
 )
 from .use_cases.file_access import project_file_access
-from .use_cases.historical_imports import (
-    historical_project_import_capabilities,
-    historical_project_import_confirm,
-    historical_project_import_preview,
-)
 from .use_cases.monthly_attendance import (
     enqueue_monthly_attendance,
     read_monthly_attendance,
@@ -293,7 +284,6 @@ from .use_cases.trial_recommendations import (
     apply_recommendation_result,
     create_recommendation_request,
 )
-from .use_cases.trial_recruitment import create_trial_recruitment_request
 from .use_cases.trial_revision7 import retry_trial_review_work, sync_trial_review_work
 from .use_cases.trial_secondments import apply_secondment_result, create_secondment_request
 from .use_cases.trials import (
@@ -388,9 +378,6 @@ __all__ = [
     "retry_trial_review_work",
     "sync_trial_review_work",
     "relist_requirement",
-    "historical_project_import_capabilities",
-    "historical_project_import_confirm",
-    "historical_project_import_preview",
     "subproject_parent_options",
     "subproject_inheritance",
     "subproject_field_options",
@@ -503,10 +490,7 @@ __all__ = [
     "apply_external_secondment_result",
     "create_secondment_request",
     "apply_secondment_result",
-    "create_trial_recruitment_request",
-    "create_execution_recruitment_request",
     "execution_recruitment_demands",
-    "retry_execution_recruitment_request",
     "project_v1_preflight",
     "project_flow_rev7_preflight",
 ]
@@ -1126,12 +1110,16 @@ def recalculate_december_preview(target_id):
     return execute(target_id)
 
 
-def invalidate_person_cost_labels(person_ids, month):
-    from .use_cases.operations.december_recalculation import (
-        invalidate_person_cost_labels as execute,
-    )
+def invalidate_person_cost_labels(person_ids, month, *, until_month=None):
+    from .use_cases.operations.grade_recalculation import invalidate_costs
 
-    return execute(person_ids, month)
+    return invalidate_costs(month, until_month, person_ids=person_ids)
+
+
+def invalidate_grade_costs(label, start_month, until_month):
+    from .use_cases.operations.grade_recalculation import invalidate_costs
+
+    return invalidate_costs(start_month, until_month, grade=label)
 
 
 def invalidate_operating_calendar(company_id, day):
@@ -1590,6 +1578,7 @@ __all__ += [
     "position_cost_recalculation_status",
     "retry_position_cost_recalculation",
     "recover_position_cost_recalculations",
+    "invalidate_grade_costs",
     "invalidate_person_cost_labels",
     "invalidate_position_cost_mapping",
     "invalidate_legacy_position_cost_snapshots",
@@ -2616,6 +2605,9 @@ from .use_cases.personnel_todos import (  # noqa: E402
 )
 from .use_cases.personnel_todos import (  # noqa: E402
     personnel_schedule_todos as personnel_schedule_todos,  # noqa: E402
+)
+from .use_cases.personnel_todos import (  # noqa: E402
+    scheduling_pending_inbox_items as scheduling_pending_inbox_items,
 )
 from .use_cases.personnel_transfers import (  # noqa: E402
     activate_personnel_transfer as activate_personnel_transfer,

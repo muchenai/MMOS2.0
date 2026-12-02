@@ -15,6 +15,8 @@
   border: 1px solid var(--mmos-atmosphere-line, var(--mmos-border));
   border-radius: var(--mmos-radius-card, 8px);
 }
+.people-dashboard-details .people-dashboard-employee-no { white-space: nowrap; }
+.people-dashboard-tooltip { max-width: calc(100vw - 32px); white-space: normal !important; overflow-wrap: anywhere; }
 .people-dashboard-toolbar-label { color: var(--mmos-muted); font-size: 13px; }
 .people-dashboard-preset.ant-select { width: 112px; }
 .people-dashboard-toolbar .ant-picker { width: 140px; }

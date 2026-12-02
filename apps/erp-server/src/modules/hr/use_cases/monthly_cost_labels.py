@@ -1,12 +1,15 @@
-"""December 2026 personnel cost labels. Import and correction share a locked month row."""
+"""Effective monthly personnel cost grades and their audited corrections."""
 
+from collections import defaultdict
 from contextlib import contextmanager
 from datetime import date
 from functools import partial
 
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
+from django.db.models import Max, Min, OuterRef, Subquery
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from ninja.errors import HttpError
 
 from modules.audit.services import record_business_operation
@@ -29,10 +32,14 @@ DELIVERY_LINES = frozenset(
 EDIT_PERMISSION = "hr.maintain_monthly_cost_label"
 
 
-def _projection(row):
+def current_label_month():
+    return max(DECEMBER, timezone.localdate().replace(day=1))
+
+
+def _projection(row, month=None):
     label = row.manual_label or row.source_label
     return {
-        "month": row.month,
+        "month": month or row.month,
         "label": label,
         "delivery_line": row.delivery_line,
         "version": row.version,
@@ -41,15 +48,38 @@ def _projection(row):
     }
 
 
-def empty_monthly_cost_label():
-    return _projection(PersonMonthlyCostLabel(month=DECEMBER, version=0))
+def empty_monthly_cost_label(month):
+    return _projection(PersonMonthlyCostLabel(month=month, version=0))
 
 
 def monthly_cost_labels(person_ids, month):
     return {
-        row.person_id: _projection(row)
-        for row in PersonMonthlyCostLabel.objects.filter(person_id__in=person_ids, month=month)
+        row.person_id: _projection(row, month)
+        for row in PersonMonthlyCostLabel.objects.filter(person_id__in=person_ids, month__lte=month)
+        .order_by("person_id", "-month")
+        .distinct("person_id")
     }
+
+
+def pending_label_people(rows, month):
+    latest = PersonMonthlyCostLabel.objects.filter(
+        person_id=OuterRef("pk"), month__lte=month
+    ).order_by("-month")
+    return rows.alias(
+        cost_line=Subquery(latest.values("delivery_line")[:1]),
+        cost_source_label=Subquery(latest.values("source_label")[:1]),
+        cost_manual_label=Subquery(latest.values("manual_label")[:1]),
+    ).filter(cost_line__in=DELIVERY_LINES, cost_source_label="", cost_manual_label="")
+
+
+def person_monthly_cost_label(actor, person_id, *, month):
+    from modules.iam.services import business_read_scope
+
+    if month < DECEMBER or month.day != 1:
+        raise HttpError(422, "请选择有效的成本月份")
+    scope = business_read_scope(actor, "hr.view_people")
+    get_object_or_404(Person.objects.only("pk").filter(scope.people_filter()), pk=person_id)
+    return monthly_cost_labels([person_id], month).get(person_id) or empty_monthly_cost_label(month)
 
 
 def _label_edit_queryset(actor):
@@ -78,7 +108,12 @@ def _snapshot(row):
 
 
 def _save(row, before, changes):
-    row.version += 1
+    # A client may have read an inherited value. Revisions must distinguish
+    # edits to every effective month for this person, including backdated edits.
+    latest = PersonMonthlyCostLabel.objects.filter(person_id=row.person_id).aggregate(
+        Max("version")
+    )
+    row.version = (latest["version__max"] or 0) + 1
     row.save()
     changes.append((row.pk, before, _snapshot(row)))
     return _projection(row)
@@ -93,11 +128,28 @@ def _finish_changes(changes, month, *, actor=None, batch_id=None):
         for _, before, after in changes
         if (before["label"], before["pending"]) != (after["label"], after["pending"])
     }
-    impact = invalidate_person_cost_labels(sorted(people), month) if people else {}
+    ends = (
+        dict(
+            PersonMonthlyCostLabel.objects.filter(person_id__in=people, month__gt=month)
+            .values("person_id")
+            .annotate(end=Min("month"))
+            .values_list("person_id", "end")
+        )
+        if people
+        else {}
+    )
+    groups = defaultdict(list)
+    for person_id in sorted(people):
+        groups[ends.get(person_id)].append(person_id)
+    impacts = {
+        end: invalidate_person_cost_labels(ids, month, until_month=end)
+        for end, ids in groups.items()
+    }
     for row_id, before, after in changes:
         if batch_id is not None:
             after["batch_id"] = batch_id
         if after["person_id"] in people:
+            impact = impacts[ends.get(after["person_id"])]
             if batch_id is None:
                 after.update(impact)
             else:
@@ -176,16 +228,23 @@ def save_person_monthly_cost_label(actor, person_id, *, month, label, expected_v
     get_object_or_404(
         _label_edit_queryset(actor).filter(view.people_filter()).select_for_update(), pk=person_id
     )
-    if month != DECEMBER or label not in december_cost_labels():
-        raise HttpError(422, "请选择有效的十二月成本标签")
+    if month < DECEMBER or month.day != 1 or label not in december_cost_labels():
+        raise HttpError(422, "请选择有效的月份和成本级别")
     row = PersonMonthlyCostLabel.objects.filter(person_id=person_id, month=month).first()
     if row is None:
-        row = PersonMonthlyCostLabel(person_id=person_id, month=month, version=0)
-    if row.manual_label == label:
-        return _projection(row)
-    if expected_version != row.version:
+        inherited = monthly_cost_labels([person_id], month).get(
+            person_id
+        ) or empty_monthly_cost_label(month)
+        row = PersonMonthlyCostLabel(
+            person_id=person_id, month=month, delivery_line=inherited["delivery_line"], version=0
+        )
+        before = {**_snapshot(row), **inherited}
+    else:
+        if row.manual_label == label:
+            return _projection(row)
+        before = _snapshot(row)
+    if expected_version != before["version"]:
         raise HttpError(409, "人员成本标签已更新，请刷新后重试")
-    before = _snapshot(row)
     row.manual_label = label
     changes = []
     result = _save(row, before, changes)

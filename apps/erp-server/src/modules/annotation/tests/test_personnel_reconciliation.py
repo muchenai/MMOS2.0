@@ -994,6 +994,14 @@ def test_cross_project_hours_without_date_pm_go_to_coordination(hours_sources, s
         for todo in services.personnel_schedule_todos(coordinator)
         if todo["kind"] == "PERSONNEL_COORDINATE"
     }
+    assert services.scheduling_pending_inbox_items(coordinator) == []
+    assert services.personnel_schedule_todo_counts(coordinator)["coordination"] > 0
+    project_page = services.project_work_items(coordinator, category="PROJECT")
+    assert any(
+        item["kind"] == "PERSONNEL_COORDINATE"
+        and f"case_id={review['case_id']}" in item["target_url"]
+        for item in project_page["items"]
+    )
 
 
 def test_cross_project_hours_retry_after_pm_permission_is_restored(hours_sources):

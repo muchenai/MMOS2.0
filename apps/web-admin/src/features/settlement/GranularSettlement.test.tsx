@@ -127,11 +127,14 @@ it("does not render revisions when the acceptance has no history authority", () 
   expect(screen.queryByRole("columnheader", { name: "动作" })).not.toBeInTheDocument();
 });
 
-it("does not reopen a revoked batch drawer when the batch becomes visible again", async () => {
+it("does not reopen a revoked batch modal when the batch becomes visible again", async () => {
   const props = { navigate: vi.fn(), onChanged: vi.fn(), onDenied: vi.fn() };
   const view = render(<AcceptanceTable {...props} items={[batch]} />);
   fireEvent.click(screen.getByText("查看详情"));
+  const dialog = screen.getByRole("dialog");
+  expect(dialog).toHaveTextContent("私有范围");
   view.rerender(<AcceptanceTable {...props} items={[]} />);
+  await finishModalClose(dialog);
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   view.rerender(<AcceptanceTable {...props} items={[batch]} />);
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

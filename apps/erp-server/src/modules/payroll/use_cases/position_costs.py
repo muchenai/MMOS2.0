@@ -16,6 +16,7 @@ from modules.iam.models import User
 from modules.organization.models import Position
 
 from ..models import PositionCostVersion
+from .december_cost_rates import DECEMBER
 
 HEADERS = ("生效月份", "岗位名称", "日成本（元/人天）", "小时成本展示值（元/小时）")
 
@@ -159,6 +160,8 @@ def _import_position_cost_csv(
     if len(source_reference) > 255:
         raise ValueError("Source reference is too long")
     rows = parse_position_cost_csv(content)
+    if any(row.effective_month >= DECEMBER for row in rows):
+        raise ValueError("Use grade costs for December 2026 and later")
     if len(rows) > 300:
         raise ValueError("Import exceeds batch limit")
     if apply:

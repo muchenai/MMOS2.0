@@ -23,6 +23,47 @@ async function write(context: BrowserContext, path: string, data: unknown, metho
   return response.json();
 }
 
+test("retired historical project import leaves the project list and detail accessible", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const admin = await session(browser, "permission_admin");
+  const pmo = await session(browser, "pmo");
+  try {
+    const auth = "/api/v1/iam/authorization/";
+    for (const code of ["assign_application_pm", "view_application", "edit_application", "view_project", "edit_project_basics"]) {
+      const grant = {
+        kind: "exception", person_id: identities.pmo.person_id, effect: "allow",
+        reason: "验证原项目导入账号", scopes: [{ permission_code: `annotation.${code}`, scope: "all" }],
+      };
+      const preview = await write(admin, "preview", grant, "POST", auth);
+      await write(admin, "save", { ...grant, preview_token: preview.preview_token }, "POST", auth);
+    }
+    const page = await pmo.newPage();
+    const importRequests: string[] = [];
+    page.on("request", request => {
+      const path = new URL(request.url()).pathname;
+      if (path.startsWith(`${base}historical-project-import/`)) importRequests.push(path);
+    });
+
+    const project = identities.output_source_project;
+    await page.goto("/projects");
+    const search = page.getByLabel("搜索项目", { exact: true });
+    await search.fill(project.name);
+    await search.press("Enter");
+    const row = page.getByRole("row").filter({ hasText: project.name });
+    await expect(row).toBeVisible();
+    await expect(page.getByRole("button", { name: "历史项目导入", exact: true })).toHaveCount(0);
+    await row.getByText(project.name, { exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/projects/${project.id}$`));
+    await expect(page.getByRole("heading", { name: project.name, exact: true })).toBeVisible();
+
+    await page.goto("/projects/historical-import");
+    await expect(page.getByText("对象不存在或当前账号无权访问", { exact: true })).toBeVisible();
+    expect(importRequests).toEqual([]);
+  } finally {
+    await Promise.all([pmo.close(), admin.close()]);
+  }
+});
+
 test("project detail reference layout uses real records, scoped navigation and responsive fields", async ({ browser }) => {
   test.setTimeout(150_000);
   const admin = await session(browser, "permission_admin");

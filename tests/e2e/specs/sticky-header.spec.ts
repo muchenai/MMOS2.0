@@ -50,6 +50,38 @@ test("project fixed columns cannot cover any part of the shared header", async (
   expect(uncovered.filter(point => !point.clear)).toEqual([]);
 });
 
+test("recruitment filters and column headers stay visible when the filters wrap", async ({ page }) => {
+  const items = Array.from({ length: 20 }, (_, index) => ({
+    id: index + 1, ownership_name: "模拟项目", position_name: "数据复核员", headcount: 2,
+    status: "RECRUITING", form: { priority: "常规招聘" }, capabilities: {}, deliveries: [],
+  }));
+  await page.route("**/api/v1/hr/recruitment-requests/options", route => route.fulfill({
+    json: { capabilities: {}, hr_people: [] },
+  }));
+  await page.route("**/api/v1/hr/recruitment-requests?*", route => route.fulfill({
+    json: { total: items.length, items },
+  }));
+  await page.setViewportSize({ width: 1920, height: 800 });
+  await page.goto("/recruitment-requests");
+  await expect(page.getByRole("button", { name: "#20", exact: true })).toBeAttached();
+  const filters = page.getByRole("search", { name: "招聘提报筛选" });
+  const nav = page.locator(".erp-topbar");
+  const column = page.getByRole("columnheader", { name: "提报编号" });
+  const initialHeight = (await filters.boundingBox())!.height;
+  await page.evaluate(() => window.scrollTo({ top: 400, behavior: "instant" }));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(200);
+  for (const width of [1920, 1024]) {
+    await page.setViewportSize({ width, height: 800 });
+    if (width === 1024) await expect.poll(async () => (await filters.boundingBox())!.height).toBeGreaterThan(initialHeight);
+    await expect.poll(async () => {
+      const [bar, panel, heading] = await Promise.all([nav.boundingBox(), filters.boundingBox(), column.boundingBox()]);
+      return Math.max(Math.abs(panel!.y - bar!.y - bar!.height), Math.abs(heading!.y - panel!.y - panel!.height));
+    }).toBeLessThanOrEqual(1);
+  }
+  await filters.getByRole("combobox", { name: "业务状态" }).click();
+  await expect(page.getByRole("listbox")).toBeAttached();
+});
+
 for (const [path, endpoint] of [
   ["/applications", "applications/candidates"],
   ["/quotations", "quotations"],

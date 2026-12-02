@@ -47,15 +47,13 @@ from .aggregation import (
     only_cost_work,
     select_external_rate,
 )
-from .december_costs import (
-    CUTOVER,
-    DECEMBER,
+from .formulas import FormulaResult, weekly_value
+from .monthly_pricing import (
+    GRADE_START,
     LABEL_MISSING,
     RATE_MISSING,
-    is_december,
-    read_december_pricing,
+    read_monthly_pricing,
 )
-from .formulas import FormulaResult, weekly_value
 from .numeric_policy import BASELINE, EMPTY_PROJECT_PAYMENT_DIGEST, MissingSourceColumn
 
 # "report": dashboard/weekly reports use the submitted checked quantity when present.
@@ -131,8 +129,12 @@ def _hash(value):
 def position_cost_lineage(source, fact, role, day):
     """Read ID lineage; old saved snapshots retain explicit name compatibility."""
     snapshot = source["snapshot"]
-    if is_december(day) and str(fact.person_id) in snapshot.get("monthly_cost_labels", {}):
-        return [DECEMBER.isoformat()]
+    labels = snapshot.get("monthly_cost_labels", {})
+    if f"{fact.person_id}:{day:%Y-%m}" in labels:
+        return [day.replace(day=1).isoformat()]
+    # Snapshots written by the December pilot keyed labels by person alone.
+    if day.replace(day=1) == GRADE_START and str(fact.person_id) in labels:
+        return [GRADE_START.isoformat()]
     if not snapshot.get("position_cost_identity"):
         return snapshot.get("role_costs", {}).get(f"{role}:{day:%Y-%m}")
     roles = snapshot.get("roles", {})
@@ -399,12 +401,12 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
     inputs, role_lineage, rate_ids = [], {}, set()
     cost_cache = {}
     monthly_lineage = {}
-    switched = business_date >= CUTOVER
-    if switched and any(is_december(fact.work_date) for fact in facts):
-        labels, monthly_rates = (
-            source_reads.december_pricing
+    pricing = {}
+    if any(fact.work_date >= GRADE_START for fact in facts):
+        pricing = (
+            source_reads.monthly_pricing
             if source_reads is not None
-            else read_december_pricing(facts)
+            else read_monthly_pricing(facts)
         )
     for fact in facts:
         projection = roles.get(fact.person_id, {})
@@ -413,7 +415,7 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
         position_id, company_id = projection.get("position_id"), projection.get("company_id")
         cost_key = (position_id, company_id, fact.work_date.replace(day=1))
         needs_position_cost = kind == "internal" and fact.work_type != "培训"
-        monthly_cost = needs_position_cost and switched and is_december(fact.work_date)
+        monthly_cost = needs_position_cost and fact.work_date >= GRADE_START
         needs_position_cost = needs_position_cost and not monthly_cost
         if position_id and needs_position_cost and cost_key not in cost_cache:
             cost_cache[cost_key] = (
@@ -427,6 +429,7 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
         hourly_cost = cost.hourly_cost if cost else None
         label, monthly_issue = None, None
         if monthly_cost:
+            labels, monthly_rates = pricing[fact.work_date.replace(day=1)]
             assignment = labels.get(fact.person_id, {})
             label = assignment.get("label") or None
             rate = monthly_rates.get(label)
@@ -435,7 +438,7 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
                 monthly_issue = (
                     LABEL_MISSING if not label and assignment.get("pending") else RATE_MISSING
                 )
-            monthly_lineage[str(fact.person_id)] = [
+            monthly_lineage[f"{fact.person_id}:{fact.work_date:%Y-%m}"] = [
                 label,
                 monthly_issue,
                 str(rate) if rate is not None else None,
@@ -798,7 +801,7 @@ def calculate_report(
             }
         )
         if monthly_pricing:
-            from .december_costs import daily_pricing_evidence
+            from .monthly_pricing import daily_pricing_evidence
 
             daily[-1]["monthly_pricing"] = daily_pricing_evidence(
                 day_inputs,
@@ -886,15 +889,15 @@ def calculate_report(
         "cost_complete": details["cost"]["complete"],
         "profit_complete": details["value"]["complete"] and details["cost"]["complete"],
     }
-    december_detail = monthly_pricing or any(
-        is_december(row.day) and row.source_kind == "internal" and row.work_type != "培训"
+    grade_detail = monthly_pricing or any(
+        row.day >= GRADE_START and row.source_kind == "internal" and row.work_type != "培训"
         for row in source["inputs"]
     )
-    if include_cost_detail or (december_detail and report.pk):
+    if include_cost_detail or (grade_detail and report.pk):
         from .cost_detail import project_cost_detail
 
         payload["cost_detail"] = project_cost_detail(report, source, result, metrics, charges)
-        if december_detail:
+        if grade_detail:
             for line in payload["cost_detail"]["rows"]:
                 line["work_date"] = line["work_date"].isoformat()
                 line["week_start"] = line["week_start"].isoformat()

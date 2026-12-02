@@ -44,11 +44,7 @@ from .use_cases.employment_sync import (
     require_employment_sync_admin,
 )
 from .use_cases.employment_types import scheduling_employment_category
-from .use_cases.execution_recruitment import (
-    create_execution_recruitment,
-    execution_recruitment_demands,
-    retry_execution_recruitment,
-)
+from .use_cases.execution_recruitment import execution_recruitment_demands
 from .use_cases.group_audience import group_department_staff, group_people, group_person_options
 from .use_cases.historical_assignments import (
     historical_assignment_options,
@@ -61,6 +57,7 @@ from .use_cases.monthly_cost_labels import (
     import_monthly_cost_label,
     monthly_cost_label_import_batch,
     monthly_cost_labels,
+    person_monthly_cost_label,
     save_person_monthly_cost_label,
 )
 from .use_cases.operating_positions import operating_position_projection
@@ -98,10 +95,7 @@ from .use_cases.training_checkouts import (
     submit_training_checkout,
     training_checkout_page,
 )
-from .use_cases.trial_recruitment import (
-    confirm_trial_recruitment_person,
-    create_trial_recruitment,
-)
+from .use_cases.trial_recruitment import confirm_trial_recruitment_person
 from .use_cases.trial_recruitment_dispatch import (
     complete_trial_recruitment_dispatch,
     fail_trial_recruitment_dispatch,
@@ -303,6 +297,7 @@ __all__ = [
     "import_monthly_cost_label",
     "monthly_cost_label_import_batch",
     "monthly_cost_labels",
+    "person_monthly_cost_label",
     "save_person_monthly_cost_label",
     "person_detail",
     "person_bank_accounts",
@@ -362,16 +357,13 @@ __all__ = [
     "people_dashboard",
     "people_dashboard_details",
     "save_person",
-    "create_trial_recruitment",
     "confirm_trial_recruitment_person",
     "confirm_external_trial_recruitment_person",
     "prepare_trial_recruitment_dispatch",
     "complete_trial_recruitment_dispatch",
     "fail_trial_recruitment_dispatch",
     "recoverable_trial_recruitment_dispatches",
-    "create_execution_recruitment",
     "execution_recruitment_demands",
-    "retry_execution_recruitment",
 ]
 
 __all__ += ["group_people", "group_department_staff", "group_person_options"]

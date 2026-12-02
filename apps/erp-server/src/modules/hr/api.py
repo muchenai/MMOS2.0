@@ -230,6 +230,15 @@ def person_onboarding_work_locations(request, person_id: int):
     return services.person_onboarding_work_locations(request.auth, person_id)
 
 
+@router.get(
+    "people/{person_id}/monthly-cost-label",
+    response={200: MonthlyCostLabel, **ERRORS},
+    operation_id="getPersonMonthlyCostLabel",
+)
+def get_person_monthly_cost_label(request, person_id: int, month: date):
+    return services.person_monthly_cost_label(request.auth, person_id, month=month)
+
+
 @router.put(
     "people/{person_id}/monthly-cost-label",
     response={200: MonthlyCostLabel, **ERRORS},

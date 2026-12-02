@@ -92,6 +92,29 @@ it("opens the quotation form from the price cell without submitting", async () =
   expect(patch).not.toHaveBeenCalled();
 });
 
+it("scrolls overflowing quotation rows on drag and opens the row on a subsequent click", async () => {
+  const navigate = vi.fn();
+  render(<AppProviders><QuotationPage path="/quotations" navigate={navigate} /></AppProviders>);
+  const cell = await screen.findByRole("cell", { name: "项目PM" });
+  const body = cell.closest<HTMLElement>(".ant-table-body, .ant-table-content")!;
+  Object.defineProperties(body, { scrollWidth: { value: 1400 }, clientWidth: { value: 900 } });
+  // jsdom supplies pointer events but does not implement pointer capture.
+  const dragArea = body.closest(".ant-table-wrapper")!.parentElement!;
+  Object.assign(dragArea, { setPointerCapture: vi.fn(), hasPointerCapture: () => true, releasePointerCapture: vi.fn() });
+  const pointer = { pointerType: "mouse", pointerId: 1, button: 0, clientY: 80 };
+  fireEvent.pointerDown(cell, { ...pointer, clientX: 400 });
+  fireEvent.pointerMove(cell, { ...pointer, clientX: 270 });
+  fireEvent.pointerUp(cell, { ...pointer, clientX: 270 });
+  fireEvent.click(cell, { detail: 1 });
+  expect(body.scrollLeft).toBe(130);
+  expect(navigate).not.toHaveBeenCalled();
+
+  fireEvent.pointerDown(cell, { ...pointer, clientX: 300 });
+  fireEvent.pointerUp(cell, { ...pointer, clientX: 300 });
+  fireEvent.click(cell, { detail: 1 });
+  expect(navigate).toHaveBeenCalledExactlyOnceWith("/quotations/12");
+});
+
 it.each(["WAITING_QUOTE", "DRAFT", "RETURNED"] as const)("opens %s rows directly in the quotation form", async stage => {
   get.mockResolvedValue(ok({ count: 1, summary: {}, items: [{ ...row, stage }] }));
   const navigate = vi.fn();
@@ -262,6 +285,8 @@ it("keeps the selected list stage when returning from a project-name link", asyn
 
 it("loads aggregate tabs and backend pagination", async () => {
   mount(); await screen.findByText("报价项目");
+  expect(screen.queryByRole("columnheader", { name: "客户" })).not.toBeInTheDocument();
+  expect(within(screen.getByRole("cell", { name: /报价项目/ })).getByText(row.customer_name)).toBeVisible();
   expect(screen.queryByRole("heading", { name: "报价管理" })).not.toBeInTheDocument();
   expect(screen.queryByLabelText("待报价数量")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("tab", { name: "待报价" }));

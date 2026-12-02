@@ -123,10 +123,10 @@ class ReportSourceReads:
         self.calendars, self.position_costs = {}, {}
 
     @cached_property
-    def december_pricing(self):
-        from .december_costs import read_december_pricing
+    def monthly_pricing(self):
+        from .monthly_pricing import read_monthly_pricing
 
-        return read_december_pricing(fact for rows in self.facts.values() for fact in rows)
+        return read_monthly_pricing(fact for rows in self.facts.values() for fact in rows)
 
     @cached_property
     def output_acceptance_scope(self):

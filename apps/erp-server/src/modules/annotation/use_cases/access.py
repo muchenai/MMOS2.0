@@ -782,10 +782,8 @@ def project_result(
     result["can_create_acceptance"] = can_create_acceptance(
         actor, project, authorization=authorization
     )
-    for op in ("request_execution_recruitment", "retry_execution_recruitment"):
-        result["can_" + op] = project.status == "OPERATING" and operation_allowed(
-            actor, project, "annotation." + op
-        )
+    result["can_request_execution_recruitment"] = False
+    result["can_retry_execution_recruitment"] = False
     for read in (
         "acceptance",
         "settlement_summary",

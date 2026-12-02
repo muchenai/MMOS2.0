@@ -9,7 +9,7 @@ export const targetActions = ['transfer', 'loan', 'claim', 'edit_transfer', 'pic
 /** 长期使用对应 transfer（管理 PM 变更），短期使用对应 loan（管理 PM 不变）。 */
 export const usageActions = ['transfer', 'loan'];
 
-/** 全职池把长期、短期两个入口合并为“提到我的项目”，在弹窗内选择使用方式。 */
+/** 全职池共用“发起调配”入口，在弹窗内选择长期或短期使用。 */
 export function displayActions(actions: string[], view: string) {
   if (view !== 'fulltime' || !actions.some((a) => usageActions.includes(a))) return actions;
   return ['pick', ...actions.filter((a) => !usageActions.includes(a))];

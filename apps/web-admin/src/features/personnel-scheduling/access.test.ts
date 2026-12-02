@@ -24,7 +24,7 @@ it('按钮与拖动共用目标校验，同 PM 内部调配及跨 PM 公开资�
   expect(eligibleTarget({ ...target, eligible_target: false }, 'claim', [member])).toBe(false);
 });
 
-it('提到我的项目只能把跨 PM 预计释放人员提到有申请权的项目', () => {
+it('发起调配只能选择对跨 PM 预计释放人员有申请权的目标项目', () => {
   const release = { ...member, kind: 'RELEASE' };
   expect(eligibleTarget(target, 'pick', [release])).toBe(true);
   expect(eligibleTarget({ ...target, pm_id: 7 }, 'pick', [release])).toBe(false);

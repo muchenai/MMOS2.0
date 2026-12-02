@@ -355,7 +355,7 @@ def operating_report_computation(report):
 
 
 def issue_message(code):
-    from .december_costs import LABEL_MISSING, LAST_SUCCESS, RATE_MISSING
+    from .monthly_pricing import LABEL_MISSING, LAST_SUCCESS, RATE_MISSING
 
     if code == LABEL_MISSING:
         return "成本标签待补"

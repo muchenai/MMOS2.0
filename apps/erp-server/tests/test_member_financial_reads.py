@@ -221,7 +221,13 @@ def test_quote_in_project_a_and_cost_in_project_b_never_combine(member):
     assert reports[b.pk]["total_cost"] == "262"
     query = {"selected_date": str(ctx.report.week_start), "kind": "week"}
     data = read(ctx, "/operations/dashboard/read", **query)
-    assert all(not value["permitted"] for value in data["summary"]["totals"].values())
+    totals = data["summary"]["totals"]
+    assert {key for key, metric in totals.items() if metric["permitted"]} == {"cost"}
+    assert all(metric["value"] is None and not metric["complete"] for metric in totals.values())
+    assert totals["cost"]["permission_scope"] == "PARTIAL"
+    assert totals["cost"]["scope_label"] == "可见小计"
+    assert totals["cost"]["subtotal"] == reports[b.pk]["total_cost"]
+    assert all(metric.get("subtotal") is None for key, metric in totals.items() if key != "cost")
     assert data["comparison"]["items"] == [] and not data["comparison"]["ranking_permitted"]
     assert data["margin_comparison"]["items"] == []
     assert all(point["cost"] is None for point in data["trend"]["points"])

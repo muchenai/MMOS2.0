@@ -2824,57 +2824,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/annotation-projects/historical-project-import/capabilities": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Historical Import Capabilities */
-        get: operations["modules_annotation_api_historical_import_capabilities"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/annotation-projects/historical-project-import/confirm": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Historical Import Confirm */
-        post: operations["modules_annotation_api_historical_import_confirm"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/annotation-projects/historical-project-import/preview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Historical Import Preview */
-        post: operations["modules_annotation_api_historical_import_preview"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/annotation-projects/incentive-plans/unmatched": {
         parameters: {
             query?: never;
@@ -4748,25 +4697,7 @@ export interface paths {
         /** List Execution Recruitment */
         get: operations["modules_annotation_execution_recruitment_api_list_execution_recruitment"];
         put?: never;
-        /** Create Execution Recruitment */
-        post: operations["modules_annotation_execution_recruitment_api_create_execution_recruitment"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/annotation-projects/projects/{project_id}/recruitment-demands/{demand_id}/retry": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Retry Execution Recruitment */
-        post: operations["modules_annotation_execution_recruitment_api_retry_execution_recruitment"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5936,23 +5867,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/annotation-projects/trials/{trial_id}/recruitment-demands": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Create Trial Recruitment Request */
-        post: operations["modules_annotation_trial_resources_api_create_trial_recruitment_request"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/annotation-projects/trials/{trial_id}/resource-recommendations": {
         parameters: {
             query?: never;
@@ -6049,6 +5963,23 @@ export interface paths {
         put?: never;
         /** Create Secondment Request */
         post: operations["modules_annotation_trial_resources_api_create_secondment_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/approvals/pending-inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pending Inbox */
+        get: operations["modules_approval_api_pending_inbox"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -8157,7 +8088,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Get Person Monthly Cost Label */
+        get: operations["getPersonMonthlyCostLabel"];
         /** Save Person Monthly Cost Label */
         put: operations["savePersonMonthlyCostLabel"];
         post?: never;
@@ -10956,6 +10888,40 @@ export interface paths {
         post?: never;
         /** Delete Work Location */
         delete: operations["modules_organization_location_api_delete_work_location"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/cost-grade-rates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cost Grade Rates */
+        get: operations["modules_payroll_api_cost_grade_rates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/cost-grade-rates/{label}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Cost Grade Rate */
+        put: operations["modules_payroll_api_update_cost_grade_rate"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -19317,6 +19283,37 @@ export interface components {
             /** 预算科目 */
             "\u9884\u7B97\u79D1\u76EE": string | boolean | (string | boolean | null)[] | null;
         };
+        /** CostGradeRate */
+        CostGradeRate: {
+            /** Daily Rate */
+            daily_rate: string | null;
+            /** Effective Month */
+            effective_month: string | null;
+            /** Hourly Rate */
+            hourly_rate: string | null;
+            /** Label */
+            label: string;
+            /** Version */
+            version: string;
+        };
+        /** CostGradeRateUpdate */
+        CostGradeRateUpdate: {
+            /** Daily Rate */
+            daily_rate: string;
+            /** Expected Version */
+            expected_version: string;
+            /** Month */
+            month: string;
+        };
+        /** CostGradeRates */
+        CostGradeRates: {
+            /** Can Edit */
+            can_edit: boolean;
+            /** Items */
+            items: components["schemas"]["CostGradeRate"][];
+            /** Month */
+            month: string;
+        };
         /** CurrentAssignmentResource */
         CurrentAssignmentResource: {
             /** Code */
@@ -20523,15 +20520,6 @@ export interface components {
             command_id: string;
             /** Idempotency Key */
             idempotency_key: string;
-        };
-        /** ExecutionRecruitmentInput */
-        ExecutionRecruitmentInput: {
-            /** Headcount */
-            headcount: number;
-            /** Idempotency Key */
-            idempotency_key: string;
-            /** Requirement Text */
-            requirement_text: string;
         };
         /** ExecutionRecruitmentOut */
         ExecutionRecruitmentOut: {
@@ -21971,98 +21959,6 @@ export interface components {
             preview_token: string;
             /** Source Reference */
             source_reference: string;
-        };
-        /** HistoricalProjectImportCapabilities */
-        HistoricalProjectImportCapabilities: {
-            /** Allowed */
-            allowed: boolean;
-        };
-        /** HistoricalProjectImportConfirmInput */
-        HistoricalProjectImportConfirmInput: {
-            /** Confirmation Token */
-            confirmation_token: string;
-            /** Idempotency Key */
-            idempotency_key: string;
-        };
-        /** HistoricalProjectImportConfirmOut */
-        HistoricalProjectImportConfirmOut: {
-            /** Created Count */
-            created_count: number;
-            /** Items */
-            items: components["schemas"]["HistoricalProjectImportItem"][];
-            /** Replayed */
-            replayed: boolean;
-        };
-        /** HistoricalProjectImportItem */
-        HistoricalProjectImportItem: {
-            /** Project Code */
-            project_code: string;
-            /** Project Id */
-            project_id: number;
-            /** Row Key */
-            row_key: string;
-        };
-        /** HistoricalProjectImportPreviewInput */
-        HistoricalProjectImportPreviewInput: {
-            /** Customer Id */
-            customer_id: number;
-            /** Rows */
-            rows: components["schemas"]["HistoricalProjectImportRow"][];
-        };
-        /** HistoricalProjectImportPreviewOut */
-        HistoricalProjectImportPreviewOut: {
-            /** Blocked Count */
-            blocked_count: number;
-            /** Confirmation Token */
-            confirmation_token: string | null;
-            /** Ready Count */
-            ready_count: number;
-            /** Rows */
-            rows: components["schemas"]["HistoricalProjectImportPreviewRow"][];
-            /** Selected Count */
-            selected_count: number;
-        };
-        /** HistoricalProjectImportPreviewRow */
-        HistoricalProjectImportPreviewRow: {
-            /** Hold Reason */
-            hold_reason: string;
-            /** Issues */
-            issues: string[];
-            /** Pm Id */
-            pm_id: number | null;
-            /** Pm Label */
-            pm_label: string;
-            /** Project Code */
-            project_code: string;
-            /** Project Name */
-            project_name: string;
-            /** Row Key */
-            row_key: string;
-            /** Selected */
-            selected: boolean;
-            /** Source Label */
-            source_label: string;
-            /** Source Url */
-            source_url: string;
-        };
-        /** HistoricalProjectImportRow */
-        HistoricalProjectImportRow: {
-            /** Hold Reason */
-            hold_reason: string;
-            /** Pm Id */
-            pm_id: number | null;
-            /** Project Code */
-            project_code: string;
-            /** Project Name */
-            project_name: string;
-            /** Row Key */
-            row_key: string;
-            /** Selected */
-            selected: boolean;
-            /** Source Label */
-            source_label: string;
-            /** Source Url */
-            source_url: string;
         };
         /** IncentiveAssociationInput */
         IncentiveAssociationInput: {
@@ -26703,6 +26599,34 @@ export interface components {
             offset: number;
             /** Total */
             total: number;
+        };
+        /** PendingInboxItem */
+        PendingInboxItem: {
+            approval: components["schemas"]["TodoOut"] | null;
+            /** Created At */
+            created_at: string | null;
+            /** Key */
+            key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "APPROVAL" | "PERSONNEL_CONFIRM" | "PERSONNEL_BACKFILL" | "PERSONNEL_RETURN";
+            /** Person Name */
+            person_name: string;
+            /** Project Name */
+            project_name: string;
+            /** Target Url */
+            target_url: string;
+            /** Title */
+            title: string;
+        };
+        /** PendingInboxPage */
+        PendingInboxPage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["PendingInboxItem"][];
         };
         /** PeopleDashboardCard */
         PeopleDashboardCard: {
@@ -35745,49 +35669,6 @@ export interface components {
             count: number;
             /** Items */
             items: components["schemas"]["TrialListItem"][];
-        };
-        /** TrialRecruitmentInput */
-        TrialRecruitmentInput: {
-            /** Headcount */
-            headcount: number;
-            /** Idempotency Key */
-            idempotency_key: string;
-            /** Requirement Text */
-            requirement_text: string;
-        };
-        /** TrialRecruitmentOut */
-        TrialRecruitmentOut: {
-            /** Application Id */
-            application_id: number;
-            /** Can Retry */
-            can_retry: boolean;
-            /** Confirmed Count */
-            confirmed_count: number;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /** Demand Id */
-            demand_id: number;
-            /** Demand Type */
-            demand_type: string;
-            /** Dispatch Status */
-            dispatch_status: string;
-            /** Error Code */
-            error_code: string;
-            /** Headcount */
-            headcount: number;
-            /** Project Id */
-            project_id: number;
-            /** Requirement Text */
-            requirement_text: string;
-            /** Status */
-            status: string;
-            /** Trial Id */
-            trial_id: number;
-            /** Version */
-            version: number;
         };
         /** TrialResultInput */
         TrialResultInput: {
@@ -49273,209 +49154,6 @@ export interface operations {
             };
         };
     };
-    modules_annotation_api_historical_import_capabilities: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HistoricalProjectImportCapabilities"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    modules_annotation_api_historical_import_confirm: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["HistoricalProjectImportConfirmInput"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HistoricalProjectImportConfirmOut"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    modules_annotation_api_historical_import_preview: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["HistoricalProjectImportPreviewInput"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HistoricalProjectImportPreviewOut"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
     modules_annotation_project_incentive_api_unmatched_project_incentive_plans: {
         parameters: {
             query?: {
@@ -57885,145 +57563,6 @@ export interface operations {
             };
         };
     };
-    modules_annotation_execution_recruitment_api_create_execution_recruitment: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ExecutionRecruitmentInput"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ExecutionRecruitmentOut"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    modules_annotation_execution_recruitment_api_retry_execution_recruitment: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: number;
-                demand_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ExecutionRecruitmentOut"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
     modules_annotation_delivery_api_settlement_summary: {
         parameters: {
             query?: never;
@@ -63233,77 +62772,6 @@ export interface operations {
             };
         };
     };
-    modules_annotation_trial_resources_api_create_trial_recruitment_request: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                trial_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TrialRecruitmentInput"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TrialRecruitmentOut"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
     modules_annotation_trial_resources_api_create_recommendation_request: {
         parameters: {
             query?: never;
@@ -63677,6 +63145,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SecondmentRequestOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_approval_api_pending_inbox: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingInboxPage"];
                 };
             };
             /** @description Unauthorized */
@@ -73546,6 +73082,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HistoricalAssignmentReceipt"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPersonMonthlyCostLabel: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonthlyCostLabel"];
                 };
             };
             /** @description Unauthorized */
@@ -86360,6 +85965,144 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkLocationDeleted"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_cost_grade_rates: {
+        parameters: {
+            query?: {
+                month?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CostGradeRates"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_update_cost_grade_rate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                label: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CostGradeRateUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CostGradeRates"];
                 };
             };
             /** @description Unauthorized */

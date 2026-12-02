@@ -1,6 +1,25 @@
 import pytest
 
 from modules.hr.services import scheduling_employment_category
+from modules.hr.use_cases.employment_types import employment_type_display
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (" full_time ", ("FULL_TIME", "全职")),
+        ("全职员工", ("FULL_TIME", "全职")),
+        ("在校实习生", ("STUDENT_INTERN", "在校实习生")),
+        ("former_intern", ("FORMER_INTERN", "往届实习生")),
+        ("兼职劳务", ("PART_TIME_LABOR", "兼职劳务")),
+        (" 职位未填写 ", ("unfilled", "未填写")),
+        (None, ("unfilled", "未填写")),
+        ("unfilled", ("raw:unfilled", "unfilled")),
+        ("实习-弃用", ("raw:实习-弃用", "实习-弃用")),
+    ],
+)
+def test_employment_type_display(raw, expected):
+    assert employment_type_display(raw) == expected
 
 
 @pytest.mark.parametrize(

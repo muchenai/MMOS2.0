@@ -83,7 +83,7 @@ test("a grouped single authorization is previewed, revoked and retained in a rea
   await page.getByRole("button", { name: "删除授权", exact: true }).first().click();
   const dialog = page.getByRole("dialog", { name: "删除授权并归档" });
   await expect(dialog.getByText("#12", { exact: true })).toBeVisible();
-  await expect(dialog.getByText(/删除明确禁止规则可能扩大/)).toBeVisible();
+  await expect(dialog.getByText("删除禁止规则可能扩大访问范围。", { exact: true })).toBeVisible();
   await expect(dialog.getByRole("button", { name: "确认撤销并归档" })).toBeDisabled();
   await dialog.getByLabel("删除原因", { exact: true }).fill("清理禁止规则");
   await dialog.getByRole("button", { name: "预览删除影响", exact: true }).click();

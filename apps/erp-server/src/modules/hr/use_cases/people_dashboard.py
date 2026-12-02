@@ -23,6 +23,7 @@ from ..schemas import (
     PeopleDashboardQuery,
     PeopleDashboardTrendPoint,
 )
+from .employment_types import employment_type_display
 from .people import require_people_admin
 from .people_dashboard_audit import audit_read_failures
 
@@ -770,14 +771,6 @@ def _trend(facts, date_from, date_to, granularity):
     return result
 
 
-def _dimension_value(row, dimension):
-    if dimension == "department":
-        return row.department_id, row.department_name
-    if dimension == "position":
-        return row.position_id, row.position_name
-    return row.employment_type, row.employment_type
-
-
 def _employment_type_unverified():
     source = dashboard_field_sources().get("employment_type")
     return isinstance(source, FieldSource) and source.status == "NEEDS_CONFIRMATION"
@@ -787,13 +780,24 @@ def _group_for(row: DashboardFact, dimension: str) -> tuple[str, str, str]:
     """The one grouping rule shared by the structure chart and its detail filter."""
     if row.attribution == "MISSING":
         return f"{dimension}:history_unverified", "历史待核实", "HISTORY_UNVERIFIED"
-    identifier, label = _dimension_value(row, dimension)
+    if dimension == "employment_type":
+        code, label = employment_type_display(row.employment_type)
+        if code == "unfilled":
+            return "employment_type:unfilled", label, "UNFILLED"
+        if code.startswith("raw:"):
+            return f"employment_type:{code}", label, "HISTORY_UNVERIFIED"
+        state = "HISTORY_UNVERIFIED" if _employment_type_unverified() else "VALID"
+        return f"employment_type:type:{code}", label, state
+    identifier, label = (
+        (row.department_id, row.department_name)
+        if dimension == "department"
+        else (row.position_id, row.position_name)
+    )
     if identifier is None or identifier == "":
         return f"{dimension}:unfilled", "未填写", "UNFILLED"
     if not label:
         return f"{dimension}:{identifier}", "历史待核实", "HISTORY_UNVERIFIED"
-    unverified = dimension == "employment_type" and _employment_type_unverified()
-    return f"{dimension}:{identifier}", label, "HISTORY_UNVERIFIED" if unverified else "VALID"
+    return f"{dimension}:{identifier}", label, "VALID"
 
 
 def _structure(active_facts, dimension):

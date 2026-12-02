@@ -1,13 +1,27 @@
-"""CLI boundary: collect only, plan, validate; never execute a shard or a shell."""
+"""CLI boundary: shard planning plus CI scope and timing helpers; never runs tests or a shell."""
 
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
 
+from .ci import (
+    SCOPES,
+    backend_test_files,
+    ci_scope_outputs,
+    parse_changed_files,
+    path_scopes,
+    render_timings_summary,
+    summarize_junit,
+    timings_document,
+)
 from .planner import check_plan, make_plan, parse_collection, read_history
+
+ROUND_NAME = re.compile(r"[a-z0-9-]+")
+CHANGE_LOG_LIMIT = 200
 
 COLLECT_ARGS = [
     "-m",
@@ -101,6 +115,82 @@ def _write_new(path, value):
         stream.write(value)
 
 
+def _tolerate_unencodable_output():
+    # Paths and test ids may hold characters the console encoding lacks; never abort on them.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="backslashreplace")
+
+
+def _describe_scopes(path):
+    scopes = path_scopes(path)
+    if scopes is None:
+        return "unrecognized, runs every scope"
+    return ", ".join(scopes) or "documentation"
+
+
+def _ci_scopes(args):
+    paths = None
+    if args.changed_files is None:
+        print("test-gate: no changed-file list; every scope runs", file=sys.stderr)
+    else:
+        try:
+            paths = parse_changed_files(args.changed_files.read_bytes().decode("utf-8"))
+        except (OSError, UnicodeDecodeError) as exc:
+            print(f"test-gate: changed files unreadable ({exc}); every scope runs", file=sys.stderr)
+    if paths is not None:
+        print(f"test-gate: {len(paths)} changed path(s)", file=sys.stderr)
+        for path in paths[:CHANGE_LOG_LIMIT]:
+            print(f"  {path}: {_describe_scopes(path)}", file=sys.stderr)
+        if len(paths) > CHANGE_LOG_LIMIT:
+            print(f"  ... and {len(paths) - CHANGE_LOG_LIMIT} more", file=sys.stderr)
+    outputs = ci_scope_outputs(args.event, paths)
+    for key in ("any", *SCOPES, "nightly"):
+        print(f"{key}={'true' if outputs[key] else 'false'}")
+    return 0
+
+
+def _round_reports(values):
+    reports = {}
+    for value in values:
+        name, separator, path = value.partition("=")
+        if not separator or not path or not ROUND_NAME.fullmatch(name):
+            raise ValueError(f"--report needs NAME=PATH with NAME in [a-z0-9-]+: {value!r}")
+        if name in reports:
+            raise ValueError(f"Duplicate --report name: {name}")
+        reports[name] = Path(path)
+    return reports
+
+
+def _ci_timings(args, backend):
+    reports = _round_reports(args.report)
+    files = backend_test_files(backend)
+    if not files:
+        raise ValueError(f"No backend test modules under {backend}")
+    rounds, problems = {}, []
+    for name, path in reports.items():
+        try:
+            rounds[name] = summarize_junit(path, files)
+        except (OSError, ValueError, TypeError) as exc:
+            problems.append(f"{name}: {exc}")
+    markdown = render_timings_summary(list(reports), rounds, problems) + "\n"
+    if args.summary_output:
+        with args.summary_output.open("a", encoding="utf-8", newline="\n") as stream:
+            stream.write(markdown)
+    else:
+        sys.stdout.write(markdown)
+    if args.json_output:
+        if problems:
+            # A partial history would make missing rounds look fast to a later scheduler.
+            print("test-gate: timing history not written; a round is unavailable", file=sys.stderr)
+        else:
+            document = json.dumps(
+                timings_document(rounds), ensure_ascii=True, sort_keys=True, separators=(",", ":")
+            )
+            _write_new(args.json_output, document + "\n")
+    return 0
+
+
 def _summary(plan, source):
     return {
         "head": plan["head"],
@@ -119,7 +209,7 @@ def _summary(plan, source):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        description="Plan pytest file shards; never run backend tests."
+        description="Plan pytest file shards and summarize CI runs; never run backend tests."
     )
     commands = parser.add_subparsers(dest="command", required=True)
     collect = commands.add_parser("collect", help="Save sanitized pytest --collect-only output")
@@ -127,6 +217,27 @@ def main(argv=None):
     check = commands.add_parser(
         "check", help="Reject HEAD, collection or schema drift; print pytest args"
     )
+    scopes = commands.add_parser(
+        "ci-scopes", help="Print GitHub Actions job scopes for an event and its changed paths"
+    )
+    scopes.add_argument("--event", required=True, help="github.event_name of the run")
+    scopes.add_argument(
+        "--changed-files",
+        type=Path,
+        help="NUL-separated git diff --name-only -z output; omitting runs every scope",
+    )
+    timings = commands.add_parser(
+        "ci-timings", help="Summarize backend JUnit timings for the step summary and history"
+    )
+    timings.add_argument(
+        "--report",
+        action="append",
+        required=True,
+        help="NAME=PATH of one round's JUnit report; repeat in summary order",
+    )
+    timings.add_argument("--backend", type=Path, help="pytest rootdir; default: apps/erp-server")
+    timings.add_argument("--json-output", type=Path, help="New file -> seconds history JSON")
+    timings.add_argument("--summary-output", type=Path, help="Markdown file to append to")
     default_repo = Path(__file__).resolve().parents[2]
     default_python = (
         default_repo
@@ -172,6 +283,12 @@ def main(argv=None):
     check.add_argument("plan", type=Path, help="Plan JSON to validate")
     args = parser.parse_args(argv)
     try:
+        if args.command == "ci-scopes":
+            _tolerate_unencodable_output()
+            return _ci_scopes(args)
+        if args.command == "ci-timings":
+            _tolerate_unencodable_output()
+            return _ci_timings(args, args.backend or default_repo / "apps" / "erp-server")
         repo = args.repo.resolve()
         head = _head(repo)
         if args.command == "collect":

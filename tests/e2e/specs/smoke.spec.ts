@@ -72,6 +72,9 @@ test("authorized layout navigates and logs out", async ({ page }, testInfo) => {
   await page.route("**/api/v1/iam/logout", (route) =>
     route.fulfill({ json: { ok: true } }),
   );
+  await page.route("**/api/v1/annotation-projects/operations/capabilities", route =>
+    route.fulfill({ json: { can_view: false, can_view_cash: false } }),
+  );
   // This layout-only fixture must agree with its synthetic auth session.
   // Real capability/permission behavior is covered by test:e2e:project.
   await page.route("**/api/v1/annotation-projects/capabilities", (route) =>

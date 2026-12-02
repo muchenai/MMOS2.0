@@ -61,6 +61,22 @@ class TodoPage(Schema):
     items: list[TodoOut]
 
 
+class PendingInboxItem(Schema):
+    key: str
+    kind: Literal["APPROVAL", "PERSONNEL_CONFIRM", "PERSONNEL_BACKFILL", "PERSONNEL_RETURN"]
+    title: str
+    created_at: datetime | None
+    target_url: str
+    approval: TodoOut | None
+    project_name: str
+    person_name: str
+
+
+class PendingInboxPage(Schema):
+    count: int
+    items: list[PendingInboxItem]
+
+
 class TodoCount(Schema):
     count: int
 
@@ -130,6 +146,11 @@ def todos(
     limit: Limit = 50,
 ):
     return services.todos(request.auth, tab=tab, offset=offset, limit=limit)
+
+
+@router.get("pending-inbox", response={200: PendingInboxPage, **ERRORS})
+def pending_inbox(request, offset: Offset = 0, limit: Limit = 50):
+    return services.pending_inbox(request.auth, offset=offset, limit=limit)
 
 
 @router.get("todos/count", response={200: TodoCount, **ERRORS})

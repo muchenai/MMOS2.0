@@ -565,7 +565,7 @@ def test_legacy_policy_binding_cannot_qualify_granular_reviewer(ctx):
         )
 
 
-@pytest.mark.parametrize("kind", ["recommendation", "secondment", "recruitment"])
+@pytest.mark.parametrize("kind", ["recommendation", "secondment"])
 def test_each_resource_action_is_independent_and_rechecked_on_replay(ctx, kind):
     from datetime import timedelta
 
@@ -578,9 +578,6 @@ def test_each_resource_action_is_independent_and_rechecked_on_replay(ctx, kind):
     if kind == "recommendation":
         command["pool"] = "IDLE"
         fn = services.create_recommendation_request
-    elif kind == "recruitment":
-        command.update(headcount=2, requirement_text="文本")
-        fn = services.create_trial_recruitment_request
     else:
         recommendation = TrialRecommendationRequest.objects.create(
             trial=ctx.trial,

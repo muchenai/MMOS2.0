@@ -349,28 +349,13 @@ def test_recruited_person_secondment_uses_same_dispatch_boundary(
     assert ProjectMember.objects.filter(project=project, person=person).count() == 0
 
 
-def test_recruitment_demand_uses_dispatch_boundary_without_creating_people(
-    mocker, django_capture_on_commit_callbacks
-):
-    _pmo, pm, _project, trial = _approved_trial()
-    mocker.patch(
-        "modules.hr.use_cases.trial_recruitment.trial_resource_capabilities",
-        return_value=_configured_capabilities(),
-    )
-    delay = mocker.patch("modules.integration.tasks.dispatch_trial_resource_request_task.delay")
-    with django_capture_on_commit_callbacks(execute=True):
-        created = pm.post(
-            f"/api/v1/annotation-projects/trials/{trial.pk}/recruitment-demands",
-            {
-                "headcount": 2,
-                "requirement_text": "需要已进入人员主库的内部试标人员",
-                "idempotency_key": "dispatch-recruitment-1",
-            },
-            content_type="application/json",
-        )
-    assert created.status_code == 200, created.content
-    demand_id = created.json()["demand_id"]
-    delay.assert_called_once_with("recruitment", demand_id)
+def test_pending_historical_recruitment_dispatch_does_not_create_people(mocker):
+    from tests.legacy_recruitment_helpers import seed_recruitment_demand
+
+    _pmo, pm, project, trial = _approved_trial()
+    demand_id = seed_recruitment_demand(
+        project, pm, trial=trial, headcount=2, dispatch_status="PENDING"
+    ).pk
     mocker.patch(
         "modules.integration.use_cases.trial_resource_dispatch.send_trial_resource",
         return_value={

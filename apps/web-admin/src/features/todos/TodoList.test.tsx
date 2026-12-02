@@ -1,15 +1,46 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { TodoList } from "./TodoList";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 import { invoiceWorkFixture } from "../../test/invoiceWorkFixture";
+import { pendingApproval } from "../../test/pendingInboxFixture";
+import { TODO_CHANGED } from "./api";
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
 // Startup work has dedicated integration coverage in TodoPage.test.tsx.
 vi.mock("./ProjectWorkItems", () => ({ ProjectWorkItems: () => null }));
 const row = { id: 8, title: "长名称多语种语音项目", type: "PROJECT_QUOTATION", customer_name: "示例客户", initiator_name: "林清", initiator_department_name: "交付一部", round: 2, status: "PENDING", can_review: true, created_at: "2026-10-29T01:00:00Z", handled_at: null };
 const ok = (data: unknown) => ({ data, response: new Response() });
-beforeEach(() => { vi.resetAllMocks(); sessionStorage.clear(); window.history.replaceState(null, "", "/todos"); get.mockResolvedValue(ok({ count: 21, items: [row] })); });
+beforeEach(() => { vi.resetAllMocks(); sessionStorage.clear(); window.history.replaceState(null, "", "/todos"); get.mockImplementation(async (path: string) => ok({ count: 21, items: path.endsWith('/pending-inbox') ? [pendingApproval(row)] : [row] })); });
+
+it('opens each personnel inbox item at its own record and refreshes when it is handled', async () => {
+  const jobs = [
+    { kind: 'PERSONNEL_CONFIRM', title: '人员调配待确认', action: '去确认', path: '/project-people?arrangement_id=8&project_id=7' },
+    { kind: 'PERSONNEL_BACKFILL', title: '实际用人待补办', action: '去补办', path: '/project-people?case_id=8&project_id=7' },
+    { kind: 'PERSONNEL_RETURN', title: '短期使用已到期待归还', action: '去归还', path: '/project-people?view=requests&arrangement_id=9&project_id=7' },
+  ];
+  const tasks = jobs.map((job, index) => ({
+    key: `${job.kind}:${index === 2 ? 9 : 8}`, kind: job.kind, title: job.title, target_url: job.path,
+    project_name: '用人项目', person_name: '调配人员', created_at: row.created_at, approval: null,
+  }));
+  const items = [pendingApproval(row), ...tasks];
+  get.mockImplementation(async (path: string) => ok(path.endsWith('/pending-inbox') ? { count: items.length, items } : { count: 0, items: [] }));
+  const navigate = vi.fn();
+  render(<TodoList navigate={navigate} />);
+  await screen.findByText('人员调配待确认');
+  expect(screen.getByText('共 4 项')).toBeVisible();
+  for (const job of jobs) {
+    const item = within(screen.getByRole('row', { name: new RegExp(job.title) }));
+    expect(item.getByText('用人项目')).toBeVisible();
+    expect(item.getByText('调配人员')).toBeVisible();
+    fireEvent.click(item.getByRole('button', { name: job.action }));
+    expect(navigate).toHaveBeenLastCalledWith(job.path);
+  }
+  items.pop();
+  act(() => window.dispatchEvent(new Event(TODO_CHANGED)));
+  await waitFor(() => expect(screen.queryByRole('button', { name: '去归还' })).not.toBeInTheDocument());
+  expect(screen.getByText('共 3 项')).toBeVisible();
+});
 
 it("returns retired management bookmarks and preferences to personal approvals", async () => {
   sessionStorage.setItem("mmos.todo-view.category", "MANAGEMENT");
@@ -33,7 +64,7 @@ it("opens an invoice return link ahead of saved categories without stacking othe
   expect(screen.getByRole("tab", { name: "待开票" })).toHaveAttribute("aria-selected", "true");
   expect(screen.queryByRole("tab", { name: "待我处理" })).not.toBeInTheDocument();
   expect(screen.queryByText("启动资料待办")).not.toBeInTheDocument();
-  expect(get.mock.calls.some(([path]) => String(path).includes("/approvals/todos") || String(path).includes("supervision"))).toBe(false);
+  expect(get.mock.calls.some(([path]) => String(path).includes("/approvals/") || String(path).includes("supervision"))).toBe(false);
   fireEvent.click(screen.getByRole("tab", { name: "审批待办" }));
   expect(new URLSearchParams(window.location.search).get("todo_category")).toBeNull();
 });
@@ -53,7 +84,7 @@ it("resets pagination and switches time and status columns for handled tasks", a
   render(<TodoList navigate={vi.fn()} />);
   await screen.findByText(row.title);
   fireEvent.click(screen.getByTitle("2"));
-  await waitFor(() => expect(get).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ params: { query: { tab: "PENDING", offset: 10, limit: 10 } } })));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith("/api/v1/approvals/pending-inbox", expect.objectContaining({ params: { query: { offset: 10, limit: 10 } } })));
   fireEvent.click(screen.getByRole("tab", { name: "我已处理" }));
   await screen.findByRole("columnheader", { name: "处理结果" });
   expect(screen.getByRole("columnheader", { name: "处理时间" })).toBeVisible();

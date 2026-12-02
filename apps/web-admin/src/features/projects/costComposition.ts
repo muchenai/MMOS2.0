@@ -11,7 +11,7 @@ export type CostCompositionSlice = {
 };
 
 export const costCategories = [
-  { key: 'internal_cost', label: '内部出勤成本', color: '#3579F6', basis: '2026 年 12 月按人员成本标签取价，其他月份按岗位取价。培训按培训人天成本计算。' },
+  { key: 'internal_cost', label: '内部出勤成本', color: '#3579F6', basis: '2026 年 12 月起，按人员成本级别和业务当月有效日价核算；此前按岗位取价。培训按培训人天成本计算。' },
   { key: 'external_cost', label: '外部成本', color: '#24A6AE', basis: '外部产出对应的计时或计件成本' },
   { key: 'subsidy', label: '项目补贴', color: '#7A6DD0', basis: '来自经营周报；非整周期间按公司工作日分摊' },
   { key: 'extra_cost', label: '额外成本', color: '#D59A32', basis: '来自经营周报；非整周期间按公司工作日分摊' },
