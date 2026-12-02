@@ -18,9 +18,9 @@ function requestId() {
   return createIdempotencyKey().replace(/^(\w{8})(\w{4})(\w{4})(\w{4})(\w{12})$/, "$1-$2-$3-$4-$5");
 }
 
-export function MaterialCorrection({ intakeId, access, category, deny, reload, onSaved }: {
+export function MaterialCorrection({ intakeId, access, category, deny, reload, onSaved, hideBlockedReason = false }: {
   intakeId: number; access: Access; category: Category;
-  deny: (error: Error) => void; reload: () => void; onSaved: () => void;
+  deny: (error: Error) => void; reload: () => void; onSaved: () => void; hideBlockedReason?: boolean;
 }) {
   const label = labels[category];
   const readHistory = useCallback((id: number, offset: number, signal: AbortSignal) => {
@@ -71,7 +71,7 @@ export function MaterialCorrection({ intakeId, access, category, deny, reload, o
         {history ? "收起更正记录" : historyLabels[category]}
       </Button>}
     </Space>
-    {access.blocked_reason && <Alert type="info" showIcon title={access.blocked_reason} />}
+    {access.blocked_reason && !hideBlockedReason && <Alert type="info" showIcon title={access.blocked_reason} />}
     {editing && <Form<FormValues> layout="vertical" disabled={mutation.pending || stale}
       initialValues={Object.fromEntries(access.fields.map(field => [field.key, field.value ?? ""]))} onFinish={submit}>
       {access.fields.map(field => <Form.Item key={field.key} name={field.key} label={field.label}
