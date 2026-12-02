@@ -21,6 +21,7 @@ from .project_training_periods import (
     assessment_project_ids,
     can_assess_candidate,
     locked_schedule,
+    training_workday_dates,
 )
 from .training_checkouts import BUSINESS_TZ
 
@@ -72,6 +73,10 @@ def training_projection(actor, candidate):
         and deadline is not None
         and timezone.now() > deadline,
         "assessed_at": enrollment.assessed_at,
+        "assessed_day": enrollment.assessment.get("assessed_day"),
+        "schedule_dates": training_workday_dates(
+            enrollment.company_id, enrollment.started_on, enrollment.locked_days
+        ),
         "can_assess": enrollment.state == "training" and may_assess,
         "subsidy_days": enrollment.assessment.get("subsidy_days") if show_money else None,
         "subsidy_amount": enrollment.assessment.get("subsidy_amount") if show_money else None,
@@ -169,7 +174,9 @@ def project_training_personnel(actor, project_id):
 
 
 @transaction.atomic
-def assess_project_training(actor, candidate_id, *, outcome, expected_version, subsidy_days=None):
+def assess_project_training(
+    actor, candidate_id, *, outcome, expected_version, subsidy_days=None, day=None
+):
     if outcome not in {"passed", "eliminated"}:
         raise HttpError(422, "请选择通过或淘汰")
     allowed_projects = assessment_project_ids(actor)
@@ -185,13 +192,19 @@ def assess_project_training(actor, candidate_id, *, outcome, expected_version, s
     Project.objects.select_for_update().get(pk=enrollment.project_id)
     if not can_assess_candidate(actor, candidate_id, enrollment.project_id):
         raise PermissionDenied
+    if day is not None and (type(day) is not int or not 1 <= day <= enrollment.locked_days):
+        raise HttpError(422, f"评定天数须在 1 至本次锁定的 {enrollment.locked_days} 天之间")
     if candidate.status != "ACTIVE" or candidate.details.get("training_terminated_at"):
         raise HttpError(409, "本次培训已退出，请核对现有办理记录")
     if enrollment.state != "training":
-        if enrollment.state == outcome and (
-            outcome == "passed"
-            or project_subsidy_days(subsidy_days, enrollment.locked_days)
-            == Decimal(enrollment.assessment["subsidy_days"])
+        if (
+            enrollment.state == outcome
+            and (day is None or enrollment.assessment.get("assessed_day") == day)
+            and (
+                outcome == "passed"
+                or project_subsidy_days(subsidy_days, enrollment.locked_days)
+                == Decimal(enrollment.assessment["subsidy_days"])
+            )
         ):
             return training_projection(actor, candidate)
         raise HttpError(409, "已有最终培训结果，请刷新后核对")
@@ -202,6 +215,7 @@ def assess_project_training(actor, candidate_id, *, outcome, expected_version, s
         "flow": "project_v1",
         "outcome": outcome,
         "assessed_at": now.isoformat(),
+        "assessed_day": day,
         "onboarding_id": None,
     }
     if outcome == "eliminated":
@@ -275,6 +289,7 @@ def assess_project_training(actor, candidate_id, *, outcome, expected_version, s
             "version": enrollment.version,
             "candidate_id": candidate.pk,
             "project_id": enrollment.project_id,
+            "assessed_day": day,
             "onboarding_id": result.get("onboarding_id"),
             "subsidy_days": result.get("subsidy_days"),
             "subsidy_amount": result.get("subsidy_amount"),

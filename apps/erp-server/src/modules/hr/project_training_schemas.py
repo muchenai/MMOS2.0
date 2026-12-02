@@ -33,6 +33,8 @@ class ProjectTrainingOut(Schema):
     calendar_issue: str
     overdue: bool
     assessed_at: datetime | None
+    assessed_day: int | None = None
+    schedule_dates: list[date] = Field(default_factory=list)
     can_assess: bool
     subsidy_days: str | None
     subsidy_amount: str | None
@@ -56,6 +58,7 @@ class ProjectTrainingAssessment(StrictSchema):
     outcome: Literal["passed", "eliminated"]
     expected_version: PositiveId
     subsidy_days: str | None = Field(default=None, max_length=40)
+    day: PositiveId | None = None
 
 
 class TrainingCheckoutInput(StrictSchema):

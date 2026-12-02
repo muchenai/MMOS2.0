@@ -23091,11 +23091,8 @@ export interface components {
         };
         /** MaterialIntakeLink */
         MaterialIntakeLink: {
-            /**
-             * Expires At
-             * Format: date-time
-             */
-            expires_at: string;
+            /** Expires At */
+            expires_at: string | null;
             /** Path */
             path: string;
         };
@@ -30471,6 +30468,8 @@ export interface components {
         ProjectStatus: "WAITING_TRIAL" | "TRIAL" | "TRIAL_SUCCEEDED" | "RETROSPECTIVE" | "TRIAL_FAILED" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "DELIVERY_COMPLETED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED" | "VOIDED" | "CANCELLED";
         /** ProjectTrainingAssessment */
         ProjectTrainingAssessment: {
+            /** Day */
+            day?: number | null;
             /** Expected Version */
             expected_version: number;
             /**
@@ -30501,6 +30500,8 @@ export interface components {
         ProjectTrainingOut: {
             /** Assessed At */
             assessed_at: string | null;
+            /** Assessed Day */
+            assessed_day?: number | null;
             /** Calendar Issue */
             calendar_issue: string;
             /** Can Assess */
@@ -30519,6 +30520,8 @@ export interface components {
             overdue: boolean;
             /** Project Id */
             project_id: number;
+            /** Schedule Dates */
+            schedule_dates?: string[];
             /**
              * Started On
              * Format: date

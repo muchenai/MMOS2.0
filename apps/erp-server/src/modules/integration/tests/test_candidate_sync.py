@@ -451,6 +451,30 @@ def test_filter_and_known_record_http_contract(verified_configuration):
         reader.search_page(["recruitment_number"], [])
 
 
+def test_candidate_snapshot_extracts_text_from_url_typed_email_field():
+    # 1.0 候选人表的邮箱字段被切成 URL 类型后，段内 type 为 "url"，
+    # 记录仍应按文本提取，而不是整条判为 source_record_invalid。
+    names = {"name": "姓名", "email": "邮箱", "recruitment_number": "招聘入职编号"}
+    row = {
+        "fields": {
+            "姓名": [{"type": "text", "text": "候选人"}],
+            "邮箱": [
+                {
+                    "type": "url",
+                    "link": "mailto:candidate@example.com",
+                    "text": "candidate@example.com",
+                }
+            ],
+            "招聘入职编号": [{"type": "text", "text": "ZPL000034357"}],
+        }
+    }
+    assert candidate_snapshot(row, names) == {
+        "name": "候选人",
+        "email": "candidate@example.com",
+        "recruitment_number": "ZPL000034357",
+    }
+
+
 def test_candidate_snapshot_normalizes_recruitment_field_shapes_without_urls():
     names = {
         "name": "姓名",

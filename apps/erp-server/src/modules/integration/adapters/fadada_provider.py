@@ -302,6 +302,8 @@ class FadadaOnboardingProvider:
                 material.materials,
                 material.contact_overrides,
                 material.education_overrides,
+                material.personal_overrides,
+                material.bank_overrides,
             ):
                 if isinstance(source, dict):
                     material_values.update(source)

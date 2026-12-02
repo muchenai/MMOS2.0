@@ -21,6 +21,8 @@ const training: Schema["ProjectTrainingOut"] = {
   calendar_issue: "",
   overdue: false,
   assessed_at: null,
+  assessed_day: null,
+  schedule_dates: ["2026-11-27", "2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03"],
   can_assess: true,
   subsidy_days: null,
   subsidy_amount: null,
@@ -43,7 +45,7 @@ beforeEach(() => {
   post.mockResolvedValue(ok({ ...training, state: "eliminated" }));
 });
 
-it("supports immediate project pass without first-day and next-day actions", async () => {
+it("supports dynamic per-day assessment dropdowns for the locked period", async () => {
   const saved = vi.fn();
   page(<ProjectTrainingPanel row={row} saved={saved} />);
   expect(screen.getByText("5 个工作日")).toBeVisible();
@@ -51,13 +53,20 @@ it("supports immediate project pass without first-day and next-day actions", asy
   expect(screen.getByText(/通过即衔接入职，不必等到周期结束/)).toBeVisible();
   expect(screen.queryByRole("button", { name: "首日通过" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "培训储备" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "评定通过" }));
+  expect(screen.getByRole("combobox", { name: "第一天评定" })).toBeEnabled();
+  expect(screen.getByRole("combobox", { name: "第五天评定" })).toBeEnabled();
+  expect(screen.getByText("2026-11-30")).toBeVisible();
+
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "第二天评定" }));
+  fireEvent.click(await screen.findByText("通过"));
+  expect(await screen.findByText("确认第二天评定通过")).toBeInTheDocument();
+  fireEvent.click(await screen.findByRole("button", { name: "确认通过" }));
   await waitFor(() =>
     expect(post).toHaveBeenCalledWith(
       "/api/v1/hr/candidates/{candidate_id}/project-assessment",
       expect.objectContaining({
         params: { path: { candidate_id: 3 } },
-        body: { outcome: "passed", expected_version: 1, subsidy_days: undefined },
+        body: { outcome: "passed", expected_version: 1, subsidy_days: undefined, day: 2 },
       }),
     ),
   );
@@ -66,7 +75,8 @@ it("supports immediate project pass without first-day and next-day actions", asy
 
 it("requires subsidy input on elimination and preserves an explicit zero", async () => {
   page(<ProjectTrainingPanel row={row} saved={vi.fn()} />);
-  fireEvent.click(screen.getByRole("button", { name: "评定淘汰" }));
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "第一天评定" }));
+  fireEvent.click(await screen.findByText("不通过（淘汰）"));
   fireEvent.click(await screen.findByRole("button", { name: "确认淘汰" }));
   expect(await screen.findByText("请核定补贴天数")).toBeVisible();
   expect(post).not.toHaveBeenCalled();
@@ -76,7 +86,7 @@ it("requires subsidy input on elimination and preserves an explicit zero", async
     expect(post).toHaveBeenCalledWith(
       "/api/v1/hr/candidates/{candidate_id}/project-assessment",
       expect.objectContaining({
-        body: { outcome: "eliminated", expected_version: 1, subsidy_days: "0" },
+        body: { outcome: "eliminated", expected_version: 1, subsidy_days: "0", day: 1 },
       }),
     ),
   );

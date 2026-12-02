@@ -98,9 +98,40 @@ def _receipt_time(response, started):
     return value
 
 
+def feishu_employee_type(value=None) -> int:
+    """Map MMOS/Feishu candidate personnel types to Feishu contact API employee_type (1..5)."""
+    if isinstance(value, int) and not isinstance(value, bool) and value in (1, 2, 3, 4, 5):
+        return value
+    text = str(value or "").strip()
+    upper = text.upper()
+    if "实习" in text or upper in {"INTERN", "INTERNSHIP", "STUDENT_INTERN", "FORMER_INTERN"}:
+        return 2
+    if "外包" in text or upper in {"OUTSOURCING", "OUTSOURCE"}:
+        return 3
+    if (
+        "劳务" in text
+        or "兼职" in text
+        or "返聘" in text
+        or upper in {"LABOR", "PART_TIME", "CONTRACTOR", "REEMPLOYED", "REHIRED", "LABOR_REHIRED"}
+    ):
+        return 4
+    if "顾问" in text or upper in {"CONSULTANT", "ADVISOR"}:
+        return 5
+    return 1
+
+
 @sensitive_variables()
 def create_onboarding_company_account(
-    *, app_id, tenant_key, employee_no, reference, name, phone, department_id, transport=None
+    *,
+    app_id,
+    tenant_key,
+    employee_no,
+    reference,
+    name,
+    phone,
+    department_id,
+    employee_type=None,
+    transport=None,
 ):
     if not settings.FEISHU_ONBOARDING_ACCOUNT_CREATION_ENABLED:
         raise FeishuError("creation_disabled")
@@ -138,6 +169,7 @@ def create_onboarding_company_account(
                     "name": name,
                     "mobile": phone,
                     "department_ids": [department_id],
+                    "employee_type": feishu_employee_type(employee_type),
                 },
             )
             body = response.json()

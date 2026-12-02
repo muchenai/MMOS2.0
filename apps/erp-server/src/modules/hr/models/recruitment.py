@@ -388,7 +388,8 @@ class OnboardingMaterialIntake(models.Model):
     recruitment_number = models.CharField(max_length=128)
     token_digest = models.CharField(max_length=64, unique=True)
     issued_by = models.ForeignKey("iam.User", on_delete=models.PROTECT)
-    expires_at = models.DateTimeField()
+    # 为空表示长期有效：入职资料填写页链接不设有效期（2026-12-01 需求）。
+    expires_at = models.DateTimeField(null=True, blank=True)
     receipt = models.OneToOneField(
         "hr.OnboardingMaterialReceipt", null=True, blank=True, on_delete=models.PROTECT
     )

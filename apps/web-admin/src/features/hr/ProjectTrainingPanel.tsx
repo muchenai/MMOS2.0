@@ -1,9 +1,47 @@
 import { useCallback, useState } from "react";
-import { Alert, Button, Descriptions, Form, InputNumber, Modal, Space } from "antd";
+import {
+  Alert,
+  Button,
+  Descriptions,
+  Form,
+  InputNumber,
+  Modal,
+  Select,
+  Space,
+  Tag,
+  Typography,
+} from "antd";
 import type { CandidateDetail } from "./api";
 import { hrApi } from "./api";
 import { projectTrainingApi } from "./projectTrainingApi";
 import { useMutation, useResource } from "../projects/useResource";
+
+const CN_DAYS = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十"] as const;
+const MAX_RENDERED_DAYS = 31;
+
+function dayLabel(day: number): string {
+  return day >= 1 && day <= CN_DAYS.length ? `第${CN_DAYS[day - 1]}天` : `第 ${day} 天`;
+}
+
+type DaySelectValue = "training" | "passed" | "eliminated" | "closed";
+
+function daySelectOptions(value: DaySelectValue) {
+  if (value === "closed") {
+    return [{ value: "closed", label: "已结束", disabled: true }];
+  }
+  return [
+    { value: "training", label: "培训中", disabled: true },
+    { value: "passed", label: "通过" },
+    { value: "eliminated", label: "不通过（淘汰）" },
+  ];
+}
+
+function DayTag({ value }: { value: DaySelectValue }) {
+  if (value === "passed") return <Tag color="success">通过</Tag>;
+  if (value === "eliminated") return <Tag color="error">淘汰</Tag>;
+  if (value === "closed") return <Tag color="default">已结束</Tag>;
+  return <Tag color="processing">培训中</Tag>;
+}
 
 export function ProjectTrainingAssessmentDialog({
   candidateId,
@@ -44,41 +82,117 @@ export function ProjectTrainingPanel({
   };
   saved: () => void;
 }) {
-  const [eliminating, setEliminating] = useState(false);
+  const [confirmingDay, setConfirmingDay] = useState<number>();
+  const [eliminatingDay, setEliminatingDay] = useState<number>();
   const mutation = useMutation();
   const training = row.project_training;
-  if (!training)
+
+  if (!training) {
+    if (row.first_day_status === "岗前培训中放弃") {
+      return <Alert type="info" title="已主动放弃培训" />;
+    }
+    const previewDays = [1, 2, 3];
     return (
-      <Alert
-        type="info"
-        title={
-          row.first_day_status === "岗前培训中放弃" ? "已主动放弃培训" : "等待本人签退及候选人关联"
-        }
-      />
+      <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
+        <Alert
+          type="info"
+          title="等待本人签退及候选人关联"
+          description="新人扫码签退并匹配本候选人后，将按项目培训周期（默认 3 个工作日）开放逐日评定下拉。"
+        />
+        <div>
+          <Typography.Text strong>逐日培训评定（签退后开放）</Typography.Text>
+          <div style={{ marginTop: 8, border: "1px solid #f0f0f0", borderRadius: 8, overflow: "hidden" }}>
+            {previewDays.map((day, index) => {
+              const label = dayLabel(day);
+              return (
+                <div
+                  key={day}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 12,
+                    padding: "10px 14px",
+                    background: "#fafafa",
+                    borderBottom: index < previewDays.length - 1 ? "1px solid #f0f0f0" : undefined,
+                  }}
+                >
+                  <div style={{ minWidth: 0 }}>
+                    <Typography.Text strong>{label}</Typography.Text>
+                    <div style={{ color: "rgba(0,0,0,.45)", fontSize: 12, marginTop: 2 }}>
+                      签退后按公司工作日历计算
+                    </div>
+                  </div>
+                  <Select
+                    size="small"
+                    aria-label={`${label}评定`}
+                    disabled
+                    value="waiting"
+                    options={[{ value: "waiting", label: "待签退", disabled: true }]}
+                    style={{ width: 156 }}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </Space>
     );
-  const submit = (outcome: "passed" | "eliminated", days?: number) => {
+  }
+
+  const submit = (outcome: "passed" | "eliminated", days?: number, assessedDay?: number) => {
     void mutation.run(
       () =>
         projectTrainingApi.assess(row.id, {
           outcome,
           expected_version: training.version,
           subsidy_days: days === undefined ? undefined : String(days),
+          ...(assessedDay === undefined ? {} : { day: assessedDay }),
         }),
       () => {
-        setEliminating(false);
+        setConfirmingDay(undefined);
+        setEliminatingDay(undefined);
         saved();
       },
     );
   };
+
+  const dayCount = Math.min(Math.max(training.locked_days, 1), MAX_RENDERED_DAYS);
+  const days = Array.from({ length: dayCount }, (_, index) => {
+    const day = index + 1;
+    let value: DaySelectValue = "training";
+    if (training.state !== "training") {
+      value = training.assessed_day === day ? training.state : "closed";
+    }
+    return {
+      day,
+      label: dayLabel(day),
+      date: training.schedule_dates?.[index] ?? null,
+      value,
+    };
+  });
+
+  function onDayChange(day: number, next: DaySelectValue) {
+    if (next === "passed") {
+      setConfirmingDay(day);
+    } else if (next === "eliminated") {
+      setEliminatingDay(day);
+    }
+  }
+
   return (
-    <Space orientation="vertical" style={{ width: "100%" }}>
+    <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
       <Alert
         type={training.state === "passed" ? "success" : training.overdue ? "warning" : "info"}
         title={
           training.state === "passed"
-            ? "培训通过"
+            ? training.assessed_day
+              ? `${dayLabel(training.assessed_day)}评定通过`
+              : "培训通过"
             : training.state === "eliminated"
-              ? "培训淘汰"
+              ? training.assessed_day
+                ? `${dayLabel(training.assessed_day)}评定淘汰`
+                : "培训淘汰"
               : training.overdue
                 ? "逾期未评定"
                 : "项目培训中"
@@ -88,7 +202,7 @@ export function ProjectTrainingPanel({
         <Alert
           type="info"
           title="可在培训周期内提前评定"
-          description="通过即衔接入职，不必等到周期结束；评定通过或淘汰均为本次培训的最终结果。"
+          description="通过即衔接入职，不必等到周期结束；任一天评定通过或淘汰均为本次培训的最终结果。"
         />
       )}
       <Descriptions
@@ -101,6 +215,9 @@ export function ProjectTrainingPanel({
             label: "评定截止",
             children: training.deadline_on ? `${training.deadline_on} 18:00` : "公司工作日历待补齐",
           },
+          ...(training.assessed_day
+            ? [{ key: "assessed_day", label: "评定节点", children: dayLabel(training.assessed_day) }]
+            : []),
           ...(training.subsidy_days !== null
             ? [
                 {
@@ -127,6 +244,82 @@ export function ProjectTrainingPanel({
           },
         ]}
       />
+      <div>
+        <Space wrap align="center" size={8}>
+          <Typography.Title level={5} style={{ margin: 0 }}>
+            逐日培训评定
+          </Typography.Title>
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            任一天选“通过”立即进入入职清单；选“不通过（淘汰）”需核定补贴天数（0 至{" "}
+            {training.locked_days} 天）。
+          </Typography.Text>
+        </Space>
+        <div
+          style={{
+            marginTop: 8,
+            border: "1px solid #f0f0f0",
+            borderRadius: 8,
+            overflow: "hidden",
+          }}
+        >
+          {days.map(({ day, label, date, value }, index) => {
+            const active = training.state === "training";
+            return (
+              <div
+                key={day}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 12,
+                  padding: "10px 14px",
+                  background: active ? "#fff" : "#fafafa",
+                  borderBottom: index < days.length - 1 ? "1px solid #f0f0f0" : undefined,
+                }}
+              >
+                <div style={{ minWidth: 0 }}>
+                  <Space size={8} align="center">
+                    <Typography.Text strong>{label}</Typography.Text>
+                    <DayTag value={value} />
+                  </Space>
+                  <div style={{ color: "rgba(0,0,0,.45)", fontSize: 12, marginTop: 2 }}>
+                    {date ?? "日期待核对"}
+                  </div>
+                </div>
+                <Select<DaySelectValue>
+                  size="small"
+                  aria-label={`${label}评定`}
+                  disabled={!training.can_assess || mutation.pending || !active}
+                  value={value}
+                  onChange={(next) => onDayChange(day, next)}
+                  options={daySelectOptions(value)}
+                  style={{ width: 156 }}
+                />
+              </div>
+            );
+          })}
+        </div>
+        {training.locked_days > MAX_RENDERED_DAYS && training.can_assess && (
+          <Space style={{ marginTop: 8 }}>
+            <Button
+              type="primary"
+              size="small"
+              loading={mutation.pending}
+              onClick={() => submit("passed")}
+            >
+              直接评定通过
+            </Button>
+            <Button
+              danger
+              size="small"
+              disabled={mutation.pending}
+              onClick={() => setEliminatingDay(0)}
+            >
+              直接评定淘汰
+            </Button>
+          </Space>
+        )}
+      </div>
       {training.can_repair_schedule && (
         <Button
           loading={mutation.pending}
@@ -142,16 +335,6 @@ export function ProjectTrainingPanel({
         >
           重试候选人库回写
         </Button>
-      )}
-      {training.can_assess && (
-        <Space>
-          <Button type="primary" loading={mutation.pending} onClick={() => submit("passed")}>
-            评定通过
-          </Button>
-          <Button danger disabled={mutation.pending} onClick={() => setEliminating(true)}>
-            评定淘汰
-          </Button>
-        </Space>
       )}
       {row.onboarding_link_issue && (
         <Alert
@@ -178,16 +361,42 @@ export function ProjectTrainingPanel({
         <Button href={`/hr/onboarding/${row.onboarding_id}`}>查看入职清单</Button>
       )}
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
-      {eliminating && (
+      {confirmingDay !== undefined && (
         <Modal
           open
-          title="项目淘汰补贴核定"
+          centered
+          title={`确认${dayLabel(confirmingDay)}评定通过`}
+          confirmLoading={mutation.pending}
+          okText="确认通过"
+          cancelText="再想想"
+          onCancel={() => !mutation.pending && setConfirmingDay(undefined)}
+          onOk={() => submit("passed", undefined, confirmingDay)}
+        >
+          <Alert
+            type="info"
+            showIcon
+            title="通过后将立即进入入职清单并回写候选人库。"
+            description={`请确认${dayLabel(confirmingDay)}实际培训结果为通过；评定后本次培训即结束。`}
+          />
+        </Modal>
+      )}
+      {eliminatingDay !== undefined && (
+        <Modal
+          open
+          centered
+          title={
+            eliminatingDay > 0
+              ? `${dayLabel(eliminatingDay)}不通过 · 项目淘汰补贴核定`
+              : "项目淘汰补贴核定"
+          }
           footer={null}
-          onCancel={() => !mutation.pending && setEliminating(false)}
+          onCancel={() => !mutation.pending && setEliminatingDay(undefined)}
         >
           <Form<{ days: number }>
             layout="vertical"
-            onFinish={(values) => submit("eliminated", values.days)}
+            onFinish={(values) =>
+              submit("eliminated", values.days, eliminatingDay > 0 ? eliminatingDay : undefined)
+            }
           >
             <Form.Item
               name="days"

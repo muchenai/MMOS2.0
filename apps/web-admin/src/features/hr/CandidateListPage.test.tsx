@@ -134,6 +134,15 @@ it("shows the candidate search and return link from an onboarding record", async
 });
 
 
+it("only offers 查看 when the recruitment number appears more than once", async () => {
+  render(<CandidateListPage />);
+  await waitFor(() => expect(screen.getByRole("button", { name: "补录候选人" })).toBeEnabled());
+  // 周以宁的 DEMO-001 与另一条样例重复，只能查看；顾星禾的编号唯一，仍可办理。
+  expect(screen.queryByRole("button", { name: "办理 周以宁" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "查看 周以宁" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "办理 顾星禾" })).toBeInTheDocument();
+});
+
 it("explains the part-time route and links to the external people list when allowed", async () => {
   render(<CandidateListPage canViewExternalPeople />);
   fireEvent.click(await screen.findByRole("button", { name: "查看 陈予安" }));

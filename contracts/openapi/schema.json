@@ -38010,9 +38010,16 @@
       "MaterialIntakeLink": {
         "properties": {
           "expires_at": {
-            "format": "date-time",
-            "title": "Expires At",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
           },
           "path": {
             "title": "Path",
@@ -59922,6 +59929,18 @@
       "ProjectTrainingAssessment": {
         "additionalProperties": false,
         "properties": {
+          "day": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day"
+          },
           "expected_version": {
             "exclusiveMinimum": 0,
             "title": "Expected Version",
@@ -60039,6 +60058,17 @@
             ],
             "title": "Assessed At"
           },
+          "assessed_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assessed Day"
+          },
           "calendar_issue": {
             "title": "Calendar Issue",
             "type": "string"
@@ -60082,6 +60112,14 @@
           "project_id": {
             "title": "Project Id",
             "type": "integer"
+          },
+          "schedule_dates": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Schedule Dates",
+            "type": "array"
           },
           "started_on": {
             "format": "date",

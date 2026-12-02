@@ -896,6 +896,7 @@ BUSINESS_FIELDS["project_training"] = {
     "project_id",
     "candidate_id",
     "state",
+    "assessed_day",
     "onboarding_id",
     "subsidy_days",
     "subsidy_amount",
