@@ -479,22 +479,22 @@ export function LocalOnboardingPage({ initialId, onCloseInitial }: { initialId?:
     {state.data && !state.error && <Typography.Text type="secondary">共 {visibleRows.length} 条</Typography.Text>}
   </FilterPanel>}>
     {state.error && <Alert type="error" title="无法读取入职清单" />}
-    <Table<LocalOnboardingRow> sticky scroll={{ x: 1080 }} rowKey="id" loading={state.loading && selectedId === undefined} size="middle"
+    <Table<LocalOnboardingRow> sticky scroll={{ x: 1260 }} rowKey="id" loading={state.loading && selectedId === undefined} size="middle"
       dataSource={visibleRows} locale={{ emptyText: hasFilters ? "没有符合条件的入职记录" : "暂无入职记录" }} columns={[
-        { title: "姓名", dataIndex: "person_name", render: value => value || "—" },
-        { title: "招聘编号", dataIndex: "recruitment_number", render: value => value || "—" },
-        { title: "需求项目", dataIndex: "project", render: value => value || "—" },
-        { title: "培训通过日期", dataIndex: "training_passed_date", render: value => value || "—" },
-        { title: "办理状态", render: (_, row) => <Tag>{processingStatus(row)}</Tag> },
-        { title: "飞书账号", render: (_, row) => <Tag color={row.account.status === "activated" ? "green" : undefined}>{accountLabel(row)}</Tag> },
-        { title: "资料完整情况", render: (_, row) => {
+        { title: "姓名", dataIndex: "person_name", width: 110, render: value => value || "—" },
+        { title: "招聘编号", dataIndex: "recruitment_number", width: 150, render: value => value || "—" },
+        { title: "需求项目", dataIndex: "project", width: 180, render: value => value || "—" },
+        { title: "培训通过日期", dataIndex: "training_passed_date", width: 126, render: value => value || "—" },
+        { title: "办理状态", width: 110, render: (_, row) => <Tag>{processingStatus(row)}</Tag> },
+        { title: "飞书账号", width: 110, render: (_, row) => <Tag color={row.account.status === "activated" ? "green" : undefined}>{accountLabel(row)}</Tag> },
+        { title: "资料完整情况", width: 126, render: (_, row) => {
           const status = materialsStatus(row);
           return <Tag color={status === "齐全" ? "green" : "orange"}>{status}</Tag>;
         } },
-        { title: "建档结果", render: (_, row) => row.registration_completed
+        { title: "建档结果", width: 110, render: (_, row) => row.registration_completed
           ? <Tag color="green">已建档</Tag>
           : <Tag color={row.account.abandoned_at ? "red" : "orange"}>{registrationStatus(row)}</Tag> },
-        { title: "合同签署", render: (_, row) => <Tag color={row.contract_status === "signed" ? "green" : undefined}>
+        { title: "合同签署", width: 110, render: (_, row) => <Tag color={row.contract_status === "signed" ? "green" : undefined}>
           {contractLabels[row.contract_status]}
         </Tag> },
         { title: "操作", width: 96, render: (_, row) => <Button type="link"

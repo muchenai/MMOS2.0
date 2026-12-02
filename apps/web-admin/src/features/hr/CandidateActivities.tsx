@@ -125,11 +125,12 @@ export function CandidateArrivals({
         sticky
         loading={state.loading}
         dataSource={state.data?.items ?? []}
-        scroll={{ x: 800 }}
+        scroll={{ x: 920 }}
         columns={[
           {
             title: "姓名",
             dataIndex: "name",
+            width: 120,
             render: (value, row) =>
               navigate ? (
                 <Button type="link" onClick={() => navigate(`/hr/candidates/${row.id}`)}>
@@ -139,10 +140,11 @@ export function CandidateArrivals({
                 value
               ),
           },
-          { title: "需求项目", dataIndex: "project" },
+          { title: "需求项目", dataIndex: "project", width: 200 },
           {
             title: "项目负责人",
             dataIndex: "project_owner",
+            width: 140,
             render: (value) =>
               Array.isArray(value)
                 ? value
@@ -150,9 +152,9 @@ export function CandidateArrivals({
                     .join("、")
                 : String(value ?? "—"),
           },
-          { title: "招聘联络人", dataIndex: "recruiter" },
-          { title: "应聘岗位", dataIndex: "role" },
-          { title: "第一天状态", dataIndex: "first_day_status" },
+          { title: "招聘联络人", dataIndex: "recruiter", width: 120 },
+          { title: "应聘岗位", dataIndex: "role", width: 180 },
+          { title: "第一天状态", dataIndex: "first_day_status", width: 130 },
         ]}
       />
     </Space>
@@ -210,7 +212,7 @@ export function CandidateCheckouts({ navigate }: { navigate?: (path: string) => 
         sticky
         loading={state.loading}
         dataSource={state.data?.items ?? []}
-        scroll={{ x: 1100 }}
+        scroll={{ x: 1520 }}
         pagination={{
           current: page,
           total: state.data?.total ?? 0,
@@ -221,6 +223,7 @@ export function CandidateCheckouts({ navigate }: { navigate?: (path: string) => 
           {
             title: "姓名",
             dataIndex: "name",
+            width: 110,
             render: (value, row) =>
               row.candidate_id && navigate ? (
                 <Button type="link" onClick={() => navigate(`/hr/candidates/${row.candidate_id}`)}>
@@ -230,33 +233,36 @@ export function CandidateCheckouts({ navigate }: { navigate?: (path: string) => 
                 value
               ),
           },
-          { title: "电话号码", dataIndex: "phone" },
-          { title: "提交时间", dataIndex: "submitted_at", render: formatSourceTime },
+          { title: "电话号码", dataIndex: "phone", width: 130 },
+          { title: "提交时间", dataIndex: "submitted_at", width: 150, render: formatSourceTime },
           {
             title: "培训意向",
             dataIndex: "intention",
+            width: 120,
             render: (value) => (value === "participate" ? "参与项目培训" : "放弃培训"),
           },
-          { title: "实际培训地点", dataIndex: "training_location" },
-          { title: "工作地点", dataIndex: "work_location" },
-          { title: "需求项目", dataIndex: "project" },
+          { title: "实际培训地点", dataIndex: "training_location", width: 130 },
+          { title: "工作地点", dataIndex: "work_location", width: 120 },
+          { title: "需求项目", dataIndex: "project", width: 180 },
           {
             title: "培训群链接",
             dataIndex: "group_link",
+            width: 140,
             render: (value) => <CandidateProfileValue value={value} />,
           },
-          { title: "放弃原因", dataIndex: "decline_reason" },
+          { title: "放弃原因", dataIndex: "decline_reason", width: 140 },
           {
             title: "关联结果",
             key: "match",
+            width: 130,
             render: (_, row) =>
               row.match_state === "matched" ? (
                 <Tag color="green">已关联</Tag>
               ) : (
-                <Space>
+                <Space size={4}>
                   <Tag color="orange">待核对</Tag>
                   {state.data?.can_resolve && (
-                    <Button type="link" onClick={() => setResolving(row)}>
+                    <Button type="link" style={{ paddingInline: 4 }} onClick={() => setResolving(row)}>
                       核对
                     </Button>
                   )}
@@ -264,23 +270,25 @@ export function CandidateCheckouts({ navigate }: { navigate?: (path: string) => 
               ),
           },
           {
-            title: "回写状态",
+            title: "飞书同步状态",
             key: "writeback",
+            width: 160,
             render: (_, row) => (
-              <Space>
+              <Space size={4}>
                 {(
                   {
-                    pending: "待回写",
-                    running: "回写中",
+                    pending: "待同步",
+                    running: "同步中",
                     blocked: "配置待核对",
-                    failed: "回写失败",
-                    succeeded: "已回写",
+                    failed: "同步失败",
+                    succeeded: "已同步飞书",
                     superseded: "已由后续结论替代",
                   } as Record<string, string>
                 )[row.writeback_state ?? ""] ?? "等待关联"}
                 {row.can_retry_writeback && row.candidate_id && (
                   <Button
                     type="link"
+                    style={{ paddingInline: 4 }}
                     loading={mutation.pending}
                     onClick={() =>
                       void mutation.run(
@@ -289,7 +297,7 @@ export function CandidateCheckouts({ navigate }: { navigate?: (path: string) => 
                       )
                     }
                   >
-                    重试回写
+                    重新同步
                   </Button>
                 )}
               </Space>
