@@ -7,8 +7,6 @@ from .trial_resources import (
     SecondmentRequestInput,
     SecondmentRequestOut,
     SecondmentResultInput,
-    TrialRecruitmentInput,
-    TrialRecruitmentOut,
 )
 
 __all__ = [
@@ -18,6 +16,4 @@ __all__ = [
     "SecondmentRequestInput",
     "SecondmentRequestOut",
     "SecondmentResultInput",
-    "TrialRecruitmentInput",
-    "TrialRecruitmentOut",
 ]

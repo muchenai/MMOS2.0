@@ -214,25 +214,6 @@ def test_v2_independent_withdraw_and_billing(settings, operation, status):
     assert result["status"] == ("WITHDRAWN" if operation == "withdraw_acceptance" else "PROCESSING")
 
 
-@pytest.mark.parametrize(
-    "operation,retry",
-    [("request_execution_recruitment", False), ("retry_execution_recruitment", True)],
-)
-def test_execution_recruitment_checks_separate_action_and_owner(settings, operation, retry):
-    from modules.annotation.use_cases.execution_recruitment import _editable_project
-
-    ctx = create_settlement_context(settings)
-    kwargs = {"retry": True} if retry else {}
-    with pytest.raises(PermissionDenied):
-        _editable_project(ctx.actor, ctx.project.pk, **kwargs)
-    grant_operation(ctx.person, "annotation." + operation, "self")
-    assert _editable_project(ctx.actor, ctx.project.pk, **kwargs).pk == ctx.project.pk
-    ctx.project.pm = ctx.other_person
-    ctx.project.save()
-    with pytest.raises(PermissionDenied):
-        _editable_project(ctx.actor, ctx.project.pk, **kwargs)
-
-
 def test_project_action_projection_is_object_scoped(settings):
     from modules.annotation import services as annotation
 
@@ -240,7 +221,9 @@ def test_project_action_projection_is_object_scoped(settings):
     grant_operation(ctx.person, "annotation.create_acceptance", "self")
     grant_operation(ctx.person, "annotation.request_execution_recruitment", "self")
     own = annotation.project_detail(ctx.actor, ctx.project.pk)
-    assert own["can_create_acceptance"] and own["can_request_execution_recruitment"]
+    assert own["can_create_acceptance"]
+    assert not own["can_request_execution_recruitment"]
+    assert not own["can_retry_execution_recruitment"]
     ctx.project.pm = ctx.other_person
     ctx.project.save()
     foreign = annotation.project_detail(ctx.actor, ctx.project.pk)

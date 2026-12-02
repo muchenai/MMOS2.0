@@ -12,6 +12,12 @@ beforeEach(() => {
   options.mockResolvedValue({ capabilities: { can_submit: false } });
   detail.mockResolvedValue(record);
 });
+it("offers the unified entry when the project-scoped options allow submission", async () => {
+  options.mockResolvedValue({ capabilities: { can_submit: true } });
+  render(<AppProviders><ProjectRecruitmentPanel projectId={12} /></AppProviders>);
+  expect(await screen.findByRole("button", { name: "发起提报" })).toBeInTheDocument();
+  expect(options).toHaveBeenCalledWith(expect.any(AbortSignal), 12, false);
+});
 it("queries the project and opens its scoped detail without leaving the list", async () => {
   render(<AppProviders><ProjectRecruitmentPanel projectId={12} /></AppProviders>);
   fireEvent.click(await screen.findByRole("button", { name: "查看" }));
