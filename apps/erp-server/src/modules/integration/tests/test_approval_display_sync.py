@@ -158,3 +158,85 @@ def test_sync_hr_approvals_flushes_pending_display_reads(monkeypatch):
     result = approval_display_sync.sync_hr_approvals(actor=object())
     assert result["discovered"] == 1
     assert queued == [50]
+
+
+def test_confirmed_poll_preserves_read_display_projection_when_status_unchanged(
+    approval_config, monkeypatch
+):
+    from django.db import transaction
+
+    from modules.integration.models import ApprovalDisplayMetadata, ApprovalExecutionJob
+    from modules.integration.use_cases import approval_execution, approval_observation
+
+    dispatched = []
+    monkeypatch.setattr(
+        approval_observation, "_dispatch_display_enrichment", lambda pk: dispatched.append(pk)
+    )
+    now = datetime(2026, 12, 2, 14, 0, tzinfo=UTC)
+    first_event = IntegrationInboxEvent.objects.create(
+        config=approval_config,
+        config_version=approval_config.version,
+        app_id=approval_config.app_id,
+        tenant=approval_config.tenant,
+        external_event_id="evt-1",
+        instance_code="inst-pending-1",
+        approval_code=OUTING_CODE,
+        approval_status="PENDING",
+        event_id="feishu-api-poll:evt-1",
+        event_key="evt-1",
+        provider="FEISHU_APPROVAL_V1",
+        transport="API_POLL",
+        status="OBSERVED",
+        event_type="approval_instance",
+        correlation_key="corr-1",
+        event_version=100,
+        payload_hash="hash-1",
+        verified_at=now,
+        occurred_at=now,
+    )
+    second_event = IntegrationInboxEvent.objects.create(
+        config=approval_config,
+        config_version=approval_config.version,
+        app_id=approval_config.app_id,
+        tenant=approval_config.tenant,
+        external_event_id="evt-2",
+        instance_code="inst-pending-1",
+        approval_code=OUTING_CODE,
+        approval_status="PENDING",
+        event_id="feishu-api-poll:evt-2",
+        event_key="evt-2",
+        provider="FEISHU_APPROVAL_V1",
+        transport="API_POLL",
+        status="OBSERVED",
+        event_type="approval_instance",
+        correlation_key="corr-1",
+        event_version=200,
+        payload_hash="hash-2",
+        verified_at=now,
+        occurred_at=now,
+    )
+    projection = ApprovalDisplayMetadata.objects.create(
+        config=approval_config,
+        config_version=approval_config.version,
+        instance_code="inst-pending-1",
+        approval_code=OUTING_CODE,
+        source_event=first_event,
+        source_event_version=100,
+        status="READ",
+        serial_number="202612020128",
+        read_at=now,
+    )
+    fake_job = ApprovalExecutionJob(
+        config=approval_config,
+        instance_code="inst-pending-1",
+        approval_code=OUTING_CODE,
+    )
+    with transaction.atomic():
+        approval_execution._sync_display_projection_for_confirmed_event(fake_job, second_event)
+
+    projection.refresh_from_db()
+    assert projection.source_event_id == second_event.pk
+    assert projection.source_event_version == 200
+    assert projection.status == "READ"
+    assert projection.serial_number == "202612020128"
+    assert dispatched == []
