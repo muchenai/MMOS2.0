@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import {
   attributedName, detailEventLabel, foldStructure, granularityFor, issueObjectText, otherColor, percent, seriesColors,
-  sourceLabel, unverifiedColor,
+  presetRange, sourceLabel, unverifiedColor,
 } from "./peopleDashboardPresentation";
 
 it.each([
@@ -16,6 +16,14 @@ it.each([
   expect(granularityFor(preset, range as [string, string] | undefined)).toBe(expected);
 });
 
+it.each([
+  ["today", "2026-11-25", "2026-11-25"], ["week", "2026-11-25", "2026-11-23"],
+  ["week", "2026-01-01", "2025-12-29"], ["month", "2026-11-25", "2026-11-01"],
+  ["year", "2026-11-25", "2026-01-01"], ["all", "2026-11-25", undefined],
+] as const)("预览 %s 截至 %s 的日期", (preset, until, start) => {
+  expect(presetRange(preset, until)).toEqual(start ? [start, until] : undefined);
+});
+
 it("keeps the top five attributable groups and folds the rest and unverified records apart", () => {
   const groups = [
     ...["甲", "乙", "丙", "丁", "戊", "己", "庚"].map((label, index) => ({ key: label, label, people_count: 70 - index * 10, ratio: (70 - index * 10) / 300, state: "VALID" as const })),
@@ -25,7 +33,7 @@ it("keeps the top five attributable groups and folds the rest and unverified rec
   expect(slices.map(slice => slice.label)).toEqual(["甲", "乙", "丙", "丁", "戊", "其余 2 项", "待核实/未填写"]);
   expect(slices.slice(0, 5).map(slice => slice.color)).toEqual([...seriesColors]);
   expect(slices[5]).toMatchObject({ people_count: 30, color: otherColor });
-  expect(slices[6]).toMatchObject({ people_count: 20, color: unverifiedColor, note: "未填写（未填写）" });
+  expect(slices[6]).toMatchObject({ people_count: 20, color: unverifiedColor, note: "未填写" });
   expect(valid).toHaveLength(7);
   // Every group reaches the bar chart, verified ones first.
   expect(bars.map(group => group.label)).toEqual(["甲", "乙", "丙", "丁", "戊", "己", "庚", "未填写"]);

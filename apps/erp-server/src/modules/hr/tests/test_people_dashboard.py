@@ -682,6 +682,37 @@ def test_handoff_and_zero_length_segments_are_not_overlaps():
     assert _overlapping_assignment_ids(overlap) == [5, 6]
 
 
+def test_employment_type_groups_match_their_active_details(roster):
+    expected = {"全职": set(), "未填写": set(), "实习-弃用": set()}
+    for index, (raw, label) in enumerate(
+        [
+            ("FULL_TIME", "全职"),
+            (" 全职 ", "全职"),
+            ("", "未填写"),
+            ("职位未填写", "未填写"),
+            ("实习-弃用", "实习-弃用"),
+        ]
+    ):
+        person = Person.objects.create(
+            employee_no=f"T-{index}", name=f"测试{index}", company=roster.company
+        )
+        _set_status(person, "EMPLOYED", employment_type=raw)
+        assignment = _employ(roster, person, roster.first, start=_today())
+        assignment.employment_type = raw
+        assignment.save(update_fields=["employment_type"])
+        expected[label].add(person.pk)
+
+    query = dict(preset="today", dimension="employment_type")
+    result = services.people_dashboard(roster.actor, PeopleDashboardQuery(**query))
+    assert result.source_field_status["employment_type"] == "NEEDS_CONFIRMATION"
+    assert {group.label for group in result.structure} == set(expected)
+    for group in result.structure:
+        assert group.state == ("UNFILLED" if group.label == "未填写" else "HISTORY_UNVERIFIED")
+        page = _details(roster.actor, event_type="active", group_key=group.key, **query)
+        assert group.people_count == page.people_count == len(expected[group.label])
+        assert {item.person_id for item in page.items} == expected[group.label]
+
+
 def test_structure_group_key_filters_details(roster):
     """HD-014: clicking a chart group opens only that group's people."""
     today = _today()

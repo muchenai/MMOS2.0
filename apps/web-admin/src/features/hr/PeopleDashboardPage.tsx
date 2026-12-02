@@ -11,8 +11,8 @@ import { useResource } from "../projects/useResource";
 import { peopleDashboardApi, type PeopleDashboardQuery } from "./peopleDashboardApi";
 import { PeopleDashboardDetails, type DetailsRequest } from "./PeopleDashboardDetails";
 import {
-  eventLabels, foldStructure, granularityFor, hireColor, issueObjectText, leaveColor, percent, periodLabel, stateLabel,
-  unverifiedColor, type EventType,
+  employmentStructure, eventLabels, foldStructure, granularityFor, hireColor, issueObjectText, leaveColor, percent, periodLabel,
+  presetRange, stateLabel, type EventType,
 } from "./peopleDashboardPresentation";
 import "./people-dashboard.css";
 
@@ -32,7 +32,7 @@ const dimensions = [
 const sourceNotices = {
   hire_date: "入职日期来源待核实，暂不统计入职人数和人次。",
   training_day_one: "培训首日来源待核实，暂不统计入职人数和人次。",
-  employment_type: "员工类型来源待核实，相关分组标记为待核实。",
+  employment_type: "员工类型按档案现有取值归类，来源尚未与飞书逐值核实。",
 };
 const granularityText = { day: "按日", week: "按周", month: "按月" } as const;
 const cardMeta: { key: EventType; title: string; icon: ReactNode }[] = [
@@ -42,6 +42,8 @@ const cardMeta: { key: EventType; title: string; icon: ReactNode }[] = [
 ];
 const axisText = "#64748B";
 const gridLine = "#E3E9F2";
+const tooltipBase = { appendTo: "body", confine: true, className: "people-dashboard-tooltip" } as const;
+const shanghaiDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai" });
 
 type Preset = PeopleDashboardQuery["preset"];
 type StructureGroup = { key: string; label: string };
@@ -66,7 +68,7 @@ export function PeopleDashboardPage() {
     ...(custom ? { date_from: custom[0], date_to: custom[1] } : {}),
   }), [custom, dimension, granularity, preset]);
   const state = useResource(
-    useCallback((signal: AbortSignal) => peopleDashboardApi.read(query, signal), [query]),
+    useCallback(async (signal: AbortSignal) => ({ query, result: await peopleDashboardApi.read(query, signal) }), [query]),
     { preserveDataOnReload: true, preserveDataOnError: true, refreshOnPermissionsChanged: true },
   );
   // useResource clears its data whenever the query changes, which would blank the
@@ -80,10 +82,19 @@ export function PeopleDashboardPage() {
     return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, clear);
   }, []);
   const denied = state.error instanceof ApiError && [401, 403, 404].includes(state.error.status);
-  const data = state.data ?? (denied ? undefined : lastData);
-  const refreshing = state.loading && Boolean(data);
+  if (denied && lastData) setLastData(undefined);
+  const displayed = denied ? undefined : state.data ?? lastData;
+  const data = displayed?.result;
   const period = data?.period;
-  const shownRange: [string, string] | undefined = custom ?? (period ? [period.date_from, period.date_to] : undefined);
+  const anchor = period?.available_until ?? shanghaiDate.format(new Date());
+  const previous = displayed?.query;
+  const periodChanged = !previous || previous.preset !== query.preset || previous.date_from !== query.date_from || previous.date_to !== query.date_to;
+  const periodPending = !state.error && periodChanged;
+  const refreshing = Boolean(data) && !state.error && (state.loading || previous !== query);
+  const shownGranularity = previous?.granularity ?? granularity;
+  const allPending = periodPending && preset === "all";
+  const shownRange: [string, string] | undefined = periodPending ? custom ?? presetRange(query.preset, anchor)
+    : period ? [period.date_from, period.date_to] : undefined;
 
   const pickerRange = invalidRange ?? shownRange;
 
@@ -104,7 +115,7 @@ export function PeopleDashboardPage() {
     if (next[0] > next[1]) setInvalidRange(next);
     else applyRange(next);
   };
-  const lastDay = dayjs(period?.available_until);
+  const lastDay = dayjs(anchor);
 
   // A dimension switch returns an identical trend in a new array; key the chart on
   // content so the trend is not torn down and redrawn for it.
@@ -113,26 +124,27 @@ export function PeopleDashboardPage() {
     const points = JSON.parse(trendKey) as NonNullable<typeof data>["trend"];
     return {
       color: [hireColor, leaveColor],
-      tooltip: { trigger: "axis" },
+      tooltip: { ...tooltipBase, trigger: "axis" },
       legend: { left: 0, top: 0, icon: "circle", itemWidth: 8, itemHeight: 8, textStyle: { color: axisText }, data: ["入职", "离职"] },
       grid: { left: 36, right: 12, top: 36, bottom: 28 },
-      xAxis: { type: "category", boundaryGap: false, data: points.map(item => periodLabel(item.period_start, granularity)), axisLine: { lineStyle: { color: gridLine } }, axisTick: { show: false }, axisLabel: { color: axisText, hideOverlap: true } },
+      xAxis: { type: "category", boundaryGap: false, data: points.map(item => periodLabel(item.period_start, shownGranularity)), axisLine: { lineStyle: { color: gridLine } }, axisTick: { show: false }, axisLabel: { color: axisText, hideOverlap: true } },
       yAxis: { type: "value", minInterval: 1, axisLabel: { color: axisText }, splitLine: { lineStyle: { color: gridLine, type: "dashed" } } },
       series: [
         { name: "入职", type: "line", symbol: "circle", symbolSize: 8, lineStyle: { width: 2 }, data: points.map(item => item.hire_people) },
         { name: "离职", type: "line", symbol: "circle", symbolSize: 8, lineStyle: { width: 2, type: "dashed" }, data: points.map(item => item.leave_people) },
       ],
     };
-  }, [trendKey, granularity]);
+  }, [trendKey, shownGranularity]);
 
-  const structure = useMemo(() => foldStructure(data?.structure ?? []), [data?.structure]);
+  const employment = data?.dimension === "employment_type";
+  const structure = useMemo(() => employment ? employmentStructure(data?.structure ?? []) : foldStructure(data?.structure ?? []), [data?.structure, employment]);
   // Label the structure by the dimension the shown data was computed for, not the
   // one just requested, so a pending switch never pairs new titles with old groups.
   const shownDimension = data?.dimension ?? dimension;
   const dimensionLabel = dimensions.find(item => item.value === shownDimension)!.label;
   const structureRefreshing = refreshing && dimension !== shownDimension;
   const pieOption = useMemo<EChartsOption>(() => ({
-    tooltip: { trigger: "item", formatter: "{b}：{c} 人（{d}%）" },
+    tooltip: { ...tooltipBase, trigger: "item", formatter: "{b}：{c} 人（{d}%）" },
     series: [{
       type: "pie", radius: ["52%", "80%"], center: ["50%", "50%"], avoidLabelOverlap: true,
       label: { show: false }, itemStyle: { borderColor: "#fff", borderWidth: 2 },
@@ -142,16 +154,16 @@ export function PeopleDashboardPage() {
   const barOption = useMemo<EChartsOption>(() => {
     const zoom = structure.bars.length > 10;
     return {
-      tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
+      tooltip: { ...tooltipBase, trigger: "axis", axisPointer: { type: "shadow" } },
       grid: { left: 44, right: 12, top: 24, bottom: zoom ? 84 : 64 },
       // A pending group whose label does not already say so is named with its state.
-      xAxis: { type: "category", data: structure.bars.map(group => group.state === "VALID" || group.label === stateLabel(group.state) ? group.label : `${group.label}（${stateLabel(group.state)}）`), axisTick: { show: false }, axisLine: { lineStyle: { color: gridLine } }, axisLabel: { color: axisText, interval: 0, rotate: 30, width: 72, overflow: "truncate" } },
+      xAxis: { type: "category", data: structure.bars.map(group => group.label), axisTick: { show: false }, axisLine: { lineStyle: { color: gridLine } }, axisLabel: { color: axisText, interval: 0, rotate: 30, width: 72, overflow: "truncate" } },
       yAxis: { type: "value", minInterval: 1, axisLabel: { color: axisText }, splitLine: { lineStyle: { color: gridLine, type: "dashed" } } },
       ...(zoom ? { dataZoom: [{ type: "slider", startValue: 0, endValue: 9, height: 14, bottom: 6, brushSelect: false }, { type: "inside" }] } : {}),
       series: [{
         name: "人数", type: "bar", barMaxWidth: 28, itemStyle: { borderRadius: [4, 4, 0, 0] },
         label: { show: true, position: "top", color: axisText },
-        data: structure.bars.map(group => ({ value: group.people_count, itemStyle: { color: group.state === "VALID" ? hireColor : unverifiedColor } })),
+        data: structure.bars.map(group => ({ value: group.people_count, itemStyle: { color: group.color } })),
       }],
     };
   }, [structure.bars]);
@@ -185,7 +197,7 @@ export function PeopleDashboardPage() {
     applyRange(next);
     setDetailsRequest({
       eventType: seriesName === "离职" ? "leave" : "hire",
-      query: { ...query, preset: "custom", date_from: next[0], date_to: next[1] },
+      query: { ...displayedQuery, preset: "custom", date_from: next[0], date_to: next[1] },
       scope: scopeText(next[0], next[1]),
     });
   };
@@ -217,15 +229,16 @@ export function PeopleDashboardPage() {
       <section className="people-dashboard-toolbar" aria-label="统计期间">
         <span className="people-dashboard-toolbar-label">统计期间</span>
         <Select aria-label="统计期间" className="people-dashboard-preset" options={presetOptions} value={preset} onChange={changePreset} />
-        <DatePicker aria-label="开始日期" allowClear={false} value={pickerRange ? dayjs(pickerRange[0]) : null}
+        <DatePicker aria-label="开始日期" disabled={allPending} placeholder={allPending ? "计算中…" : "开始日期"} allowClear={false} value={pickerRange ? dayjs(pickerRange[0]) : null}
           status={invalidRange ? "error" : undefined}
           onChange={value => changeDate(0, value)} disabledDate={value => value.isAfter(lastDay, "day")} />
         <span className="people-dashboard-toolbar-sep">至</span>
-        <DatePicker aria-label="结束日期" allowClear={false} value={pickerRange ? dayjs(pickerRange[1]) : null}
+        <DatePicker aria-label="结束日期" disabled={allPending} allowClear={false} value={pickerRange ? dayjs(pickerRange[1]) : allPending ? dayjs(anchor) : null}
           status={invalidRange ? "error" : undefined}
           onChange={value => changeDate(1, value)} disabledDate={value => value.isAfter(lastDay, "day")} />
         {invalidRange && <Typography.Text type="danger" role="alert">结束日期不能早于开始日期</Typography.Text>}
-        {data && <span className="people-dashboard-asof">统计时点 {data.period.date_to} · 更新于 {dayjs(data.computed_at).format("MM-DD HH:mm")}</span>}
+        {periodPending ? <span className="people-dashboard-asof" role="status"><Spin size="small" /> 正在加载…{period && ` 当前显示 ${scopeText(period.date_from, period.date_to)} 的结果`}</span>
+          : data && <span className="people-dashboard-asof">统计时点 {data.period.date_to} · 更新于 {dayjs(data.computed_at).format("MM-DD HH:mm")}</span>}
       </section>
       {!data ? <ResourceState error={state.error} reload={state.reload} /> : <>
         {state.error && <Alert type="error" showIcon title="看板刷新失败，显示上次结果" action={<Button onClick={state.reload}>重试</Button>} />}
@@ -242,7 +255,7 @@ export function PeopleDashboardPage() {
           ))}</ul> : undefined}
           action={<Button type="link" size="small" aria-expanded={noticesOpen} onClick={() => setNoticesOpen(open => !open)}>{noticesOpen ? "收起" : "查看详情"}</Button>} />}
 
-        <div className="people-dashboard-cards">
+        <div className="people-dashboard-cards" aria-busy={periodPending}>
           {cardMeta.map(card => {
             const value = data.cards[card.key];
             return (
@@ -261,19 +274,20 @@ export function PeopleDashboardPage() {
           })}
         </div>
 
-        <section className="people-dashboard-panel" aria-label="入离职趋势">
+        <section className="people-dashboard-panel" aria-label="入离职趋势" aria-busy={periodPending}>
           <header className="people-dashboard-panel-head">
             <h3>入离职趋势</h3>
-            <span>{granularityText[granularity]} · 单位：人</span>
+            <span>{granularityText[shownGranularity]} · 单位：人</span>
           </header>
           <OperatingChart title="入离职趋势" option={trendOption} height={280} onSelect={(_, index, seriesName) => openTrendPoint(index, seriesName)} />
           <p className="people-dashboard-hint">点击数据点，查看该期间的入职或离职明细。</p>
         </section>
 
-        <section className="people-dashboard-structure" aria-label="人员结构" aria-busy={structureRefreshing}>
+        <section className="people-dashboard-structure" aria-label="人员结构" aria-busy={structureRefreshing || periodPending}>
           <header className="people-dashboard-section-head">
             <div>
               <h3>人员结构</h3>
+              {employment && data.source_field_status.employment_type === "NEEDS_CONFIRMATION" && <Tag>按档案现有取值归类，员工类型来源待核实</Tag>}
               <span>{data.period.date_to} · 按{dimensionLabel}统计 · 点击图形查看该分组的在职明细</span>
             </div>
             <Segmented aria-label="结构维度" options={dimensions} value={dimension} onChange={value => setDimension(value as PeopleDashboardQuery["dimension"])} />
@@ -297,7 +311,7 @@ export function PeopleDashboardPage() {
                   </ul>
                 </div>
                 <footer className="people-dashboard-panel-foot">
-                  <span>{structure.slices.some(slice => slice.key === "pending") ? "浅灰为待核实/未填写记录" : "按人数排序，前 5 项单列"}</span>
+                  <span>{employment ? "每项对应右图同名分组；浅灰为未识别或未填写" : structure.slices.some(slice => slice.key === "pending") ? "浅灰为待核实/未填写记录" : "按人数排序，前 5 项单列"}</span>
                   <Button type="link" size="small" onClick={() => setStructureOpen(true)}>查看全部 {data.structure.length} 项<RightOutlined /></Button>
                 </footer>
               </section>
