@@ -645,6 +645,15 @@ FEISHU_CANDIDATE_SYNC_SOURCE = (
 FEISHU_PERSONNEL_SOURCE = (
     env_object("FEISHU_PERSONNEL_SOURCE") if os.getenv("FEISHU_PERSONNEL_SOURCE") else {}
 )
+FEISHU_PERSONNEL_SOURCE_SYNC_SECONDS = max(
+    300,
+    int(os.getenv("FEISHU_PERSONNEL_SOURCE_SYNC_SECONDS", "3600")),
+)
+if FEISHU_PERSONNEL_SOURCE.get("fields"):
+    CELERY_BEAT_SCHEDULE["sync-personnel-sources"] = {
+        "task": "modules.integration.tasks.sync_personnel_sources_task",
+        "schedule": float(FEISHU_PERSONNEL_SOURCE_SYNC_SECONDS),
+    }
 FEISHU_PERSONAL_ATTENDANCE = (
     env_object("FEISHU_PERSONAL_ATTENDANCE") if os.getenv("FEISHU_PERSONAL_ATTENDANCE") else {}
 )

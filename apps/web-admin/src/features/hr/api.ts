@@ -403,6 +403,7 @@ export const hrApi = {
   refreshPersonFeishuSource: (person_id: number) => result(
     erpApi.POST('/api/v1/hr/people/{person_id}/feishu-source/refresh', { params: { path: { person_id } } }),
   ),
+  syncPeopleFeishuSources: () => result(erpApi.POST('/api/v1/hr/people/feishu-source/sync', {})),
   changes: (query: ChangeQuery, signal: AbortSignal) => result(erpApi.GET('/api/v1/hr/personnel-changes', { params: { query }, signal })),
   change: (change_id: number, signal: AbortSignal) => result(erpApi.GET('/api/v1/hr/personnel-changes/{change_id}', { params: { path: { change_id } }, signal })),
 };

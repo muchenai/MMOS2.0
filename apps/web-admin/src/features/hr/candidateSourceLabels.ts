@@ -1,6 +1,6 @@
 import type { CandidateDetail, LocalTrainingRow } from "./api";
 
-export type TrainingRecord = LocalTrainingRow & Partial<Pick<CandidateDetail, "formal" | "has_onboarding" | "can_retry_training_link" | "training_flow" | "project_training">>;
+export type TrainingRecord = LocalTrainingRow & Partial<Pick<CandidateDetail, "formal" | "has_onboarding" | "can_retry_training_link" | "training_flow" | "configured_training_days" | "project_training">>;
 
 export function candidateTrainingPhase(row: TrainingRecord) {
   if (row.training_flow === "project_v1") {

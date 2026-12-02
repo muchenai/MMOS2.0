@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { EntityListPage, FilterPanel } from "@mmos/ui";
+import { EntityListPage } from "@mmos/ui";
 import { Alert, Button, Collapse, Descriptions, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Typography } from "antd";
 import { CandidateArrivals, CandidateCheckouts, TrainingCheckoutCode } from "./CandidateActivities";
 import { useMutation, useResource } from "../projects/useResource";
@@ -9,6 +9,9 @@ import { SubmittedMaterialDialog } from "./SubmittedMaterialDialog";
 import { TrainingScopeDialog } from "./TrainingScopeDialog";
 import { hrApi, type CandidateDetail, type CandidateQuery } from "./api";
 import { candidateIssue, candidateTrainingPhase, formatSourceTime } from "./candidateSourceLabels";
+import "./formal-candidates.css";
+
+const candidateStickyLayers = [":scope > .erp-page-header"] as const;
 
 const queryFields = [
   ["role", "应聘岗位"], ["work_location", "工作地点"],
@@ -78,6 +81,7 @@ export function FormalCandidatesPage({ syncPermissions, navigate }: {
   navigate?: (path: string) => void;
 }) {
   const initialSearch = new URLSearchParams(window.location.search).get("recruitment_number")?.trim();
+  const [form] = Form.useForm<CandidateQuery>();
   const [query, setQuery] = useState<CandidateQuery>({ q: initialSearch, page: 1, page_size: 20 });
   const [detailId, setDetailId] = useState<number>();
   const [detailOpen, setDetailOpen] = useState(false);
@@ -95,56 +99,87 @@ export function FormalCandidatesPage({ syncPermissions, navigate }: {
     target?.focus({ preventScroll: true });
   }
 
-  return <EntityListPage title="候选人库">
-    <TrainingCheckoutCode />
-    <Tabs activeKey={tab} onChange={setTab} items={[
+  function resetFilters() {
+    form.resetFields();
+    form.setFieldsValue({
+      q: undefined,
+      role: undefined,
+      work_location: undefined,
+      project: undefined,
+      recruiter: undefined,
+      first_day: undefined,
+      result: undefined,
+    });
+    setQuery({ page: 1, page_size: query.page_size });
+  }
+
+  return <EntityListPage
+    title="候选人库"
+    className="erp-sticky-list formal-candidates-page"
+    stickyLayers={candidateStickyLayers}
+    actions={<Space wrap>
+      <TrainingCheckoutCode />
+      {canUseSync && <Button onClick={() => setSyncOpen(true)}>同步任务</Button>}
+    </Space>}
+  >
+    <Tabs className="formal-candidates-tabs" activeKey={tab} onChange={setTab} items={[
       { key: "candidates", label: "候选人" }, { key: "arrivals", label: "应到名单" },
       { key: "unsigned", label: "未签退跟进" }, { key: "checkouts", label: "已签退人员" },
     ]} />
     {tab === "candidates" && <>
-    <Form<CandidateQuery> layout="vertical" initialValues={{ q: initialSearch }} onFinish={values => {
-      const fields = Object.fromEntries(queryFields.map(([key]) => [key, values[key]?.trim()]));
-      setQuery({ ...values, ...fields, q: values.q?.trim(), page: 1, page_size: query.page_size });
-    }}>
-      <FilterPanel>
-        <Form.Item name="q" label="搜索">
-          <Input placeholder="姓名、员工编号或招聘编号" maxLength={128} allowClear />
-        </Form.Item>
-        {queryFields.map(([key, label]) => <Form.Item key={key} name={key} label={label}>
-          <Input placeholder={label} maxLength={240} allowClear />
-        </Form.Item>)}
-        <Form.Item name="first_day" label="第一天状态"><Select allowClear options={firstDayOptions} /></Form.Item>
-        <Form.Item name="result" label="培训结果评定"><Select allowClear options={resultOptions} /></Form.Item>
-        <Form.Item label=" ">
-          <Space wrap>
+    <Form<CandidateQuery>
+      form={form}
+      className="formal-candidates-filter-form"
+      layout="vertical"
+      initialValues={{ q: initialSearch }}
+      onFinish={values => {
+        const fields = Object.fromEntries(queryFields.map(([key]) => [key, values[key]?.trim()]));
+        setQuery({ ...values, ...fields, q: values.q?.trim(), page: 1, page_size: query.page_size });
+      }}
+    >
+      <section className="formal-candidates-filter-card" aria-label="筛选条件">
+        <div className="formal-candidates-filter-grid">
+          <Form.Item name="q" label="搜索">
+            <Input placeholder="姓名、员工编号或招聘编号" maxLength={128} allowClear />
+          </Form.Item>
+          {queryFields.map(([key, label]) => <Form.Item key={key} name={key} label={label}>
+            <Input placeholder={label} maxLength={240} allowClear />
+          </Form.Item>)}
+          <Form.Item name="first_day" label="第一天状态">
+            <Select allowClear placeholder="全部状态" options={firstDayOptions} />
+          </Form.Item>
+          <Form.Item name="result" label="培训结果评定">
+            <Select allowClear placeholder="全部结果" options={resultOptions} />
+          </Form.Item>
+          <div className="formal-candidates-filter-actions">
             <Button id="candidate-search-button" type="primary" htmlType="submit" aria-label="查询候选人">查询</Button>
+            <Button onClick={resetFilters}>重置</Button>
             <Button onClick={records.reload}>刷新</Button>
-            {canUseSync && <Button onClick={() => setSyncOpen(true)}>同步任务</Button>}
-          </Space>
-        </Form.Item>
-      </FilterPanel>
+          </div>
+        </div>
+      </section>
     </Form>
-    {records.error && <Alert type="error" title={records.error.message} />}
-    <Table rowKey="id" loading={records.loading} dataSource={records.data?.items ?? []} scroll={{ x: 1210 }}
+    {records.error && <Alert type="error" title={records.error.message} style={{ marginBottom: 12 }} />}
+    <Table rowKey="id" sticky loading={records.loading} dataSource={records.data?.items ?? []} scroll={{ x: 1210 }}
       pagination={{
         current: query.page, pageSize: query.page_size, total: records.data?.total ?? 0,
         showSizeChanger: true, onChange: (page, page_size) => setQuery({ ...query, page, page_size }),
       }}
       columns={[
-        { title: "员工编号", dataIndex: "employee_no", render: textOrDash },
-        { title: "招聘编号", dataIndex: "recruitment_number", render: textOrDash },
-        { title: "姓名", dataIndex: "name", render: (value, row) => {
+        { title: "员工编号", dataIndex: "employee_no", width: 136, render: textOrDash },
+        { title: "招聘编号", dataIndex: "recruitment_number", width: 148, render: textOrDash },
+        { title: "姓名", dataIndex: "name", width: 118, render: (value, row) => {
           const label = value || "姓名待核对";
           return navigate ? <Button type="link" style={{ padding: 0, height: "auto" }}
             aria-label={`查看候选人详情 ${label}`} onClick={() => navigate(`/hr/candidates/${row.id}`)}>{label}</Button> : label;
         } },
-        { title: "应聘岗位", dataIndex: "role", render: textOrDash },
-        { title: "工作地点", dataIndex: "work_location", render: textOrDash },
-        { title: "需求项目", dataIndex: "project", render: textOrDash },
-        { title: "招聘联络人", dataIndex: "recruiter", render: textOrDash },
-        { title: "第一天状态", dataIndex: "first_day_status", render: value => value ?? "待评定" },
-        { title: "培训结果评定", key: "training", render: (_, row) => trainingResult(row) },
-        { title: "操作", key: "actions", width: 92, fixed: "right", render: (_, row) => {
+        { title: "应聘岗位", dataIndex: "role", width: 150, ellipsis: true, render: textOrDash },
+        { title: "工作地点", dataIndex: "work_location", width: 128, ellipsis: true, render: textOrDash },
+        { title: "需求项目", dataIndex: "project", width: 170, ellipsis: true, render: textOrDash },
+        { title: "招聘联络人", dataIndex: "recruiter", width: 108, render: textOrDash },
+        { title: "第一天状态", dataIndex: "first_day_status", width: 112, render: value => value ?? "待评定" },
+        { title: "培训结果评定", key: "training", width: 126, render: (_, row) => trainingResult(row) },
+        { title: "操作", key: "actions", width: 84, fixed: "right", render: (_, row) => {
           const label = rowAction(row);
           return <Button type="link" id={`candidate-action-${row.id}`} aria-label={`${label} ${row.name || "姓名待核对"}`}
             style={{ padding: 0, height: "auto", cursor: "pointer" }}

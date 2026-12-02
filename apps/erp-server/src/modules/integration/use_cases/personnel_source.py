@@ -1,5 +1,6 @@
 import hashlib
 import json
+import re
 from pathlib import PurePosixPath
 
 from django.conf import settings
@@ -22,7 +23,12 @@ from .personnel_attachment_archive import (
     read_archived_bytes,
     reserve_attachment,
 )
-from .personnel_source_preflight import _source, _valid_id, read_personnel_record
+from .personnel_source_preflight import (
+    _source,
+    _valid_id,
+    read_all_personnel_records,
+    read_personnel_record,
+)
 
 SOURCE = "FEISHU_PERSONNEL_MASTER"
 
@@ -647,3 +653,219 @@ def backfill_personnel_attachment_archives(*, after_id, limit, apply):
                 if row:
                     _reserve_master_attachments(row)
     return {"matched": len(ids), "after_id": ids[-1] if ids else after_id}
+
+
+def _match_source_record(employee_no, bundle):
+    key = (employee_no or "").strip()
+    if not key:
+        return "unmatched", None
+    if key in bundle["exact_ambiguous"]:
+        return "ambiguous", None
+    exact = bundle["exact_records"].get(key)
+    if exact is not None:
+        return "matched", exact
+    if bundle["is_auto_number"]:
+        match = re.search(r"(\d+)\Z", key)
+        if match:
+            num = match.group(1)
+            if num in bundle["numeric_ambiguous"]:
+                return "ambiguous", None
+            numeric = bundle["numeric_records"].get(num)
+            if numeric is not None:
+                return "matched", numeric
+    return "unmatched", None
+
+
+@sensitive_variables()
+def sync_all_personnel_sources(actor=None, *, transport=None):
+    """Batch-read Feishu personnel master records and populate snapshots for scoped people."""
+    from modules.hr.models import Person
+    from modules.hr.use_cases.people import require_people_admin
+    from modules.iam.services import business_permissions_enabled, business_read_scope
+
+    people_qs = Person.objects.exclude(employee_no__isnull=True).exclude(employee_no="")
+    if actor is not None:
+        if business_permissions_enabled():
+            scope = business_read_scope(actor, "hr.view_people")
+            people_qs = people_qs.filter(scope.people_filter())
+        else:
+            require_people_admin(actor)
+    config = settings.FEISHU_PERSONNEL_SOURCE
+    if not config or not config.get("fields"):
+        if actor is not None:
+            raise HttpError(409, "尚未配置飞书人员主库来源映射")
+        return {
+            "state": "unconfigured",
+            "total_people": 0,
+            "source_records": 0,
+            "synced": 0,
+            "unmatched": 0,
+            "ambiguous": 0,
+            "synced_at": None,
+        }
+    attempted_at = timezone.now()
+    mapping_digest = _mapping_digest()
+    try:
+        bundle = read_all_personnel_records(transport=transport)
+    except ValueError as exc:
+        reason = str(exc)[:128] or "personnel_source_unavailable"
+        if actor is not None:
+            raise HttpError(503, f"飞书人员主库读取失败：{reason}") from None
+        return {
+            "state": "failed",
+            "total_people": 0,
+            "source_records": 0,
+            "synced": 0,
+            "unmatched": 0,
+            "ambiguous": 0,
+            "synced_at": attempted_at,
+        }
+    people = list(people_qs.only("pk", "employee_no").order_by("pk"))
+    existing = {
+        row.person_id: row
+        for row in FeishuPersonnelSourceSnapshot.objects.filter(
+            source=SOURCE,
+            person_id__in=[person.pk for person in people],
+        )
+    }
+    to_create = []
+    to_update = []
+    previous_changed_rows = []
+    changed_rows = []
+    synced = 0
+    unmatched = 0
+    ambiguous = 0
+    mapped_fields = bundle["mapped_fields"]
+
+    for person in people:
+        status, record = _match_source_record(person.employee_no, bundle)
+        row = existing.get(person.pk)
+        if status == "unmatched":
+            unmatched += 1
+            continue
+        if status == "ambiguous":
+            ambiguous += 1
+            if row is None:
+                to_create.append(
+                    FeishuPersonnelSourceSnapshot(
+                        person=person,
+                        source=SOURCE,
+                        employee_no_snapshot=person.employee_no,
+                        state=FeishuPersonnelSourceSnapshot.State.FAILED,
+                        last_attempt_at=attempted_at,
+                        failure_reason="personnel_record_ambiguous",
+                    )
+                )
+            elif not (row.last_attempt_at and row.last_attempt_at > attempted_at):
+                row.last_attempt_at = attempted_at
+                row.state = FeishuPersonnelSourceSnapshot.State.FAILED
+                row.failure_reason = "personnel_record_ambiguous"
+                row.updated_at = attempted_at
+                to_update.append(row)
+            continue
+
+        synced += 1
+        safe_snapshot = _json_safe(record["fields"])
+        record_id = record["source_record_id"]
+        if row is None:
+            new_row = FeishuPersonnelSourceSnapshot(
+                person=person,
+                source=SOURCE,
+                employee_no_snapshot=person.employee_no,
+                source_record_id=record_id,
+                snapshot=safe_snapshot,
+                mapped_field_count=mapped_fields,
+                mapping_digest=mapping_digest,
+                state=FeishuPersonnelSourceSnapshot.State.AVAILABLE,
+                last_attempt_at=attempted_at,
+                last_success_at=attempted_at,
+                failure_reason="",
+            )
+            to_create.append(new_row)
+            changed_rows.append(new_row)
+            continue
+        if row.last_attempt_at and row.last_attempt_at > attempted_at:
+            continue
+        changed = (
+            row.state != FeishuPersonnelSourceSnapshot.State.AVAILABLE
+            or row.employee_no_snapshot != person.employee_no
+            or row.source_record_id != record_id
+            or row.mapping_digest != mapping_digest
+            or row.snapshot != safe_snapshot
+        )
+        if changed and row.employee_no_snapshot == person.employee_no and row.last_success_at:
+            previous_changed_rows.append(
+                FeishuPersonnelSourceSnapshot(
+                    person_id=row.person_id,
+                    employee_no_snapshot=row.employee_no_snapshot,
+                    source_record_id=row.source_record_id,
+                    snapshot=row.snapshot,
+                    mapping_digest=row.mapping_digest,
+                    last_success_at=row.last_success_at,
+                )
+            )
+        row.employee_no_snapshot = person.employee_no
+        row.source_record_id = record_id
+        row.snapshot = safe_snapshot
+        row.mapped_field_count = mapped_fields
+        row.mapping_digest = mapping_digest
+        row.state = FeishuPersonnelSourceSnapshot.State.AVAILABLE
+        row.last_attempt_at = attempted_at
+        row.last_success_at = attempted_at
+        row.failure_reason = ""
+        row.updated_at = attempted_at
+        to_update.append(row)
+        if changed:
+            changed_rows.append(row)
+
+    with transaction.atomic():
+        for prev in previous_changed_rows:
+            _reserve_master_attachments(prev)
+        if to_create:
+            FeishuPersonnelSourceSnapshot.objects.bulk_create(to_create, batch_size=500)
+        if to_update:
+            FeishuPersonnelSourceSnapshot.objects.bulk_update(
+                to_update,
+                [
+                    "employee_no_snapshot",
+                    "source_record_id",
+                    "snapshot",
+                    "mapped_field_count",
+                    "mapping_digest",
+                    "state",
+                    "last_attempt_at",
+                    "last_success_at",
+                    "failure_reason",
+                    "updated_at",
+                ],
+                batch_size=500,
+            )
+        for row in changed_rows:
+            _reserve_master_attachments(row)
+        if actor is not None:
+            from modules.audit.services import record_business_operation
+
+            record_business_operation(
+                actor=actor,
+                action="feishu_personnel_source.batch_synced",
+                object_type="feishu_personnel_source",
+                object_id=0,
+                after={
+                    "state": "completed",
+                    "total_people": len(people),
+                    "source_records": bundle["total_records"],
+                    "synced": synced,
+                    "unmatched": unmatched,
+                    "ambiguous": ambiguous,
+                    "mapping_digest": mapping_digest,
+                },
+            )
+    return {
+        "state": "completed",
+        "total_people": len(people),
+        "source_records": bundle["total_records"],
+        "synced": synced,
+        "unmatched": unmatched,
+        "ambiguous": ambiguous,
+        "synced_at": attempted_at,
+    }

@@ -504,3 +504,16 @@ it("previews a historical record before submitting the confirmed data", async ()
     body: expect.objectContaining({ employee_no: "MCE00000125", hire_date: "2020-01-01", preview_token: "checked" }),
   });
 });
+
+it("triggers batch Feishu personnel source sync from the personnel master header", async () => {
+  post.mockReset();
+  get.mockResolvedValue({ data: { count: 1, items: [{ person_id: 1, employee_no: "MCE0001", name: "张一", status: "ACTIVE" }] }, response: new Response() });
+  post.mockResolvedValue({
+    data: { state: "completed", total_people: 10, source_records: 12, synced: 9, unmatched: 1, ambiguous: 0, synced_at: "2026-12-02T09:00:00Z" },
+    response: new Response(),
+  });
+  render(<AppProviders><MasterDataPage kind="people" capabilities={{ ...legacyCapabilities, permissions_mode: "GRANULAR", operations: { "hr.view_people": true } }} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "同步飞书人员来源" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/hr/people/feishu-source/sync", {}));
+  expect(await screen.findByText(/飞书人员来源同步完成：已同步 9 人/)).toBeVisible();
+});

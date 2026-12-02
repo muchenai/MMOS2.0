@@ -228,6 +228,16 @@ class PersonFeishuSource(StrictSchema):
     fields: list[PersonFeishuSourceField] = []
 
 
+class PersonnelSourceBatchSyncOut(StrictSchema):
+    state: Literal["completed", "unconfigured", "failed"]
+    total_people: int
+    source_records: int
+    synced: int
+    unmatched: int
+    ambiguous: int
+    synced_at: datetime | None = None
+
+
 class PersonProjectAssociation(StrictSchema):
     project_id: int
     project_code: str

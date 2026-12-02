@@ -92,7 +92,9 @@ def _candidate_query(actor):
     return rows, scope
 
 
-def _row(actor, candidate, scope, *, number_scope_digest, subsidy=None):
+def _row(
+    actor, candidate, scope, *, number_scope_digest, subsidy=None, configured_training_days=None
+):
     money = subsidy["money"] if subsidy else None
     details = candidate.details
     has_matched_checkout = (
@@ -111,14 +113,15 @@ def _row(actor, candidate, scope, *, number_scope_digest, subsidy=None):
     first_label = {"passed": "通过", "eliminated": "淘汰"}.get(first_outcome)
     second_outcome = second.get("outcome", "passed") if second else None
     third_outcome = third.get("outcome", "passed") if third else None
-    can_assess = (
+    can_manage_candidate = (
         permits_onboarding_action(actor, "hr.change_candidate")
         and _eligible_for_training(candidate)
         and _within_training_scope(actor, candidate, scope, write=True)
     )
+    can_assess = can_manage_candidate
     can_open_case = permits_onboarding_action(actor, "hr.view_pendingonboarding")
     can_create = permits_onboarding_action(actor, "hr.add_pendingonboarding")
-    can_verify = scope is None and can_assess and not formal
+    can_verify = scope is None and can_manage_candidate and not formal
     number_verified = recruitment_number_verified(candidate, scope_digest=number_scope_digest)
     source_issues = list(source.issues) if source else []
     from .project_training import training_projection
@@ -142,6 +145,7 @@ def _row(actor, candidate, scope, *, number_scope_digest, subsidy=None):
     return {
         "id": candidate.pk,
         "training_flow": details.get("training_flow", "legacy"),
+        "configured_training_days": configured_training_days,
         "source_training_result": canonical_snapshot(source.snapshot).get("training_result")
         if source
         else None,
@@ -192,7 +196,7 @@ def _row(actor, candidate, scope, *, number_scope_digest, subsidy=None):
         "can_assign_scope": scope is None and (formal or can_assess) and not has_matched_checkout,
         "can_issue_material_link": scope is None
         and number_verified
-        and can_assess
+        and can_manage_candidate
         and (not formal or permits_offer_material_issuance(actor)),
         "can_retry_training_link": formal
         and can_create
@@ -256,8 +260,13 @@ def candidate_page(actor, *, query):
         candidate_id=OuterRef("pk"), match_state="matched"
     )
     rows = rows.annotate(has_matched_checkout=Exists(matched_checkout))
+    from .project_training_periods import current_policy_days_map
+
     page = list(
         rows.order_by("-pk")[(query.page - 1) * query.page_size : query.page * query.page_size]
+    )
+    policy_days = current_policy_days_map(
+        [candidate.training_project_id for candidate in page if candidate.training_project_id]
     )
     subsidies = subsidy_projections(actor, {candidate.pk: candidate.details for candidate in page})
     return {
@@ -271,6 +280,7 @@ def candidate_page(actor, *, query):
                 scope,
                 number_scope_digest=number_scope_digest,
                 subsidy=subsidies.get(candidate.pk),
+                configured_training_days=policy_days.get(candidate.training_project_id),
             )
             for candidate in page
         ],
@@ -320,6 +330,13 @@ def candidate_detail(actor, candidate_id, *, refresh_source=False):
         candidate = rows.filter(pk=candidate_id).first()
         if candidate is None:
             raise PermissionDenied
+    from .project_training_periods import current_policy_days_map
+
+    policy_days = (
+        current_policy_days_map([candidate.training_project_id])
+        if candidate.training_project_id
+        else {}
+    )
     subsidies = subsidy_projections(actor, {candidate.pk: candidate.details})
     row = _row(
         actor,
@@ -327,6 +344,7 @@ def candidate_detail(actor, candidate_id, *, refresh_source=False):
         scope,
         number_scope_digest=active_candidate_number_scope_digest(),
         subsidy=subsidies.get(candidate.pk),
+        configured_training_days=policy_days.get(candidate.training_project_id),
     )
     attachments, salary = profile_permissions(actor, scope)
     values = visible_snapshot(

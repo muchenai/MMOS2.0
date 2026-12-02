@@ -24,6 +24,7 @@ class CandidatePageQuery(Schema):
 
 class CandidateRow(LocalTrainingRow):
     training_flow: str = "legacy"
+    configured_training_days: int | None = None
     project_training: ProjectTrainingOut | None = None
     formal: bool
     employee_no: str | None

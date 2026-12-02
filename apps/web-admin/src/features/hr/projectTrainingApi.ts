@@ -53,6 +53,13 @@ export const projectTrainingApi = {
         body,
       }),
     ),
+  policies: (search: string, signal: AbortSignal) =>
+    result(
+      erpApi.GET("/api/v1/hr/project-training-policies", {
+        params: { query: search ? { search } : {} },
+        signal,
+      }),
+    ),
   policy: (project_id: number, signal: AbortSignal) =>
     result(
       erpApi.GET("/api/v1/hr/project-training-policies/{project_id}", {

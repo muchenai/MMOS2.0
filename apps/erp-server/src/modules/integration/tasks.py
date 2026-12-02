@@ -348,3 +348,8 @@ def archive_personnel_attachment_task(archive_id):
 @shared_task(max_retries=0)
 def recover_personnel_attachments_task():
     return services.recover_personnel_attachments()
+
+
+@shared_task(max_retries=0)
+def sync_personnel_sources_task():
+    return services.sync_all_personnel_sources()

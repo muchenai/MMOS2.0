@@ -317,6 +317,9 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
         operations["integration.configure_project_groups"] = (
             source_scopes.get("integration.configure_project_groups") == "all"
         )
+        operations["hr.configure_project_training"] = actor.is_active and actor.has_perm(
+            "hr.configure_project_training"
+        )
         for code in (
             "approval.configure_project_approval",
             "approval.reassign_project_approval",

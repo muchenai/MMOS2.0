@@ -149,6 +149,7 @@ MENU_PAGES = (
             ("annotation.link_project_incentive_plans",),
             ("integration.configure_project_groups",),
             ("approval.configure_project_approval",),
+            ("hr.configure_project_training",),
         ),
     ),
     MenuPage(

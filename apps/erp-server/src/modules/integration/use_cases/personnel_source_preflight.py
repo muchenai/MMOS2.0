@@ -209,3 +209,71 @@ def read_personnel_record(employee_no, *, transport=None, only_fields=None):
     if actual_employee_no not in {employee_no.strip(), filter_value}:
         raise ValueError("personnel_source_record_invalid")
     return {"source_record_id": record_id, "fields": values, "mapped_fields": len(mapping)}
+
+
+def read_all_personnel_records(*, transport=None):
+    """Read all personnel records in bounded pages for batch snapshot sync without writing."""
+
+    config = settings.FEISHU_PERSONNEL_SOURCE
+    if not config:
+        raise ValueError("personnel_source_unconfigured")
+    source = _source(config)
+    mapping = getattr(source, "fields", None)
+    if not mapping:
+        raise ValueError("personnel_source_mapping_unconfigured")
+    try:
+        reader = BitableViewReader(source, app_profile="hr", transport=transport)
+        fields = reader.fields()
+        anchor_names = _field_names(fields, source.anchor_fields)
+        names = _mapped_field_names(fields, mapping)
+        employee_field = next(
+            column
+            for column in fields
+            if column.get("field_id") == source.anchor_fields["employee_no"]
+        )
+        is_auto_number = employee_field.get("type") == 1005
+        employee_col = anchor_names["employee_no"]
+        exact_records = {}
+        exact_ambiguous = set()
+        numeric_records = {}
+        numeric_ambiguous = set()
+        total_records = 0
+        for page in reader.record_pages(names):
+            for item in page:
+                total_records += 1
+                if not isinstance(item, dict):
+                    continue
+                record_id = item.get("record_id")
+                values = item.get("fields")
+                if not _valid_id(record_id) or not isinstance(values, dict):
+                    continue
+                employee_value = values.get(employee_col)
+                if not isinstance(employee_value, (str, int)):
+                    continue
+                key = str(employee_value).strip()
+                if not key:
+                    continue
+                payload = {"source_record_id": record_id, "fields": values}
+                if key in exact_records:
+                    exact_ambiguous.add(key)
+                else:
+                    exact_records[key] = payload
+                if is_auto_number:
+                    match = re.search(r"(\d+)\Z", key)
+                    if match:
+                        num = match.group(1)
+                        if num in numeric_records:
+                            numeric_ambiguous.add(num)
+                        else:
+                            numeric_records[num] = payload
+    except ContractClientError as exc:
+        raise ValueError(str(exc).replace("contract_", "personnel_", 1)) from None
+    return {
+        "exact_records": exact_records,
+        "exact_ambiguous": exact_ambiguous,
+        "numeric_records": numeric_records,
+        "numeric_ambiguous": numeric_ambiguous,
+        "is_auto_number": is_auto_number,
+        "mapped_fields": len(mapping),
+        "total_records": total_records,
+    }

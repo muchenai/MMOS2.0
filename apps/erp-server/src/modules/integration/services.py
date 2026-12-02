@@ -133,8 +133,16 @@ from .use_cases.personal_attendance_schedule import (
     recover_monthly_personal_attendance,
     schedule_monthly_personal_attendance,
 )
-from .use_cases.personnel_source import personnel_source_snapshot, refresh_personnel_source
-from .use_cases.personnel_source_preflight import check_personnel_source, read_personnel_record
+from .use_cases.personnel_source import (
+    personnel_source_snapshot,
+    refresh_personnel_source,
+    sync_all_personnel_sources,
+)
+from .use_cases.personnel_source_preflight import (
+    check_personnel_source,
+    read_all_personnel_records,
+    read_personnel_record,
+)
 from .use_cases.sync_configuration import directory_configs
 from .use_cases.sync_initialization import initialize_directory_config
 from .use_cases.trial_resource_dispatch import (
@@ -166,9 +174,11 @@ __all__ = [
     "person_link_people",
     "person_link_status",
     "check_personnel_source",
+    "read_all_personnel_records",
     "read_personnel_record",
     "personnel_source_snapshot",
     "refresh_personnel_source",
+    "sync_all_personnel_sources",
     "personal_attendance",
     "verified_hr_account_person_ids",
     "refresh_personal_attendance",

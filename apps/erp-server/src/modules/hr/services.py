@@ -81,6 +81,7 @@ from .use_cases.personnel_queries import (
 from .use_cases.probation import apply_probation_approval
 from .use_cases.project_training_periods import (
     save_training_policy,
+    training_policies,
     training_policy,
 )
 from .use_cases.renewal_discovery import discover_contract_renewals, scan_contract_renewals
@@ -130,6 +131,12 @@ def refresh_personnel_source(actor, person_id):
     from modules.integration import services as integration_services
 
     return integration_services.refresh_personnel_source(actor, person_id)
+
+
+def sync_all_personnel_sources(actor):
+    from modules.integration import services as integration_services
+
+    return integration_services.sync_all_personnel_sources(actor)
 
 
 def training_checkout_session(request):
@@ -281,6 +288,7 @@ def refresh_personal_attendance(actor, person_id, month):
 
 
 __all__ = [
+    "training_policies",
     "training_policy",
     "save_training_policy",
     "submit_training_checkout",
@@ -304,6 +312,7 @@ __all__ = [
     "personnel_change_status_projection",
     "personnel_changes_page",
     "refresh_personnel_source",
+    "sync_all_personnel_sources",
     "refresh_personal_attendance",
     "person_attendance",
     "apply_approval_change",
