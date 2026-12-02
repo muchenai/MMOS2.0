@@ -120,7 +120,7 @@ it("retains external identifiers for imported requests without delivery jobs", a
   fireEvent.click(screen.getByRole("tab", { name: "招聘进度" }));
   expect(screen.getByRole("tabpanel", { name: "招聘进度" })).toHaveTextContent("暂无进度");
   fireEvent.click(screen.getByRole("tab", { name: "操作记录" }));
-  fireEvent.click(screen.getByText("回写记录"));
+  fireEvent.click(screen.getByText("飞书同步记录"));
   expect(await screen.findByText("HR-IMPORT-9")).toBeInTheDocument();
   expect(screen.getByText("rec-import-9")).toBeInTheDocument();
 });
