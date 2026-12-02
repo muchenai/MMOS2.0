@@ -193,7 +193,7 @@ def people_page(
             "company", "organization", "position", "work_location_ref", "manager"
         ).order_by("person_id")[offset : offset + limit]
     )
-    result = {"count": count, "items": directory_entries(page, cost_month)}
+    result = {"count": count, "items": directory_entries(page, cost_month=cost_month)}
     if include_filter_options:
         result["filter_options"] = _people_filter_options(scoped_rows)
     return result
@@ -246,11 +246,10 @@ def people_projection(actor, person_ids):
     )
 
 
-def directory_entries(page, cost_month=None):
+def directory_entries(page, *, cost_month=None):
     from modules.iam.services import company_assignment_qualifications
 
     person_ids = [person.pk for person in page]
-    # The list passes the month it filtered on so labels and filter agree.
     cost_month = cost_month or current_label_month()
     labels = monthly_cost_labels(person_ids, cost_month)
     empty_label = empty_monthly_cost_label(cost_month)

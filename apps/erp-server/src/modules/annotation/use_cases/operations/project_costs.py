@@ -311,7 +311,8 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
         entry["issues"] = [
             code for code in entry["issues"] if code not in {LABEL_MISSING, RATE_MISSING}
         ]
-        if entry["calculation_state"] == "success":
+        ready = entry["calculation_state"] == "success"
+        if ready:
             selected_days = [
                 row
                 for row in report.result.get("daily", [])
@@ -363,7 +364,6 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
         for code, context in _issue_contexts(report, entry).items():
             contexts.setdefault(code, []).append(context)
         entries.append(entry)
-        ready = entry["calculation_state"] == "success"
         if ready:
             for offset_days in range(7):
                 day = report.week_start + timedelta(days=offset_days)
@@ -387,8 +387,6 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
                     value -= borne
             pieces[key].append((value, complete, issues))
         if ready and allowed:
-            window = getattr(report, "trial_cost_window", None)
-            overlap = window.intersection(report, period) if window else None
             for row in report.result.get("cost_detail", {}).get("rows", []):
                 # Archived last-success rows keep work_date as an ISO string.
                 work_date = str(row["work_date"])

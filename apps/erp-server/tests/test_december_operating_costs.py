@@ -188,6 +188,27 @@ def test_project_partial_cost_uses_business_date_actual_hours_and_unique_people(
 
 
 @pytest.mark.django_db
+def test_partial_monthly_cost_excludes_company_borne_internal_cost(monthly_project, monkeypatch):
+    from modules.annotation.models import ProjectRequirement
+    from modules.annotation.services import project_cost_profit
+    from modules.annotation.use_cases.operations import trial_costs
+
+    actor, project, _ = monthly_project
+    day = date(2026, 12, 1)
+    project.project_origin = "NATIVE"
+    project.requirement = ProjectRequirement.objects.create(name="Trial", customer=project.customer)
+    project.save(update_fields=["project_origin", "requirement"])
+    window = trial_costs.TrialWindow(day, day)
+    monkeypatch.setattr(trial_costs, "_windows", lambda ids: {project.pk: window})
+
+    result = project_cost_profit(actor, project.pk, date_from=date(2026, 11, 30), date_to=day)
+    assert result["pending_cost_label_count"] == 1
+    assert result["totals"]["cost"]["value"] == "80"
+    assert result["components"]["internal_cost"]["value"] == "80"
+    assert not result["components"]["company_borne_cost"]["complete"]
+
+
+@pytest.mark.django_db
 def test_monthly_recalculation_publishes_new_amount_idempotently_and_retains_last_success(
     monthly_project, monkeypatch
 ):

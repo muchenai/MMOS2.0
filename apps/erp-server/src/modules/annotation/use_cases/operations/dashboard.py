@@ -204,8 +204,6 @@ def _fraction(value, exact=None):
 def _snapshot_state(report, retain_failed):
     from .numeric_policy import BASELINE, includes_legacy_payment_costs, needs_piecework_review
 
-    if getattr(report, "preview_failed", False):
-        return "failed", False
     if not report.pk:
         # A failed unsubmitted preview has no publishable amounts.
         if getattr(report, "preview_failed", False):
