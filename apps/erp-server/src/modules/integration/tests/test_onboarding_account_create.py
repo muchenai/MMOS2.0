@@ -35,6 +35,7 @@ def test_official_create_contract_uses_one_reference_and_validated_receipt(
         body = json.loads(request.content)
         assert body["user_id"] == "mmos" + ref.hex
         assert body["employee_no"] == "MCE82" and body["department_ids"] == ["od-test"]
+        assert body["employee_type"] == 1
         if variant == "timeout":
             raise httpx.ReadTimeout("test")
         if variant in ("phone_used", "denied"):
@@ -105,3 +106,60 @@ def test_read_by_original_external_id_never_falls_back_to_name_or_number(monkeyp
         provider.find_onboarding_company_account(
             app_id="app", tenant_key="tenant", employee_no="MCE82"
         )
+
+
+@pytest.mark.parametrize(
+    ("raw_type", "expected"),
+    [
+        (None, 1),
+        ("全职", 1),
+        ("FULL_TIME", 1),
+        ("在校实习生", 2),
+        ("往届实习生", 2),
+        ("外包", 3),
+        ("兼职劳务", 4),
+        ("顾问", 5),
+        (2, 2),
+    ],
+)
+def test_create_sends_mapped_feishu_employee_type(settings, monkeypatch, raw_type, expected):
+    settings.FEISHU_ONBOARDING_ACCOUNT_CREATION_ENABLED = True
+    monkeypatch.setattr(provider, "_app", lambda *_: FeishuApp("test-app", "fixture-only"))
+    monkeypatch.setattr(provider, "_write_config", lambda *_: True)
+    ref = uuid4()
+    bodies = []
+
+    def handle(request):
+        if request.url.path.endswith("tenant_access_token/internal"):
+            return httpx.Response(200, json={"code": 0, "tenant_access_token": "test-token"})
+        body = json.loads(request.content)
+        bodies.append(body)
+        return httpx.Response(
+            200,
+            headers={"Date": format_datetime(timezone.now(), usegmt=True)},
+            json={
+                "code": 0,
+                "data": {
+                    "user": {
+                        "user_id": body["user_id"],
+                        "open_id": "ou_typed",
+                        "employee_no": "MCE83",
+                    }
+                },
+            },
+        )
+
+    open_id, _ = provider.create_onboarding_company_account(
+        app_id="test-app",
+        tenant_key="test",
+        employee_no="MCE83",
+        reference=ref,
+        name="类型测试",
+        phone="13000000002",
+        department_id="od-test",
+        employee_type=raw_type,
+        transport=httpx.MockTransport(handle),
+    )
+    assert open_id == "ou_typed"
+    assert len(bodies) == 1
+    assert bodies[0]["employee_type"] == expected
