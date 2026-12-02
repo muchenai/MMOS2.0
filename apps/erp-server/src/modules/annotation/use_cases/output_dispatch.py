@@ -140,6 +140,11 @@ def schedule_output_sync(*, slot, at=None):
                 or ProjectOutputSyncJob.objects.filter(project=project, status__in=ACTIVE).exists()
             ):
                 continue
+            window_start = day - timedelta(days=14)
+            if config.sync_effective_from:
+                if config.sync_effective_from > day:
+                    continue
+                window_start = max(window_start, config.sync_effective_from)
             key = uuid5(NAMESPACE_URL, f"mmos:output:{project_id}:{config.version}:{slot}:{day}")
             if ProjectOutputSyncJob.objects.filter(idempotency_key=key).exists():
                 continue
@@ -152,7 +157,7 @@ def schedule_output_sync(*, slot, at=None):
                 logical_source_id=config.logical_source_id,
                 frozen_source=_state(config),
                 idempotency_key=key,
-                date_from=day - timedelta(days=14),
+                date_from=window_start,
                 date_to=day,
                 request_intent={
                     "slot": slot,

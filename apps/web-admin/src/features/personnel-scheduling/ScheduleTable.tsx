@@ -243,6 +243,32 @@ function ListResults({
           action={<Button size="small" onClick={state.reload}>重试</Button>}
         />
       )}
+      {view === 'cases' && state.data.source_sync && (
+        state.data.source_sync.failed_project_names?.length ? (
+          <Alert
+            className="ps-refresh-banner"
+            type="warning"
+            showIcon
+            title={`产出来源最近一次同步失败（${state.data.source_sync.failed_project_names.join('、')}）`}
+            description={
+              <>
+                已保留上次成功数据
+                {state.data.source_sync.last_success_at
+                  ? `，数据截至 ${formatDateTime(state.data.source_sync.last_success_at)}`
+                  : '（尚无历史成功同步记录）'}
+                {state.data.source_sync.latest_error_code && ` · 失败原因：${state.data.source_sync.latest_error_code}`}
+              </>
+            }
+          />
+        ) : state.data.source_sync.last_success_at ? (
+          <Alert
+            className="ps-refresh-banner"
+            type="info"
+            showIcon
+            title={`产出来源数据截至 ${formatDateTime(state.data.source_sync.last_success_at)}`}
+          />
+        ) : null
+      )}
       {noticeFeedback && (
         <Alert
           className="ps-refresh-banner"

@@ -289,6 +289,16 @@ def normalize_identity(project, row, *, source_kind, old=None, registry=None, st
             raise RowError("ambiguous_subproject")
         subproject = str(children[0])
     business_key = digest([project.pk, subproject, key, work, day.isoformat(), kind])
+    parent_key = row.parent_record_key
+    if not parent_key:
+        raw_parent = canonical.get("人员产出记录标识")
+        if raw_parent is None:
+            raw_parent = merged.get("人员产出记录标识")
+        if raw_parent not in (None, ""):
+            try:
+                parent_key = text(raw_parent)
+            except RowError:
+                parent_key = ""
     fields = dict(
         business_key=business_key,
         person=person,
@@ -299,7 +309,7 @@ def normalize_identity(project, row, *, source_kind, old=None, registry=None, st
         work_date=day,
         work_type=work,
         subproject_identifier=subproject,
-        parent_record_key=row.parent_record_key,
+        parent_record_key=parent_key,
         record_kind=kind,
         raw_fields=merged,
     )

@@ -328,6 +328,11 @@ def _claim(onboarding_id, preparation):
                 "retry_blocked_reason": "existing_task",
             }
             contract.save(update_fields=["details", "updated_at"])
+        elif preparation.missing_fields:
+            missing_list = [dict(item) for item in preparation.missing_fields]
+            if row.details.get("contract_missing_fields") != missing_list:
+                row.details = {**row.details, "contract_missing_fields": missing_list}
+                row.save(update_fields=["details", "updated_at"])
         return (
             ("needs_review" if decision == ContractLaunchDecision.RECONCILE else "waiting"),
             None,
@@ -352,11 +357,18 @@ def _claim(onboarding_id, preparation):
     details.pop(TERMINAL_RETRY, None)
     if contract is None:
         contract = EmploymentContract.objects.create(details=details)
-        row.details = {**row.details, "direct_contract_id": contract.pk}
+        next_row_details = {**row.details, "direct_contract_id": contract.pk}
+        next_row_details.pop("contract_missing_fields", None)
+        row.details = next_row_details
         row.save(update_fields=["details", "updated_at"])
     else:
         contract.details = details
         contract.save(update_fields=["details", "updated_at"])
+        if "contract_missing_fields" in row.details:
+            next_row_details = dict(row.details)
+            next_row_details.pop("contract_missing_fields", None)
+            row.details = next_row_details
+            row.save(update_fields=["details", "updated_at"])
     return "claimed", contract.pk, details
 
 

@@ -16,6 +16,7 @@ class OutputConfigurationInput(StrictSchema):
     table_url: str = Field(default="", max_length=2000)
     file_id: int | None = Field(default=None, gt=0)
     sheet_name: str = Field(default="", max_length=255)
+    sync_effective_from: date | None = None
 
 
 class OutputSourceOptionsInput(StrictSchema):
@@ -76,6 +77,7 @@ class OutputConfigurationOut(Schema):
     file_name: str
     sheet_name: str
     validated_at: datetime | None
+    sync_effective_from: date | None = None
 
 
 class OutputSourceOut(OutputConfigurationOut):

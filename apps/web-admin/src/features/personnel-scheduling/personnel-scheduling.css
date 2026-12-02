@@ -75,6 +75,32 @@
 .ps-refresh-banner {
   margin-bottom: 10px;
 }
+
+.ps-batch-decisions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.ps-batch-decisions-toolbar {
+  margin-bottom: 2px;
+}
+
+.ps-batch-decision-row {
+  padding: 10px 12px;
+  border: 1px solid #d9e4f1;
+  border-radius: 6px;
+  background: #fafcff;
+}
+
+.ps-batch-decision-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
 .ps-date-range {
   display: flex;
   align-items: center;

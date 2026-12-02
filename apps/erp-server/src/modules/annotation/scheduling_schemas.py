@@ -132,11 +132,19 @@ class ScheduleRow(Schema):
     origin_choices: list[ScheduleOption] = Field(default_factory=list)
 
 
+class ScheduleSourceSyncStatus(Schema):
+    last_success_at: str | None = None
+    latest_failed_at: str | None = None
+    latest_error_code: str | None = None
+    failed_project_names: list[str] | None = None
+
+
 class ScheduleRows(Schema):
     total: int
     scope_total: int | None = None
     items: list[ScheduleRow]
     managers: list[ScheduleOption] = Field(default_factory=list)
+    source_sync: ScheduleSourceSyncStatus | None = None
 
 
 class ScheduleCommandRow(StrictSchema):

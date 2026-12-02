@@ -178,6 +178,7 @@ class FadadaOnboardingProvider:
             return None
 
         context = self._context(row)
+        missing_fields = self._missing_template_fields(context)
         payload = self._build_payload(context)
         details = row.details if isinstance(row.details, dict) else {}
         account = (
@@ -192,6 +193,9 @@ class FadadaOnboardingProvider:
             else {}
         )
         existing_task = self._has_existing_task(row)
+        registered = bool(
+            details.get("local_registered_at") or registration.get("state") == "registered"
+        )
         return DirectContractPreparation(
             person_id=row.person_id,
             account_activated=(
@@ -199,15 +203,16 @@ class FadadaOnboardingProvider:
                 or local_account.get("status") == "activated"
             ),
             # Formal registration can only create Person after the saved material check;
-            # local registration records the equivalent fact explicitly.
-            materials_ready=bool(
-                details.get("local_registered_at") or registration.get("state") == "registered"
-            ),
+            # template required business fields must also resolve to non-empty values.
+            materials_ready=registered and not missing_fields,
             configuration_verified=bool(
-                self._open_corp_id and self._owner_open_id and self._payload_is_ready(payload)
+                self._open_corp_id
+                and self._owner_open_id
+                and self._payload_is_ready(payload, missing_fields=missing_fields)
             ),
             existing_task=existing_task,
             template_payload=payload,
+            missing_fields=missing_fields,
         )
 
     def launch(self, payload: dict) -> str:
@@ -363,9 +368,65 @@ class FadadaOnboardingProvider:
         payload.setdefault("autoFillFinalize", True)
         return _drop_empty(_resolve(payload, context))
 
+    def _missing_template_fields(self, context: dict[str, Any]) -> tuple[dict[str, str], ...]:
+        """Collect required template fillFields/actor fields that resolve to empty values."""
+        missing: list[dict[str, str]] = []
+        actors = self._template_payload.get("actors")
+        if not isinstance(actors, list):
+            return ()
+        for actor_index, entry in enumerate(actors):
+            if not isinstance(entry, dict):
+                continue
+            actor = entry.get("actor")
+            actor_label = (
+                _text(actor.get("actorId")) if isinstance(actor, dict) else f"actor[{actor_index}]"
+            )
+            fill_fields = entry.get("fillFields")
+            if isinstance(fill_fields, list):
+                for item in fill_fields:
+                    if not isinstance(item, dict):
+                        continue
+                    field_key = _text(item.get("fieldId") or item.get("fieldName") or "fillField")
+                    value_key = "fieldValue" if "fieldValue" in item else "value"
+                    raw_val = item.get(value_key)
+                    if raw_val is None:
+                        missing.append({"field": field_key, "source": f"{actor_label}.fillFields"})
+                        continue
+                    resolved_val = _resolve(raw_val, context)
+                    if not _text(resolved_val):
+                        sources = (
+                            [m.group(1) or m.group(2) for m in _PLACEHOLDER.finditer(raw_val)]
+                            if isinstance(raw_val, str)
+                            else []
+                        )
+                        missing.append(
+                            {
+                                "field": field_key,
+                                "source": ",".join(sources) or f"{actor_label}.fillFields",
+                            }
+                        )
+            elif isinstance(fill_fields, dict):
+                for field_key, raw_val in fill_fields.items():
+                    resolved_val = _resolve(raw_val, context)
+                    if not _text(resolved_val):
+                        sources = (
+                            [m.group(1) or m.group(2) for m in _PLACEHOLDER.finditer(raw_val)]
+                            if isinstance(raw_val, str)
+                            else []
+                        )
+                        missing.append(
+                            {
+                                "field": str(field_key),
+                                "source": ",".join(sources) or f"{actor_label}.fillFields",
+                            }
+                        )
+        return tuple(missing)
+
     @staticmethod
-    def _payload_is_ready(payload: dict) -> bool:
-        if not isinstance(payload, dict):
+    def _payload_is_ready(
+        payload: dict, *, missing_fields: tuple[dict[str, str], ...] = ()
+    ) -> bool:
+        if not isinstance(payload, dict) or missing_fields:
             return False
         initiator = payload.get("initiator")
         actors = payload.get("actors")
@@ -395,6 +456,18 @@ class FadadaOnboardingProvider:
                     continue
                 if not isinstance(fields, (list, dict)):
                     return False
+            fill_fields = entry.get("fillFields")
+            if isinstance(fill_fields, list):
+                for item in fill_fields:
+                    if not isinstance(item, dict):
+                        return False
+                    val = item.get("fieldValue") if "fieldValue" in item else item.get("value")
+                    if not _text(val):
+                        return False
+            elif isinstance(fill_fields, dict) and any(
+                not _text(val) for val in fill_fields.values()
+            ):
+                return False
         return True
 
     @staticmethod

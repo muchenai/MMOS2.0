@@ -263,11 +263,15 @@ class PersonAttendanceHistoryEntry(StrictSchema):
     read_at: datetime
     total_hours: str | None = None
     total_days: str | None = None
+    raw_total_hours: str | None = None
+    raw_total_days: str | None = None
     source: str
     read_mode: Literal["MANUAL", "PREVIOUS_MONTH", "REREAD"] | None = None
     version: int | None = None
     state: str | None = None
     is_original_snapshot: bool | None = None
+    failure_reason: str | None = None
+    daily: list[PersonAttendanceDay] | None = None
 
 
 class PersonAttendance(StrictSchema):
@@ -276,6 +280,8 @@ class PersonAttendance(StrictSchema):
     month: str
     total_hours: str | None = None
     total_days: str | None = None
+    raw_total_hours: str | None = None
+    raw_total_days: str | None = None
     read_at: datetime | None = None
     daily: list[PersonAttendanceDay] = []
     history: list[PersonAttendanceHistoryEntry] = []

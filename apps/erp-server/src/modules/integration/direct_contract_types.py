@@ -13,6 +13,7 @@ class DirectContractPreparation:
     configuration_verified: bool
     existing_task: bool
     template_payload: dict
+    missing_fields: tuple[dict[str, str], ...] = ()
 
 
 @dataclass(frozen=True)

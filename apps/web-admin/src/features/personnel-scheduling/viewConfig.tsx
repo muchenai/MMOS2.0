@@ -29,7 +29,7 @@ const listColumns: TableColumnsType<Row> = [
     ),
   },
   periodColumn,
-  { title: '所属 / 前任 PM', dataIndex: 'manager_name', width: 130 },
+  { title: '所属 / 前任 PM', width: 130, render: (_, r) => r.manager_name || '未记录' },
   statusColumn,
 ];
 // 在项人员的状态列是全职人员的预计释放安排，和筛选标题一致。

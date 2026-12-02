@@ -285,6 +285,37 @@ def _output_header_index(values, field_mapping):
     return best[0]
 
 
+def _parent_record_key(values, field_mapping=None):
+    columns = ["人员产出记录标识"]
+    if isinstance(field_mapping, dict):
+        mapped = field_mapping.get("人员产出记录标识") or field_mapping.get("parent_record_key")
+        if isinstance(mapped, str) and mapped.strip() and mapped.strip() not in columns:
+            columns.insert(0, mapped.strip())
+    raw = None
+    for col in columns:
+        if col in values and values[col] not in (None, ""):
+            raw = values[col]
+            break
+    if raw is None:
+        return ""
+    if isinstance(raw, str):
+        return raw.strip()[:128]
+    if isinstance(raw, int) and not isinstance(raw, bool):
+        return str(raw)[:128]
+    if isinstance(raw, (list, tuple)) and raw:
+        parts = []
+        for item in raw:
+            if isinstance(item, dict):
+                if isinstance(item.get("text"), str) and item["text"].strip():
+                    parts.append(item["text"].strip())
+                elif isinstance(item.get("record_ids"), list) and item["record_ids"]:
+                    parts.append(str(item["record_ids"][0]).strip())
+            elif isinstance(item, str) and item.strip():
+                parts.append(item.strip())
+        return "".join(parts)[:128]
+    return ""
+
+
 def _snapshot(values, scope, *, header_profile="OUTPUT", field_mapping=None):
     if header_profile not in {"OUTPUT", "ATTENDANCE"}:
         fail("invalid_header_profile")
@@ -317,7 +348,11 @@ def _snapshot(values, scope, *, header_profile="OUTPUT", field_mapping=None):
         )
         rows.append(
             ProjectTableRow(
-                "", mapped, source_row=source_row, original_nonempty_columns=populated_columns
+                "",
+                mapped,
+                parent_record_key=_parent_record_key(mapped, field_mapping),
+                source_row=source_row,
+                original_nonempty_columns=populated_columns,
             )
         )
     rows = tuple(rows)
@@ -456,7 +491,11 @@ def read_project_table_source(
     # Base omits blank cells from each record. Materialize only known source
     # columns so normalization clears blanks but still retains truly absent columns.
     rows = tuple(
-        ProjectTableRow(_id(r.get("record_id")), {**dict.fromkeys(headers), **r["fields"]})
+        ProjectTableRow(
+            _id(r.get("record_id")),
+            (materialized := {**dict.fromkeys(headers), **r["fields"]}),
+            parent_record_key=_parent_record_key(materialized, field_mapping),
+        )
         for r in records
     )
     return ProjectTableSnapshot(

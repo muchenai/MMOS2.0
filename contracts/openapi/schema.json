@@ -44704,6 +44704,18 @@
             "title": "Sheet Name",
             "type": "string"
           },
+          "sync_effective_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sync Effective From"
+          },
           "table_url": {
             "default": "",
             "maxLength": 2000,
@@ -44843,6 +44855,18 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "sync_effective_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sync Effective From"
           },
           "sync_ready": {
             "title": "Sync Ready",
@@ -46860,6 +46884,18 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "sync_effective_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sync Effective From"
           },
           "sync_ready": {
             "title": "Sync Ready",
@@ -49258,6 +49294,28 @@
             "title": "Month",
             "type": "string"
           },
+          "raw_total_days": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Total Days"
+          },
+          "raw_total_hours": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Total Hours"
+          },
           "read_at": {
             "anyOf": [
               {
@@ -49348,6 +49406,31 @@
       "PersonAttendanceHistoryEntry": {
         "additionalProperties": false,
         "properties": {
+          "daily": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PersonAttendanceDay"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily"
+          },
+          "failure_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Reason"
+          },
           "is_original_snapshot": {
             "anyOf": [
               {
@@ -49358,6 +49441,28 @@
               }
             ],
             "title": "Is Original Snapshot"
+          },
+          "raw_total_days": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Total Days"
+          },
+          "raw_total_hours": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Total Hours"
           },
           "read_at": {
             "format": "date-time",
@@ -68815,6 +68920,16 @@
             ],
             "title": "Scope Total"
           },
+          "source_sync": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScheduleSourceSyncStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "total": {
             "title": "Total",
             "type": "integer"
@@ -68825,6 +68940,59 @@
           "items"
         ],
         "title": "ScheduleRows",
+        "type": "object"
+      },
+      "ScheduleSourceSyncStatus": {
+        "properties": {
+          "failed_project_names": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failed Project Names"
+          },
+          "last_success_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Success At"
+          },
+          "latest_error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Error Code"
+          },
+          "latest_failed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Failed At"
+          }
+        },
+        "title": "ScheduleSourceSyncStatus",
         "type": "object"
       },
       "ScheduleWorkspace": {

@@ -220,6 +220,7 @@ def _result(
         file_name=row.file_name if row else "",
         sheet_name=row.sheet_name if row else "",
         validated_at=row.validated_at if row else None,
+        sync_effective_from=row.sync_effective_from if row else None,
     )
 
 
@@ -347,6 +348,9 @@ def _state(row):
         present_columns=row.present_columns,
         missing_columns=row.missing_columns,
         validated_at=row.validated_at.isoformat() if row.validated_at else None,
+        sync_effective_from=(
+            row.sync_effective_from.isoformat() if row.sync_effective_from else None
+        ),
     )
 
 
@@ -505,6 +509,8 @@ def save_output_source(actor, project_id, data, *, _project_for_update=None, _be
                 row.present_columns = list(snapshot.headers) if snapshot else []
                 row.missing_columns = mapping_preview["missing_columns"] if snapshot else []
                 row.validated_at = timezone.now() if snapshot else None
+                if "sync_effective_from" in data:
+                    row.sync_effective_from = data["sync_effective_from"]
             row.version += 1
             row.updated_by = actor
             row.validation_token = ""

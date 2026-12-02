@@ -368,3 +368,154 @@ it('HXFP-114/145/147: 详情展示真实审批时间与含首尾天数，通知�
   await waitFor(() => expect(schedulingApi.retryNotice).toHaveBeenCalledWith(55));
   expect(await screen.findByText(/通知已补发（累计投递 2 次，未重复触发业务动作）/)).toBeVisible();
 });
+
+it('HXFP-035: 取消预计释放弹窗提示保留原项目、原 PM 与已提交申请', () => {
+  render(
+    <ConfigProvider theme={{ token: { motion: false } }}>
+      <SchedulingActionModal
+        projects={projects}
+        operation={{ action: 'withdraw', rows: [baseRow()] }}
+        close={vi.fn()}
+        saved={vi.fn()}
+        deny={vi.fn()}
+      />
+    </ConfigProvider>,
+  );
+  expect(
+    screen.getByText(/取消预计释放后，人员仍保留在原项目与原 PM 名下，已提交的长期\/短期使用申请将继续保留待审批状态/),
+  ).toBeInTheDocument();
+});
+
+it('HXFP-045: 无可选目标项目时提示无有效接收项目并禁用提交按钮', () => {
+  render(
+    <ConfigProvider theme={{ token: { motion: false } }}>
+      <SchedulingActionModal
+        projects={[projects[0]]}
+        operation={{
+          action: 'transfer',
+          rows: [baseRow({ project_id: 7, manager_id: 2, actions: ['transfer'] })],
+        }}
+        close={vi.fn()}
+        saved={vi.fn()}
+        deny={vi.fn()}
+      />
+    </ConfigProvider>,
+  );
+  expect(screen.getByText('无有效接收项目，无法发起办理。')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '确认办理' })).toBeDisabled();
+});
+
+it('HXFP-049: 批量审批支持同批逐人分别同意与拒绝并填写各自拒绝原因', async () => {
+  vi.mocked(schedulingApi.action).mockResolvedValue([
+    { person_id: 1, status: 'SUCCEEDED', version: 4, error_code: '' },
+    { person_id: 2, status: 'SUCCEEDED', version: 4, error_code: '' },
+  ]);
+  const saved = vi.fn();
+  const rows = [
+    baseRow({
+      key: 'a:11',
+      person_id: 1,
+      name: '甲',
+      arrangement_id: 11,
+      action_project_id: 7,
+      action_pm_id: 2,
+      actions: ['decide_transfer'],
+    }),
+    baseRow({
+      key: 'a:12',
+      person_id: 2,
+      name: '乙',
+      employee_no: 'A1',
+      arrangement_id: 12,
+      action_project_id: 7,
+      action_pm_id: 2,
+      actions: ['decide_transfer'],
+    }),
+  ];
+  render(
+    <ConfigProvider theme={{ token: { motion: false } }}>
+      <SchedulingActionModal
+        projects={projects}
+        operation={{ action: 'decide_transfer', rows }}
+        close={vi.fn()}
+        saved={saved}
+        deny={vi.fn()}
+      />
+    </ConfigProvider>,
+  );
+  const bGroup = screen.getByRole('radiogroup', { name: '乙确认意见' });
+  fireEvent.click(bGroup.querySelector('input[value="false"]') ?? screen.getAllByLabelText('拒绝')[1]);
+  const reasonBox = await screen.findByLabelText('乙拒绝原因（最多 1000 字）');
+  fireEvent.change(reasonBox, { target: { value: '原项目暂无法释放' } });
+  fireEvent.click(screen.getByRole('button', { name: '确认办理' }));
+  await waitFor(() => expect(schedulingApi.action).toHaveBeenCalledTimes(1));
+  const [, payload] = vi.mocked(schedulingApi.action).mock.calls[0];
+  expect(payload.rows).toEqual([
+    expect.objectContaining({ person_id: 1, approved: true, reason: '' }),
+    expect.objectContaining({ person_id: 2, approved: false, reason: '原项目暂无法释放' }),
+  ]);
+  expect(saved).toHaveBeenCalledTimes(1);
+});
+
+it('HXFP-087/120/220: REST_OCCUPIED 显示中文原因、核实页展示来源失败与截至时间、前任 PM 缺失展示未记录', async () => {
+  vi.mocked(schedulingApi.action).mockResolvedValue([
+    { person_id: 1, status: 'FAILED', version: 3, error_code: 'REST_OCCUPIED' },
+  ]);
+  render(
+    <ConfigProvider theme={{ token: { motion: false } }}>
+      <SchedulingActionModal
+        projects={projects}
+        operation={{ action: 'rest', rows: [baseRow({ classification: 'INTERN', actions: ['rest'] })] }}
+        close={vi.fn()}
+        saved={vi.fn()}
+        deny={vi.fn()}
+      />
+    </ConfigProvider>,
+  );
+  fireEvent.click(screen.getByRole('button', { name: '确认办理' }));
+  expect(await screen.findByText(/已有有效调休安排，时间重叠/)).toBeInTheDocument();
+
+  vi.mocked(schedulingApi.rows).mockResolvedValue({
+    items: [baseRow({ key: 'c:20', kind: 'CASE', case_id: 20, status: 'OPEN', reason: 'UNCOVERED', actions: [] })],
+    total: 1,
+    scope_total: 1,
+    source_sync: {
+      last_success_at: '2026-12-02T04:00:00Z',
+      latest_failed_at: '2026-12-02T08:00:00Z',
+      latest_error_code: 'upstream_timeout',
+      failed_project_names: ['项目七'],
+    },
+  });
+  window.history.replaceState(null, '', '/project-people?view=cases');
+  render(<ProjectPeoplePage {...pageProps} />);
+  expect(await screen.findByText(/产出来源最近一次同步失败（项目七）/)).toBeVisible();
+  expect(screen.getByText(/已保留上次成功数据，数据截至/)).toBeVisible();
+  expect(screen.getByText(/upstream_timeout/)).toBeVisible();
+
+  vi.mocked(schedulingApi.rows).mockResolvedValue({
+    items: [
+      baseRow({
+        key: 'a:30',
+        kind: 'LEAVE',
+        status: 'ACTIVE',
+        manager_id: null,
+        manager_name: '',
+        actions: [],
+        rest_summary: {
+          starts_on: '2026-12-01',
+          restored_on: null,
+          planned_resume_on: null,
+          rest_days: null,
+          original_pm_name: null,
+          receiver_project_name: null,
+          receiver_pm_name: null,
+        },
+      }),
+    ],
+    total: 1,
+    scope_total: 1,
+  });
+  window.history.replaceState(null, '', '/project-people?view=rests');
+  render(<ProjectPeoplePage {...pageProps} />);
+  expect(await screen.findByText('未记录')).toBeVisible();
+});

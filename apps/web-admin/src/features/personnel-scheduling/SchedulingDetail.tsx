@@ -104,7 +104,14 @@ export function SchedulingDetail({
               ]
             : []),
           ['业务编号', record.case_id ?? record.arrangement_id ?? record.person_id],
-          [query.view === 'cases' ? '实际用人 PM' : '所属或办理 PM', record.manager_name || '待核实'],
+          [
+            query.view === 'cases'
+              ? '实际用人 PM'
+              : query.view === 'intern' || query.view === 'rests'
+                ? '前任 PM'
+                : '所属或办理 PM',
+            record.manager_name || (query.view === 'intern' || query.view === 'rests' ? '未记录' : '待核实'),
+          ],
           [query.view === 'roster' ? '预计释放' : '状态', statusLabel],
           ...(query.view === 'cases'
             ? [
