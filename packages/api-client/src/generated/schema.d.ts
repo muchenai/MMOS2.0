@@ -4748,25 +4748,7 @@ export interface paths {
         /** List Execution Recruitment */
         get: operations["modules_annotation_execution_recruitment_api_list_execution_recruitment"];
         put?: never;
-        /** Create Execution Recruitment */
-        post: operations["modules_annotation_execution_recruitment_api_create_execution_recruitment"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/annotation-projects/projects/{project_id}/recruitment-demands/{demand_id}/retry": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Retry Execution Recruitment */
-        post: operations["modules_annotation_execution_recruitment_api_retry_execution_recruitment"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5930,23 +5912,6 @@ export interface paths {
         put?: never;
         /** Correct Trial Result */
         post: operations["modules_annotation_api_correct_trial_result"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/annotation-projects/trials/{trial_id}/recruitment-demands": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Create Trial Recruitment Request */
-        post: operations["modules_annotation_trial_resources_api_create_trial_recruitment_request"];
         delete?: never;
         options?: never;
         head?: never;
@@ -20485,15 +20450,6 @@ export interface components {
             command_id: string;
             /** Idempotency Key */
             idempotency_key: string;
-        };
-        /** ExecutionRecruitmentInput */
-        ExecutionRecruitmentInput: {
-            /** Headcount */
-            headcount: number;
-            /** Idempotency Key */
-            idempotency_key: string;
-            /** Requirement Text */
-            requirement_text: string;
         };
         /** ExecutionRecruitmentOut */
         ExecutionRecruitmentOut: {
@@ -35660,49 +35616,6 @@ export interface components {
             count: number;
             /** Items */
             items: components["schemas"]["TrialListItem"][];
-        };
-        /** TrialRecruitmentInput */
-        TrialRecruitmentInput: {
-            /** Headcount */
-            headcount: number;
-            /** Idempotency Key */
-            idempotency_key: string;
-            /** Requirement Text */
-            requirement_text: string;
-        };
-        /** TrialRecruitmentOut */
-        TrialRecruitmentOut: {
-            /** Application Id */
-            application_id: number;
-            /** Can Retry */
-            can_retry: boolean;
-            /** Confirmed Count */
-            confirmed_count: number;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /** Demand Id */
-            demand_id: number;
-            /** Demand Type */
-            demand_type: string;
-            /** Dispatch Status */
-            dispatch_status: string;
-            /** Error Code */
-            error_code: string;
-            /** Headcount */
-            headcount: number;
-            /** Project Id */
-            project_id: number;
-            /** Requirement Text */
-            requirement_text: string;
-            /** Status */
-            status: string;
-            /** Trial Id */
-            trial_id: number;
-            /** Version */
-            version: number;
         };
         /** TrialResultInput */
         TrialResultInput: {
@@ -57800,145 +57713,6 @@ export interface operations {
             };
         };
     };
-    modules_annotation_execution_recruitment_api_create_execution_recruitment: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ExecutionRecruitmentInput"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ExecutionRecruitmentOut"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    modules_annotation_execution_recruitment_api_retry_execution_recruitment: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: number;
-                demand_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ExecutionRecruitmentOut"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
     modules_annotation_delivery_api_settlement_summary: {
         parameters: {
             query?: never;
@@ -63099,77 +62873,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TrialOut"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    modules_annotation_trial_resources_api_create_trial_recruitment_request: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                trial_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TrialRecruitmentInput"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TrialRecruitmentOut"];
                 };
             };
             /** @description Unauthorized */

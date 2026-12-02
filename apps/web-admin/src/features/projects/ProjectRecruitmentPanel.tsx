@@ -42,7 +42,7 @@ function ProjectRecruitmentContent({ projectId }: { projectId: number }) {
       ]}
     />}
     <Collapse activeKey={history ? ["history"] : []} onChange={keys => setHistory(keys.includes("history"))} items={[
-      { key: "history", label: "历史记录", children: history && <ProjectRecruitment projectId={projectId} canEdit={false} operating={false} historyOnly /> },
+      { key: "history", label: "历史记录", children: history && <ProjectRecruitment projectId={projectId} /> },
     ]} />
     <Modal title={`招聘提报 #${detailId ?? ""}`} centered width={960} footer={null} destroyOnHidden
       className="project-recruitment-dialog" open={detailId !== undefined} onCancel={() => setDetailId(undefined)}>
