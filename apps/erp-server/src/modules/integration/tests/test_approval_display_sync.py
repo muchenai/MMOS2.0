@@ -137,3 +137,24 @@ def test_execution_error_messages_surface_specific_reasons():
     assert "任职或状态与审批内容冲突" in _execution_error("approval_business_conflict")
     assert "更晚的生效任职记录" in _execution_error("superseded_by_later_assignment")
     assert "请检查读取权限" in _execution_error("unknown_custom_code")
+
+
+def test_sync_hr_approvals_flushes_pending_display_reads(monkeypatch):
+    from modules.integration.use_cases import approval_display_access, approval_display_metadata
+
+    queued = []
+    monkeypatch.setattr(approval_display_access, "approval_read_scopes", lambda actor: (None, None))
+    monkeypatch.setattr(
+        approval_display_sync,
+        "sync_hr_approval_instances",
+        lambda: {"discovered": 1, "created": 0, "enriched": 0, "failed": 0, "read_only": True},
+    )
+    monkeypatch.setattr(
+        approval_display_metadata,
+        "queue_approval_display_reads",
+        lambda *, limit=50: queued.append(limit) or 3,
+    )
+
+    result = approval_display_sync.sync_hr_approvals(actor=object())
+    assert result["discovered"] == 1
+    assert queued == [50]

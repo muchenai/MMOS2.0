@@ -6,6 +6,7 @@ not enabled.  It stores only a verified, status-bearing observation and leaves
 all HR execution decisions to the existing approval pipeline.
 """
 
+from contextlib import suppress
 from datetime import datetime, timedelta
 
 from django.db import transaction
@@ -190,11 +191,15 @@ def sync_hr_approval_instances(*, start_time=None, end_time=None, limit=100):
 def sync_hr_approvals(actor):
     """Run the bounded HR approval read only after checking viewer scope."""
     from .approval_display_access import approval_read_scopes
+    from .approval_display_metadata import queue_approval_display_reads
 
     approval_read_scopes(actor)
     try:
-        return sync_hr_approval_instances()
+        result = sync_hr_approval_instances()
     except ApprovalReadError as exc:
         from ninja.errors import HttpError
 
         raise HttpError(503, "飞书人事审批读取暂不可用，请检查应用、租户和同步配置。") from exc
+    with suppress(Exception):
+        queue_approval_display_reads(limit=50)
+    return result
