@@ -552,6 +552,22 @@ def recheck_onboarding_anomaly(actor, anomaly_id: int, *, require_resolved: bool
     return _view(anomaly)
 
 
+def _recipient_display_name(user) -> str | None:
+    if not user:
+        return None
+    from modules.iam.models import UserPersonLink
+
+    person_name = (
+        UserPersonLink.objects.filter(user_id=user.pk)
+        .values_list("person__name", flat=True)
+        .first()
+    )
+    if person_name and person_name.strip():
+        return person_name.strip()
+    full_name = user.get_full_name().strip()
+    return full_name or user.get_username()
+
+
 def _view(item: OnboardingAnomaly) -> dict:
     dispatches = item.dispatches.order_by("-updated_at", "-pk")
     return {
@@ -560,7 +576,7 @@ def _view(item: OnboardingAnomaly) -> dict:
         "state": item.state,
         "recipient_role": item.recipient_role,
         "recipient_user_id": item.recipient_user_id,
-        "recipient_name": item.recipient_user.get_username() if item.recipient_user else None,
+        "recipient_name": _recipient_display_name(item.recipient_user),
         "reminder_date": item.reminder_date,
         "priority": item.priority,
         "reason": item.reason or None,

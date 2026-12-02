@@ -41,6 +41,10 @@ const anomalyDispatchStateLabels = {
   BLOCKED: "接收人待配置",
   NOT_REQUIRED: "无需发送",
 } as const;
+const anomalyHandoffLabels: Record<string, string> = {
+  project_ended: "项目已结束，转交人事",
+  training_passed: "培训通过后自动生成",
+};
 
 function processingStatus(row: LocalOnboardingRow) {
   if (row.training_terminated_at || row.exit?.state === "terminated") return "已终止";
@@ -170,28 +174,48 @@ function OnboardingAnomalySection({
   return <section className="onboarding-dialog__panel" aria-label="入职异常提醒">
     <h3 className="onboarding-dialog__heading">入职异常提醒</h3>
     {!anomalies.length && <Typography.Text type="secondary">暂无异常提醒</Typography.Text>}
-    {anomalies.length > 0 && <Descriptions size="small" column={1} items={anomalies.map(anomaly => ({
-      key: anomaly.id,
-      label: anomalyLabels[anomaly.kind],
-      children: <Space wrap size={[8, 4]}>
-        <Tag color={anomaly.state === "RESOLVED" ? "green" : anomaly.state === "NEEDS_REVIEW" ? "orange" : "red"}>
-          {anomalyStateLabels[anomaly.state]}
-        </Tag>
-        <Tag>{anomaly.priority ? "重点提醒" : "常规提醒"}</Tag>
-        <Typography.Text>提醒日期：{anomaly.reminder_date}</Typography.Text>
-        <Typography.Text>接收人：{anomalyRoleLabels[anomaly.recipient_role]}{anomaly.recipient_name ? `（${anomaly.recipient_name}）` : ""}</Typography.Text>
-        {(anomaly.dispatches ?? []).map(dispatch => <Tag key={dispatch.id} color={dispatch.state === "BLOCKED" || dispatch.state === "FAILED" ? "orange" : undefined}>
-          {anomalyDispatchStateLabels[dispatch.state] ?? dispatch.state}
-        </Tag>)}
-        {anomaly.reason && <Typography.Text type="warning">原因：{anomaly.reason}</Typography.Text>}
-        {anomaly.handoff_basis && <Typography.Text type="secondary">交接依据：{anomaly.handoff_basis === "project_ended" ? "项目已结束，转交人事" : anomaly.handoff_basis}</Typography.Text>}
-        {canManage && <Button size="small" loading={busy === anomaly.id} disabled={busy !== undefined}
-          onClick={() => onRecheck(anomaly.id)}>重新核对</Button>}
-        {canManage && anomaly.state !== "RESOLVED" && <Button size="small" type="link"
-          loading={busy === anomaly.id} disabled={busy !== undefined}
-          onClick={() => onResolve(anomaly.id)}>确认已解决</Button>}
-      </Space>,
-    }))} />}
+    {anomalies.length > 0 && <div className="onboarding-anomaly-list">
+      {anomalies.map(anomaly => (
+        <div key={anomaly.id} className="onboarding-anomaly-card">
+          <div className="onboarding-anomaly-card__header">
+            <Space wrap size={[6, 4]}>
+              <Typography.Text strong>{anomalyLabels[anomaly.kind]}</Typography.Text>
+              <Tag color={anomaly.state === "RESOLVED" ? "green" : anomaly.state === "NEEDS_REVIEW" ? "orange" : "red"}>
+                {anomalyStateLabels[anomaly.state]}
+              </Tag>
+              {anomaly.priority && <Tag color="volcano">重点提醒</Tag>}
+              {(anomaly.dispatches ?? []).map(dispatch => (
+                <Tag key={dispatch.id} color={dispatch.state === "BLOCKED" || dispatch.state === "FAILED" ? "orange" : undefined}>
+                  {anomalyDispatchStateLabels[dispatch.state] ?? dispatch.state}
+                </Tag>
+              ))}
+            </Space>
+            {canManage && (
+              <Space size={4} className="onboarding-anomaly-card__actions">
+                <Button size="small" loading={busy === anomaly.id} disabled={busy !== undefined}
+                  onClick={() => onRecheck(anomaly.id)}>重新核对</Button>
+                {anomaly.state !== "RESOLVED" && (
+                  <Button size="small" type="link" loading={busy === anomaly.id} disabled={busy !== undefined}
+                    onClick={() => onResolve(anomaly.id)}>确认已解决</Button>
+                )}
+              </Space>
+            )}
+          </div>
+          <div className="onboarding-anomaly-card__meta">
+            <span>接收人：{anomalyRoleLabels[anomaly.recipient_role]}{anomaly.recipient_name ? `（${anomaly.recipient_name}）` : ""}</span>
+            <span>提醒日期：{anomaly.reminder_date}</span>
+            {anomaly.handoff_basis && (
+              <span>触发来源：{anomalyHandoffLabels[anomaly.handoff_basis] ?? anomaly.handoff_basis}</span>
+            )}
+          </div>
+          {anomaly.reason && (
+            <div className="onboarding-anomaly-card__reason">
+              <Typography.Text type="warning">{anomaly.reason}</Typography.Text>
+            </div>
+          )}
+        </div>
+      ))}
+    </div>}
   </section>;
 }
 
