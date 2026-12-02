@@ -238,6 +238,8 @@ def candidate_page(actor, *, query):
                 Q(details__training_flow__isnull=True)
                 | ~Q(details__training_flow="project_v1")
                 | Q(details__first_day_status="待确定")
+                | Q(details__first_day_status__isnull=True)
+                | Q(details__first_day_status="")
             )
         elif query.first_day == "passed":
             outcomes["passed"] |= Q(

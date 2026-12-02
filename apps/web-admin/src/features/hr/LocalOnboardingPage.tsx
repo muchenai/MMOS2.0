@@ -505,6 +505,7 @@ export function LocalOnboardingPage({ initialId, onCloseInitial }: { initialId?:
       title={`入职办理 · ${selected?.recruitment_number || selectedId}`}
       onCancel={() => {
         if (pendingId !== undefined) return;
+        setError("");
         setRegistrationOpen(false);
         setPreparationOpen(false);
         setExitReason(undefined);

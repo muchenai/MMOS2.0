@@ -50,7 +50,7 @@ def checkout_identity_key(principal):
 
 
 def normalized_phone(value):
-    return re.sub(r"[\s()（）-]", "", value).removeprefix("+86").removeprefix("0086")
+    return re.sub(r"[\s()（）-]", "", str(value or "")).removeprefix("+86").removeprefix("0086")
 
 
 def arrival_candidates(day):
