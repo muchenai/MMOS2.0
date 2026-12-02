@@ -8,6 +8,7 @@ from .base import *  # noqa: F403
 from .base import CACHES, DATABASES, MEDIA_ROOT
 
 DEBUG = False
+HR_ONBOARDING_ENABLED = False
 HR_ONBOARDING_SIMULATION_ENABLED = True
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 CELERY_TASK_ALWAYS_EAGER = True

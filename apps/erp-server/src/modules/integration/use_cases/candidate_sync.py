@@ -523,7 +523,7 @@ def _publish(item_id, job_pk, token, config, roles, *, number_status=None, compl
             snapshot=item.snapshot,
             is_part_time=_part_time(item.snapshot, config, roles),
             kind="refresh" if item.from_known_refresh else job.kind,
-            training_flow="project_v1" if job.kind == "arrival" else None,
+            training_flow="project_v1" if job.kind in {"arrival", "regular"} else None,
             business_date=job.business_date,
             conditions=job.conditions,
             scope_map=config.scope_map,

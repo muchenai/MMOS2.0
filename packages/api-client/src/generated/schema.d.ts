@@ -7857,6 +7857,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hr/people/feishu-source/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sync People Feishu Sources */
+        post: operations["syncPeopleFeishuSources"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hr/people/{person_id}": {
         parameters: {
             query?: never;
@@ -8147,6 +8164,23 @@ export interface paths {
          * @description Confirm a past-dated change that arrived before the integration boundary.
          */
         post: operations["releasePastPersonnelChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/project-training-policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Training Policies */
+        get: operations["modules_hr_project_training_api_training_policies"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -16285,6 +16319,8 @@ export interface components {
             can_retry_training_link: boolean;
             /** Can Verify Number */
             can_verify_number?: boolean | null;
+            /** Configured Training Days */
+            configured_training_days?: number | null;
             /** Day One Outcome */
             day_one_outcome: ("passed" | "eliminated") | null;
             /** Day One Passed */
@@ -16655,6 +16691,8 @@ export interface components {
             can_retry_training_link: boolean;
             /** Can Verify Number */
             can_verify_number?: boolean | null;
+            /** Configured Training Days */
+            configured_training_days?: number | null;
             /** Day One Outcome */
             day_one_outcome: ("passed" | "eliminated") | null;
             /** Day One Passed */
@@ -27973,6 +28011,26 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** PersonnelSourceBatchSyncOut */
+        PersonnelSourceBatchSyncOut: {
+            /** Ambiguous */
+            ambiguous: number;
+            /** Source Records */
+            source_records: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "completed" | "unconfigured" | "failed";
+            /** Synced */
+            synced: number;
+            /** Synced At */
+            synced_at?: string | null;
+            /** Total People */
+            total_people: number;
+            /** Unmatched */
+            unmatched: number;
+        };
         /** PlanConfirmInput */
         PlanConfirmInput: Record<string, never>;
         /** PlanExecuteInput */
@@ -35270,6 +35328,30 @@ export interface components {
             days: number;
             /** Expected Version */
             expected_version: number;
+        };
+        /** TrainingPolicyItem */
+        TrainingPolicyItem: {
+            /** Can Configure */
+            can_configure: boolean;
+            /** Days */
+            days: number;
+            /** Project Code */
+            project_code: string;
+            /** Project Id */
+            project_id: number;
+            /** Project Name */
+            project_name: string;
+            /** Project Status */
+            project_status: string;
+            /** Updated At */
+            updated_at?: string | null;
+            /** Version */
+            version: number;
+        };
+        /** TrainingPolicyListOut */
+        TrainingPolicyListOut: {
+            /** Items */
+            items: components["schemas"]["TrainingPolicyItem"][];
         };
         /** TrainingReminderDetail */
         TrainingReminderDetail: {
@@ -71945,6 +72027,71 @@ export interface operations {
             };
         };
     };
+    syncPeopleFeishuSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonnelSourceBatchSyncOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_hr_api_person_detail: {
         parameters: {
             query?: never;
@@ -73352,6 +73499,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PersonnelChangeDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_hr_project_training_api_training_policies: {
+        parameters: {
+            query?: {
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainingPolicyListOut"];
                 };
             };
             /** @description Unauthorized */
