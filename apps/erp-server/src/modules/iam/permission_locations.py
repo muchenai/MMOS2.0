@@ -421,6 +421,17 @@ CODE_PLACEMENTS = {
     "annotation.view_project": Placement("projects", also=("project_people",)),
     "annotation.view_cash_journal": Placement("cash_journal"),
     "annotation.manage_cash_journal": Placement("cash_journal"),
+    # Statement import starts from the journal toolbar; history and opening stay on the account.
+    "annotation.import_bank_statements": Placement("cash_journal", "导入流水", ("banking",)),
+    **{
+        code: Placement("cash_journal", "导入流水 · 预览审核", ("banking",))
+        for code in ("annotation.post_bank_statements", "annotation.match_bank_statements")
+    },
+    **{
+        code: Placement("banking", "账户详情 · 导入记录", ("cash_journal",))
+        for code in ("annotation.cancel_bank_imports", "annotation.view_bank_sources")
+    },
+    "annotation.confirm_bank_opening": Placement("banking", "账户详情 · 期初", ("cash_journal",)),
     "annotation.manage_billing_applications": Placement(
         "billing_arrangement", also=("acceptances",)
     ),

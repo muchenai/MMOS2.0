@@ -207,6 +207,9 @@ def _snapshot_state(report, retain_failed):
     if getattr(report, "preview_failed", False):
         return "failed", False
     if not report.pk:
+        # A failed unsubmitted preview has no publishable amounts.
+        if getattr(report, "preview_failed", False):
+            return "failed", False
         return "success", True
     result = report.result
     compatible = (
@@ -238,9 +241,12 @@ def _entry(report, period, *, retain_failed=False, last_success=False):
     week_end = report.week_start + timedelta(days=6)
     start, end = max(period.start, report.week_start), min(period.end, week_end)
     cutoff = (result.get("source_snapshot") or {}).get("cutoff")
-    stale_cutoff = isinstance(cutoff, str) and cutoff and cutoff < min(end, _today()).isoformat()
-    stale_cutoff = stale_cutoff and not (
-        last_success or getattr(report, "preview_last_success", False)
+    stale_cutoff = (
+        isinstance(cutoff, str)
+        and cutoff
+        and cutoff < min(end, _today()).isoformat()
+        # A shown last-success snapshot is already flagged; its old cutoff is expected.
+        and not (last_success or getattr(report, "preview_last_success", False))
     )
     if stale_cutoff and state == "success":
         state, usable = "pending", False

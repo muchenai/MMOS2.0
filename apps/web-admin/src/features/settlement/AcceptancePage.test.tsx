@@ -47,6 +47,12 @@ it("opens acceptance creation at the end of the search row", async () => {
   expect(picker.getByRole("combobox", { name: "项目" })).toBeEnabled();
 });
 
+it("pins the project header and its data cells on the acceptance list", async () => {
+  render(<AppProviders><AcceptancePage canCreate={false} navigate={vi.fn()} /></AppProviders>);
+  expect(await screen.findByRole("columnheader", { name: "项目" })).toHaveClass("ant-table-cell-fix-start");
+  expect(screen.getByRole("button", { name }).closest("td")).toHaveClass("ant-table-cell-fix-start");
+});
+
 it("copies the full project name directly without triggering either navigation", async () => {
   const navigate = vi.fn(); const select = vi.fn(); const writeText = vi.fn().mockResolvedValue(undefined);
   vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });

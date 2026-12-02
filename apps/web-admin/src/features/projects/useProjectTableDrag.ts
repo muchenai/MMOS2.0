@@ -24,8 +24,8 @@ export function useProjectTableDrag(scrollWithinContainer = false): HTMLAttribut
       blockClick.current = false;
       if (event.pointerType !== "mouse" || event.button !== 0 || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return;
       const target = event.target;
-      if (!(target instanceof Element) || !target.closest("th, td")) return;
-      const body = scrollWithinContainer ? event.currentTarget : target.closest(".project-master-table")?.querySelector<HTMLElement>(".ant-table-body, .ant-table-content");
+      if (!(target instanceof Element) || !event.currentTarget.contains(target) || !target.closest("th, td")) return;
+      const body = scrollWithinContainer ? event.currentTarget : target.closest(".ant-table-wrapper")?.querySelector<HTMLElement>(".ant-table-body, .ant-table-content");
       if (!body || body.scrollWidth <= body.clientWidth && (!scrollWithinContainer || body.scrollHeight <= body.clientHeight)) return;
       gesture.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY, left: body.scrollLeft, top: body.scrollTop, body, dragging: false };
     },

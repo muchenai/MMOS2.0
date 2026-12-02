@@ -64,7 +64,7 @@ type Filters = {
 type ProjectOptionSelections = Partial<Record<"customer" | "pm" | "risk" | "security", ProjectFilterOption[]>>;
 
 const masterStickyLayers = [
-  ":scope > .erp-table-region > .erp-filter-panel",
+  ":scope > .erp-filter-panel",
   ":scope > .erp-table-region > .project-list-summary",
 ];
 
@@ -198,9 +198,9 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
     title={quoting ? "报价管理" : "项目主库"}
     description={quoting ? "查看已通过试标、进入报价阶段的项目。" : undefined}
     showHeader={quoting}
+    className="erp-split-list erp-sticky-list"
     stickyLayers={quoting ? undefined : masterStickyLayers}
-  >
-    <FilterPanel>
+    filters={<FilterPanel>
       <Input.Search
         aria-label="搜索项目"
         placeholder={quoting ? "搜索项目编号或名称" : "搜索编号、名称、客户或 PM"}
@@ -216,7 +216,8 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
         {manageAll && <Button type="primary" onClick={() => navigate("/projects/new")}>创建项目</Button>}
       </>}
 
-    </FilterPanel>
+    </FilterPanel>}
+  >
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <>
       {!quoting && <div className="project-list-summary">
         <Typography.Text type="secondary">共 {state.data.count} 个项目</Typography.Text>

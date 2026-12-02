@@ -1,11 +1,8 @@
 """单公司内已接入组织/HR 操作的 allow 并集减 deny；不改变项目权限。"""
 
 from django.core.exceptions import PermissionDenied
-from django.utils import timezone
 
-from ..models import User, UserPersonLink
 from ..types import OrganizationObjectScope
-from .authorization import evaluation_context
 from .company_qualification import qualify
 
 READ_OPERATIONS = frozenset(
@@ -153,41 +150,17 @@ def business_read_scope(actor, permission_code):
 
 
 def business_object_scope(actor, permission_code):
-    """解释已定义对象范围，不代替执行权限；写调用方须在结构锁内即时取值。"""
-    from .business_authorization import business_explanation, business_permissions_enabled
-    from .lifecycle_access import access_ended_user_ids
+    """解释已定义对象范围，不代替执行权限；写调用方须在结构锁内即时取值。
 
-    if permission_code not in OBJECT_OPERATIONS or not business_permissions_enabled():
+    与财务侧授权上下文共用同一份请求级摘要：同一个 actor 的多个权限码只读解析一次
+    授权图，read_scope 内任何写 SQL 都会让缓存失效，因此写路径仍拿到结构变更后的范围。
+    """
+    from .business_authorization import business_authorization_summary
+
+    if permission_code not in OBJECT_OPERATIONS:
         raise PermissionDenied
-    user = (
-        User.objects.filter(
-            pk=getattr(actor, "pk", None),
-            is_active=True,
-            is_integration_principal=False,
-            integration_authorities__isnull=True,
-        )
-        .exclude(pk__in=access_ended_user_ids(timezone.now()))
-        .first()
-    )
-    if not user:
-        raise PermissionDenied
-    if user.is_superuser:
-        return OrganizationObjectScope(allow_all=True)
-    link = UserPersonLink.objects.filter(user_id=user.pk).first()
-    if not link:
-        raise PermissionDenied
-    now = timezone.now()
-    context = evaluation_context(now, person_id=link.person_id)
-    person = context["people"].get(link.person_id)
-    if person is None:
-        raise PermissionDenied
-    info = business_explanation(person, now, context)
-    operation = next(
-        (item for item in info["operations"] if item["permission_code"] == permission_code), None
-    )
-    if not info["login_ready"] or operation is None:
-        raise PermissionDenied
-    scope = resolve_read_scope(person, operation, context)
-    if not scope.has_grant:
+    summary = business_authorization_summary(actor)
+    scope = summary["object_scopes"].get(permission_code)
+    if scope is None or not scope.has_grant:
         raise PermissionDenied
     return scope

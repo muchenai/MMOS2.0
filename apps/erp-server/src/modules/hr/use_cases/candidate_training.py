@@ -63,6 +63,33 @@ def _training_scope(actor):
     return iam_services.active_person_id(actor), {}
 
 
+def _training_scope_filter(actor, scope, *, write=False):
+    """把培训数据范围下推成 SQL 条件；与 _within_training_scope 的判定保持一致。"""
+    if scope is None:
+        return Q()
+    from modules.annotation.services import member_project_ids
+
+    person_id, departments = scope
+    project_ids = member_project_ids(actor, "training_assess")
+    visible = Q(training_project_id__in=project_ids)
+    if person_id is not None:
+        visible |= Q(training_project__pm_id=person_id)
+    if write:
+        visible &= ~Q(training_project__status__in=TERMINAL_PROJECT_STATUSES)
+    # 部门经理判定与候选人库列表共用同一份组织字典，避免逐条全表加载。
+    loaded = {row.pk: row for row in Organization.objects.all()}
+    managed = [
+        department_id
+        for department_id in set(departments)
+        | {row.pk for row in loaded.values() if row.manager_user_id == actor.pk}
+        if departments.get(department_id)
+        or organization_services.is_department_manager(
+            actor, department_id, context={"departments": loaded}
+        )
+    ]
+    return visible | Q(training_department_id__in=managed)
+
+
 def _within_training_scope(actor, candidate, scope, *, write=False, lock=False):
     if scope is None:
         return True
@@ -100,6 +127,7 @@ CALENDAR_LOOKAHEAD_DAYS = 31
 
 
 def _training_schedule(details, saved):
+    """按公司日历给出三个培训工作日；已有排期原样保留，不被后来的日历调整改写。"""
     if saved and saved.get("day_two"):
         return saved
     arrival = (saved or {}).get("day_one") or details.get("arrival_date")
@@ -120,13 +148,36 @@ def _training_schedule(details, saved):
     start = first + timedelta(days=1)
     end = first + timedelta(days=lookahead)
     days = organization_services.company_calendar_projection(company_id, start, end)["days"]
+    working = []
+    issue = None
     for offset in range(lookahead):
         day = start + timedelta(days=offset)
         if day not in days:
-            return {**schedule, "issue": "calendar_incomplete"}
+            # 日历只覆盖到前两天时保留已算出的工作日，不反过来推翻老结果。
+            if not working:
+                issue = "calendar_incomplete"
+            break
         if days[day]:
-            return {**schedule, "day_two": day.isoformat()}
-    return {**schedule, "issue": "next_workday_missing"}
+            working.append(day)
+            if len(working) == 3:
+                break
+    if not working and issue is None:
+        issue = "next_workday_missing"
+    result = {**schedule}
+    if working:
+        result["day_two"] = working[0].isoformat()
+    if len(working) > 1:
+        result["day_three"] = working[1].isoformat()
+    if issue:
+        result["issue"] = issue
+    # 老结果已有日期时不能被后来的日历调整改写。
+    if saved:
+        for key in ("day_two", "day_three"):
+            if saved.get(key):
+                result[key] = saved[key]
+        if saved.get("issue") and "day_three" not in saved:
+            result["issue"] = saved["issue"]
+    return result
 
 
 def _number_claimed_by_another_candidate(candidate, number):
@@ -304,28 +355,26 @@ def record_local_training_pass(
     day,
     outcome="passed",
     subsidy_days=None,
-    reserve_requirement=None,
     correction_reason=None,
 ):
-    """按顺序记录两天培训结果，第二天通过时创建或复用清单。"""
+    """维护旧版培训历史或更正；新培训通过 2.14 项目评定入口办理。"""
     _authorize(actor, "hr.change_candidate")
     if correction_reason is not None:
         _authorize(actor, CORRECT_TRAINING)
         correction_reason = correction_reason.strip()
         if not correction_reason or len(correction_reason) > 200:
             raise HttpError(422, "请填写有效更正原因")
-        if outcome != "eliminated" and not (day == 2 and outcome == "passed"):
+        if outcome != "eliminated" and not (day in (2, 3) and outcome == "passed"):
             raise HttpError(422, "请选择有效的淘汰或第二天通过结果")
-    if day not in (1, 2):
-        raise HttpError(400, "培训日须为第一天或第二天")
-    if outcome not in {"passed", "eliminated", "reserve"} or (day == 1 and outcome == "reserve"):
+    if day not in (1, 2, 3):
+        raise HttpError(400, "培训日须为第一天、第二天或第三天")
+    if outcome not in {"passed", "eliminated"}:
         raise HttpError(400, "培训结果不适用于当前培训日")
+    maximum = 3 if day == 3 else 2
     if outcome == "eliminated":
-        days = payroll.parse_training_subsidy_days(subsidy_days)
+        days = payroll.parse_training_subsidy_days(subsidy_days, maximum=maximum)
         if days is None:
-            raise HttpError(400, "实际补贴天数须为0至2天，最多一位小数")
-    if outcome == "reserve" and not (reserve_requirement or "").strip():
-        raise HttpError(400, "请填写培训储备的分流要求")
+            raise HttpError(400, f"实际补贴天数须为0至{maximum}天，最多一位小数")
     scope = _training_scope(actor)
     lock_local_candidate_updates()
     candidate = _local_candidates().select_for_update().filter(pk=candidate_id).first()
@@ -343,33 +392,29 @@ def record_local_training_pass(
         raise PermissionDenied
     if not _eligible_for_training(candidate):
         raise HttpError(409, "候选人须完成岗位核对或分流后才能参加内部培训评定")
-    if day == 2 and outcome == "passed" and not _is_formal(candidate):
+    if day in (2, 3) and outcome == "passed" and not _is_formal(candidate):
         _authorize(actor, "hr.add_pendingonboarding")
 
     # 本地评定单独保存，来源表的首日状态保留供核对。
     details = candidate.details
     training = details.get("local_training", {})
-    first = training.get("day_1", {})
-    if day == 2 and (not first or first.get("outcome") != "passed"):
-        raise HttpError(409, "须先记录第一天培训通过")
     day_key = f"day_{day}"
     previous = training.get(day_key)
-    if correction_reason is not None and (not previous or (day == 1 and training.get("day_2"))):
+    later_days = ("day_2", "day_3") if day == 1 else (("day_3",) if day == 2 else ())
+    if correction_reason is not None and (
+        not previous or any(training.get(key) for key in later_days)
+    ):
         raise HttpError(409, "只能更正最近一次已登记的培训结果")
     if previous:
-        if (
-            previous.get("outcome", "passed") == outcome
-            and (
-                outcome != "eliminated"
-                or payroll.parse_training_subsidy_days(previous.get("subsidy_days")) == days
+        if previous.get("outcome", "passed") == outcome and (
+            outcome != "eliminated"
+            or payroll.parse_training_subsidy_days(
+                previous.get("subsidy_days"), maximum=previous.get("locked_days", 2)
             )
-            and (
-                outcome != "reserve"
-                or previous["reserve_requirement"] == reserve_requirement.strip()
-            )
+            == days
         ):
             if (
-                day == 2
+                day in (2, 3)
                 and outcome == "passed"
                 and not _is_formal(candidate)
                 and not previous.get("onboarding_id")
@@ -378,7 +423,7 @@ def record_local_training_pass(
             if outcome == "eliminated" and (
                 correction_reason or not previous.get("subsidy_correction_reason")
             ):
-                if correction_reason and day == 2 and previous.get("onboarding_id"):
+                if correction_reason and day in (2, 3) and previous.get("onboarding_id"):
                     _terminate_corrected_onboarding(
                         actor, candidate, previous["onboarding_id"], timezone.now()
                     )
@@ -391,17 +436,23 @@ def record_local_training_pass(
     schedule = _training_schedule(details, training.get("schedule"))
     result = {
         "outcome": "passed",
+        "training_day": day,
         "passed_at": now.isoformat(),
         "passed_date": candidate_batch_date(now).isoformat(),
         "onboarding_id": None,
     }
     if outcome != "passed":
-        result = {"outcome": outcome, "assessed_at": now.isoformat(), "onboarding_id": None}
+        result = {
+            "outcome": outcome,
+            "training_day": day,
+            "assessed_at": now.isoformat(),
+            "onboarding_id": None,
+        }
         if outcome == "eliminated":
             result.update(subsidy_days=str(days), subsidy_amount=int(days * 80))
-        else:
-            result["reserve_requirement"] = reserve_requirement.strip()
-    if day == 2 and outcome == "passed":
+            if day == 3:
+                result["locked_days"] = 3
+    if day in (2, 3) and outcome == "passed":
         if correction_reason and previous.get("onboarding_id"):
             result["onboarding_id"] = previous["onboarding_id"]
         prior_subsidy = subsidy_fact(details) if correction_reason else None
@@ -422,14 +473,17 @@ def record_local_training_pass(
         result["correction_reason"] = correction_reason
         if outcome == "eliminated":
             result["subsidy_correction_reason"] = correction_reason
-    candidate.details = {
-        **details,
-        "local_training": {**training, day_key: result, "schedule": schedule},
-    }
+    stored = {**training, day_key: result, "schedule": schedule}
+    # 第三天的结论同时落到最终结果位，下游入职/补贴继续读原字段；
+    # 第二天自己的结论单独留住，避免界面上第三天的结论冒充第二天的评定。
+    if day == 3:
+        stored["day_2_own"] = training.get("day_2_own") or training.get("day_2")
+        stored["day_2"] = result
+    candidate.details = {**details, "local_training": stored}
     if outcome == "eliminated":
         publish_subsidy(actor, candidate.pk, subsidy_fact(candidate.details))
     candidate.save(update_fields=["details", "updated_at"])
-    if day == 2 or outcome == "eliminated":
+    if day in (2, 3) or outcome == "eliminated":
         from .onboarding_handoffs import resolve_training_handoffs
 
         resolve_training_handoffs(actor, candidate.pk)
@@ -571,6 +625,8 @@ def training_candidates_in_scope(actor, *, write=False, candidate_ids=None):
     )
     if candidate_ids is not None:
         candidates = candidates.filter(pk__in=candidate_ids)
+    if scope is not None:
+        candidates = candidates.filter(_training_scope_filter(actor, scope, write=write))
     return [
         candidate
         for candidate in candidates
@@ -615,6 +671,8 @@ def local_training_candidates(actor):
         training = details.get("local_training", {})
         first = training.get("day_1", {})
         second = training.get("day_2", {})
+        third = training.get("day_3", {})
+        own_second = (training.get("day_2_own") or {}) if "day_2_own" in training else second
         latest = second or first
         rows.append(
             {
@@ -639,6 +697,8 @@ def local_training_candidates(actor):
                 "day_one_passed": bool(first) and first.get("outcome", "passed") == "passed",
                 "day_one_outcome": first.get("outcome", "passed") if first else None,
                 "day_two_outcome": second.get("outcome", "passed") if second else None,
+                "day_two_own_outcome": own_second.get("outcome", "passed") if own_second else None,
+                "day_three_outcome": third.get("outcome", "passed") if third else None,
                 "subsidy_days": money["days"] if money else None,
                 "subsidy_amount": money["amount"] if money else None,
                 "training_subsidy": {**subsidy, "can_retry": subsidy["can_retry"] and can_assess}

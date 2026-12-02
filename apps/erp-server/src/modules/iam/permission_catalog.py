@@ -693,6 +693,15 @@ SETTLEMENT_READ_DEPENDENCIES.update(
 )
 
 
+# Statement import is reached from the cash journal and changes journal entries.
+BANK_JOURNAL_BOUND_CODES = (
+    "annotation.import_bank_statements",
+    "annotation.post_bank_statements",
+    "annotation.match_bank_statements",
+    "annotation.cancel_bank_imports",
+)
+
+
 def business_permission_dependencies(permission_code: str) -> tuple[str, ...]:
     """New settlement prerequisites; existing operations keep their owning rules."""
     if permission_code in FINANCE_PERMISSION_CODES:
@@ -720,6 +729,8 @@ def business_permission_dependencies(permission_code: str) -> tuple[str, ...]:
         return ("annotation.view_customer_contacts",)
     if permission_code == "annotation.manage_customer_visits":
         return ("annotation.view_customer_visits",)
+    if permission_code in BANK_JOURNAL_BOUND_CODES:
+        return ("annotation.view_cash_journal",)
     return SETTLEMENT_READ_DEPENDENCIES.get(permission_code, ())
 
 

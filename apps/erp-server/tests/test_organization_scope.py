@@ -259,17 +259,35 @@ def test_capabilities_and_permission_explanation_accept_restricted_scope(roster)
     assert operation["effective_scope"] == "restricted"
 
 
+def test_read_scopes_share_one_authorization_graph_per_request(roster, mocker):
+    from modules.iam.read_scope import read_scope
+    from modules.iam.use_cases import (
+        business_authorization,
+        organization_scope,
+        project_authorization,
+    )
+
+    r = roster
+    grant_operation(r.person, "hr.view_people", "department")
+    query = mocker.spy(business_authorization, "evaluation_context")
+    scope_query = mocker.spy(project_authorization, "evaluation_context")
+    with read_scope():
+        for _ in range(4):
+            organization_scope.business_read_scope(r.actor, "hr.view_people")
+    assert query.call_count + scope_query.call_count == 1
+
+
 def test_scoped_person_write_keeps_one_fresh_permission_evaluation(roster, mocker):
-    from modules.iam.use_cases import business_authorization, organization_scope
+    from modules.iam.use_cases import business_authorization
 
     r = roster
     grant_operation(r.person, "hr.view_people", "department")
     grant_operation(r.person, "hr.edit_person")
+    # 读写两侧现在共用 business_authorization 的摘要，授权图只构建一次。
     query = mocker.spy(business_authorization, "evaluation_context")
-    scope_query = mocker.spy(organization_scope, "evaluation_context")
     result = hr.save_person(r.actor, {"name": "修改资料"}, person_id=r.peer.pk)
     assert result.name == "修改资料"
-    assert query.call_count + scope_query.call_count == 1
+    assert query.call_count == 1
 
 
 def test_assignment_preview_keeps_potential_local_scope_for_unopened_person(roster):

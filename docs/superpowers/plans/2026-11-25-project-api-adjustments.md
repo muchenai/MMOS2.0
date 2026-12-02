@@ -33,3 +33,11 @@ Modify `ProjectMetrics.tsx`, issue detail components, `ProjectList.tsx`, `Projec
 ### Task 4: Contract generation and verification
 
 Run `pnpm api-client:generate`, targeted pytest and Vitest suites, Ruff, Django checks, migration drift checks, ESLint, TypeScript, `git diff --check`, then commit the complete change.
+
+### 试标列表多选筛选（2026-11-30）
+
+各接口的现状、后端建议和验收条件见[项目管理前端接口调整说明](../../project-workspace-api-adjustments.md)。
+
+`GET /api/v1/annotation-projects/trials` 目前接受单值 `customer_id`、`pm_id` 和 `project_status`。管理端通过现有接口取得各选项的全部匹配记录，以试标 ID 合并同字段结果、求不同字段的交集，按试标 ID 降序分页。现有试标状态、搜索词、日期和可见范围继续生效。
+
+如后端增加原生多选，建议新增可重复传入的 `customer_ids`、`pm_ids`（正整数）和 `project_statuses`（项目状态枚举），兼容原有单值参数。建议先完成可见范围和筛选，再计算 `count` 和执行分页。示例为 `?customer_ids=2&customer_ids=4&pm_ids=7&pm_ids=8`。此扩展尚未实施，现有前端可独立使用。

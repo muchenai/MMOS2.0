@@ -52,9 +52,8 @@ test("trial status filters request the server, reset pagination and leave retros
 
   const labels = ["试标中", "复盘中", "试标成功", "试标失败"];
   for (const index of [2, 0, 1, 3]) {
-    await page.getByRole("combobox", { name: "试标状态" }).click();
     const filteredRequest = nextListRequest(statuses[index], 0);
-    await page.getByRole("option", { name: labels[index], exact: true }).click();
+    await page.getByRole("tab", { name: labels[index], exact: true }).click();
     await filteredRequest;
     const expected = rows.filter((row) => row.status === statuses[index]);
     await expect(page.locator("tbody tr.ant-table-row")).toHaveCount(expected.length);

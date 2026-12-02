@@ -50,6 +50,7 @@ class Person(models.Model):
     probation_start_date = models.DateField(null=True, blank=True)
     first_work_date = models.DateField(null=True, blank=True)
     special_plans = models.JSONField(default=list, blank=True)
+    work_experience_summary = models.TextField(null=True, blank=True, editable=False)
     status = models.CharField(max_length=32, default="ACTIVE")
     employment_status = models.CharField(
         max_length=18, choices=EmploymentStatus.choices, null=True, blank=True, default=None
@@ -95,6 +96,12 @@ class Person(models.Model):
                     | Q(employment_status__isnull=True)
                 ),
                 name="person_employment_status_allowed",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["company_id", "organization_id", "status"],
+                name="hr_person_co_org_status_idx",
             ),
         ]
 
@@ -178,6 +185,12 @@ class EmploymentAssignment(models.Model):
             ("view_assignment_history", "查看任职历史"),
             ("change_primary_assignment", "变更主任职"),
             ("import_assignment_history", "依据材料补录历史任职"),
+        ]
+        indexes = [
+            models.Index(
+                fields=["person", "is_primary", "status", "effective_from"],
+                name="hr_assign_person_primary_idx",
+            ),
         ]
         constraints = [
             models.UniqueConstraint(

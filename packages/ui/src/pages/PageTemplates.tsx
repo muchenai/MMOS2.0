@@ -68,14 +68,15 @@ export function EntityListPage({
   filters,
   summary,
   variant,
+  className,
   showHeader = true,
   stickyLayers = listLayers,
   children,
-}: PageProps & { filters?: ReactNode; summary?: ReactNode; variant?: "commercial"; showHeader?: boolean; stickyLayers?: readonly string[] }) {
+}: PageProps & { filters?: ReactNode; summary?: ReactNode; variant?: "commercial"; className?: string; showHeader?: boolean; stickyLayers?: readonly string[] }) {
   const root = useRef<HTMLElement>(null);
   useStickyStack(root, stickyLayers);
   return (
-    <section ref={root} id={showHeader ? undefined : "page-title"} tabIndex={showHeader ? undefined : -1} aria-label={showHeader ? undefined : title} className={`erp-workspace${variant === "commercial" ? " commercial-page commercial-entity-list" : ""}`}>
+    <section ref={root} id={showHeader ? undefined : "page-title"} tabIndex={showHeader ? undefined : -1} aria-label={showHeader ? undefined : title} className={["erp-workspace", variant === "commercial" && "commercial-page commercial-entity-list", className].filter(Boolean).join(" ")}>
       {showHeader && <PageHeader title={title} description={description} actions={actions} />}
       {summary}
       {filters}

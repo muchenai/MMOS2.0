@@ -724,21 +724,20 @@ def calculate_report(
         issue for issue in allocation.issues + charges.issues if issue not in all_issues
     )
     inputs_by_day = {}
-    for item in source["inputs"]:
-        inputs_by_day.setdefault(item.day, []).append(item)
-    monthly_pricing = bool(source["snapshot"].get("monthly_cost_labels"))
-    people_by_fact = (
-        {fact.pk: fact.person_id for fact in source["facts"]} if monthly_pricing else {}
-    )
     internal_by_day = {}
     for item in source["inputs"]:
-        item_cost = result.source_costs[item.source_id]
+        inputs_by_day.setdefault(item.day, []).append(item)
         if item.source_kind != "external":
+            item_cost = result.source_costs[item.source_id]
             internal_by_day.setdefault(item.day, []).append(
                 item_cost
                 if item.source_kind == "internal"
                 else FormulaResult(None, ("unknown:source_kind",))
             )
+    monthly_pricing = bool(source["snapshot"].get("monthly_cost_labels"))
+    people_by_fact = (
+        {fact.pk: fact.person_id for fact in source["facts"]} if monthly_pricing else {}
+    )
     daily = []
     shares = {row.day: row for row in allocation.days}
     charge_shares = {row.day: row for row in charges.days}

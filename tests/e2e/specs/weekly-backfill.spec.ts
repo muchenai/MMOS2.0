@@ -42,13 +42,13 @@ for (const width of [1440, 390]) {
     });
     await page.goto("/workbench/projects/12/weeks/2026-10-16");
     await expect(page.getByText("本周有试标记录", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "补报该周周报" }).click();
-    const drawer = page.getByRole("dialog");
-    await expect(drawer.getByText(/本次保存归入 2026-10-16 至 2026-10-22/)).toBeInViewport();
+    await page.getByRole("button", { name: "填写周报" }).click();
+    const drawer = page.getByRole("dialog", { name: "填写周报" });
+    await expect(drawer.getByText(/本次提交归入 2026-10-16 至 2026-10-22/)).toBeInViewport();
     await drawer.getByLabel("关键偏差").fill("试标周补报");
     await drawer.getByLabel("应对措施").fill("核对工时");
     await page.screenshot({ path: test.info().outputPath(`weekly-backfill-${width}.png`), animations: "disabled" });
-    await drawer.getByRole("button", { name: "保存周补充" }).click();
+    await drawer.getByRole("button", { name: "提交周报" }).click();
     await expect(page).toHaveURL(/\/workbench\/reports\/81$/);
     await expect(page.getByText(/2026-10-16 至 2026-10-22/).first()).toBeVisible();
     expect(submissions).toBe(1);

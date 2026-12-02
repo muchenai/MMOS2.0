@@ -21,10 +21,23 @@ function displayValue(value: unknown): string {
   return String(value);
 }
 
-function trainingResult(candidate: Pick<CandidateDetail, "day_one_outcome" | "day_two_outcome">) {
-  if (candidate.day_one_outcome === "eliminated" && !candidate.day_two_outcome) return "首日淘汰";
+function trainingResult(candidate: Pick<CandidateDetail,
+  "training_flow" | "project_training" | "day_one_outcome" | "day_two_outcome" | "onboarding_link_issue">) {
+  if (candidate.training_flow === "project_v1") {
+    const state = candidate.project_training?.state;
+    if (state === "training") return "培训中";
+    if (state === "passed") return "通过";
+    if (state === "eliminated") return "淘汰";
+    return "待项目签退";
+  }
+  if (candidate.day_one_outcome === "eliminated" && !candidate.day_two_outcome) return "旧版首日淘汰（历史）";
+  if (candidate.day_two_outcome === "passed" && candidate.onboarding_link_issue) return "旧版通过 · 入职待核对（历史）";
   const result = candidate.day_two_outcome;
-  return result ? ({ passed: "通过", eliminated: "淘汰", reserve: "培训储备" }[result] ?? "待评定") : "待评定";
+  return result ? ({
+    passed: "旧版培训通过（历史）",
+    eliminated: "旧版培训淘汰（历史）",
+    reserve: "培训储备（历史）",
+  }[result] ?? "待评定") : "待评定";
 }
 
 export function CandidateDetailPage({ id, navigate }: { id: number; navigate: (path: string) => void }) {

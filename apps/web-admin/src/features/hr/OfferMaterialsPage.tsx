@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CopyOutlined } from "@ant-design/icons";
 import { Alert, Button, Input, Pagination, Select, Space, Table, Tabs, Typography } from "antd";
 import { EntityListPage, FilterPanel } from "@mmos/ui";
@@ -13,10 +13,13 @@ import { useMaterialRematch } from "./useMaterialRematch";
 
 export function OfferMaterialsPage({ canIssue, canReview }: { canIssue: boolean; canReview: boolean }) {
   const [activeTab, setActiveTab] = useState(canReview ? "review" : "direct-entry");
-  const [manualLink, setManualLink] = useState<{ url: string; expires: string }>();
+  const [manualLink, setManualLink] = useState<{ url: string; expires: string | null }>();
   const [manualPending, setManualPending] = useState(false);
   const [manualError, setManualError] = useState<Error>();
+  // 自动生成只尝试一次：失败后不再自动重试，避免接口持续报错时反复请求。
+  const attempted = useRef(false);
   const generateManualLink = useCallback(async () => {
+    attempted.current = true;
     setManualPending(true);
     setManualError(undefined);
     try {
@@ -34,7 +37,7 @@ export function OfferMaterialsPage({ canIssue, canReview }: { canIssue: boolean;
     }
   }, []);
   useEffect(() => {
-    if (!canIssue || activeTab !== "direct-entry" || manualLink || manualPending) return;
+    if (!canIssue || activeTab !== "direct-entry" || manualLink || manualPending || attempted.current) return;
     const timer = window.setTimeout(() => { void generateManualLink(); }, 0);
     return () => window.clearTimeout(timer);
   }, [activeTab, canIssue, generateManualLink, manualLink, manualPending]);
@@ -56,7 +59,7 @@ export function OfferMaterialsPage({ canIssue, canReview }: { canIssue: boolean;
 }
 
 function ManualIntakePanel({ link, pending, error, generate }: {
-  link?: { url: string; expires: string };
+  link?: { url: string; expires: string | null };
   pending: boolean;
   error?: Error;
   generate: () => Promise<void>;
@@ -86,7 +89,9 @@ function ManualIntakePanel({ link, pending, error, generate }: {
           <Button type="primary" href={link.url} target="_blank" rel="noopener noreferrer">打开资料填写页</Button>
           <Button loading={pending} onClick={() => void generate()}>生成填写链接</Button>
         </Space>
-        <Typography.Text type="secondary">有效至 {formatDateTime(link.expires)}。重新生成后，上一条链接将失效。</Typography.Text>
+        <Typography.Text type="secondary">
+          {link.expires ? `有效至 ${formatDateTime(link.expires)}。` : "长期有效。"}重新生成后，上一条链接将失效。
+        </Typography.Text>
       </Space>} />}
     {!link && <Button loading={pending} onClick={() => void generate()}>生成填写链接</Button>}
   </Space>;

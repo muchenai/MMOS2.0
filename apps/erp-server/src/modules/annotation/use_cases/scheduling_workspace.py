@@ -285,6 +285,8 @@ def _public(actor, view, project_id, projects):
         elif any("request" in p["actions"] and p["id"] != plan.project_id for p in targets):
             row["actions"] = ["transfer", "loan"]
         row["classification"] = "FULL_TIME" if view == "fulltime" else "INTERN"
+        if plan.person_id:
+            row["_work_experience_summary"] = plan.person.work_experience_summary
         rows.append(row)
     if view == "intern":
         # A project party may still track its reserved leave. The target never
@@ -883,6 +885,15 @@ def scheduling_rows(
         if not rows:
             raise HttpError(404, "安排已失效")
     terms = [v.casefold() for v in re.split(r"[\s,，;；、]+", search) if v]
+    pool_search = bool(terms and view in {"fulltime", "intern"})
+    if view in {"fulltime", "intern"}:
+        for row in rows:
+            summary = row.pop("_work_experience_summary", None)
+            if pool_search and summary:
+                sentences = re.split(r"(?<=[。！？!?])|(?<=\.)\s+|\n+", summary)
+                row["workExperienceMatch"] = next(
+                    (s.strip() for s in sentences if any(t in s.casefold() for t in terms)), None
+                )
     today = schedule_today().isoformat()
 
     def matches(row):
@@ -890,6 +901,7 @@ def scheduling_rows(
         return (
             (
                 not terms
+                or row.get("workExperienceMatch")
                 or any(
                     t in row["name"].casefold() or t in (row["employee_no"] or "").casefold()
                     for t in terms
@@ -908,6 +920,12 @@ def scheduling_rows(
             )
         )
 
+    # A work-experience hit lists each pool person once, at their first matching row.
+    summary_hits = {}
+    if pool_search:
+        for row in rows:
+            if row.get("workExperienceMatch") and matches(row):
+                summary_hits.setdefault(row["person_id"], row)
     managers = set()
     unique = {}
     items = []
@@ -916,6 +934,8 @@ def scheduling_rows(
         if row["manager_id"]:
             managers.add((row["manager_id"], row["manager_name"]))
         if not matches(row):
+            continue
+        if summary_hits.get(row["person_id"], row) is not row:
             continue
         if view == "roster" and not project_id:
             priority = (

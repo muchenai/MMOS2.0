@@ -1277,3 +1277,21 @@ __all__ += [
     "personal_information_digest",
     "reconcile_personal_information_change",
 ]
+
+
+def process_work_experience(job_id, *, provider=None, source_lookup=None):
+    from .use_cases.work_experience import process_work_experience as execute
+
+    return execute(job_id, provider=provider, source_lookup=source_lookup)
+
+
+def backfill_work_experience_page(*, kind, after_id=0, limit=200):
+    from .use_cases.work_experience import backfill_work_experience_page as execute
+
+    return execute(kind=kind, after_id=after_id, limit=limit)
+
+
+def recover_work_experience():
+    from .use_cases.work_experience import recover_work_experience as execute
+
+    return execute()

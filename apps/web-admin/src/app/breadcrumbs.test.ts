@@ -194,6 +194,19 @@ it.each(["/recruitment-requests/1", "/recruitment-requests/125/"])("labels autho
   ]);
 });
 
+it("labels personnel changes from its menu group instead of a missing route", () => {
+  const navigation = [{ key: "hr-personnel-changes", label: "人事变动", children: [{ key: "/hr/onboarding", label: "入职清单" }] }];
+  expect(buildBreadcrumbs("/personnel-changes", "MMOS", navigation)).toEqual([
+    { label: "MMOS", href: "/" }, { label: "人事变动" },
+  ]);
+  expect(buildBreadcrumbs("/personnel-changes/9", "MMOS", navigation)).toEqual([
+    { label: "MMOS", href: "/" }, { label: "人事变动" }, { label: "人事异动详情" },
+  ]);
+  expect(buildBreadcrumbs("/personnel-changes", "MMOS", []).map(item => item.label)).toEqual([
+    "MMOS", "页面不存在或无权访问",
+  ]);
+});
+
 it("shows the creation title without exposing an unauthorized requirement list", () => {
   expect(buildBreadcrumbs("/requirements/new", "MMOS", [])).toEqual([{ label: "MMOS", href: "/" }, { label: "创建需求" }]);
 });

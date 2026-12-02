@@ -33,12 +33,35 @@ it("renders the seven document groups and returns to the candidate register", as
     expect(screen.getByText(label)).toBeVisible();
   }
   expect(screen.getByText("培训操作区")).toBeVisible();
+  expect(screen.getByText("旧版培训通过（历史）")).toBeVisible();
   expect(screen.getByText("合成样本大学")).toBeVisible();
   expect(screen.getByText("日语N1")).toBeVisible();
   expect(screen.getByRole("link", { name: "合成简历.pdf" })).toHaveAttribute("href", expect.stringContaining("/api/v1/hr/candidates/42/attachments/"));
   expect(api.candidateDetail).toHaveBeenCalledWith(42, expect.any(AbortSignal), true);
   fireEvent.click(screen.getByRole("button", { name: "返回候选人库" }));
   expect(navigate).toHaveBeenCalledWith("/hr/candidates");
+});
+
+it.each([
+  ["passed", "通过"],
+  ["eliminated", "淘汰"],
+])("shows the 2.14 final project result: %s", async (state, label) => {
+  api.candidateDetail.mockResolvedValue({
+    ...candidate,
+    training_flow: "project_v1",
+    first_day_status: "培训中",
+    day_one_outcome: null,
+    day_two_outcome: null,
+    detail_groups: [],
+    project_training: {
+      id: 9, version: 1, project_id: 21, state, started_on: "2026-11-30", deadline_on: "2026-12-02",
+      locked_days: 3, overdue: false, assessed_at: "2026-11-30T10:00:00+08:00", calendar_issue: "",
+      can_assess: false, can_repair_schedule: false, can_retry_writeback: false,
+      writeback_state: "complete", writeback_error: "", subsidy_days: null, subsidy_amount: null,
+    },
+  });
+  render(<AppProviders><CandidateDetailPage id={42} navigate={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText(label, { exact: true })).toBeVisible();
 });
 
 it("retains the source fields when the live read reports a failure", async () => {

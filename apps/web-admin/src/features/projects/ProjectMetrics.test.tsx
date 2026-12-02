@@ -322,7 +322,7 @@ it("opens the existing source configuration modal and refreshes after saving", a
   await waitFor(() => expect(screen.queryByLabelText("飞书产出表格链接")).not.toBeInTheDocument());
 });
 
-it.each([["OUTPUT", "人效", "9"], ["EFFECTIVE", "有效人效", "7.5"]])("cycles %s efficiency by work type and filters pending records", async (basis, title, expected) => {
+it.each(["OUTPUT", "EFFECTIVE"])("cycles effective efficiency by work type with %s quantity totals", async basis => {
   const facts = [outputFact(), outputFact({ id: 2, work_type: "复核", confirmation_status: "待确认", effective_quantity: "60",
     normalized_fields: { "产出量": "72", "出勤工时": "8" } })];
   get.mockImplementation(async (path, options) => {
@@ -331,11 +331,11 @@ it.each([["OUTPUT", "人效", "9"], ["EFFECTIVE", "有效人效", "7.5"]])("cycl
     return ok({ items, count: items.length });
   });
   mount();
-  const card = (await screen.findByRole("heading", { name: title })).closest("section")!;
+  const card = (await screen.findByRole("heading", { name: "有效人效" })).closest("section")!;
   expect(card).toHaveTextContent("0.38");
   fireEvent.click(within(card).getByRole("button", { name: "下一个工作类型" }));
   expect(card).toHaveTextContent("复核");
-  expect(card).toHaveTextContent(expected);
+  expect(card).toHaveTextContent("7.5 有效产量 / 小时");
   expect(screen.getByRole("heading", { name: basis === "EFFECTIVE" ? "总有效产量" : "总产量" }).closest("section")).toHaveTextContent("10");
   expect(screen.queryByRole("button", { name: "查看产值明细" })).not.toBeInTheDocument();
   expect(get.mock.calls.some(([path]) => path.endsWith("/cost-profit"))).toBe(false);
@@ -343,23 +343,26 @@ it.each([["OUTPUT", "人效", "9"], ["EFFECTIVE", "有效人效", "7.5"]])("cycl
   await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringMatching(/output-records$/), expect.objectContaining({
     params: expect.objectContaining({ query: expect.objectContaining({ confirmation_status: "待确认" }) }),
   })));
-  expect(await screen.findByRole("heading", { name: title })).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "有效人效" })).toBeVisible();
   expect(screen.queryByRole("button", { name: "下一个工作类型" })).not.toBeInTheDocument();
 });
 
 it.each([
-  ["EFFECTIVE", "7.5", "有效人效", "有效产量 / 小时"],
-  ["OUTPUT", "9", "人效", "产量 / 小时"],
-])("uses the backend efficiency for %s", async (basis, value, title, unit) => {
+  ["EFFECTIVE", "7.5", "60", "8", "7.5"],
+  ["OUTPUT", "9", "60", "8", "7.5"],
+  ["OUTPUT", "9", "0", "8", "0"],
+  ["OUTPUT", "9", null, "8", "—"],
+  ["OUTPUT", null, "60", "0", "—"],
+])("shows effective efficiency for %s when the API returns %s and effective quantity is %s", async (basis, value, effective, hours, expected) => {
   const output = projectMetricsFixture.output!;
-  const fact = outputFact({ effective_quantity: "60", normalized_fields: { "产出量": "72", "出勤工时": "8" } });
+  const fact = outputFact({ effective_quantity: effective, normalized_fields: { "产出量": "72", "出勤工时": hours } });
   get.mockImplementation(async path => ok(path.endsWith("/metrics")
     ? { ...projectMetricsFixture, output: { ...output, quantity_basis: basis, metrics: {
       ...output.metrics, efficiency: { value, reason: "", partial: false },
     } } } : { count: 1, items: [fact] }));
   mount();
-  const card = (await screen.findByRole("heading", { name: title })).closest("section")!;
-  expect(card.querySelector("strong")).toHaveTextContent(value + " " + unit);
+  const card = (await screen.findByRole("heading", { name: "有效人效" })).closest("section")!;
+  expect(card.querySelector("strong")).toHaveTextContent(expected + " 有效产量 / 小时");
 });
 
 it("suppresses every work type when the backend reports incomplete efficiency", async () => {
@@ -369,7 +372,7 @@ it("suppresses every work type when the backend reports incomplete efficiency", 
       efficiency: { value: null, reason: "INCOMPLETE_EFFICIENCY", partial: false } } } }
     : { count: 2, items: [outputFact(), outputFact({ id: 2, work_type: "复核" })] }));
   mount();
-  const card = (await screen.findByRole("heading", { name: "人效" })).closest("section")!;
+  const card = (await screen.findByRole("heading", { name: "有效人效" })).closest("section")!;
   expect(card).toHaveTextContent("产量或工时数据不完整");
   fireEvent.click(within(card).getByRole("button", { name: "下一个工作类型" }));
   expect(card.querySelector("strong")).toHaveTextContent("—");

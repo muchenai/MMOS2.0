@@ -1,12 +1,13 @@
 import { fullFinanceAccess, withFinanceFields } from "../../test/financeFixtures";
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { App } from '../../app/App';
 import { AppProviders } from '../../app/AppProviders';
 import type { Schema } from '../projects/api';
 import { EMPTY_CAPABILITIES, PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
 import { moneyRules } from '../settlement/validation';
 import type { CashEntry, CashTarget } from './cashApi';
+import './OperationsWorkbench';
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock('../../shared/api/client', () => ({ erpApi: { GET: get, POST: post }, AUTH_EXPIRED_EVENT: 'erp:auth-expired' }));
@@ -25,7 +26,6 @@ let pendingCaps: ReturnType<typeof deferred> | undefined;
 let pendingTargets: ReturnType<typeof deferred> | undefined;
 const targetCalls = () => get.mock.calls.filter(([path]) => path.endsWith('/cash-journal/targets'));
 
-beforeAll(async () => { await import('./OperationsWorkbench'); });
 beforeEach(() => {
   window.history.replaceState({}, '', '/workbench/cash');
   sessionStorage.clear();
@@ -66,6 +66,27 @@ async function fillIncome() {
   await waitFor(() => expect(form.getByRole('status')).toHaveTextContent('保存后未关联：4000.00 元'));
   return form;
 }
+
+it('uses the global import permission independently of manual cash entry and closes the wizard on revocation', async () => {
+  let canImport = true;
+  caps = { ...caps, can_manage_cash: false, can_create_cash: false, can_allocate_cash: false };
+  const originalGet = get.getMockImplementation()!;
+  get.mockImplementation((path: string, options: unknown) => path === '/api/v1/annotation-projects/capabilities'
+    ? Promise.resolve(ok({ ...EMPTY_CAPABILITIES, finance_access: true, operations: { 'annotation.import_bank_statements': canImport } }))
+    : originalGet(path, options));
+  render(<AppProviders><App /></AppProviders>);
+  await screen.findByText('仍可读取的流水', {}, { timeout: 5000 });
+  fireEvent.click(screen.getByRole('button', { name: '导入流水' }));
+  const dialog = await screen.findByRole('dialog');
+  expect(dialog.closest('[data-sticky-stack]')).toBeNull();
+  expect(dialog.querySelector('.ant-modal-body')).toHaveStyle({ overflowY: 'auto' });
+  expect(screen.queryByRole('button', { name: '登记支出' })).not.toBeInTheDocument();
+  canImport = false;
+  act(() => { window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)); });
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByRole('button', { name: '导入流水' })).not.toBeInTheDocument());
+  expect(post).not.toHaveBeenCalled();
+});
 
 it('closes a sensitive cash draft immediately while capability and target refreshes are pending, retaining authorized reads', async () => {
   const form = await fillIncome();

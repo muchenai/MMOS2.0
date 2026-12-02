@@ -27,7 +27,8 @@ const expense = {
   allocations: [],
 };
 
-const showIncomeAndExpense = new URLSearchParams(window.location.search).get('fixture') === 'income-expense';
+const fixture = new URLSearchParams(window.location.search).get('fixture');
+const statementImport = fixture === 'statement-import';
 const sampleExpense = {
   ...expense,
   expense: '23.45',
@@ -65,12 +66,19 @@ const zero = {
   account_balance: '1000.00',
   allocated_amount: '0.00',
 };
-const rows = showIncomeAndExpense ? [income, sampleExpense, zero] : [expense];
+const rows = fixture === 'income-expense' ? [income, sampleExpense, zero] : [expense];
 const base = '/api/v1/annotation-projects';
 const originalFetch = window.fetch.bind(window);
 window.fetch = async (input, init) => {
-  const path = new URL(input instanceof Request ? input.url : String(input), window.location.href).pathname;
+  const url = new URL(input instanceof Request ? input.url : String(input), window.location.href);
+  const path = url.pathname;
   const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
+  if (statementImport && path.startsWith('/api/')) {
+    // Playwright serves this test-only path. Opening the harness directly must never reach the ERP proxy.
+    url.pathname = `/__fixtures__/journal${path}`;
+    const request = new Request(input, init);
+    return originalFetch(url, { method, headers: request.headers, signal: request.signal, body: method === 'GET' || method === 'HEAD' ? undefined : await request.arrayBuffer() });
+  }
   if (path.startsWith('/api/') && method !== 'GET') return new Response(null, { status: 405 });
   if (path === `${base}/cash-journal`) return Response.json({ items: rows, total: rows.length, field_access: access });
   if (path.startsWith(`${base}/cash-journal/`)) {
@@ -93,7 +101,7 @@ createRoot(document.getElementById('root')!).render(
     <main className="erp-shell ant-layout">
       <div className="erp-main ant-layout">
         <div className="erp-content" style={{ margin: 0, padding: 16, minWidth: 0, minHeight: '100vh' }}>
-          <CashJournalPage fieldAccess={access} canCreate={false} canAllocate={false} />
+          <CashJournalPage fieldAccess={access} canCreate={statementImport} canImport={statementImport} canViewBankAccounts={statementImport} />
         </div>
       </div>
     </main>

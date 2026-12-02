@@ -5,11 +5,19 @@ from django.contrib.auth.models import Permission
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 from django.urls import reverse
+from django.utils import timezone
+from ninja.errors import HttpError
 from pypdf import PdfWriter
 
 from modules.hr import services
 from modules.hr.material_intake_form import saved_material_check
-from modules.hr.models import Candidate, OnboardingMaterialIntake, PendingOnboarding, Person
+from modules.hr.models import (
+    Candidate,
+    OnboardingMaterialIntake,
+    OnboardingMaterialOfferSource,
+    PendingOnboarding,
+    Person,
+)
 from modules.hr.use_cases.candidate_copy_supplement import COPY_SOURCE_PREFIX
 from modules.iam.models import FeishuIdentity, LoginGrant
 
@@ -282,6 +290,43 @@ def test_hr_direct_entry_link_creates_unbound_real_intake(settings, django_user_
     assert intake.offer_source is not None
     assert intake.offer_source.source_key.startswith("manual:")
     assert intake.offer_source.issuer_id == hr.pk
+
+
+@pytest.mark.django_db
+def test_manual_direct_entry_link_is_long_lived_and_reusable_after_submission(
+    settings, django_user_model
+):
+    settings.CANDIDATE_SAMPLE_SUPPLEMENT_ENABLED = True
+    settings.ONBOARDING_MATERIALS_ENABLED = True
+    hr = django_user_model.objects.create_superuser(username="manual-intake-reuse")
+
+    first = services.issue_manual_material_link(hr)
+    intake_id = services.exchange_material_link(first["path"].split("#")[1])
+    intake = OnboardingMaterialIntake.objects.get(pk=intake_id)
+    # 填写页链接长期有效：不写入过期时间
+    assert intake.expires_at is None
+
+    OnboardingMaterialIntake.objects.filter(pk=intake_id).update(submitted_at=timezone.now())
+
+    again = services.issue_manual_material_link(hr)
+    assert services.exchange_material_link(again["path"].split("#")[1]) is not None
+
+
+@pytest.mark.django_db
+def test_offer_bound_link_still_blocks_resubmission(settings, django_user_model):
+    settings.CANDIDATE_SAMPLE_SUPPLEMENT_ENABLED = True
+    settings.ONBOARDING_MATERIALS_ENABLED = True
+    hr = django_user_model.objects.create_superuser(username="offer-intake-single")
+    source = OnboardingMaterialOfferSource.objects.create(
+        source_key="offer:single-use", recruitment_number="SINGLE-USE", issuer=hr
+    )
+
+    first = services.issue_offer_material_link(hr, source.pk)
+    intake_id = services.exchange_material_link(first["path"].split("#")[1])
+    OnboardingMaterialIntake.objects.filter(pk=intake_id).update(submitted_at=timezone.now())
+
+    with pytest.raises(HttpError):
+        services.issue_offer_material_link(hr, source.pk)
 
 
 @pytest.mark.django_db

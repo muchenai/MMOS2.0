@@ -3,6 +3,20 @@
 from celery import shared_task
 
 
+@shared_task(ignore_result=True, acks_late=True, reject_on_worker_lost=True)
+def process_work_experience_task(job_id):
+    from .services import process_work_experience
+
+    return process_work_experience(job_id)
+
+
+@shared_task(ignore_result=True)
+def recover_work_experience_task():
+    from .services import recover_work_experience
+
+    return recover_work_experience()
+
+
 @shared_task(ignore_result=True)
 def recover_formal_onboarding_registrations_task():
     from .services import recover_formal_onboarding_registrations

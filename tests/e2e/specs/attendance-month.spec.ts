@@ -1,7 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { EMPTY_CAPABILITIES } from "../../../apps/web-admin/src/features/projects/permissions";
 
-test.use({ baseURL: process.env.E2E_BASE_URL ?? "http://127.0.0.1:4197" });
 const prefix = "/api/v1/annotation-projects/attendance";
 const values = {
   employee_type: "线上",
@@ -223,6 +222,17 @@ async function installFixtures(page: Page, mode: "PM" | "PA" | "HR") {
         },
         "/api/v1/approvals/todos/count": { count: mode === "HR" ? 1 : 0 },
         "/api/v1/annotation-projects/notifications/unread-count": { count: 0 },
+        [prefix + "/test-clock"]: {
+          enabled: false, active: false, can_manage: false, revision: 0,
+          real_now: "2026-11-10T02:00:00Z", business_now: "2026-11-10T02:00:00Z",
+          expires_at: null, timezone: "Asia/Shanghai",
+        },
+        [prefix + "/months/11/effective-targets"]: {
+          total: 2,
+          items: changeFixture().rows.map((row) => ({
+            target_type: row.target_kind, target_id: row.target_id, name: row.target_name,
+          })),
+        },
         [prefix + "/months/capabilities"]: {
           enabled: true,
           ready: true,
@@ -335,7 +345,7 @@ async function installFixtures(page: Page, mode: "PM" | "PA" | "HR") {
 }
 
 for (const width of [1440, 390])
-  test(`PM mixed project and department preview keeps missing rows by default at ${width}px`, async ({
+  test(`PM previews missing rows before confirming a full monthly replacement at ${width}px`, async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
@@ -372,17 +382,13 @@ for (const width of [1440, 390])
     await page
       .getByRole("button", { name: "读取并预览出勤表", exact: true })
       .click();
-    await expect(page).toHaveURL(/\/attendance\/month-changes\/21$/);
+    await expect(page).toHaveURL((url) => url.pathname === "/attendance/month-changes/21"
+      && url.searchParams.get("owner") === "3" && url.searchParams.get("month") === "2026-11");
     await expect(page.getByText("合成交付线", { exact: true })).toBeVisible();
     await expect(page.getByText("实际操作人", { exact: true })).toBeVisible();
+    await expect(page.getByRole("row", { name: "移除 合成员工乙 合成项目甲" })).toBeVisible();
     await expect(
-      page.getByRole("checkbox", {
-        name: "移除 合成员工乙 合成项目甲",
-        exact: true,
-      }),
-    ).not.toBeChecked();
-    await expect(
-      page.getByRole("button", { name: "确认本次变更", exact: true }),
+      page.getByRole("button", { name: "确认覆盖", exact: true }),
     ).toBeEnabled();
     await page.screenshot({
       animations: "disabled",
@@ -394,9 +400,11 @@ for (const width of [1440, 390])
         () => document.documentElement.scrollWidth <= innerWidth + 1,
       ),
     ).toBe(true);
-    await page
-      .getByRole("button", { name: "确认本次变更", exact: true })
-      .click();
+    await page.getByRole("button", { name: "确认覆盖", exact: true }).click();
+    const confirmation = page.locator(".ant-popconfirm");
+    await expect(confirmation.getByText("覆盖本月完整出勤表？")).toBeVisible();
+    expect(fixture.writes).toHaveLength(1);
+    await confirmation.getByRole("button", { name: "确认覆盖", exact: true }).click();
     await expect(page.getByText("已生效", { exact: true })).toBeVisible();
     expect(fixture.writes).toHaveLength(2);
     expect(fixture.writes[0].body).toMatchObject({
@@ -406,7 +414,7 @@ for (const width of [1440, 390])
     expect(fixture.writes[1].body).toMatchObject({
       version: 2,
       preview_token: "synthetic-preview-v2",
-      remove_effective_rows: [],
+      remove_effective_rows: [{ id: 88, version: 4 }],
       exclude_errors: false,
     });
     expect(fixture.unexpected).toEqual([]);
@@ -458,9 +466,8 @@ test("manual attendance previews selected people before sending the change", asy
   await page.getByRole("button", { name: "提报出勤", exact: true }).click();
   await page.getByRole("radio", { name: "手工填报", exact: true }).click();
   await page.getByLabel("填补归集对象", { exact: true }).click();
-  await page
-    .locator(".ant-select-dropdown:visible .ant-select-item-option-content")
-    .click();
+  await expect(page.getByRole("option", { name: "项目 · PA唯一授权项目" })).toBeAttached();
+  await page.getByLabel("填补归集对象", { exact: true }).press("Enter");
   await page
     .getByRole("button", { name: "载入对象人员名单", exact: true })
     .click();

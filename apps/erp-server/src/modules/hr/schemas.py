@@ -578,6 +578,7 @@ class PeopleDashboardDetailsPage(StrictSchema):
 class PersonDetail(PersonnelDirectoryEntry):
     can_edit_monthly_cost_label: bool = False
     monthly_cost_label_options: list[str] = Field(default_factory=list)
+    workExperienceSummary: str | None = Field(json_schema_extra={"readOnly": True})
     dossier: PersonDossier | None = None
     benefits: PersonBenefits | None = None
     projects: list[PersonProjectAssociation] = []

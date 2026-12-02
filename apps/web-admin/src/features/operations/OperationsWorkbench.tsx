@@ -25,7 +25,7 @@ const peopleTab: WorkbenchTab = { key: 'people', label: '人事看板', children
 // The finance home tab comes first, yet without a requested tab each account keeps its
 // former landing page: the operations dashboard, else the people dashboard, else the finance home.
 const LANDING_TABS = ['dashboard', 'people', 'finance'];
-const primaryLayers = ['.operating-primary-tabs > .ant-tabs-nav'];
+const primaryLayers = ['.operating-primary-tabs > .ant-tabs-nav', '[role="tabpanel"]:not([aria-hidden="true"]) > .operating-filters'];
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date());
 function locationPeriod(params: URLSearchParams) {
   const savedKind = params.get('kind');
@@ -65,7 +65,11 @@ export default function OperationsWorkbench({ path, navigate, capabilities, canV
   };
   if (!state.data) return state.error ? <ResourceState error={state.error} reload={state.reload} /> : <OperationsWorkbenchLoadingState />;
   const caps = { ...state.data, can_view_cash: financeAllowed(state.data) && state.data.can_view_cash };
-  if (path === '/workbench/cash') return caps.can_view_cash ? <CashJournalPage fieldAccess={caps.finance_fields?.cash} canCreate={caps.can_create_cash} canAllocate={caps.can_allocate_cash} /> : <PageState state="forbidden" />;
+  if (path === '/workbench/cash') return caps.can_view_cash ? <CashJournalPage
+    fieldAccess={caps.finance_fields?.cash} canCreate={caps.can_create_cash} canAllocate={caps.can_allocate_cash}
+    canImport={financeAllowed(capabilities) && capabilities?.operations?.['annotation.import_bank_statements'] === true}
+    canViewBankAccounts={financeAllowed(capabilities) && capabilities?.operations?.['annotation.view_bank_accounts'] === true}
+  /> : <PageState state="forbidden" />;
   if (path === '/workbench/sources') return caps.can_manage_sources ? <Suspense fallback={<PageState state="loading" />}><OperatingSourcesPage canManageCalendar={caps.can_manage_calendar === true} navigate={go} /></Suspense> : <PageState state="forbidden" />;
   const match = /^\/workbench\/reports\/(\d+)$/.exec(path);
   if (match) return caps.can_view ? <WeeklyReportDetail id={Number(match[1])} navigate={go} /> : <PageState state="forbidden" />;
@@ -112,7 +116,7 @@ function OverviewWorkbench({ canViewPeopleDashboard, financeTab }: { canViewPeop
     params.set('tab', tab);
     window.history.replaceState(window.history.state, '', `${window.location.pathname}?${params}${window.location.hash}`);
   }, [tab]);
-  return <Tabs className="operating-primary-tabs" activeKey={tab} onChange={setTab} items={tabs} />;
+  return <Tabs className="operating-primary-tabs erp-control-tabs" activeKey={tab} onChange={setTab} items={tabs} />;
 }
 
 function BusinessWorkbench({ caps, navigate, canViewPeopleDashboard, financeTab }: { caps: Schema['OperatingCapabilities']; navigate: (url: string) => void; canViewPeopleDashboard: boolean; financeTab?: WorkbenchTab }) {
@@ -175,7 +179,7 @@ function BusinessWorkbench({ caps, navigate, canViewPeopleDashboard, financeTab 
     {projects.error && <Alert type="error" title={projects.error.message} action={<Button onClick={projects.reload}>重试项目列表</Button>} />}
   </>;
   return <div className="operating-business">
-    <Tabs className="operating-primary-tabs" activeKey={tab} onChange={setTab} items={[
+    <Tabs className="operating-primary-tabs erp-control-tabs" activeKey={tab} onChange={setTab} items={[
       ...(financeTab ? [financeTab] : []),
       { key: 'dashboard', label: '经营看板', children: <>{filters}<OperatingDashboard active={tab === 'dashboard'} query={query} projects={choices} isFinance={caps.is_finance} navigate={navigate} /></> },
       { key: 'reports', label: '详细周报', children: <>{filters}<WeeklyReportList navigate={navigate} groupId={group} projectId={project} pmId={pm} start={range.start} end={range.end} /></> },

@@ -37,6 +37,9 @@ class EmploymentContract(models.Model):
             ("view_employmentcontract_original", "查看人员合同原件及其敏感内容"),
             ("export_employmentcontracts", "导出人员合同原件"),
         ]
+        indexes = [
+            models.Index(fields=["status"], name="hr_contract_status_idx"),
+        ]
 
     def __str__(self):
         return f"EmploymentContract:{self.pk}"

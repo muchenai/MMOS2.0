@@ -477,6 +477,7 @@ def test_hidden_money_and_masked_accounts_do_not_leak_through_details_or_source(
     limited, person = create_ready_actor(settings, suffix="bank-import-limited")
     for code in (
         "iam.access_finance",
+        "annotation.view_cash_journal",
         "annotation.import_bank_statements",
         "annotation.view_bank_sources",
         "iam.fin_bank_original_file_export",
@@ -501,11 +502,107 @@ def test_cancellation_permission_does_not_require_import_permission_for_replay(
 
     activate_granular_permissions()
     limited, person = create_ready_actor(settings, suffix="bank-import-canceller")
-    for code in ("iam.access_finance", "annotation.cancel_bank_imports"):
+    for code in (
+        "iam.access_finance",
+        "annotation.view_cash_journal",
+        "annotation.cancel_bank_imports",
+    ):
         grant_operation(person, code)
     data = {"version": 1, "idempotency_key": "cancel-limited", "reason": "撤销预览"}
     first = services.bank_import_cancel(limited, batch["id"], data)
     assert services.bank_import_cancel(limited, batch["id"], data)["id"] == first["id"]
+
+
+JOURNAL_BOUND = (
+    "annotation.import_bank_statements",
+    "annotation.post_bank_statements",
+    "annotation.match_bank_statements",
+    "annotation.cancel_bank_imports",
+)
+
+
+def test_granular_import_actions_require_the_cash_journal_view(actor, account, settings):
+    from modules.annotation.use_cases.access import operation_capabilities
+    from modules.annotation.use_cases.banking.access import allowed
+
+    activate(actor)
+    batch = preview(actor, account)
+    from granular_helpers import activate_granular_permissions, create_ready_actor, grant_operation
+
+    activate_granular_permissions()
+    limited, person = create_ready_actor(settings, suffix="bank-import-no-journal")
+    for code in ("iam.access_finance", "annotation.view_bank_sources", *JOURNAL_BOUND):
+        grant_operation(person, code)
+    operations = operation_capabilities(limited)
+    assert not any(operations[code] for code in JOURNAL_BOUND)
+    assert not any(allowed(limited, action) for action in ("import", "post", "match", "cancel"))
+    # Source access and the read of an account are not bound to the journal.
+    assert allowed(limited, "source")
+    with pytest.raises(PermissionDenied):
+        preview(limited, account, key="no-journal")
+    with pytest.raises(PermissionDenied):
+        services.bank_import_detail(limited, batch["id"])
+    with pytest.raises(PermissionDenied):
+        confirm(limited, batch, key="no-journal-confirm")
+    with pytest.raises(PermissionDenied):
+        services.bank_import_cancel(
+            limited,
+            batch["id"],
+            {"version": batch["version"], "idempotency_key": "no-journal", "reason": "撤销"},
+        )
+    assert not CashJournalEntry.objects.exists()
+
+    grant_operation(person, "annotation.view_cash_journal")
+    operations = operation_capabilities(limited)
+    assert all(operations[code] for code in JOURNAL_BOUND)
+    detail = services.bank_import_detail(limited, batch["id"])
+    assert detail["capabilities"]["can_confirm"] and detail["capabilities"]["can_cancel"]
+    assert preview(limited, account, key="with-journal", reference="r2")["status"] == "PREVIEW"
+
+
+def test_cancel_only_without_cash_journal_view_is_denied(actor, account, settings):
+    batch = preview(actor, account)
+    from granular_helpers import activate_granular_permissions, create_ready_actor, grant_operation
+
+    activate_granular_permissions()
+    limited, person = create_ready_actor(settings, suffix="bank-import-cancel-only")
+    for code in ("iam.access_finance", "annotation.cancel_bank_imports"):
+        grant_operation(person, code)
+    data = {"version": 1, "idempotency_key": "cancel-no-journal", "reason": "撤销预览"}
+    with pytest.raises(PermissionDenied):
+        services.bank_import_cancel(limited, batch["id"], data)
+    assert services.bank_import_detail(actor, batch["id"])["status"] == "PREVIEW"
+
+
+def test_legacy_import_actions_require_the_cash_journal_view(actor, account, settings):
+    from django.contrib.auth.models import Permission
+
+    from granular_helpers import create_ready_actor
+
+    activate(actor)
+    batch = preview(actor, account)
+    limited, _person = create_ready_actor(settings, suffix="bank-import-legacy")
+
+    def give(*codes):
+        for value in codes:
+            app, codename = value.split(".")
+            limited.user_permissions.add(
+                Permission.objects.get(content_type__app_label=app, codename=codename)
+            )
+        return User.objects.get(pk=limited.pk)
+
+    user = give("iam.access_finance", *JOURNAL_BOUND)
+    with pytest.raises(PermissionDenied):
+        services.bank_import_detail(user, batch["id"])
+    with pytest.raises(PermissionDenied):
+        confirm(user, batch, key="legacy-no-journal")
+    assert not CashJournalEntry.objects.exists()
+    user = give("annotation.view_cash_journal")
+    from modules.annotation.use_cases.banking.access import allowed
+
+    assert all(allowed(user, action) for action in ("import", "post", "match", "cancel"))
+    detail = services.bank_import_detail(user, batch["id"])
+    assert detail["capabilities"]["can_confirm"] and detail["capabilities"]["can_cancel"]
 
 
 @pytest.mark.django_db(transaction=True)

@@ -193,12 +193,7 @@ def people_page(
             "company", "organization", "position", "work_location_ref", "manager"
         ).order_by("person_id")[offset : offset + limit]
     )
-    items = directory_entries(page)
-    labels = monthly_cost_labels([person.pk for person in page], cost_month)
-    empty_label = empty_monthly_cost_label(cost_month)
-    for entry in items:
-        entry["monthly_cost_label"] = labels.get(entry["person_id"], empty_label)
-    result = {"count": count, "items": items}
+    result = {"count": count, "items": directory_entries(page, cost_month)}
     if include_filter_options:
         result["filter_options"] = _people_filter_options(scoped_rows)
     return result
@@ -251,20 +246,25 @@ def people_projection(actor, person_ids):
     )
 
 
-def directory_entries(page):
+def directory_entries(page, cost_month=None):
     from modules.iam.services import company_assignment_qualifications
 
+    person_ids = [person.pk for person in page]
+    # The list passes the month it filtered on so labels and filter agree.
+    cost_month = cost_month or current_label_month()
+    labels = monthly_cost_labels(person_ids, cost_month)
+    empty_label = empty_monthly_cost_label(cost_month)
     onboarding_contract_statuses = _onboarding_contract_statuses(page)
     on_duty_days = _on_duty_days(page)
     statuses = company_assignment_qualifications(
-        (person.pk for person in page),
+        person_ids,
         expected_versions={person.pk: person.assignment_version for person in page},
     )
     # Legacy JSON and unapplied plans do not establish a conversion date.
     conversions = {}
     for person_id, conversion_date in (
         ProbationConversion.objects.filter(
-            person_id__in=[person.pk for person in page],
+            person_id__in=person_ids,
             person_id=F("change__person_id"),
             change__change_type="PROBATION_CONVERSION",
             change__status__in=["APPLIED", "COMPENSATION_REQUIRED"],
@@ -279,6 +279,7 @@ def directory_entries(page):
     return [
         {
             "person_id": person.pk,
+            "monthly_cost_label": labels.get(person.pk, empty_label),
             "employee_no": person.employee_no,
             "name": person.name,
             "person_type": person.person_type,

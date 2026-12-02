@@ -69,8 +69,10 @@ from .recruitment_requests import (
     RecruitmentRequestEvent,
     RecruitmentRequestRevision,
 )
+from .work_experience import WorkExperienceJob
 
 __all__ = [
+    "WorkExperienceJob",
     "CandidateTrainingWriteback",
     "ProjectTrainingEnrollment",
     "ProjectTrainingPolicyRevision",

@@ -17,6 +17,7 @@ const states: Record<Subsidy["state"], string> = {
 const bases: Record<Subsidy["basis"], string> = {
   day_one: "首日淘汰的实际天数",
   day_two: "次日淘汰的实际天数",
+  day_three: "第三天淘汰的实际天数",
   corrected: "人事确认的实际培训天数",
   confirmed_exit: "已确认未激活退出",
   project_elimination: "项目淘汰的核定天数",

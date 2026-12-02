@@ -1,10 +1,19 @@
 import json
+from datetime import timedelta
 from urllib.parse import parse_qs
 
 import httpx
 import pytest
+from django.utils import timezone
 
-from modules.hr.models import EmploymentContract, PendingOnboarding, Person
+from modules.hr.models import (
+    Candidate,
+    EmploymentContract,
+    OnboardingMaterialIntake,
+    OnboardingMaterialReceipt,
+    PendingOnboarding,
+    Person,
+)
 from modules.integration.adapters.fadada import FadadaClient
 from modules.integration.adapters.fadada_provider import FadadaOnboardingProvider
 
@@ -162,3 +171,74 @@ def test_read_result_and_signed_pdf_follow_current_v51_paths(uat_provider_settin
     assert any(
         request.url.path.endswith("/sign-task/owner/get-download-url") for request in requests
     )
+
+
+@pytest.mark.django_db
+def test_prepare_merges_personal_and_bank_overrides_into_context(
+    uat_provider_settings, settings, django_user_model
+):
+    settings.FADADA_ONBOARDING_TEMPLATE_PAYLOAD = {
+        **settings.FADADA_ONBOARDING_TEMPLATE_PAYLOAD,
+        "actors": [
+            settings.FADADA_ONBOARDING_TEMPLATE_PAYLOAD["actors"][0],
+            {
+                **settings.FADADA_ONBOARDING_TEMPLATE_PAYLOAD["actors"][1],
+                "fillFields": [
+                    {
+                        "fieldDocId": "doc-1",
+                        "fieldId": "id_no",
+                        "fieldValue": "${person.identity_number}",
+                    },
+                    {
+                        "fieldDocId": "doc-1",
+                        "fieldId": "bank_branch",
+                        "fieldValue": "${materials.bank_branch}",
+                    },
+                ],
+            },
+        ],
+    }
+    issuer = django_user_model.objects.create_user(username="fadada-override-issuer")
+    person = Person.objects.create(
+        name="覆盖测试人",
+        employee_no="MCE00000009",
+        employment_status=Person.EmploymentStatus.PENDING_ONBOARDING,
+    )
+    row = PendingOnboarding.objects.create(
+        person=person,
+        details={
+            "local_registered_at": "2026-11-25T10:00:00+08:00",
+            "feishu_account": {"activation_status": "activated"},
+        },
+    )
+    candidate = Candidate.objects.create(source_key="override-test-candidate")
+    receipt = OnboardingMaterialReceipt.objects.create(
+        source_submission_key="override-test-receipt",
+        recruitment_number="REC-OVERRIDE",
+        candidate=candidate,
+        onboarding=row,
+        match_status="MATCHED",
+    )
+    now = timezone.now()
+    OnboardingMaterialIntake.objects.create(
+        candidate=candidate,
+        receipt=receipt,
+        recruitment_number="REC-OVERRIDE",
+        token_digest="f" * 64,
+        issued_by=issuer,
+        submitted_at=now,
+        expires_at=now + timedelta(days=1),
+        materials={
+            "identity_number": "110101199001010000",
+            "bank_branch": "旧开户行",
+        },
+        personal_overrides={"identity_number": "110101199001019999"},
+        bank_overrides={"bank_branch": "新更正开户行"},
+    )
+
+    preparation = FadadaOnboardingProvider().prepare(row.pk)
+
+    assert preparation is not None
+    fill_fields = preparation.template_payload["actors"][1]["fillFields"]
+    assert fill_fields[0]["fieldValue"] == "110101199001019999"
+    assert fill_fields[1]["fieldValue"] == "新更正开户行"

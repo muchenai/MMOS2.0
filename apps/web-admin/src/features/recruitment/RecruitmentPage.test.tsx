@@ -68,10 +68,58 @@ it("shows each result when batch assignment partially succeeds", async () => {
   expect(assign).toHaveBeenCalledWith(expect.objectContaining({ hr_person_id: 9, items: [{ id: 4, version: 2 }, { id: 5, version: 2 }] }));
 });
 
+it("filters across pages by actual recruiting overlap, including both Shanghai boundary dates", async () => {
+  const assigned = (time: string) => ({ action: "ASSIGNED", created_at: time });
+  const active = { ...record, status: "ACTIVE", submitted_at: "2026-10-01T00:00:00Z", events: [assigned("2026-10-20T00:00:00Z")] };
+  const rows = [
+    { ...active, id: 1, ownership_name: "持续招聘", events: [...active.events, { action: "REASSIGNED", created_at: "2026-12-03T00:00:00Z" }] },
+    { ...active, id: 2, ownership_name: "起始日结束", status: "ENDED", ended_at: "2026-11-23T16:00:00Z" },
+    { ...active, id: 3, ownership_name: "区间之前结束", status: "ENDED", ended_at: "2026-11-23T15:59:59Z" },
+    { ...active, id: 4, ownership_name: "尚未招聘", events: [assigned("2026-12-01T16:00:00Z")] },
+    { ...record, id: 5, ownership_name: "待分配项目", status: "PENDING_ASSIGNMENT" },
+    { ...active, id: 6, ownership_name: "缺首次分配记录", events: [{ action: "IMPORTED", created_at: "2026-10-01T00:00:00Z" }] },
+    ...Array.from({ length: 94 }, (_, index) => ({ ...record, id: 7 + index })),
+    { ...active, id: 101, ownership_name: "最后一天开始", events: [assigned("2026-12-01T15:59:59Z")] },
+  ];
+  list.mockImplementation(async ({ offset, limit }) => ({ items: rows.slice(offset, offset + limit), total: rows.length }));
+  render(<AppProviders><RecruitmentPage path="/recruitment-requests" navigate={vi.fn()} /></AppProviders>);
+  await screen.findByText("待分配项目");
+  const [from, to] = screen.getAllByRole("textbox", { name: "招聘期间" });
+  const callsBeforeSelection = list.mock.calls.length;
+  fireEvent.change(from, { target: { value: "2026-11-24" } });
+  fireEvent.keyDown(from, { key: "Enter" });
+  expect(list).toHaveBeenCalledTimes(callsBeforeSelection);
+  fireEvent.change(to, { target: { value: "2026-12-01" } });
+  fireEvent.keyDown(to, { key: "Enter" });
+  await screen.findByText("最后一天开始");
+  expect(screen.getByText("持续招聘")).toBeVisible();
+  expect(screen.getByText("起始日结束")).toBeVisible();
+  for (const name of ["区间之前结束", "尚未招聘", "待分配项目", "缺首次分配记录"]) {
+    expect(screen.queryByText(name)).not.toBeInTheDocument();
+  }
+  const filteredQueries = list.mock.calls.slice(callsBeforeSelection).map(([query]) => query);
+  expect(filteredQueries.map(query => query.offset)).toEqual([0, 100]);
+  for (const query of filteredQueries) {
+    expect(query.submitted_from).toBeUndefined();
+    expect(query.submitted_to).toBe("2026-12-01");
+  }
+
+  const clear = from.closest(".ant-picker-range")!.querySelector(".ant-picker-clear")!;
+  fireEvent.mouseDown(clear);
+  fireEvent.click(clear);
+  await screen.findByText("待分配项目");
+  expect(list.mock.lastCall?.[0].submitted_to).toBeUndefined();
+});
+
 it("retains external identifiers for imported requests without delivery jobs", async () => {
   detail.mockResolvedValue({ ...record, external_number: "HR-IMPORT-9", external_record_id: "rec-import-9", deliveries: [] });
   render(<AppProviders><RecruitmentPage path="/recruitment-requests/4" navigate={vi.fn()} /></AppProviders>);
-  fireEvent.click(await screen.findByRole("tab", { name: "操作记录" }));
+  const tabs = await screen.findAllByRole("tab");
+  expect(tabs.map(tab => tab.textContent)).toEqual(["招聘内容", "招聘进度", "操作记录"]);
+  expect(screen.getByRole("tabpanel", { name: "招聘内容" })).toHaveTextContent("工作地点");
+  fireEvent.click(screen.getByRole("tab", { name: "招聘进度" }));
+  expect(screen.getByRole("tabpanel", { name: "招聘进度" })).toHaveTextContent("暂无进度");
+  fireEvent.click(screen.getByRole("tab", { name: "操作记录" }));
   fireEvent.click(screen.getByText("回写记录"));
   expect(await screen.findByText("HR-IMPORT-9")).toBeInTheDocument();
   expect(screen.getByText("rec-import-9")).toBeInTheDocument();

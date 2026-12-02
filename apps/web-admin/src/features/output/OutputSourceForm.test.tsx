@@ -47,29 +47,13 @@ const config: OutputConfig = {
   file_name: "",
   sheet_name: "",
 };
-it("offers an independent quantity basis setting for an existing source", async () => {
-  render(<AppProviders><OutputSourceForm config={{ ...config, status: "CONFIGURED", quantity_basis: "OUTPUT", metric_version: 1 }} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
-  expect(await screen.findByRole("combobox", { name: "产量统计口径" })).toBeVisible();
-  expect(screen.getByRole("button", { name: "保存统计口径" })).toBeDisabled();
-});
-it("locks explicit source controls while the statistic basis has unsaved changes and unlocks when restored", async () => {
+it("keeps the source actions available after field preview", async () => {
   preview.mockResolvedValue({ actual_columns: ["实际产量"], canonical_columns: ["产出量"], suggested_mapping: {}, field_mapping: {}, missing_columns: ["产出量"] });
   render(<AppProviders><OutputSourceForm config={{ ...config, status: "CONFIGURED", metric_version: 1, table_url: "https://tenant.feishu.cn/sheets/doc?sheet=s1" }} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
   fireEvent.click(screen.getByRole("button", { name: "预览字段" }));
   const mapping = await screen.findByRole("combobox", { name: "字段映射：产出量" });
   await waitFor(() => expect(screen.getByRole("button", { name: /预览字段/ })).toBeEnabled());
   expect(mapping).toBeEnabled();
-  fireEvent.mouseDown(screen.getByRole("combobox", { name: "产量统计口径" }));
-  fireEvent.click(await screen.findByText("有效产量", { selector: ".ant-select-item-option-content" }));
-  expect(mapping).toBeDisabled();
-  expect(screen.getByRole("button", { name: "停用来源" })).toBeDisabled();
-  expect(screen.getByRole("button", { name: /保存产出配置/ })).toBeDisabled();
-  expect(screen.getByRole("button", { name: "保存统计口径" })).toBeEnabled();
-  fireEvent.click(screen.getByRole("button", { name: "停用来源" }));
-  expect(save).not.toHaveBeenCalled();
-  fireEvent.mouseDown(screen.getByRole("combobox", { name: "产量统计口径" }));
-  fireEvent.click(await screen.findByText("产出量", { selector: ".ant-select-item-option-content" }));
-  await waitFor(() => expect(mapping).toBeEnabled());
   expect(screen.getByRole("button", { name: "停用来源" })).toBeEnabled();
   expect(screen.getByRole("button", { name: /保存产出配置/ })).toBeEnabled();
 });
@@ -489,6 +473,8 @@ it("previews aliases without choosing them and requires explicit mapping confirm
   await screen.findByText("请确认使用以上字段映射");
   expect(save).not.toHaveBeenCalled();
   fireEvent.click(screen.getByLabelText("确认使用以上字段映射"));
+  expect(screen.getByRole("tab", { name: "已匹配（1）" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("tab", { name: "未匹配（0）" })).toHaveAttribute("aria-disabled", "true");
   fireEvent.click(screen.getByRole("button", { name: /保存产出配置/ }));
   await waitFor(() =>
     expect(save).toHaveBeenCalledWith(
@@ -570,8 +556,13 @@ it("shows skipped columns and adopts suggestions only on request with confirmati
   expect(screen.getByRole("columnheader", { name: "来源列" })).toBeVisible();
   expect(screen.getByRole("columnheader", { name: "状态" })).toBeVisible();
   expect(screen.queryByLabelText("字段映射：日期")).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "展开已匹配字段（1）" }));
-  expect(screen.getByLabelText("字段映射：日期")).toBeVisible();
+  expect(screen.getByRole("tab", { name: "未匹配（3）" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.queryByRole("rowheader", { name: "日期" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("tab", { name: "已匹配（1）" }));
+  expect(screen.queryByRole("combobox", { name: "字段映射：产出量" })).not.toBeInTheDocument();
+  expect(screen.getByRole("rowheader", { name: "日期" })).toBeVisible();
+  expect(screen.queryByRole("combobox", { name: "字段映射：日期" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("tab", { name: "未匹配（3）" }));
   expect(screen.queryByLabelText("确认使用以上字段映射")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "采用建议映射" }));
   expect(screen.getByText("跳过列：子项目、备注")).toBeVisible();

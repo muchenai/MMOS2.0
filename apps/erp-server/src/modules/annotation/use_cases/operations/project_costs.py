@@ -387,12 +387,16 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
                     value -= borne
             pieces[key].append((value, complete, issues))
         if ready and allowed:
+            window = getattr(report, "trial_cost_window", None)
+            overlap = window.intersection(report, period) if window else None
             for row in report.result.get("cost_detail", {}).get("rows", []):
-                if not period.start.isoformat() <= str(row["work_date"]) <= period.end.isoformat():
+                # Archived last-success rows keep work_date as an ISO string.
+                work_date = str(row["work_date"])
+                if not period.start.isoformat() <= work_date <= period.end.isoformat():
                     continue
                 if (
                     overlap
-                    and overlap[0].isoformat() <= str(row["work_date"]) <= overlap[1].isoformat()
+                    and overlap[0].isoformat() <= work_date <= overlap[1].isoformat()
                     and row["source_kind"] == "internal"
                 ):
                     row = {

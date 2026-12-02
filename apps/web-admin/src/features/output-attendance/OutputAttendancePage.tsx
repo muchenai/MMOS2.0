@@ -39,10 +39,11 @@ export default function OutputAttendancePage({
     path === "/outputs" ||
     isLegacyWorkspacePath(path);
   return (
-    <section ref={root} aria-label="产出出勤" className="oa-workspace"
+    <section ref={root} aria-label="产出出勤" className={isList ? "oa-workspace erp-sticky-list" : "oa-workspace"}
       id={isList ? "page-title" : undefined} tabIndex={isList ? -1 : undefined}>
       {selected === "attendance" && <AttendanceTestClockBanner />}
       <Tabs
+        className="erp-control-tabs"
         activeKey={selected}
         destroyOnHidden
         onChange={(key) =>
