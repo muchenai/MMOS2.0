@@ -8,6 +8,7 @@ import TodoPage from "./TodoPage";
 import type { Schema } from "../projects/api";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { invoiceWorkFixture } from "../../test/invoiceWorkFixture";
+import { pendingApproval } from "../../test/pendingInboxFixture";
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
@@ -202,13 +203,13 @@ it("keeps a handled old round read-only when the current resubmission is reviewa
 });
 
 it("paginates each todo tab and opens its own detail route", async () => {
-  get.mockImplementation((path: string) => Promise.resolve(ok(path.includes("project-work-items") ? { count: 0, items: [] } : { count: 25, items: [task] })));
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.includes("project-work-items") ? { count: 0, items: [] } : { count: 25, items: path.endsWith('/pending-inbox') ? [pendingApproval(task)] : [task] })));
   const navigate = vi.fn();
   render(<TodoPage path="/todos" navigate={navigate} />);
   fireEvent.click(await screen.findByRole("button", { name: "处理" }));
   expect(navigate).toHaveBeenCalledWith("/todos/5");
   fireEvent.click(screen.getByTitle("2"));
-  await waitFor(() => expect(get).toHaveBeenLastCalledWith("/api/v1/approvals/todos", expect.objectContaining({ params: { query: { tab: "PENDING", offset: 10, limit: 10 } } })));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith("/api/v1/approvals/pending-inbox", expect.objectContaining({ params: { query: { offset: 10, limit: 10 } } })));
   fireEvent.click(screen.getByRole("tab", { name: "我发起的" }));
   await waitFor(() => expect(get).toHaveBeenLastCalledWith("/api/v1/approvals/todos", expect.objectContaining({ params: { query: { tab: "INITIATED", offset: 0, limit: 10 } } })));
 });

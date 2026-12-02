@@ -6020,6 +6020,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/approvals/pending-inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pending Inbox */
+        get: operations["modules_approval_api_pending_inbox"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/approvals/project-manager-todos": {
         parameters: {
             query?: never;
@@ -8105,7 +8122,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Get Person Monthly Cost Label */
+        get: operations["getPersonMonthlyCostLabel"];
         /** Save Person Monthly Cost Label */
         put: operations["savePersonMonthlyCostLabel"];
         post?: never;
@@ -10887,6 +10905,40 @@ export interface paths {
         post?: never;
         /** Delete Work Location */
         delete: operations["modules_organization_location_api_delete_work_location"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/cost-grade-rates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cost Grade Rates */
+        get: operations["modules_payroll_api_cost_grade_rates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/cost-grade-rates/{label}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Cost Grade Rate */
+        put: operations["modules_payroll_api_update_cost_grade_rate"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -19244,6 +19296,37 @@ export interface components {
             /** 预算科目 */
             "\u9884\u7B97\u79D1\u76EE": string | boolean | (string | boolean | null)[] | null;
         };
+        /** CostGradeRate */
+        CostGradeRate: {
+            /** Daily Rate */
+            daily_rate: string | null;
+            /** Effective Month */
+            effective_month: string | null;
+            /** Hourly Rate */
+            hourly_rate: string | null;
+            /** Label */
+            label: string;
+            /** Version */
+            version: string;
+        };
+        /** CostGradeRateUpdate */
+        CostGradeRateUpdate: {
+            /** Daily Rate */
+            daily_rate: string;
+            /** Expected Version */
+            expected_version: string;
+            /** Month */
+            month: string;
+        };
+        /** CostGradeRates */
+        CostGradeRates: {
+            /** Can Edit */
+            can_edit: boolean;
+            /** Items */
+            items: components["schemas"]["CostGradeRate"][];
+            /** Month */
+            month: string;
+        };
         /** CurrentAssignmentResource */
         CurrentAssignmentResource: {
             /** Code */
@@ -26621,6 +26704,34 @@ export interface components {
             offset: number;
             /** Total */
             total: number;
+        };
+        /** PendingInboxItem */
+        PendingInboxItem: {
+            approval: components["schemas"]["TodoOut"] | null;
+            /** Created At */
+            created_at: string | null;
+            /** Key */
+            key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "APPROVAL" | "PERSONNEL_CONFIRM" | "PERSONNEL_BACKFILL" | "PERSONNEL_RETURN";
+            /** Person Name */
+            person_name: string;
+            /** Project Name */
+            project_name: string;
+            /** Target Url */
+            target_url: string;
+            /** Title */
+            title: string;
+        };
+        /** PendingInboxPage */
+        PendingInboxPage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["PendingInboxItem"][];
         };
         /** PeopleDashboardCard */
         PeopleDashboardCard: {
@@ -63347,6 +63458,74 @@ export interface operations {
             };
         };
     };
+    modules_approval_api_pending_inbox: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingInboxPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_approval_api_project_manager_todos: {
         parameters: {
             query?: {
@@ -73102,6 +73281,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HistoricalAssignmentReceipt"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPersonMonthlyCostLabel: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonthlyCostLabel"];
                 };
             };
             /** @description Unauthorized */
@@ -85849,6 +86097,144 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkLocationDeleted"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_cost_grade_rates: {
+        parameters: {
+            query?: {
+                month?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CostGradeRates"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_update_cost_grade_rate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                label: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CostGradeRateUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CostGradeRates"];
                 };
             };
             /** @description Unauthorized */

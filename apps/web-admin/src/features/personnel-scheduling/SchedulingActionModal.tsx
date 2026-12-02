@@ -56,7 +56,7 @@ export function SchedulingActionModal({
   const [invalid, setInvalid] = useState('');
   const decide = action.startsWith('decide_'),
     backfill = action === 'backfill',
-    // “提到我的项目”在弹窗中选择长期（transfer）或短期（loan）使用，提交时映射为对应动作。
+    // 发起调配时在弹窗中选择长期（transfer）或短期（loan）使用。
     pick = action === 'pick';
   const usages = usageActions.filter((a) => rows.every((r) => r.actions.includes(a)));
   const targetRequired = targetActions.includes(action);

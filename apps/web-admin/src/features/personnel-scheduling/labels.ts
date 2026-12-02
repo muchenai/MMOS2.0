@@ -110,7 +110,7 @@ export const labels: Record<string, string> = {
   // 在项人员中的 transfer 只用于同一 PM 名下调整项目；跨 PM 统一走 pick。
   transfer: '调整项目',
   loan: '短期使用',
-  pick: '提到我的项目',
+  pick: '发起调配',
   rest: '安排调休',
   claim: '提取到我的项目',
   cancel_rest: '取消调休',

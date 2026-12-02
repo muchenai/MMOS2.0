@@ -334,10 +334,13 @@ class MonthlyCostLabelRate(models.Model):
     reference_salary_lower = models.PositiveIntegerField(null=True, blank=True)
     reference_salary_upper = models.PositiveIntegerField(null=True, blank=True)
     source_record_id = models.CharField(max_length=128, blank=True)
+    manually_maintained = models.BooleanField(default=False)
+    version = models.PositiveIntegerField(default=1)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         default_permissions = ()
+        permissions = [("maintain_cost_grade_rates", "维护全局分级成本标准")]
         constraints = [
             models.UniqueConstraint(fields=["month", "label"], name="payroll_month_label_rate_uq"),
             models.CheckConstraint(
@@ -347,3 +350,20 @@ class MonthlyCostLabelRate(models.Model):
 
     def __str__(self):
         return f"{self.month:%Y-%m} {self.label}"
+
+
+class CostGradeRateChange(models.Model):
+    """Finance-owned amount audit. The general operation log references this record by ID."""
+
+    rate = models.ForeignKey(MonthlyCostLabelRate, on_delete=models.PROTECT)
+    actor = models.ForeignKey("iam.User", on_delete=models.PROTECT)
+    previous_month = models.DateField(null=True)
+    previous_rate = models.DecimalField(max_digits=12, decimal_places=2, null=True)
+    daily_rate = models.DecimalField(max_digits=12, decimal_places=2)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        default_permissions = ()
+
+    def __str__(self):
+        return f"CostGradeRateChange:{self.pk}"

@@ -1118,12 +1118,16 @@ def recalculate_december_preview(target_id):
     return execute(target_id)
 
 
-def invalidate_person_cost_labels(person_ids, month):
-    from .use_cases.operations.december_recalculation import (
-        invalidate_person_cost_labels as execute,
-    )
+def invalidate_person_cost_labels(person_ids, month, *, until_month=None):
+    from .use_cases.operations.grade_recalculation import invalidate_costs
 
-    return execute(person_ids, month)
+    return invalidate_costs(month, until_month, person_ids=person_ids)
+
+
+def invalidate_grade_costs(label, start_month, until_month):
+    from .use_cases.operations.grade_recalculation import invalidate_costs
+
+    return invalidate_costs(start_month, until_month, grade=label)
 
 
 def invalidate_operating_calendar(company_id, day):
@@ -1582,6 +1586,7 @@ __all__ += [
     "position_cost_recalculation_status",
     "retry_position_cost_recalculation",
     "recover_position_cost_recalculations",
+    "invalidate_grade_costs",
     "invalidate_person_cost_labels",
     "invalidate_position_cost_mapping",
     "invalidate_legacy_position_cost_snapshots",
@@ -2608,6 +2613,9 @@ from .use_cases.personnel_todos import (  # noqa: E402
 )
 from .use_cases.personnel_todos import (  # noqa: E402
     personnel_schedule_todos as personnel_schedule_todos,  # noqa: E402
+)
+from .use_cases.personnel_todos import (  # noqa: E402
+    scheduling_pending_inbox_items as scheduling_pending_inbox_items,
 )
 from .use_cases.personnel_transfers import (  # noqa: E402
     activate_personnel_transfer as activate_personnel_transfer,

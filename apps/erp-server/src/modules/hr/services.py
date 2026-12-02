@@ -57,6 +57,7 @@ from .use_cases.monthly_cost_labels import (
     import_monthly_cost_label,
     monthly_cost_label_import_batch,
     monthly_cost_labels,
+    person_monthly_cost_label,
     save_person_monthly_cost_label,
 )
 from .use_cases.operating_positions import operating_position_projection
@@ -288,6 +289,7 @@ __all__ = [
     "import_monthly_cost_label",
     "monthly_cost_label_import_batch",
     "monthly_cost_labels",
+    "person_monthly_cost_label",
     "save_person_monthly_cost_label",
     "person_detail",
     "person_bank_accounts",

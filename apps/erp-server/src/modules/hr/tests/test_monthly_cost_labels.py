@@ -39,6 +39,43 @@ def login(client, actor):
 
 
 @pytest.mark.django_db
+def test_grade_carries_forward_until_next_confirmation_and_rejects_stale_edits(editor, client):
+    _, person = editor
+    url = f"/api/v1/hr/people/{person.pk}/monthly-cost-label"
+    december = services.import_monthly_cost_label(
+        person_id=person.pk,
+        month=MONTH,
+        label="L3",
+        delivery_line="方言交付线",
+        source_record_id="rec3",
+    )
+    january = {"month": "2027-01-01"}
+    inherited = client.get(url, january)
+    assert inherited.status_code == 200
+    assert inherited.json() == {**december, **january}
+    february = {"month": "2027-02-01", "label": "PM", "expected_version": december["version"]}
+    assert client.put(url, february, content_type="application/json").status_code == 200
+    corrected = client.put(
+        url,
+        {**january, "label": "QA", "expected_version": december["version"]},
+        content_type="application/json",
+    )
+    assert corrected.status_code == 200
+    assert (
+        client.put(
+            url,
+            {**january, "label": "L4", "expected_version": december["version"]},
+            content_type="application/json",
+        ).status_code
+        == 409
+    )
+    assert client.get(url, {"month": "2026-12-01"}).json()["label"] == "L3"
+    assert client.get(url, january).json()["label"] == "QA"
+    assert client.get(url, {"month": "2027-03-01"}).json()["label"] == "PM"
+    assert client.get(url, {"month": "2026-11-01"}).status_code == 422
+
+
+@pytest.mark.django_db
 def test_source_and_manual_precedence(editor, client):
     _, person = editor
     first, second = list(payroll.december_cost_labels())[:2]
@@ -180,9 +217,9 @@ def test_batch_invalidates_distinct_changed_people_once_and_audits_together(edit
     invalidations = []
     invalidate = annotation.invalidate_person_cost_labels
 
-    def count_invalidation(person_ids, month):
+    def count_invalidation(person_ids, month, *, until_month=None):
         invalidations.append((person_ids, month))
-        return invalidate(person_ids, month)
+        return invalidate(person_ids, month, until_month=until_month)
 
     monkeypatch.setattr(annotation, "invalidate_person_cost_labels", count_invalidation)
     second = Person.objects.create(name="另一成员", company=person.company)

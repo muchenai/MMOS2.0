@@ -14,7 +14,6 @@ import { formatDateTime } from "../../shared/presentation/dateTime";
 import type { Schema } from "../projects/api";
 import { OutputBackfillTodo } from "./OutputBackfillTodo";
 import { TodoList } from "./TodoList";
-import { SchedulingTodoLinks } from './SchedulingTodoLinks';
 import "./todos.css";
 
 import { AttendanceTodo } from '../attendance/AttendanceTodo';
@@ -186,8 +185,8 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
   </ReviewWorkspace>;
 }
 
-export default function TodoPage({ path, navigate, canManageSigning = false, canViewInvoiceTasks = false, canProcessInvoices = false, canReadScheduling = false }: { path: string; navigate: (path: string) => void; canManageSigning?: boolean; canViewInvoiceTasks?: boolean; canProcessInvoices?: boolean; canReadScheduling?: boolean }) {
-  if (path === "/todos") return <>{canReadScheduling && <SchedulingTodoLinks navigate={navigate}/>}<TodoList navigate={navigate} canManageSigning={canManageSigning} canViewInvoiceTasks={canViewInvoiceTasks} canProcessInvoices={canProcessInvoices} /></>;
+export default function TodoPage({ path, navigate, canManageSigning = false, canViewInvoiceTasks = false, canProcessInvoices = false }: { path: string; navigate: (path: string) => void; canManageSigning?: boolean; canViewInvoiceTasks?: boolean; canProcessInvoices?: boolean }) {
+  if (path === "/todos") return <TodoList navigate={navigate} canManageSigning={canManageSigning} canViewInvoiceTasks={canViewInvoiceTasks} canProcessInvoices={canProcessInvoices} />;
 
   const match = /^\/todos\/(\d+)$/.exec(path);
   return match ? <TodoDetail key={match[1]} id={Number(match[1])} navigate={navigate} /> : <PageState state="forbidden" />;

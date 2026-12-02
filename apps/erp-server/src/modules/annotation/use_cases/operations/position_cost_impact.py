@@ -12,7 +12,7 @@ from modules.hr.services import operating_position_projection
 from modules.organization.models import Position
 
 from ..output_person_types import classify_output_person
-from .december_costs import CUTOVER, DECEMBER, JANUARY
+from .monthly_pricing import GRADE_START
 from .periods import PeriodKind, resolve_operating_periods
 from .sources import (
     fact_has_current_attempt,
@@ -60,8 +60,7 @@ def _position_cost_targets(
             projects |= Q(
                 project_id=project_id, work_date__gte=week, work_date__lt=week + timedelta(days=7)
             )
-    if today >= CUTOVER:
-        dates &= ~Q(work_date__gte=DECEMBER, work_date__lt=JANUARY)
+    dates &= Q(work_date__lt=GRADE_START)
     facts = list(
         ProjectOutputFact.objects.filter(
             projects,

@@ -36,7 +36,9 @@ it("refreshes signing tasks after a save event and clears rows after revoked acc
   act(() => window.dispatchEvent(new Event(TODO_CHANGED)));
   await screen.findByText("待签单项目");
   let finish!: (value: unknown) => void;
-  get.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+  get.mockImplementation((path: string) => path.endsWith('project-signing-todos')
+    ? new Promise(resolve => { finish = resolve; })
+    : Promise.resolve(ok({ count: 0, items: [] })));
   act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));
   expect(screen.queryByText("待签单项目")).not.toBeInTheDocument();
   view.rerender(<TodoPage path="/todos" navigate={vi.fn()} canManageSigning={false} />);

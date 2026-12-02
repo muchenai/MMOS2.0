@@ -134,10 +134,13 @@ def project_work_items(
     scheduling = (
         list(schedule_work_items(actor, search.strip())) if category in {"ALL", "PROJECT"} else []
     )
+    has_scheduling_access = bool(scheduling)
+    if category == "PROJECT":
+        scheduling = [row for row in scheduling if row["kind"] == "PERSONNEL_COORDINATE"]
     try:
         projects = visible_projects(actor)
     except PermissionDenied:
-        if not scheduling:
+        if not has_scheduling_access:
             raise
         return {"count": len(scheduling), "items": scheduling[offset : offset + limit]}
     person_id = active_person_id(actor)
