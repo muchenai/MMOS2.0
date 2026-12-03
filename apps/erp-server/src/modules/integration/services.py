@@ -95,6 +95,11 @@ from .use_cases.finance_approval_source import (
 )
 from .use_cases.finance_approval_summary import finance_approval_payment_summary
 from .use_cases.finance_part_time_snapshot import part_time_source_snapshot
+from .use_cases.historical_person_source import (
+    historical_person_source_configured,
+    link_verified_feishu_mapping,
+    lookup_historical_person_source,
+)
 from .use_cases.holiday_calendar import (
     HolidayCalendarError,
     fetch_holiday_calendar,
@@ -169,6 +174,9 @@ __all__ = [
     "FinanceApprovalSource",
     "FinanceApprovalSourceError",
     "read_finance_approval_source",
+    "historical_person_source_configured",
+    "link_verified_feishu_mapping",
+    "lookup_historical_person_source",
     "HolidayCalendarError",
     "fetch_holiday_calendar",
     "validate_holiday_year",

@@ -118,13 +118,9 @@ class AttendanceProtocolTests(unittest.TestCase):
             ):
                 attendance = clock.AttendanceClock(original)
                 observed = datetime(2026, 10, 12, tzinfo=UTC)
-                self.assertEqual(
-                    attendance.now().isoformat(), "2026-10-03T23:59:59+08:00"
-                )
+                self.assertEqual(attendance.now().isoformat(), "2026-10-03T23:59:59+08:00")
                 self.assertEqual(attendance.now(real_now=observed), attendance.now())
-                self.assertEqual(
-                    original.now().isoformat(), "2026-10-14T00:00:00+00:00"
-                )
+                self.assertEqual(original.now().isoformat(), "2026-10-14T00:00:00+00:00")
                 self.assertEqual(attendance.localdate(), "real-date")
                 path.write_text("{}")
                 self.assertEqual(attendance.now(), original.now())

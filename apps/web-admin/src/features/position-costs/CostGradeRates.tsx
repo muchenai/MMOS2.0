@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, DatePicker, Form, Input, Modal, Space, Table } from 'antd';
+import { Alert, Button, DatePicker, Form, Input, Modal, Table } from 'antd';
 import dayjs from 'dayjs';
 import { FilterPanel, ScrollableListPage } from '@mmos/ui';
 import { ApiError, type Schema } from '../projects/api';
@@ -57,10 +57,15 @@ export function CostGradeRates({ allowMonthSelection, openHistory }: {
       <Button type="link" onClick={() => setEditing(row)}>改价</Button> }] : []),
   ];
   return <div className="position-costs"><ScrollableListPage title="成本级别" showTitle={false}
-    actions={<Space>{openHistory && <Button onClick={openHistory}>历史岗位标准</Button>}<Button onClick={reload}>刷新</Button></Space>}
-    filters={allowMonthSelection ? <FilterPanel><label htmlFor="grade-month">适用月份</label><DatePicker id="grade-month" picker="month"
-      minDate={dayjs('2026-12-01')} allowClear={false} value={selectedMonth ? dayjs(selectedMonth) : null}
-      onChange={value => { if (value) { reload(); setMonth(value.format('YYYY-MM')); } }} /></FilterPanel> : undefined}>
+    filters={(allowMonthSelection || openHistory) && (
+      <FilterPanel>
+        {allowMonthSelection && <label htmlFor="grade-month">适用月份</label>}
+        {allowMonthSelection && <DatePicker id="grade-month" picker="month"
+          minDate={dayjs('2026-12-01')} allowClear={false} value={selectedMonth ? dayjs(selectedMonth) : null}
+          onChange={value => { if (value) { reload(); setMonth(value.format('YYYY-MM')); } }} />}
+        {openHistory && <Button onClick={openHistory}>历史岗位标准</Button>}
+      </FilterPanel>
+    )}>
     {page ? <Table<Grade> rowKey="label" dataSource={page.items} columns={columns} pagination={false} scroll={{ x: 620 }}
       locale={{ emptyText: '暂无标准' }} /> : <ResourceState error={state.error} reload={reload} />}
   </ScrollableListPage>

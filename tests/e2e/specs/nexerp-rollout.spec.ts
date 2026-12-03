@@ -35,11 +35,11 @@ for (const family of ["trials", "requirement", "people", "todo", "finance", "per
     } else if (family === "requirement") {
       await page.goto("/requirements/new");
       await expect(page.getByRole("heading", { name: "创建需求", exact: true })).toBeVisible();
-      await page.getByRole("button", { name: "识别并填充", exact: true }).click();
-      await expect(page.getByText("请先粘贴原始需求文字。", { exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "识别填充", exact: true }).click();
+      await expect(page.getByText("请填写原始需求", { exact: true })).toBeVisible();
       await page.getByRole("textbox", { name: /需求名称/ }).fill("合成需求录入");
       await expect(page.getByRole("textbox", { name: /需求名称/ })).toHaveValue("合成需求录入");
-      surface = page.locator(".requirement-fields-panel");
+      surface = page.locator("form section").filter({ has: page.getByRole("heading", { name: "客户与需求", exact: true }) }).locator("..");
     } else if (family === "people") {
       await page.goto("/people");
       await expect(page.getByRole("heading", { name: "人员主库", exact: true })).toBeVisible();
@@ -55,24 +55,30 @@ for (const family of ["trials", "requirement", "people", "todo", "finance", "per
     } else if (family === "finance") {
       await page.goto("/invoices");
       await page.getByRole("tab", { name: "发票", exact: true }).click();
-      surface = page.getByRole("region", { name: "开票表格区" });
+      surface = page.getByRole("region", { name: "开票", exact: true }).locator(".erp-scroll-list-body");
       await expect(page.getByText("SYNTH-INV-002", { exact: true })).toBeVisible();
       await page.getByPlaceholder("搜索台账", { exact: true }).fill("SYNTH");
       await page.getByPlaceholder("搜索台账", { exact: true }).press("Enter");
     } else if (family === "permissions") {
       await page.goto("/permissions?tab=roles");
-      await expect(page.getByRole("heading", { name: "权限管理", exact: true })).toBeVisible();
+      await expect(page.getByRole("tab", { name: "角色管理", selected: true })).toBeVisible();
       await page.getByRole("button", { name: "新建角色", exact: true }).click();
       await expect(page.getByRole("dialog")).toBeVisible();
       await page.getByRole("dialog").getByRole("button", { name: /取\s*消/ }).click();
     } else {
       await page.goto("/directory-sync");
       await expect(page.getByRole("heading", { name: "飞书同步中心", exact: true })).toBeVisible();
-      await page.getByRole("tab", { name: "账号开通", exact: true }).click();
-      await expect(page.getByRole("tab", { name: "账号开通", exact: true })).toHaveAttribute("aria-selected", "true");
-      await expect(page.getByText("尚无已核实的同步配置，请按升级说明完成公司及飞书配置初始化。", { exact: true })).toBeVisible();
+      await expect(page.getByText("暂无同步来源", { exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "配置", exact: true }).click();
+      await page.getByRole("tab", { name: "审批映射", exact: true }).click();
+      await expect(page.getByRole("tab", { name: "审批映射", exact: true })).toHaveAttribute("aria-selected", "true");
+      await expect(page.getByText("暂无同步来源", { exact: true })).toBeVisible();
     }
-    await expect(surface).toHaveCSS("background-image", /linear-gradient/);
+    if (family === "requirement" || family === "todo") {
+      await expect(surface).toHaveCSS("background-color", "rgb(255, 255, 255)");
+    } else {
+      await expect(surface).toHaveCSS("background-image", /linear-gradient/);
+    }
     for (const width of [1440, 1366, 720, 390, 320]) {
       await page.setViewportSize({ width, height: width >= 720 ? 1000 : 844 });
       const layout = await page.evaluate(() => ({

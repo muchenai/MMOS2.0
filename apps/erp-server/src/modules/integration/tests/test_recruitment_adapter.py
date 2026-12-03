@@ -195,7 +195,15 @@ def test_prepare_maps_request_id_for_text_number_field(monkeypatch):
     assert result["需求提报ID"] == "458"
 
 
-def test_url_styled_text_field_is_accepted():
+@pytest.mark.parametrize(
+    "returned",
+    [
+        "https://example.com/test",
+        {"link": "https://example.com/test", "text": "招聘笔试题"},
+        [{"type": "url", "link": "https://example.com/test", "text": "招聘笔试题"}],
+    ],
+)
+def test_url_styled_text_field_is_accepted(returned):
     from modules.integration.feishu.recruitment_fields import FIELDS as DEFINITIONS
 
     written_test_id = dict((key, field_id) for key, field_id, _ in DEFINITIONS)["written_test"]
@@ -211,17 +219,124 @@ def test_url_styled_text_field_is_accepted():
         json={
             "code": 0,
             "data": {
-                "record": {"record_id": "rec123", "fields": {**fields, "需求提报ID": "REQ-123"}}
+                "record": {
+                    "record_id": "rec123",
+                    "fields": {**fields, "笔试链接": returned, "需求提报ID": "REQ-123"},
+                }
             },
         },
     )
     mock, calls = transport(metadata=metadata, read_response=read)
 
-    result = FeishuRecruitmentClient(mock).send(fields, client_token=TOKEN)
+    client = FeishuRecruitmentClient(mock)
+    result = client.send(fields, client_token=TOKEN)
 
     assert result["record_id"] == "rec123"
     write = next(request for request in calls if request.url.path.endswith("/records"))
-    assert json.loads(write.content)["fields"]["笔试链接"] == "https://example.com/test"
+    assert json.loads(write.content)["fields"]["笔试链接"] == {
+        "link": "https://example.com/test",
+        "text": "https://example.com/test",
+    }
+    assert client.verify(fields, record_id="rec123") == result
+
+
+@pytest.mark.parametrize(
+    ("expected", "actual"),
+    [
+        (
+            "https://example.com/test",
+            {"link": "https://example.com/other", "text": "https://example.com/test"},
+        ),
+        (
+            "https://example.com/test",
+            [
+                {
+                    "type": "url",
+                    "link": "https://example.com/other",
+                    "text": "https://example.com/test",
+                }
+            ],
+        ),
+        ("部门", [{"type": "url", "link": "https://example.com/test", "text": "部门"}]),
+        ("https://example.com/test", [{"type": "text", "text": "https://example.com/test"}]),
+    ],
+)
+def test_url_readback_rejects_only_matching_display_text(expected, actual):
+    metadata = [
+        {"field_id": "fldOt8YEyy", "field_name": "笔试链接", "type": 15},
+        {"field_id": "fldU4ZpYnR", "field_name": "编号", "type": 1005},
+    ]
+    record = {"record_id": "rec123", "fields": {"笔试链接": actual, "编号": "REQ-123"}}
+    response = httpx.Response(200, json={"code": 0, "data": {"record": record}})
+    mock, calls = transport(metadata=metadata, read_response=response)
+    with pytest.raises(RecruitmentDeliveryError) as error:
+        FeishuRecruitmentClient(mock).verify({"笔试链接": expected}, record_id="rec123")
+    assert error.value.code == "readback_mismatch"
+    assert not any(request.url.path.endswith("/records") for request in calls)
+
+
+@pytest.mark.parametrize("kind", [1, 15])
+def test_legacy_department_plain_text_requires_plain_text(kind):
+    metadata = [
+        {"field_id": "fldS5TeF5t", "field_name": "归属部门", "type": kind},
+        {"field_id": "fldU4ZpYnR", "field_name": "编号", "type": 1005},
+    ]
+    fields = {"归属部门": "部门"}
+    for actual, matches in (
+        ([{"type": "text", "text": "部门"}], True),
+        ([{"type": "url", "text": "部门", "link": "https://example.com/other"}], False),
+    ):
+        record = {"record_id": "rec123", "fields": {"编号": "REQ-123", "归属部门": actual}}
+        read = httpx.Response(200, json={"code": 0, "data": {"record": record}})
+        mock, _ = transport(metadata=metadata, read_response=read)
+        client = FeishuRecruitmentClient(mock)
+        if matches:
+            assert client.verify(fields, record_id="rec123")["external_number"] == "REQ-123"
+        else:
+            with pytest.raises(RecruitmentDeliveryError, match="回读值"):
+                client.verify(fields, record_id="rec123")
+
+
+def test_unrecognized_url_field_cannot_verify_a_previous_field_by_name():
+    metadata = [
+        {"field_id": "fldDifferent", "field_name": "笔试链接", "type": 15},
+        {"field_id": "fldU4ZpYnR", "field_name": "编号", "type": 1005},
+    ]
+    url = "https://example.com/test"
+    record = {
+        "record_id": "rec123",
+        "fields": {"编号": "1", "笔试链接": {"link": url, "text": "题"}},
+    }
+    read = httpx.Response(200, json={"code": 0, "data": {"record": record}})
+    mock, _ = transport(metadata=metadata, read_response=read)
+    with pytest.raises(RecruitmentDeliveryError, match="回读值"):
+        FeishuRecruitmentClient(mock).verify({"笔试链接": url}, record_id="rec123")
+
+
+@pytest.mark.parametrize(
+    "bindings",
+    [
+        [],
+        [("fldDifferent", 15)],
+        [("fldOt8YEyy", 2)],
+        [("fldDifferent", 15), ("fldOt8YEyy", 15)],
+        [("fldOt8YEyy", 15), ("fldDifferent", 15)],
+        [("fldOt8YEyy", 15), ("fldseciEHR", 15)],
+    ],
+)
+def test_recovery_checks_field_identity_before_equal_strings(bindings):
+    metadata = [
+        {"field_name": "笔试链接", "field_id": field_id, "type": kind}
+        for field_id, kind in bindings
+    ] + [{"field_id": "fldU4ZpYnR", "field_name": "编号", "type": 1005}]
+    fields = {"笔试链接": "https://example.com/test"}
+    record = {"record_id": "rec123", "fields": {**fields, "编号": "1"}}
+    read = httpx.Response(200, json={"code": 0, "data": {"record": record}})
+    mock, calls = transport(metadata=metadata, read_response=read)
+    with pytest.raises(RecruitmentDeliveryError, match="回读值") as exc:
+        FeishuRecruitmentClient(mock).verify(fields, record_id="rec123")
+    assert exc.value.record_id == "rec123"
+    assert not any(r.method in ("POST", "PUT") and "/records" in r.url.path for r in calls)
 
 
 @pytest.mark.parametrize(
@@ -303,7 +418,13 @@ def test_prepare_uses_current_field_names_and_frozen_hr(monkeypatch):
     )
 
 
-def test_prepare_maps_new_target_text_fields(monkeypatch):
+@pytest.mark.parametrize(
+    ("single_type", "location_type", "location_value"),
+    [(3, 4, ["线上", "驻场"]), (1, 1, "线上、驻场"), (15, 15, "线上、驻场")],
+)
+def test_create_and_verify_recruitment_field_variants(
+    monkeypatch, single_type, location_type, location_value
+):
     from modules.integration.feishu.recruitment_fields import FIELDS as DEFINITIONS
 
     snapshot = {
@@ -325,10 +446,15 @@ def test_prepare_maps_new_target_text_fields(monkeypatch):
         "hr": "张三",
         "synchronized": "是",
     }
-    text_fields = {"department", "work_locations", "ownership"}
+    types = {
+        "department": single_type,
+        "work_locations": location_type,
+        "ownership": single_type,
+        "written_test": 15,
+    }
     metadata = []
     for key, field_id, expected_type in DEFINITIONS:
-        actual_type = 15 if key == "written_test" else 1 if key in text_fields else expected_type
+        actual_type = types.get(key, expected_type)
         field = {
             "field_id": field_id,
             "field_name": "当前" + key,
@@ -356,9 +482,53 @@ def test_prepare_maps_new_target_text_fields(monkeypatch):
     )
 
     assert result["当前department"] == "项目经理"
-    assert result["当前work_locations"] == "线上、驻场"
+    assert result["当前work_locations"] == location_value
     assert result["当前ownership"] == "cc"
-    assert result["当前written_test"] == "https://example.com/test"
+    assert result["当前written_test"] == {
+        "link": "https://example.com/test",
+        "text": "https://example.com/test",
+    }
+    metadata.append({"field_id": "fldU4ZpYnR", "field_name": "编号", "type": 1005})
+    actual = {**result, "编号": "REQ-123"}
+    if location_type == 4:
+        actual["当前work_locations"] = ["驻场", "线上"]
+    read = httpx.Response(
+        200, json={"code": 0, "data": {"record": {"record_id": "rec123", "fields": actual}}}
+    )
+    mock, calls = transport(read_response=read)
+    client = FeishuRecruitmentClient(mock)
+    assert client.send(result, client_token=TOKEN) == client.verify(result, record_id="rec123")
+    write = next(request for request in calls if request.url.path.endswith("/records"))
+    assert json.loads(write.content)["fields"] == result
+
+
+@pytest.mark.parametrize(
+    ("field_id", "kind", "value", "error"),
+    [
+        ("fldS5TeF5t", 3, "未知选项", "option_mapping_missing"),
+        ("fld74fnPMf", 4, ["线上", "未知选项"], "option_mapping_missing"),
+        ("fldNKpXEOv", 3, "未知选项", "option_mapping_missing"),
+        ("fldS5TeF5t", 4, ["线上"], "field_mapping_invalid"),
+        ("fld74fnPMf", 3, "线上", "field_mapping_invalid"),
+        ("fldNKpXEOv", 2, 1, "field_mapping_invalid"),
+        ("fld74fnPMf", 1, ["线上"], "snapshot_invalid"),
+    ],
+)
+def test_changed_recruitment_field_rejects_unapproved_values_before_write(
+    field_id, kind, value, error
+):
+    field = {
+        "field_id": field_id,
+        "field_name": "招聘字段",
+        "type": kind,
+        "property": {"options": [{"name": "线上"}]},
+    }
+    number = {"field_id": "fldU4ZpYnR", "field_name": "编号", "type": 1005}
+    mock, calls = transport(metadata=[field, number])
+    with pytest.raises(RecruitmentDeliveryError) as exc:
+        FeishuRecruitmentClient(mock).send({"招聘字段": value}, client_token=TOKEN)
+    assert exc.value.code == error
+    assert not any(r.url.path.endswith("/records") for r in calls)
 
 
 def test_bad_tenant_blocks_before_identity_or_http(settings):

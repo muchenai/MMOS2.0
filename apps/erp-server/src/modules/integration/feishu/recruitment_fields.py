@@ -3,10 +3,10 @@
 # Key, field ID and expected Bitable type. Names always come from live metadata.
 FIELDS = (
     ("applicant", "fldXPGWU6n", 11),
-    ("department", "fldS5TeF5t", 1),
-    ("work_locations", "fld74fnPMf", 1),
+    ("department", "fldS5TeF5t", 3),
+    ("work_locations", "fld74fnPMf", 4),
     ("position", "fld5jGsFex", 4),
-    ("ownership", "fldNKpXEOv", 1),
+    ("ownership", "fldNKpXEOv", 3),
     ("capability_direction", "fldrMrJycY", 3),
     ("project_overview", "fldseciEHR", 1),
     ("priority", "fldiFIe5t0", 3),
@@ -37,3 +37,6 @@ FIELDS = (
     ("synchronized", "fldaUWJ5FF", 3),
     ("submitted_at", "fldsnVKoKh", 5),
 )
+
+# Earlier versions of the target table stored these selections as text or URL fields.
+LEGACY_TEXT_FIELD_IDS = {"fldS5TeF5t", "fld74fnPMf", "fldNKpXEOv"}

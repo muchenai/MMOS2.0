@@ -12,6 +12,7 @@ from ..feishu.recruitment_client import (
     NUMBER_FIELD_ID,
     FeishuRecruitmentClient,
     RecruitmentDeliveryError,
+    encode_recruitment_url,
     field_type_matches,
     identifier,
 )
@@ -117,18 +118,19 @@ def prepare_recruitment_delivery(
             raise RecruitmentDeliveryError("metadata_invalid")
         by_id[item["field_id"]] = item
     result = {}
-    for key, field_id, field_type in FIELDS:
+    for key, field_id, expected_type in FIELDS:
         if update_only and key not in ("hr", "synchronized"):
             continue
         field = by_id.get(field_id)
         if (
             not field
-            or not field_type_matches(field_type, field.get("type"))
+            or not field_type_matches(field_id, expected_type, field.get("type"))
             or not field.get("field_name")
         ):
             raise RecruitmentDeliveryError(
                 "field_mapping_invalid", f"招聘字段 {field_id} 缺失或类型变化"
             )
+        field_type = field["type"]
         value = values.get(key)
         if value in (None, "", []):
             continue
@@ -152,13 +154,13 @@ def prepare_recruitment_delivery(
             value = "、".join(str(item) for item in value if item not in (None, ""))
         elif field_type == 5:
             value = _milliseconds(value)
-        result[field["field_name"]] = value
+        result[field["field_name"]] = encode_recruitment_url(value) if field_type == 15 else value
     number_field = by_id.get(NUMBER_FIELD_ID)
     if (
         not update_only
         and recruitment_request_id is not None
         and number_field
-        and field_type_matches(1, number_field.get("type"))
+        and field_type_matches(NUMBER_FIELD_ID, 1, number_field.get("type"))
     ):
         result[number_field["field_name"]] = str(recruitment_request_id)
     return result

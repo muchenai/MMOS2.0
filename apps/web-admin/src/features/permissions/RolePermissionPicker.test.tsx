@@ -76,3 +76,28 @@ it('prevents selecting pending permissions while preserving an existing pending 
   fireEvent.click(screen.getByRole('button',{name:'加入待保存配置'}));
   expect(change).toHaveBeenCalledWith([pending.code,permissions[0].code]);
 });
+
+it('supports one-click select all for finance-only filters and across the full catalog while preserving read-only codes', () => {
+  const change = vi.fn();
+  const financeRows: State['catalog'] = [
+    catalogPermission({ code: 'iam.fin_bank_account_view', name: '银行账户 · 账号 · 完整查看', module: 'iam', object: 'bank', action: 'view', page_key: 'banking', finance_resource: 'bank', finance_resource_label: '银行账户', finance_field: 'account', finance_field_name: '账号', finance_action: 'view', finance_action_label: '完整查看' }),
+    catalogPermission({ code: 'iam.fin_bank_account_edit', name: '银行账户 · 账号 · 修改', module: 'iam', object: 'bank', action: 'edit', page_key: 'banking', finance_resource: 'bank', finance_resource_label: '银行账户', finance_field: 'account', finance_field_name: '账号', finance_action: 'edit', finance_action_label: '修改' }),
+  ];
+  const allRows = [...permissions, ...financeRows];
+  render(<AppProviders><MenuPagesContext.Provider value={menuPagesFixture}><RolePermissionPicker permissions={allRows} selectedCodes={['old']} onChange={change} /></MenuPagesContext.Provider></AppProviders>);
+  fireEvent.click(screen.getByRole('button', { name: '添加权限' }));
+  const dialog = within(screen.getByRole('dialog', { name: '添加角色权限' }));
+  fireEvent.click(within(dialog.getByRole('navigation', { name: '菜单位置' })).getByRole('button', { name: '财务' }));
+  // Only finance rows match, so no standard table renders; top select-all still selects every finance permission.
+  fireEvent.click(dialog.getByRole('checkbox', { name: '选择当前筛选结果' }));
+  expect(dialog.getByText('已选择 3 项')).toBeInTheDocument();
+  // One-click select all across the entire catalog works even while filtered.
+  fireEvent.click(dialog.getByRole('button', { name: '一键全选全部权限' }));
+  expect(dialog.getByText('已选择 5 项')).toBeInTheDocument();
+  // Clearing removes only grantable permissions and preserves the read-only historical permission.
+  fireEvent.click(dialog.getByRole('button', { name: '清空已选' }));
+  expect(dialog.getByText('已选择 1 项')).toBeInTheDocument();
+  fireEvent.click(dialog.getByRole('button', { name: '一键全选全部权限' }));
+  fireEvent.click(dialog.getByRole('button', { name: '加入待保存配置' }));
+  expect(change).toHaveBeenCalledWith(['old', 'annotation.view_project', 'hr.manage_people', 'iam.fin_bank_account_view', 'iam.fin_bank_account_edit']);
+});

@@ -94,7 +94,7 @@ test("retained IAM and audit rights use real UI preview, scoped access, explicit
     expect(self.items.every((row: { actor_id: number }) => row.actor_id === identities.retained_recipient.user_id)).toBe(true);
     const employee = await ordinary.newPage();
     await employee.goto("/permissions?tab=roles");
-    await expect(employee.getByRole("heading", { name: "权限管理", exact: true })).toBeVisible();
+    await expect(employee.getByRole("tab", { name: "角色管理", selected: true })).toBeVisible();
     await expect(employee.getByRole("button", { name: "新建角色", exact: true })).toHaveCount(0);
     await employee.goto("/person-links");
     await expect(employee.getByText("对象不存在或当前账号无权访问", { exact: true })).toBeVisible();

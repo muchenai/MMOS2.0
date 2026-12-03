@@ -561,3 +561,63 @@ it("retains original person IDs in archived configuration detail", async () => {
   expect(dialog.getByText("88")).toBeInTheDocument();
   expect(dialog.queryByRole("button", { name: "删除授权" })).not.toBeInTheDocument();
 });
+
+it("omits the redundant page header bar and enables sticky-list layout", async () => {
+  get.mockResolvedValue(ok({ ...base, catalog }));
+  const { container } = render(<AppProviders><PermissionManagementPage canManage /></AppProviders>);
+  expect(await screen.findByRole("tab", { name: "找权限", selected: true })).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "权限管理" })).not.toBeInTheDocument();
+  expect(container.querySelector(".erp-page-header")).toBeNull();
+  const root = container.querySelector("#page-title");
+  expect(root).toHaveClass("erp-sticky-list");
+  expect(root).toHaveAttribute("aria-label", "权限管理");
+});
+
+it("selects and clears all grantable role permissions in one click while keeping historical ones", async () => {
+  const mixedCatalog: State["catalog"] = [
+    ...catalog,
+    catalogPermission({ code: "annotation.manage_all_projects", name: "旧全量管理", object: "project", action: "manage", integration_status: "historical", deprecated: true, supported_scopes: ["all"], page_key: "projects" }),
+    catalogPermission({ code: "iam.fin_bank_account_view", name: "银行账户 · 账号 · 完整查看", module: "iam", object: "bank", action: "view", page_key: "banking", finance_resource: "bank", finance_resource_label: "银行账户", finance_field: "account", finance_field_name: "账号", finance_action: "view", finance_action_label: "完整查看" }),
+  ];
+  const role = { id: 3, name: "全部职位", description: "", is_active: true, permission_codes: ["annotation.manage_all_projects"], version: 1 };
+  render(<AppProviders><MenuPagesContext.Provider value={menuPagesFixture}><PermissionEditor initial={{ kind: "role", ...role, reason: "全选角色权限", effect: "allow", include_descendants: false, target_type: "person" }} data={{ ...base, roles: [role], catalog: mixedCatalog }} onClose={vi.fn()} onSaved={vi.fn()} onDenied={vi.fn()} /></MenuPagesContext.Provider></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "一键全选全部权限" }));
+  fireEvent.click(screen.getByRole("button", { name: "预览影响" }));
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+  expect(post.mock.calls[0][1].body.permission_codes).toEqual(["annotation.manage_all_projects", "annotation.view_project", "annotation.change_project", "iam.fin_bank_account_view"]);
+  fireEvent.click(screen.getByRole("button", { name: "清空已选权限" }));
+  fireEvent.click(screen.getByRole("button", { name: "预览影响" }));
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+  expect(post.mock.calls[1][1].body.permission_codes).toEqual(["annotation.manage_all_projects"]);
+});
+
+it("one-click selects and clears all permissions of a role during person binding across pages and finance fields", async () => {
+  get.mockResolvedValue(ok([]));
+  const roleCatalog: State["catalog"] = [
+    catalogPermission({ code: "annotation.view_project", name: "查看本人项目", object: "project", action: "view", supported_scopes: ["self", "all"], page_key: "projects" }),
+    catalogPermission({ code: "annotation.view_bank_accounts", name: "查看银行账户", object: "bank_accounts", action: "view", supported_scopes: ["all"], page_key: "banking" }),
+    catalogPermission({ code: "iam.fin_bank_account_view", name: "银行账户 · 账号 · 完整查看", module: "iam", object: "bank", action: "view", supported_scopes: ["self", "all"], page_key: "banking", finance_resource: "bank", finance_resource_label: "银行账户", finance_field: "account", finance_field_name: "账号", finance_action: "view", finance_action_label: "完整查看" }),
+    catalogPermission({ code: "hr.manage_people", name: "维护人员", object: "person", action: "manage", integration_status: "pending", supported_scopes: ["all"], page_key: "people" }),
+    catalogPermission({ code: "annotation.outside_role", name: "角色外权限", object: "other", action: "view", supported_scopes: ["all"], page_key: "projects" }),
+  ];
+  const role = { id: 8, name: "全能角色", description: "", version: 1, is_active: true, permission_codes: ["annotation.view_project", "annotation.view_bank_accounts", "iam.fin_bank_account_view", "hr.manage_people"] };
+  render(<AppProviders><MenuPagesContext.Provider value={menuPagesFixture}><PermissionEditor initial={{ kind: "binding", name: "", description: "", effect: "allow", include_descendants: false, is_active: true, reason: "整角授权", role_id: 8, target_type: "person", person_ids: [7], scopes: [
+    { permission_code: "annotation.view_project", scope: "all", department_ids: [], person_ids: [] },
+  ] }} data={{ ...base, catalog: roleCatalog, people: [{ id: 7, name: "张三", status: "ACTIVE" }], roles: [role] } as State} onClose={vi.fn()} onSaved={vi.fn()} onDenied={vi.fn()} /></MenuPagesContext.Provider></AppProviders>);
+  const toggleAll = screen.getByRole("checkbox", { name: "一键全选该角色权限" });
+  expect(toggleAll).not.toBeChecked();
+  fireEvent.click(toggleAll);
+  expect(toggleAll).toBeChecked();
+  fireEvent.click(screen.getByRole("button", { name: "预览影响" }));
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+  expect(post.mock.calls[0][1].body.scopes).toEqual([
+    { permission_code: "annotation.view_project", scope: "all", department_ids: [], person_ids: [] },
+    { permission_code: "annotation.view_bank_accounts", scope: "all", department_ids: [], person_ids: [] },
+    { permission_code: "iam.fin_bank_account_view", scope: "self", department_ids: [], person_ids: [] },
+  ]);
+  fireEvent.click(toggleAll);
+  expect(toggleAll).not.toBeChecked();
+  fireEvent.click(screen.getByRole("button", { name: "预览影响" }));
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+  expect(post.mock.calls[1][1].body.scopes).toEqual([]);
+}, 30000);

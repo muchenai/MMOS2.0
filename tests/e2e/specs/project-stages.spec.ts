@@ -40,7 +40,7 @@ test("project stage dots navigate by mouse and keyboard, preserve context and su
   const positions = await dots.evaluateAll((nodes) => nodes.map((node) => {
     const r = node.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height };
   }));
-  expect(positions.every((r) => r.width === 10 && r.height === 10 && Math.abs(r.y - positions[0].y) < 1)).toBe(true);
+  expect(positions.every((r) => r.width === 12 && r.height === 12 && Math.abs(r.y - positions[0].y) < 1)).toBe(true);
   expect(positions[6].x - positions[0].x).toBe(144);
   await row.getByRole("link", { name: "报价：进行中" }).hover();
   await expect(page.getByRole("tooltip")).toContainText("报价：进行中");

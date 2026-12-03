@@ -399,7 +399,15 @@ def test_historical_person_check_requires_full_read_and_create_grants(roster):
     grant_operation(r.person, "hr.view_people", "self")
     assert r.client.get(url, query).status_code == 403
     grant_operation(r.person, "hr.view_people")
-    assert r.client.get(url, query).json() == {"already_recorded": True, "source_ready": False}
+    assert r.client.get(url, query).json() == {
+        "already_recorded": True,
+        "source_ready": False,
+        "source_evidence": None,
+    }
     missing = {"employee_no": "MCE00000124"}
-    assert r.client.get(url, missing).json() == {"already_recorded": False, "source_ready": False}
+    assert r.client.get(url, missing).json() == {
+        "already_recorded": False,
+        "source_ready": False,
+        "source_evidence": None,
+    }
     assert not Person.objects.filter(employee_no=missing["employee_no"]).exists()

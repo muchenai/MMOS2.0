@@ -40,12 +40,17 @@ export function PermissionGroups({ permissions, selectedCodes, onSelectGroup, ch
   const { menuPages, pages } = useMenuPages();
   const terms = searchTerms(search);
   const groups = groupByPage(permissions.filter(permission => matchPermission(permission, terms, pages)), menuPages);
+  const matchedSelectable = groups.flatMap(group => group.rows).filter((item) => !permissionIsReadOnly(item));
+  const matchedSelected = matchedSelectable.filter((item) => selectedCodes?.includes(item.code)).length;
   return <Space orientation="vertical" style={{ width: "100%", minWidth: 0 }}>
     <Input type="search" aria-label="搜索权限" placeholder="搜索权限名称、菜单页面、说明或代码，多个关键词用空格分隔" allowClear value={search} onChange={(event) => setSearch(event.target.value)} />
-    <Typography.Text type="secondary">
-      共 {permissions.length} 项权限{selectedCodes ? `，已选 ${permissions.filter((item) => selectedCodes.includes(item.code)).length} 项` : ""}
-      {terms.length ? `；匹配 ${groups.reduce((count, group) => count + group.rows.length, 0)} 项，分组选择仅作用于筛选结果` : ""}
-    </Typography.Text>
+    <Space wrap style={{ width: "100%", justifyContent: "space-between" }}>
+      <Typography.Text type="secondary">
+        共 {permissions.length} 项权限{selectedCodes ? `，已选 ${permissions.filter((item) => selectedCodes.includes(item.code)).length} 项` : ""}
+        {terms.length ? `；匹配 ${groups.reduce((count, group) => count + group.rows.length, 0)} 项，分组选择仅作用于筛选结果` : ""}
+      </Typography.Text>
+      {onSelectGroup && terms.length > 0 && <Checkbox aria-label="选择当前匹配的非财务权限" disabled={!matchedSelectable.length} checked={matchedSelectable.length > 0 && matchedSelected === matchedSelectable.length} indeterminate={matchedSelected > 0 && matchedSelected < matchedSelectable.length} onChange={(event) => onSelectGroup(matchedSelectable.map((item) => item.code), event.target.checked)}>全选匹配结果</Checkbox>}
+    </Space>
     {groups.length ? <Collapse defaultActiveKey={[...menuPages.map((page) => page.key), UNMAPPED_PAGE]} items={groups.map((group) => {
       const selectable = group.rows.filter((item) => !permissionIsReadOnly(item));
       const selected = selectable.filter((item) => selectedCodes?.includes(item.code)).length;

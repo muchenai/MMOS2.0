@@ -10,6 +10,11 @@ for (const width of [1440, 390]) {
     const url = "https://synthetic.feishu.cn/sheets/doc?sheet=selected";
     let previewCount = 0;
     const responses: Record<string, unknown> = {
+      [`${base}attendance/test-clock`]: {
+        enabled: false, mode: "DISABLED", active: false, can_manage: false,
+        revision: 0, timezone: "Asia/Shanghai",
+        real_now: "2026-10-29T00:00:00Z", business_now: "2026-10-29T00:00:00Z", expires_at: null,
+      },
       [`${base}capabilities`]: { ...legacyCapabilities, permissions_mode: "GRANULAR", operations: {
         "annotation.view_project_output": true,
         "annotation.view_project_output_configuration": true,
@@ -55,7 +60,7 @@ for (const width of [1440, 390]) {
     const modal = page.getByRole("dialog", { name: "产出来源配置" });
     await modal.getByRole("button", { name: "预览字段", exact: true }).click();
     await expect(modal.getByText("公式引用表 · 读取当前子表计算结果")).toBeVisible();
-    await expect(modal.getByText(/字段预览不代表全表校验通过/)).toBeVisible();
+    await expect(modal.getByText("同步时校验完整计算结果，读取失败保留历史记录。")).toBeVisible();
     await expect(modal.getByRole("button", { name: /预览字段/ })).not.toHaveClass(/ant-btn-loading/);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     await page.screenshot({ path: test.info().outputPath(`calculated-preview-${width}.png`) });

@@ -28,9 +28,9 @@ class AttendanceClock:
 
     def now(self, *, real_now=None):
         payload = json.loads(
-            owned_path(
-                "PROJECT_E2E_ATTENDANCE_CLOCK", "attendance-clock.json"
-            ).read_text(encoding="utf-8")
+            owned_path("PROJECT_E2E_ATTENDANCE_CLOCK", "attendance-clock.json").read_text(
+                encoding="utf-8"
+            )
         )
         if not payload.get("now"):
             return real_now if real_now is not None else self.original.now()

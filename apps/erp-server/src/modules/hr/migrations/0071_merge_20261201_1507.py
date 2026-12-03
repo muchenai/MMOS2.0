@@ -4,11 +4,9 @@ from django.db import migrations
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('hr', '0070_hr_query_performance_indexes'),
-        ('hr', '0070_work_experience_extraction'),
+        ("hr", "0070_hr_query_performance_indexes"),
+        ("hr", "0070_work_experience_extraction"),
     ]
 
-    operations = [
-    ]
+    operations = []

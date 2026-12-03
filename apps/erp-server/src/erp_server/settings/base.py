@@ -237,6 +237,14 @@ CELERY_TASK_TIME_LIMIT = 15 * 60
 CELERY_TIMEZONE = "Asia/Shanghai"
 CELERY_ENABLE_UTC = True
 HOLIDAY_CALENDAR_REFRESH_ENABLED = env_bool("HOLIDAY_CALENDAR_REFRESH_ENABLED", False)
+DEFAULT_HOLIDAY_CALENDAR_SOURCE_URLS = [
+    "https://fastly.jsdelivr.net/gh/NateScarlet/holiday-cn@master/{year}.json",
+    "https://cdn.jsdelivr.net/gh/NateScarlet/holiday-cn@master/{year}.json",
+    "https://raw.githubusercontent.com/NateScarlet/holiday-cn/master/{year}.json",
+]
+HOLIDAY_CALENDAR_SOURCE_URLS = (
+    env_list("HOLIDAY_CALENDAR_SOURCE_URLS") or DEFAULT_HOLIDAY_CALENDAR_SOURCE_URLS
+)
 TRIAL_RECOMMENDATION_TTL_SECONDS = int(os.getenv("TRIAL_RECOMMENDATION_TTL_SECONDS", "900"))
 TRIAL_RESOURCE_DISPATCH_STALE_SECONDS = int(
     os.getenv("TRIAL_RESOURCE_DISPATCH_STALE_SECONDS", "300")

@@ -38,8 +38,8 @@ function usePermissionTab(canDiagnose: boolean): [string, (tab: string) => void]
 }
 
 const permissionLayers = [
-  ":scope > .erp-page-header",
   ":scope > .erp-table-region > .ant-tabs > .ant-tabs-nav",
+  ":scope > .erp-table-region > .role-editor-workspace > .role-toolbar",
 ];
 const personQueryLayers = [":scope > .permission-person-filter", ":scope > .permission-operation-filter"];
 
@@ -138,7 +138,7 @@ export function PermissionManagementPage({ canManage, canDiagnose = false, permi
     openPreset(roleDraft(role), { permission_codes, sync_existing_bindings: syncableBindings(role.id, data).length > 0, reason: `加入权限：${permission.name}` });
   };
   const editRole = (row: State["roles"][number], copy = false) => setEditor({ ...roleDraft(row), id: copy ? null : row.id, name: copy ? `${row.name}（副本）` : row.name, permission_codes: copy ? row.permission_codes.filter((code) => { const definition = data?.catalog.find((item) => item.code === code); return definition && !permissionIsReadOnly(definition); }) : row.permission_codes });
-  return <MenuPagesContext.Provider value={data?.menu_pages ?? NO_PAGES}><EntityListPage title="权限管理" stickyLayers={permissionLayers}>
+  return <MenuPagesContext.Provider value={data?.menu_pages ?? NO_PAGES}><EntityListPage title="权限管理" showHeader={false} className="erp-sticky-list" stickyLayers={permissionLayers}>
     {success && <Alert type="success" showIcon title={success} closable onClose={() => setSuccess("")} style={{ marginBottom: 16 }} />}
     {!data ? <ResourceState error={state.error} reload={state.reload} /> : editor?.kind === "role" ? null : <Tabs activeKey={activeTab} onChange={setActiveTab} items={[
       { key: "locator", label: "找权限", children: <PermissionLocator data={data} canManage={canManage} legacy={permissionsMode === "LEGACY"} actions={locatorActions} /> },

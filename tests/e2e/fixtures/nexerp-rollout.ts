@@ -19,6 +19,7 @@ export const nexerpRolloutResponses: Record<string, unknown> = {
   "/api/v1/annotation-projects/projects": { count: 1, items: [{ ...projectFixture, project_id: 12, project_name: "合成财务项目" }] },
   "/api/v1/annotation-projects/finance/invoice-matters": previewFinanceResponses["/api/v1/annotation-projects/finance/invoice-matters"],
   "/api/v1/annotation-projects/settlement/invoices": previewFinanceResponses["/api/v1/annotation-projects/settlement/invoices"],
+  "/api/v1/annotation-projects/settlement/invoices/summary": { pending_amount: "0.00", month_issued_amount: "12345.67", month_reversed_amount: "0.00", partial: false, as_of: "2026-10-20" },
   "/api/v1/approvals/todos/8": {
     id: 8, type: "PROJECT_INITIATION", title: "合成立项审核", application_id: 9,
     customer_name: "合成客户", initiator_id: 2, initiator_name: "合成申请人", initiator_department_name: "合成部门",

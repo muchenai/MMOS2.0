@@ -1,9 +1,12 @@
 import json
+import runpy
 from types import SimpleNamespace
 
 import httpx
 import pytest
 
+from erp_server.celery import app
+from erp_server.settings import base
 from modules.hr import services as hr
 from modules.hr.models import OnboardingSigningReceipt
 from modules.hr.tests.test_formal_onboarding_registration import formal_case as formal_case
@@ -11,6 +14,18 @@ from modules.hr.tests.test_formal_onboarding_registration import register_facts
 from modules.integration import services
 from modules.integration.feishu.contract_client import ContractClientError
 from modules.integration.use_cases import onboarding_signing_sync as sync
+
+
+def test_signing_beat_entry_dispatches_registered_public_service(monkeypatch, settings, mocker):
+    monkeypatch.setenv("HR_ONBOARDING_ENABLED", "true")
+    monkeypatch.setenv("FEISHU_ONBOARDING_SIGNING_SOURCE", '{"table_id":"testtable"}')
+    configured = runpy.run_path(base.__file__, run_name="erp_server.settings._signing_test")
+    task_name = configured["CELERY_BEAT_SCHEDULE"]["sync-onboarding-signatures"]["task"]
+    app.loader.import_default_modules()
+    settings.FEISHU_ONBOARDING_SIGNING_SOURCE = {}
+    public_sync = mocker.spy(services, "sync_onboarding_signatures")
+    assert app.tasks[task_name].run() == {"state": "unconfigured"}
+    public_sync.assert_called_once_with()
 
 
 @pytest.fixture
