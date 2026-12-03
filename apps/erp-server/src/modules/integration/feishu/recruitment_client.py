@@ -2,6 +2,7 @@
 
 import json
 import re
+from collections import Counter
 from decimal import Decimal, InvalidOperation
 from urllib.parse import quote
 from uuid import UUID
@@ -12,7 +13,7 @@ from django.views.decorators.debug import sensitive_variables
 
 from .apps import business_app
 from .oauth_client import TENANT_TOKEN_URL, FeishuError
-from .recruitment_fields import FIELDS
+from .recruitment_fields import FIELDS, LEGACY_TEXT_FIELD_IDS
 
 BASE_ID = "UvQjbxGtSaTvf9sNUppcunlEnyg"
 TABLE_ID = "tblA0i6k1AJQ6YpX"
@@ -59,8 +60,17 @@ def identifier(value):
     return isinstance(value, str) and bool(re.fullmatch(r"[A-Za-z0-9_-]{1,128}", value))
 
 
-def field_type_matches(expected, actual):
-    return expected == actual or (expected == 1 and actual == 15)
+def field_type_matches(field_id, expected, actual):
+    return type(actual) is int and (
+        actual == expected
+        or (actual in (1, 15) and (expected == 1 or field_id in LEGACY_TEXT_FIELD_IDS))
+    )
+
+
+def encode_recruitment_url(value):
+    if isinstance(value, str) and value.lower().startswith(("http://", "https://")):
+        return {"link": value, "text": value}
+    return value
 
 
 class FeishuRecruitmentClient:
@@ -176,12 +186,13 @@ class FeishuRecruitmentClient:
         if not identifier(record_id):
             raise RecruitmentDeliveryError("record_id_invalid")
         try:
-            number_name = _number_name(self.fields())
+            metadata = self.fields()
+            number_name = _number_name(metadata)
             with httpx.Client(
                 timeout=HTTP_TIMEOUT_SECONDS, follow_redirects=False, transport=self.transport
             ) as client:
                 record = self._record(client, self._headers(client), record_id)
-            return verify_record(fields, record, number_name=number_name)
+            return verify_record(fields, record, number_name=number_name, metadata=metadata)
         except RecruitmentDeliveryError as error:
             raise RecruitmentDeliveryError(
                 error.code, error.message, unknown=True, record_id=record_id
@@ -202,7 +213,7 @@ class FeishuRecruitmentClient:
         if not isinstance(fields, dict) or not fields or len(json.dumps(fields).encode()) > 262144:
             raise RecruitmentDeliveryError("payload_invalid")
         metadata = self.fields()
-        validate_fields(fields, metadata, update_only=bool(record_id))
+        fields = validated_fields(fields, metadata, update_only=bool(record_id))
         number_name = _number_name(metadata)
         with httpx.Client(
             timeout=HTTP_TIMEOUT_SECONDS, follow_redirects=False, transport=self.transport
@@ -246,7 +257,7 @@ class FeishuRecruitmentClient:
                             record_id=record_id,
                         ) from None
                 record = self._record(client, headers, record_id)
-                return verify_record(fields, record, number_name=number_name)
+                return verify_record(fields, record, number_name=number_name, metadata=metadata)
             except RecruitmentDeliveryError as error:
                 raise RecruitmentDeliveryError(
                     error.code,
@@ -266,29 +277,44 @@ def _value(value):
     return value
 
 
-def validate_fields(fields, metadata, *, update_only=False):
+def _field_bindings(names, metadata, *, update_only=False):
     expected = {
         field_id: kind
         for key, field_id, kind in FIELDS
         if not update_only or key in ("hr", "synchronized")
     }
-    writable = {}
+    if not update_only:
+        expected[NUMBER_FIELD_ID] = 1
+    bindings = {}
+    id_counts = Counter()
     for field in metadata:
-        if not isinstance(field, dict):
+        if not isinstance(field, dict) or not identifier(field.get("field_id")):
             raise RecruitmentDeliveryError("metadata_invalid")
-        field_id = field.get("field_id")
+        field_id = field["field_id"]
+        id_counts[field_id] += 1
+        name = field.get("field_name")
+        if not isinstance(name, str) or name not in names:
+            continue
+        if name in bindings:
+            raise RecruitmentDeliveryError("metadata_invalid")
         expected_type = expected.get(field_id)
-        if expected_type is None and not update_only and field_id == NUMBER_FIELD_ID:
-            expected_type = 1
-        if expected_type is not None and field_type_matches(expected_type, field.get("type")):
-            name = field.get("field_name")
-            if not isinstance(name, str) or not name or name in writable:
-                raise RecruitmentDeliveryError("metadata_invalid")
-            writable[name] = field
-    for name, value in fields.items():
-        field = writable.get(name)
-        if not field:
+        if expected_type is None or not field_type_matches(
+            field_id, expected_type, field.get("type")
+        ):
             raise RecruitmentDeliveryError("field_mapping_invalid")
+        bindings[name] = field
+    if bindings.keys() != names or any(
+        id_counts[field["field_id"]] != 1 for field in bindings.values()
+    ):
+        raise RecruitmentDeliveryError("field_mapping_invalid")
+    return bindings
+
+
+def validated_fields(fields, metadata, *, update_only=False):
+    bindings = _field_bindings(fields.keys(), metadata, update_only=update_only)
+    encoded = fields.copy()
+    for name, value in fields.items():
+        field = bindings[name]
         if field["type"] in (3, 4):
             values = [value] if field["type"] == 3 else value
             prop = field.get("property")
@@ -298,24 +324,57 @@ def validate_fields(fields, metadata, *, update_only=False):
             allowed = {option.get("name") for option in options if isinstance(option, dict)}
             if any(not isinstance(item, str) or item not in allowed for item in values):
                 raise RecruitmentDeliveryError("option_mapping_missing")
+        elif field["type"] == 15:
+            value = encode_recruitment_url(value)
+            if not isinstance(value, str) and not (
+                isinstance(value, dict)
+                and set(value) == {"link", "text"}
+                and isinstance(value["link"], str)
+                and isinstance(value["text"], str)
+            ):
+                raise RecruitmentDeliveryError("snapshot_invalid")
+            encoded[name] = value
+        elif (isinstance(value, dict) and "link" in value) or (
+            field["field_id"] in LEGACY_TEXT_FIELD_IDS and not isinstance(value, str)
+        ):
+            raise RecruitmentDeliveryError("snapshot_invalid")
+    return encoded
 
 
 def _number_name(metadata):
     matches = [
-        item.get("field_name")
+        item
         for item in metadata
         if isinstance(item, dict) and item.get("field_id") == NUMBER_FIELD_ID
     ]
-    if len(matches) != 1 or not isinstance(matches[0], str) or not matches[0]:
+    if len(matches) != 1:
         raise RecruitmentDeliveryError("number_field_missing")
-    return matches[0]
+    name = matches[0].get("field_name")
+    kind = matches[0].get("type")
+    if (
+        not isinstance(name, str)
+        or not name
+        or type(kind) is not int
+        or kind not in (1, 15, 1005)
+        or sum(1 for item in metadata if isinstance(item, dict) and item.get("field_name") == name)
+        != 1
+    ):
+        raise RecruitmentDeliveryError("number_field_missing")
+    return name
 
 
-def verify_record(fields, record, *, number_name="需求提报ID"):
+def verify_record(fields, record, *, number_name, metadata):
     actual = record.get("fields")
     record_id = record["record_id"]
+    try:
+        bindings = _field_bindings(fields.keys(), metadata)
+    except RecruitmentDeliveryError:
+        raise RecruitmentDeliveryError(
+            "readback_mismatch", unknown=True, record_id=record_id
+        ) from None
     if not isinstance(actual, dict) or any(
-        not _values_equal(actual.get(key), value) for key, value in fields.items()
+        not _values_equal(actual.get(key), value, url_field=bindings[key]["type"] == 15)
+        for key, value in fields.items()
     ):
         raise RecruitmentDeliveryError("readback_mismatch", unknown=True, record_id=record_id)
     number = _value(actual.get(number_name))
@@ -324,7 +383,33 @@ def verify_record(fields, record, *, number_name="需求提报ID"):
     return {"record_id": record_id, "external_number": str(number)}
 
 
-def _values_equal(actual, expected):
+def _values_equal(actual, expected, *, url_field):
+    if url_field:
+        # Older receipts stored the outgoing URL as a string; both forms attest the target.
+        expected = encode_recruitment_url(expected)
+        if isinstance(expected, dict):
+            target = expected.get("link")
+            if isinstance(actual, str):
+                return actual == target
+            if isinstance(actual, list) and len(actual) == 1:
+                actual = actual[0]
+            return (
+                isinstance(actual, dict)
+                and actual.get("type") in (None, "url")
+                and isinstance(target, str)
+                and actual.get("link") == target
+            )
+    elif isinstance(expected, dict) and "link" in expected:
+        return False
+    if isinstance(expected, str) and isinstance(actual, list):
+        # A plain-text request cannot attest a different link hidden under the same label.
+        for part in actual:
+            if (
+                isinstance(part, dict)
+                and ("link" in part or part.get("type") == "url")
+                and (not isinstance(part.get("link"), str) or part["link"] != part.get("text"))
+            ):
+                return False
     if isinstance(expected, (int, float)) and not isinstance(expected, bool):
         try:
             actual_number = Decimal(str(actual))

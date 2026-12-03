@@ -310,6 +310,11 @@ def sync_onboarding_offer_sources_task():
     return sync_onboarding_offer_sources()
 
 
+@shared_task(ignore_result=True, max_retries=0, soft_time_limit=150, time_limit=180)
+def sync_onboarding_signatures_task():
+    return services.sync_onboarding_signatures()
+
+
 @shared_task(max_retries=0, acks_late=True, reject_on_worker_lost=True)
 def process_part_time_history_sync_task(run_id: int):
     return services.process_part_time_history_sync(run_id)
