@@ -140,8 +140,44 @@ def _extract_remote_work(by_id, controls, mapping):
     return result or None
 
 
-def _extract_business_trip(by_id, mapping):
+def _extract_business_trip(by_id, controls, mapping):
     result = {}
+    for control in controls:
+        if not isinstance(control, dict) or control.get("type") != "tripGroup":
+            continue
+        val = control.get("value")
+        if not isinstance(val, dict):
+            continue
+        reason = _clean_text(val.get("reason") or val.get("remark"), limit=500)
+        if reason:
+            result["reason"] = reason
+        schedules = val.get("schedule") or val.get("tripList") or val.get("trips")
+        first = (
+            schedules[0]
+            if isinstance(schedules, list) and schedules and isinstance(schedules[0], dict)
+            else val
+        )
+        start_at = _clean_date(first.get("trip_start_time") or first.get("start"))
+        end_at = _clean_date(first.get("trip_end_time") or first.get("end"))
+        duration = _clean_duration(
+            val.get("interval") or val.get("trip_interval") or first.get("interval")
+        )
+        if start_at:
+            result["start_at"] = start_at
+        if end_at:
+            result["end_at"] = end_at
+        if duration:
+            result["duration"] = duration
+            result["duration_unit"] = "DAY"
+        departure = _clean_text(first.get("departure"), limit=200)
+        destination = _clean_text(first.get("destination"), limit=200)
+        if departure:
+            result["departure"] = departure
+        if destination:
+            result["destination"] = destination
+        if result:
+            return result
+
     trip_type = _clean_text(_field_value(by_id, mapping, "trip_type"), limit=120)
     if trip_type:
         result["trip_type"] = trip_type
@@ -190,7 +226,7 @@ def extract_hr_display_form(mapping, controls):
     if kind == "REMOTE_WORK":
         return _extract_remote_work(by_id, controls, mapping)
     if kind == "BUSINESS_TRIP":
-        return _extract_business_trip(by_id, mapping)
+        return _extract_business_trip(by_id, controls, mapping)
 
     result = {}
     if kind == "POSITION_TRANSFER":

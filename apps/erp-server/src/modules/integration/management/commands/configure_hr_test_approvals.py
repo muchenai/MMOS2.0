@@ -55,23 +55,42 @@ def _parse_form_widgets(definition_data: dict) -> dict[str, dict]:
     return _collect_widgets(raw_form)
 
 
-def _match_widget(prod_widget: dict | None, test_widgets: dict[str, dict]) -> str | None:
+_WIDGET_NAME_ALIASES = {
+    "申请人": ("转正人", "调岗人"),
+    "工作号": ("申请人", "转正人", "调岗人"),
+    "入职时间": ("入职日期",),
+}
+
+
+def _match_widget(
+    prod_widget: dict | None,
+    test_widgets: dict[str, dict],
+    prod_widgets: dict[str, dict] | None = None,
+) -> str | None:
     if not prod_widget:
         return None
     prod_name = prod_widget.get("name") or ""
     prod_type = prod_widget.get("type") or ""
-    if not prod_name:
-        return None
-    exact = [
-        wid
-        for wid, info in test_widgets.items()
-        if info["name"] == prod_name and (not prod_type or info["type"] == prod_type)
-    ]
-    if len(exact) == 1:
-        return exact[0]
-    by_name = [wid for wid, info in test_widgets.items() if info["name"] == prod_name]
-    if len(by_name) == 1:
-        return by_name[0]
+    candidate_names = [prod_name, *_WIDGET_NAME_ALIASES.get(prod_name, ())]
+    for name in candidate_names:
+        if not name:
+            continue
+        exact = [
+            wid
+            for wid, info in test_widgets.items()
+            if info["name"] == name and (not prod_type or info["type"] == prod_type)
+        ]
+        if len(exact) == 1:
+            return exact[0]
+        by_name = [wid for wid, info in test_widgets.items() if info["name"] == name]
+        if len(by_name) == 1:
+            return by_name[0]
+    # Fallback for singleton contact widgets (e.g., 申请人 -> 转正人).
+    if prod_type == "contact" and prod_widgets:
+        prod_contacts = [wid for wid, info in prod_widgets.items() if info.get("type") == "contact"]
+        test_contacts = [wid for wid, info in test_widgets.items() if info.get("type") == "contact"]
+        if len(prod_contacts) == 1 and len(test_contacts) == 1:
+            return test_contacts[0]
     return None
 
 
@@ -79,6 +98,7 @@ GROUP_WIDGET_PREFIXES = {
     "leaveGroupV2": ("widgetLeave",),
     "workGroup": ("widgetWorkGroup",),
     "outGroup": ("widgetOutGroup",),
+    "tripGroup": ("widget1792762032", "widgetTripGroup"),
 }
 
 
@@ -105,7 +125,7 @@ def _build_override_entry(
         # Skip legacy mapped keys that are already absent from the live production template.
         if prod_widgets is not None and widget_id not in prod_widgets:
             continue
-        matched = _match_widget((prod_widgets or {}).get(widget_id), test_widgets)
+        matched = _match_widget((prod_widgets or {}).get(widget_id), test_widgets, prod_widgets)
         if matched:
             changed_fields[logical_key] = matched
             remapped_notes.append(f"{logical_key}: {widget_id} -> {matched}")
@@ -129,7 +149,7 @@ def _build_override_entry(
                 break
         if not mapped_subject:
             mapped_subject = _match_widget(
-                (prod_widgets or {}).get(baseline.subject_widget_id), test_widgets
+                (prod_widgets or {}).get(baseline.subject_widget_id), test_widgets, prod_widgets
             )
         if mapped_subject:
             entry["subject_widget_id"] = mapped_subject
@@ -150,7 +170,7 @@ def _build_override_entry(
             ):
                 containers.append(cid)
             else:
-                matched = _match_widget((prod_widgets or {}).get(cid), test_widgets)
+                matched = _match_widget((prod_widgets or {}).get(cid), test_widgets, prod_widgets)
                 if matched:
                     containers.append(matched)
                     container_changed = True

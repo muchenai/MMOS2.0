@@ -134,3 +134,39 @@ def test_build_override_entry_treats_attendance_group_widgets_as_present():
     assert entry == {"approval_code": "C8D2D492-38B6-4A35-BE68-AAF92D64057B"}
     assert remapped == []
     assert missing == []
+
+
+def test_business_trip_group_extraction_supports_test_template():
+    from modules.integration.feishu.hr_approval_forms import extract_hr_display_form
+
+    mapping = default_display_mappings()["BUSINESS_TRIP"]
+    extracted = extract_hr_display_form(
+        mapping,
+        [
+            {
+                "id": "widgetTripGroup",
+                "type": "tripGroup",
+                "value": {
+                    "reason": "客户现场拜访",
+                    "schedule": [
+                        {
+                            "trip_start_time": "2026-12-04 09:00:00",
+                            "trip_end_time": "2026-12-05 18:00:00",
+                            "departure": "重庆",
+                            "destination": "成都",
+                        }
+                    ],
+                    "interval": 2,
+                },
+            }
+        ],
+    )
+    assert extracted == {
+        "reason": "客户现场拜访",
+        "start_at": "2026-12-04T09:00:00",
+        "end_at": "2026-12-05T18:00:00",
+        "duration": "2",
+        "duration_unit": "DAY",
+        "departure": "重庆",
+        "destination": "成都",
+    }
