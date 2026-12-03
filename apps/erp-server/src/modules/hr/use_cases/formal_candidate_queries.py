@@ -5,7 +5,7 @@ import re
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
-from django.db.models import Exists, OuterRef, Q, Subquery
+from django.db.models import Exists, OuterRef, Q
 from ninja.errors import HttpError
 
 from modules.integration import services as integration_services
@@ -83,13 +83,27 @@ def _candidate_query(actor):
         if person_id is not None:
             visible |= Q(training_project__pm_id=person_id)
         rows = rows.filter(visible)
-    elif permits_material_review(actor):
-        submitted = OnboardingMaterialIntake.objects.filter(
-            Q(receipt__candidate_id=OuterRef("pk")) | Q(candidate_id=OuterRef("pk")),
-            submitted_at__isnull=False,
-        ).order_by("-pk")
-        rows = rows.annotate(material_intake_id=Subquery(submitted.values("pk")[:1]))
     return rows, scope
+
+
+def _material_intake_ids(candidate_ids):
+    ids = {cid for cid in candidate_ids if cid}
+    if not ids:
+        return {}
+    intakes = (
+        OnboardingMaterialIntake.objects.filter(
+            Q(receipt__candidate_id__in=ids) | Q(candidate_id__in=ids),
+            submitted_at__isnull=False,
+        )
+        .order_by("-pk")
+        .values_list("pk", "candidate_id", "receipt__candidate_id")
+    )
+    result = {}
+    for intake_id, candidate_id, receipt_candidate_id in intakes:
+        for cid in (candidate_id, receipt_candidate_id):
+            if cid in ids and cid not in result:
+                result[cid] = intake_id
+    return result
 
 
 def _actor_permissions(actor):
@@ -99,6 +113,7 @@ def _actor_permissions(actor):
         "add_pendingonboarding": permits_onboarding_action(actor, "hr.add_pendingonboarding"),
         "correct_training": permits_onboarding_action(actor, CORRECT_TRAINING),
         "issue_material_link": permits_offer_material_issuance(actor),
+        "material_review": permits_material_review(actor),
     }
 
 
@@ -114,6 +129,8 @@ def _row(
     project_training=None,
     project_training_loaded=False,
     member_projects=None,
+    material_intake_id=None,
+    material_intake_loaded=False,
 ):
     perms = actor_perms if actor_perms is not None else _actor_permissions(actor)
     money = subsidy["money"] if subsidy else None
@@ -234,7 +251,11 @@ def _row(
         and bool(second.get("onboarding_link_issue"))
         and _can_write_scope(),
         "has_onboarding": bool(second.get("onboarding_id")),
-        "material_intake_id": getattr(candidate, "material_intake_id", None),
+        "material_intake_id": (
+            material_intake_id
+            if material_intake_loaded
+            else getattr(candidate, "material_intake_id", None)
+        ),
         "training_project_id": candidate.training_project_id,
         "training_project_name": (
             candidate.training_project.project_name if candidate.training_project else None
@@ -307,6 +328,11 @@ def candidate_page(actor, *, query):
         rows.order_by("-pk")[(query.page - 1) * query.page_size : query.page * query.page_size]
     )
     actor_perms = _actor_permissions(actor)
+    intake_ids = (
+        _material_intake_ids([candidate.pk for candidate in page])
+        if scope is None and actor_perms["material_review"]
+        else {}
+    )
     member_projects = None
     if scope is not None:
         from modules.annotation.services import member_project_ids
@@ -336,6 +362,8 @@ def candidate_page(actor, *, query):
                 project_training=project_trainings.get(candidate.pk),
                 project_training_loaded=True,
                 member_projects=member_projects,
+                material_intake_id=intake_ids.get(candidate.pk),
+                material_intake_loaded=True,
             )
             for candidate in page
         ],
@@ -392,6 +420,12 @@ def candidate_detail(actor, candidate_id, *, refresh_source=False):
         if candidate.training_project_id
         else {}
     )
+    actor_perms = _actor_permissions(actor)
+    intake_ids = (
+        _material_intake_ids([candidate.pk])
+        if scope is None and actor_perms["material_review"]
+        else {}
+    )
     subsidies = subsidy_projections(actor, {candidate.pk: candidate.details})
     row = _row(
         actor,
@@ -400,6 +434,9 @@ def candidate_detail(actor, candidate_id, *, refresh_source=False):
         number_scope_digest=integration_services.active_candidate_number_scope_digest(),
         subsidy=subsidies.get(candidate.pk),
         configured_training_days=policy_days.get(candidate.training_project_id),
+        actor_perms=actor_perms,
+        material_intake_id=intake_ids.get(candidate.pk),
+        material_intake_loaded=True,
     )
     attachments, salary = profile_permissions(actor, scope)
     values = visible_snapshot(

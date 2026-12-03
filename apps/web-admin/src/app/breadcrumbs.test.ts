@@ -216,3 +216,24 @@ it("labels personnel changes from its menu group instead of a missing route", ()
 it("shows the creation title without exposing an unauthorized requirement list", () => {
   expect(buildBreadcrumbs("/requirements/new", "MMOS", [])).toEqual([{ label: "MMOS", href: "/" }, { label: "创建需求" }]);
 });
+
+it("builds breadcrumbs for onboarding detail and external person detail pages", () => {
+  const navigation = [{
+    key: "hr",
+    label: "人事管理",
+    children: [
+      { key: "/hr/onboarding", label: "入职清单" },
+      { key: "/external-people", label: "外部人员库" },
+    ],
+  }];
+  expect(buildBreadcrumbs("/hr/onboarding/35", "MMOS", navigation)).toEqual([
+    { label: "MMOS", href: "/" },
+    { label: "入职清单", href: "/hr/onboarding" },
+    { label: "入职办理" },
+  ]);
+  expect(buildBreadcrumbs("/external-people/10746", "MMOS", navigation)).toEqual([
+    { label: "MMOS", href: "/" },
+    { label: "外部人员库", href: "/external-people" },
+    { label: "外部人员详情" },
+  ]);
+});

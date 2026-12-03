@@ -43,7 +43,7 @@ export function HistoricalContractsDrawer({ close }: { close: () => void }) {
   }
   const exportableIds = (state.data?.items ?? []).filter(row => row.can_download_original).map(row => row.id);
   const selectedForExport = selectedIds.filter(id => exportableIds.includes(id));
-  return <Drawer open title="历史合同" size="large" onClose={close} destroyOnHidden
+  return <Drawer open title="历史合同" size="min(1180px, 94vw)" onClose={close} destroyOnHidden
     extra={<Space>
       {selectedForExport.length > 0 && <Button loading={exporting.pending}
         disabled={selectedForExport.length > 30} onClick={() => void exporting.run(
@@ -68,33 +68,33 @@ export function HistoricalContractsDrawer({ close }: { close: () => void }) {
     </Space>
     {state.error ? <ResourceState error={state.error} reload={state.reload} /> : <>
       {exporting.error && <Alert type="error" title={exporting.error.message} />}
-      <Table rowKey="id" size="small" pagination={false} loading={state.loading} scroll={{ x: 980 }}
+      <Table rowKey="id" size="small" pagination={false} loading={state.loading} scroll={{ x: 1120 }}
         rowSelection={exportableIds.length ? {
           selectedRowKeys: selectedForExport,
           onChange: keys => setSelectedIds(keys.map(Number)),
           getCheckboxProps: row => ({ disabled: !row.can_download_original }),
         } : undefined}
         dataSource={state.data?.items ?? []} columns={[
-          { title: "姓名", dataIndex: "person_name" },
-          { title: "员工编号", dataIndex: "employee_no", render: value => value || "—" },
-          { title: "合同编号", dataIndex: "contract_number", render: value => value || "—" },
-          { title: "类型", dataIndex: "contract_type", render: value => value || "—" },
-          { title: "状态", render: (_, row) => row.deleted ? <Tag>已删除</Tag> : <Tag color="green">正常</Tag> },
-          { title: "执行状态", render: (_, row) => <Space orientation="vertical" size={0}>
+          { title: "姓名", dataIndex: "person_name", width: 100 },
+          { title: "员工编号", dataIndex: "employee_no", width: 140, render: value => value || "—" },
+          { title: "合同编号", dataIndex: "contract_number", width: 150, ellipsis: true, render: value => value || "—" },
+          { title: "类型", dataIndex: "contract_type", width: 100, render: value => value || "—" },
+          { title: "状态", width: 80, render: (_, row) => row.deleted ? <Tag>已删除</Tag> : <Tag color="green">正常</Tag> },
+          { title: "执行状态", width: 150, render: (_, row) => <Space orientation="vertical" size={0}>
             <Tag color={row.execution.state === "in_effect" ? "green" : undefined}>{executionLabels[row.execution.state]}</Tag>
             {row.execution.termination_effective_on && <span>终止生效日 {row.execution.termination_effective_on}</span>}
           </Space> },
-          { title: "原件", render: (_, row) => row.can_view_original
-            ? <Space>
-              <Button type="link" target="_blank" rel="noopener noreferrer" href={"/api/v1/hr/historical-contracts/" + row.id + "/pdf?download=false"}>查看原件</Button>
-              {row.can_download_original && <Button type="link" href={"/api/v1/hr/historical-contracts/" + row.id + "/pdf"}>下载原件</Button>}
+          { title: "原件", width: 170, render: (_, row) => row.can_view_original
+            ? <Space size={4} wrap>
+              <Button type="link" size="small" style={{ paddingInline: 4 }} target="_blank" rel="noopener noreferrer" href={"/api/v1/hr/historical-contracts/" + row.id + "/pdf?download=false"}>查看原件</Button>
+              {row.can_download_original && <Button type="link" size="small" style={{ paddingInline: 4 }} href={"/api/v1/hr/historical-contracts/" + row.id + "/pdf"}>下载原件</Button>}
             </Space>
             : row.has_original ? "已归档" : "待补齐" },
           ...(state.data?.items.some(row => row.can_edit || row.can_restore) ? [{
-            title: "操作", render: (_: unknown, row: HistoricalContractRow) => (row.can_edit || row.can_restore) && <Space size={0} wrap>
-                {row.can_edit && <Button type="link" onClick={() => setEditingId(row.id)}>补齐或更正</Button>}
-                {(row.revision ?? 0) > 0 && <Button type="link" onClick={() => setHistoryId(row.id)}>更正记录</Button>}
-                <Button type="link" danger={!row.deleted} onClick={() => setStateAction({
+            title: "操作", width: 220, fixed: "right" as const, render: (_: unknown, row: HistoricalContractRow) => (row.can_edit || row.can_restore) && <Space size={4} wrap>
+                {row.can_edit && <Button type="link" size="small" style={{ paddingInline: 4 }} onClick={() => setEditingId(row.id)}>补齐或更正</Button>}
+                {(row.revision ?? 0) > 0 && <Button type="link" size="small" style={{ paddingInline: 4 }} onClick={() => setHistoryId(row.id)}>更正记录</Button>}
+                <Button type="link" size="small" style={{ paddingInline: 4 }} danger={!row.deleted} onClick={() => setStateAction({
                   id: row.id, deleted: !row.deleted, revision: row.revision ?? 0,
                 })}>{row.deleted ? "恢复" : "删除"}</Button>
               </Space>,
@@ -138,14 +138,14 @@ function HistoricalChangesDialog({ contractId, close }: { contractId: number; cl
   const load = useCallback((signal: AbortSignal) =>
     hrApi.historicalContractChanges(contractId, (page - 1) * pageSize, signal), [contractId, page]);
   const state = useResource(load, { refreshOnPermissionsChanged: true });
-  return <Modal open title="历史合同更正记录" footer={null} width={800} onCancel={close}>
+  return <Modal open title="历史合同更正记录" footer={null} width={920} onCancel={close}>
     {state.error ? <ResourceState error={state.error} reload={state.reload} /> : <>
-      <Table rowKey="id" size="small" loading={state.loading} dataSource={state.data?.items ?? []}
+      <Table rowKey="id" size="small" loading={state.loading} dataSource={state.data?.items ?? []} scroll={{ x: 820 }}
         pagination={false} columns={[
-          { title: "更正时间", dataIndex: "created_at", render: formatDateTime },
-          { title: "操作人编号", dataIndex: "actor_id" },
-          { title: "版本", dataIndex: "revision" },
-          { title: "更正依据", dataIndex: "reason" },
+          { title: "更正时间", dataIndex: "created_at", width: 164, render: formatDateTime },
+          { title: "操作人", width: 112, render: (_, row) => row.actor_name || (row.actor_id ? `#${row.actor_id}` : "—") },
+          { title: "版本", dataIndex: "revision", width: 68 },
+          { title: "更正依据", dataIndex: "reason", width: 180 },
           { title: "更正内容", render: (_, row) => row.changes.length
             ? <ul>{row.changes.map(change => <li key={change.field} style={{ overflowWrap: "anywhere" }}>
               {change.field === "original_digest"

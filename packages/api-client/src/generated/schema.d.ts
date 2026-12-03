@@ -20972,6 +20972,8 @@ export interface components {
         HistoricalContractChange: {
             /** Actor Id */
             actor_id: number | null;
+            /** Actor Name */
+            actor_name?: string | null;
             /** Changes */
             changes: components["schemas"]["HistoricalFieldChange"][];
             /**

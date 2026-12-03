@@ -82,16 +82,21 @@ def _targets(record, reason):
         "issuance_failed",
     }:
         return []
-    manager_person = usable_manager(record, person)
-    hr = [(pk, "HR") for pk in _hr_people(person.pk)]
     employee = [(person.pk, "EMPLOYEE")]
-    manager = [(manager_person.pk, "PM")] if manager_person else hr
+
+    def _hr():
+        return [(pk, "HR") for pk in _hr_people(person.pk)]
+
+    def _manager():
+        manager_person = usable_manager(record, person)
+        return [(manager_person.pk, "PM")] if manager_person else _hr()
+
     if reason in {"issuance_failed", "archive_failed", "stage_d7", "source_review", "expiry_hr"}:
-        return hr
+        return _hr()
     if reason == "employee_agreed":
-        return manager
+        return _manager()
     if reason in {"employee_declined", "not_renewed"}:
-        return employee + manager
+        return employee + _manager()
     if reason == "pm_declined":
         return employee
     if reason in {"issued", "completed"}:
@@ -100,11 +105,11 @@ def _targets(record, reason):
     if stage == "待员工确认":
         return employee
     if stage == "待PM确认":
-        return manager
+        return _manager()
     if stage == "签署中":
         # Company/employee waiting steps are not inferred from one-party signature.
-        return employee + hr
-    return hr
+        return employee + _hr()
+    return _hr()
 
 
 def _queue_delivery(pk):
@@ -114,7 +119,18 @@ def _queue_delivery(pk):
 
     def publish():
         try:
-            deliver_renewal_notification_task.delay(pk)
+            with deliver_renewal_notification_task.app.connection_for_write(
+                connect_timeout=0.5
+            ) as broker:
+                broker.transport_options = {
+                    **broker.transport_options,
+                    "socket_connect_timeout": 0.5,
+                    "socket_timeout": 0.5,
+                    "retry_on_timeout": False,
+                }
+                deliver_renewal_notification_task.apply_async(
+                    args=[pk], connection=broker, retry=False
+                )
         except Exception:
             import logging
 

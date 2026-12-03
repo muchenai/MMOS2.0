@@ -325,3 +325,141 @@ def test_hr_maintenance_buttons_endpoints_and_permissions(settings, monkeypatch)
     )
     assert resp.status_code == 200
     assert resp.json() == {"apply": False, "matched": 9, "after_id": 42, "has_more": False}
+
+
+def test_ordinary_hr_candidate_page_avoids_correlated_subquery_and_resolves_intake(
+    settings,
+):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+    from tests.granular_helpers import (
+        activate_granular_permissions,
+        create_ready_actor,
+        grant_operation,
+    )
+
+    from modules.hr.models import OnboardingMaterialIntake
+
+    settings.HR_ONBOARDING_ENABLED = True
+    settings.ONBOARDING_MATERIALS_ENABLED = True
+    activate_granular_permissions()
+    actor, person = create_ready_actor(settings, suffix="ordinary-hr-candidates")
+    for code in (
+        "hr.view_onboarding_candidates",
+        "hr.manage_onboarding_candidate_scope",
+        "hr.assess_onboarding_candidates",
+        "hr.view_onboarding_cases",
+        "hr.review_onboarding_materials",
+    ):
+        grant_operation(person, code)
+
+    candidates = [
+        _formal_candidate(
+            f"rec-ordinary-{idx}",
+            {"name": f"普通人事候选人{idx}", "recruitment_number": f"REC-ORD-{idx}"},
+        )
+        for idx in range(2)
+    ]
+    OnboardingMaterialIntake.objects.create(
+        candidate=candidates[0],
+        recruitment_number="REC-ORD-0",
+        token_digest=f"{0:064d}",
+        issued_by=actor,
+        submitted_at=timezone.now(),
+    )
+
+    with CaptureQueriesContext(connection) as first_capture:
+        services.candidate_page(actor, query=CandidatePageQuery(page=1, page_size=20))
+
+    for idx in range(2, 6):
+        cand = _formal_candidate(
+            f"rec-ordinary-{idx}",
+            {"name": f"普通人事候选人{idx}", "recruitment_number": f"REC-ORD-{idx}"},
+        )
+        candidates.append(cand)
+        if idx % 2 == 0:
+            OnboardingMaterialIntake.objects.create(
+                candidate=cand,
+                recruitment_number=f"REC-ORD-{idx}",
+                token_digest=f"{idx:064d}",
+                issued_by=actor,
+                submitted_at=timezone.now(),
+            )
+
+    with CaptureQueriesContext(connection) as captured:
+        page = services.candidate_page(actor, query=CandidatePageQuery(page=1, page_size=20))
+    sql_statements = [entry["sql"] for entry in captured]
+    assert not any(
+        "COUNT(*)" in sql and "onboardingmaterialintake" in sql.lower()
+        for sql in sql_statements
+    )
+    assert len(sql_statements) == len(first_capture)
+    assert page["total"] >= 6
+    by_id = {item["id"]: item for item in page["items"]}
+    assert by_id[candidates[0].pk]["material_intake_id"] is not None
+    assert by_id[candidates[1].pk]["material_intake_id"] is None
+
+
+def test_restart_contract_renewal_survives_broker_timeout_without_loading_hr_people(
+    settings, monkeypatch, django_capture_on_commit_callbacks
+):
+    from tests.granular_helpers import grant_operation
+
+    from modules.hr.tasks import deliver_renewal_notification_task
+    from modules.hr.tests.test_contract_renewals import _actor, _renewal
+    from modules.hr.use_cases import renewal_notifications
+
+    settings.FEISHU_RENEWAL_NOTIFICATIONS_ENABLED = True
+    actor, person = _actor(settings, suffix="renewal-broker-timeout")
+    grant_operation(person, "hr.change_employmentcontract")
+    record = _renewal(person, employee_opinion="同意续签", manager_decision="同意")
+
+    monkeypatch.setattr(
+        renewal_notifications,
+        "_hr_people",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            AssertionError("_hr_people should not run")
+        ),
+    )
+    monkeypatch.setattr(
+        deliver_renewal_notification_task.app,
+        "connection_for_write",
+        lambda **kwargs: (_ for _ in ()).throw(TimeoutError("broker timeout")),
+    )
+
+    with django_capture_on_commit_callbacks(execute=True):
+        result = services.restart_contract_renewal(actor, record.pk, "重发员工确认")
+    assert result["round_no"] == 2
+    assert result["stage"] == "待员工确认"
+
+
+def test_historical_contract_changes_include_actor_name(settings):
+    from tests.granular_helpers import (
+        activate_granular_permissions,
+        create_ready_actor,
+        grant_operation,
+    )
+
+    from modules.hr.models import EmploymentContract
+
+    settings.CANDIDATE_SAMPLE_SUPPLEMENT_ENABLED = True
+    activate_granular_permissions()
+    actor, person = create_ready_actor(settings, suffix="hist-actor-name")
+    person.name = "历史合同一号人事"
+    person.save(update_fields=["name"])
+    for code in ("hr.view_people", "hr.view_employmentcontract", "hr.change_employmentcontract"):
+        grant_operation(person, code)
+    contract = EmploymentContract.objects.create(
+        details={
+            "source": "hr_historical_material",
+            "person_id": person.pk,
+            "employee_no": person.employee_no,
+            "contract_type": "劳动合同",
+        }
+    )
+    services.set_historical_contract_deleted(
+        actor, contract.pk, deleted=True, reason="测试作废", expected_revision=0
+    )
+    history = services.list_historical_contract_changes(actor, contract.pk, offset=0)
+    assert history["items"][0]["actor_id"] == actor.pk
+    assert history["items"][0]["actor_name"] == "历史合同一号人事"

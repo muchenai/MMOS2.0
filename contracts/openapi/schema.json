@@ -31666,6 +31666,17 @@
             ],
             "title": "Actor Id"
           },
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Name"
+          },
           "changes": {
             "items": {
               "$ref": "#/components/schemas/HistoricalFieldChange"

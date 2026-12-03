@@ -503,10 +503,10 @@ export function LocalOnboardingPage({ initialId, onCloseInitial }: { initialId?:
     {state.data && !state.error && <Typography.Text type="secondary">共 {visibleRows.length} 条</Typography.Text>}
   </FilterPanel>}>
     {state.error && <Alert type="error" title="无法读取入职清单" />}
-    <Table<LocalOnboardingRow> sticky scroll={{ x: 1260 }} rowKey="id" loading={state.loading && selectedId === undefined} size="middle"
+    <Table<LocalOnboardingRow> sticky scroll={{ x: 1320 }} rowKey="id" loading={state.loading && selectedId === undefined} size="middle"
       dataSource={visibleRows} locale={{ emptyText: hasFilters ? "没有符合条件的入职记录" : "暂无入职记录" }} columns={[
         { title: "姓名", dataIndex: "person_name", width: 110, render: value => value || "—" },
-        { title: "招聘编号", dataIndex: "recruitment_number", width: 150, render: value => value || "—" },
+        { title: "招聘编号", dataIndex: "recruitment_number", width: 210, render: value => value || "—" },
         { title: "需求项目", dataIndex: "project", width: 180, render: value => value || "—" },
         { title: "培训通过日期", dataIndex: "training_passed_date", width: 126, render: value => value || "—" },
         { title: "办理状态", width: 110, render: (_, row) => <Tag>{processingStatus(row)}</Tag> },

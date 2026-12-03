@@ -21,6 +21,7 @@ from django.views.decorators.debug import sensitive_variables
 from ninja.errors import HttpError
 
 from modules.audit.services import business_operations_for_object, record_business_operation
+from modules.iam import services as iam
 from modules.integration.services import validate_direct_contract_pdf
 
 from ..contract_execution_policy import contract_execution
@@ -738,23 +739,24 @@ def list_historical_contract_changes(actor, contract_id, *, offset):
         .order_by("-pk")
     )
     count = rows.count()
+    items = [
+        {
+            "id": row.pk,
+            "actor_id": row.actor_id,
+            "created_at": row.created_at,
+            "revision": row.after.get("revision"),
+            "reason": row.reason,
+            "changes": [
+                {"field": field, "before": row.before[field], "after": row.after[field]}
+                for field in fields
+                if field in row.before and field in row.after
+            ],
+        }
+        for row in rows[offset : offset + 25]
+    ]
     return {
         "count": count,
-        "items": [
-            {
-                "id": row.pk,
-                "actor_id": row.actor_id,
-                "created_at": row.created_at,
-                "revision": row.after.get("revision"),
-                "reason": row.reason,
-                "changes": [
-                    {"field": field, "before": row.before[field], "after": row.after[field]}
-                    for field in fields
-                    if field in row.before and field in row.after
-                ],
-            }
-            for row in rows[offset : offset + 25]
-        ],
+        "items": iam.attach_user_names(items),
     }
 
 

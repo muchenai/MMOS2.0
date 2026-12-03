@@ -33,10 +33,19 @@ const fieldSections: Array<{ title: string; labels: string[] }> = [
   },
 ];
 
+const booleanFlagLabels = new Set(["是否有曾用名"]);
+
+function isTruthyFlag(value: unknown): boolean | undefined {
+  if (typeof value === "boolean") return value;
+  if (value === 1 || value === "1") return true;
+  if (value === 0 || value === "0") return false;
+  return undefined;
+}
+
 function isFieldNotApplicable(label: string, fieldMap: Map<string, unknown>): boolean {
   if (label === "曾用名") {
     const hasPrev = fieldMap.get("是否有曾用名");
-    return hasPrev === false || hasPrev === "没有" || hasPrev === "否";
+    return isTruthyFlag(hasPrev) === false || hasPrev === "没有" || hasPrev === "否";
   }
   if (label === "首次入境日期" || label === "预计离境日期") {
     const category = fieldMap.get("人员类别");
@@ -50,7 +59,8 @@ function materialFieldValue(label: string, value: unknown, fieldMap: Map<string,
   if (!hasValue && isFieldNotApplicable(label, fieldMap)) {
     return <Typography.Text type="secondary">无需填写</Typography.Text>;
   }
-  const display = typeof value === "boolean" ? (value ? "有" : "没有") : hasValue ? String(value) : "—";
+  const flag = typeof value === "boolean" || booleanFlagLabels.has(label) ? isTruthyFlag(value) : undefined;
+  const display = flag !== undefined ? (flag ? "有" : "没有") : hasValue ? String(value) : "—";
   return <Space size={6} wrap>
     <span>{display}</span>
     <Tag color={hasValue ? "green" : undefined} style={{ marginInlineEnd: 0 }}>
