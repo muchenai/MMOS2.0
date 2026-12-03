@@ -255,9 +255,7 @@ def exchange_material_link(token):
 
 
 def material_intake_for_session(intake_id):
-    return (
-        OnboardingMaterialIntake.objects.filter(pk=intake_id).filter(_unexpired()).first()
-    )
+    return OnboardingMaterialIntake.objects.filter(pk=intake_id).filter(_unexpired()).first()
 
 
 class MaterialIntakeUnavailable(ValueError):

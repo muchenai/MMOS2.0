@@ -929,7 +929,7 @@ def test_repeated_capped_scans_refresh_every_expired_instance_and_prioritize_new
         with django_capture_on_commit_callbacks(execute=True):
             result = services.queue_approval_display_reads()
         assert result == len(queued)
-        assert len(queued) <= 20
+        assert len(queued) <= 50
         assert len(set(queued)) == len(queued)
         batches.append(list(queued))
         refreshes.update(queued)

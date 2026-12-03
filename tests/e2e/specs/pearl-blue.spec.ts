@@ -22,7 +22,7 @@ test("module-specific output styles use readable shared colors", async ({ page }
   await page.goto("/output-attendance");
   await expect(page.getByText(syntheticName, { exact: true })).toBeVisible();
   await expect(page.locator(".oa-workspace > .ant-tabs > .ant-tabs-nav .ant-tabs-ink-bar")).toHaveCSS("background-color", "rgb(34, 104, 232)");
-  expect(await contrast(page.locator(".oa-project-name small"))).toBeGreaterThanOrEqual(4.5);
+  expect(await contrast(page.locator(".commercial-project-name small"))).toBeGreaterThanOrEqual(4.5);
   expect(control.unexpected).toEqual([]);
   expect(control.errors).toEqual([]);
 });
@@ -32,7 +32,7 @@ test("compact project stages remain readable without document overflow", async (
   await page.setViewportSize({ width: 375, height: 844 });
   await page.goto("/projects/12");
   await expect(page.getByRole("heading", { name: syntheticName })).toBeVisible();
-  await expect(page.locator(".pd-hero > .erp-detail-header")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(page.locator(".pd-hero > .erp-detail-header")).toHaveCSS("background-color", "rgb(255, 255, 255)");
   const labels = page.locator(".pd-compact-stages .pd-stage button, .pd-compact-stages .pd-stage-body");
   await expect(labels.first()).toBeVisible();
   expect(await labels.evaluateAll(nodes => nodes.every(node => parseFloat(getComputedStyle(node).fontSize) >= 12))).toBe(true);
@@ -45,16 +45,21 @@ const widths = [1440, 1280, 1024, 390, 375];
 for (const [path, title, ready] of [
   ["/people", "人员主库", syntheticName],
   ["/hr-approvals/transfer", "岗位变动申请", "仅观察"],
-  ["/directory-sync", "飞书同步中心", "尚无已核实的同步配置，请按升级说明完成公司及飞书配置初始化。"],
+  ["/directory-sync", "飞书同步中心", "暂无同步来源"],
   ["/finance/customers", "客户管理", syntheticName],
-  ["/permissions", "权限管理", "合成测试权限配置"],
+  ["/permissions", "权限管理", "查看本人项目"],
   ["/audit", "安全审计", "SYNTH-TRACE"],
   ["/output-attendance", "产出出勤", syntheticName],
 ] as const) {
   test(`page family ${path} preserves reading surfaces across viewport sizes`, async ({ page }, testInfo) => {
     const control = await pearlBlueApi(page);
     await page.goto(path);
-    const pageLabel = path === "/output-attendance" ? page.getByRole("tab", { name: "产出收集" }) : page.getByRole("heading", { name: title, exact: true });
+    const pageLabel = path === "/output-attendance"
+      ? page.getByRole("tab", { name: "产出收集" })
+      : path === "/finance/customers"
+        ? page.getByRole("button", { name: "新建客户" })
+        : page.getByRole("heading", { name: title, exact: true });
+    if (path === "/finance/customers") await expect(page.getByRole("region", { name: title, exact: true })).toBeVisible();
     await expect(pageLabel).toBeVisible();
     await expect(page.getByText(ready, { exact: true }).first()).toBeVisible();
     // 720 CSS px models the effective width of a 1440px desktop at 200% zoom.

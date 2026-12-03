@@ -51,3 +51,29 @@ def test_groups_partition_the_collection_at_the_transactional_block():
 def test_unknown_group_is_rejected():
     with pytest.raises(AssertionError, match="invalid choice"):
         _collect("--db-tests", "migrations")
+
+
+def test_timings_file_orders_slowest_files_first_without_changing_coverage(tmp_path):
+    import json
+
+    timings = tmp_path / "timings.json"
+    timings.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "rounds": {
+                    "non-transactional": {
+                        FILES[0]: 1.0,
+                        FILES[1]: 99.0,
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    baseline = _collect("--db-tests", "non-transactional")
+    ordered = _collect("--db-tests", "non-transactional", "--timings-file", str(timings))
+
+    assert sorted(ordered) == sorted(baseline)
+    assert ordered[0].startswith(FILES[1])
+    assert any(node.startswith(FILES[0]) for node in ordered)

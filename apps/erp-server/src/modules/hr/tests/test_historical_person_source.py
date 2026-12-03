@@ -135,9 +135,7 @@ def test_historical_check_preview_apply_with_verified_feishu_source(
         ),
     )
 
-    check = _admin_client.get(
-        "/api/v1/hr/historical-person-check", {"employee_no": "MCE00000901"}
-    )
+    check = _admin_client.get("/api/v1/hr/historical-person-check", {"employee_no": "MCE00000901"})
     assert check.status_code == 200, check.content
     check_data = check.json()
     assert check_data["already_recorded"] is False
@@ -255,9 +253,7 @@ def test_historical_source_rejects_unverified_records(
         ),
     )
 
-    check = _admin_client.get(
-        "/api/v1/hr/historical-person-check", {"employee_no": "MCE00000902"}
-    )
+    check = _admin_client.get("/api/v1/hr/historical-person-check", {"employee_no": "MCE00000902"})
     assert check.status_code == 200, check.content
     evidence = check.json()["source_evidence"]
     assert evidence["status"] == expected_status

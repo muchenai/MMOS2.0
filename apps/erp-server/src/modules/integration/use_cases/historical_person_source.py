@@ -327,11 +327,14 @@ def link_verified_feishu_mapping(person, evidence: dict | None) -> None:
         open_id=open_id,
     ).exists():
         return
-    if user_id and FeishuPersonMapping.objects.filter(
-        app_id=sync_config.app_id,
-        tenant=sync_config.tenant,
-        user_id=user_id,
-    ).exists():
+    if (
+        user_id
+        and FeishuPersonMapping.objects.filter(
+            app_id=sync_config.app_id,
+            tenant=sync_config.tenant,
+            user_id=user_id,
+        ).exists()
+    ):
         return
     FeishuPersonMapping.objects.create(
         app_id=sync_config.app_id,

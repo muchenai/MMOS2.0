@@ -118,9 +118,7 @@ def seed(fixtures, write_private_json):
                 "reason": "隔离月表验收授权",
             }
             preview = authorization_preview(admin, change)
-            authorization_save(
-                admin, {**change, "preview_token": preview["preview_token"]}
-            )
+            authorization_save(admin, {**change, "preview_token": preview["preview_token"]})
     client = Client()
     client.force_login(grant.user)
     session = client.session
@@ -176,9 +174,7 @@ def seed(fixtures, write_private_json):
         )
     # PA can fill the project, but not the PM's separate department responsibility.
     dept = pm.organization
-    AttendanceResponsibility.objects.create(
-        owner_pm=pm, department=dept, from_month=start
-    )
+    AttendanceResponsibility.objects.create(owner_pm=pm, department=dept, from_month=start)
     write_private_json(
         protocol,
         {

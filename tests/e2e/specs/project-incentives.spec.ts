@@ -22,12 +22,12 @@ for (const width of [1440, 390]) {
     await expect(page.getByRole('heading', { name: syntheticName })).toBeVisible();
     await page.getByRole('tab', { name: '文档与附件' }).focus();
     await page.getByRole('tab', { name: '文档与附件' }).press('Enter');
-    await expect(page.getByText('共 2 份方案')).toBeVisible();
+    await expect(page.getByRole('region', { name: '激励方案' }).getByText('2 份', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: plan.serial_number }).click();
     const drawer = page.getByRole('dialog', { name: '激励方案详情' });
-    await expect(drawer.getByRole('link', { name: '合成激励考核细则.pdf' })).toHaveAttribute('href', '/api/v1/integrations/project-incentives/plans/5/attachments/9');
+    await expect(drawer.getByRole('button', { name: '合成激励考核细则.pdf' })).toBeVisible();
     await expect(drawer.getByRole('heading', { name: '理论利润率测算表' })).toBeVisible();
-    await expect(drawer.getByRole('link', { name: '查看飞书审批' })).toHaveCount(0);
+    await expect(drawer.getByRole('link', { name: /飞书.*审批/ })).toHaveCount(0);
     await page.screenshot({ path: test.info().outputPath(`incentive-detail-${width}.png`), fullPage: true, animations: 'disabled' });
     await drawer.getByRole('button', { name: '关闭', exact: true }).click();
     denied = true;

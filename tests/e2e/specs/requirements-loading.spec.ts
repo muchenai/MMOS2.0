@@ -2,7 +2,9 @@ import { expect, test } from "@playwright/test";
 
 test("requirement navigation loads only its page and preserves the loading layout", async ({ page }) => {
   let finishList!: () => void;
+  let markListRequested!: () => void;
   const listReady = new Promise<void>((resolve) => { finishList = resolve; });
+  const listRequested = new Promise<void>((resolve) => { markListRequested = resolve; });
   const requests: string[] = [];
   page.on("request", (request) => requests.push(new URL(request.url()).pathname));
   await page.route("**/api/v1/**", async (route) => {
@@ -16,6 +18,7 @@ test("requirement navigation loads only its page and preserves the loading layou
         can_direct_create_project: false, manage_customers: false, manage_people: false,
         manage_person_links: false, person_id: 1 };
     } else if (path.endsWith("/requirements")) {
+      markListRequested();
       await listReady;
       body = { count: 1, items: [{ id: 1, requirement_code: "REQ-TEST-001", name: "加载验证需求",
         customer_id: 1, business_type: "标注", confidentiality_level: "内部", status: "AVAILABLE", version: 1 }] };
@@ -29,15 +32,18 @@ test("requirement navigation loads only its page and preserves the loading layou
     await route.fulfill({ json: body });
   });
   await page.goto("/requirements");
+  await listRequested;
   const loading = page.getByRole("status", { name: "正在加载需求列表" });
   await expect(loading).toBeVisible();
   await expect(page.getByRole("columnheader", { name: "需求 ID" })).toBeVisible();
   const toolbar = page.getByRole("search", { name: "需求列表筛选" });
+  await expect(toolbar).toBeVisible();
   const toolbarBefore = await toolbar.boundingBox();
+  expect(toolbarBefore).not.toBeNull();
   finishList();
   await expect(page.getByRole("row", { name: /加载验证需求/ })).toBeVisible();
   await expect(loading).toHaveCount(0);
-  expect((await toolbar.boundingBox())?.y).toBe(toolbarBefore?.y);
+  expect((await toolbar.boundingBox())?.y).toBe(toolbarBefore!.y);
   expect(requests.some((path) => /\/(ProjectDetail|ProjectRecruitment|OrganizationPage|FinanceLedgers|AcceptanceV2)\.tsx$/.test(path))).toBe(false);
   await page.getByRole("button", { name: "加载验证需求" }).click();
   await expect(page).toHaveURL(/\/requirements\/1$/);

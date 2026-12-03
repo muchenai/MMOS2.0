@@ -10,21 +10,20 @@ def activate_permanent_links(apps, schema_editor):
     已失效（被重新生成顶掉或已过期）的链接保持不变，不会被这条迁移重新激活。
     """
     Intake = apps.get_model("hr", "OnboardingMaterialIntake")
-    Intake.objects.filter(
-        submitted_at__isnull=True, expires_at__gt=timezone.now()
-    ).update(expires_at=None)
+    Intake.objects.filter(submitted_at__isnull=True, expires_at__gt=timezone.now()).update(
+        expires_at=None
+    )
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('hr', '0071_merge_20261201_1507'),
+        ("hr", "0071_merge_20261201_1507"),
     ]
 
     operations = [
         migrations.AlterField(
-            model_name='onboardingmaterialintake',
-            name='expires_at',
+            model_name="onboardingmaterialintake",
+            name="expires_at",
             field=models.DateTimeField(blank=True, null=True),
         ),
         migrations.RunPython(activate_permanent_links, migrations.RunPython.noop),

@@ -10,6 +10,11 @@ for (const width of [1440, 390]) {
     const guard = await pearlBlueApi(page);
     const workspaceReads: URL[] = [];
     const responses: Record<string, unknown> = {
+      [`${base}attendance/test-clock`]: {
+        enabled: false, mode: "DISABLED", active: false, can_manage: false,
+        revision: 0, timezone: "Asia/Shanghai",
+        real_now: "2026-10-22T00:00:00Z", business_now: "2026-10-22T00:00:00Z", expires_at: null,
+      },
       [`${base}output-workspace`]: {
         today: "2026-10-22", date_from: "2026-10-22", date_to: "2026-10-22", recent_date_from: "2026-10-08", count: 1,
         items: [{ project_id: 12, project_code: "SYNTH-P012", project_name: projectName,
@@ -87,12 +92,14 @@ for (const width of [1440, 390]) {
     await page.screenshot({ path: test.info().outputPath(`output-row-${width}.png`), fullPage: true, animations: "disabled" });
     await row.getByRole("cell", { name: "37", exact: true }).click();
     await expect(page).toHaveURL(/\/outputs\/projects\/12$/);
+    const beforeReturn = workspaceReads.length;
     await page.getByRole("button", { name: "返回产出收集" }).click();
     await expect(search).toHaveValue("合成搜索");
     await expect(page.getByRole("textbox", { name: "产出日期范围" }).first()).toHaveValue("2026-10-21");
-    await expect.poll(() => workspaceReads.at(-1)?.searchParams.get("source_status")).toBe("UNCONFIGURED");
-    expect(workspaceReads.at(-1)?.searchParams.get("sync_status")).toBe("SUCCEEDED");
-    expect(workspaceReads.at(-1)?.searchParams.get("date_from")).toBe("2026-10-21");
+    const restoredRead = () => workspaceReads.slice(beforeReturn).find(u => u.searchParams.has("date_from"));
+    await expect.poll(() => restoredRead()?.searchParams.get("source_status")).toBe("UNCONFIGURED");
+    expect(restoredRead()?.searchParams.get("sync_status")).toBe("SUCCEEDED");
+    expect(restoredRead()?.searchParams.get("date_from")).toBe("2026-10-21");
     await row.focus();
     await row.press("Enter");
     await expect(page).toHaveURL(/\/outputs\/projects\/12$/);

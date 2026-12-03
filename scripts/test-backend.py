@@ -15,6 +15,20 @@ if __name__ == "__main__":
             detail = str(exc) if isinstance(exc, ConfigurationError) else type(exc).__name__
             print(f"Preflight failed: {detail}; verify explicit test service settings")
             raise SystemExit(2) from None
+    elif len(sys.argv) >= 2 and sys.argv[1] == "clone-template":
+        import argparse
+
+        from test_gate.backend import ConfigurationError, clone_test_databases
+
+        parser = argparse.ArgumentParser(prog="test-backend.py clone-template")
+        parser.add_argument("--workers", type=int, default=8)
+        parsed = parser.parse_args(sys.argv[2:])
+        try:
+            clone_test_databases(parsed.workers)
+        except Exception as exc:
+            detail = str(exc) if isinstance(exc, ConfigurationError) else type(exc).__name__
+            print(f"Template clone failed: {detail}; verify explicit test service settings")
+            raise SystemExit(2) from None
     else:
         from test_gate.runner import main
 

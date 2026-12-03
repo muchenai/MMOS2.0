@@ -130,15 +130,18 @@ def position_cost_lineage(source, fact, role, day):
     """Read ID lineage; old saved snapshots retain explicit name compatibility."""
     snapshot = source["snapshot"]
     labels = snapshot.get("monthly_cost_labels", {})
-    if f"{fact.person_id}:{day:%Y-%m}" in labels:
+    person_id = getattr(fact, "person_id", None)
+    if person_id is not None and f"{person_id}:{day:%Y-%m}" in labels:
         return [day.replace(day=1).isoformat()]
     # Snapshots written by the December pilot keyed labels by person alone.
-    if day.replace(day=1) == GRADE_START and str(fact.person_id) in labels:
+    if person_id is not None and day.replace(day=1) == GRADE_START and str(person_id) in labels:
         return [GRADE_START.isoformat()]
     if not snapshot.get("position_cost_identity"):
         return snapshot.get("role_costs", {}).get(f"{role}:{day:%Y-%m}")
     roles = snapshot.get("roles", {})
-    projection = roles.get(fact.person_id, roles.get(str(fact.person_id), {}))
+    projection = (
+        roles.get(person_id, roles.get(str(person_id), {})) if person_id is not None else {}
+    )
     key = f"{projection.get('position_id')}:{projection.get('company_id')}:{day:%Y-%m}"
     return snapshot.get("role_costs", {}).get(key)
 
