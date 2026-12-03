@@ -18,10 +18,12 @@
 解析不出来而让整条审批记录变成读取失败。
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from zoneinfo import ZoneInfo
+
+from .approval_field_mapping import DISPLAY_MAPPINGS
 
 BEIJING = ZoneInfo("Asia/Shanghai")
 
@@ -108,6 +110,42 @@ OVERTIME = FormSpec(
 )
 
 SPECS = {spec.approval_code: spec for spec in (LEAVE, OVERTIME)}
+
+_LEAVE_ATTACHMENT_KEYS = (
+    "certification",
+    "paid_leave_order_screenshot",
+    "death_certificate",
+    "relationship_proof",
+    "supporting_document",
+)
+
+
+def leave_code() -> str:
+    return DISPLAY_MAPPINGS["LEAVE"].approval_code
+
+
+def overtime_code() -> str:
+    return DISPLAY_MAPPINGS["OVERTIME"].approval_code
+
+
+def attendance_codes() -> tuple[str, str]:
+    return (leave_code(), overtime_code())
+
+
+def form_spec_for(approval_code: str) -> FormSpec | None:
+    if approval_code == leave_code():
+        leave_fields = DISPLAY_MAPPINGS["LEAVE"].fields
+        attachments = tuple(
+            leave_fields[key] for key in _LEAVE_ATTACHMENT_KEYS if leave_fields.get(key)
+        )
+        return replace(
+            LEAVE,
+            approval_code=approval_code,
+            attachments=attachments or LEAVE.attachments,
+        )
+    if approval_code == overtime_code():
+        return replace(OVERTIME, approval_code=approval_code)
+    return SPECS.get(approval_code)
 
 
 def _text(value, limit=MAX_TEXT):
@@ -213,23 +251,23 @@ def _attachments(spec, controls):
     return total
 
 
-def read_leave_form(controls):
-    group = _group(LEAVE, controls)
+def read_leave_form(controls, spec=LEAVE):
+    group = _group(spec, controls)
     if group is None:
         return None
-    detail = _common(LEAVE, _values(LEAVE, group))
-    count = _attachments(LEAVE, controls)
+    detail = _common(spec, _values(spec, group))
+    count = _attachments(spec, controls)
     if count:
         detail["attachment_count"] = str(min(count, 99))
     return _usable(detail)
 
 
-def read_overtime_form(controls):
-    group = _group(OVERTIME, controls)
+def read_overtime_form(controls, spec=OVERTIME):
+    group = _group(spec, controls)
     if group is None:
         return None
-    values = _values(OVERTIME, group)
-    detail = _common(OVERTIME, values)
+    values = _values(spec, group)
+    detail = _common(spec, values)
     rows = values.get("detail")
     if isinstance(rows, list) and rows:
         detail["detail_count"] = str(min(len(rows), 99))
@@ -256,7 +294,11 @@ def _usable(detail):
 
 def read_form_detail(approval_code, controls):
     """按审批定义读取表单明细；没有对应读取器时返回 None。"""
-    spec = SPECS.get(approval_code)
+    spec = form_spec_for(approval_code)
     if spec is None:
         return None
-    return read_leave_form(controls) if spec is LEAVE else read_overtime_form(controls)
+    return (
+        read_leave_form(controls, spec=spec)
+        if spec.group_type == LEAVE.group_type
+        else read_overtime_form(controls, spec=spec)
+    )

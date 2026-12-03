@@ -23,7 +23,7 @@ from .approval_evidence import (
     record_revocation_evidence,
 )
 from .approval_inbox import PROVIDER
-from .personal_information import KIND, MAPPING, approved_payload
+from .personal_information import KIND, approved_payload, current_mapping
 
 
 def _event(pk):
@@ -132,7 +132,7 @@ def process_approval_inbox_event(event_id, *, due=False):
     try:
         grant = authority_for(event)
         detail, subject, contact = read_approval(event)
-        personal = detail.approval_code == MAPPING.approval_code
+        personal = detail.approval_code == current_mapping().approval_code
         if personal and detail.actionable:
             values, bank, files = approved_payload(detail)
             attachment_keys = {field: sorted(items) for field, items in files.items()}

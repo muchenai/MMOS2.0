@@ -19,7 +19,7 @@ from ..feishu.contract_client import BitableViewReader
 from ..feishu.finance_approval_attachments import download_attachment_bytes
 from ..models import PersonnelAttachmentArchive as Archive
 from ..storage import save_owned_upload
-from .personal_information import BANK_FIELD, MAPPING, approval_files, file_name
+from .personal_information import BANK_FIELD, approval_files, current_mapping, file_name
 from .personnel_source_preflight import _source
 
 MAX_BYTES = 10 * 1024 * 1024
@@ -88,7 +88,7 @@ def reserve_approval_attachments(evidence, files, bank):
             reserve_attachment(
                 person_id=evidence.person_id,
                 employee_no=evidence.person_mapping.employee_no_snapshot,
-                field_id=MAPPING.fields[field],
+                field_id=current_mapping().fields[field],
                 fingerprint=key_digest(reference),
                 field_name=APPROVAL_PREFIX + field,
                 approval_event=event,
@@ -127,7 +127,7 @@ def _approval_bytes(row):
         event.config.tenant.tenant_key != row.tenant_key
         or not event.config.read_enabled
         or (event.app_id, event.tenant_id) != (event.config.app_id, event.config.tenant_id)
-        or event.approval_code != MAPPING.approval_code
+        or event.approval_code != current_mapping().approval_code
         or event.instance_code != row.source_record_id
     ):
         raise ValueError("archive_source_changed")

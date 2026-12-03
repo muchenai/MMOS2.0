@@ -8,7 +8,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from ..feishu.approval_client import ApprovalReadError, FeishuApprovalClient
-from ..feishu.attendance_forms import LEAVE_CODE, OVERTIME_CODE
+from ..feishu.attendance_forms import attendance_codes
 from ..models import (
     AttendanceApprovalHistory,
     AttendanceApprovalRead,
@@ -20,7 +20,6 @@ from .approval_display_metadata import enrich_approval_display
 from .approval_display_sync import _record
 from .approval_inbox import scoped_digest
 
-CODES = (LEAVE_CODE, OVERTIME_CODE)
 WINDOW = timedelta(hours=10)
 
 
@@ -34,7 +33,7 @@ def _enqueue_read(pk):
 
 @transaction.atomic
 def request_attendance_read(config, instance_code, approval_code, request_key):
-    if approval_code not in CODES:
+    if approval_code not in attendance_codes():
         return None
     # Configuration locking serializes both read requests and signed SDK receipts.
     FeishuSyncConfig.objects.select_for_update().get(pk=config.pk)
@@ -66,7 +65,7 @@ def request_attendance_read(config, instance_code, approval_code, request_key):
 def request_attendance_event_read(event_id):
     event = (
         IntegrationInboxEvent.objects.select_related("config")
-        .filter(pk=event_id, approval_code__in=CODES, verified_at__isnull=False)
+        .filter(pk=event_id, approval_code__in=attendance_codes(), verified_at__isnull=False)
         .first()
     )
     if event:
@@ -184,7 +183,7 @@ def request_attendance_approval_history(*, start_at, through_at, request_key):
         raise ValueError("approval_read_not_configured")
     ids = []
     for config in configs:
-        for code in CODES:
+        for code in attendance_codes():
             row, _ = AttendanceApprovalHistory.objects.get_or_create(
                 config=config,
                 approval_code=code,

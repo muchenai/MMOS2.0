@@ -1,4 +1,5 @@
-from dataclasses import dataclass
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass, replace
 
 
 @dataclass(frozen=True)
@@ -17,7 +18,7 @@ class ApprovalFieldMapping:
     subject_fallback: str = ""
 
 
-MAPPINGS = {
+_DEFAULT_MAPPINGS: dict[str, ApprovalFieldMapping] = {
     "PERSONAL_INFO_CHANGE": ApprovalFieldMapping(
         approval_type="PERSONAL_INFO_CHANGE",
         approval_code="8E839A6D-2FCF-4DA5-9AB3-642E595C590D",
@@ -110,7 +111,7 @@ MAPPINGS = {
 # These definitions are verified for read-only approval display. They are kept
 # outside MAPPINGS so observation and execution cannot treat them as lifecycle
 # approval evidence or create an ERP write job.
-READ_ONLY_MAPPINGS = {
+_DEFAULT_READ_ONLY_MAPPINGS: dict[str, ApprovalFieldMapping] = {
     "BUSINESS_TRIP": ApprovalFieldMapping(
         approval_type="BUSINESS_TRIP",
         approval_code="983AE0B1-8BD9-47D8-85CA-C9CE7C8CA119",
@@ -245,7 +246,108 @@ READ_ONLY_MAPPINGS = {
 }
 
 
-DISPLAY_MAPPINGS = {**MAPPINGS, **READ_ONLY_MAPPINGS}
+_DEFAULT_DISPLAY_MAPPINGS: dict[str, ApprovalFieldMapping] = {
+    **_DEFAULT_MAPPINGS,
+    **_DEFAULT_READ_ONLY_MAPPINGS,
+}
+
+
+def _configured_overrides() -> dict:
+    from django.conf import settings
+
+    raw = getattr(settings, "FEISHU_HR_APPROVAL_OVERRIDES", None)
+    return raw if isinstance(raw, dict) and raw else {}
+
+
+def _merge_override(base: ApprovalFieldMapping, override: object) -> ApprovalFieldMapping:
+    if isinstance(override, str):
+        code = override.strip()
+        return replace(base, approval_code=code) if code else base
+    if not isinstance(override, dict):
+        return base
+    code = override.get("approval_code")
+    next_code = code.strip() if isinstance(code, str) and code.strip() else base.approval_code
+    next_fields = dict(base.fields)
+    raw_fields = override.get("fields")
+    if isinstance(raw_fields, dict):
+        for key, value in raw_fields.items():
+            if isinstance(key, str) and isinstance(value, str) and value.strip():
+                next_fields[key] = value.strip()
+    next_subject = base.subject_widget_id
+    raw_subject = override.get("subject_widget_id")
+    if isinstance(raw_subject, str) and raw_subject.strip():
+        next_subject = raw_subject.strip()
+    elif base.subject_widget_id:
+        for logical_key, original_widget in base.fields.items():
+            if original_widget == base.subject_widget_id and logical_key in next_fields:
+                next_subject = next_fields[logical_key]
+                break
+    next_containers = base.container_widget_ids
+    raw_containers = override.get("container_widget_ids")
+    if isinstance(raw_containers, (list, tuple)):
+        cleaned = tuple(
+            item.strip() for item in raw_containers if isinstance(item, str) and item.strip()
+        )
+        if cleaned:
+            next_containers = cleaned
+    return replace(
+        base,
+        approval_code=next_code,
+        fields=next_fields,
+        subject_widget_id=next_subject,
+        container_widget_ids=next_containers,
+    )
+
+
+def _resolved_map(
+    base_map: dict[str, ApprovalFieldMapping],
+) -> dict[str, ApprovalFieldMapping]:
+    overrides = _configured_overrides()
+    if not overrides:
+        return base_map
+    resolved = {
+        key: _merge_override(mapping, overrides.get(key))
+        for key, mapping in base_map.items()
+    }
+    seen_codes: set[str] = set()
+    for mapping in resolved.values():
+        if mapping.approval_code in seen_codes:
+            raise ValueError(f"duplicate approval_code override: {mapping.approval_code}")
+        seen_codes.add(mapping.approval_code)
+    return resolved
+
+
+class _OverridableMappings(Mapping[str, ApprovalFieldMapping]):
+    """Read-only mapping view that transparently applies FEISHU_HR_APPROVAL_OVERRIDES."""
+
+    def __init__(self, base: dict[str, ApprovalFieldMapping]):
+        self._base = base
+
+    def _current(self) -> dict[str, ApprovalFieldMapping]:
+        return _resolved_map(self._base)
+
+    def __getitem__(self, key: str) -> ApprovalFieldMapping:
+        return self._current()[key]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._base)
+
+    def __len__(self) -> int:
+        return len(self._base)
+
+
+MAPPINGS: Mapping[str, ApprovalFieldMapping] = _OverridableMappings(_DEFAULT_MAPPINGS)
+READ_ONLY_MAPPINGS: Mapping[str, ApprovalFieldMapping] = _OverridableMappings(
+    _DEFAULT_READ_ONLY_MAPPINGS
+)
+DISPLAY_MAPPINGS: Mapping[str, ApprovalFieldMapping] = _OverridableMappings(
+    _DEFAULT_DISPLAY_MAPPINGS
+)
+
+
+def default_display_mappings() -> dict[str, ApprovalFieldMapping]:
+    """Return immutable baseline production mappings (ignoring runtime overrides)."""
+    return _DEFAULT_DISPLAY_MAPPINGS
 
 
 def get_approval_mapping(approval_type: str) -> ApprovalFieldMapping:
