@@ -1,5 +1,7 @@
 """任职事实单写内核；调用方先完成身份、范围、预览/审批证据与结构锁校验。"""
 
+from datetime import timedelta
+
 from ..models import EmploymentAssignment
 
 
@@ -7,7 +9,12 @@ def replace_assignment(
     *, actor, person, current, company, department, position, manager, date, reason
 ):
     if current:
-        current.status, current.effective_to = "CLOSED", date
+        closed_to = (
+            date - timedelta(days=1)
+            if current.effective_from and date > current.effective_from
+            else date
+        )
+        current.status, current.effective_to = "CLOSED", closed_to
         current.save(update_fields=["status", "effective_to", "updated_at"])
     location = person.work_location_ref
     assignment = EmploymentAssignment.objects.create(

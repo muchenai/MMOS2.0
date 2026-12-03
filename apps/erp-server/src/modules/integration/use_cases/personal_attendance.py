@@ -2,7 +2,7 @@
 
 import re
 from calendar import monthrange
-from datetime import datetime
+from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from zoneinfo import ZoneInfo
 
@@ -361,6 +361,91 @@ def fetch_attendance_result(person, month, *, transport=None):
         return None, code[:128]
 
 
+def _trigger_output_attendance_reconciliation(person_id: int) -> None:
+    from modules.annotation.services import reconcile_person_attendance_anomalies
+
+    reconcile_person_attendance_anomalies(person_id)
+
+
+def _parse_daily_date(value) -> date | None:
+    if isinstance(value, date) and not isinstance(value, datetime):
+        return value
+    if isinstance(value, str):
+        stripped = value.strip()
+        try:
+            return date.fromisoformat(stripped[:10])
+        except ValueError:
+            pass
+    return _date(value)
+
+
+def _is_clocked_in_entry(entry: dict) -> tuple[date | None, str | None, str]:
+    day = _parse_daily_date(entry.get("date") or entry.get("day"))
+    if day is None:
+        return None, None, ""
+    status = str(entry.get("status") or "").strip()
+    if status in {"NO_RECORD", "Lack", "Absent", "缺卡", "旷工", "未打卡"}:
+        return None, None, ""
+    values = entry.get("values") if isinstance(entry.get("values"), dict) else {}
+    hours_dec = _decimal(values.get("hours"))
+    has_punch = (
+        bool(values.get("check_in_at") or values.get("check_out_at"))
+        or (hours_dec is not None and hours_dec > 0)
+        or (not values and status in {"Normal", "正常", "Early", "Late", "早退", "迟到"})
+    )
+    if not has_punch:
+        return None, None, ""
+    return day, _text(hours_dec), status
+
+
+def person_month_clocked_days(person_id: int, month: date) -> set[date] | None:
+    """读取指定人员某月最新成功打卡快照的有效打卡日期集合；该月未成功读取时返回 None。"""
+    month_start = month.replace(day=1)
+    row = (
+        FeishuPersonalAttendanceRead.objects.filter(
+            person_id=person_id,
+            month=month_start,
+            state=FeishuPersonalAttendanceRead.State.SUCCESS,
+        )
+        .order_by("-attempted_at", "-pk")
+        .first()
+    )
+    if row is None:
+        return None
+    daily = row.daily if isinstance(row.daily, list) else []
+    return {
+        day
+        for item in daily
+        if isinstance(item, dict) and (day := _is_clocked_in_entry(item)[0]) is not None
+    }
+
+
+def person_all_clocked_days(person_id: int) -> dict[date, dict]:
+    """汇总人员各月最新成功飞书打卡快照中的全部有效打卡日明细。"""
+    rows = list(
+        FeishuPersonalAttendanceRead.objects.filter(
+            person_id=person_id,
+            state=FeishuPersonalAttendanceRead.State.SUCCESS,
+        ).order_by("month", "-attempted_at", "-pk")
+    )
+    if not rows:
+        return {}
+    seen_months: set[date] = set()
+    clocked: dict[date, dict] = {}
+    for row in rows:
+        if row.month in seen_months:
+            continue
+        seen_months.add(row.month)
+        daily = row.daily if isinstance(row.daily, list) else []
+        for item in daily:
+            if not isinstance(item, dict):
+                continue
+            day, hours, status = _is_clocked_in_entry(item)
+            if day is not None:
+                clocked[day] = {"hours": hours, "status": status, "read_id": row.pk}
+    return clocked
+
+
 @transaction.atomic
 def save_attendance_result(
     person, month, *, result, failure_reason, read_mode, attempted_at, actor=None, request_key=""
@@ -431,6 +516,8 @@ def save_attendance_result(
             "failure_reason": row.failure_reason,
         },
     )
+    if state == FeishuPersonalAttendanceRead.State.SUCCESS and person.pk:
+        transaction.on_commit(lambda pid=person.pk: _trigger_output_attendance_reconciliation(pid))
     return row
 
 

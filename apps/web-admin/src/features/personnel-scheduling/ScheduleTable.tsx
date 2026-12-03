@@ -172,6 +172,12 @@ function ListResults({
     .filter(([action, grant]) => loadedActions.has(action) || projects.some((p) => p.actions.includes(grant)))
     .map(([action]) => action);
   const batchActions = new Set([...persistentActions, ...loadedActions, ...enabledActions]);
+  const executableBatchActions = [...batchActions].filter(
+    (a) =>
+      enabledActions.includes(a) &&
+      (!targetActions.includes(a) || projects.some((p) => eligibleTarget(p, a, selected))),
+  );
+  const incompatibleSelection = selectable && selected.length > 0 && executableBatchActions.length === 0;
   const act = (action: string, rows: Row[]) => {
     const withdrawsDetail =
       view === 'fulltime' && action === 'withdraw' && rows.length === 1 && rows[0].key === detail?.key;
@@ -295,19 +301,25 @@ function ListResults({
                 清空
               </Button>
             )}
-            {[...batchActions].map((a) => (
-              <Button
-                key={a}
-                size="small"
-                disabled={
-                  !enabledActions.includes(a) ||
-                  (targetActions.includes(a) && !projects.some((p) => eligibleTarget(p, a, selected)))
-                }
-                onClick={() => act(a, selected)}
-              >
-                批量{label(a)}
-              </Button>
-            ))}
+            {[...batchActions].map((a) => {
+              const disabled = !executableBatchActions.includes(a);
+              return (
+                <Button
+                  key={a}
+                  size="small"
+                  disabled={disabled}
+                  title={disabled && selected.length > 0 ? '所选对象不兼容，请调整选择' : undefined}
+                  onClick={() => act(a, selected)}
+                >
+                  批量{label(a)}
+                </Button>
+              );
+            })}
+            {incompatibleSelection && (
+              <Typography.Text type="warning" role="status" className="ps-batch-hint">
+                当前所选对象类型不兼容或无共同可执行动作，请调整选择
+              </Typography.Text>
+            )}
           </>
         )}
       </div>

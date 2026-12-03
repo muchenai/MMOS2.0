@@ -163,6 +163,10 @@ export function SchedulingActionModal({
           setInvalid('请核对办理日期与所选证据后重新提交。');
           return;
         }
+        if (out.length > 0 && out.every((r) => r.error_code === 'FORBIDDEN')) {
+          saved(out, rows);
+          return;
+        }
         if (out.length > 0 && out.every((r) => r.status !== 'SUCCEEDED')) {
           const detailLines = out.map((r) => {
             const personName =

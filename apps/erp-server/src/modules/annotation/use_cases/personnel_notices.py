@@ -41,6 +41,9 @@ SYSTEM_ACTIONS = {
     "rest_started",
     "rest_resumed",
     "rest_corrected",
+    "settlement_exceeds_attendance",
+    "output_without_clockin",
+    "clockin_without_output",
 }
 
 
@@ -76,6 +79,9 @@ LABELS = {
     "coordination": "人员归属待协调",
     "backfill_due": "实际用人待补办",
     CROSS_PROJECT_HOURS_ACTION: "跨项目当日出勤合计超过8小时，请复核本项目工时",
+    "settlement_exceeds_attendance": "项目结算工时大于出勤工时，请复核工时记录",
+    "output_without_clockin": "有产出或项目出勤但无飞书打卡，请核实出勤",
+    "clockin_without_output": "有飞书打卡但无产出或项目出勤，请核实工作记录",
     "release_published": "人员已设置预计释放",
     "release_changed": "预计释放时间已修改",
     "release_withdrawn": "预计释放已取消",
@@ -235,6 +241,21 @@ def prepare_schedule_notices(event, *, system=False):
                 "person_id", flat=True
             )
         )
+    elif action in {
+        "settlement_exceeds_attendance",
+        "output_without_clockin",
+        "clockin_without_output",
+    }:
+        recipients = {receiver}
+        if project:
+            recipients.update(Project.objects.filter(pk=project).values_list("pm_id", flat=True))
+            recipients.update(
+                ProjectRoleAssignment.objects.filter(project_id=project, role="PA").values_list(
+                    "person_id", flat=True
+                )
+            )
+        if not (recipients - {None}):
+            recipients = coordinator_ids()
     elif action == CROSS_PROJECT_HOURS_ACTION:
         case = _hours_notice_case(event)
         if case is None:
