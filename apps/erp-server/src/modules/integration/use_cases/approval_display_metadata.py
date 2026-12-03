@@ -360,3 +360,20 @@ def queue_approval_display_reads(*, limit=50):
         else:
             transaction.on_commit(lambda pk=pk: enrich_approval_display_task.delay(pk))
     return len(selected)
+
+
+def refresh_empty_approval_forms(*, limit=100):
+    """Synchronously re-enrich READ projections whose extracted form fields are still empty."""
+    rows = list(
+        display_metadata()
+        .filter(status="READ", outing_fields={}, source_event_id__isnull=False)
+        .order_by("-updated_at", "-pk")[: max(1, min(limit, 500))]
+    )
+    updated = 0
+    for projection in rows:
+        try:
+            if enrich_approval_display(projection.source_event_id) is not None:
+                updated += 1
+        except ApprovalReadError:
+            continue
+    return updated

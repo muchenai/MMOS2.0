@@ -286,3 +286,114 @@ def test_extract_hr_display_form_returns_type_specific_non_sensitive_fields():
         ],
     )
     assert salary == {"change_kind": "转正调薪", "position": "项目经理"}
+
+
+def test_extract_hr_display_form_supports_live_feishu_dropdown_and_fieldlist_variants():
+    from modules.integration.feishu.approval_field_mapping import DISPLAY_MAPPINGS
+    from modules.integration.feishu.hr_approval_forms import extract_hr_display_form
+
+    personal_bank = extract_hr_display_form(
+        DISPLAY_MAPPINGS["PERSONAL_INFO_CHANGE"],
+        [
+            {"id": "widget17935993993750001", "type": "checkboxV2", "value": ["银行卡变更"]},
+            {"id": "widget17936001036650001", "type": "radioV2", "value": "招商银行"},
+            {"id": "widget17935998908990001", "type": "input", "value": "招商银行重庆高新区支行"},
+            {"id": "widget17935999117200001", "type": "input", "value": "6225880112345678"},
+            {"id": "widget17936082691010001", "type": "attachmentV2", "value": ["tok_a", "tok_b"]},
+        ],
+    )
+    assert personal_bank == {
+        "change_types": "银行卡变更",
+        "bank_name": "招商银行",
+        "bank_branch": "招商银行重庆高新区支行",
+        "bank_card_pdf_count": "2",
+    }
+
+    transfer = extract_hr_display_form(
+        DISPLAY_MAPPINGS["POSITION_TRANSFER"],
+        [
+            {"id": "widget17890243254270001", "type": "checkboxV2", "value": ["AI数据交付中心"]},
+            {"id": "widget17890243254310001", "type": "radioV2", "value": "AI训练与评测专员"},
+            {"id": "widget17891401240660001", "type": "radioV2", "value": "总部"},
+            {"id": "widget17890161568090001", "type": "radioV2", "value": "实习生工作地点变更"},
+            {"id": "widget17890163421450001", "type": "radioV2", "value": "线下转线上"},
+            {"id": "widget17917966018810001", "type": "radioV2", "value": "线上"},
+            {"id": "widget17890241150610001", "type": "textarea", "value": "项目需要远程支持"},
+            {"id": "widget17916017630480001", "type": "radioV2", "value": "P3"},
+        ],
+    )
+    assert transfer == {
+        "application_type": "实习生工作地点变更",
+        "location_change_mode": "线下转线上",
+        "current_department": "AI数据交付中心",
+        "current_position": "AI训练与评测专员",
+        "current_work_location": "总部",
+        "target_work_location": "线上",
+        "job_level": "P3",
+        "reason": "项目需要远程支持",
+    }
+
+    probation = extract_hr_display_form(
+        DISPLAY_MAPPINGS["PROBATION_CONVERSION"],
+        [
+            {"id": "widget17885105883910001", "type": "radioV2", "value": "2026/07/29"},
+            {"id": "widget17870301491330001", "type": "number", "value": 92},
+            {"id": "widget17870303331010001", "type": "radioV2", "value": "表现合格，如期转正"},
+            {"id": "widget17887470103640001", "type": "radioV2", "value": "如期转正"},
+        ],
+    )
+    assert probation == {
+        "hire_date": "2026-07-29",
+        "total_score": "92",
+        "probation_result": "表现合格，如期转正",
+        "conversion_type": "如期转正",
+    }
+
+    trip_list = extract_hr_display_form(
+        DISPLAY_MAPPINGS["BUSINESS_TRIP"],
+        [
+            {"id": "widget17927620321", "type": "textarea", "value": "成都现场巡检"},
+            {
+                "id": "widget17927620322",
+                "type": "fieldList",
+                "value": [
+                    [
+                        {
+                            "id": "widget17927620323",
+                            "type": "dateInterval",
+                            "value": {
+                                "start": "2026-11-23T08:00:00+08:00",
+                                "end": "2026-11-23T23:17:00+08:00",
+                                "interval": 15.3,
+                            },
+                        },
+                        {"id": "widget17927620324", "type": "checkboxV2", "value": ["火车票"]},
+                        {"id": "widget17927620325", "type": "radioV2", "value": "中国/China"},
+                        {
+                            "id": "widget17927620327",
+                            "type": "checkboxV2",
+                            "value": ["重庆/Chongqing"],
+                        },
+                        {"id": "widget17927620328", "type": "radioV2", "value": "中国/China"},
+                        {
+                            "id": "widget179276203210",
+                            "type": "checkboxV2",
+                            "value": ["成都/Chengdu"],
+                        },
+                        {"id": "widget179276203211", "type": "radioV2", "value": "单程"},
+                    ]
+                ],
+            },
+        ],
+    )
+    assert trip_list == {
+        "start_at": "2026-11-23T08:00:00+08:00",
+        "end_at": "2026-11-23T23:17:00+08:00",
+        "duration": "15.3",
+        "duration_unit": "HOUR",
+        "trip_type": "单程",
+        "departure": "中国/China / 重庆/Chongqing",
+        "destination": "中国/China / 成都/Chengdu",
+        "booking_line": "火车票",
+        "reason": "成都现场巡检",
+    }
