@@ -90,7 +90,7 @@ export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { i
         { key: 'employee', label: '工号', children: row.employee_no ?? '未匹配' },
         { key: 'person', label: '姓名', children: row.person_id ? <Button type="link" style={{ whiteSpace: 'normal', height: 'auto', maxWidth: '100%', overflowWrap: 'anywhere' }} onClick={() => navigate(`/people/${row.person_id}`)}>{row.person_name ?? '未匹配'}</Button> : row.person_name ?? '未匹配' },
         { key: 'feishu', label: '飞书审批状态', children: <EnumTag domain="feishuApproval" value={row.feishu_status} /> },
-        ...(isLifecycle ? [{ key: 'erp', label: 'ERP同步状态', children: <EnumTag domain="hrExecution" value={row.erp_status} /> }] : []),
+        ...(isLifecycle ? [{ key: 'erp', label: '系统同步状态', children: <EnumTag domain="hrExecution" value={row.erp_status} /> }] : []),
         { key: 'metadata', label: '展示资料', children: <EnumTag domain="approvalMetadata" value={row.metadata_status} /> },
         { key: 'received', label: '接收时间', children: formatDateTime(row.received_at) },
         ...(effectiveLabel ? [{ key: 'effective', label: effectiveLabel, children: formatDateTime(row.effective_at) }] : []),
@@ -122,7 +122,7 @@ export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { i
       <Typography.Title level={2}>事件时间线</Typography.Title>
       <Table bordered rowKey="id" dataSource={row.timeline} pagination={false} scroll={{ x: 760 }} columns={[
          { title: '飞书审批状态', dataIndex: 'feishu_status', render: value => <EnumTag domain="feishuApproval" value={value} /> },
-        { title: 'ERP接收处理状态', dataIndex: 'erp_status', render: value => <EnumTag domain="hrExecution" value={value} /> },
+        { title: '系统处理状态', dataIndex: 'erp_status', render: value => <EnumTag domain="hrExecution" value={value} /> },
         { title: '事件时间', dataIndex: 'occurred_at', render: formatDateTime }, { title: '接收时间', dataIndex: 'received_at', render: formatDateTime }, { title: '接收方式', dataIndex: 'transport', render: (value: string | null) => (value && transportLabels[value]) || value || '—' },
       ]} />
     </>}

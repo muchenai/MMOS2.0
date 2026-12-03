@@ -128,7 +128,7 @@ export function ApprovalTable({
           },
         }] : []),
         { title: '飞书审批状态', dataIndex: 'feishu_status', width: 130, render: value => <EnumTag domain="feishuApproval" value={value} /> },
-        ...(showErpStatus ? [{ title: 'ERP同步状态', dataIndex: 'erp_status', width: 140, render: (value: string) => <EnumTag domain="hrExecution" value={value} /> }] : []),
+        ...(showErpStatus ? [{ title: '系统同步状态', dataIndex: 'erp_status', width: 140, render: (value: string) => <EnumTag domain="hrExecution" value={value} /> }] : []),
         { title: '接收时间', dataIndex: 'received_at', width: 170, render: formatDateTime },
         ...(showEffective ? [{ title: effectiveTitle, dataIndex: 'effective_at', width: 170, render: formatDateTime }] : []),
         { title: '处理说明', key: 'processing', width: 260, ellipsis: true, render: (_, row) => row.execution_error || ({ approval_subject_unmatched: '飞书身份与人员主库关联待核对', approval_subject_missing: '来源业务人员身份待核对', approval_subject_ambiguous: '来源包含多名业务人员，归属待核对' } as Record<string, string>)[row.metadata_error_code] || (row.metadata_status === 'FAILED' ? '来源资料读取失败' : '—') },
@@ -193,7 +193,7 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
     />
     {!approvalType && <Select aria-label="审批类型" placeholder="审批类型" value={localQuery.approval_type} allowClear style={{ minWidth: 140 }} options={typeOptions.map(value => ({ value, label: enumLabel('hrApprovalType', value) }))} onChange={approval_type => update({ approval_type })} />}
     <Select aria-label="飞书审批状态" placeholder="飞书审批状态" value={query.feishu_status} allowClear style={{ minWidth: 150 }} options={feishuOptions.map(value => ({ value, label: enumLabel('feishuApproval', value) }))} onChange={feishu_status => update({ feishu_status })} />
-    {!isReadOnlyCategory && <Select aria-label="ERP同步状态" placeholder="ERP同步状态" value={query.erp_status} allowClear style={{ minWidth: 150 }} options={erpOptions.map(value => ({ value, label: enumLabel('hrExecution', value) }))} onChange={erp_status => update({ erp_status })} />}
+    {!isReadOnlyCategory && <Select aria-label="系统同步状态" placeholder="系统同步状态" value={query.erp_status} allowClear style={{ minWidth: 150 }} options={erpOptions.map(value => ({ value, label: enumLabel('hrExecution', value) }))} onChange={erp_status => update({ erp_status })} />}
     {!embedded && <Button loading={sync.pending} onClick={() => void sync.run(hrApi.syncApprovals, () => { state.reload(); })}>同步飞书记录</Button>}
     {!embedded && attendance && <Button onClick={() => setBackfillOpen(true)}>补读历史审批</Button>}
     {attendance ? <>

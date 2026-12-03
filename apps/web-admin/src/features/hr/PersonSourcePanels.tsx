@@ -207,7 +207,7 @@ export function PersonFeishuSourcePanel({
       rowKey="name"
       dataSource={source?.fields ?? []}
       pagination={{ pageSize: 20, showSizeChanger: false }}
-      locale={{ emptyText: state === 'UNCONFIGURED' ? '尚未配置飞书人员主库' : '尚未取得来源快照' }}
+      locale={{ emptyText: state === 'UNCONFIGURED' ? '尚未配置飞书人员主库' : '尚未同步到飞书档案资料' }}
       columns={[
         { title: '来源字段', dataIndex: 'name', width: 240 },
         { title: '来源值', dataIndex: 'value', render: (value: unknown, field) => field.redacted ? <Typography.Text type="secondary">无权限查看</Typography.Text> : renderSourceFieldValue(value) },

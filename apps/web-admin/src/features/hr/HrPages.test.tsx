@@ -235,7 +235,7 @@ it('provides scoped HR destinations and removes identity linking even when its o
 it('shows separate statuses, unknown metadata, server-wide counts and keyboard row navigation', async () => {
   page('/hr-approvals/transfer');
   expect(await screen.findByRole('columnheader', { name: '飞书审批状态' })).toBeInTheDocument();
-  expect(screen.getByRole('columnheader', { name: 'ERP同步状态' })).toBeInTheDocument();
+  expect(screen.getByRole('columnheader', { name: '系统同步状态' })).toBeInTheDocument();
   expect(screen.getByRole('cell', { name: '仅观察' })).toBeInTheDocument();
   expect(screen.getByRole('cell', { name: '待审批' })).toBeInTheDocument();
   expect(screen.getAllByText('待读取').length).toBeGreaterThan(0);
@@ -626,7 +626,7 @@ it.each(['probation', 'transfer', 'resignation'])('restores %s filters after rea
   fireEvent.keyDown(screen.getByLabelText('搜索审批'), { key: 'Enter' });
   fireEvent.mouseDown(screen.getByRole('combobox', { name: '飞书审批状态' }));
   fireEvent.click(await screen.findByText('已通过', { selector: '.ant-select-item-option-content' }));
-  fireEvent.mouseDown(screen.getByRole('combobox', { name: 'ERP同步状态' }));
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: '系统同步状态' }));
   fireEvent.click(await screen.findByText('已接收', { selector: '.ant-select-item-option-content' }));
   fillDateInput(screen.getByLabelText('接收日期起'), '2026-10-12');
   fillDateInput(screen.getByLabelText('接收日期止'), '2026-10-13');
@@ -643,7 +643,7 @@ it.each(['probation', 'transfer', 'resignation'])('restores %s filters after rea
   expect(screen.getByLabelText('接收日期止')).toHaveValue('2026-10-13');
   expect(screen.getByTitle('2')).toHaveClass('ant-pagination-item-active');
   expect(screen.getByRole('combobox', { name: '飞书审批状态' }).closest('.ant-select')).toHaveTextContent('已通过');
-  expect(screen.getByRole('combobox', { name: 'ERP同步状态' }).closest('.ant-select')).toHaveTextContent('已接收');
+  expect(screen.getByRole('combobox', { name: '系统同步状态' }).closest('.ant-select')).toHaveTextContent('已接收');
   expect(get).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ params: { query: expect.objectContaining(query) } }));
   view.rerender(rememberedPage(`/hr-approvals/${section === 'transfer' ? 'probation' : 'transfer'}`));
   await waitFor(() => expect(get).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ params: { query: expect.objectContaining({ q: '', offset: 0 }) } })));
