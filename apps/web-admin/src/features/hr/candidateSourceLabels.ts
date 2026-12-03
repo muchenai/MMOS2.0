@@ -1,4 +1,5 @@
 import type { CandidateDetail, LocalTrainingRow } from "./api";
+import { formatDateTime } from "../../shared/presentation/dateTime";
 
 export type TrainingRecord = LocalTrainingRow & Partial<Pick<CandidateDetail, "formal" | "has_onboarding" | "can_retry_training_link" | "training_flow" | "configured_training_days" | "project_training">>;
 
@@ -63,10 +64,6 @@ export function candidateIssue(code: string) {
   return issues[code] ?? "同步结果待核对";
 }
 
-const sourceTime = new Intl.DateTimeFormat("zh-CN", {
-  dateStyle: "short", timeStyle: "short", timeZone: "Asia/Shanghai",
-});
-
 export function formatSourceTime(value: string | null | undefined) {
-  return value ? sourceTime.format(new Date(value)) : "—";
+  return formatDateTime(value);
 }

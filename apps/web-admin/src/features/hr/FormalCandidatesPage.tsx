@@ -9,6 +9,7 @@ import { SubmittedMaterialDialog } from "./SubmittedMaterialDialog";
 import { TrainingScopeDialog } from "./TrainingScopeDialog";
 import { hrApi, type CandidateDetail, type CandidateQuery } from "./api";
 import { candidateIssue, candidateTrainingPhase, formatSourceTime } from "./candidateSourceLabels";
+import { readableSourceValue } from "./personnelSourceValues";
 import "./formal-candidates.css";
 
 const candidateStickyLayers = [":scope > .erp-page-header"] as const;
@@ -59,10 +60,7 @@ function trainingResult(row: Pick<CandidateDetail,
 }
 
 function textOrDash(value: unknown): string {
-  if (value === null || value === undefined || value === "") return "—";
-  if (Array.isArray(value)) return value.length ? value.map(textOrDash).join("、") : "—";
-  if (typeof value === "object") return JSON.stringify(value);
-  return String(value);
+  return readableSourceValue(value) ?? "—";
 }
 
 type CandidateRow = Awaited<ReturnType<typeof hrApi.candidatePage>>["items"][number];
@@ -258,7 +256,7 @@ function CandidateDialog({ id, open, onClose, afterClose, refresh }: {
         <Descriptions column={2} size="small" items={[
         { key: "read", label: "读取时间", children: formatSourceTime(candidate.last_source_read_at) },
         { key: "sourceType", label: "来源", children: candidate.formal ? "飞书候选人库" : "历史副本" },
-        { key: "sourceId", label: "来源记录", children: candidate.source_record_id },
+        { key: "sourceId", label: "来源记录", children: candidate.source_record_id ? "已关联飞书记录" : "—" },
         { key: "mapping", label: "映射版本", children: candidate.mapping_version ?? "—" },
         { key: "numberTime", label: "最近编号核验", children: formatSourceTime(candidate.number_verified_at) },
         ...sourceFields.map(([key, label]) => ({

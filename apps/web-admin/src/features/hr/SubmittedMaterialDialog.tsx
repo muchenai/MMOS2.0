@@ -104,7 +104,7 @@ export function SubmittedMaterialDialog({ intakeId, close, onSaved }: {
     title="入职资料"
     onCancel={close}
     footer={null}
-    width={760}
+    width={840}
     styles={{ body: { maxHeight: "72vh", overflowY: "auto", paddingRight: 8 } }}
   >
     {state.error ? <ResourceState error={state.error} reload={state.reload} /> : !state.data ? <Spin /> : (
@@ -113,7 +113,9 @@ export function SubmittedMaterialDialog({ intakeId, close, onSaved }: {
           title="已保留原建档关联。如需更正，请按人事信息变更流程处理。" />}
         {saved && <Alert type="success" showIcon title={saved + "已更正"} />}
 
-        <Descriptions bordered column={{ xs: 1, sm: 2 }} size="small" title="关联与核验状态" items={[
+        <Descriptions bordered column={{ xs: 1, sm: 2 }} size="small" title="关联与核验状态"
+          styles={{ label: { whiteSpace: "nowrap", minWidth: 120 } }}
+          items={[
           { key: "recruitment", label: "招聘编号", children: state.data.recruitment_number || "待核对" },
           { key: "match", label: "匹配状态", children: state.data.match_status },
           ...(state.data.material_check ? [{
@@ -142,6 +144,7 @@ export function SubmittedMaterialDialog({ intakeId, close, onSaved }: {
             size="small"
             title={section.title}
             column={{ xs: 1, sm: 2 }}
+            styles={{ label: { whiteSpace: "nowrap", minWidth: 136 } }}
             items={section.items.map(({ label, value }) => ({
               key: label,
               label,

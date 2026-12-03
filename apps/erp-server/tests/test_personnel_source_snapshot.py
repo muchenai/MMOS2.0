@@ -178,7 +178,8 @@ def test_scoped_material_permission_includes_contact_fields_but_not_id_number(
         "紧急联系人": "紧急联系人样本",
         "紧急联系人关系": "亲属",
         "紧急联系人电话号码": "100200300",
-        "身份证号": "不得显示的身份证号",
+        "身份证号": [{"text": "500225199211053311", "type": "text"}],
+        "银行卡号 (工商银行)": "6222000000002749",
     }
     settings.FEISHU_PERSONNEL_SOURCE = {"fields": {name: name for name in values}}
     monkeypatch.setattr(
@@ -194,16 +195,22 @@ def test_scoped_material_permission_includes_contact_fields_but_not_id_number(
     result = personnel_source.refresh_personnel_source(r.actor, r.person.pk)
     fields = {field["name"]: field for field in result["fields"]}
 
-    for name in values.keys() - {"身份证号"}:
+    for name in ("联系地址", "紧急联系人", "紧急联系人关系", "紧急联系人电话号码"):
         assert fields[name]["value"] == values[name]
         assert fields[name]["redacted"] is False
     assert fields["身份证号"]["value"] is None
     assert fields["身份证号"]["redacted"] is True
+    assert fields["银行卡号 (工商银行)"]["value"] is None
+    assert fields["银行卡号 (工商银行)"]["redacted"] is True
 
     grant_operation(r.person, "hr.view_person_sensitive_profile", "all")
+    grant_operation(r.person, "annotation.view_bank_accounts", "all")
     visible = personnel_source.personnel_source_snapshot(r.actor, r.person.pk)
     fields = {field["name"]: field for field in visible["fields"]}
-    assert fields["身份证号"]["value"] == "不得显示的身份证号"
+    assert fields["身份证号"]["value"] == "**************3311"
+    assert fields["银行卡号 (工商银行)"]["value"] == "************2749"
+    assert "500225199211053311" not in repr(visible)
+    assert "6222000000002749" not in repr(visible)
 
 
 def test_archived_personnel_versions_survive_source_replacement(

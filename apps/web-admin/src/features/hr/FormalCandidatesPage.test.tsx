@@ -273,3 +273,19 @@ it("directly accepts a name-only supplement and shows a pending receipt", async 
   expect(api.candidateSyncJobs).not.toHaveBeenCalled();
   expect(api.candidateSyncJob).not.toHaveBeenCalled();
 });
+
+it("formats source timestamps in YYYY-MM-DD HH:mm and hides raw Feishu record IDs", async () => {
+  useRow({
+    source_record_id: "reczz28geGXas7i5",
+    last_source_read_at: "2026-12-03T02:19:00Z",
+    number_verified_at: "2026-12-03T02:27:00Z",
+  });
+  render(<FormalCandidatesPage syncPermissions={closedActions} />);
+  fireEvent.click(await screen.findByRole("button", { name: "查看 候选甲" }));
+  const dialog = await dialogForTitle("候选甲");
+  fireEvent.click(await within(dialog).findByText("最近一次成功读取的来源资料"));
+  expect(await within(dialog).findByText("2026-12-03 10:19")).toBeInTheDocument();
+  expect(within(dialog).getByText("2026-12-03 10:27")).toBeInTheDocument();
+  expect(within(dialog).getByText("已关联飞书记录")).toBeInTheDocument();
+  expect(within(dialog).queryByText("reczz28geGXas7i5")).not.toBeInTheDocument();
+});

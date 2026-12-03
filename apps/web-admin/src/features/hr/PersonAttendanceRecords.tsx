@@ -149,7 +149,9 @@ function formatDailyValues(value: unknown, rowDate?: string): string {
     const label = attendanceFieldLabels[key] ?? key;
     const formattedValue =
       typeof item === "string"
-        ? attendanceStatusLabels[item] ?? item
+        ? (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(item)
+          ? formatClockTime(item, rowDate)
+          : attendanceStatusLabels[item] ?? item)
         : typeof item === "boolean"
           ? item
             ? "是"
