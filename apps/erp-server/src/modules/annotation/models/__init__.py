@@ -12,10 +12,8 @@ from .acceptance_groups import (
     AcceptanceGroupHandoff,
     AcceptanceGroupHandoffAttempt,
 )
-from .attendance_batch import AttendanceBatch, AttendanceBatchRow
 from .attendance_month import (
     AttendanceDuplicateReview,
-    AttendanceLegacyMapping,
     AttendanceMonth,
     AttendanceMonthChange,
     AttendanceMonthEffective,
@@ -89,11 +87,6 @@ from .legacy_finance import (
     ProcurementAcceptance,
     Receivable,
     SupplierInvoice,
-)
-from .monthly_attendance import (
-    EffectiveMonthlyAttendance,
-    MonthlyAttendanceRow,
-    MonthlyAttendanceSubmission,
 )
 from .operating_reports import (
     OperatingReportCalculationSnapshot,
@@ -186,8 +179,6 @@ __all__ = [
     "ProjectWorkItem",
     "HistoricalProjectImportBatch",
     "ProjectOrigin",
-    "AttendanceBatch",
-    "AttendanceBatchRow",
     "SubprojectApprovalEvent",
     "SubprojectCommand",
     "AcceptanceBillingRequest",
@@ -279,9 +270,6 @@ __all__ += [
 ]
 
 
-__all__ += ["EffectiveMonthlyAttendance", "MonthlyAttendanceRow", "MonthlyAttendanceSubmission"]
-
-
 __all__ += ["ProjectGroupApprovalEvent"]
 __all__ += ["OperatingWeeklyReport", "OperatingReportEvent"]
 __all__ += ["OperatingReportCalculationSnapshot"]
@@ -332,7 +320,6 @@ __all__ += ["ReminderIncident", "ReminderRead", "ReminderSweep"]
 
 __all__ += [
     "AttendanceDuplicateReview",
-    "AttendanceLegacyMapping",
     "AttendanceMonth",
     "AttendanceMonthChange",
     "AttendanceMonthEffective",

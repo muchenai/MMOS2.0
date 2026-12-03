@@ -10,9 +10,6 @@ from erp_server.business import StrictSchema
 
 
 class AttendanceMonthCapabilities(Schema):
-    enabled: bool
-    ready: bool
-    readiness_message: str
     can_read: bool
     can_submit: bool
     can_manage_scope: bool

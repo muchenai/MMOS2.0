@@ -1,9 +1,12 @@
 from django.db import transaction
 from django.db.models import Q
+from django.http import Http404
+from django.shortcuts import get_object_or_404
 
 from modules.iam.services import authorization_read_scope
 
 from ..models import ApprovalTask
+from .business_tasks import FIXED_BUSINESS_OBJECTS
 
 _SUPERVISION_MANAGER_CHUNK = 50
 
@@ -358,24 +361,6 @@ def _todo_query(
         outputs = outputs.filter(handled_by=actor).exclude(status="PENDING")
     else:
         outputs = outputs.filter(initiator=actor)
-    attendance_ids = annotation_services.monthly_attendance_task_scope(
-        actor,
-        review=tab != "INITIATED",
-        authorization_snapshot=(
-            authorization["actor"],
-            authorization["scopes"],
-            authorization["person_id"],
-        ),
-    )
-    attendance = ApprovalTask.objects.filter(
-        instance__approval_type="PROJECT_MONTHLY_ATTENDANCE", instance__object_id__in=attendance_ids
-    )
-    if tab == "PENDING":
-        attendance = attendance.filter(status="PENDING").exclude(initiator=actor)
-    elif tab == "HANDLED":
-        attendance = attendance.filter(handled_by=actor).exclude(status="PENDING")
-    else:
-        attendance = attendance.filter(initiator=actor)
     amendments = _amendment_tasks(actor, tab, authorization)
     month_ids = annotation_services.attendance_month_task_scope(
         actor,
@@ -439,7 +424,6 @@ def _todo_query(
         | Q(pk__in=quotes.values("pk"))
         | Q(pk__in=acceptances.values("pk"))
         | Q(pk__in=outputs.values("pk"))
-        | Q(pk__in=attendance.values("pk"))
         | Q(pk__in=month_attendance.values("pk"))
         | Q(
             pk__in=amendments.filter(
@@ -450,7 +434,7 @@ def _todo_query(
         )
         | Q(pk__in=quotation_ids)
         | Q(pk__in=renewals.values("pk"))
-        | Q(pk__in=training)
+        | Q(instance__approval_type="HR_PROJECT_TRAINING", pk__in=training)
         | Q(pk__in=onboarding.values("pk"))
     ).select_related("instance", "quotation_policy_version__policy")
 
@@ -536,7 +520,9 @@ def _pending_approval_count(actor, authorization):
         return _todo_query(actor, "PENDING", authorization).count()
 
     task_types = set(
-        ApprovalTask.objects.filter(status="PENDING")
+        ApprovalTask.objects.filter(
+            status="PENDING", instance__approval_type__in=FIXED_BUSINESS_OBJECTS
+        )
         .order_by()
         .values_list("instance__approval_type", flat=True)
         .distinct()
@@ -599,9 +585,6 @@ def _todo_result(actor, task, *, can_review, authorization=None):
         if task.instance.approval_type == "PROJECT_ACCEPTANCE"
         else None,
         "project_id": task.details.get("snapshot", {}).get("project_id"),
-        "attendance_submission_id": task.instance.object_id
-        if task.instance.approval_type == "PROJECT_MONTHLY_ATTENDANCE"
-        else None,
         "attendance_month_change_id": task.instance.object_id
         if task.instance.approval_type == "PM_MONTH_ATTENDANCE"
         else None,
@@ -751,9 +734,9 @@ def _supervision_approval_rows(links, names, *, limit):
 
     from .quotation_routing import _quotation_task_facts, quotation_task_access_projection
 
-    queue = ApprovalTask.objects.filter(status="PENDING").exclude(
-        instance__approval_type="PROJECT_INITIATION"
-    )
+    queue = ApprovalTask.objects.filter(
+        status="PENDING", instance__approval_type__in=FIXED_BUSINESS_OBJECTS
+    ).exclude(instance__approval_type="PROJECT_INITIATION")
     types = set(queue.values_list("instance__approval_type", flat=True).distinct())
     if not types or not links:
         return 0, []
@@ -880,29 +863,20 @@ def _task_review_history(task):
     return attach_user_names(rows, id_field="reviewer_id", name_field="reviewer_name")
 
 
+def _get_todo_task(task_id):
+    return get_object_or_404(
+        ApprovalTask.objects.select_related("instance"),
+        pk=task_id,
+        instance__approval_type__in=FIXED_BUSINESS_OBJECTS,
+    )
+
+
 def todo_detail(actor, task_id):
     from django.core.exceptions import PermissionDenied
-    from django.shortcuts import get_object_or_404
 
     from modules.annotation import services as annotation_services
 
-    task = get_object_or_404(
-        ApprovalTask.objects.select_related("instance"),
-        pk=task_id,
-        instance__approval_type__in=[
-            "RECRUITMENT_REQUEST",
-            "PROJECT_INITIATION",
-            "PROJECT_QUOTATION",
-            "PROJECT_QUOTATION_AMENDMENT",
-            "PROJECT_ACCEPTANCE",
-            "PROJECT_OUTPUT_BACKFILL",
-            "PROJECT_MONTHLY_ATTENDANCE",
-            "PM_MONTH_ATTENDANCE",
-            "HR_CONTRACT_RENEWAL",
-            "HR_PROJECT_TRAINING",
-            "HR_ONBOARDING_FOLLOWUP",
-        ],
-    )
+    task = _get_todo_task(task_id)
     authorization = _read_authorization(actor)
     if task.instance.approval_type == "HR_ONBOARDING_FOLLOWUP":
         from modules.hr import services as hr_services
@@ -981,14 +955,6 @@ def todo_detail(actor, task_id):
             ),
             "submitted_snapshot": task.details.get("snapshot", {}),
         }
-    if task.instance.approval_type == "PROJECT_MONTHLY_ATTENDANCE":
-        return {
-            **_todo_result(actor, task, can_review=pending, authorization=authorization),
-            "attendance_request": annotation_services.attendance_review_request_detail(
-                actor, task.instance.object_id, allow_metadata_only=True
-            ),
-            "submitted_snapshot": task.details.get("snapshot", {}),
-        }
     if task.instance.approval_type == "PROJECT_OUTPUT_BACKFILL":
         return {
             **_todo_result(actor, task, can_review=pending, authorization=authorization),
@@ -1023,6 +989,8 @@ def todo_detail(actor, task_id):
             ),
             "submitted_snapshot": task.details.get("snapshot", {}),
         }
+    if task.instance.approval_type != "PROJECT_INITIATION":
+        raise Http404
     if (
         task.routing_version_id
         or task.quotation_policy_version_id
@@ -1051,17 +1019,13 @@ def todo_detail(actor, task_id):
 def review_todo(actor, task_id, data):
     from django.core.exceptions import PermissionDenied
 
-    recruitment_task = (
-        ApprovalTask.objects.filter(pk=task_id, instance__approval_type="RECRUITMENT_REQUEST")
-        .select_related("instance")
-        .first()
-    )
-    if recruitment_task:
+    task = _get_todo_task(task_id)
+    if task.instance.approval_type == "RECRUITMENT_REQUEST":
         from modules.hr import services as hr_services
 
         return hr_services.review_recruitment_request(
             actor,
-            recruitment_task.instance.object_id,
+            task.instance.object_id,
             {
                 "version": data["version"],
                 "decision": "APPROVED" if data["decision"] == "APPROVE" else "REJECTED",
@@ -1072,12 +1036,7 @@ def review_todo(actor, task_id, data):
             },
             task_id=task_id,
         )
-    renewal_task = (
-        ApprovalTask.objects.filter(pk=task_id, instance__approval_type="HR_CONTRACT_RENEWAL")
-        .select_related("instance")
-        .first()
-    )
-    if renewal_task:
+    if task.instance.approval_type == "HR_CONTRACT_RENEWAL":
         from modules.hr import services as hr_services
 
         detail = todo_detail(actor, task_id)
@@ -1085,60 +1044,31 @@ def review_todo(actor, task_id, data):
             raise PermissionDenied
         return hr_services.record_contract_renewal_pm_decision(
             actor,
-            renewal_task.instance.object_id,
+            task.instance.object_id,
             decision="approve" if data["decision"] == "APPROVE" else "not_renewed",
-            expected_round=renewal_task.round,
+            expected_round=task.round,
             expected_version=data["version"],
         )
     from modules.annotation import services as annotation_services
     from modules.organization.services import lock_structure_mutation
 
-    month_task = (
-        ApprovalTask.objects.filter(pk=task_id, instance__approval_type="PM_MONTH_ATTENDANCE")
-        .select_related("instance")
-        .first()
-    )
-    if month_task:
+    if task.instance.approval_type == "PM_MONTH_ATTENDANCE":
         from ninja.errors import HttpError
 
         if data.get("period_start") is not None or data.get("period_end") is not None:
             raise HttpError(422, "出勤审批不能修改月份或时限")
         return annotation_services.review_attendance_month_change(
             actor,
-            month_task.instance.object_id,
-            {key: data.get(key) for key in ("version", "decision", "reason", "idempotency_key")},
-            task_id=task_id,
-        )
-    # Attendance takes project -> submission -> task locks in its public service.
-    task = (
-        ApprovalTask.objects.filter(
-            pk=task_id, instance__approval_type="PROJECT_MONTHLY_ATTENDANCE"
-        )
-        .select_related("instance")
-        .first()
-    )
-    if task:
-        from ninja.errors import HttpError
-
-        if data.get("period_start") is not None or data.get("period_end") is not None:
-            raise HttpError(422, "出勤审批不能修改月份或时限")
-        return annotation_services.review_monthly_attendance(
-            actor,
             task.instance.object_id,
             {key: data.get(key) for key in ("version", "decision", "reason", "idempotency_key")},
             task_id=task_id,
         )
     lock_structure_mutation()
-    child_task = (
-        ApprovalTask.objects.filter(pk=task_id, instance__approval_type="PROJECT_INITIATION")
-        .select_related("instance")
-        .first()
-    )
-    if child_task:
+    if task.instance.approval_type == "PROJECT_INITIATION":
         from modules.annotation.models import ProjectInitiationRequest
 
         if ProjectInitiationRequest.objects.filter(
-            pk=child_task.instance.object_id, project_type="SUBPROJECT"
+            pk=task.instance.object_id, project_type="SUBPROJECT"
         ).exists():
             from ninja.errors import HttpError
 
@@ -1146,7 +1076,7 @@ def review_todo(actor, task_id, data):
                 raise HttpError(422, "子项目审核不能修改日期")
             return annotation_services.review_subproject_application(
                 actor,
-                child_task.instance.object_id,
+                task.instance.object_id,
                 {
                     key: data.get(key)
                     for key in ("version", "decision", "reason", "idempotency_key")
@@ -1213,6 +1143,8 @@ def review_todo(actor, task_id, data):
             },
             task_id=task_id,
         )
+    if detail["type"] != "PROJECT_INITIATION":
+        raise Http404
     return annotation_services.review_application(
         actor,
         detail["application_id"],

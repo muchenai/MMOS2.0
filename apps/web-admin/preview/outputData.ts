@@ -299,8 +299,12 @@ export function outputPreview(url: URL, params: Record<string, string>, pages: R
     return typeof latest?.finished_at === 'string' ? latest.finished_at
       : config.logical_source_id === source(p.project_id) ? today + 'T18:00:00+08:00' : null;
   }
-  if (path === 'attendance/capabilities')
-    return { can_read: true, can_review: true, can_submit: true, selectable_months: ['2026-11', '2026-10'] };
+  if (path === 'attendance/months/capabilities')
+    return {
+      can_read: true, can_submit: true, can_manage_scope: true, can_view_summary: true,
+      can_reconcile_duplicates: true, default_owner_pm_id: previewProjects[0].pm_id,
+      selectable_months: ['2026-11', '2026-10'],
+    };
   if (path === 'output-projects') return page(detailProjects.map(factProject));
   if (path === 'output-sources')
     return page(detailProjects.filter(p => !q.get('state') || projectSource(p).status === q.get('state'))

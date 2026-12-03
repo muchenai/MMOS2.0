@@ -104,7 +104,7 @@ pending 项为 hr.manage_people、hr.manage_assignment、organization.manage_str
 - [业务授权决策](../../../apps/erp-server/src/modules/iam/use_cases/business_authorization.py)
 - [原批准招聘规格](../../superpowers/specs/2026-11-11-recruitment-request-design.md)
 - [招聘运行与切换说明](../../recruitment-request-rollout.md)
-- [出勤权限参考](../../runbooks/monthly-attendance.md)
+- [PM 月度出勤权限与责任范围](../../runbooks/attendance-pm-month.md#权限与责任范围)
 - [业务权限显式转换](../../runbooks/permission-refinements.md)
 - [财务字段转换](../../runbooks/finance-field-permissions.md)
 - [当前有限对象诊断](../../../apps/erp-server/src/modules/iam/diagnosis_schemas.py)

@@ -1,5 +1,6 @@
-from datetime import timedelta
+from datetime import date, timedelta
 from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
 from django.contrib.auth.models import AnonymousUser, Permission
@@ -239,38 +240,76 @@ def test_dirty_revision_cannot_match(runtime, settings):
 
 
 def test_job_counts_window_and_safe_issues(runtime):
-    from uuid import uuid4
+    from modules.annotation.models import AttendanceMonth, AttendanceMonthChange
 
-    from modules.annotation.models import AttendanceBatch
-
-    actor, _ = runtime
+    actor, person = runtime
     User.objects.filter(pk=actor.pk).update(is_superuser=True)
     now = timezone.now()
-    for status, age, code in [
-        ("QUEUED", 1, ""),
-        ("RUNNING", 1, ""),
-        ("FAILED", 1, "private-secret"),
-        ("FAILED", 25, "source_read_failed"),
-        ("SUCCEEDED", 2, ""),
-    ]:
-        AttendanceBatch.objects.create(
+    recent_read = now - timedelta(hours=2)
+    old = now - timedelta(days=2)
+
+    def job(number, status, *, kind="ONLINE", read_at=None, finished_at=None, **fields):
+        month = AttendanceMonth.objects.create(owner_pm=person, month=date(2026, number, 1))
+        return AttendanceMonthChange.objects.create(
+            month=month,
             actor=actor,
-            month=now.date().replace(day=1),
-            created_at=now - timedelta(hours=age),
+            submitted_at=old,
             idempotency_key=uuid4(),
-            intent={},
-            read_status=status,
-            error_code=code,
-            finished_at=now - timedelta(hours=age) if status in {"FAILED", "SUCCEEDED"} else None,
+            kind=kind,
+            status=status,
+            finished_at=finished_at,
+            source_snapshot={"read_at": read_at.isoformat()} if read_at else {},
+            **fields,
         )
+
+    job(1, "QUEUED", dispatch_status="FAILED", dispatched_at=now)
+    job(2, "RUNNING", attempt=1, lease_token="leased", lease_expires_at=now - timedelta(seconds=1))
+    job(3, "RUNNING", attempt=1, lease_token="leased", lease_expires_at=now + timedelta(minutes=4))
+    job(4, "FAILED", finished_at=now - timedelta(hours=1), error_code="private-secret")
+    job(5, "FAILED", finished_at=old)
+    job(6, "REJECTED", read_at=recent_read, finished_at=now)
+    job(7, "APPLIED", read_at=old, finished_at=now)
+    job(8, "CANCELLED", finished_at=now)
+    job(9, "FAILED", kind="ROSTER", finished_at=now)
+    job(10, "APPLIED", kind="ROW_EDIT", read_at=now, finished_at=now)
+    job(11, "QUEUED", attempt=1, dispatch_status="READY", finished_at=now)
+    job(12, "QUEUED", dispatch_status="SENT", dispatched_at=now - timedelta(minutes=11))
     result = service(actor)
     attendance = next(row for row in result["jobs"] if row["key"] == "attendance")
-    assert attendance["queued"] == 1
-    assert attendance["running"] == 1
-    assert attendance["failed"] == 1
-    assert attendance["last_success_at"] == now - timedelta(hours=2)
+    assert (attendance["queued"], attendance["running"], attendance["failed"]) == (3, 2, 1)
+    assert attendance["last_success_at"] == recent_read
     assert attendance["last_failure_at"] == now - timedelta(hours=1)
+    assert attendance["issues"] == [
+        {"code": "queue_backlog", "count": 2},
+        {"code": "stalled_jobs", "count": 2},
+    ]
     assert "private-secret" not in str(result)
+
+
+@pytest.mark.parametrize("stage", ["PREVIEW", "PENDING_REVIEW", "CANCELLED"])
+def test_completed_source_read_is_not_a_queued_or_failed_business_stage(runtime, stage):
+    from modules.annotation.models import AttendanceMonth, AttendanceMonthChange
+
+    actor, person = runtime
+    User.objects.filter(pk=actor.pk).update(is_superuser=True)
+    now = timezone.now()
+    read_at = now - timedelta(hours=2)
+    AttendanceMonthChange.objects.create(
+        month=AttendanceMonth.objects.create(owner_pm=person, month=date(2026, 10, 1)),
+        actor=actor,
+        kind="ONLINE",
+        status=stage,
+        idempotency_key=uuid4(),
+        submitted_at=read_at - timedelta(minutes=1),
+        finished_at=now,
+        valid_count=1,
+        error_count=int(stage == "PREVIEW"),
+        source_snapshot={"read_at": read_at.isoformat()},
+    )
+    attendance = next(item for item in service(actor)["jobs"] if item["key"] == "attendance")
+    assert (attendance["queued"], attendance["running"], attendance["failed"]) == (0, 0, 0)
+    assert attendance["issues"] == [] and attendance["last_failure_at"] is None
+    assert attendance["last_success_at"] == read_at
 
 
 def test_authorize_before_cache(runtime, monkeypatch):
@@ -321,22 +360,22 @@ def test_job_database_failure_remains_unknown(runtime, monkeypatch):
 
 
 def test_summary_cached_for_30_seconds(runtime):
-    from uuid import uuid4
+    from modules.annotation.models import AttendanceMonth, AttendanceMonthChange
+    from modules.annotation.use_cases.runtime_job_summary import CACHE_KEY
 
-    from modules.annotation.models import AttendanceBatch
-
-    actor, _ = runtime
+    actor, person = runtime
     User.objects.filter(pk=actor.pk).update(is_superuser=True)
     first = service(actor)
-    AttendanceBatch.objects.create(
+    AttendanceMonthChange.objects.create(
         actor=actor,
-        month=timezone.localdate().replace(day=1),
-        created_at=timezone.now(),
+        month=AttendanceMonth.objects.create(owner_pm=person, month=date(2026, 10, 1)),
+        submitted_at=timezone.now(),
         idempotency_key=uuid4(),
-        intent={},
     )
     second = service(actor)
     assert first["jobs"] == second["jobs"]
+    cache.delete(CACHE_KEY)
+    assert next(job for job in service(actor)["jobs"] if job["key"] == "attendance")["queued"] == 1
 
 
 @pytest.mark.parametrize(
@@ -458,17 +497,15 @@ def test_runtime_permission_catalog_and_converter_are_explicit():
         }
 
 
-@pytest.mark.parametrize("kind", ["output", "batch", "submission"])
+@pytest.mark.parametrize("kind", ["output", "attendance"])
 def test_task_aggregate_bounds_history_and_uses_runtime_index(runtime, kind):
-    from uuid import uuid4
-
     from django.db import connection
     from django.test.utils import CaptureQueriesContext
 
     from modules.annotation.models import (
-        AttendanceBatch,
+        AttendanceMonth,
+        AttendanceMonthChange,
         Customer,
-        MonthlyAttendanceSubmission,
         Project,
         ProjectOutputSyncJob,
     )
@@ -483,14 +520,14 @@ def test_task_aggregate_bounds_history_and_uses_runtime_index(runtime, kind):
         pm=person,
         customer=Customer.objects.create(customer_name="Runtime SQL"),
     )
-    model, state_field, expected_index = {
-        "output": (ProjectOutputSyncJob, "status", "out_job_state_finished_idx"),
-        "batch": (AttendanceBatch, "read_status", "att_batch_state_finished_idx"),
-        "submission": (MonthlyAttendanceSubmission, "read_status", "att_sub_state_finished_idx"),
+    month = AttendanceMonth.objects.create(owner_pm=person, month=now.date().replace(day=1))
+    model, expected_index = {
+        "output": (ProjectOutputSyncJob, "out_job_state_finished_idx"),
+        "attendance": (AttendanceMonthChange, "att_month_read_finished_idx"),
     }[kind]
 
     def task(state, finished_at):
-        values = dict(actor=actor, **{state_field: state}, finished_at=finished_at)
+        values = dict(actor=actor, status=state, finished_at=finished_at)
         if kind == "output":
             values.update(
                 project=project,
@@ -500,11 +537,9 @@ def test_task_aggregate_bounds_history_and_uses_runtime_index(runtime, kind):
                 logical_source_id="runtime-sql",
             )
         else:
-            values.update(month=now.date().replace(day=1), intent={}, idempotency_key=uuid4())
-            if kind == "batch":
-                values["created_at"] = old
-            else:
-                values.update(project=project, submitted_at=old, source_kind="SHEETS")
+            values.update(month=month, submitted_at=old, kind="ONLINE", idempotency_key=uuid4())
+            if state == "APPLIED":
+                values["source_snapshot"] = {"read_at": finished_at.isoformat()}
         return model(**values)
 
     # A sparse current window among representative lifetime history must have a
@@ -513,7 +548,7 @@ def test_task_aggregate_bounds_history_and_uses_runtime_index(runtime, kind):
     model.objects.bulk_create(
         [
             task("FAILED", now - timedelta(hours=1)),
-            task("SUCCEEDED", now - timedelta(hours=2)),
+            task("SUCCEEDED" if kind == "output" else "APPLIED", now - timedelta(hours=2)),
             task("QUEUED", None),
         ]
     )
@@ -529,11 +564,13 @@ def test_task_aggregate_bounds_history_and_uses_runtime_index(runtime, kind):
     sql = statements[0]
     outer_source = sql.partition(f"FROM {table}")[2]
     assert " WHERE " in outer_source, "Aggregate must bound source rows outside FILTER"
-    assert f'"{state_field}"' in outer_source
+    assert '"status"' in outer_source
+    if kind == "attendance":
+        assert '"kind"' in outer_source and "ONLINE" in outer_source
     assert '"finished_at"' in outer_source
     with connection.cursor() as cursor:
         indexes = connection.introspection.get_constraints(cursor, model._meta.db_table)
-        assert indexes[expected_index]["columns"] == [state_field, "finished_at"]
+        assert indexes[expected_index]["columns"] == ["status", "finished_at"]
         cursor.execute("EXPLAIN (ANALYZE, FORMAT JSON) " + sql)
         plan = cursor.fetchone()[0][0]["Plan"]
     pending = [plan]
@@ -549,3 +586,4 @@ def test_task_aggregate_bounds_history_and_uses_runtime_index(runtime, kind):
     assert summary["queued"] == 1
     assert summary["failed"] == 1
     assert summary["last_failure_at"] == now - timedelta(hours=1)
+    assert summary["last_success_at"] == now - timedelta(hours=2)

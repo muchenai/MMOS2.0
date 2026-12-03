@@ -7,13 +7,12 @@ import { ResourceState } from "../projects/ResourceState";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import {
   attendanceFields,
-  attendanceReason,
-  emptyValues,
   displayValue,
+  monthReason,
+  normalizeAttendanceValues,
   type AttendanceValues,
-} from "../attendance/presentation";
+} from "./presentation";
 import { monthApi } from "./api";
-import { monthReason } from "./presentation";
 import { useAttendanceClockRefresh } from "../attendance-test-clock/context";
 function RosterEntries({
   ownerId,
@@ -68,7 +67,7 @@ function RosterEntries({
   const update = (id: number, field: keyof AttendanceValues, value: string) =>
     setValues((current) => ({
       ...current,
-      [id]: { ...(current[id] || emptyValues()), [field]: value },
+      [id]: { ...(current[id] || normalizeAttendanceValues()), [field]: value },
     }));
   const submit = () => {
     const body = {
@@ -76,7 +75,7 @@ function RosterEntries({
       target_id: target.target_id,
       rows: selected.map((person_id) => ({
         person_id,
-        ...(values[person_id] || emptyValues()),
+        ...(values[person_id] || normalizeAttendanceValues()),
       })),
     };
     const content = JSON.stringify(body);
@@ -210,7 +209,8 @@ function RosterEntries({
               row.eligible && row.person_id ? (
                 <Input
                   aria-label={`${row.name} ${label}`}
-                  value={values[row.person_id]?.[field] || ""}
+                  inputMode={field === "employee_type" || field === "remarks" ? "text" : "decimal"}
+                  value={values[row.person_id]?.[field] ?? ""}
                   disabled={mutation.pending}
                   onChange={(event) =>
                     update(row.person_id!, field, event.target.value)
@@ -224,7 +224,7 @@ function RosterEntries({
             title: "人员校验",
             width: 220,
             render: (_: unknown, row: Schema["AttendanceMonthRosterPerson"]) =>
-              row.eligible ? "可填补" : attendanceReason(row.reason),
+              row.eligible && row.person_id ? "可填补" : monthReason(row.reason || "person_ineligible"),
           },
         ]}
       />

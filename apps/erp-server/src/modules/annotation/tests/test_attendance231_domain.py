@@ -21,7 +21,6 @@ def test_pm_month_domain_is_registered():
         "AttendanceMonthRow",
         "AttendanceMonthEffective",
         "AttendanceDuplicateReview",
-        "AttendanceLegacyMapping",
     ):
         assert getattr(models, name, None) is not None, name
 
@@ -427,7 +426,15 @@ def test_read_http_contracts_paginate_and_include_versions(domain_fixture, effec
     caps = client.get("/attendance/months/capabilities", auth=f.actor)
     assert caps.status_code == 200
     assert caps.json()["can_submit"] is True
-    assert caps.json()["enabled"] is False
+    assert set(caps.json()) == {
+        "can_read",
+        "can_submit",
+        "can_manage_scope",
+        "can_view_summary",
+        "can_reconcile_duplicates",
+        "default_owner_pm_id",
+        "selectable_months",
+    }
     owners = client.get("/attendance/months/owners?month=2026-11", auth=f.pa_actor)
     assert owners.status_code == 200
     assert f.pm.pk in {owner["id"] for owner in owners.json()["items"]}
@@ -609,7 +616,7 @@ def test_partial_pa_summary_grant_does_not_reveal_latest_hidden_target_change(
 
 
 def test_submit_only_month_metadata_is_available_without_effective_values(
-    domain_fixture, effective_factory, settings
+    domain_fixture, effective_factory, monkeypatch
 ):
     from modules.annotation import services
     from modules.annotation.attendance_month_queries import (
@@ -631,7 +638,14 @@ def test_submit_only_month_metadata_is_available_without_effective_values(
     assert item["totals"] is None and item["effective_count"] is None
     assert item["latest_change_id"] is None and item["latest_status"] == ""
     assert month_detail(f.actor, f.month.pk) == item
-    settings.ATTENDANCE_MONTH_ENABLED = True
+    from datetime import datetime
+
+    from modules.annotation.attendance_clock import SHANGHAI
+    from modules.annotation.use_cases import attendance_month_changes
+
+    monkeypatch.setattr(
+        attendance_month_changes, "attendance_now", lambda: datetime(2026, 11, 3, tzinfo=SHANGHAI)
+    )
     assert (
         services.ensure_attendance_month(f.actor, {"owner_pm_id": f.pm.pk, "month": "2026-11"})[
             "id"

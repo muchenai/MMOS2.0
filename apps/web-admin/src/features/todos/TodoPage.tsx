@@ -16,7 +16,6 @@ import { OutputBackfillTodo } from "./OutputBackfillTodo";
 import { TodoList } from "./TodoList";
 import "./todos.css";
 
-import { AttendanceTodo } from '../attendance/AttendanceTodo';
 import { SubprojectInheritance } from "../projects/SubprojectInheritance";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
@@ -27,7 +26,7 @@ import { ReviewFacts, SubmissionDetails } from "./SubmissionDetails";
 import { AmendmentComparison, AmendmentDecision } from "../quotations/QuotationAmendmentReview";
 import { ProjectTrainingTodo } from "./ProjectTrainingTodo";
 
-type TaskDetail = Schema["AttendanceMonthTodoDetail"] | Schema["TodoDetail"] | Schema["QuotationTodoDetail"] | Schema["AcceptanceTodoDetail"] | Schema["OutputBackfillTodoDetail"] | Schema['AttendanceTodoDetail'] | Schema["QuotationAmendmentTodoDetail"] | Schema["ContractRenewalTodoDetail"] | Schema["ProjectTrainingTodoDetail"];
+type TaskDetail = Awaited<ReturnType<typeof todoApi.detail>>;
 const amendmentStatus: Record<string, string> = { APPLIED: "已生效", RETURNED: "已退回", WITHDRAWN: "已撤回" };
 function isAcceptance(task: TaskDetail): task is Schema["AcceptanceTodoDetail"] { return "acceptance" in task; }
 
@@ -122,11 +121,11 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
   if (task.type === "RECRUITMENT_REQUEST" && task.recruitment_request_id) return <RecruitmentPage path={`/recruitment-requests/${task.recruitment_request_id}`} navigate={navigate} />;
   if ("renewal" in task) return <ContractRenewalTodo task={task} navigate={navigate} reload={state.reload} deny={state.deny} />;
   if ("attendance_month_change" in task) return <AttendanceMonthTodo task={task} navigate={navigate} reload={state.reload} />;
-  if ('attendance_request' in task) return <AttendanceTodo task={task} navigate={navigate} reload={state.reload} deny={state.deny} />;
   if ("output_request" in task) return <OutputBackfillTodo task={task} navigate={navigate} reload={state.reload} deny={state.deny} />;
   if ("amendment" in task) return <ReviewWorkspace title={task.title} description="报价修改审核 · 通过后生效，原签单记录保留" back={{ label: "返回待办中心", onClick: () => navigate('/todos') }} actions={<Button onClick={() => navigate(`/quotations/${task.amendment.project_id}`)}>查看当前报价</Button>} status={<EnumTag domain="todo" value={task.status} />} metadata={todoMetadata(task)} stickyDecision decisionLayout={task.can_review ? "sidebar" : "summary"} historyExpanded={!task.can_review} history={<p>{task.amendment.review_reason || "暂无审核意见"}</p>} decision={<AmendmentDecision key={task.amendment.version} amendment={task.amendment} canReview={task.can_review} submitReview={body => todoApi.reviewAmendment(id, body)} onChanged={state.reload} onDenied={state.deny} />}><RoutingAssignment assignment={task} taskId={id} onSaved={state.reload} onDenied={state.deny} /><Alert type="info" showIcon title={task.amendment.status === "SUBMITTED" ? "待审核申请尚未改变当前有效报价。" : `此修改${amendmentStatus[task.amendment.status] ?? "已处理"}，原签单审核记录另行保留。`} /><ReviewFacts title="修改原因" fields={[{ key: "reason", label: "原因", value: task.amendment.reason, wide: true }]} /><AmendmentComparison before={task.amendment.before} after={task.amendment.after} history={task.amendment.history} /></ReviewWorkspace>;
 
   if (isAcceptance(task)) return <AcceptanceTodo task={task} navigate={navigate} reload={state.reload} deny={state.deny} />;
+  if (!("application" in task || "quotation" in task)) return <PageState state="forbidden" />;
   const quotationTask = isQuotation(task);
   const child = !quotationTask && task.application?.project_type === "SUBPROJECT" ? task.application : undefined;
   const childSnapshot = !quotationTask && (task.application?.project_type ?? task.submitted_snapshot.project_type) === "SUBPROJECT";

@@ -7,8 +7,8 @@ from decimal import Decimal
 
 from ..attendance_month_access import authorized_targets, target_filter
 from ..attendance_month_queries import target_roster
+from ..attendance_values import EDITABLE, NUMBERS, number_value, text_value
 from ..models import AttendanceMonthEffective, AttendanceMonthRow
-from .monthly_attendance import EDITABLE, NUMBERS, _number, _text_value
 
 
 def digest(value):
@@ -29,13 +29,16 @@ def target_name(target):
     return target.project_name if hasattr(target, "project_name") else target.organization_name
 
 
-def normalized_values(raw, *, department=False):
+def normalized_values(raw, *, department=False, online=False):
     values, errors = {}, []
     for field in EDITABLE:
+        # 飞书十列模板没有工资天数，原始行须保留缺列与显式空值的区别。
+        if online and field == "wage_days" and field not in raw:
+            continue
         value = raw.get(field)
         if field in NUMBERS:
             try:
-                value = _number(value)
+                value = number_value(value)
                 if field in {"wage_days", "attendance_days"}:
                     if value is None:
                         errors.append("required:" + field)
@@ -45,7 +48,7 @@ def normalized_values(raw, *, department=False):
                 errors.append("invalid_number:" + field)
                 value = None
         else:
-            text = _text_value(value)
+            text = text_value(value)
             if value is not None and text is None:
                 errors.append("invalid_text:" + field)
             value = text
@@ -73,7 +76,7 @@ def prepare_rows(change, source_rows):
             departments.setdefault(obj.organization_name, []).append((key, obj))
     roster_cache, candidates = {}, []
     for ordinal, raw in source_rows:
-        code, name = _text_value(raw.get("project_code")), _text_value(raw.get("project_name"))
+        code, name = text_value(raw.get("project_code")), text_value(raw.get("project_name"))
         selected = codes.get(code) if code else None
         errors = []
         if code:
@@ -90,12 +93,12 @@ def prepare_rows(change, source_rows):
         if raw.get("project_code") not in (None, "") and code is None:
             selected = None
             errors = ["invalid_project_code"]
-        number = _text_value(raw.get("employee_no"))
+        number = text_value(raw.get("employee_no"))
         if not number:
             errors.append("required:employee_no")
-        if not _text_value(raw.get("name")):
+        if not text_value(raw.get("name")):
             errors.append("required:name")
-        if not _text_value(raw.get("project_manager")):
+        if not text_value(raw.get("project_manager")):
             errors.append("required:project_manager")
         person, roles = None, []
         if selected:
@@ -120,7 +123,9 @@ def prepare_rows(change, source_rows):
                 roles = person.get("roles", [])
                 if not person.get("eligible", True):
                     errors.append(person.get("reason") or "person_ineligible")
-        values, field_errors = normalized_values(raw, department=not code)
+        values, field_errors = normalized_values(
+            raw, department=not code, online=change.kind == "ONLINE"
+        )
         errors.extend(field_errors)
         key = selected[0] if selected else ("PROJECT" if code else "DEPARTMENT", None)
         candidates.append(
@@ -133,7 +138,7 @@ def prepare_rows(change, source_rows):
                 department_id=key[1] if key[0] == "DEPARTMENT" else None,
                 person_id=person["person_id"] if person else None,
                 employee_no=(number or "")[:64],
-                name=(person["name"] if person else _text_value(raw.get("name")) or "")[:128],
+                name=(person["name"] if person else text_value(raw.get("name")) or "")[:128],
                 role=roles[0] if len(roles) == 1 else "",
                 values=values,
                 errors=list(dict.fromkeys(errors)),
@@ -159,6 +164,13 @@ def prepare_rows(change, source_rows):
     observed = {effective_key(row) for row in candidates}
     for row in candidates:
         prior = current.get(effective_key(row))
+        if (
+            prior
+            and not prior.is_removed
+            and "wage_days" not in row.values
+            and "wage_days" in prior.values
+        ):
+            row.values["wage_days"] = prior.values["wage_days"]
         row.expected_effective_id = prior.pk if prior else None
         row.expected_effective_version = prior.version if prior else None
     missing = [e for key, e in current.items() if key not in observed and not e.is_removed]

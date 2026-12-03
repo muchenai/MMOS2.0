@@ -1,6 +1,7 @@
 import type { AppBreadcrumbItem, NavigationItem } from "@mmos/ui";
 import { projectStages } from "../features/projects/projectStages";
 import { normalizePath } from "./router";
+import { isRetiredAttendancePath } from "../features/attendance-month/navigation";
 import { requirementSection } from "../features/projects/requirementSections";
 import { financeApprovalNavigationSection, financeApprovalSectionPath } from "../features/finance-approvals/presentation";
 import { canonicalApprovalPath, HR_APPROVAL_ROOT, HR_APPROVAL_TYPES, isApprovalCategoryPath, LEGACY_ONBOARDING_APPROVAL } from '../features/hr/approvalSections';
@@ -13,7 +14,7 @@ const detailLabels: Record<string, string> = {
 };
 
 /** Canonical page ancestry, independent of visit history and menu-only groups. */
-export function buildBreadcrumbs(path: string, title: string, navigation: NavigationItem[]): AppBreadcrumbItem[] {
+export function buildBreadcrumbs(path: string, title: string, navigation: NavigationItem[], search = ""): AppBreadcrumbItem[] {
   const root: AppBreadcrumbItem = { label: title, href: "/" };
   const labels = new Map<string, string>([
     ["/", "工作台"], ["/account", "我的账号"], ["/settings", "我的设置"], ["/todos", "待办中心"],
@@ -41,20 +42,15 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
   }
   if (currentPath === HR_APPROVAL_TYPES) return [root, { label: '页面不存在或无权访问' }];
   if (labels.has("/output-attendance")) {
-    const parent: AppBreadcrumbItem = { label: "产出出勤", href: currentPath.startsWith("/attendance/") ? "/attendance" : "/outputs" };
-    if (currentPath === "/outputs" || currentPath === "/attendance") return [root, { label: "产出出勤" }];
+    const parent: AppBreadcrumbItem = { label: "产出出勤", href: currentPath.startsWith("/attendance/") ? `/attendance${search}` : "/outputs" };
+    if (currentPath === "/outputs" || currentPath === "/attendance" || isRetiredAttendancePath(currentPath)) return [root, { label: "产出出勤" }];
     if (/^\/attendance\/month-changes\/\d+$/.test(currentPath)) return [root, parent, { label: "提报详情" }];
-    if (currentPath.startsWith("/attendance/projects")) return [root, parent, { label: "项目出勤" }];
-    if (currentPath === "/attendance/batches") return [root, parent, { label: "整表导入批次" }];
-    if (/^\/attendance\/batches\/\d+$/.test(currentPath)) return [root, parent, { label: "整表导入批次", href: "/attendance/batches" }, { label: "批次详情" }];
-    if (/^\/attendance\/submissions\/\d+$/.test(currentPath)) return [root, parent, { label: "提报详情" }];
     const project = /^\/outputs\/projects\/(\d+)(\/people\/[^/]+)?$/.exec(currentPath);
     if (project) return [root, parent, ...(project[2]
       ? [{ label: "项目产出", href: `/outputs/projects/${project[1]}` }, { label: "人员历史" }]
       : [{ label: "项目产出" }])];
     if (/^\/outputs\/jobs\/\d+$/.test(currentPath)) return [root, parent, { label: "同步任务" }];
   }
-  if (/^\/attendance\/submissions\/\d+$/.test(currentPath) && labels.has('/attendance')) return [root, {label:'项目出勤',href:'/attendance'}, {label:'提报详情'}];
   const requirementTab = requirementSection(currentPath);
   if (requirementTab?.status && labels.has("/requirements")) {
     return [root, { label: "需求列表", href: "/requirements" }, { label: requirementTab.label }];

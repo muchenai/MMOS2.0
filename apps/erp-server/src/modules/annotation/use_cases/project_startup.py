@@ -23,6 +23,7 @@ from ..models.project_flow import ProjectFlowCommand, ProjectFlowEvent, ProjectS
 from ..startup_schemas import StartupLinkInput
 from .access import check_url, check_version, project_for_actor
 from .output_binding import effective_output, output_link_projection
+from .project_attendance_evidence import latest_project_attendance_url
 from .project_work_items import ensure_startup_work_items
 
 
@@ -59,24 +60,6 @@ def _missing(project, links):
     return missing
 
 
-def _latest_attendance_url(actor, project):
-    from ..attendance_access import VIEW, allowed, authorization
-    from ..models import MonthlyAttendanceSubmission
-
-    try:
-        _, scopes, person = authorization(actor)
-    except PermissionDenied:
-        return ""
-    if not allowed(project, scopes, person, VIEW):
-        return ""
-    row = (
-        MonthlyAttendanceSubmission.objects.filter(project=project, source_kind="ONLINE")
-        .order_by("-submitted_at", "-pk")
-        .first()
-    )
-    return row.source_snapshot.get("url", "") if row else ""
-
-
 def _projection(actor, project):
     links = {row.kind: row for row in ProjectStartupLink.objects.filter(project=project)}
     event = ProjectFlowEvent.objects.filter(source_key=f"startup:{project.pk}").first()
@@ -98,7 +81,7 @@ def _projection(actor, project):
     can_manage_output = output_allowed(actor, project, write=True)
     return {
         "management_document_url": project.management_document_url,
-        "latest_attendance_url": _latest_attendance_url(actor, project),
+        "latest_attendance_url": latest_project_attendance_url(actor, project.pk),
         "project_id": project.pk,
         "project_version": project.version,
         "flow_revision": project.flow_revision,

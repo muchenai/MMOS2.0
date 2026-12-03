@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { Alert, Table } from "antd";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
-import { displayValue } from "../attendance/presentation";
+import { displayValue } from "./presentation";
 import { monthApi } from "./api";
 export function MonthSummary({
   month,

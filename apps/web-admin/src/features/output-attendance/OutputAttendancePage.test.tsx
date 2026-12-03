@@ -6,7 +6,7 @@ import OutputAttendancePage from "./OutputAttendancePage";
 vi.mock("../output/OutputPage", () => ({
   default: ({ path }: { path: string }) => <div>产出内容 {path}</div>,
 }));
-vi.mock("../attendance/AttendancePage", () => ({
+vi.mock("../attendance-month/AttendanceMonthPage", () => ({
   default: ({ path }: { path: string }) => <div>出勤内容 {path}</div>,
 }));
 
@@ -36,9 +36,9 @@ it("combines both tabs and changes routes when switching", async () => {
 it.each([
   ["/outputs/projects/12", "产出收集", "产出内容 /outputs/projects/12"],
   [
-    "/attendance/submissions/3",
+    "/attendance/month-changes/3",
     "出勤提报",
-    "出勤内容 /attendance/submissions/3",
+    "出勤内容 /attendance/month-changes/3",
   ],
 ])("keeps existing detail links usable: %s", async (path, tab, content) => {
   render(
@@ -53,6 +53,7 @@ it.each([
     "true",
   );
   expect(await screen.findByText(content)).toBeVisible();
+  expect(screen.getByRole("region", { name: "产出出勤" })).not.toHaveAttribute("id", "page-title");
 });
 
 it("opens attendance by default for an attendance-only account", async () => {
@@ -70,12 +71,16 @@ it("opens attendance by default for an attendance-only account", async () => {
     screen.queryByRole("tab", { name: "产出收集" }),
   ).not.toBeInTheDocument();
   expect(await screen.findByText("出勤内容 /attendance")).toBeVisible();
+  const list = screen.getByRole("region", { name: "产出出勤" });
+  expect(list).toHaveAttribute("id", "page-title");
+  list.focus();
+  expect(list).toHaveFocus();
 });
 
 it("denies a revoked detail route instead of displaying an unrelated tab", () => {
   render(
     <OutputAttendancePage
-      path="/attendance/submissions/3"
+      path="/attendance/month-changes/3"
       capabilities={{
         ...capabilities,
         operations: { "annotation.view_project_output": true },

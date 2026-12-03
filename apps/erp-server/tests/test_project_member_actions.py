@@ -453,8 +453,6 @@ def test_recruitment_write_rechecks_project_revocation_after_lock(recruitment_me
 def test_pa_output_self_reads_honor_read_switch_while_attendance_follows_role():
     from django.core.exceptions import PermissionDenied
 
-    from modules.annotation.attendance_access import attendance_project
-    from modules.annotation.attendance_queries import monthly_attendance_projects
     from modules.annotation.use_cases.output_access import output_fact_project
     from modules.annotation.use_cases.output_queries import output_projects
 
@@ -487,16 +485,18 @@ def test_pa_output_self_reads_honor_read_switch_while_attendance_follows_role():
         output_fact_project(actor, project.pk)
     assert output_fact_project(actor, other.pk).pk == other.pk
     assert {p["project_id"] for p in output_projects(actor, {})["items"]} == {other.pk}
-    # Self-scoped monthly attendance follows the PA role, not the output read switch.
-    assert attendance_project(actor, project.pk)[1].pk == project.pk
-    assert attendance_project(actor, other.pk)[1].pk == other.pk
-    with pytest.raises(PermissionDenied):
-        attendance_project(actor, unrelated.pk)
-    assert {p["project_id"] for p in monthly_attendance_projects(actor, {})["items"]} == {
-        project.pk,
-        other.pk,
-    }
+
+    def month_projects():
+        targets = services.attendance_month_targets(
+            actor, {"owner_pm_id": project.pm_id, "month": "2026-11"}
+        )
+        return {row["target_id"] for row in targets["items"] if row["target_type"] == "PROJECT"}
+
+    # PA 的月表范围按负责项目核对，不继承产出页面的读取开关。
+    assert month_projects() == {project.pk, other.pk}
     for code in ("view_project_output", "view_monthly_attendance"):
         grant_operation(person, "annotation." + code, "all")
     assert output_fact_project(actor, project.pk).pk == project.pk
-    assert attendance_project(actor, unrelated.pk)[1].pk == unrelated.pk
+    assert unrelated.pk not in month_projects()
+    grant_operation(person, "annotation.view_attendance_month_summary", "all")
+    assert unrelated.pk in month_projects()

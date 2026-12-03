@@ -24,9 +24,6 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("./api", () => ({ monthApi: api }));
 const caps = {
-  enabled: true,
-  ready: true,
-  readiness_message: "",
   can_read: true,
   can_submit: true,
   can_manage_scope: false,
@@ -281,6 +278,26 @@ it("defaults to the current owner and only presents authorized PM choices", asyn
   expect(screen.queryByText("全量人员汇总")).not.toBeInTheDocument();
   expect(api.summary).not.toHaveBeenCalled();
 });
+it("opens project metric links across PM switches and clears the linked filter on month change", async () => {
+  window.history.replaceState(null, "", "/attendance?month=2026-10&target_type=PROJECT&target_id=7");
+  api.months.mockResolvedValue({ items: [{ id: 11, totals: null }], total: 1 });
+  api.effective.mockResolvedValue({ items: [], total: 0 });
+  api.effectiveTargets.mockResolvedValue({ items: [{ target_type: "PROJECT", target_id: 7, name: "项目甲" }] });
+  render(<AppProviders><AttendanceMonthWorkspace capabilities={{ ...caps, default_owner_pm_id: null }} navigate={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText("请选择归属 PM")).toBeVisible();
+  expect(api.effective).not.toHaveBeenCalled();
+  fireEvent.mouseDown(screen.getByLabelText("归属 PM"));
+  fireEvent.click(await screen.findByText("赵PM", { selector: ".ant-select-item-option-content" }));
+  await waitFor(() => expect(api.effective).toHaveBeenCalledWith(11, 0, expect.any(AbortSignal), { search: "", target_type: "PROJECT", target_id: 7 }));
+  api.effective.mockClear();
+  fireEvent.mouseDown(screen.getByLabelText("归属 PM"));
+  fireEvent.click(await screen.findByText("王PM", { selector: ".ant-select-item-option-content" }));
+  await waitFor(() => expect(api.effective).toHaveBeenLastCalledWith(11, 0, expect.any(AbortSignal), { search: "", target_type: "PROJECT", target_id: 7 }));
+  api.effective.mockClear();
+  fillDateInput(screen.getByLabelText("出勤月份"), "2026-11");
+  await waitFor(() => expect(api.effective).toHaveBeenLastCalledWith(11, 0, expect.any(AbortSignal), { search: "", target_type: "" }));
+});
+
 it("hides stale PM responses after permission loss", async () => {
   let resolve!: (value: unknown) => void;
   api.owners

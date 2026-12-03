@@ -94,7 +94,7 @@ it("shows actor separately and blocks invalid complete tables", async () => {
   expect(screen.getByRole("button", { name: "确认覆盖" })).toBeDisabled();
   expect(screen.queryByRole("checkbox", { name: "保留异常行记录，仅提交有效变更" })).not.toBeInTheDocument();
 });
-it("does not offer confirmation while migration is not ready", async () => {
+it("does not offer confirmation in a read-only detail", async () => {
   render(
     <AppProviders>
       <MonthChangeDetail id={1} writable={false} navigate={() => {}} />

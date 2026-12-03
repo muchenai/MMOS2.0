@@ -188,7 +188,6 @@ for (const path of [
   'billing-requests',
   'acceptances',
   'acceptances/project-options',
-  'attendance/submissions',
   'projects/12/quotation-amendments',
 ]) {
   delete fixed[annotation + path];
@@ -454,8 +453,6 @@ function polish(obj: unknown, model: string, index: number): unknown {
   if ('error_count' in out) out.error_count = 0;
   if ('failure_reason' in out) out.failure_reason = '';
   if ('read_status' in out) out.read_status = 'SUCCEEDED';
-  if (model === 'AttendanceBatchOut')
-    Object.assign(out, { status: 'SUCCEEDED', error_code: '', error_count: 0 });
   if (model === 'AttendanceMonthChangeOut')
     Object.assign(out, { status: 'APPLIED', error_code: '', error_count: 0 });
 

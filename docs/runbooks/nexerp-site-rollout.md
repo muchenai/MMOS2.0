@@ -4,6 +4,8 @@
 
 ## 路由与真实组件盘点（实施前完成）
 
+下表保留视觉推广当时的页面清单。项目出勤旧书签现会转到 PM 月表，现行入口和详情路径请参阅 [PM 月度出勤](attendance-pm-month.md)。
+
 来源为 `app/AppRoutes.tsx`、`features/projects/BusinessPages.tsx`、`requirementSections.ts`、`hr/approvalSections.ts`、`projectStages.ts`、`quotations/QuotationPage.tsx`、`todos/TodoPage.tsx`、`output/OutputPage.tsx`、`attendance/AttendancePage.tsx`。以下路径相对应用根；`:id` 等为原有参数。相同模板的功能分支仍逐项列出。
 
 | 模块 | 路径/状态 | 实际组件/内部功能 | 共享视觉覆盖 | 本批浏览器证据 |

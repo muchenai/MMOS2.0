@@ -4,7 +4,6 @@ from erp_server.command_contracts import SensitivePreview as SensitivePreview
 
 from .acceptance_schemas import AcceptanceOut
 from .attendance_month_write_schemas import AttendanceMonthChangeOut
-from .attendance_schemas import AttendanceDetail, AttendanceSubmissionOut
 from .cli_finance import CliIncomeAllocationOut, CliIncomeOut, CliZeroGroupOut
 from .cli_schemas import CliAcceptanceOut, CliApplicationOut, CliQuotationOut
 from .output_schemas import OutputJobOut
@@ -14,8 +13,6 @@ from .quotation_schemas import QuotationOut, QuotationSigningInput
 __all__ = [
     "AttendanceMonthChangeOut",
     "AcceptanceOut",
-    "AttendanceDetail",
-    "AttendanceSubmissionOut",
     "OutputJobOut",
     "QuotationOut",
     "QuotationSigningInput",

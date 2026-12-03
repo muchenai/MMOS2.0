@@ -62,10 +62,10 @@ export function ProjectMetrics({ view, projectId, projectCode, projectName, init
       </Space>
       {state.error && <Alert type="warning" showIcon title="统计刷新失败，显示此筛选条件下的上次结果" />}
       {attendance ? <>
-        <Typography.Text type="secondary">当前生效记录 {attendance.row_count} 条，涉及 {attendance.people_count} 人 · 合计 {attendance.total_days.value ?? "—"} 天。</Typography.Text>
+        <Typography.Text type="secondary">当前可见的生效记录 {attendance.row_count} 条，涉及 {attendance.people_count} 人 · {attendance.total_days.partial ? "存在缺项，已知小计" : "合计"} {attendance.total_days.value ?? "—"} 天。</Typography.Text>
         {Boolean(attendance.unknown_type_rows) && <Alert type="warning" title={attendance.unknown_type_rows + " 条出勤记录的人员类型待核对"} />}
         <ProjectAttendanceRows key={attendanceMonth + ":" + scope} projectId={projectId} month={attendanceMonth} scope={scope} refreshToken={refresh} />
-        <Button type="link" onClick={() => navigate(`/attendance/projects/${projectId}/month/${attendanceMonth}`)}>查看出勤提报与审核记录</Button>
+        <Button type="link" onClick={() => navigate(`/attendance?month=${attendanceMonth}&target_type=PROJECT&target_id=${projectId}`)}>查看 PM 月度出勤</Button>
       </> : <Alert type="info" title="无权查看出勤数据" />}
     </Space></section>;
   }

@@ -13,9 +13,11 @@ from tests.granular_helpers import create_ready_actor, grant_operation
 
 from modules.annotation import services
 from modules.annotation.models import (
-    EffectiveMonthlyAttendance,
-    MonthlyAttendanceRow,
-    MonthlyAttendanceSubmission,
+    AttendanceMonth,
+    AttendanceMonthChange,
+    AttendanceMonthEffective,
+    AttendanceMonthRow,
+    AttendanceResponsibility,
     PersonnelArrangement,
     PersonnelManagementPeriod,
     PersonnelScheduleEvent,
@@ -546,47 +548,138 @@ def test_leaving_blocks_activation_and_resume_but_allows_cancellation(intern):
 
 def test_attendance_projection_references_submitted_and_effective_rows_without_writing(intern):
     f = intern
-    month = TODAY.replace(day=1)
-    submission = MonthlyAttendanceSubmission.objects.create(
+    stamp = timezone.now()
+    month = AttendanceMonth.objects.create(owner_pm=f.original_person, month=TODAY.replace(day=1))
+
+    def change(record=month, status="APPLIED", **fields):
+        return AttendanceMonthChange.objects.create(
+            month=record,
+            actor=f.original,
+            submitted_at=stamp,
+            idempotency_key=uuid4(),
+            status=status,
+            **fields,
+        )
+
+    def submitted(
+        source, ordinal=1, *, project=None, department=None, person=None, action="UPSERT"
+    ):
+        return AttendanceMonthRow.objects.create(
+            change=source,
+            ordinal=ordinal,
+            person=person or f.worker,
+            project=None if department else project or f.source,
+            department=department,
+            action=action,
+            values={"attendance_days": "12"},
+        )
+
+    read = {"read_at": stamp.isoformat()}
+    row = submitted(change(source_snapshot=read))
+    effective = AttendanceMonthEffective.objects.create(
         project=f.source,
         month=month,
-        actor=f.original,
-        submitted_at=timezone.now(),
-        source_kind="BATCH",
-        intent={},
-        idempotency_key=uuid4(),
-        read_status="SUCCEEDED",
-    )
-    row = MonthlyAttendanceRow.objects.create(
-        submission=submission,
-        ordinal=1,
-        person_key=f"person:{f.worker.pk}",
-        role="ANNOTATOR",
-        values={"attendance_days": "12"},
-    )
-    effective = EffectiveMonthlyAttendance.objects.create(
-        project=f.source,
-        month=month,
-        person_key=row.person_key,
-        role=row.role,
+        person=f.worker,
         row=row,
         values=row.values,
-        effective_at=timezone.now(),
+        submitted_at=stamp,
+        effective_at=stamp,
     )
+    # Approval is distinct from a completed source read. A rejected submission still has
+    # historical evidence, unlike failed/never-read changes and synthetic removals.
+    rejected = submitted(change(status="REJECTED", source_snapshot=read))
+    submitted(change(status="FAILED"))
+    submitted(change(status="CANCELLED"))
+    submitted(change(status="REJECTED"))
+    submitted(change(status="REJECTED", source_snapshot={"read_at": None}))
+    submitted(rejected.change, 2, department=f.original_person.organization)
+    submitted(rejected.change, 3, project=f.target)
+    submitted(rejected.change, 4, person=f.original_person)
+    removal = submitted(change(source_snapshot=read), action="REMOVE")
+    local_row = submitted(change(kind="ROSTER", confirmed_at=stamp))
+    migrated = submitted(change(kind="MIGRATION"))
+    other = AttendanceMonth.objects.create(owner_pm=f.receiver_person, month=month.month)
+    hidden = submitted(change(record=other, source_snapshot=read))
+    AttendanceMonthEffective.objects.create(
+        project=f.source,
+        month=other,
+        person=f.worker,
+        row=hidden,
+        values=hidden.values,
+        submitted_at=stamp,
+        effective_at=stamp,
+    )
+    earlier = AttendanceMonth.objects.create(
+        owner_pm=f.original_person, month=month.month - timedelta(days=31)
+    )
+    submitted(change(record=earlier, source_snapshot=read))
     active = start(plan(f))
     found = intervals(f)[0]
     assert found["arrangement_id"] == active["arrangement_id"]
     assert found["affected_starts_on"] == TODAY.isoformat()
     assert found["affected_ends_on"] == TODAY.isoformat()
     assert found["settlement_status"] == "UNVERIFIED"
-    assert found["submitted_row_ids"] == [row.pk]
+    assert found["submitted_row_ids"] == [row.pk, rejected.pk, local_row.pk, migrated.pk]
     assert found["effective_row_ids"] == [effective.row_id]
     assert found["review_required"]
     effective.refresh_from_db()
     assert effective.values == {"attendance_days": "12"}
+    AttendanceMonthEffective.objects.filter(pk=effective.pk).update(row=removal, is_removed=True)
+    after_removal = intervals(f)[0]
+    assert after_removal["effective_row_ids"] == []
+    assert after_removal["submitted_row_ids"] == found["submitted_row_ids"]
+    other_scope = AttendanceResponsibility.objects.create(
+        owner_pm=f.receiver_person, project=f.source, from_month=month.month
+    )
+    other_scope.pa_delegates.add(f.original_person)
+    delegated = intervals(f)[0]
+    assert delegated["submitted_row_ids"] == [*found["submitted_row_ids"], hidden.pk]
+    assert delegated["effective_row_ids"] == [hidden.pk]
     with pytest.raises(PermissionDenied):
         intervals(f, actor=f.receiver)
     assert intervals(f, actor=f.receiver, project=f.target) == []
+
+
+@pytest.mark.parametrize("has_history", [False, True])
+def test_historical_rest_evidence_requires_global_access_to_clear_review(intern, has_history):
+    f = intern
+    start(plan(f))
+    expected_ids = []
+    if has_history:
+        month = AttendanceMonth.objects.create(
+            owner_pm=f.receiver_person, month=TODAY.replace(day=1)
+        )
+        stamp = timezone.now()
+        change = AttendanceMonthChange.objects.create(
+            month=month,
+            actor=f.receiver,
+            submitted_at=stamp,
+            idempotency_key=uuid4(),
+            kind="MIGRATION",
+            status="APPLIED",
+        )
+        row = AttendanceMonthRow.objects.create(
+            change=change, ordinal=1, person=f.worker, project=f.source
+        )
+        AttendanceMonthEffective.objects.create(
+            month=month,
+            person=f.worker,
+            project=f.source,
+            row=row,
+            submitted_at=stamp,
+            effective_at=stamp,
+        )
+        expected_ids = [row.pk]
+    scoped = intervals(f)[0]
+    assert scoped["submitted_row_ids"] == scoped["effective_row_ids"] == []
+    assert scoped["review_required"]
+    PermissionScope.objects.filter(
+        person=f.original_person, permission__codename="view_monthly_attendance"
+    ).update(scope="all")
+    grant_operation(f.original_person, "annotation.view_attendance_month_summary", scope="all")
+    full = intervals(f)[0]
+    assert full["submitted_row_ids"] == full["effective_row_ids"] == expected_ids
+    assert full["review_required"] is has_history
 
 
 def test_rest_preserves_independently_verified_finite_work(intern):

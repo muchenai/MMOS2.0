@@ -28,6 +28,44 @@ it("opens startup work from project items and targets the exact missing field", 
 });
 beforeEach(() => { vi.resetAllMocks(); sessionStorage.clear(); window.history.replaceState(null, "", "/"); get.mockResolvedValue(ok(task)); post.mockResolvedValue(ok({})); });
 
+const monthChange = {
+  id: 41, owner_pm_name: "归属 PM", month: "2026-10", actor_name: "代提人", kind: "ROSTER",
+  status: "PENDING_REVIEW", late: true, version: 3, rows: [], missing_records: [], error_count: 0, can_review: true,
+};
+const monthTask = {
+  ...task, type: "PM_MONTH_ATTENDANCE", title: "月度出勤审批", attendance_month_change: { id: monthChange.id },
+  submitted_snapshot: { owner_pm_name: "归属 PM", month: "2026-10" },
+};
+
+it.each([true, false])("honors task review authority for a PM month change (can_review=%s)", async canReview => {
+  get.mockImplementation(async (path: string) => ok(path.endsWith("/{task_id}") ? { ...monthTask, can_review: canReview } : monthChange));
+  render(<TodoPage path="/todos/5" navigate={vi.fn()} />);
+  expect(await screen.findByText("代提人")).toBeVisible();
+  expect(get.mock.calls.map(([path]) => path)).toEqual([
+    "/api/v1/approvals/todos/{task_id}", "/api/v1/annotation-projects/attendance/month-changes/{change_id}",
+  ]);
+  expect(get.mock.calls[1][1].params.path).toEqual({ change_id: 41 });
+  if (canReview) {
+    fireEvent.click(screen.getByRole("button", { name: "通过本次变更" }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/attendance/month-changes/{change_id}/review", {
+      params: { path: { change_id: 41 } },
+      body: { decision: "APPROVE", version: 3, reason: "", idempotency_key: expect.any(String) },
+    }));
+  } else {
+    expect(screen.queryByRole("button", { name: "通过本次变更" })).not.toBeInTheDocument();
+    expect(post).not.toHaveBeenCalled();
+  }
+});
+
+it("shows only permitted snapshot metadata for a month task without detail access", async () => {
+  get.mockResolvedValue(ok({ ...monthTask, attendance_month_change: null, can_review: false }));
+  render(<TodoPage path="/todos/5" navigate={vi.fn()} />);
+  expect(await screen.findByText("无完整明细查看权限，请联系管理员。")).toBeVisible();
+  expect(screen.getByText("2026-10")).toBeVisible();
+  expect(get.mock.calls.map(([path]) => path)).toEqual(["/api/v1/approvals/todos/{task_id}"]);
+  expect(screen.queryByRole("button", { name: "通过本次变更" })).not.toBeInTheDocument();
+});
+
 it("renders and reviews a PM renewal todo", async () => {
   get.mockResolvedValue(ok({
     ...task,
