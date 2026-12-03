@@ -59,6 +59,19 @@ function profileValue(value: unknown): ReactNode {
   return href ? <Typography.Link href={href} target="_blank" rel="noopener noreferrer">{text}</Typography.Link> : text;
 }
 
+function isLinkField(value: unknown): boolean {
+  if (typeof value === "string") return /^https?:\/\//i.test(value.trim());
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    const item = value as Record<string, unknown>;
+    return (
+      (typeof item.link === "string" && /^https?:\/\//i.test(item.link.trim())) ||
+      (typeof item.url === "string" && /^https?:\/\//i.test(item.url.trim())) ||
+      (typeof item.text === "string" && /^https?:\/\//i.test(item.text.trim()))
+    );
+  }
+  return false;
+}
+
 export function CandidateProfileGroups({ groups }: { groups: CandidateDetail["detail_groups"] }) {
   return <Collapse defaultActiveKey={groups.map(group => group.key)} items={groups.map(group => ({
     key: group.key,
@@ -66,7 +79,7 @@ export function CandidateProfileGroups({ groups }: { groups: CandidateDetail["de
     children: <Descriptions size="small" column={{ xs: 1, sm: 2, lg: 3 }}
       styles={{ label: { whiteSpace: "nowrap" } }}
       items={group.fields.map(field => {
-        const isUrl = typeof field.value === "string" && /^https?:\/\//i.test(field.value.trim());
+        const isUrl = isLinkField(field.value);
         return {
           key: field.key,
           label: field.label,

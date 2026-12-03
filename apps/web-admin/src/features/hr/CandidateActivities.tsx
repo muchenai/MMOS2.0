@@ -125,19 +125,29 @@ export function CandidateArrivals({
         sticky
         loading={state.loading}
         dataSource={state.data?.items ?? []}
-        scroll={{ x: 920 }}
+        scroll={{ x: 960 }}
         columns={[
           {
             title: "姓名",
             dataIndex: "name",
-            width: 120,
+            width: 144,
             render: (value, row) =>
               navigate ? (
-                <Button type="link" onClick={() => navigate(`/hr/candidates/${row.id}`)}>
+                <Button
+                  type="link"
+                  style={{
+                    paddingInline: 0,
+                    height: "auto",
+                    maxWidth: "100%",
+                    whiteSpace: "normal",
+                    textAlign: "left",
+                  }}
+                  onClick={() => navigate(`/hr/candidates/${row.id}`)}
+                >
                   {value || "姓名待核对"}
                 </Button>
               ) : (
-                value
+                value || "姓名待核对"
               ),
           },
           { title: "需求项目", dataIndex: "project", width: 200 },
@@ -145,16 +155,27 @@ export function CandidateArrivals({
             title: "项目负责人",
             dataIndex: "project_owner",
             width: 140,
-            render: (value) =>
-              Array.isArray(value)
-                ? value
-                    .map((item) => (typeof item === "object" && item ? item.name : item))
-                    .join("、")
-                : String(value ?? "—"),
+            render: (value) => {
+              if (Array.isArray(value)) {
+                const names = value
+                  .map((item) => (typeof item === "object" && item ? item.name : item))
+                  .filter(Boolean);
+                return names.length ? names.join("、") : "—";
+              }
+              if (value && typeof value === "object" && "name" in value) {
+                return String((value as { name?: unknown }).name || "—");
+              }
+              return value ? String(value) : "—";
+            },
           },
           { title: "招聘联络人", dataIndex: "recruiter", width: 120 },
           { title: "应聘岗位", dataIndex: "role", width: 180 },
-          { title: "第一天状态", dataIndex: "first_day_status", width: 130 },
+          {
+            title: "第一天状态",
+            dataIndex: "first_day_status",
+            width: 130,
+            render: (value) => value || "待确定",
+          },
         ]}
       />
     </Space>
@@ -212,7 +233,7 @@ export function CandidateCheckouts({ navigate }: { navigate?: (path: string) => 
         sticky
         loading={state.loading}
         dataSource={state.data?.items ?? []}
-        scroll={{ x: 1520 }}
+        scroll={{ x: 1580 }}
         pagination={{
           current: page,
           total: state.data?.total ?? 0,
@@ -223,10 +244,20 @@ export function CandidateCheckouts({ navigate }: { navigate?: (path: string) => 
           {
             title: "姓名",
             dataIndex: "name",
-            width: 110,
+            width: 140,
             render: (value, row) =>
               row.candidate_id && navigate ? (
-                <Button type="link" onClick={() => navigate(`/hr/candidates/${row.candidate_id}`)}>
+                <Button
+                  type="link"
+                  style={{
+                    paddingInline: 0,
+                    height: "auto",
+                    maxWidth: "100%",
+                    whiteSpace: "normal",
+                    textAlign: "left",
+                  }}
+                  onClick={() => navigate(`/hr/candidates/${row.candidate_id}`)}
+                >
                   {value}
                 </Button>
               ) : (
@@ -247,8 +278,12 @@ export function CandidateCheckouts({ navigate }: { navigate?: (path: string) => 
           {
             title: "培训群链接",
             dataIndex: "group_link",
-            width: 140,
-            render: (value) => <CandidateProfileValue value={value} />,
+            width: 180,
+            render: (value) => (
+              <span style={{ overflowWrap: "anywhere", wordBreak: "break-word" }}>
+                <CandidateProfileValue value={value} />
+              </span>
+            ),
           },
           { title: "放弃原因", dataIndex: "decline_reason", width: 140 },
           {

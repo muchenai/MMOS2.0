@@ -70,7 +70,7 @@ export function CandidateDetailPage({ id, navigate }: { id: number; navigate: (p
           title="本次来源读取失败，当前展示已保存资料" description={candidateIssue(candidate.source_read.error_code ?? "candidate_source_unavailable")} />}
         <Descriptions size="small" column={{ xs: 1, sm: 2, lg: 3 }} items={[
           { key: "employee", label: "MMOS员工编号", children: displayValue(candidate.employee_no) },
-          { key: "first", label: "第一天状态", children: displayValue(candidate.first_day_status) },
+          { key: "first", label: "第一天状态", children: candidate.first_day_status || "待确定" },
           { key: "result", label: "培训结果评定", children: trainingResult(candidate) },
           { key: "readState", label: "最近读取结果", children: candidate.source_read?.state === "live" ? "本次读取成功"
             : candidate.source_read?.state === "failed" ? "本次读取失败" : "使用已保存资料" },

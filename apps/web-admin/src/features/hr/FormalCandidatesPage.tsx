@@ -229,7 +229,7 @@ function CandidateDialog({ id, open, onClose, afterClose, refresh }: {
         loading={mutation.pending} saved={saved} />
       <Descriptions size="small" column={2} items={[
         { key: "employee", label: "当前员工编号", children: candidate.employee_no ?? "待核验或发号" },
-        { key: "effective", label: "当前第一天状态", children: candidate.first_day_status ?? "待评定" },
+        { key: "effective", label: "当前第一天状态", children: candidate.first_day_status || "待确定" },
         { key: "result", label: "当前培训结果", children: trainingResult(candidate) },
         ...(candidate.training_project_name || candidate.training_department_name ? [{
           key: "scope",
