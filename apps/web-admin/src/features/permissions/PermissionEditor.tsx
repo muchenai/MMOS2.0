@@ -46,6 +46,12 @@ export function PermissionEditor({ initial, preset, data, onClose, onSaved, onDe
   const batch = draft.kind === "binding" && !draft.id && draft.target_type === "person";
   const role = data.roles.find((item) => item.id === draft.role_id);
   const permissions = (draft.kind === "binding" ? data.catalog.filter((item) => role?.permission_codes.includes(item.code)) : data.catalog).toSorted((a, b) => `${a.module}/${a.object}`.localeCompare(`${b.module}/${b.object}`));
+  const selectablePermissions = permissions.filter((item) => !permissionIsReadOnly(item));
+  const selectedCodes = draft.kind === "role" ? (draft.permission_codes ?? []) : (draft.scopes?.map((item) => item.permission_code) ?? []);
+  const selectedSelectableCount = selectablePermissions.filter((item) => selectedCodes.includes(item.code)).length;
+  const allSelectableSelected = selectablePermissions.length > 0 && selectedSelectableCount === selectablePermissions.length;
+  const someSelectableSelected = selectedSelectableCount > 0 && !allSelectableSelected;
+  const readOnlyCount = permissions.length - selectablePermissions.length;
   const setScope = (code: string, patch?: Partial<Scope>) => {
     const rest = draft.kind === "exception" ? [] : draft.scopes?.filter((item) => item.permission_code !== code) ?? [];
     const current = draft.scopes?.find((item) => item.permission_code === code);
@@ -77,7 +83,11 @@ export function PermissionEditor({ initial, preset, data, onClose, onSaved, onDe
           <Form.Item label="角色名称" required><Input aria-label="角色名称" maxLength={150} value={draft.name ?? ""} onChange={(e) => update({ name: e.target.value })} /></Form.Item>
           <Form.Item label="说明"><Input.TextArea aria-label="说明" maxLength={1000} value={draft.description ?? ""} onChange={(e) => update({ description: e.target.value })} /></Form.Item>
           {!basic && <>
-          <RolePermissionPicker permissions={permissions} selectedCodes={draft.permission_codes ?? []} onChange={permission_codes => update({ permission_codes })} />
+          <Space wrap>
+            <RolePermissionPicker permissions={permissions} selectedCodes={draft.permission_codes ?? []} onChange={permission_codes => update({ permission_codes })} />
+            <Button disabled={!selectablePermissions.length || allSelectableSelected} onClick={() => selectGroup(selectablePermissions.map((item) => item.code), true)}>一键全选全部权限</Button>
+            <Button disabled={!selectedSelectableCount} onClick={() => selectGroup(selectablePermissions.map((item) => item.code), false)}>清空已选权限</Button>
+          </Space>
           <Table rowKey="code" size="small" pagination={{ pageSize: 10 }} dataSource={permissions.filter(row => draft.permission_codes?.includes(row.code))} scroll={{ x: 600 }} columns={[
             { title: "已选权限", render: (_, row) => <><Typography.Text strong>{row.name}</Typography.Text><PermissionDescription permission={row} /></> },
             { title: "可配置数据范围", render: (_, row) => row.supported_scopes.map((scope) => scopeLabels[scope] ?? scope).join("、") },
@@ -97,7 +107,14 @@ export function PermissionEditor({ initial, preset, data, onClose, onSaved, onDe
           {draft.kind === "exception" && <Form.Item label="例外类型"><Select aria-label="例外类型" value={draft.effect} onChange={(value) => update({ effect: value })} options={[{ value: "allow", label: "额外授予" }, { value: "deny", label: "明确禁止（优先扣除）" }]} /></Form.Item>}
           <Alert type="info" title="本部门：授权人员当前有效主任职部门。" />
           {draft.kind === "exception" && <Typography.Paragraph type="secondary">新建财务字段例外支持一次预览保存最多 500 项。其他例外和修改已有例外保持单项。</Typography.Paragraph>}
-          {(draft.kind === "binding" || !draft.id) && <FinanceFieldMatrix permissions={permissions} selectedCodes={draft.scopes?.map(s => s.permission_code) ?? []} scopes={draft.scopes ?? []} deny={draft.kind === "exception" && draft.effect === "deny"} onChange={(_, scopes) => update({ scopes: draft.kind === "exception" ? scopes?.filter(s => data.catalog.some(p => p.code === s.permission_code && p.finance_field)) : scopes })} />}
+          {draft.kind === "binding" && role && <div className="role-binding-bulk-bar">
+            <Checkbox aria-label="一键全选该角色权限" disabled={!selectablePermissions.length} checked={allSelectableSelected} indeterminate={someSelectableSelected} onChange={(e) => selectGroup(selectablePermissions.map((item) => item.code), e.target.checked)}>一键全选该角色权限</Checkbox>
+            <Typography.Text type="secondary">
+              当前角色「{role.name}」共 {permissions.length} 项权限（可授予 {selectablePermissions.length} 项），已选 {selectedSelectableCount} 项
+              {readOnlyCount > 0 ? `，另有 ${readOnlyCount} 项只读不可变更` : ""}
+            </Typography.Text>
+          </div>}
+          {(draft.kind === "binding" || !draft.id) && <FinanceFieldMatrix permissions={permissions} selectedCodes={draft.scopes?.map(s => s.permission_code) ?? []} scopes={draft.scopes ?? []} deny={draft.kind === "exception" && draft.effect === "deny"} bulkSelect={draft.kind === "binding"} onChange={(_, scopes) => update({ scopes: draft.kind === "exception" ? scopes?.filter(s => data.catalog.some(p => p.code === s.permission_code && p.finance_field)) : scopes })} />}
           <PermissionGroups permissions={permissions.filter(p => !p.finance_field || draft.kind === "exception" && !!draft.id)} selectedCodes={draft.scopes?.map((item) => item.permission_code) ?? []} onSelectGroup={draft.kind === "binding" ? selectGroup : undefined}>{(rows) => <Table rowKey="code" pagination={false} size="small" scroll={{ x: 850 }} dataSource={rows} columns={[
             { title: "操作", render: (_, row) => <>{draft.kind === "exception" ? <Radio disabled={permissionIsReadOnly(row)} checked={draft.scopes?.some((item) => item.permission_code === row.code)} onChange={() => setScope(row.code, { scope: row.supported_scopes[0] as Scope["scope"] })}>{row.name}</Radio> : <Checkbox disabled={permissionIsReadOnly(row)} checked={draft.scopes?.some((item) => item.permission_code === row.code)} onChange={(e) => setScope(row.code, e.target.checked ? { scope: row.supported_scopes[0] as Scope["scope"] } : undefined)}>{row.name}</Checkbox>}<PermissionDescription permission={row} /><PermissionStatus permission={row} /></> },
             { title: "数据范围", render: (_, row) => { const value = draft.scopes?.find((item) => item.permission_code === row.code); return <Select aria-label={`${row.name}数据范围`} style={{ minWidth: 190 }} disabled={permissionIsReadOnly(row) || !value} value={value?.scope} options={Object.entries(scopeLabels).map(([scope, label]) => ({ value: scope, label: row.supported_scopes.includes(scope) ? label : `${label}（业务不支持）`, disabled: !row.supported_scopes.includes(scope) }))} onChange={(scope: Scope["scope"]) => setScope(row.code, { scope, department_ids: [], person_ids: [] })} />; } },

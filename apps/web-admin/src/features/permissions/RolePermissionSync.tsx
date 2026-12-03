@@ -18,7 +18,7 @@ export function RolePermissionSync({ draft, data, added, update }: { draft: Chan
         ? `将为该角色已有的 ${syncable} 条有效授权补充所选数据范围；停用、已过期和历史来源的授权不会补充。`
         : `未同步时，该角色已有的 ${syncable} 条有效授权不会获得新增权限。`}
     </Typography.Text>}
-    {draft.sync_existing_bindings && added.length > 0 && <Table rowKey="code" size="small" pagination={false} dataSource={added} columns={[
+    {draft.sync_existing_bindings && added.length > 0 && <Table rowKey="code" size="small" pagination={false} scroll={{ x: 600 }} dataSource={added} columns={[
       { title: "新增权限", dataIndex: "name" },
       { title: "同步数据范围", render: (_, row) => <Select aria-label={`${row.name}同步数据范围`} placeholder="请选择数据范围" style={{ minWidth: 180 }} value={scopes.find(item => item.permission_code === row.code)?.scope} options={row.supported_scopes.map(scope => ({ value: scope, label: scopeLabels[scope] ?? scope }))} onChange={(scope: Scope["scope"]) => setScope(row.code, { scope, department_ids: [], person_ids: [] })} /> },
       { title: "指定目标", render: (_, row) => {

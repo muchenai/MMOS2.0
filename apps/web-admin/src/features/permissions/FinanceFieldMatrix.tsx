@@ -9,9 +9,9 @@ import { PermissionDescription } from "./PermissionGroups";
 
 // Fixed matrix columns; resource and field labels come from the backend catalogue.
 const actionLabels: Record<string, string> = { view: "完整查看", mask: "脱敏查看", edit: "修改", export: "原件访问" };
-type Props = { permissions: CatalogPermission[]; selectedCodes: string[]; scopes?: Scope[]; deny?: boolean; searchTerm?: string; onChange: (codes: string[], scopes?: Scope[]) => void };
+type Props = { permissions: CatalogPermission[]; selectedCodes: string[]; scopes?: Scope[]; deny?: boolean; searchTerm?: string; bulkSelect?: boolean; onChange: (codes: string[], scopes?: Scope[]) => void };
 const fieldLabel = (permission: CatalogPermission) => permission.finance_field_name || permission.name.split(" · ").slice(1, -1).join(" · ") || permission.finance_field!;
-export function FinanceFieldMatrix({ permissions, selectedCodes, scopes, deny = false, searchTerm, onChange }: Props) {
+export function FinanceFieldMatrix({ permissions, selectedCodes, scopes, deny = false, searchTerm, bulkSelect = false, onChange }: Props) {
   const [search, setSearch] = useState("");
   const financial = permissions.filter(p => p.finance_resource && p.finance_field && p.finance_action);
   // Every resource present in the data gets a panel, in catalogue order (no hardcoded subset).
@@ -19,8 +19,16 @@ export function FinanceFieldMatrix({ permissions, selectedCodes, scopes, deny = 
   const term = search.trim().toLowerCase();
   const filtered = searchTerm === undefined ? financial.filter(p => `${p.name} ${p.code} ${p.finance_resource_label ?? ""} ${p.finance_field_name ?? ""}`.toLowerCase().includes(term)) : financial;
   const update = (removed: string[], added: string[]) => {
-    const codes = [...selectedCodes.filter(code => !removed.includes(code)), ...added.filter(code => !selectedCodes.includes(code) || removed.includes(code))];
-    const nextScopes = scopes && [...scopes.filter(s => !removed.includes(s.permission_code)), ...added.map(code => scopes.find(s => s.permission_code === code) ?? { permission_code: code, scope: permissions.find(p => p.code === code)!.supported_scopes[0] as Scope["scope"], department_ids: [], person_ids: [] })];
+    const uniqueAdded = [...new Set(added)];
+    const codes = [...selectedCodes.filter(code => !removed.includes(code)), ...uniqueAdded.filter(code => !selectedCodes.includes(code) || removed.includes(code))];
+    const keptScopes = scopes?.filter(s => !removed.includes(s.permission_code));
+    const keptCodes = new Set(keptScopes?.map(s => s.permission_code));
+    const nextScopes = scopes && [
+      ...keptScopes!,
+      ...uniqueAdded
+        .filter(code => !keptCodes.has(code))
+        .map(code => scopes.find(s => s.permission_code === code) ?? { permission_code: code, scope: permissions.find(p => p.code === code)!.supported_scopes[0] as Scope["scope"], department_ids: [], person_ids: [] }),
+    ];
     onChange([...new Set(codes)], nextScopes);
   };
   if (!financial.length) return null;
@@ -29,7 +37,21 @@ export function FinanceFieldMatrix({ permissions, selectedCodes, scopes, deny = 
     <Typography.Paragraph type="secondary">字段访问还需模块、页面及依赖权限；各动作独立设置范围。</Typography.Paragraph>
     <Collapse key={resources.map(([resource]) => resource).join()} defaultActiveKey={resources.map(([resource]) => resource)} items={resources.flatMap(([resource, label]) => {
       const rows = [...new Set(filtered.filter(p => p.finance_resource === resource).map(p => p.finance_field!))].map(field => ({ field, permissions: financial.filter(p => p.finance_resource === resource && p.finance_field === field) }));
-      return rows.length ? [{ key: resource, label: `${label}（${rows.length}）`, children: <Table rowKey="field" size="small" pagination={false} dataSource={rows} scroll={{ x: 800 }} expandable={{ expandedRowRender: row => <Space orientation="vertical" className="finance-action-scopes">{row.permissions.map(p => {
+      const resourceSelectable = rows.flatMap(row => row.permissions).filter(p => !permissionIsReadOnly(p));
+      const resourceSelected = resourceSelectable.filter(p => selectedCodes.includes(p.code)).length;
+      return rows.length ? [{
+        key: resource,
+        label: `${label}（${rows.length}）`,
+        extra: bulkSelect ? <span onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()}>
+          <Checkbox
+            aria-label={`选择${label}全部字段权限`}
+            disabled={!resourceSelectable.length}
+            checked={resourceSelectable.length > 0 && resourceSelected === resourceSelectable.length}
+            indeterminate={resourceSelected > 0 && resourceSelected < resourceSelectable.length}
+            onChange={e => update(e.target.checked ? [] : resourceSelectable.map(p => p.code), e.target.checked ? resourceSelectable.map(p => p.code) : [])}
+          >全选本组</Checkbox>
+        </span> : undefined,
+        children: <Table rowKey="field" size="small" pagination={false} dataSource={rows} scroll={{ x: 800 }} expandable={{ expandedRowRender: row => <Space orientation="vertical" className="finance-action-scopes">{row.permissions.map(p => {
         const value = scopes?.find(s => s.permission_code === p.code);
         return <div key={p.code}><Typography.Text strong>{p.finance_action_label || actionLabels[p.finance_action!]}</Typography.Text>{scopes && <Select aria-label={`${row.field} ${actionLabels[p.finance_action!]}范围`} disabled={!value || permissionIsReadOnly(p)} value={value?.scope} options={p.supported_scopes.map(scope => ({ value: scope, label: scopeLabels[scope] ?? scope }))} onChange={scope => onChange(selectedCodes, scopes.map(s => s.permission_code === p.code ? { ...s, scope, department_ids: [], person_ids: [] } : s))} />}<PermissionDescription permission={p} /></div>;
       })}</Space> }} columns={[

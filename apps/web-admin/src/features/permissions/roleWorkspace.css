@@ -4,8 +4,24 @@
 .role-permission-picker nav button.role-permission-page { padding-inline-start: 24px; font-size: 13px; }
 .role-permission-picker-table { min-width: 0; flex: 1; }
 .role-editor-footer { position: sticky; bottom: 0; background: var(--ant-color-bg-container, white); border-top: 1px solid var(--ant-color-border-secondary, #e5edf5); padding: 16px 0; z-index: 2; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.role-toolbar { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; align-items: center; }
+.role-toolbar { display: flex; gap: 12px; flex-wrap: wrap; padding-block: 10px; margin-bottom: 16px; align-items: center; }
+.role-editor-workspace > .role-toolbar { padding: 12px 16px; margin: 0 -16px 20px; }
+.role-editor-workspace:first-child > .role-toolbar { margin-top: -16px; }
 .role-toolbar .ant-input-affix-wrapper { max-width: 320px; }
+.role-picker-bulk-bar,
+.role-binding-bulk-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 10px 12px;
+  margin-top: 12px;
+  background: var(--mmos-subtle, #f6f9fc);
+  border: 1px solid var(--ant-color-border-secondary, #e5edf5);
+  border-radius: var(--mmos-radius, 6px);
+}
+.role-binding-bulk-bar { margin-top: 0; }
 .finance-field-matrix { min-width: 0; display: grid; gap: var(--mmos-space-md); }
 .finance-field-matrix > * { min-width: 0; max-width: 100%; }
 .finance-field-matrix .ant-collapse-content-box { min-width: 0; }
