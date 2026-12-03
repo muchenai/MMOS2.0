@@ -10,6 +10,7 @@ import { enumLabel } from '../../shared/presentation/enumPresentation';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { approvalPath, hrApi, type ApprovalQuery } from './api';
 import { approvalCategoryPath, rememberApprovalReturnPath } from './approvalSections';
+import { AttendanceApprovalBackfillModal } from './AttendanceApprovalBackfillModal';
 import { formSummary } from './approvalFormDetail';
 import { usePilotFilters, type HrFilterSlot } from '../../shared/navigation/pilotNavigation';
 import './approval-list.css';
@@ -171,6 +172,7 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
   const isReadOnlyCategory = Boolean(approvalType && READ_ONLY_APPROVAL_TYPES.has(approvalType));
   const state = useResource(useCallback((signal: AbortSignal) => hrApi.approvals({ ...query, person_id: personId, ...(approvalType ? { approval_type: approvalType } : {}) }, signal), [query, personId, approvalType]), { refreshOnPermissionsChanged: true });
   const sync = useMutation(state.deny);
+  const [backfillOpen, setBackfillOpen] = useState(false);
   const update = (patch: Partial<ApprovalQuery>) => setQuery((value: ApprovalQuery) => ({ ...value, offset: 0, ...patch }));
   const filters = <div className="hr-approval-filters"><FilterPanel>
     <Input.Search
@@ -193,6 +195,7 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
     <Select aria-label="飞书审批状态" placeholder="飞书审批状态" value={query.feishu_status} allowClear style={{ minWidth: 150 }} options={feishuOptions.map(value => ({ value, label: enumLabel('feishuApproval', value) }))} onChange={feishu_status => update({ feishu_status })} />
     {!isReadOnlyCategory && <Select aria-label="ERP同步状态" placeholder="ERP同步状态" value={query.erp_status} allowClear style={{ minWidth: 150 }} options={erpOptions.map(value => ({ value, label: enumLabel('hrExecution', value) }))} onChange={erp_status => update({ erp_status })} />}
     {!embedded && <Button loading={sync.pending} onClick={() => void sync.run(hrApi.syncApprovals, () => { state.reload(); })}>同步飞书记录</Button>}
+    {!embedded && attendance && <Button onClick={() => setBackfillOpen(true)}>补读历史审批</Button>}
     {attendance ? <>
       <DatePicker aria-label="审批实际发生月份" picker="month" onChange={value => update({ occurred_from: value?.startOf('month').format('YYYY-MM-DD'), occurred_to: value?.endOf('month').format('YYYY-MM-DD') })} />
       <DatePicker.RangePicker aria-label="审批实际发生日期区间" value={query.occurred_from && query.occurred_to ? [dayjs(query.occurred_from), dayjs(query.occurred_to)] : undefined} onChange={value => update({ occurred_from: value?.[0]?.format('YYYY-MM-DD'), occurred_to: value?.[1]?.format('YYYY-MM-DD') })} />
@@ -203,10 +206,26 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
   </FilterPanel></div>;
   const content = !state.data ? <ResourceState error={state.error} reload={state.reload} errorTitle="审批记录读取失败" /> : <>
     {sync.error && <Alert type="error" showIcon title={sync.error.message} />}
-    {state.data.history_read_state && state.data.history_read_state !== 'COMPLETED' && <Alert type="info" title={state.data.history_read_state === 'NOT_READ' ? '历史审批尚未补读，当前显示已取得的记录' : state.data.history_read_state === 'FAILED' ? '历史审批补读失败，当前结果尚未完整' : '正在补读历史审批，当前结果尚未完整'} />}
+    {state.data.history_read_state && state.data.history_read_state !== 'COMPLETED' && (
+      <Alert
+        type="info"
+        title={state.data.history_read_state === 'NOT_READ' ? '历史审批尚未补读，当前显示已取得的记录' : state.data.history_read_state === 'FAILED' ? '历史审批补读失败，当前结果尚未完整' : '正在补读历史审批，当前结果尚未完整'}
+        action={!embedded && state.data.history_read_state !== 'READING' ? <Button size="small" onClick={() => setBackfillOpen(true)}>补读历史审批</Button> : undefined}
+      />
+    )}
     {!!state.data.read_failures && <Alert type="warning" title="部分审批读取失败，当前结果可能尚未完整" />}
     {!!state.data.pending_reads && <Alert type="info" title="部分审批正在读取" />}
     <ApprovalTable sticky={!embedded} approvalType={approvalType} data={state.data} navigate={navigate} page={(query.offset ?? 0) / 20 + 1} onPage={page => update({ offset: (page - 1) * 20 })} />
+    {!embedded && attendance && backfillOpen && (
+      <AttendanceApprovalBackfillModal
+        open
+        initialFrom={query.occurred_from}
+        initialThrough={query.occurred_to}
+        onClose={() => setBackfillOpen(false)}
+        onQueued={state.reload}
+        onDeny={state.deny}
+      />
+    )}
   </>;
   if (embedded) return <>{filters}{content}</>;
   const stats = state.data?.statistics;

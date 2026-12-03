@@ -3,9 +3,9 @@ import { CopyOutlined } from "@ant-design/icons";
 import { Alert, Button, Input, Pagination, Popover, Select, Space, Table, Tabs, Tag, Typography } from "antd";
 import { EntityListPage, FilterPanel } from "@mmos/ui";
 import { formatDateTime } from "../../shared/presentation/dateTime";
-import { ApiError } from "../projects/api";
+import { ApiError, type Schema } from "../projects/api";
 import { ResourceState } from "../projects/ResourceState";
-import { useResource } from "../projects/useResource";
+import { useMutation, useResource } from "../projects/useResource";
 import { hrApi } from "./api";
 import { materialCheckLabels, materialMatchIssues } from "./materialMatchIssues";
 import { SubmittedMaterialDialog } from "./SubmittedMaterialDialog";
@@ -109,6 +109,8 @@ function MaterialReview() {
   const load = useCallback((signal: AbortSignal) =>
     hrApi.materialSubmissions(status, search, (page - 1) * pageSize, signal), [status, search, page]);
   const state = useResource(load, { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
+  const offerSync = useMutation(state.deny);
+  const [offerSyncResult, setOfferSyncResult] = useState<Schema["OnboardingOfferSourceSyncOut"]>();
   const accessDenied = state.error instanceof ApiError && [401, 403, 404].includes(state.error.status);
   return <>
     <FilterPanel>
@@ -116,8 +118,16 @@ function MaterialReview() {
         onSearch={value => { setPage(1); setSearch(value.trim()); }} />
       <Select aria-label="关联状态" value={status} onChange={value => { setPage(1); setStatus(value); }}
         options={[...Object.entries(statuses).map(([value, label]) => ({ value, label })), { value: "all", label: "全部" }]} />
+      <Button loading={offerSync.pending} onClick={() => void offerSync.run(
+        () => hrApi.syncOnboardingOfferSources(),
+        summary => { setOfferSyncResult(summary); state.reload(); },
+      )}>同步飞书 Offer</Button>
       <Button onClick={state.reload}>刷新</Button>
     </FilterPanel>
+    {offerSync.error && <Alert type="error" showIcon title={offerSync.error.message} style={{ marginBottom: 12 }} />}
+    {offerSyncResult && <Alert type="success" showIcon closable onClose={() => setOfferSyncResult(undefined)}
+      style={{ marginBottom: 12 }}
+      title={`飞书 Offer 源表同步完成：已同步 ${offerSyncResult.synced} 条，待人工核对 ${offerSyncResult.needs_review} 条，停用 ${offerSyncResult.deactivated} 条`} />}
     {accessDenied ? <ResourceState error={state.error} reload={state.reload} /> :
       <MaterialReviewRows state={state} status={status} page={page} onPageChange={setPage} />}
   </>;

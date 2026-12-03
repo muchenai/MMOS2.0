@@ -111,6 +111,26 @@ class ApprovalSyncResult(StrictSchema):
     read_only: bool = True
 
 
+class AttendanceApprovalBackfillIn(StrictSchema):
+    start_date: date
+    through_date: date
+
+    @model_validator(mode="after")
+    def validate_range(self):
+        if self.start_date > self.through_date:
+            raise ValueError("开始日期不能晚于结束日期")
+        if (self.through_date - self.start_date).days > 366:
+            raise ValueError("单次补读时间范围不能超过 366 天")
+        return self
+
+
+class AttendanceApprovalBackfillOut(StrictSchema):
+    job_ids: list[int]
+    queued_count: int
+    start_date: date
+    through_date: date
+
+
 class ApprovalDisplayEvent(StrictSchema):
     id: int
     event_version: int

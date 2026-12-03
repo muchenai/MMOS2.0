@@ -4964,6 +4964,61 @@
         "title": "AttachmentCorrectionReceipt",
         "type": "object"
       },
+      "AttendanceApprovalBackfillIn": {
+        "additionalProperties": false,
+        "properties": {
+          "start_date": {
+            "format": "date",
+            "title": "Start Date",
+            "type": "string"
+          },
+          "through_date": {
+            "format": "date",
+            "title": "Through Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start_date",
+          "through_date"
+        ],
+        "title": "AttendanceApprovalBackfillIn",
+        "type": "object"
+      },
+      "AttendanceApprovalBackfillOut": {
+        "additionalProperties": false,
+        "properties": {
+          "job_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Job Ids",
+            "type": "array"
+          },
+          "queued_count": {
+            "title": "Queued Count",
+            "type": "integer"
+          },
+          "start_date": {
+            "format": "date",
+            "title": "Start Date",
+            "type": "string"
+          },
+          "through_date": {
+            "format": "date",
+            "title": "Through Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_ids",
+          "queued_count",
+          "start_date",
+          "through_date"
+        ],
+        "title": "AttendanceApprovalBackfillOut",
+        "type": "object"
+      },
       "AttendanceDuplicateInput": {
         "additionalProperties": false,
         "properties": {
@@ -28961,6 +29016,112 @@
         "title": "FadadaCallbackResponse",
         "type": "object"
       },
+      "FeishuEmploymentSyncIn": {
+        "additionalProperties": false,
+        "properties": {
+          "app_profile": {
+            "default": "directory",
+            "enum": [
+              "directory",
+              "hr"
+            ],
+            "title": "App Profile",
+            "type": "string"
+          },
+          "batch_key": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Batch Key",
+            "type": "string"
+          },
+          "expected_digest": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Digest"
+          }
+        },
+        "required": [
+          "batch_key"
+        ],
+        "title": "FeishuEmploymentSyncIn",
+        "type": "object"
+      },
+      "FeishuEmploymentSyncIssue": {
+        "additionalProperties": false,
+        "properties": {
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "person_id",
+          "reason"
+        ],
+        "title": "FeishuEmploymentSyncIssue",
+        "type": "object"
+      },
+      "FeishuEmploymentSyncOut": {
+        "additionalProperties": false,
+        "properties": {
+          "app_id": {
+            "title": "App Id",
+            "type": "string"
+          },
+          "batch_key": {
+            "title": "Batch Key",
+            "type": "string"
+          },
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Counts",
+            "type": "object"
+          },
+          "digest": {
+            "title": "Digest",
+            "type": "string"
+          },
+          "issues": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/FeishuEmploymentSyncIssue"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "read_at": {
+            "title": "Read At",
+            "type": "string"
+          },
+          "updated": {
+            "title": "Updated",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "batch_key",
+          "app_id",
+          "read_at",
+          "digest",
+          "counts",
+          "updated"
+        ],
+        "title": "FeishuEmploymentSyncOut",
+        "type": "object"
+      },
       "FileOut": {
         "properties": {
           "content_type": {
@@ -37762,6 +37923,36 @@
           "state"
         ],
         "title": "OnboardingMaterialCheck",
+        "type": "object"
+      },
+      "OnboardingOfferSourceSyncOut": {
+        "additionalProperties": false,
+        "properties": {
+          "deactivated": {
+            "title": "Deactivated",
+            "type": "integer"
+          },
+          "needs_review": {
+            "title": "Needs Review",
+            "type": "integer"
+          },
+          "state": {
+            "const": "completed",
+            "title": "State",
+            "type": "string"
+          },
+          "synced": {
+            "title": "Synced",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "state",
+          "synced",
+          "needs_review",
+          "deactivated"
+        ],
+        "title": "OnboardingOfferSourceSyncOut",
         "type": "object"
       },
       "OnboardingPreparation": {
@@ -50505,6 +50696,60 @@
           "match_issue"
         ],
         "title": "PersonalTrainingCheckout",
+        "type": "object"
+      },
+      "PersonnelAttachmentBackfillIn": {
+        "additionalProperties": false,
+        "properties": {
+          "after_id": {
+            "default": 0,
+            "minimum": 0,
+            "title": "After Id",
+            "type": "integer"
+          },
+          "apply": {
+            "default": false,
+            "title": "Apply",
+            "type": "boolean"
+          },
+          "limit": {
+            "default": 200,
+            "maximum": 1000,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        "title": "PersonnelAttachmentBackfillIn",
+        "type": "object"
+      },
+      "PersonnelAttachmentBackfillOut": {
+        "additionalProperties": false,
+        "properties": {
+          "after_id": {
+            "title": "After Id",
+            "type": "integer"
+          },
+          "apply": {
+            "title": "Apply",
+            "type": "boolean"
+          },
+          "has_more": {
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "matched": {
+            "title": "Matched",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "apply",
+          "matched",
+          "after_id",
+          "has_more"
+        ],
+        "title": "PersonnelAttachmentBackfillOut",
         "type": "object"
       },
       "PersonnelChangeDetail": {
@@ -74882,6 +75127,85 @@
           "chosen_position_name"
         ],
         "title": "UserPreview",
+        "type": "object"
+      },
+      "WorkExperienceBackfillIn": {
+        "additionalProperties": false,
+        "properties": {
+          "after_id": {
+            "default": 0,
+            "minimum": 0,
+            "title": "After Id",
+            "type": "integer"
+          },
+          "kind": {
+            "default": "person",
+            "enum": [
+              "person",
+              "candidate"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "max_pages": {
+            "default": 5,
+            "maximum": 20,
+            "minimum": 1,
+            "title": "Max Pages",
+            "type": "integer"
+          },
+          "page_size": {
+            "default": 200,
+            "maximum": 500,
+            "minimum": 1,
+            "title": "Page Size",
+            "type": "integer"
+          }
+        },
+        "title": "WorkExperienceBackfillIn",
+        "type": "object"
+      },
+      "WorkExperienceBackfillOut": {
+        "additionalProperties": false,
+        "properties": {
+          "has_more": {
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "person",
+              "candidate"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "last_id": {
+            "title": "Last Id",
+            "type": "integer"
+          },
+          "pages": {
+            "title": "Pages",
+            "type": "integer"
+          },
+          "scanned": {
+            "title": "Scanned",
+            "type": "integer"
+          },
+          "scheduled": {
+            "title": "Scheduled",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "pages",
+          "scanned",
+          "scheduled",
+          "last_id",
+          "has_more"
+        ],
+        "title": "WorkExperienceBackfillOut",
         "type": "object"
       },
       "WorkLocationCreate": {
@@ -126057,6 +126381,93 @@
         ]
       }
     },
+    "/api/v1/hr/onboarding-materials/offer-sources/sync": {
+      "post": {
+        "operationId": "syncOnboardingOfferSources",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingOfferSourceSyncOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Sync Onboarding Offer Sources",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
     "/api/v1/hr/onboarding-materials/offer-sources/{source_id}/link": {
       "post": {
         "operationId": "issueOnboardingMaterialOfferLink",
@@ -129133,6 +129544,190 @@
         ]
       }
     },
+    "/api/v1/hr/people/feishu-employment/sync": {
+      "post": {
+        "operationId": "syncPeopleFeishuEmployment",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeishuEmploymentSyncIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeishuEmploymentSyncOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Sync People Feishu Employment",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/people/feishu-source/attachments/backfill": {
+      "post": {
+        "operationId": "backfillPersonnelSourceAttachments",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonnelAttachmentBackfillIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonnelAttachmentBackfillOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Backfill Personnel Source Attachments",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
     "/api/v1/hr/people/feishu-source/sync": {
       "post": {
         "operationId": "syncPeopleFeishuSources",
@@ -129197,6 +129792,16 @@
               }
             },
             "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -133101,6 +133706,93 @@
         "tags": [
           "hr",
           "project-training"
+        ]
+      }
+    },
+    "/api/v1/hr/work-experience/backfill": {
+      "post": {
+        "operationId": "backfillWorkExperience",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkExperienceBackfillIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkExperienceBackfillOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Backfill Work Experience",
+        "tags": [
+          "hr"
         ]
       }
     },
@@ -139114,6 +139806,94 @@
           }
         ],
         "summary": "Feishu Approvals",
+        "tags": [
+          "integration",
+          "integration"
+        ]
+      }
+    },
+    "/api/v1/integrations/feishu/approvals/attendance-history/backfill": {
+      "post": {
+        "operationId": "backfillAttendanceApprovalHistory",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttendanceApprovalBackfillIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceApprovalBackfillOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Backfill Attendance Approval History",
         "tags": [
           "integration",
           "integration"

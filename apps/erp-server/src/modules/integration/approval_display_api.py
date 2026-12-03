@@ -8,6 +8,8 @@ from .dto.approval_display import (
     ApprovalDisplayPage,
     ApprovalDisplayQuery,
     ApprovalSyncResult,
+    AttendanceApprovalBackfillIn,
+    AttendanceApprovalBackfillOut,
 )
 
 router = Router(tags=["integration"])
@@ -16,6 +18,19 @@ router = Router(tags=["integration"])
 @router.post("/sync", response={200: ApprovalSyncResult, 503: Error, **ERRORS})
 def sync_feishu_approvals(request):
     return services.sync_hr_approvals(request.auth)
+
+
+@router.post(
+    "/attendance-history/backfill",
+    response={200: AttendanceApprovalBackfillOut, **ERRORS},
+    operation_id="backfillAttendanceApprovalHistory",
+)
+def backfill_attendance_approval_history(request, payload: AttendanceApprovalBackfillIn):
+    return services.backfill_attendance_approval_history(
+        request.auth,
+        start_date=payload.start_date,
+        through_date=payload.through_date,
+    )
 
 
 @router.get("", response={200: ApprovalDisplayPage, **ERRORS})

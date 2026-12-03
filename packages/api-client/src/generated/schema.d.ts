@@ -7288,6 +7288,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hr/onboarding-materials/offer-sources/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sync Onboarding Offer Sources */
+        post: operations["syncOnboardingOfferSources"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hr/onboarding-materials/offer-sources/{source_id}/link": {
         parameters: {
             query?: never;
@@ -7645,6 +7662,40 @@ export interface paths {
         get: operations["modules_hr_api_people_dashboard_details"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/people/feishu-employment/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sync People Feishu Employment */
+        post: operations["syncPeopleFeishuEmployment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/people/feishu-source/attachments/backfill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Backfill Personnel Source Attachments */
+        post: operations["backfillPersonnelSourceAttachments"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8232,6 +8283,23 @@ export interface paths {
         put?: never;
         /** Resolve Training Checkout */
         post: operations["modules_hr_project_training_api_resolve_training_checkout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/work-experience/backfill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Backfill Work Experience */
+        post: operations["backfillWorkExperience"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9213,6 +9281,23 @@ export interface paths {
         get: operations["modules_integration_approval_display_api_feishu_approvals"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/feishu/approvals/attendance-history/backfill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Backfill Attendance Approval History */
+        post: operations["backfillAttendanceApprovalHistory"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12449,6 +12534,36 @@ export interface components {
             material_check: components["schemas"]["OnboardingMaterialCheck"];
             /** Version */
             version: number;
+        };
+        /** AttendanceApprovalBackfillIn */
+        AttendanceApprovalBackfillIn: {
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /**
+             * Through Date
+             * Format: date
+             */
+            through_date: string;
+        };
+        /** AttendanceApprovalBackfillOut */
+        AttendanceApprovalBackfillOut: {
+            /** Job Ids */
+            job_ids: number[];
+            /** Queued Count */
+            queued_count: number;
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /**
+             * Through Date
+             * Format: date
+             */
+            through_date: string;
         };
         /** AttendanceDuplicateInput */
         AttendanceDuplicateInput: {
@@ -20068,6 +20183,48 @@ export interface components {
             /** Msg */
             msg?: string | null;
         };
+        /** FeishuEmploymentSyncIn */
+        FeishuEmploymentSyncIn: {
+            /**
+             * App Profile
+             * @default directory
+             * @enum {string}
+             */
+            app_profile: "directory" | "hr";
+            /** Batch Key */
+            batch_key: string;
+            /** Expected Digest */
+            expected_digest?: string | null;
+        };
+        /** FeishuEmploymentSyncIssue */
+        FeishuEmploymentSyncIssue: {
+            /** Person Id */
+            person_id: number;
+            /** Reason */
+            reason: string;
+        };
+        /** FeishuEmploymentSyncOut */
+        FeishuEmploymentSyncOut: {
+            /** App Id */
+            app_id: string;
+            /** Batch Key */
+            batch_key: string;
+            /** Counts */
+            counts: {
+                [key: string]: number;
+            };
+            /** Digest */
+            digest: string;
+            /**
+             * Issues
+             * @default []
+             */
+            issues: components["schemas"]["FeishuEmploymentSyncIssue"][];
+            /** Read At */
+            read_at: string;
+            /** Updated */
+            updated: number;
+        };
         /** FileOut */
         FileOut: {
             /** Content Type */
@@ -22794,6 +22951,20 @@ export interface components {
              * @enum {string}
              */
             state: "UNLINKED" | "REVIEW" | "SUBMITTED" | "INCOMPLETE" | "COMPLETE";
+        };
+        /** OnboardingOfferSourceSyncOut */
+        OnboardingOfferSourceSyncOut: {
+            /** Deactivated */
+            deactivated: number;
+            /** Needs Review */
+            needs_review: number;
+            /**
+             * State
+             * @constant
+             */
+            state: "completed";
+            /** Synced */
+            synced: number;
         };
         /** OnboardingPreparation */
         OnboardingPreparation: {
@@ -27039,6 +27210,35 @@ export interface components {
             submitted_at: string;
             /** Training Location */
             training_location: string;
+        };
+        /** PersonnelAttachmentBackfillIn */
+        PersonnelAttachmentBackfillIn: {
+            /**
+             * After Id
+             * @default 0
+             */
+            after_id: number;
+            /**
+             * Apply
+             * @default false
+             */
+            apply: boolean;
+            /**
+             * Limit
+             * @default 200
+             */
+            limit: number;
+        };
+        /** PersonnelAttachmentBackfillOut */
+        PersonnelAttachmentBackfillOut: {
+            /** After Id */
+            after_id: number;
+            /** Apply */
+            apply: boolean;
+            /** Has More */
+            has_more: boolean;
+            /** Matched */
+            matched: number;
         };
         /** PersonnelChangeDetail */
         PersonnelChangeDetail: {
@@ -35178,6 +35378,48 @@ export interface components {
             person_id: number | null;
             /** Status */
             status: string;
+        };
+        /** WorkExperienceBackfillIn */
+        WorkExperienceBackfillIn: {
+            /**
+             * After Id
+             * @default 0
+             */
+            after_id: number;
+            /**
+             * Kind
+             * @default person
+             * @enum {string}
+             */
+            kind: "person" | "candidate";
+            /**
+             * Max Pages
+             * @default 5
+             */
+            max_pages: number;
+            /**
+             * Page Size
+             * @default 200
+             */
+            page_size: number;
+        };
+        /** WorkExperienceBackfillOut */
+        WorkExperienceBackfillOut: {
+            /** Has More */
+            has_more: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "person" | "candidate";
+            /** Last Id */
+            last_id: number;
+            /** Pages */
+            pages: number;
+            /** Scanned */
+            scanned: number;
+            /** Scheduled */
+            scheduled: number;
         };
         /** WorkLocationCreate */
         WorkLocationCreate: {
@@ -68470,6 +68712,80 @@ export interface operations {
             };
         };
     };
+    syncOnboardingOfferSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnboardingOfferSourceSyncOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     issueOnboardingMaterialOfferLink: {
         parameters: {
             query?: never;
@@ -70385,6 +70701,153 @@ export interface operations {
             };
         };
     };
+    syncPeopleFeishuEmployment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeishuEmploymentSyncIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeishuEmploymentSyncOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    backfillPersonnelSourceAttachments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonnelAttachmentBackfillIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonnelAttachmentBackfillOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     syncPeopleFeishuSources: {
         parameters: {
             query?: never;
@@ -70441,6 +70904,15 @@ export interface operations {
             };
             /** @description Unprocessable Content */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -73098,6 +73570,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TrainingCheckoutRow"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    backfillWorkExperience: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkExperienceBackfillIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkExperienceBackfillOut"];
                 };
             };
             /** @description Unauthorized */
@@ -77419,6 +77960,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApprovalDisplayPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    backfillAttendanceApprovalHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceApprovalBackfillIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceApprovalBackfillOut"];
                 };
             };
             /** @description Unauthorized */

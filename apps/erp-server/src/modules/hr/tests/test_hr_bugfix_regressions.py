@@ -184,3 +184,144 @@ def test_candidate_page_query_count_is_constant_across_page_size(django_user_mod
     assert len(q15) == len(q5), (
         f"Expected constant queries across page_size, got {len(q5)} vs {len(q15)}"
     )
+
+
+@pytest.mark.django_db
+def test_hr_maintenance_buttons_endpoints_and_permissions(settings, monkeypatch):
+    from django.test import Client
+    from tests.granular_helpers import activate_granular_permissions
+
+    from modules.iam.models import FeishuIdentity
+    from modules.iam.services import provision_access
+    from modules.integration import services as integration_services
+    from modules.integration.use_cases import attendance_approval_reads
+
+    activate_granular_permissions()
+    settings.FEISHU_SSO_ENABLED = True
+    settings.FEISHU_CLIENT_ID = "cli-test"
+    settings.FEISHU_ALLOWED_TENANT_KEYS = ["tenant-a"]
+    settings.SESSION_COOKIE_SECURE = False
+    settings.HR_ONBOARDING_ENABLED = True
+    settings.ONBOARDING_MATERIALS_ENABLED = True
+
+    def _session_client(employee_no: str, open_id: str, administrator: bool):
+        grant = provision_access(
+            tenant_key="tenant-a",
+            employee_no=employee_no,
+            display_name=employee_no,
+            administrator=administrator,
+        )
+        identity = FeishuIdentity.objects.create(
+            user=grant.user,
+            app_id="cli-test",
+            tenant_key="tenant-a",
+            open_id=open_id,
+            employee_no=employee_no,
+        )
+        c = Client()
+        c.force_login(grant.user)
+        session = c.session
+        session["iam_identity_id"] = identity.pk
+        session["iam_auth_version"] = grant.user.auth_version
+        session.save()
+        return c
+
+    plain_client = _session_client("PLAIN-MAINT", "ou-plain-maint", administrator=False)
+    admin_client = _session_client("ADMIN-MAINT", "ou-admin-maint", administrator=True)
+
+    for url, body in (
+        (
+            "/api/v1/integrations/feishu/approvals/attendance-history/backfill",
+            {"start_date": "2026-11-01", "through_date": "2026-11-30"},
+        ),
+        ("/api/v1/hr/onboarding-materials/offer-sources/sync", {}),
+        (
+            "/api/v1/hr/people/feishu-employment/sync",
+            {"batch_key": "test-batch-1", "app_profile": "directory"},
+        ),
+        ("/api/v1/hr/work-experience/backfill", {"kind": "person"}),
+        ("/api/v1/hr/people/feishu-source/attachments/backfill", {"apply": False}),
+    ):
+        resp = plain_client.post(url, data=body, content_type="application/json")
+        assert resp.status_code == 403, f"Expected 403 for {url}, got {resp.status_code}"
+
+    monkeypatch.setattr(
+        attendance_approval_reads,
+        "request_attendance_approval_history",
+        lambda **kwargs: [101, 102],
+    )
+    resp = admin_client.post(
+        "/api/v1/integrations/feishu/approvals/attendance-history/backfill",
+        data={"start_date": "2026-11-01", "through_date": "2026-11-30"},
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    assert resp.json()["job_ids"] == [101, 102]
+    assert resp.json()["queued_count"] == 2
+
+    monkeypatch.setattr(
+        integration_services,
+        "sync_onboarding_offer_sources",
+        lambda **kwargs: {"state": "completed", "synced": 4, "needs_review": 1, "deactivated": 0},
+    )
+    resp = admin_client.post(
+        "/api/v1/hr/onboarding-materials/offer-sources/sync",
+        data={},
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    assert resp.json() == {"state": "completed", "synced": 4, "needs_review": 1, "deactivated": 0}
+
+    monkeypatch.setattr(
+        integration_services,
+        "sync_feishu_employment",
+        lambda actor, **kwargs: {
+            "batch_key": kwargs["batch_key"],
+            "app_id": "cli_test",
+            "read_at": "2026-12-03T07:00:00+00:00",
+            "digest": "abc123",
+            "counts": {"EMPLOYED": 3},
+            "updated": 0,
+            "issues": [],
+        },
+    )
+    resp = admin_client.post(
+        "/api/v1/hr/people/feishu-employment/sync",
+        data={"batch_key": "test-batch-2", "app_profile": "directory"},
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    assert resp.json()["digest"] == "abc123"
+
+    monkeypatch.setattr(
+        services,
+        "backfill_work_experience_page",
+        lambda **kwargs: {"scanned": 12, "scheduled": 5, "last_id": 88},
+    )
+    resp = admin_client.post(
+        "/api/v1/hr/work-experience/backfill",
+        data={"kind": "person", "page_size": 200, "max_pages": 2},
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    assert resp.json() == {
+        "kind": "person",
+        "pages": 1,
+        "scanned": 12,
+        "scheduled": 5,
+        "last_id": 88,
+        "has_more": False,
+    }
+
+    monkeypatch.setattr(
+        integration_services,
+        "backfill_personnel_attachment_archives",
+        lambda **kwargs: {"matched": 9, "after_id": 42},
+    )
+    resp = admin_client.post(
+        "/api/v1/hr/people/feishu-source/attachments/backfill",
+        data={"apply": False, "limit": 200},
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    assert resp.json() == {"apply": False, "matched": 9, "after_id": 42, "has_more": False}

@@ -286,6 +286,63 @@ class PersonnelSourceBatchSyncOut(StrictSchema):
     synced_at: datetime | None = None
 
 
+class OnboardingOfferSourceSyncOut(StrictSchema):
+    state: Literal["completed"]
+    synced: int
+    needs_review: int
+    deactivated: int
+
+
+class FeishuEmploymentSyncIn(StrictSchema):
+    batch_key: str = Field(min_length=1, max_length=64)
+    app_profile: Literal["directory", "hr"] = "directory"
+    expected_digest: str | None = Field(default=None, max_length=128)
+
+
+class FeishuEmploymentSyncIssue(StrictSchema):
+    person_id: int
+    reason: str
+
+
+class FeishuEmploymentSyncOut(StrictSchema):
+    batch_key: str
+    app_id: str
+    read_at: str
+    digest: str
+    counts: dict[str, int]
+    updated: int
+    issues: list[FeishuEmploymentSyncIssue] = []
+
+
+class WorkExperienceBackfillIn(StrictSchema):
+    kind: Literal["person", "candidate"] = "person"
+    after_id: int = Field(default=0, ge=0)
+    page_size: int = Field(default=200, ge=1, le=500)
+    max_pages: int = Field(default=5, ge=1, le=20)
+
+
+class WorkExperienceBackfillOut(StrictSchema):
+    kind: Literal["person", "candidate"]
+    pages: int
+    scanned: int
+    scheduled: int
+    last_id: int
+    has_more: bool
+
+
+class PersonnelAttachmentBackfillIn(StrictSchema):
+    apply: bool = False
+    after_id: int = Field(default=0, ge=0)
+    limit: int = Field(default=200, ge=1, le=1000)
+
+
+class PersonnelAttachmentBackfillOut(StrictSchema):
+    apply: bool
+    matched: int
+    after_id: int
+    has_more: bool
+
+
 class PersonProjectAssociation(StrictSchema):
     project_id: int
     project_code: str

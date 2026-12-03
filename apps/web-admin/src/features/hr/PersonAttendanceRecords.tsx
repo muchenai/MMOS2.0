@@ -4,6 +4,7 @@ import dayjs from "dayjs";
 import { hrApi } from "./api";
 import { useMutation, useResource } from "../projects/useResource";
 import { formatDateTime } from "../../shared/presentation/dateTime";
+import { AttendanceApprovalBackfillModal } from "./AttendanceApprovalBackfillModal";
 import { formSummary } from "./approvalFormDetail";
 import type { Schema } from "../projects/api";
 
@@ -41,6 +42,7 @@ function PersonalApprovals({
   through: string;
 }) {
   const [page, setPage] = useState(1);
+  const [backfillOpen, setBackfillOpen] = useState(false);
   const state = useResource(
     useCallback(
       (signal: AbortSignal) =>
@@ -62,6 +64,23 @@ function PersonalApprovals({
                 ? "历史审批补读失败，当前结果尚未完整"
                 : "正在补读历史审批，当前结果尚未完整"
           }
+          action={
+            state.data.history_read_state !== "READING" ? (
+              <Button size="small" onClick={() => setBackfillOpen(true)}>
+                补读历史审批
+              </Button>
+            ) : undefined
+          }
+        />
+      )}
+      {backfillOpen && (
+        <AttendanceApprovalBackfillModal
+          open
+          initialFrom={from}
+          initialThrough={through}
+          onClose={() => setBackfillOpen(false)}
+          onQueued={state.reload}
+          onDeny={state.deny}
         />
       )}
       {!!state.data?.read_failures && (
