@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Alert, Button, DatePicker, Descriptions, Flex, Segmented, Space, Table, Tabs } from "antd";
+import { Alert, Button, DatePicker, Descriptions, Flex, Segmented, Space, Table, Tabs, Tag } from "antd";
 import dayjs from "dayjs";
 import { hrApi } from "./api";
 import { useMutation, useResource } from "../projects/useResource";
@@ -19,15 +19,148 @@ const attendanceSourceLabels: Record<string, string> = {
   attendance_month: "月度考勤快照",
 };
 
-function formatDailyValues(value: unknown): string {
+const attendanceStatusLabels: Record<string, string> = {
+  NoNeedCheck: "无需打卡",
+  Normal: "正常",
+  Early: "早退",
+  Late: "迟到",
+  SeriousLate: "严重迟到",
+  Lack: "缺卡",
+  Invalid: "无效",
+  Todo: "待打卡",
+  NotSigned: "未打卡",
+  OffDuty: "休息",
+  OnDuty: "出勤",
+  Leave: "请假",
+  Overtime: "加班",
+  Out: "外出",
+  BusinessTrip: "出差",
+  Trip: "出差",
+  Absent: "旷工",
+};
+
+const attendanceFieldLabels: Record<string, string> = {
+  hours: "工时",
+  work_hours: "工时",
+  attendance_days: "出勤天数",
+  leave_hours: "请假时长",
+  overtime_hours: "加班时长",
+  check_in_at: "上班打卡",
+  check_out_at: "下班打卡",
+  check_in_time: "上班打卡",
+  check_out_time: "下班打卡",
+  check_in_result: "上班结果",
+  check_out_result: "下班结果",
+  status: "状态",
+  remark: "备注",
+};
+
+const durationUnitLabels: Record<string, string> = {
+  day: "天",
+  days: "天",
+  hour: "小时",
+  hours: "小时",
+  half_day: "半天",
+};
+
+const attendanceFailureLabels: Record<string, string> = {
+  attendance_duration_unmapped: "飞书考勤时长字段未映射",
+  attendance_identity_unmapped: "未关联飞书考勤账号",
+  attendance_read_failed: "飞书考勤读取失败",
+  attendance_not_configured: "未配置飞书考勤应用",
+};
+
+function formatAttendanceStatusLabel(value: string | null | undefined): string {
+  if (!value) return "—";
+  return attendanceStatusLabels[value] ?? value;
+}
+
+function renderAttendanceStatus(value: string | null | undefined) {
+  if (!value) return "—";
+  const label = formatAttendanceStatusLabel(value);
+  const color =
+    value === "Normal" || value === "OnDuty"
+      ? "green"
+      : value === "Late" || value === "Early" || value === "SeriousLate" || value === "Lack" || value === "Absent"
+        ? "orange"
+        : value === "Leave" || value === "Overtime" || value === "Out" || value === "BusinessTrip" || value === "Trip"
+          ? "blue"
+          : undefined;
+  return <Tag color={color} style={{ marginInlineEnd: 0 }}>{label}</Tag>;
+}
+
+function formatFailureReason(reason: string | null | undefined): string {
+  if (!reason) return "";
+  const label = attendanceFailureLabels[reason];
+  return label ? `${label}（${reason}）` : reason;
+}
+
+function formatClockTime(value: unknown, rowDate?: string): string {
+  if (typeof value !== "string" || !value.trim()) return "";
+  const parsed = dayjs(value);
+  if (!parsed.isValid()) return value;
+  const formattedDate = parsed.format("YYYY-MM-DD");
+  return rowDate && formattedDate === rowDate ? parsed.format("HH:mm:ss") : parsed.format("YYYY-MM-DD HH:mm:ss");
+}
+
+function formatDailyValues(value: unknown, rowDate?: string): string {
   if (!value || typeof value !== "object") return value ? String(value) : "—";
-  const entries = Object.entries(value as Record<string, unknown>).filter(
-    ([, item]) => item !== null && item !== undefined && item !== "",
-  );
-  if (!entries.length) return "—";
-  return entries
-    .map(([key, item]) => `${key}: ${typeof item === "object" ? JSON.stringify(item) : String(item)}`)
-    .join("；");
+  const record = value as Record<string, unknown>;
+  const parts: string[] = [];
+  const consumed = new Set<string>();
+
+  const inAt = formatClockTime(record.check_in_at, rowDate);
+  const inResult = typeof record.check_in_result === "string" ? record.check_in_result : "";
+  if (inAt || inResult) {
+    consumed.add("check_in_at");
+    consumed.add("check_in_result");
+    const resultLabel = formatAttendanceStatusLabel(inResult);
+    if (inAt && inResult) {
+      parts.push(`上班打卡 ${inAt}（${resultLabel}）`);
+    } else if (inAt) {
+      parts.push(`上班打卡 ${inAt}`);
+    } else {
+      parts.push(`上班：${resultLabel}`);
+    }
+  }
+
+  const outAt = formatClockTime(record.check_out_at, rowDate);
+  const outResult = typeof record.check_out_result === "string" ? record.check_out_result : "";
+  if (outAt || outResult) {
+    consumed.add("check_out_at");
+    consumed.add("check_out_result");
+    const resultLabel = formatAttendanceStatusLabel(outResult);
+    if (outAt && outResult) {
+      parts.push(`下班打卡 ${outAt}（${resultLabel}）`);
+    } else if (outAt) {
+      parts.push(`下班打卡 ${outAt}`);
+    } else {
+      parts.push(`下班：${resultLabel}`);
+    }
+  }
+
+  if (record.hours !== null && record.hours !== undefined && record.hours !== "") {
+    consumed.add("hours");
+    parts.push(`工时 ${String(record.hours)} 小时`);
+  }
+
+  for (const [key, item] of Object.entries(record)) {
+    if (consumed.has(key) || item === null || item === undefined || item === "") continue;
+    const label = attendanceFieldLabels[key] ?? key;
+    const formattedValue =
+      typeof item === "string"
+        ? attendanceStatusLabels[item] ?? item
+        : typeof item === "boolean"
+          ? item
+            ? "是"
+            : "否"
+          : typeof item === "object"
+            ? JSON.stringify(item)
+            : String(item);
+    parts.push(`${label}：${formattedValue}`);
+  }
+
+  return parts.length ? parts.join("；") : "—";
 }
 
 function PersonalApprovals({
@@ -113,8 +246,10 @@ function PersonalApprovals({
           {
             title: "时长",
             key: "duration",
-            render: (_, row) =>
-              `${row.form_detail?.duration ?? "—"} ${row.form_detail?.duration_unit ?? ""}`,
+            render: (_, row) => {
+              const unit = row.form_detail?.duration_unit ?? "";
+              return `${row.form_detail?.duration ?? "—"} ${durationUnitLabels[unit] ?? unit}`.trim();
+            },
           },
           { title: "审批状态", key: "status", render: () => "已通过且有效" },
         ]}
@@ -221,7 +356,7 @@ export function PersonAttendanceRecords({ personId }: { personId: number }) {
               {monthly?.last_success_at
                 ? `数据截至 ${formatDateTime(monthly.last_success_at)}`
                 : "尚无历史成功读取记录"}
-              {monthly?.failure_reason && ` · 原因：${monthly.failure_reason}`}
+              {monthly?.failure_reason && ` · 原因：${formatFailureReason(monthly.failure_reason)}`}
             </>
           }
         />
@@ -284,11 +419,11 @@ export function PersonAttendanceRecords({ personId }: { personId: number }) {
                   }}
                   columns={[
                     { title: "日期", dataIndex: "date", width: 120 },
-                    { title: "状态", dataIndex: "status", width: 140, render: (value) => value || "—" },
+                    { title: "状态", dataIndex: "status", width: 140, render: renderAttendanceStatus },
                     {
                       title: "明细",
                       dataIndex: "values",
-                      render: formatDailyValues,
+                      render: (value, row) => formatDailyValues(value, row.date),
                     },
                   ]}
                 />
@@ -314,12 +449,12 @@ export function PersonAttendanceRecords({ personId }: { personId: number }) {
                               title: "状态",
                               dataIndex: "status",
                               width: 140,
-                              render: (value) => value || "—",
+                              render: renderAttendanceStatus,
                             },
                             {
                               title: "明细",
                               dataIndex: "values",
-                              render: formatDailyValues,
+                              render: (value, dailyRow) => formatDailyValues(value, dailyRow.date),
                             },
                           ]}
                         />
@@ -339,7 +474,7 @@ export function PersonAttendanceRecords({ personId }: { personId: number }) {
                         dataIndex: "state",
                         render: (value, row) =>
                           value === "FAILED"
-                            ? `失败${row.failure_reason ? `（${row.failure_reason}）` : ""}`
+                            ? `失败${row.failure_reason ? `（${formatFailureReason(row.failure_reason)}）` : ""}`
                             : value === "SUCCESS"
                               ? "成功"
                               : "待核对",

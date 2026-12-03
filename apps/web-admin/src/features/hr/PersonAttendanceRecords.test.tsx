@@ -30,7 +30,24 @@ it('HXFP-153/172/175: 展示计算原值、失败保留截至时间与历史批�
     failure_reason: 'attendance_duration_unmapped',
     last_attempt_at: '2026-12-03T07:00:00+08:00',
     last_success_at: '2026-12-03T05:00:00+08:00',
-    daily: [{ date: '2026-11-01', status: 'Normal', values: { hours: '1.001' } }],
+    daily: [
+      {
+        date: '2026-11-01',
+        status: 'Normal',
+        values: {
+          hours: '1.001',
+          check_in_at: '2026-11-01T09:58:00+08:00',
+          check_out_at: '2026-11-01T19:07:32+08:00',
+          check_in_result: 'Normal',
+          check_out_result: 'Normal',
+        },
+      },
+      {
+        date: '2026-11-02',
+        status: 'NoNeedCheck',
+        values: { check_in_result: 'NoNeedCheck', check_out_result: 'NoNeedCheck' },
+      },
+    ],
     history: [
       {
         read_at: '2026-12-03T07:00:00+08:00',
@@ -58,7 +75,24 @@ it('HXFP-153/172/175: 展示计算原值、失败保留截至时间与历史批�
         state: 'SUCCESS',
         is_original_snapshot: true,
         failure_reason: null,
-        daily: [{ date: '2026-11-01', status: 'Normal', values: { hours: '1.001' } }],
+        daily: [
+      {
+        date: '2026-11-01',
+        status: 'Normal',
+        values: {
+          hours: '1.001',
+          check_in_at: '2026-11-01T09:58:00+08:00',
+          check_out_at: '2026-11-01T19:07:32+08:00',
+          check_in_result: 'Normal',
+          check_out_result: 'Normal',
+        },
+      },
+      {
+        date: '2026-11-02',
+        status: 'NoNeedCheck',
+        values: { check_in_result: 'NoNeedCheck', check_out_result: 'NoNeedCheck' },
+      },
+    ],
       },
     ],
   });
@@ -68,7 +102,12 @@ it('HXFP-153/172/175: 展示计算原值、失败保留截至时间与历史批�
   expect(screen.getAllByText(/attendance_duration_unmapped/).length).toBeGreaterThanOrEqual(2);
   expect(screen.getAllByText(/0\.125（原值 0\.125125）/).length).toBeGreaterThanOrEqual(2);
   expect(screen.getByText(/每月3日自动读取 · 3日原始快照/)).toBeVisible();
-  expect(screen.getByText('1 天')).toBeVisible();
+  expect(screen.getByText('2 天')).toBeVisible();
+  expect(screen.getByText('正常')).toBeVisible();
+  expect(screen.getByText('无需打卡')).toBeVisible();
+  expect(screen.getByText('上班打卡 09:58:00（正常）；下班打卡 19:07:32（正常）；工时 1.001 小时')).toBeVisible();
+  expect(screen.getByText('上班：无需打卡；下班：无需打卡')).toBeVisible();
+  expect(screen.queryByText(/NoNeedCheck|check_in_result/)).toBeNull();
 
   const expandBtn = document.querySelector('.ant-table-row-expand-icon:not(.ant-table-row-expand-icon-spaced)');
   expect(expandBtn).not.toBeNull();

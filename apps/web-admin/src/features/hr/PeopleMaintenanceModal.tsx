@@ -83,8 +83,8 @@ function EmploymentSyncTab({
             setApplied(undefined);
           }}
           options={[
-            { value: "directory", label: "通讯录应用 (directory)" },
-            { value: "hr", label: "独立人事应用 (hr)" },
+            { value: "directory", label: "通讯录应用" },
+            { value: "hr", label: "独立人事应用" },
           ]}
         />
       </Space>
