@@ -10,7 +10,7 @@ import { PilotNavigationProvider } from '../../shared/navigation/PilotNavigation
 import { ApprovalListPage } from './ApprovalListPage';
 import { OfferMaterialsPage } from './OfferMaterialsPage';
 import { PersonnelChangesPage } from './PersonnelChangesPage';
-import { approvalCategoryPath, type ApprovalDefinition, type ApprovalDirectory } from './approvalSections';
+import { approvalCategoryPath, clearApprovalReturnPath, rememberApprovalReturnPath, type ApprovalDefinition, type ApprovalDirectory } from './approvalSections';
 
 const { get, post, put } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }));
 vi.mock('../../shared/api/client', () => ({ erpApi: { GET: get, POST: post, PUT: put } }));
@@ -424,13 +424,12 @@ it('sends server search, inclusive end date and page offset rather than filterin
   await waitFor(() => expect(get).toHaveBeenLastCalledWith('/api/v1/integrations/feishu/approvals', expect.objectContaining({ params: { query: expect.objectContaining({ offset: 20, q: 'E007' }) } })));
 });
 
-it('opens the approval directory without treating pending types as approval instances', async () => {
+it('redirects the retired /hr-approvals root directly to the last visited or first category', async () => {
+  clearApprovalReturnPath();
+  rememberApprovalReturnPath(approvalCategoryPath('PROBATION_CONVERSION'));
   page('/hr-approvals');
-  await screen.findByRole('heading', { name: '人事审批' });
-  for (const item of directoryItems) expect(screen.getByRole('button', { name: item.name })).toBeInTheDocument();
-  expect(screen.getAllByText('审批记录待接入')).toHaveLength(1);
-  expect(screen.getAllByText('接入暂缓')).toHaveLength(1);
-  expect(get).not.toHaveBeenCalled();
+  await screen.findByRole('heading', { name: '转正申请' });
+  expect(navigate).toHaveBeenCalledWith(approvalCategoryPath('PROBATION_CONVERSION'));
 });
 
 it('guides the old onboarding approval link only to a permitted onboarding checklist', async () => {

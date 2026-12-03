@@ -1,9 +1,16 @@
-import { Alert, Button, Tag } from 'antd';
+import { useEffect } from 'react';
+import { Alert, Button } from 'antd';
 import { EntityListPage, PageState } from '@mmos/ui';
 import { ResourceState } from '../projects/ResourceState';
 import { ApprovalListPage } from './ApprovalListPage';
 import { OutingApprovalPage } from './OutingApprovalPage';
-import { HR_APPROVAL_ROOT, type ApprovalDefinition, type ApprovalDirectory } from './approvalSections';
+import {
+  HR_APPROVAL_ROOT,
+  lastApprovalReturnPath,
+  rememberApprovalReturnPath,
+  type ApprovalDefinition,
+  type ApprovalDirectory,
+} from './approvalSections';
 import './approval-list.css';
 
 const recordsLabels: Record<ApprovalDefinition['records_status'], string> = {
@@ -18,32 +25,35 @@ export function ApprovalSectionPage({ path, directory, navigate }: {
   directory: ApprovalDirectory;
   navigate: (path: string) => void;
 }) {
+  const items = directory.data?.items ?? [];
+  const lastPath = lastApprovalReturnPath();
+  const resolvedItem =
+    path === HR_APPROVAL_ROOT
+      ? items.find(definition => definition.route === lastPath) ?? items[0]
+      : items.find(definition => definition.route === path);
+
+  useEffect(() => {
+    if (!resolvedItem) return;
+    rememberApprovalReturnPath(resolvedItem.route);
+    if (path === HR_APPROVAL_ROOT) {
+      navigate(resolvedItem.route);
+    }
+  }, [path, resolvedItem, navigate]);
+
   if (!directory.data) return <EntityListPage title="人事审批">
     <ResourceState error={directory.error} reload={directory.reload} errorTitle="审批目录读取失败" />
   </EntityListPage>;
 
-  if (path === HR_APPROVAL_ROOT) return <EntityListPage title="人事审批">
-    <ul className="hr-approval-directory">
-      {directory.data.items.map(item => (
-        <li key={item.category}>
-          <Button type="link" onClick={() => navigate(item.route)}>{item.name}</Button>
-          <Tag color={item.records_status === 'SUPPORTED' ? 'green' : undefined}>{recordsLabels[item.records_status]}</Tag>
-        </li>
-      ))}
-    </ul>
-  </EntityListPage>;
-
-  const item = directory.data.items.find(definition => definition.route === path);
-  if (!item) return <PageState state="forbidden" />;
-  if (item.category === 'OUTING_REQUEST') return <OutingApprovalPage />;
-  if (item.can_read_records && item.records_query_type) {
-    return <ApprovalListPage title={item.name} description={recordsLabels.SUPPORTED}
-      approvalType={item.records_query_type} navigate={navigate} />;
+  if (!resolvedItem) return <PageState state="forbidden" />;
+  if (resolvedItem.category === 'OUTING_REQUEST') return <OutingApprovalPage />;
+  if (resolvedItem.can_read_records && resolvedItem.records_query_type) {
+    return <ApprovalListPage title={resolvedItem.name} description={recordsLabels.SUPPORTED}
+      approvalType={resolvedItem.records_query_type} navigate={navigate} />;
   }
-  return <EntityListPage title={item.name}>
-    <Alert type={item.records_status === 'UNAVAILABLE' ? 'warning' : 'info'}
-      showIcon title={recordsLabels[item.records_status]} description={item.reason_text}
-      action={item.records_status === 'UNAVAILABLE' && <Button onClick={directory.reload}>重试</Button>} />
+  return <EntityListPage title={resolvedItem.name}>
+    <Alert type={resolvedItem.records_status === 'UNAVAILABLE' ? 'warning' : 'info'}
+      showIcon title={recordsLabels[resolvedItem.records_status]} description={resolvedItem.reason_text}
+      action={resolvedItem.records_status === 'UNAVAILABLE' && <Button onClick={directory.reload}>重试</Button>} />
   </EntityListPage>;
 }
 

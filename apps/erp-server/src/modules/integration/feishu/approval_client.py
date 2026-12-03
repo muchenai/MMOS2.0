@@ -14,6 +14,7 @@ from .approval_field_mapping import DISPLAY_MAPPINGS, MAPPINGS
 from .apps import approval_app, approval_app_for_id, business_app
 from .attendance_forms import SPECS as FORM_SPECS
 from .attendance_forms import read_form_detail
+from .hr_approval_forms import extract_hr_display_form
 from .oauth_client import TENANT_TOKEN_URL
 from .outing import OUTING_CODES, read_outing_form
 
@@ -269,9 +270,14 @@ class FeishuApprovalClient:
                 projection = replace(
                     mapping, fields={k: v for k, v in mapping.fields.items() if k in keys}
                 )
-            # 组控件审批（外出/请假/加班）只保留读取器归一后的明细，不投影原始控件。
+            # 组控件审批（外出/请假/加班）只保留读取器归一后的明细，不投影原始控件；
+            # 其余人事审批保留安全控件投影的同时，提取类型专属展示字段供前端差异化呈现。
             safe = () if reader else project_approval_controls(controls, projection)
-            form_fields = reader(controls) if reader else None
+            form_fields = (
+                reader(controls)
+                if reader
+                else (extract_hr_display_form(mapping, controls) if display else None)
+            )
         except ValueError:
             raise ApprovalReadError() from None
         serial = data.get("serial_number") if display else None

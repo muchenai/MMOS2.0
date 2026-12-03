@@ -95,7 +95,7 @@ it("preserves the requirement parent for direct section links", () => {
 
 it.each([['onboarding', '入职'], ['probation', '转正'], ['transfer', '调岗'], ['resignation', '离职']])('places the %s approval section below the approval workspace', (path, label) => {
   expect(buildBreadcrumbs(`/hr-approvals/${path}`, 'MMOS', [{ key: '/hr-approvals', label: '人事审批', children: [{ key: `/hr-approvals/${path}`, label }] }])).toEqual([
-    { label: 'MMOS', href: '/' }, { label: '人事审批', href: '/hr-approvals' }, { label },
+    { label: 'MMOS', href: '/' }, { label: '人事审批' }, { label },
   ]);
 });
 

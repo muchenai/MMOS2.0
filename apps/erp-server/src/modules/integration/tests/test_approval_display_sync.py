@@ -240,3 +240,49 @@ def test_confirmed_poll_preserves_read_display_projection_when_status_unchanged(
     assert projection.status == "READ"
     assert projection.serial_number == "202612020128"
     assert dispatched == []
+
+
+def test_extract_hr_display_form_returns_type_specific_non_sensitive_fields():
+    from modules.integration.feishu.approval_field_mapping import DISPLAY_MAPPINGS
+    from modules.integration.feishu.hr_approval_forms import extract_hr_display_form
+
+    trip = extract_hr_display_form(
+        DISPLAY_MAPPINGS["BUSINESS_TRIP"],
+        [
+            {"id": "widget179276203211", "type": "radioV2", "value": "项目出差"},
+            {"id": "widget17927620326", "type": "input", "value": "重庆市"},
+            {"id": "widget17927620329", "type": "input", "value": "北京市"},
+            {"id": "widget17927620321", "type": "textarea", "value": "客户现场支持"},
+        ],
+    )
+    assert trip == {
+        "trip_type": "项目出差",
+        "departure": "重庆市",
+        "destination": "北京市",
+        "reason": "客户现场支持",
+    }
+
+    personal = extract_hr_display_form(
+        DISPLAY_MAPPINGS["PERSONAL_INFO_CHANGE"],
+        [
+            {
+                "id": "widget17935993993750001",
+                "type": "checkboxV2",
+                "value": ["毕业院校", "银行卡"],
+            },
+            {"id": "widget17935995526650001", "type": "input", "value": "重庆大学"},
+            {"id": "widget17935999117200001", "type": "input", "value": "6222021234567890"},
+            {"id": "widget17935998199080001", "type": "input", "value": "13800138000"},
+        ],
+    )
+    assert personal == {"change_types": "毕业院校、银行卡", "school": "重庆大学"}
+
+    salary = extract_hr_display_form(
+        DISPLAY_MAPPINGS["SALARY_ADJUSTMENT"],
+        [
+            {"id": "widget17900750428980001", "type": "radioV2", "value": "转正调薪"},
+            {"id": "widget17900748195320001", "type": "input", "value": "项目经理"},
+            {"id": "widget17901287302480001", "type": "number", "value": "99999"},
+        ],
+    )
+    assert salary == {"change_kind": "转正调薪", "position": "项目经理"}

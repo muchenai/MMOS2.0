@@ -4,7 +4,7 @@ import { normalizePath } from "./router";
 import { isRetiredAttendancePath } from "../features/attendance-month/navigation";
 import { requirementSection } from "../features/projects/requirementSections";
 import { financeApprovalNavigationSection, financeApprovalSectionPath } from "../features/finance-approvals/presentation";
-import { canonicalApprovalPath, HR_APPROVAL_ROOT, HR_APPROVAL_TYPES, isApprovalCategoryPath, LEGACY_ONBOARDING_APPROVAL } from '../features/hr/approvalSections';
+import { canonicalApprovalPath, HR_APPROVAL_ROOT, HR_APPROVAL_TYPES, isApprovalCategoryPath, lastApprovalReturnPath, LEGACY_ONBOARDING_APPROVAL } from '../features/hr/approvalSections';
 
 const detailLabels: Record<string, string> = {
   projects: "项目详情", requirements: "需求详情", applications: "立项申请详情",
@@ -38,7 +38,7 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
     : isApprovalCategoryPath(currentPath) ? currentLabel
     : canonicalApproval !== currentPath ? currentLabel : undefined;
   if (approvalLabel && labels.has(HR_APPROVAL_ROOT)) {
-    return [root, { label: '人事审批', href: HR_APPROVAL_ROOT }, { label: approvalLabel }];
+    return [root, { label: '人事审批' }, { label: approvalLabel }];
   }
   if (currentPath === HR_APPROVAL_TYPES) return [root, { label: '页面不存在或无权访问' }];
   if (labels.has("/output-attendance")) {
@@ -118,6 +118,13 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
     return [root, { label: labels.get("/quotations")!, href: "/quotations" }, { label: "项目报价" }];
   }
   if (detail && (detail[1] === 'hr-approvals' || /^\d+$/.test(detail[2])) && labels.has(`/${detail[1]}`)) {
+    if (detail[1] === 'hr-approvals') {
+      const returnPath = lastApprovalReturnPath();
+      const returnLabel = returnPath ? labels.get(returnPath) : undefined;
+      return returnPath && returnLabel
+        ? [root, { label: '人事审批' }, { label: returnLabel, href: returnPath }, { label: detailLabels['hr-approvals'] }]
+        : [root, { label: labels.get('/hr-approvals')!, href: returnPath ?? '/hr-approvals' }, { label: detailLabels['hr-approvals'] }];
+    }
     return [root, { label: labels.get(`/${detail[1]}`)!, href: `/${detail[1]}` }, { label: detailLabels[detail[1]] }];
   }
   const quoteHistory = /^\/quotations\/(\d+)\/history\/(\d+)$/.exec(currentPath);
