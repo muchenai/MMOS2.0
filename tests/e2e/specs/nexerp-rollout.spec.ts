@@ -61,7 +61,7 @@ for (const family of ["trials", "requirement", "people", "todo", "finance", "per
       await page.getByPlaceholder("搜索台账", { exact: true }).press("Enter");
     } else if (family === "permissions") {
       await page.goto("/permissions?tab=roles");
-      await expect(page.getByRole("heading", { name: "权限管理", exact: true })).toBeVisible();
+      await expect(page.getByRole("tab", { name: "角色管理", selected: true })).toBeVisible();
       await page.getByRole("button", { name: "新建角色", exact: true }).click();
       await expect(page.getByRole("dialog")).toBeVisible();
       await page.getByRole("dialog").getByRole("button", { name: /取\s*消/ }).click();

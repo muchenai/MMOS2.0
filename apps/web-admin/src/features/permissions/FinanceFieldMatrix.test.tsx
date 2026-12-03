@@ -31,3 +31,25 @@ it("keeps independently configured read scopes when toggling edit", () => {
   expect(change.mock.calls[0][1].slice(0, 2)).toEqual(scopes);
   expect(change.mock.calls[0][0]).toEqual([...scopes.map(s => s.permission_code), permissions[2].code]);
 });
+
+it("bulk-selects a finance resource without duplicating existing scopes or toggling read-only actions", () => {
+  const change = vi.fn();
+  const readOnly = { ...permissions[3], integration_status: "pending" };
+  const rows = [...permissions.slice(0, 3), readOnly];
+  const existing: Scope[] = [{ permission_code: permissions[0].code, scope: "all", department_ids: [], person_ids: [] }];
+  const view = render(<AppProviders><FinanceFieldMatrix permissions={rows} selectedCodes={[permissions[0].code, readOnly.code]} scopes={existing} bulkSelect onChange={change} /></AppProviders>);
+  fireEvent.click(screen.getByRole("checkbox", { name: "选择invoice全部字段权限" }));
+  expect(change).toHaveBeenCalledTimes(1);
+  expect(change.mock.calls[0][0]).toEqual([permissions[0].code, readOnly.code, permissions[1].code, permissions[2].code]);
+  expect(change.mock.calls[0][1]).toEqual([
+    { permission_code: permissions[0].code, scope: "all", department_ids: [], person_ids: [] },
+    { permission_code: permissions[1].code, scope: "self", department_ids: [], person_ids: [] },
+    { permission_code: permissions[2].code, scope: "self", department_ids: [], person_ids: [] },
+  ]);
+  const fullCodes = change.mock.calls[0][0] as string[];
+  const fullScopes = change.mock.calls[0][1] as Scope[];
+  view.rerender(<AppProviders><FinanceFieldMatrix permissions={rows} selectedCodes={fullCodes} scopes={fullScopes} bulkSelect onChange={change} /></AppProviders>);
+  fireEvent.click(screen.getByRole("checkbox", { name: "选择invoice全部字段权限" }));
+  expect(change.mock.calls[1][0]).toEqual([readOnly.code]);
+  expect(change.mock.calls[1][1]).toEqual([]);
+});

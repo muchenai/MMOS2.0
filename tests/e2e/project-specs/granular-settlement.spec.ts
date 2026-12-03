@@ -124,7 +124,7 @@ test("ordinary finance operator receives a UI role, records unallocated cash, th
     expect(capabilities.can_record_receipt).toBe(false);
     expect(capabilities.operations["annotation.create_settlement_receipt"]).toBe(false);
     const page = await admin.newPage(); await page.goto("/permissions?tab=roles");
-    await expect(page.getByRole("heading", { name: "权限管理", exact: true })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "角色管理", selected: true })).toBeVisible();
     const state = await (await admin.request.get(`${auth}state`)).json();
     const labels = Object.fromEntries(state.catalog.map((row: { code: string; name: string }) => [row.code, row.name]));
     const codes = ["view_project", "view_settlement_receipt", "create_settlement_receipt"];
