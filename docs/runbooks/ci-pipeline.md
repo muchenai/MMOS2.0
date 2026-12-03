@@ -38,6 +38,7 @@ Runner 配置使用仓库 Actions variables。三个 `CI_*_RUNS_ON` 都接收 **
 | `CI_BACKEND_RUNS_ON` | `backend` | `["self-hosted","linux","x64","mmos2-backend"]` |
 | `CI_E2E_RUNS_ON` | `e2e`，含镜像构建 | `["self-hosted","linux","x64","mmos2-e2e"]` |
 | `VITEST_MAX_WORKERS` | `frontend-static` 的 Vitest | 默认 `6`，按实际 CPU 配额调整 |
+| `CI_ENABLE_REMOTE_CACHE` | `setup-uv` 远程缓存 | 自托管 Runner 默认关闭，依赖本机 pnpm/uv 缓存 |
 
 切换前先在 Actions → Runners 确认实例在线、空闲且标签齐全。配置错误或专用实例下线时，清除对应变量即可让后续运行回到 `mmos2`。`ci-result` 要求 `changes` 成功，并检查其余 Job 的最终结果；失败和取消会使汇总失败。启用分支保护时，选定 `ci-result` 作为必需检查。工作流只申请 `contents: read`。
 
@@ -58,8 +59,8 @@ Docker 范围涵盖部署配置、Dockerfile、`.dockerignore`、相关依赖清
 ## 查看后端耗时与失败原因
 
 1. 在运行首页的 **Summary → Backend test timings** 查看非事务轮和事务轮的用例数、失败数、错误数、跳过数及墙钟时间。展开各轮榜单可见最慢的 20 个文件和 20 个用例。
-2. 点开 `backend` 的 `Run non-transactional backend tests` 或 `Run transactional backend tests` 查看断言。Django 检查和迁移成功后，两轮分别执行 `pytest -n 8 --dist loadfile`。第一轮断言失败时，第二轮仍收集结果。
-3. JUnit 的用例秒数包含 setup、call 和 teardown。某个 worker 的第一个用例还可能承担建库耗时。并行 worker 的秒数可以相加用于分配工作量，整次 CI 的耗时按起止时间计算。
-4. 两轮报告均可解析时，生成 `scratch/test-results/backend-timings.json`。main 上的非 PR 运行通过 Actions cache 保存每轮的文件耗时。缓存键由 `Save backend timing history` 步骤中的版本前缀、运行 ID 和尝试号组成。JUnit XML 单独作为 `backend-test-timings` artifact 保存 7 天。artifact 配额用尽时仍可从步骤日志和运行摘要定位失败。
+2. 点开 `backend` 的 `Run non-transactional backend tests` 或 `Run transactional backend tests` 查看断言。Django 检查和模板库迁移成功后，两轮分别通过 `scripts/test-backend.py clone-template --workers 8` 从已迁移模板库克隆 8 份独立 worker 测试库，并结合缓存的耗时历史执行 `pytest -n 8 --dist loadfile --reuse-db --timings-file ...`（慢文件优先调度）。第一轮断言失败时，第二轮仍重新克隆干净模板库并收集结果。
+3. JUnit 的用例秒数包含 setup、call 和 teardown。并行 worker 的秒数可以相加用于分配工作量，整次 CI 的耗时按起止时间计算。
+4. 两轮报告均可解析时，生成 `scratch/test-results/backend-timings.json`。main 上的非 PR 运行通过 Actions cache 保存每轮的文件耗时，后续运行在测试前恢复该文件用于慢文件优先排序。JUnit XML 仅在失败时作为 `backend-test-timings` artifact 保存 3 天，避免占满仓库存储配额；每次运行的完整耗时榜单均保留在步骤摘要中。
 
 完整工作流见 [baseline.yml](../../.github/workflows/baseline.yml)，本地隔离运行与分片规划见[后端测试耗时规划](test-gate.md)。

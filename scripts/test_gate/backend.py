@@ -2,6 +2,7 @@
 
 import os
 import re
+import time
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
@@ -134,13 +135,11 @@ def validate_results(nodes, reports, codes):
             raise ValueError("JUnit contains failed tests despite successful process exit")
 
 
-def preflight():
-    """Read-only checks against resolved settings, before any test database creation."""
+def _validated_test_db():
+    """Validate explicit Django test settings and return (settings, db_dict)."""
     import django
-    import psycopg
     from django.conf import settings
     from erp_server.celery import app
-    from redis import Redis
 
     django.setup()
     db = settings.DATABASES["default"]
@@ -157,6 +156,23 @@ def preflight():
             "result": app.conf.result_backend,
         },
     )
+    return settings, db
+
+
+def worker_test_database_names(base_test_database, workers, *, max_workers=8):
+    if not base_test_database.startswith("test_mmos_granular_"):
+        raise ConfigurationError("Refusing to clone into an unprotected test database name")
+    if type(workers) is not int or not 1 <= workers <= max_workers:
+        raise ConfigurationError(f"workers must be between 1 and {max_workers}")
+    return [f"{base_test_database}_gw{index}" for index in range(workers)]
+
+
+def preflight():
+    """Read-only checks against resolved settings, before any test database creation."""
+    import psycopg
+    from redis import Redis
+
+    _, db = _validated_test_db()
     with psycopg.connect(
         dbname=db["NAME"],
         user=db["USER"],
@@ -176,6 +192,53 @@ def preflight():
             client.ping()
     print(
         "Preflight passed: resolved test settings, PostgreSQL 18, cache, broker, result", flush=True
+    )
+
+
+def clone_test_databases(workers):
+    """Clone the migrated base database into each pytest-xdist worker's test database."""
+    import psycopg
+    from psycopg import sql
+
+    settings, db = _validated_test_db()
+    max_workers = getattr(settings, "XDIST_MAX_WORKERS", 8)
+    targets = worker_test_database_names(db["TEST"]["NAME"], workers, max_workers=max_workers)
+    template_db = db["NAME"]
+    started = time.monotonic()
+    with psycopg.connect(
+        dbname="postgres",
+        user=db["USER"],
+        password=db["PASSWORD"],
+        host=db["HOST"],
+        port=db["PORT"],
+        connect_timeout=5,
+        autocommit=True,
+    ) as conn:
+        if conn.info.server_version // 10000 != 18:
+            raise ConfigurationError("Tests require PostgreSQL 18")
+        if not conn.execute(
+            "SELECT rolcreatedb OR rolsuper FROM pg_roles WHERE rolname = current_user"
+        ).fetchone()[0]:
+            raise ConfigurationError("Test role cannot create its isolated test database")
+        conn.execute(
+            "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+            "WHERE datname = %s AND pid <> pg_backend_pid()",
+            (template_db,),
+        )
+        for target in targets:
+            conn.execute(
+                sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(target))
+            )
+            conn.execute(
+                sql.SQL("CREATE DATABASE {} WITH TEMPLATE {} STRATEGY = FILE_COPY").format(
+                    sql.Identifier(target),
+                    sql.Identifier(template_db),
+                )
+            )
+    elapsed = time.monotonic() - started
+    print(
+        f"Cloned {len(targets)} worker test databases from migrated template in {elapsed:.2f}s",
+        flush=True,
     )
 
 

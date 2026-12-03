@@ -91,17 +91,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
-          cache: pnpm
 
       - uses: astral-sh/setup-uv@v7
         with:
           version: 0.11.14
           python-version: "3.13.13"
-          enable-cache: true
+          enable-cache: ${{ vars.CI_ENABLE_REMOTE_CACHE == 'true' }}
           cache-dependency-glob: apps/erp-server/uv.lock
 
       - name: Install JavaScript dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --prefer-offline
 
       - name: Install Python dependencies
         working-directory: apps/erp-server
@@ -190,7 +189,7 @@ jobs:
         with:
           version: 0.11.14
           python-version: "3.13.13"
-          enable-cache: true
+          enable-cache: ${{ vars.CI_ENABLE_REMOTE_CACHE == 'true' }}
           cache-dependency-glob: apps/erp-server/uv.lock
 
       - name: Install Python dependencies
@@ -206,20 +205,46 @@ jobs:
           uv run python manage.py makemigrations --check --dry-run
           uv run python manage.py migrate --noinput
 
-      # Each worker gets its own test_mmos_*_gwN database, Redis database and media directory
-      # (settings/test.py allows at most 8); loadfile keeps a module on one worker. Transactional
-      # tests flush data-migration rows, so they run in a second invocation (see conftest.py).
-      # Both rounds run once the Django checks pass, and either failing fails the job. -rfE
-      # prints every failure and error in the summary.
+      - name: Restore backend timing history
+        if: ${{ !cancelled() && steps.django.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: actions/cache/restore@v4
+        with:
+          path: scratch/test-results/backend-timings.json
+          key: backend-timings-v1-restore-none
+          restore-keys: |
+            backend-timings-v1-
+
+      - name: Stage restored backend timing history
+        if: ${{ !cancelled() && steps.django.outcome == 'success' }}
+        shell: bash
+        run: |
+          mkdir -p scratch/test-results
+          if [ -f scratch/test-results/backend-timings.json ]; then
+            mv -f scratch/test-results/backend-timings.json scratch/test-results/backend-timings-prev.json
+          fi
+
+      # Each worker gets its own test_mmos_*_gwN database cloned from the already-migrated
+      # enterprise_erp template (avoiding 16 full Django migration passes across two rounds),
+      # its own Redis database and media directory (settings/test.py allows at most 8).
+      # --timings-file orders slowest files first so --dist loadfile avoids long-tail stragglers.
+      # Transactional tests flush data-migration rows, so they run in a second invocation against
+      # freshly re-cloned worker databases. Both rounds run once Django checks pass, and either
+      # failing fails the job. -rfE prints every failure and error in the summary.
       - name: Run non-transactional backend tests
         if: ${{ !cancelled() && steps.django.outcome == 'success' }}
         working-directory: apps/erp-server
-        run: uv run pytest -n 8 --dist loadfile --db-tests non-transactional -rfE --junitxml=../../scratch/test-results/backend.xml --durations=25
+        run: |
+          uv run python ../../scripts/test-backend.py clone-template --workers 8
+          uv run pytest -n 8 --dist loadfile --reuse-db --db-tests non-transactional --timings-file ../../scratch/test-results/backend-timings-prev.json -rfE --junitxml=../../scratch/test-results/backend.xml --durations=25
 
       - name: Run transactional backend tests
         if: ${{ !cancelled() && steps.django.outcome == 'success' }}
         working-directory: apps/erp-server
-        run: uv run pytest -n 8 --dist loadfile --db-tests transactional -rfE --junitxml=../../scratch/test-results/backend-transactional.xml --durations=25
+        run: |
+          uv run python ../../scripts/test-backend.py clone-template --workers 8
+          uv run pytest -n 8 --dist loadfile --reuse-db --db-tests transactional --timings-file ../../scratch/test-results/backend-timings-prev.json -rfE --junitxml=../../scratch/test-results/backend-transactional.xml --durations=25
 
       - name: Summarize backend test timings
         if: ${{ !cancelled() && steps.django.outcome == 'success' }}
@@ -246,9 +271,9 @@ jobs:
 
       - name: Upload backend test timings
         id: backend_timings
-        if: always()
-        # Diagnostic uploads must not skip later verification when storage is full.
-        # The test step above remains a required, failing gate.
+        if: failure()
+        # Diagnostic uploads run only on failure to avoid exhausting Actions artifact storage
+        # quota; every run still publishes full timing tables to the step summary above.
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
@@ -257,7 +282,7 @@ jobs:
             scratch/test-results/backend.xml
             scratch/test-results/backend-transactional.xml
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 3
 
       - name: Warn when backend timings cannot be uploaded
         if: ${{ always() && steps.backend_timings.outcome == 'failure' }}
@@ -326,19 +351,18 @@ jobs:
         if: needs.changes.outputs.e2e == 'true'
         with:
           node-version-file: .node-version
-          cache: pnpm
 
       - uses: astral-sh/setup-uv@v7
         if: needs.changes.outputs.e2e == 'true'
         with:
           version: 0.11.14
           python-version: "3.13.13"
-          enable-cache: true
+          enable-cache: ${{ vars.CI_ENABLE_REMOTE_CACHE == 'true' }}
           cache-dependency-glob: apps/erp-server/uv.lock
 
       - name: Install JavaScript dependencies
         if: needs.changes.outputs.e2e == 'true'
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --prefer-offline
 
       - name: Install Python dependencies
         if: needs.changes.outputs.e2e == 'true'

@@ -112,6 +112,18 @@ class BackendGateTests(unittest.TestCase):
             with self.subTest(index=index), self.assertRaises(ValueError):
                 self.environment(index)
 
+    def test_worker_test_database_names_require_protected_prefix_and_valid_count(self):
+        protected = backend.test_database_name("enterprise_erp")
+        self.assertEqual(
+            backend.worker_test_database_names(protected, 3),
+            [f"{protected}_gw0", f"{protected}_gw1", f"{protected}_gw2"],
+        )
+        with self.assertRaises(backend.ConfigurationError):
+            backend.worker_test_database_names("enterprise_erp", 2)
+        for bad in (0, 9, True):
+            with self.subTest(workers=bad), self.assertRaises(backend.ConfigurationError):
+                backend.worker_test_database_names(protected, bad)
+
     def test_two_workers_really_overlap_without_reordering_results(self):
         barrier = threading.Barrier(2)
 
