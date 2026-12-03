@@ -5,16 +5,13 @@ import type { TrainingRecord } from "./candidateSourceLabels";
 import { useCallback, useState } from "react";
 import { Alert, Button, Input, Modal, Select, Space, Tag, Typography } from "antd";
 import { ApiError } from "../projects/api";
+import { formatDateTime } from "../../shared/presentation/dateTime";
 import { useResource } from "../projects/useResource";
 import { hrApi, type LegacyTrainingHistoryCorrection, type LocalTrainingAction } from "./api";
 
 type CorrectionAction = LegacyTrainingHistoryCorrection["action"];
 type TrainingDay = 1 | 2 | 3;
 type Outcome = "pending" | "passed" | "eliminated" | "reserve";
-
-const assessmentTime = new Intl.DateTimeFormat("zh-CN", {
-  dateStyle: "short", timeStyle: "short", timeZone: "Asia/Shanghai",
-});
 
 const dayNames: Record<TrainingDay, string> = { 1: "一", 2: "二", 3: "三" };
 
@@ -251,7 +248,7 @@ function LegacyCandidateTrainingPanel({ row, busy, setBusy, loading = false, sav
         <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "10px 16px", marginTop: 8 }}>
           {!row.formal && <InfoItem label="招聘编号" value={row.recruitment_number || "未填写"} />}
           <InfoItem label="编号状态" value={row.number_verified ? "已核验" : "待核验"} />
-          {row.last_assessed_at && <InfoItem label="最近评定时间" value={assessmentTime.format(new Date(row.last_assessed_at))} />}
+          {row.last_assessed_at && <InfoItem label="最近评定时间" value={formatDateTime(row.last_assessed_at)} />}
           {row.training_passed_date && <InfoItem label="培训通过日期" value={row.training_passed_date} />}
         </div>
       </div>

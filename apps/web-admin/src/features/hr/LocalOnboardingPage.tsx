@@ -3,6 +3,7 @@ import { RightOutlined } from "@ant-design/icons";
 import { useRef, useState } from "react";
 import { Alert, Button, Checkbox, Descriptions, Form, Input, Modal, Select, Space, Table, Tag, Typography } from "antd";
 import { EntityListPage, FilterPanel } from "@mmos/ui";
+import { formatDateTime } from "../../shared/presentation/dateTime";
 import { useResource } from "../projects/useResource";
 import { ApiError } from "../projects/api";
 import { hrApi, type LocalContractAction, type LocalOnboardingRow, type LocalRegistrationInput } from "./api";
@@ -219,9 +220,6 @@ function OnboardingAnomalySection({
   </section>;
 }
 
-const formatTime = new Intl.DateTimeFormat("zh-CN", {
-  dateStyle: "short", timeStyle: "medium", timeZone: "Asia/Shanghai",
-});
 const blockerGroups = [
   { label: "本人资料与身份", codes: ["personal_data", "identity"] },
   { label: "任职信息（人事维护）", codes: ["department", "position", "work_location", "manager"] },
@@ -458,7 +456,7 @@ export function LocalOnboardingPage({ initialId, onCloseInitial }: { initialId?:
 
   const disabled = state.loading || pendingId !== undefined;
   const checks = { continue: "可继续办理", review: "账号信息待核对", abandoned: "已判定放弃入职" };
-  const time = (value?: string | null) => value ? formatTime.format(new Date(value)) : "—";
+  const time = (value?: string | null) => formatDateTime(value);
   const registrationStatus = (row: LocalOnboardingRow) => row.training_terminated_at ? "已终止" : row.account.abandoned_at
     ? "已判定放弃入职"
     : row.registration_blockers.length ? `${row.registration_blockers.length} 项待核对` : "条件齐全";
