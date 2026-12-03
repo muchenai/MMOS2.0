@@ -82,12 +82,13 @@ def can_view_amount(actor):
     return permits_onboarding_action(actor, "hr.view_training_subsidy_amount")
 
 
-def redact_exit(actor, result):
+def redact_exit(actor, result, *, show_amount=None):
+    allowed = can_view_amount(actor) if show_amount is None else show_amount
     return {
         "state": result["state"],
         "account_cleanup": result["account_cleanup"],
         "requested_at": result["requested_at"],
-        "subsidy_amount": result.get("subsidy_amount") if can_view_amount(actor) else None,
+        "subsidy_amount": result.get("subsidy_amount") if allowed else None,
     }
 
 
@@ -117,6 +118,8 @@ def subsidy_projections(actor, candidates):
                 fact = confirmed_exit_subsidy(case, candidates[candidate_id])
                 if fact:
                     facts[candidate_id] = fact
+    if not facts:
+        return {}
     show_amount = can_view_amount(actor)
     records = payroll.read_training_subsidies(facts, include_amount=show_amount)
     may_retry = permits_onboarding_action(actor, "hr.change_candidate")

@@ -27,3 +27,65 @@ const legacyApprovalPaths = new Map([
 export const canonicalApprovalPath = (path: string) => legacyApprovalPaths.get(path) ?? path;
 
 export const isApprovalCategoryPath = (path: string) => path.startsWith(`${HR_APPROVAL_TYPES}/`);
+
+const DETAIL_TITLES: Record<string, string> = {
+  OUTING_REQUEST: '外出详情',
+  PERSONAL_INFO_CHANGE: '个人信息变更详情',
+  BUSINESS_TRIP: '出差详情',
+  SALARY_ADJUSTMENT: '薪资变动详情',
+  POSITION_TRANSFER: '岗位变动详情',
+  PROBATION_CONVERSION: '转正详情',
+  REMOTE_WORK: '居家办公详情',
+  RESIGNATION: '离职详情',
+  LEAVE: '请假详情',
+  LEAVE_REQUEST: '请假详情',
+  OVERTIME: '加班详情',
+  OVERTIME_REQUEST: '加班详情',
+};
+
+export function approvalDetailTitle(typeOrPath?: string | null): string {
+  if (!typeOrPath) return '人事审批详情';
+  const key = typeOrPath.startsWith(`${HR_APPROVAL_TYPES}/`)
+    ? typeOrPath.slice(HR_APPROVAL_TYPES.length + 1)
+    : typeOrPath;
+  return DETAIL_TITLES[key] ?? '人事审批详情';
+}
+
+const RETURN_PATH_KEY = 'mmos:hr-approval-return-path';
+let rememberedReturnPath: string | null = null;
+
+export function rememberApprovalReturnPath(path: string) {
+  const canonical = canonicalApprovalPath(path);
+  if (!isApprovalCategoryPath(canonical)) return;
+  rememberedReturnPath = canonical;
+  try {
+    window.sessionStorage.setItem(RETURN_PATH_KEY, canonical);
+  } catch {
+    // 忽略无痕/受限环境下的存储异常
+  }
+}
+
+export function lastApprovalReturnPath(): string | null {
+  if (rememberedReturnPath && isApprovalCategoryPath(rememberedReturnPath)) {
+    return rememberedReturnPath;
+  }
+  try {
+    const stored = window.sessionStorage.getItem(RETURN_PATH_KEY);
+    if (stored && isApprovalCategoryPath(stored)) {
+      rememberedReturnPath = stored;
+      return stored;
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+export function clearApprovalReturnPath() {
+  rememberedReturnPath = null;
+  try {
+    window.sessionStorage.removeItem(RETURN_PATH_KEY);
+  } catch {
+    // ignore
+  }
+}

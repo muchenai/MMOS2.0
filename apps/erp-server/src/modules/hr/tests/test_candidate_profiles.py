@@ -129,7 +129,7 @@ def test_historical_detail_reads_one_record_without_overwriting_local_facts(
             "read_at": timezone.now(),
         }
 
-    monkeypatch.setattr(queries, "read_candidate_source", read)
+    monkeypatch.setattr(queries.integration_services, "read_candidate_source", read)
     detail = services.candidate_detail(actor, candidate.pk, refresh_source=True)
     assert calls == [(candidate.formal_source.source, "history-profile")]
     assert detail["source_read"]["state"] == "live"
@@ -143,7 +143,7 @@ def test_historical_detail_reads_one_record_without_overwriting_local_facts(
     def unavailable(*args):
         raise ValueError("candidate_source_unavailable")
 
-    monkeypatch.setattr(queries, "read_candidate_source", unavailable)
+    monkeypatch.setattr(queries.integration_services, "read_candidate_source", unavailable)
     detail = services.candidate_detail(actor, candidate.pk, refresh_source=True)
     assert detail["source_read"]["state"] == "failed"
     assert detail["source"]["school"] == "原学校"
@@ -171,7 +171,7 @@ def test_rejected_profile_and_revoked_permission_do_not_return_source_values(
             "read_at": timezone.now(),
         }
 
-    monkeypatch.setattr(queries, "read_candidate_source", read)
+    monkeypatch.setattr(queries.integration_services, "read_candidate_source", read)
     with pytest.raises(PermissionDenied):
         services.candidate_detail(outsider, candidate.pk, refresh_source=True)
     assert not called
@@ -232,7 +232,7 @@ def test_http_detail_and_attachment_check_independent_permissions(client, settin
     session["iam_auth_version"] = actor.auth_version
     session.save()
     monkeypatch.setattr(
-        queries,
+        queries.integration_services,
         "read_candidate_source",
         lambda *args: {
             "snapshot": candidate.formal_source.snapshot,

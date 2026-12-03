@@ -8,7 +8,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from ..feishu.approval_client import ApprovalReadError, FeishuApprovalClient
-from ..feishu.attendance_forms import LEAVE_CODE, OVERTIME_CODE
+from ..feishu.attendance_forms import attendance_codes
 from ..models import (
     AttendanceApprovalHistory,
     AttendanceApprovalRead,
@@ -20,7 +20,6 @@ from .approval_display_metadata import enrich_approval_display
 from .approval_display_sync import _record
 from .approval_inbox import scoped_digest
 
-CODES = (LEAVE_CODE, OVERTIME_CODE)
 WINDOW = timedelta(hours=10)
 
 
@@ -34,7 +33,7 @@ def _enqueue_read(pk):
 
 @transaction.atomic
 def request_attendance_read(config, instance_code, approval_code, request_key):
-    if approval_code not in CODES:
+    if approval_code not in attendance_codes():
         return None
     # Configuration locking serializes both read requests and signed SDK receipts.
     FeishuSyncConfig.objects.select_for_update().get(pk=config.pk)
@@ -66,7 +65,7 @@ def request_attendance_read(config, instance_code, approval_code, request_key):
 def request_attendance_event_read(event_id):
     event = (
         IntegrationInboxEvent.objects.select_related("config")
-        .filter(pk=event_id, approval_code__in=CODES, verified_at__isnull=False)
+        .filter(pk=event_id, approval_code__in=attendance_codes(), verified_at__isnull=False)
         .first()
     )
     if event:
@@ -184,7 +183,7 @@ def request_attendance_approval_history(*, start_at, through_at, request_key):
         raise ValueError("approval_read_not_configured")
     ids = []
     for config in configs:
-        for code in CODES:
+        for code in attendance_codes():
             row, _ = AttendanceApprovalHistory.objects.get_or_create(
                 config=config,
                 approval_code=code,
@@ -206,6 +205,54 @@ def request_attendance_approval_history(*, start_at, through_at, request_key):
             if row.state == "pending":
                 _enqueue_history(row.pk)
     return ids
+
+
+def backfill_attendance_approval_history(actor, *, start_date, through_date):
+    from datetime import datetime, time
+    from zoneinfo import ZoneInfo
+
+    from ninja.errors import HttpError
+
+    from modules.audit.services import record_business_operation
+
+    from .approval_display_access import approval_read_scopes
+
+    approval_read_scopes(actor)
+    if start_date > through_date:
+        raise HttpError(422, "开始日期不能晚于结束日期")
+    if (through_date - start_date).days > 366:
+        raise HttpError(422, "单次补读时间范围不能超过 366 天")
+    tz = ZoneInfo("Asia/Shanghai")
+    start_at = datetime.combine(start_date, time.min, tzinfo=tz)
+    through_at = datetime.combine(through_date + timedelta(days=1), time.min, tzinfo=tz)
+    request_key = f"ui:{start_date.isoformat()}:{through_date.isoformat()}:{uuid4().hex[:8]}"
+    try:
+        ids = request_attendance_approval_history(
+            start_at=start_at, through_at=through_at, request_key=request_key
+        )
+    except ValueError as exc:
+        code = str(exc)
+        if code == "approval_read_not_configured":
+            raise HttpError(409, "当前环境未配置可用的飞书审批读取应用或同步开关已关闭") from None
+        raise HttpError(422, f"历史考勤审批补读参数无效：{code}") from None
+    record_business_operation(
+        actor=actor,
+        action="attendance_approval_history.backfill_requested",
+        object_type="attendance_approval_history",
+        object_id=ids[0] if ids else 0,
+        after={
+            "start_date": start_date.isoformat(),
+            "through_date": through_date.isoformat(),
+            "job_ids": ids,
+            "request_key": request_key,
+        },
+    )
+    return {
+        "job_ids": ids,
+        "queued_count": len(ids),
+        "start_date": start_date,
+        "through_date": through_date,
+    }
 
 
 def read_attendance_approval_history(pk):

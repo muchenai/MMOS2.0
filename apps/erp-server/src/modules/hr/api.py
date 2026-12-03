@@ -11,7 +11,7 @@ from ninja.errors import HttpError
 from ninja.files import UploadedFile
 from pydantic import Field
 
-from erp_server.business import ERRORS
+from erp_server.business import ERRORS, Error
 
 from . import services
 from .candidate_sample_schemas import (
@@ -97,6 +97,8 @@ from .schemas import (
     ContractRenewalPmDecisionInput,
     ContractRenewalRestartInput,
     ContractRenewalTransferInput,
+    FeishuEmploymentSyncIn,
+    FeishuEmploymentSyncOut,
     HistoricalPersonCheck,
     HistoricalPersonInput,
     HistoricalPersonOptions,
@@ -105,6 +107,7 @@ from .schemas import (
     HistoricalPersonSubmit,
     MonthlyCostLabel,
     MonthlyCostLabelInput,
+    OnboardingOfferSourceSyncOut,
     PeopleDashboardDetailsPage,
     PeopleDashboardDetailsQuery,
     PeopleDashboardOut,
@@ -115,6 +118,8 @@ from .schemas import (
     PersonDetail,
     PersonFeishuSource,
     PersonInput,
+    PersonnelAttachmentBackfillIn,
+    PersonnelAttachmentBackfillOut,
     PersonnelChangeDetail,
     PersonnelChangeQuery,
     PersonnelChangeReleaseInput,
@@ -125,6 +130,8 @@ from .schemas import (
     RenewalActionResult,
     RenewalConfirmerInput,
     RenewalSigningActionInput,
+    WorkExperienceBackfillIn,
+    WorkExperienceBackfillOut,
 )
 from .types import AssignmentCommand
 from .work_location_schemas import (
@@ -251,12 +258,58 @@ def save_person_monthly_cost_label(request, person_id: int, payload: MonthlyCost
 
 @router.post(
     "people/feishu-source/sync",
-    response={200: PersonnelSourceBatchSyncOut, **ERRORS},
+    response={200: PersonnelSourceBatchSyncOut, 503: Error, **ERRORS},
     operation_id="syncPeopleFeishuSources",
 )
 @sensitive_variables()
 def sync_people_feishu_sources(request):
     return services.sync_all_personnel_sources(request.auth)
+
+
+@router.post(
+    "people/feishu-employment/sync",
+    response={200: FeishuEmploymentSyncOut, 503: Error, **ERRORS},
+    operation_id="syncPeopleFeishuEmployment",
+)
+@sensitive_variables()
+def sync_people_feishu_employment(request, payload: FeishuEmploymentSyncIn):
+    return services.sync_feishu_employment_action(
+        request.auth,
+        batch_key=payload.batch_key,
+        app_profile=payload.app_profile,
+        expected_digest=payload.expected_digest,
+    )
+
+
+@router.post(
+    "work-experience/backfill",
+    response={200: WorkExperienceBackfillOut, **ERRORS},
+    operation_id="backfillWorkExperience",
+)
+@sensitive_variables()
+def backfill_work_experience(request, payload: WorkExperienceBackfillIn):
+    return services.backfill_work_experience_action(
+        request.auth,
+        kind=payload.kind,
+        after_id=payload.after_id,
+        page_size=payload.page_size,
+        max_pages=payload.max_pages,
+    )
+
+
+@router.post(
+    "people/feishu-source/attachments/backfill",
+    response={200: PersonnelAttachmentBackfillOut, **ERRORS},
+    operation_id="backfillPersonnelSourceAttachments",
+)
+@sensitive_variables()
+def backfill_personnel_source_attachments(request, payload: PersonnelAttachmentBackfillIn):
+    return services.backfill_personnel_attachment_archives_action(
+        request.auth,
+        apply=payload.apply,
+        after_id=payload.after_id,
+        limit=payload.limit,
+    )
 
 
 @router.get("people/{person_id}", response={200: PersonDetail, **ERRORS})
@@ -1161,6 +1214,16 @@ def request_local_onboarding_exit(request, onboarding_id: int, payload: LocalOnb
 )
 def material_offer_sources(request, search: str = ""):
     return services.material_offer_sources(request.auth, search=search.strip()[:255])
+
+
+@router.post(
+    "onboarding-materials/offer-sources/sync",
+    response={200: OnboardingOfferSourceSyncOut, 503: Error, **ERRORS},
+    operation_id="syncOnboardingOfferSources",
+)
+@sensitive_variables()
+def sync_onboarding_offer_sources(request):
+    return services.sync_onboarding_offer_sources_action(request.auth)
 
 
 @router.post(

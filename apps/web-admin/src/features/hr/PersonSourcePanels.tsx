@@ -6,8 +6,9 @@ import { formatDateTime } from '../../shared/presentation/dateTime';
 import { hrApi, type LocalOnboardingRow } from './api';
 import type { Schema } from '../projects/api';
 import { PersonAttendanceRecords } from './PersonAttendanceRecords';
+import { PersonnelAttachmentLink } from './PersonnelAttachmentLink';
 import { TrainingSubsidySummary } from './TrainingSubsidySummary';
-import { personnelSourceValue } from './personnelSourceValues';
+import { isSourceAttachmentList, personnelSourceValue, readableSourceValue } from './personnelSourceValues';
 
 const hiringIntentLabels: Record<NonNullable<LocalOnboardingRow['hiring_intent']>, string> = {
   PENDING: '待确认',
@@ -140,10 +141,24 @@ const sourceStateLabels: Record<Schema['PersonFeishuSource']['state'], string> =
   FAILED: '读取失败',
 };
 
-function sourceValue(value: unknown) {
-  if (value === null || value === undefined || value === '') return '—';
-  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return String(value);
-  return JSON.stringify(value);
+const personnelSourceNameLabels: Record<string, string> = {
+  FEISHU_PERSONNEL_MASTER: '飞书人员主库多维表',
+};
+
+const personnelSourceFailureLabels: Record<string, string> = {
+  personnel_record_ambiguous: '飞书人员主库存在多条相同工号记录，请人工核对',
+  personnel_record_not_found: '飞书人员主库未找到对应工号记录',
+  personnel_source_unavailable: '飞书人员主库暂时无法读取，请稍后重试',
+  personnel_source_unconfigured: '尚未配置飞书人员主库来源映射',
+};
+
+function renderSourceFieldValue(value: unknown) {
+  if (isSourceAttachmentList(value)) {
+    return <Space size={6} wrap>
+      {value.map(file => <PersonnelAttachmentLink key={file.download_url} file={file} />)}
+    </Space>;
+  }
+  return readableSourceValue(value) ?? '—';
 }
 
 export function PersonFeishuSourcePanel({
@@ -181,10 +196,10 @@ export function PersonFeishuSourcePanel({
       <Button loading={loading} onClick={refresh}>刷新飞书来源</Button>
     </Flex>
     {error && <Alert type="error" showIcon title={error} />}
-    {source?.failure_reason && <Alert type="warning" showIcon title="最近一次读取失败" description={source.failure_reason} />}
-    {source?.source_record_id && <Descriptions size="small" column={{ xs: 1, sm: 2 }} items={[
-      { key: 'source', label: '来源', children: source.source },
-      { key: 'record', label: '飞书记录号', children: source.source_record_id },
+    {source?.failure_reason && <Alert type="warning" showIcon title="最近一次读取失败" description={personnelSourceFailureLabels[source.failure_reason] ?? source.failure_reason} />}
+    {source?.state && (source.source || source.last_attempt_at) && <Descriptions size="small" column={{ xs: 1, sm: 2 }} items={[
+      { key: 'source', label: '来源', children: personnelSourceNameLabels[source.source] ?? source.source },
+      { key: 'record', label: '记录关联', children: source.source_record_id ? '已匹配飞书主库记录' : '暂未匹配' },
       { key: 'attempt', label: '最近尝试时间', children: formatDateTime(source.last_attempt_at) },
     ]} />}
     <Table<Schema['PersonFeishuSource']['fields'][number]>
@@ -192,10 +207,10 @@ export function PersonFeishuSourcePanel({
       rowKey="name"
       dataSource={source?.fields ?? []}
       pagination={{ pageSize: 20, showSizeChanger: false }}
-      locale={{ emptyText: state === 'UNCONFIGURED' ? '尚未配置飞书人员主库' : '尚未取得来源快照' }}
+      locale={{ emptyText: state === 'UNCONFIGURED' ? '尚未配置飞书人员主库' : '尚未同步到飞书档案资料' }}
       columns={[
-        { title: '来源字段', dataIndex: 'name' },
-        { title: '来源值', dataIndex: 'value', render: (value: unknown, field) => field.redacted ? <Typography.Text type="secondary">无权限查看</Typography.Text> : sourceValue(value) },
+        { title: '来源字段', dataIndex: 'name', width: 240 },
+        { title: '来源值', dataIndex: 'value', render: (value: unknown, field) => field.redacted ? <Typography.Text type="secondary">无权限查看</Typography.Text> : renderSourceFieldValue(value) },
       ]}
     />
   </Flex>;

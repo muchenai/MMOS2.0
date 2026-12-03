@@ -1572,6 +1572,14 @@ def request_attendance_approval_history(**payload):
     return execute(**payload)
 
 
+def backfill_attendance_approval_history(actor, *, start_date, through_date):
+    from .use_cases.attendance_approval_reads import (
+        backfill_attendance_approval_history as execute,
+    )
+
+    return execute(actor, start_date=start_date, through_date=through_date)
+
+
 def read_attendance_approval(pk):
     from .use_cases.attendance_approval_reads import read_attendance_approval as execute
 

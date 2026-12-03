@@ -35,9 +35,27 @@ type BankAccountView = {
 
 function valueWithState(value: ReactNode, hasValue: boolean, emptyLabel: string) {
   return <Space size={6} wrap>
-    <span>{value}</span>
+    {hasValue ? <span>{value}</span> : <Typography.Text type="secondary">—</Typography.Text>}
     <Tag color={hasValue ? 'green' : undefined}>{hasValue ? '已提供' : emptyLabel}</Tag>
   </Space>;
+}
+
+function formatBankSourceReference(reference: string): string {
+  if (reference === 'feishu:unlinked-bank-attachments') {
+    return '飞书人员主库 · 历史未关联附件';
+  }
+  const feishuMatch = /^feishu:[^:]+:(.+)$/.exec(reference);
+  if (feishuMatch) {
+    return `飞书人员主库 · ${feishuMatch[1]}`;
+  }
+  if (reference.startsWith('FEISHU_PERSONAL_APPROVAL:')) {
+    return '飞书个人信息变更审批';
+  }
+  const intakeMatch = /^(?:ONBOARDING_MATERIAL:)?onboarding-material:(\d+)$/.exec(reference);
+  if (intakeMatch) {
+    return `入职资料 #${intakeMatch[1]}`;
+  }
+  return reference;
 }
 
 function bankDescriptions(account: BankAccountView) {
@@ -49,15 +67,23 @@ function bankDescriptions(account: BankAccountView) {
       : valueWithState(account[key] ?? '待接入', Boolean(account[key]), '待接入'),
   }));
   return <>
-    <Descriptions bordered column={{ xs: 1, sm: 2, lg: 4 }} items={items} />
-    <Descriptions size="small" column={{ xs: 1, sm: 2 }} items={[
+    <Descriptions bordered column={{ xs: 1, sm: 2, lg: 4 }} styles={{ label: { whiteSpace: 'nowrap' } }} items={items} />
+    <Descriptions size="small" column={{ xs: 1, sm: 2 }} styles={{ label: { whiteSpace: 'nowrap' } }} items={[
       { key: 'state', label: '账户状态', children: account.state === 'VERIFIED' ? '已核实' : '待核对' },
-      { key: 'source-records', label: '来源记录', children: account.source_records?.length ? account.source_records.join('、') : '暂无来源记录' },
+      {
+        key: 'source-records',
+        label: '来源记录',
+        children: account.source_records?.length
+          ? account.source_records.map(formatBankSourceReference).join('、')
+          : '暂无来源记录',
+      },
     ]} />
     {!!account.source_details?.length && <details>
       <summary>账户来源明细</summary>
-      {account.source_details.map(source => <Descriptions key={source.reference} size="small"
-        title={source.reference} column={{ xs: 1, sm: 3 }} items={[
+      {account.source_details.map((source, index) => <Descriptions key={source.reference} size="small"
+        title={`来源 ${index + 1}（${formatBankSourceReference(source.reference)}）`}
+        styles={{ label: { whiteSpace: 'nowrap' } }}
+        column={{ xs: 1, sm: 3 }} items={[
           { key: 'bank', label: '银行名称', children: source.bank_name ?? '待核对' },
           { key: 'branch', label: '开户行', children: source.branch_name ?? '暂无' },
           { key: 'attachment', label: '附件', children: source.attachments?.length
@@ -89,10 +115,11 @@ export function PersonBenefitsPanel({ data, source }: {
     <Typography.Text type="secondary">资料来源：{hasSource ? '飞书人员主库' : data?.benefits?.source ?? empty}</Typography.Text>
     {source?.state === 'STALE' && <Tag color="orange">沿用最近成功的飞书资料</Tag>}
     {benefitSections.map(({ title, fields }) => <Descriptions key={title} title={title} bordered column={{ xs: 1, sm: 2, lg: 3 }}
+      styles={{ label: { whiteSpace: 'nowrap' } }}
       items={fields.map(([key, label, sourceLabel]) => {
         const localValue = data?.benefits?.[key];
         const value = (localValue === '待接入或待核对' ? undefined : localValue) ?? personnelSourceValue(source, sourceLabel);
-        return { key, label, children: valueWithState(value ?? empty, Boolean(value), empty) };
+        return { key, label, children: valueWithState(value, Boolean(value), empty) };
       })} />)}
   </Space>;
 }

@@ -138,3 +138,13 @@ it("lets a failed request be retried and clears in-flight results on a permissio
   await waitFor(() => expect(screen.queryByText("测试资料-2")).not.toBeInTheDocument());
   expect(screen.queryByText(/未能确认结果|暂未找到同招聘编号/)).not.toBeInTheDocument();
 });
+
+it("formats manual offer source keys in Chinese without raw prefix", async () => {
+  load.mockResolvedValue({
+    count: 1,
+    items: [{ ...row(1), source_key: "manual:1427" }],
+  });
+  open();
+  expect(await screen.findByText("手动登记 #1427")).toBeInTheDocument();
+  expect(screen.queryByText("manual:1427")).not.toBeInTheDocument();
+});

@@ -642,7 +642,9 @@ def test_education_correction_keeps_evidence_and_updates_detail_and_checklist(
     )
     editable = {field["key"]: field for field in old["education_correction"]["fields"]}
     assert editable["school"]["needs_review"] and not editable["major"]["needs_review"]
-    assert {"研究生", "硕士研究生"} <= set(editable["education"]["options"])
+    assert "硕士研究生" in editable["education"]["options"]
+    assert "研究生" not in editable["education"]["options"]
+    assert "英语四、六级 TOPIK5级 朝鲜语专四、专八" not in editable["english"]["options"]
     for changes in ({"english": "猜测选项"}, {"school": " "}, {"education_file": "p.pdf"}):
         assert send(request_data(changes=changes)).status_code == 422
     saved = send(body)

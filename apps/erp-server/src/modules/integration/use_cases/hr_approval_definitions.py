@@ -117,7 +117,7 @@ def _records_status(definition, source_available) -> ApprovalRecordsStatus:
     if definition.query_type is None:
         return "PENDING"
     mapping = DISPLAY_MAPPINGS.get(definition.query_type)
-    if source_available and mapping and mapping.approval_code == definition.approval_code:
+    if source_available and mapping and mapping.approval_code:
         return "SUPPORTED"
     return "UNAVAILABLE"
 

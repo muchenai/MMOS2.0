@@ -717,3 +717,46 @@ it('loads synchronization only on demand and closes it when permissions change',
   act(() => window.dispatchEvent(new Event('erp:permissions-changed')));
   await waitFor(() => expect(screen.queryByRole('dialog', { name: '同步管理' })).not.toBeInTheDocument());
 });
+
+it('shows actor_name in historical contract change history modal', async () => {
+  get.mockImplementation((path: string) => {
+    if (path === '/api/v1/hr/historical-contracts') {
+      return Promise.resolve({
+        data: {
+          count: 1,
+          can_add: false,
+          items: [{
+            id: 15, person_name: '历史合同人员', execution: { state: 'in_effect' },
+            contract_number: 'H-15', has_original: false, can_edit: true, revision: 1,
+          }],
+        },
+        response: new Response(),
+      });
+    }
+    if (path === '/api/v1/hr/historical-contracts/{contract_id}/changes') {
+      return Promise.resolve({
+        data: {
+          count: 1,
+          items: [{
+            id: 9,
+            actor_id: 1427,
+            actor_name: '刘欣炆',
+            created_at: '2026-12-03T06:00:00Z',
+            revision: 1,
+            reason: '复核原件补正',
+            changes: [{ field: 'contract_type', before: null, after: '劳动合同' }],
+          }],
+        },
+        response: new Response(),
+      });
+    }
+    return Promise.resolve({ data: [], response: new Response() });
+  });
+  render(<AppProviders><OnboardingContracts navigate={vi.fn()} canReadHistory /></AppProviders>);
+  fireEvent.click(await screen.findByRole('button', { name: '历史合同' }));
+  fireEvent.click(await screen.findByRole('button', { name: '更正记录' }));
+  const modal = within((await screen.findByText('历史合同更正记录', { selector: '.ant-modal-title' })).closest<HTMLElement>('[role=dialog]')!);
+  expect(await modal.findByText('刘欣炆')).toBeInTheDocument();
+  expect(modal.queryByText('操作人编号')).not.toBeInTheDocument();
+  expect(modal.queryByText('1427')).not.toBeInTheDocument();
+});

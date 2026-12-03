@@ -12,7 +12,7 @@ from django.conf import settings
 from django.views.decorators.debug import sensitive_variables
 
 from .approval_client import INSTANCE_URL, ApprovalReadError, FeishuApprovalClient, _identifier
-from .approval_field_mapping import MAPPINGS
+from .approval_field_mapping import DISPLAY_MAPPINGS
 from .oauth_client import TENANT_TOKEN_URL
 from .outing import OUTING_CODE, draft_outing_form
 
@@ -51,10 +51,7 @@ def pilot_profile():
         or code
         in {
             OUTING_CODE,
-            "DB1DF768-960A-4931-8AD7-9B33C330B5CC",
-            "983AE0B1-8BD9-47D8-85CA-C9CE7C8CA119",
-            "0E7CBCF2-DDE3-4E99-BF95-0349160D0920",
-            *(mapping.approval_code for mapping in MAPPINGS.values()),
+            *(mapping.approval_code for mapping in DISPLAY_MAPPINGS.values()),
         }
         or not isinstance(digest, str)
         or not re.fullmatch(r"[a-f0-9]{64}", digest)

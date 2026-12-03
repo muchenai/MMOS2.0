@@ -14,7 +14,7 @@
 .person-dossier__grid { display: grid; gap: 10px; }
 .person-dossier__section, .person-benefits__section { min-width: 0; padding: 10px 14px 2px; border: 1px solid var(--mmos-atmosphere-line); border-radius: 10px; background: rgba(255, 255, 255, .78); }
 .person-dossier__section .ant-descriptions-title, .person-benefits__section .ant-typography { margin: 0 0 12px; font-size: 16px; }
-.person-dossier__section .ant-descriptions-item-label, .person-benefits__section .ant-descriptions-item-label { width: 108px; min-width: 108px; padding-right: 14px; color: var(--mmos-muted); white-space: normal; word-break: keep-all; overflow-wrap: anywhere; vertical-align: top; }
+.person-dossier__section .ant-descriptions-item-label, .person-benefits__section .ant-descriptions-item-label { width: 136px; min-width: 136px; padding-right: 14px; color: var(--mmos-muted); white-space: nowrap; word-break: keep-all; vertical-align: top; }
 .person-dossier__section .ant-descriptions-item-content, .person-benefits__section .ant-descriptions-item-content { color: var(--mmos-text); }
 .person-dossier__section .ant-descriptions-item-content, .person-benefits__section .ant-descriptions-item-content { min-height: 22px; overflow-wrap: anywhere; }
 .person-benefits { display: grid; gap: 10px; }

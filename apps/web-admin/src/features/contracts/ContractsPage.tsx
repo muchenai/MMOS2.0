@@ -4,6 +4,7 @@ import { financeTable } from "../../shared/finance/FinanceTable";
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Button, Descriptions, Drawer, Input, Modal, Pagination, Select, Space, Table as AntTable } from 'antd';
 import { EntityListPage, FilterPanel, PageState, ScrollableListPage, SummaryCards } from '@mmos/ui';
+import { formatDateTime } from '../../shared/presentation/dateTime';
 import { withheld } from '../../shared/finance/totals';
 import { ApiError, type Capabilities, type Schema } from '../projects/api';
 import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
@@ -29,9 +30,6 @@ const executionIssues = {
   end_date_missing: "缺少固定期限的截止日期",
   term_conflict: "期限类型与起止日期存在冲突",
 };
-const contractSignedTime = new Intl.DateTimeFormat("zh-CN", {
-  dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Shanghai",
-});
 
 function archiveLabel(row: LocalOnboardingContractRow) {
   return row.archive_status ? archiveLabels[row.archive_status] : row.contract_status === "signed" ? "待归档" : "—";
@@ -136,7 +134,7 @@ export function OnboardingContracts({ navigate, canReadHistory = false }: { navi
           key: "contractNumber", label: "电子合同编号", children: detail.contract_number,
         }] : []),
         ...(detail.signed_at ? [{
-          key: "signedTime", label: "签署完成时间", children: contractSignedTime.format(new Date(detail.signed_at)),
+          key: "signedTime", label: "签署完成时间", children: formatDateTime(detail.signed_at),
         }] : []),
         ...(detail.execution ? [
           { key: "execution", label: "执行状态", children: executionLabels[detail.execution.state] },

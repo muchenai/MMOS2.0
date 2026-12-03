@@ -9,6 +9,7 @@ import { SubmittedMaterialDialog } from "./SubmittedMaterialDialog";
 import { TrainingScopeDialog } from "./TrainingScopeDialog";
 import { hrApi, type CandidateDetail, type CandidateQuery } from "./api";
 import { candidateIssue, candidateTrainingPhase, formatSourceTime } from "./candidateSourceLabels";
+import { readableSourceValue } from "./personnelSourceValues";
 import "./formal-candidates.css";
 
 const candidateStickyLayers = [":scope > .erp-page-header"] as const;
@@ -18,12 +19,12 @@ const queryFields = [
   ["project", "需求项目"], ["recruiter", "招聘联络人"],
 ] as const;
 const firstDayOptions = [
-  { value: "pending", label: "待评定" }, { value: "training", label: "培训中" },
+  { value: "pending", label: "待确定" }, { value: "training", label: "培训中" },
   { value: "passed", label: "通过" }, { value: "eliminated", label: "淘汰" },
 ];
 const resultOptions = [
   { value: "pending", label: "待评定" }, { value: "passed", label: "通过" },
-  { value: "eliminated", label: "淘汰" },
+  { value: "eliminated", label: "淘汰" }, { value: "reserve", label: "培训储备（历史）" },
 ];
 const sourceFields = [
   ["name", "姓名"], ["recruitment_number", "招聘编号"], ["arrival_date", "人员到岗日期"],
@@ -59,10 +60,7 @@ function trainingResult(row: Pick<CandidateDetail,
 }
 
 function textOrDash(value: unknown): string {
-  if (value === null || value === undefined || value === "") return "—";
-  if (Array.isArray(value)) return value.length ? value.map(textOrDash).join("、") : "—";
-  if (typeof value === "object") return JSON.stringify(value);
-  return String(value);
+  return readableSourceValue(value) ?? "—";
 }
 
 type CandidateRow = Awaited<ReturnType<typeof hrApi.candidatePage>>["items"][number];
@@ -160,7 +158,7 @@ export function FormalCandidatesPage({ syncPermissions, navigate }: {
       </section>
     </Form>
     {records.error && <Alert type="error" title={records.error.message} style={{ marginBottom: 12 }} />}
-    <Table rowKey="id" sticky loading={records.loading} dataSource={records.data?.items ?? []} scroll={{ x: 1210 }}
+    <Table rowKey="id" sticky loading={records.loading} dataSource={records.data?.items ?? []} scroll={{ x: 1360 }}
       pagination={{
         current: query.page, pageSize: query.page_size, total: records.data?.total ?? 0,
         showSizeChanger: true, onChange: (page, page_size) => setQuery({ ...query, page, page_size }),
@@ -168,9 +166,9 @@ export function FormalCandidatesPage({ syncPermissions, navigate }: {
       columns={[
         { title: "员工编号", dataIndex: "employee_no", width: 136, render: textOrDash },
         { title: "招聘编号", dataIndex: "recruitment_number", width: 148, render: textOrDash },
-        { title: "姓名", dataIndex: "name", width: 118, render: (value, row) => {
+        { title: "姓名", dataIndex: "name", width: 156, render: (value, row) => {
           const label = value || "姓名待核对";
-          return navigate ? <Button type="link" style={{ padding: 0, height: "auto" }}
+          return navigate ? <Button type="link" style={{ padding: 0, height: "auto", maxWidth: "100%", whiteSpace: "normal", textAlign: "left" }}
             aria-label={`查看候选人详情 ${label}`} onClick={() => navigate(`/hr/candidates/${row.id}`)}>{label}</Button> : label;
         } },
         { title: "应聘岗位", dataIndex: "role", width: 150, ellipsis: true, render: textOrDash },
@@ -186,7 +184,7 @@ export function FormalCandidatesPage({ syncPermissions, navigate }: {
           return textOrDash(confirmed ?? value);
         } },
         { title: "招聘联络人", dataIndex: "recruiter", width: 108, render: textOrDash },
-        { title: "第一天状态", dataIndex: "first_day_status", width: 112, render: value => value ?? "待评定" },
+        { title: "第一天状态", dataIndex: "first_day_status", width: 112, render: value => value || "待确定" },
         { title: "培训结果评定", key: "training", width: 126, render: (_, row) => trainingResult(row) },
         { title: "操作", key: "actions", width: 84, fixed: "right", render: (_, row) => {
           const label = rowAction(row);
@@ -231,7 +229,7 @@ function CandidateDialog({ id, open, onClose, afterClose, refresh }: {
         loading={mutation.pending} saved={saved} />
       <Descriptions size="small" column={2} items={[
         { key: "employee", label: "当前员工编号", children: candidate.employee_no ?? "待核验或发号" },
-        { key: "effective", label: "当前第一天状态", children: candidate.first_day_status ?? "待评定" },
+        { key: "effective", label: "当前第一天状态", children: candidate.first_day_status || "待确定" },
         { key: "result", label: "当前培训结果", children: trainingResult(candidate) },
         ...(candidate.training_project_name || candidate.training_department_name ? [{
           key: "scope",
@@ -258,7 +256,7 @@ function CandidateDialog({ id, open, onClose, afterClose, refresh }: {
         <Descriptions column={2} size="small" items={[
         { key: "read", label: "读取时间", children: formatSourceTime(candidate.last_source_read_at) },
         { key: "sourceType", label: "来源", children: candidate.formal ? "飞书候选人库" : "历史副本" },
-        { key: "sourceId", label: "来源记录", children: candidate.source_record_id },
+        { key: "sourceId", label: "来源记录", children: candidate.source_record_id ? "已关联飞书记录" : "—" },
         { key: "mapping", label: "映射版本", children: candidate.mapping_version ?? "—" },
         { key: "numberTime", label: "最近编号核验", children: formatSourceTime(candidate.number_verified_at) },
         ...sourceFields.map(([key, label]) => ({

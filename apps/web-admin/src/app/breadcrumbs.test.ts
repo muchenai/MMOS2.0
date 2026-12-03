@@ -95,7 +95,7 @@ it("preserves the requirement parent for direct section links", () => {
 
 it.each([['onboarding', '入职'], ['probation', '转正'], ['transfer', '调岗'], ['resignation', '离职']])('places the %s approval section below the approval workspace', (path, label) => {
   expect(buildBreadcrumbs(`/hr-approvals/${path}`, 'MMOS', [{ key: '/hr-approvals', label: '人事审批', children: [{ key: `/hr-approvals/${path}`, label }] }])).toEqual([
-    { label: 'MMOS', href: '/' }, { label: '人事审批', href: '/hr-approvals' }, { label },
+    { label: 'MMOS', href: '/' }, { label: '人事审批' }, { label },
   ]);
 });
 
@@ -215,4 +215,25 @@ it("labels personnel changes from its menu group instead of a missing route", ()
 
 it("shows the creation title without exposing an unauthorized requirement list", () => {
   expect(buildBreadcrumbs("/requirements/new", "MMOS", [])).toEqual([{ label: "MMOS", href: "/" }, { label: "创建需求" }]);
+});
+
+it("builds breadcrumbs for onboarding detail and external person detail pages", () => {
+  const navigation = [{
+    key: "hr",
+    label: "人事管理",
+    children: [
+      { key: "/hr/onboarding", label: "入职清单" },
+      { key: "/external-people", label: "外部人员库" },
+    ],
+  }];
+  expect(buildBreadcrumbs("/hr/onboarding/35", "MMOS", navigation)).toEqual([
+    { label: "MMOS", href: "/" },
+    { label: "入职清单", href: "/hr/onboarding" },
+    { label: "入职办理" },
+  ]);
+  expect(buildBreadcrumbs("/external-people/10746", "MMOS", navigation)).toEqual([
+    { label: "MMOS", href: "/" },
+    { label: "外部人员库", href: "/external-people" },
+    { label: "外部人员详情" },
+  ]);
 });

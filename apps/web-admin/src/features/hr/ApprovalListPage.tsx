@@ -9,12 +9,42 @@ import { EnumTag } from '../../shared/presentation/EnumTag';
 import { enumLabel } from '../../shared/presentation/enumPresentation';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { approvalPath, hrApi, type ApprovalQuery } from './api';
+import { approvalCategoryPath, rememberApprovalReturnPath } from './approvalSections';
+import { AttendanceApprovalBackfillModal } from './AttendanceApprovalBackfillModal';
 import { formSummary } from './approvalFormDetail';
 import { usePilotFilters, type HrFilterSlot } from '../../shared/navigation/pilotNavigation';
 import './approval-list.css';
 
 const filterSlots: Partial<Record<NonNullable<ApprovalQuery['approval_type']>, HrFilterSlot>> = {
   PROBATION_CONVERSION: 'hrProbation', POSITION_TRANSFER: 'hrTransfer', RESIGNATION: 'hrResignation',
+};
+
+const categoryQueryCache = new Map<string, ApprovalQuery>();
+
+const READ_ONLY_APPROVAL_TYPES = new Set<NonNullable<ApprovalQuery['approval_type']>>([
+  'BUSINESS_TRIP',
+  'REMOTE_WORK',
+  'SALARY_ADJUSTMENT',
+  'LEAVE',
+  'OVERTIME',
+]);
+
+const EFFECTIVE_COLUMN_LABELS: Partial<Record<NonNullable<ApprovalQuery['approval_type']>, string>> = {
+  POSITION_TRANSFER: '调岗生效时间',
+  PROBATION_CONVERSION: '转正生效时间',
+  RESIGNATION: '离职生效时间',
+  SALARY_ADJUSTMENT: '调薪生效时间',
+};
+
+const FORM_COLUMN_TITLES: Partial<Record<NonNullable<ApprovalQuery['approval_type']>, string>> = {
+  BUSINESS_TRIP: '行程与事由',
+  REMOTE_WORK: '居家办公时段与事由',
+  SALARY_ADJUSTMENT: '变动摘要',
+  PERSONAL_INFO_CHANGE: '变更内容',
+  POSITION_TRANSFER: '变动去向',
+  PROBATION_CONVERSION: '转正概况',
+  LEAVE: '请假内容',
+  OVERTIME: '加班内容',
 };
 
 const typeOptions = [
@@ -31,9 +61,38 @@ const typeOptions = [
 const feishuOptions = ['PENDING', 'APPROVED', 'REJECTED', 'CANCELED', 'DELETED', 'REVERTED'] as const;
 const erpOptions = ['OBSERVED', 'RECEIVED', 'PROCESSING', 'PROCESSED', 'BEFORE_CUTOFF', 'PENDING_APPROVAL', 'FAILED', 'IGNORED_STALE', 'CONFLICT', 'WAITING', 'APPLIED', 'REVIEW_REQUIRED', 'CANCELED', 'COMPENSATION_REQUIRED', 'UNCHANGED'] as const;
 
-export function ApprovalTable({ data, navigate, page = 1, onPage, sticky = false }: { sticky?: boolean; data: Schema['ApprovalDisplayPage']; navigate: (path: string) => void; page?: number; onPage?: (page: number) => void }) {
-  // 只有存在请假/加班这类表单明细时才增加该列，其他审批不显示一整列破折号。
-  const showForm = data.items.some(row => row.form_detail);
+export function ApprovalTable({
+  data,
+  navigate,
+  page = 1,
+  onPage,
+  sticky = false,
+  approvalType,
+}: {
+  sticky?: boolean;
+  data: Schema['ApprovalDisplayPage'];
+  navigate: (path: string) => void;
+  page?: number;
+  onPage?: (page: number) => void;
+  approvalType?: ApprovalQuery['approval_type'];
+}) {
+  const isReadOnlyCategory = Boolean(approvalType && READ_ONLY_APPROVAL_TYPES.has(approvalType));
+  const showForm = data.items.some(row => row.form_detail) || isReadOnlyCategory || approvalType === 'PERSONAL_INFO_CHANGE';
+  const showEffective = !approvalType || Boolean(EFFECTIVE_COLUMN_LABELS[approvalType]);
+  const showErpStatus = !isReadOnlyCategory;
+  const effectiveTitle = (approvalType && EFFECTIVE_COLUMN_LABELS[approvalType]) || '生效时间';
+  const formTitle = (approvalType && FORM_COLUMN_TITLES[approvalType]) || '申请内容';
+  const scrollWidth =
+    (approvalType ? 0 : 110) +
+    220 +
+    120 +
+    140 +
+    (showForm ? 300 : 0) +
+    130 +
+    (showErpStatus ? 140 : 0) +
+    170 +
+    (showEffective ? 170 : 0) +
+    260;
   return (
     <Table
       sticky={sticky}
@@ -42,16 +101,23 @@ export function ApprovalTable({ data, navigate, page = 1, onPage, sticky = false
       tableLayout="fixed"
       dataSource={data.items}
       locale={{ emptyText: '暂无符合条件的审批记录' }}
-      scroll={{ x: showForm ? 1760 : 1460 }}
+      scroll={{ x: scrollWidth }}
       pagination={{ current: page, pageSize: 20, total: data.count, showSizeChanger: false, onChange: onPage }}
-      onRow={row => clickableRow(() => navigate(approvalPath(row.instance_code)))}
+      onRow={row =>
+        clickableRow(() => {
+          if (approvalType) {
+            rememberApprovalReturnPath(approvalCategoryPath(approvalType));
+          }
+          navigate(approvalPath(row.instance_code));
+        })
+      }
       columns={[
         { title: '审批编号', dataIndex: 'serial_number', width: 220, ellipsis: true, render: (value, row) => <>{row.instance_code.startsWith('LOCAL-TEST-') && <Tag color="blue">本地测试</Tag>} {value ?? '待读取'}</> },
-        { title: '审批类型', dataIndex: 'approval_type', width: 110, render: value => <EnumTag domain="hrApprovalType" value={value} /> },
+        ...(!approvalType ? [{ title: '审批类型', dataIndex: 'approval_type', width: 110, render: (value: string) => <EnumTag domain="hrApprovalType" value={value} /> }] : []),
         { title: '工号', dataIndex: 'employee_no', width: 120, ellipsis: true, render: value => value ?? '未匹配' },
         { title: '姓名', dataIndex: 'person_name', width: 140, ellipsis: true, render: value => value ?? '未匹配' },
         ...(showForm ? [{
-          title: '申请内容', key: 'form_detail', width: 300,
+          title: formTitle, key: 'form_detail', width: 300,
           render: (_: unknown, row: Schema['ApprovalDisplayEntry']) => {
             if (!row.form_detail) return '—';
             const summary = formSummary(row.form_detail);
@@ -62,29 +128,51 @@ export function ApprovalTable({ data, navigate, page = 1, onPage, sticky = false
           },
         }] : []),
         { title: '飞书审批状态', dataIndex: 'feishu_status', width: 130, render: value => <EnumTag domain="feishuApproval" value={value} /> },
-        { title: 'ERP同步状态', dataIndex: 'erp_status', width: 140, render: value => <EnumTag domain="hrExecution" value={value} /> },
+        ...(showErpStatus ? [{ title: '系统同步状态', dataIndex: 'erp_status', width: 140, render: (value: string) => <EnumTag domain="hrExecution" value={value} /> }] : []),
         { title: '接收时间', dataIndex: 'received_at', width: 170, render: formatDateTime },
-        { title: '生效时间', dataIndex: 'effective_at', width: 170, render: formatDateTime },
+        ...(showEffective ? [{ title: effectiveTitle, dataIndex: 'effective_at', width: 170, render: formatDateTime }] : []),
         { title: '处理说明', key: 'processing', width: 260, ellipsis: true, render: (_, row) => row.execution_error || ({ approval_subject_unmatched: '飞书身份与人员主库关联待核对', approval_subject_missing: '来源业务人员身份待核对', approval_subject_ambiguous: '来源包含多名业务人员，归属待核对' } as Record<string, string>)[row.metadata_error_code] || (row.metadata_status === 'FAILED' ? '来源资料读取失败' : '—') },
       ]}
     />
   );
 }
 export function ApprovalListPage({ navigate, personId, embedded = false, approvalType, title = '人事审批', description }: { navigate: (path: string) => void; personId?: number; embedded?: boolean; approvalType?: ApprovalQuery['approval_type']; title?: string; description?: string }) {
-  const [localQuery, setLocalQuery] = useState<ApprovalQuery>({ q: '', offset: 0, limit: 20 });
+  const canCacheCategory = Boolean(approvalType && !embedded && personId === undefined);
+  const [localQuery, setLocalQuery] = useState<ApprovalQuery>(() =>
+    canCacheCategory && approvalType && categoryQueryCache.has(approvalType)
+      ? categoryQueryCache.get(approvalType)!
+      : { q: '', offset: 0, limit: 20 },
+  );
   const filterSlot = approvalType ? filterSlots[approvalType] : undefined;
   const [savedQuery, setSavedQuery] = usePilotFilters(filterSlot ?? 'hrTransfer');
-  // Only three top-level categories participate. Embedded/person/generic lists
-  // keep component state and never write to the bounded account memory.
+  // Top-level categories with pilot slots reuse account memory; other standalone
+  // categories remember their snapshot in memory so back-navigation restores filters.
   const remember = !!filterSlot && !embedded && personId === undefined;
   const query: ApprovalQuery = remember ? savedQuery : localQuery;
-  const setQuery = remember ? setSavedQuery : setLocalQuery;
+  const setQuery = useCallback(
+    (updater: (value: ApprovalQuery) => ApprovalQuery) => {
+      if (remember) {
+        setSavedQuery(updater);
+        return;
+      }
+      setLocalQuery(prev => {
+        const next = updater(prev);
+        if (canCacheCategory && approvalType) {
+          categoryQueryCache.set(approvalType, next);
+        }
+        return next;
+      });
+    },
+    [remember, setSavedQuery, canCacheCategory, approvalType],
+  );
   const searchScopeKey = `${approvalType ?? 'all'}:${query.q ?? ''}`;
   const [searchDraft, setSearchDraft] = useState<{ key: string; value: string }>();
   const search = searchDraft?.key === searchScopeKey ? searchDraft.value : (query.q ?? '');
   const attendance = approvalType === 'LEAVE' || approvalType === 'OVERTIME';
+  const isReadOnlyCategory = Boolean(approvalType && READ_ONLY_APPROVAL_TYPES.has(approvalType));
   const state = useResource(useCallback((signal: AbortSignal) => hrApi.approvals({ ...query, person_id: personId, ...(approvalType ? { approval_type: approvalType } : {}) }, signal), [query, personId, approvalType]), { refreshOnPermissionsChanged: true });
   const sync = useMutation(state.deny);
+  const [backfillOpen, setBackfillOpen] = useState(false);
   const update = (patch: Partial<ApprovalQuery>) => setQuery((value: ApprovalQuery) => ({ ...value, offset: 0, ...patch }));
   const filters = <div className="hr-approval-filters"><FilterPanel>
     <Input.Search
@@ -105,8 +193,9 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
     />
     {!approvalType && <Select aria-label="审批类型" placeholder="审批类型" value={localQuery.approval_type} allowClear style={{ minWidth: 140 }} options={typeOptions.map(value => ({ value, label: enumLabel('hrApprovalType', value) }))} onChange={approval_type => update({ approval_type })} />}
     <Select aria-label="飞书审批状态" placeholder="飞书审批状态" value={query.feishu_status} allowClear style={{ minWidth: 150 }} options={feishuOptions.map(value => ({ value, label: enumLabel('feishuApproval', value) }))} onChange={feishu_status => update({ feishu_status })} />
-    <Select aria-label="ERP同步状态" placeholder="ERP同步状态" value={query.erp_status} allowClear style={{ minWidth: 150 }} options={erpOptions.map(value => ({ value, label: enumLabel('hrExecution', value) }))} onChange={erp_status => update({ erp_status })} />
+    {!isReadOnlyCategory && <Select aria-label="系统同步状态" placeholder="系统同步状态" value={query.erp_status} allowClear style={{ minWidth: 150 }} options={erpOptions.map(value => ({ value, label: enumLabel('hrExecution', value) }))} onChange={erp_status => update({ erp_status })} />}
     {!embedded && <Button loading={sync.pending} onClick={() => void sync.run(hrApi.syncApprovals, () => { state.reload(); })}>同步飞书记录</Button>}
+    {!embedded && attendance && <Button onClick={() => setBackfillOpen(true)}>补读历史审批</Button>}
     {attendance ? <>
       <DatePicker aria-label="审批实际发生月份" picker="month" onChange={value => update({ occurred_from: value?.startOf('month').format('YYYY-MM-DD'), occurred_to: value?.endOf('month').format('YYYY-MM-DD') })} />
       <DatePicker.RangePicker aria-label="审批实际发生日期区间" value={query.occurred_from && query.occurred_to ? [dayjs(query.occurred_from), dayjs(query.occurred_to)] : undefined} onChange={value => update({ occurred_from: value?.[0]?.format('YYYY-MM-DD'), occurred_to: value?.[1]?.format('YYYY-MM-DD') })} />
@@ -117,14 +206,35 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
   </FilterPanel></div>;
   const content = !state.data ? <ResourceState error={state.error} reload={state.reload} errorTitle="审批记录读取失败" /> : <>
     {sync.error && <Alert type="error" showIcon title={sync.error.message} />}
-    {state.data.history_read_state && state.data.history_read_state !== 'COMPLETED' && <Alert type="info" title={state.data.history_read_state === 'NOT_READ' ? '历史审批尚未补读，当前显示已取得的记录' : state.data.history_read_state === 'FAILED' ? '历史审批补读失败，当前结果尚未完整' : '正在补读历史审批，当前结果尚未完整'} />}
+    {state.data.history_read_state && state.data.history_read_state !== 'COMPLETED' && (
+      <Alert
+        type="info"
+        title={state.data.history_read_state === 'NOT_READ' ? '历史审批尚未补读，当前显示已取得的记录' : state.data.history_read_state === 'FAILED' ? '历史审批补读失败，当前结果尚未完整' : '正在补读历史审批，当前结果尚未完整'}
+        action={!embedded && state.data.history_read_state !== 'READING' ? <Button size="small" onClick={() => setBackfillOpen(true)}>补读历史审批</Button> : undefined}
+      />
+    )}
     {!!state.data.read_failures && <Alert type="warning" title="部分审批读取失败，当前结果可能尚未完整" />}
     {!!state.data.pending_reads && <Alert type="info" title="部分审批正在读取" />}
-    <ApprovalTable sticky={!embedded} data={state.data} navigate={navigate} page={(query.offset ?? 0) / 20 + 1} onPage={page => update({ offset: (page - 1) * 20 })} />
+    <ApprovalTable sticky={!embedded} approvalType={approvalType} data={state.data} navigate={navigate} page={(query.offset ?? 0) / 20 + 1} onPage={page => update({ offset: (page - 1) * 20 })} />
+    {!embedded && attendance && backfillOpen && (
+      <AttendanceApprovalBackfillModal
+        open
+        initialFrom={query.occurred_from}
+        initialThrough={query.occurred_to}
+        onClose={() => setBackfillOpen(false)}
+        onQueued={state.reload}
+        onDeny={state.deny}
+      />
+    )}
   </>;
   if (embedded) return <>{filters}{content}</>;
   const stats = state.data?.statistics;
-  const summary = stats && <SummaryCards items={[
+  const summary = stats && <SummaryCards items={isReadOnlyCategory ? [
+    { label: '待审批', value: stats?.pending },
+    { label: '已通过', value: stats?.approved },
+    { label: '需关注', value: stats?.needs_attention },
+    { label: '仅观察', value: stats?.observed },
+  ] : [
     { label: '待审批', value: stats?.pending },
     { label: '已通过', value: stats?.approved },
     { label: '待生效', value: stats?.waiting },

@@ -11,7 +11,6 @@ from ..feishu.approval_subject import ApprovalSubjectError
 from ..feishu.finance_approval_attachments import attachment_reference, validated_url
 
 KIND = "PERSONAL_INFO_CHANGE"
-MAPPING = MAPPINGS[KIND]
 EDUCATION_FIELD = "enrollment_proof"
 BANK_FIELD = "bank_card_pdf"
 GROUPS = {
@@ -29,8 +28,12 @@ CONTROLS = {
 }
 
 
+def current_mapping():
+    return MAPPINGS[KIND]
+
+
 def _values(detail):
-    names = {widget: key for key, widget in MAPPING.fields.items()}
+    names = {widget: key for key, widget in current_mapping().fields.items()}
     return {names[c["id"]]: c.get("value") for c in detail.controls if c["id"] in names}
 
 

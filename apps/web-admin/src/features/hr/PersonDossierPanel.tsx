@@ -69,7 +69,7 @@ export function PersonDossierPanel({ dossier, source, canViewSensitive = true, c
   const fieldContent = (key: string, value: unknown) => {
     const hasValue = value !== null && value !== undefined && value !== '';
     return <Space size={6} wrap>
-      <span>{display(key, value)}</span>
+      {hasValue ? <span>{display(key, value)}</span> : <Typography.Text type="secondary">—</Typography.Text>}
       <Tag color={hasValue ? 'green' : undefined}>{hasValue ? '已提供' : '暂无资料'}</Tag>
     </Space>;
   };

@@ -552,31 +552,50 @@ def recheck_onboarding_anomaly(actor, anomaly_id: int, *, require_resolved: bool
     return _view(anomaly)
 
 
-def _recipient_display_name(user) -> str | None:
-    if not user:
-        return None
+def _recipient_display_names(user_ids) -> dict[int, str]:
+    ids = {user_id for user_id in user_ids if user_id}
+    if not ids:
+        return {}
     from modules.iam.models import UserPersonLink
 
-    person_name = (
-        UserPersonLink.objects.filter(user_id=user.pk)
-        .values_list("person__name", flat=True)
-        .first()
-    )
-    if person_name and person_name.strip():
-        return person_name.strip()
+    names: dict[int, str] = {}
+    for user_id, person_name in (
+        UserPersonLink.objects.filter(user_id__in=ids)
+        .values_list("user_id", "person__name")
+        .iterator()
+    ):
+        if user_id not in names and person_name and person_name.strip():
+            names[user_id] = person_name.strip()
+    return names
+
+
+def _recipient_display_name(user, *, person_names: dict[int, str] | None = None) -> str | None:
+    if not user:
+        return None
+    if person_names is None:
+        person_names = _recipient_display_names([user.pk])
+    person_name = person_names.get(user.pk)
+    if person_name:
+        return person_name
     full_name = user.get_full_name().strip()
     return full_name or user.get_username()
 
 
-def _view(item: OnboardingAnomaly) -> dict:
-    dispatches = item.dispatches.order_by("-updated_at", "-pk")
+def _view(
+    item: OnboardingAnomaly,
+    *,
+    person_names: dict[int, str] | None = None,
+    dispatches=None,
+) -> dict:
+    if dispatches is None:
+        dispatches = item.dispatches.order_by("-updated_at", "-pk")
     return {
         "id": item.pk,
         "kind": item.kind,
         "state": item.state,
         "recipient_role": item.recipient_role,
         "recipient_user_id": item.recipient_user_id,
-        "recipient_name": _recipient_display_name(item.recipient_user),
+        "recipient_name": _recipient_display_name(item.recipient_user, person_names=person_names),
         "reminder_date": item.reminder_date,
         "priority": item.priority,
         "reason": item.reason or None,

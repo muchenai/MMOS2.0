@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
-import { Alert, Button, Checkbox, Descriptions, Form, Input, Modal, Select, Space, Table, Tag } from 'antd';
+import { Alert, Button, Checkbox, DatePicker, Descriptions, Form, Input, Modal, Select, Space, Table, Tag } from 'antd';
+import dayjs, { type Dayjs } from 'dayjs';
 import { erpApi } from '../../shared/api/client';
 import { result, type Schema } from '../projects/api';
 import { ResourceState } from '../projects/ResourceState';
@@ -64,7 +65,8 @@ function HistoryEditor({ personId, version, receipt, close, saved, denied }: {
     children: snapshot === null ? '当时未任职' : snapshot?.[field.key]?.name || '待核对',
   }));
 
-  return <Modal open width={760} title={receipt ? '核对历史任职补录' : '补录历史任职'} footer={null}
+  return <Modal open centered width={760} title={receipt ? '核对历史任职补录' : '补录历史任职'} footer={null}
+    styles={{ body: { maxHeight: '72vh', overflowY: 'auto', paddingRight: 8 } }}
     onCancel={() => { if (!mutation.pending) close(); }}>
     {preview ? <>
       <Alert type="info" showIcon style={{ marginBottom: 16 }} title="请核对本次补录内容"
@@ -98,8 +100,16 @@ function HistoryEditor({ personId, version, receipt, close, saved, denied }: {
       </Form.Item>
       <Form.Item label="可核实材料依据" name="evidence_reference"><Input.TextArea maxLength={2000} disabled={mutation.pending} /></Form.Item>
       <Space align="start" wrap>
-        <Form.Item label="任职开始日期" name="effective_from"><Input type="date" disabled={mutation.pending} /></Form.Item>
-        <Form.Item label="任职结束日期" name="effective_to"><Input type="date" disabled={mutation.pending} /></Form.Item>
+        <Form.Item label="任职开始日期" name="effective_from"
+          getValueProps={(value: string | null | undefined) => ({ value: value ? dayjs(value) : null })}
+          getValueFromEvent={(value: Dayjs | null) => value?.format('YYYY-MM-DD') ?? null}>
+          <DatePicker format="YYYY-MM-DD" placeholder="请选择日期" style={{ width: 200 }} disabled={mutation.pending} />
+        </Form.Item>
+        <Form.Item label="任职结束日期" name="effective_to"
+          getValueProps={(value: string | null | undefined) => ({ value: value ? dayjs(value) : null })}
+          getValueFromEvent={(value: Dayjs | null) => value?.format('YYYY-MM-DD') ?? null}>
+          <DatePicker format="YYYY-MM-DD" placeholder="请选择日期" style={{ width: 200 }} disabled={mutation.pending} />
+        </Form.Item>
       </Space>
       <Form.Item name="no_previous_assignment" valuePropName="checked">
         <Checkbox disabled={mutation.pending}>已核实此次为首次任职，变动前无任职信息</Checkbox>

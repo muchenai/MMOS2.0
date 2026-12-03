@@ -1,10 +1,16 @@
 from django.contrib import admin
-from django.urls import path
+from django.http import JsonResponse
+from django.urls import path, re_path
 
 from erp_server.api import api
 from erp_server.health import live, ready
 from modules.hr.material_intake_views import material_intake, submitted_material_attachment
 from modules.iam.admin_login import admin_login
+
+
+def api_not_found(request, unused=""):
+    return JsonResponse({"detail": "Not Found"}, status=404)
+
 
 urlpatterns = [
     path("health/live", live, name="health-live"),
@@ -18,4 +24,5 @@ urlpatterns = [
         name="onboarding-material-attachment",
     ),
     path("api/v1/", api.urls),
+    re_path(r"^api/.*$", api_not_found, name="api-not-found"),
 ]

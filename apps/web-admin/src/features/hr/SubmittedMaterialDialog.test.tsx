@@ -195,3 +195,24 @@ it("deduplicates identical blocked_reason alerts across the four profile correct
   render(<SubmittedMaterialDialog intakeId={9} close={() => {}} />);
   expect(await screen.findAllByText("资料已建档，请通过飞书人员信息变更审批办理。")).toHaveLength(1);
 });
+
+it("formats numeric 0/1 values for boolean-like material fields such as 是否有曾用名", async () => {
+  vi.mocked(hrApi.submittedOnboardingMaterial).mockResolvedValue({
+    ...detail,
+    fields: [
+      { label: "是否有曾用名", value: 0 as unknown as boolean },
+      { label: "曾用名", value: "" },
+    ],
+  });
+  render(<SubmittedMaterialDialog intakeId={9} close={() => {}} />);
+  expect(await screen.findByText("没有")).toBeInTheDocument();
+  expect(screen.getByText("无需填写")).toBeInTheDocument();
+  expect(screen.queryByText("0")).not.toBeInTheDocument();
+
+  vi.mocked(hrApi.submittedOnboardingMaterial).mockResolvedValue({
+    ...detail,
+    fields: [{ label: "是否有曾用名", value: "1" }],
+  });
+  render(<SubmittedMaterialDialog intakeId={10} close={() => {}} />);
+  expect(await screen.findByText("有")).toBeInTheDocument();
+});

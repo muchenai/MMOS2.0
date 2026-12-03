@@ -264,9 +264,9 @@ def enrich_approval_display(event_id, *, client=None, _payload=None, _expected_r
                 )
                 projection.target_position = _target(event, detail, mapping, "position", "POSITION")
             projection.status, projection.error_code = "READ", ""
-            from ..feishu.attendance_forms import LEAVE_CODE, OVERTIME_CODE
+            from ..feishu.attendance_forms import attendance_codes
 
-            if event.approval_code in {LEAVE_CODE, OVERTIME_CODE} and person_mapping is None:
+            if event.approval_code in attendance_codes() and person_mapping is None:
                 projection.error_code = (
                     "approval_subject_unmatched" if open_id else "approval_subject_missing"
                 )
@@ -345,7 +345,7 @@ def queue_approval_display_reads(*, limit=50):
     )
     selected = list(ids.values_list("pk", flat=True)[: max(1, min(limit, 100))])
     for pk in selected:
-        from ..feishu.attendance_forms import LEAVE_CODE, OVERTIME_CODE
+        from ..feishu.attendance_forms import attendance_codes
         from ..models import IntegrationInboxEvent
 
         code = (
@@ -353,10 +353,27 @@ def queue_approval_display_reads(*, limit=50):
             .values_list("approval_code", flat=True)
             .first()
         )
-        if code in {LEAVE_CODE, OVERTIME_CODE}:
+        if code in attendance_codes():
             from .attendance_approval_reads import request_attendance_event_read
 
             request_attendance_event_read(pk)
         else:
             transaction.on_commit(lambda pk=pk: enrich_approval_display_task.delay(pk))
     return len(selected)
+
+
+def refresh_empty_approval_forms(*, limit=100):
+    """Synchronously re-enrich READ projections whose extracted form fields are still empty."""
+    rows = list(
+        display_metadata()
+        .filter(status="READ", outing_fields={}, source_event_id__isnull=False)
+        .order_by("-updated_at", "-pk")[: max(1, min(limit, 500))]
+    )
+    updated = 0
+    for projection in rows:
+        try:
+            if enrich_approval_display(projection.source_event_id) is not None:
+                updated += 1
+        except ApprovalReadError:
+            continue
+    return updated

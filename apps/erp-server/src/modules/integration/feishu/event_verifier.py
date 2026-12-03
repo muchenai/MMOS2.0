@@ -12,7 +12,7 @@ from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from django.conf import settings
 from django.views.decorators.debug import sensitive_variables
 
-from .approval_field_mapping import MAPPINGS
+from .approval_field_mapping import DISPLAY_MAPPINGS, MAPPINGS
 from .outing import OUTING_CODES
 
 MAX_BODY = 262144
@@ -170,6 +170,7 @@ def approval_observation_codes():
 
     codes = {mapping.approval_code for mapping in MAPPINGS.values()}
     if settings.FEISHU_APPROVAL_APP_PROFILE == "hr" and approval_app().app_id:
+        codes.update(mapping.approval_code for mapping in DISPLAY_MAPPINGS.values())
         codes.update(OUTING_CODES)
         profile = pilot_profile()
         if profile:

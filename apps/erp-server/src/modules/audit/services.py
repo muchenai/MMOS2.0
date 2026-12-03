@@ -831,8 +831,41 @@ BUSINESS_FIELDS["project_output_sync_job"] = {
     "version",
 }
 BUSINESS_FIELDS["project"].update({"source_kind", "error_code", "missing_columns"})
+BUSINESS_FIELDS["attendance_approval_history"] = {
+    "start_date",
+    "through_date",
+    "job_ids",
+    "request_key",
+}
+BUSINESS_FIELDS["onboarding_offer_source"] = {
+    "state",
+    "synced",
+    "needs_review",
+    "deactivated",
+}
+BUSINESS_FIELDS["work_experience"] = {
+    "kind",
+    "pages",
+    "scanned",
+    "scheduled",
+    "last_id",
+    "has_more",
+}
+BUSINESS_FIELDS["personnel_source"] = {
+    "apply",
+    "matched",
+    "after_id",
+    "has_more",
+}
 BUSINESS_ACTIONS.update(
-    {"project.output_personnel_reconciled", "project.output_membership_reconciled"}
+    {
+        "project.output_personnel_reconciled",
+        "project.output_membership_reconciled",
+        "attendance_approval_history.backfill_requested",
+        "onboarding_offer_source.synced",
+        "work_experience.backfill_requested",
+        "personnel_source.attachment_backfill_requested",
+    }
 )
 BUSINESS_FIELDS["project_output_personnel"] = {"project_id", "created", "updated", "skipped"}
 BUSINESS_ACTIONS.update(

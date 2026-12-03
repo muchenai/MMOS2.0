@@ -357,19 +357,43 @@ def list_local_onboarding_accounts(actor, *, person_id=None, onboarding_id=None)
     from .formal_onboarding_registration import may_retry_registration, registration_projection
     from .onboarding_company_account import account_request_view, can_request_account
     from .training_account_exit import training_account_exit_view
-    from .training_subsidy import redact_exit, subsidy_projections
+    from .training_subsidy import can_view_amount, redact_exit, subsidy_projections
 
     may_register = settings.HR_ONBOARDING_ENABLED and may_retry_registration(actor)
     can_open_person = business_permissions_enabled()
 
-    rows = list(rows.select_related("account_request", "signing_receipt", "training_account_exit"))
+    rows = list(
+        rows.select_related("person", "account_request", "signing_receipt", "training_account_exit")
+    )
+    from django.db.models import Prefetch
+
+    from ..models import OnboardingAnomalyDispatch
+    from .onboarding_anomalies import _recipient_display_names
     from .onboarding_anomalies import _view as anomaly_view
 
+    anomalies = list(
+        OnboardingAnomaly.objects.filter(onboarding_id__in=[row.pk for row in rows])
+        .select_related("recipient_user")
+        .prefetch_related(
+            Prefetch(
+                "dispatches",
+                queryset=OnboardingAnomalyDispatch.objects.order_by("-updated_at", "-pk"),
+                to_attr="ordered_dispatches",
+            )
+        )
+    )
+    recipient_names = _recipient_display_names(
+        [anomaly.recipient_user_id for anomaly in anomalies if anomaly.recipient_user_id]
+    )
     anomalies_by_onboarding = defaultdict(list)
-    for anomaly in OnboardingAnomaly.objects.filter(
-        onboarding_id__in=[row.pk for row in rows]
-    ).select_related("recipient_user"):
-        anomalies_by_onboarding[anomaly.onboarding_id].append(anomaly_view(anomaly))
+    for anomaly in anomalies:
+        anomalies_by_onboarding[anomaly.onboarding_id].append(
+            anomaly_view(
+                anomaly,
+                person_names=recipient_names,
+                dispatches=anomaly.ordered_dispatches,
+            )
+        )
     subsidies = subsidy_projections(
         actor, {int(row.training_candidate): candidates[row.training_candidate] for row in rows}
     )
@@ -428,6 +452,9 @@ def list_local_onboarding_accounts(actor, *, person_id=None, onboarding_id=None)
             "candidate_id", "locked_days", "started_on", "deadline_on", "calendar_issue"
         )
     }
+    show_exit_amount = (
+        can_view_amount(actor) if any("local_exit" in row.details for row in rows) else False
+    )
     for row in rows:
         direct = _direct_contract_view(row, direct_contracts)
         candidate = candidates[row.training_candidate]
@@ -595,7 +622,11 @@ def list_local_onboarding_accounts(actor, *, person_id=None, onboarding_id=None)
                     row.details.get("training_account_followup_required")
                 ),
                 **(
-                    {"exit": redact_exit(actor, row.details["local_exit"])}
+                    {
+                        "exit": redact_exit(
+                            actor, row.details["local_exit"], show_amount=show_exit_amount
+                        )
+                    }
                     if "local_exit" in row.details
                     else {"can_request_exit": True}
                     if can_request_exit and row.status == "ACTIVE" and row.person_id is None

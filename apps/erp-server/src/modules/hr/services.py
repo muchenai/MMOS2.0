@@ -138,6 +138,142 @@ def sync_all_personnel_sources(actor):
     return integration_services.sync_all_personnel_sources(actor)
 
 
+def sync_onboarding_offer_sources_action(actor):
+    from django.core.exceptions import PermissionDenied
+    from ninja.errors import HttpError
+
+    from modules.audit.services import record_business_operation
+    from modules.integration import services as integration_services
+
+    from .use_cases.onboarding_access import (
+        permits_material_review,
+        permits_offer_material_issuance,
+    )
+
+    if not (permits_material_review(actor) or permits_offer_material_issuance(actor)):
+        raise PermissionDenied
+    try:
+        result = integration_services.sync_onboarding_offer_sources(check_only=False)
+    except ValueError as exc:
+        raise HttpError(503, f"飞书 Offer 源表同步失败：{exc}") from None
+    state = result.get("state")
+    if state == "unconfigured":
+        raise HttpError(409, "当前环境未配置飞书 Offer 源表")
+    if state == "busy":
+        raise HttpError(409, "飞书 Offer 源表同步正在进行中，请稍后重试")
+    record_business_operation(
+        actor=actor,
+        action="onboarding_offer_source.synced",
+        object_type="onboarding_offer_source",
+        object_id=0,
+        after=result,
+    )
+    return result
+
+
+def sync_feishu_employment_action(
+    actor, *, batch_key, app_profile="directory", expected_digest=None
+):
+    from ninja.errors import HttpError
+
+    from modules.integration import services as integration_services
+    from modules.integration.feishu.oauth_client import FeishuError
+
+    try:
+        return integration_services.sync_feishu_employment(
+            actor,
+            batch_key=batch_key,
+            expected_digest=expected_digest,
+            app_profile=app_profile,
+        )
+    except FeishuError as exc:
+        raise HttpError(503, f"飞书通讯录读取失败：{exc}") from None
+
+
+def backfill_work_experience_action(actor, *, kind, after_id=0, page_size=200, max_pages=5):
+    from ninja.errors import HttpError
+
+    from modules.audit.services import record_business_operation
+
+    from .use_cases.onboarding_access import authorize_onboarding_action
+    from .use_cases.people import require_people_admin
+
+    if kind == "person":
+        require_people_admin(actor, "edit_person")
+    else:
+        authorize_onboarding_action(actor, "hr.change_candidate")
+    pages = 0
+    scanned = 0
+    scheduled = 0
+    last_id = after_id
+    has_more = False
+    try:
+        while pages < max_pages:
+            result = backfill_work_experience_page(kind=kind, after_id=last_id, limit=page_size)
+            pages += 1
+            scanned += result["scanned"]
+            scheduled += result["scheduled"]
+            last_id = result["last_id"]
+            if result["scanned"] < page_size:
+                has_more = False
+                break
+            has_more = True
+    except ValueError as exc:
+        if str(exc) == "work_experience_disabled":
+            raise HttpError(409, "当前环境未开启工作经历提取功能") from None
+        raise HttpError(422, f"工作经历补提参数无效：{exc}") from None
+    summary = {
+        "kind": kind,
+        "pages": pages,
+        "scanned": scanned,
+        "scheduled": scheduled,
+        "last_id": last_id,
+        "has_more": has_more,
+    }
+    record_business_operation(
+        actor=actor,
+        action="work_experience.backfill_requested",
+        object_type="work_experience",
+        object_id=last_id,
+        after=summary,
+    )
+    return summary
+
+
+def backfill_personnel_attachment_archives_action(actor, *, apply=False, after_id=0, limit=200):
+    from ninja.errors import HttpError
+
+    from modules.audit.services import record_business_operation
+    from modules.integration import services as integration_services
+
+    from .use_cases.people import require_people_admin
+
+    require_people_admin(actor, "edit_person")
+    try:
+        result = integration_services.backfill_personnel_attachment_archives(
+            after_id=after_id, limit=limit, apply=apply
+        )
+    except ValueError as exc:
+        if str(exc) == "personnel_source_unconfigured":
+            raise HttpError(409, "尚未配置飞书人员主库来源映射") from None
+        raise HttpError(422, f"人员附件补齐参数无效：{exc}") from None
+    summary = {
+        "apply": apply,
+        "matched": result["matched"],
+        "after_id": result["after_id"],
+        "has_more": result["matched"] >= limit,
+    }
+    if apply:
+        record_business_operation(
+            actor=actor,
+            action="personnel_source.attachment_backfill_requested",
+            object_type="personnel_source",
+            object_id=summary["after_id"],
+            after=summary,
+        )
+    return summary
+
+
 def training_checkout_session(request):
     from .use_cases.training_checkout_identity import checkout_oauth_configured, checkout_principal
     from .use_cases.training_checkouts import LANGUAGES, LOCATIONS

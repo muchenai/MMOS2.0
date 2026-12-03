@@ -9,8 +9,8 @@ import { ExternalPersonCommand, type Command } from "./ExternalPersonCommand";
 
 const identityLabel = (value: string) => value === "VERIFIED" ? "已核实" : value === "MERGED" ? "已关联" : value === "UNVERIFIED" ? "未核实" : "—";
 const dates = [
-  { title: "首次参与日期", dataIndex: "first_work_date", render: (value: string | null) => value || "—" },
-  { title: "最近参与日期", dataIndex: "last_work_date", render: (value: string | null) => value || "—" },
+  { title: "首次参与日期", dataIndex: "first_work_date", width: 130, render: (value: string | null) => value || "—" },
+  { title: "最近参与日期", dataIndex: "last_work_date", width: 130, render: (value: string | null) => value || "—" },
 ];
 
 export function ExternalPeoplePage({ navigate }: { navigate: (path: string) => void }) {
@@ -53,19 +53,19 @@ export function ExternalPeoplePage({ navigate }: { navigate: (path: string) => v
   </FilterPanel>}>
     {state.data && state.error && <Alert type="warning" title="名单刷新失败，显示上次结果"
       action={<Button onClick={state.reload}>重试</Button>} />}
-    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<ExternalPersonRow> sticky bordered rowKey="id" dataSource={state.data.items} scroll={{ x: 1000 }}
+    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<ExternalPersonRow> sticky bordered rowKey="id" dataSource={state.data.items} scroll={{ x: 1160 }}
       pagination={{ current: query.offset / query.limit + 1, pageSize: query.limit, total: state.data.count, showSizeChanger: false, onChange: page => setQuery(value => ({ ...value, offset: (page - 1) * value.limit })) }}
       columns={[
-        { title: "人员编号", dataIndex: "subject_code", render: (value, row) => <Button type="link" onClick={() => navigate(`/external-people/${row.id}`)}>{value}</Button> },
-        { title: "来源姓名", dataIndex: "display_name" },
-        { title: "身份状态", dataIndex: "identity_status", render: identityLabel },
-        { title: '项目核对', render: (_, row) => row.relation_review_state === 'PENDING_REVIEW' ? <Tag color="orange">项目关系冲突待核对</Tag> : '正常' },
-        { title: "参与项目", dataIndex: "projects", render: (projects: ExternalPersonRow["projects"]) => {
+        { title: "人员编号", dataIndex: "subject_code", width: 240, render: (value, row) => <Button type="link" style={{ paddingInline: 0, height: "auto", whiteSpace: "normal", textAlign: "left" }} onClick={() => navigate(`/external-people/${row.id}`)}>{value}</Button> },
+        { title: "来源姓名", dataIndex: "display_name", width: 120 },
+        { title: "身份状态", dataIndex: "identity_status", width: 100, render: identityLabel },
+        { title: '项目核对', width: 140, render: (_, row) => row.relation_review_state === 'PENDING_REVIEW' ? <Tag color="orange">项目关系冲突待核对</Tag> : '正常' },
+        { title: "参与项目", dataIndex: "projects", width: 300, render: (projects: ExternalPersonRow["projects"]) => {
           if (currentProjectsAvailable) {
             const project = projects[0];
             if (!project || projects.length !== 1 || !Number.isSafeInteger(project.project_id) || project.project_id < 1)
               return "暂无明确的当前项目";
-            return <Button type="link" onClick={() => navigate(`/projects/${project.project_id}/external-metrics`)}>
+            return <Button type="link" style={{ paddingInline: 0, height: "auto", whiteSpace: "normal", textAlign: "left" }} onClick={() => navigate(`/projects/${project.project_id}/external-metrics`)}>
               {project.project_code} {project.project_name} · 产量
             </Button>;
           }

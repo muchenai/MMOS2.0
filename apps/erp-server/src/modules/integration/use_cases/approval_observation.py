@@ -10,8 +10,9 @@ from django.db import connection, transaction
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
+from ..feishu.approval_field_mapping import MAPPINGS
 from ..feishu.apps import approval_app
-from ..feishu.attendance_forms import LEAVE_CODE, OVERTIME_CODE
+from ..feishu.attendance_forms import attendance_codes
 from ..feishu.event_verifier import (
     VerificationError,
     approval_observation_codes,
@@ -131,7 +132,9 @@ def observe_approval_event(body: bytes):
         if not created and (row.provider != PROVIDER or row.payload_hash != event.payload_hash):
             raise VerificationError("approval_observation_conflict")
         profile = pilot_profile()
-        if created and event.approval_code in {LEAVE_CODE, OVERTIME_CODE}:
+        att_codes = set(attendance_codes())
+        executable_codes = {mapping.approval_code for mapping in MAPPINGS.values()}
+        if created and event.approval_code in att_codes:
             from ..services import request_attendance_event_read
 
             request_attendance_event_read(row.pk)
@@ -145,8 +148,9 @@ def observe_approval_event(body: bytes):
             transaction.on_commit(lambda: record_outing_test_event(row), robust=True)
         if (
             created
+            and event.approval_code in executable_codes
             and event.approval_code not in OUTING_CODES
-            and event.approval_code not in {LEAVE_CODE, OVERTIME_CODE}
+            and event.approval_code not in att_codes
             and (profile is None or event.approval_code != profile.code)
             and settings.FEISHU_APPROVAL_EXECUTION_ENABLED
         ):

@@ -1,4 +1,5 @@
-from dataclasses import dataclass
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass, replace
 
 
 @dataclass(frozen=True)
@@ -17,7 +18,7 @@ class ApprovalFieldMapping:
     subject_fallback: str = ""
 
 
-MAPPINGS = {
+_DEFAULT_MAPPINGS: dict[str, ApprovalFieldMapping] = {
     "PERSONAL_INFO_CHANGE": ApprovalFieldMapping(
         approval_type="PERSONAL_INFO_CHANGE",
         approval_code="8E839A6D-2FCF-4DA5-9AB3-642E595C590D",
@@ -63,6 +64,9 @@ MAPPINGS = {
             "summary": "widget15995581782610001",
             "values_statement": "widget17889192610250001",
             "career_plan": "widget17889195746900001",
+            "total_score": "widget17870301491330001",
+            "probation_result": "widget17870303331010001",
+            "conversion_type": "widget17887470103640001",
         },
         identity_source="form.applicant -> Feishu user -> employee_no",
         notes="部门、职位和入职时间来自多维表格引用控件，不直接当作员工主数据。",
@@ -75,13 +79,25 @@ MAPPINGS = {
         approval_code="BAAD6E8C-6B51-4F1A-A32D-A91499D2AC4F",
         fields={
             "applicant": "widget17890243254280001",
+            "current_department": "widget17890243254270001",
+            "current_position": "widget17890243254310001",
+            "current_work_location": "widget17891401240660001",
             "application_type": "widget17890161568090001",
+            "location_change_mode": "widget17890163421450001",
             "department": "widget17890217505770001",
             "position": "widget17890217505770002",
             "effective_date": "widget17891113699580001",
             # 同一张表单的地点分支有自己的目标控件和生效日期。
             "work_location": "widget17917966018810001",
             "work_location_effective_date": "widget17929861552220001",
+            "reason": "widget17890241150610001",
+            "grade_suggestion": "widget17890332190610001",
+            "hr_grade_suggestion": "widget17890333898540001",
+            "job_level": "widget17916017630480001",
+            "management_level": "widget17916018312970001",
+            "capability_level": "widget17916030629550001",
+            "salary_effective_date": "widget17893123532520001",
+            "hr_salary_note": "widget17890167905940001",
         },
         identity_source="form.work_account contact -> scoped FeishuPersonMapping -> employee_no",
         notes=(
@@ -110,7 +126,7 @@ MAPPINGS = {
 # These definitions are verified for read-only approval display. They are kept
 # outside MAPPINGS so observation and execution cannot treat them as lifecycle
 # approval evidence or create an ERP write job.
-READ_ONLY_MAPPINGS = {
+_DEFAULT_READ_ONLY_MAPPINGS: dict[str, ApprovalFieldMapping] = {
     "BUSINESS_TRIP": ApprovalFieldMapping(
         approval_type="BUSINESS_TRIP",
         approval_code="983AE0B1-8BD9-47D8-85CA-C9CE7C8CA119",
@@ -147,11 +163,7 @@ READ_ONLY_MAPPINGS = {
             "after_management": "widget17901287309010001",
             "after_capability": "widget17901287315170001",
             "effective_date": "widget17901289707270001",
-            "probation_result": "widget17870303331010001",
-            "conversion_type": "widget17887470103640001",
-            "probation_base": "widget17889317952140001",
-            "probation_capability": "widget17889318113230001",
-            "probation_management": "widget17889318208160001",
+            "hr_note": "widget17901289312300001",
         },
         identity_source="form.employee contact -> scoped FeishuPersonMapping -> employee_no",
         notes="只读查询映射。薪资金额和附件不进入人员状态或薪资生效写入链路，人员控件多选时保留未关联状态。",
@@ -245,7 +257,108 @@ READ_ONLY_MAPPINGS = {
 }
 
 
-DISPLAY_MAPPINGS = {**MAPPINGS, **READ_ONLY_MAPPINGS}
+_DEFAULT_DISPLAY_MAPPINGS: dict[str, ApprovalFieldMapping] = {
+    **_DEFAULT_MAPPINGS,
+    **_DEFAULT_READ_ONLY_MAPPINGS,
+}
+
+
+def _configured_overrides() -> dict:
+    from django.conf import settings
+
+    raw = getattr(settings, "FEISHU_HR_APPROVAL_OVERRIDES", None)
+    return raw if isinstance(raw, dict) and raw else {}
+
+
+def _merge_override(base: ApprovalFieldMapping, override: object) -> ApprovalFieldMapping:
+    if isinstance(override, str):
+        code = override.strip()
+        return replace(base, approval_code=code) if code else base
+    if not isinstance(override, dict):
+        return base
+    code = override.get("approval_code")
+    next_code = code.strip() if isinstance(code, str) and code.strip() else base.approval_code
+    next_fields = dict(base.fields)
+    raw_fields = override.get("fields")
+    if isinstance(raw_fields, dict):
+        for key, value in raw_fields.items():
+            if isinstance(key, str) and isinstance(value, str) and value.strip():
+                next_fields[key] = value.strip()
+    next_subject = base.subject_widget_id
+    raw_subject = override.get("subject_widget_id")
+    if isinstance(raw_subject, str) and raw_subject.strip():
+        next_subject = raw_subject.strip()
+    elif base.subject_widget_id:
+        for logical_key, original_widget in base.fields.items():
+            if original_widget == base.subject_widget_id and logical_key in next_fields:
+                next_subject = next_fields[logical_key]
+                break
+    next_containers = base.container_widget_ids
+    raw_containers = override.get("container_widget_ids")
+    if isinstance(raw_containers, (list, tuple)):
+        cleaned = tuple(
+            item.strip() for item in raw_containers if isinstance(item, str) and item.strip()
+        )
+        if cleaned:
+            next_containers = cleaned
+    return replace(
+        base,
+        approval_code=next_code,
+        fields=next_fields,
+        subject_widget_id=next_subject,
+        container_widget_ids=next_containers,
+    )
+
+
+def _resolved_map(
+    base_map: dict[str, ApprovalFieldMapping],
+) -> dict[str, ApprovalFieldMapping]:
+    overrides = _configured_overrides()
+    if not overrides:
+        return base_map
+    resolved = {
+        key: _merge_override(mapping, overrides.get(key))
+        for key, mapping in base_map.items()
+    }
+    seen_codes: set[str] = set()
+    for mapping in resolved.values():
+        if mapping.approval_code in seen_codes:
+            raise ValueError(f"duplicate approval_code override: {mapping.approval_code}")
+        seen_codes.add(mapping.approval_code)
+    return resolved
+
+
+class _OverridableMappings(Mapping[str, ApprovalFieldMapping]):
+    """Read-only mapping view that transparently applies FEISHU_HR_APPROVAL_OVERRIDES."""
+
+    def __init__(self, base: dict[str, ApprovalFieldMapping]):
+        self._base = base
+
+    def _current(self) -> dict[str, ApprovalFieldMapping]:
+        return _resolved_map(self._base)
+
+    def __getitem__(self, key: str) -> ApprovalFieldMapping:
+        return self._current()[key]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._base)
+
+    def __len__(self) -> int:
+        return len(self._base)
+
+
+MAPPINGS: Mapping[str, ApprovalFieldMapping] = _OverridableMappings(_DEFAULT_MAPPINGS)
+READ_ONLY_MAPPINGS: Mapping[str, ApprovalFieldMapping] = _OverridableMappings(
+    _DEFAULT_READ_ONLY_MAPPINGS
+)
+DISPLAY_MAPPINGS: Mapping[str, ApprovalFieldMapping] = _OverridableMappings(
+    _DEFAULT_DISPLAY_MAPPINGS
+)
+
+
+def default_display_mappings() -> dict[str, ApprovalFieldMapping]:
+    """Return immutable baseline production mappings (ignoring runtime overrides)."""
+    return _DEFAULT_DISPLAY_MAPPINGS
 
 
 def get_approval_mapping(approval_type: str) -> ApprovalFieldMapping:

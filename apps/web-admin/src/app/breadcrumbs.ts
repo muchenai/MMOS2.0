@@ -4,7 +4,7 @@ import { normalizePath } from "./router";
 import { isRetiredAttendancePath } from "../features/attendance-month/navigation";
 import { requirementSection } from "../features/projects/requirementSections";
 import { financeApprovalNavigationSection, financeApprovalSectionPath } from "../features/finance-approvals/presentation";
-import { canonicalApprovalPath, HR_APPROVAL_ROOT, HR_APPROVAL_TYPES, isApprovalCategoryPath, LEGACY_ONBOARDING_APPROVAL } from '../features/hr/approvalSections';
+import { approvalDetailTitle, canonicalApprovalPath, HR_APPROVAL_ROOT, HR_APPROVAL_TYPES, isApprovalCategoryPath, lastApprovalReturnPath, LEGACY_ONBOARDING_APPROVAL } from '../features/hr/approvalSections';
 
 const detailLabels: Record<string, string> = {
   projects: "项目详情", requirements: "需求详情", applications: "立项申请详情",
@@ -38,7 +38,7 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
     : isApprovalCategoryPath(currentPath) ? currentLabel
     : canonicalApproval !== currentPath ? currentLabel : undefined;
   if (approvalLabel && labels.has(HR_APPROVAL_ROOT)) {
-    return [root, { label: '人事审批', href: HR_APPROVAL_ROOT }, { label: approvalLabel }];
+    return [root, { label: '人事审批' }, { label: approvalLabel }];
   }
   if (currentPath === HR_APPROVAL_TYPES) return [root, { label: '页面不存在或无权访问' }];
   if (labels.has("/output-attendance")) {
@@ -87,6 +87,9 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
   if (/^\/hr\/candidates\/[1-9]\d*$/.test(currentPath) && labels.has("/hr/candidates")) {
     return [root, { label: "候选人库", href: "/hr/candidates" }, { label: "候选人详情" }];
   }
+  if (/^\/hr\/onboarding\/[1-9]\d*$/.test(currentPath) && labels.has("/hr/onboarding")) {
+    return [root, { label: labels.get("/hr/onboarding")!, href: "/hr/onboarding" }, { label: "入职办理" }];
+  }
   const group = /^\/(acceptance-groups|finance-groups)\/\d+$/.exec(currentPath);
   if (group) {
     const parent = group[1] === "finance-groups" ? "/invoices" : "/acceptances";
@@ -111,13 +114,21 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
       { label: creation[1] === "projects" ? "创建项目" : "创建需求" }];
   }
   if (currentPath === "/requirements/new") return [root, { label: "创建需求" }];
-  const detail = /^\/(projects|requirements|applications|trials|todos|quotations|recruitment-requests|people|hr-approvals|personnel-changes)\/([^/]+)$/.exec(currentPath);
+  const detail = /^\/(projects|requirements|applications|trials|todos|quotations|recruitment-requests|people|hr-approvals|personnel-changes|external-people)\/([^/]+)$/.exec(currentPath);
   const amendment = /^\/quotations\/(\d+)\/(amend|adjustments|amendments\/\d+)$/.exec(currentPath);
   if (amendment && labels.has("/quotations")) return [root, { label: labels.get("/quotations")!, href: "/quotations" }, { label: "报价详情", href: `/quotations/${amendment[1]}` }, { label: amendment[2] === "amend" ? "修改报价" : amendment[2] === "adjustments" ? "报价财务差额" : "报价修改记录" }];
   if (/^\/quotations\/\d+\/edit$/.test(currentPath) && labels.has("/quotations")) {
     return [root, { label: labels.get("/quotations")!, href: "/quotations" }, { label: "项目报价" }];
   }
   if (detail && (detail[1] === 'hr-approvals' || /^\d+$/.test(detail[2])) && labels.has(`/${detail[1]}`)) {
+    if (detail[1] === 'hr-approvals') {
+      const returnPath = lastApprovalReturnPath();
+      const returnLabel = returnPath ? labels.get(returnPath) : undefined;
+      const leafLabel = approvalDetailTitle(returnPath);
+      return returnPath && returnLabel
+        ? [root, { label: '人事审批' }, { label: returnLabel, href: returnPath }, { label: leafLabel }]
+        : [root, { label: labels.get('/hr-approvals')!, href: returnPath ?? '/hr-approvals' }, { label: leafLabel }];
+    }
     return [root, { label: labels.get(`/${detail[1]}`)!, href: `/${detail[1]}` }, { label: detailLabels[detail[1]] }];
   }
   const quoteHistory = /^\/quotations\/(\d+)\/history\/(\d+)$/.exec(currentPath);

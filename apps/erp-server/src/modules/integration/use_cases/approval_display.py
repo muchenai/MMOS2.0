@@ -49,9 +49,9 @@ EXECUTION_ERRORS = {
     "approval_detail_not_current": "飞书审批状态正在同步更新，请稍后重新核验",
     "approval_revoked_after_effect": "生效后审批已撤销，需要人工补偿",
     "approval_no_longer_approved": "审批已取消或撤销，计划已停止",
-    "approval_not_approved": "审批尚未处于已通过状态，暂不执行写回",
+    "approval_not_approved": "审批尚未通过，暂未同步到系统",
     "approval_transfer_kind_unsupported": (
-        "当前申请类型不支持自动写回（仅支持调岗或工作地点变更），需要人工核实"
+        "当前申请类型暂不支持自动同步（仅支持调岗或工作地点变更），请人工核实"
     ),
     "approval_target_mapping_required": (
         "目标部门或职位尚未配置映射，请先在飞书同步中心完成映射后重新核验"
@@ -529,7 +529,15 @@ def approval_display_detail(actor, instance_code):
                 target[key + "_id"], target[key + "_name"] = obj.pk, getattr(obj, label)
     reason = result["execution_error"]
     if not reason and not result["execution_job_id"] and row.status == "OBSERVED":
-        reason = "仅观察留存，尚未执行 ERP 人事变更"
+        if row.approval_status == "PENDING":
+            reason = "飞书审批尚未通过，待审批通过后再按策略处理"
+        elif row.approval_status == "APPROVED" and result["approval_type"] in {
+            "POSITION_TRANSFER",
+            "PROBATION_CONVERSION",
+            "RESIGNATION",
+            "PERSONAL_INFO_CHANGE",
+        }:
+            reason = "当前未开启审批自动生效，仅作记录留存"
     if result["metadata_status"] == "NOT_READ":
         reason = (reason + "；" if reason else "") + "详情未读取"
     before, after = None, None

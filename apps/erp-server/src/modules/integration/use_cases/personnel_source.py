@@ -103,6 +103,56 @@ ATTACHMENT_FIELDS = {
     "学信网报告（在校生）/毕业证、学位证（毕业生）",
     "简历汇总",
 }
+MASKED_NUMBER_FIELDS = {
+    "身份证号",
+    "港澳通行证",
+    "台胞证",
+    "护照号",
+    "中国银行卡号",
+    "浙商银行卡号",
+    "招商银行卡号",
+    "其他银行卡号",
+    "银行卡号（工商银行）",
+    "工商银行卡号",
+}
+
+
+def _canonical_field_name(name):
+    return re.sub(r"[\s()（）]+", "", str(name))
+
+
+_CANONICAL_SENSITIVE_PROFILE_FIELDS = {_canonical_field_name(n) for n in SENSITIVE_PROFILE_FIELDS}
+_CANONICAL_CONTACT_PROFILE_FIELDS = {_canonical_field_name(n) for n in CONTACT_PROFILE_FIELDS}
+_CANONICAL_BANK_FIELDS = {_canonical_field_name(n) for n in BANK_FIELDS}
+_CANONICAL_PAYROLL_FIELDS = {_canonical_field_name(n) for n in PAYROLL_FIELDS}
+_CANONICAL_ATTACHMENT_FIELDS = {_canonical_field_name(n) for n in ATTACHMENT_FIELDS}
+_CANONICAL_MASKED_NUMBER_FIELDS = {_canonical_field_name(n) for n in MASKED_NUMBER_FIELDS}
+
+
+def _extract_plain_text(value):
+    if value is None or isinstance(value, bool):
+        return ""
+    if isinstance(value, (int, float)):
+        return str(value).strip()
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, list):
+        return "".join(_extract_plain_text(item) for item in value).strip()
+    if isinstance(value, dict):
+        if "value" in value:
+            return _extract_plain_text(value.get("value"))
+        if "text" in value:
+            return _extract_plain_text(value.get("text"))
+    return ""
+
+
+def _mask_number_value(value):
+    text = _extract_plain_text(value)
+    if not text:
+        return None
+    if len(text) <= 4:
+        return "*" * len(text)
+    return "*" * (len(text) - 4) + text[-4:]
 
 
 def _person(actor, person_id):
@@ -137,15 +187,16 @@ def _all_permission(actor, code):
 
 
 def _value_visible(name, *, profile, bank, payroll, attachments):
-    if name in BANK_FIELDS:
-        return bank and (name not in ATTACHMENT_FIELDS or attachments)
-    if name in PAYROLL_FIELDS:
+    canonical = _canonical_field_name(name)
+    if canonical in _CANONICAL_BANK_FIELDS:
+        return bank and (canonical not in _CANONICAL_ATTACHMENT_FIELDS or attachments)
+    if canonical in _CANONICAL_PAYROLL_FIELDS:
         return payroll
-    if name in CONTACT_PROFILE_FIELDS:
+    if canonical in _CANONICAL_CONTACT_PROFILE_FIELDS:
         return profile or attachments
-    if name in ATTACHMENT_FIELDS:
-        return attachments and (name not in SENSITIVE_PROFILE_FIELDS or profile)
-    if name in SENSITIVE_PROFILE_FIELDS:
+    if canonical in _CANONICAL_ATTACHMENT_FIELDS:
+        return attachments and (canonical not in _CANONICAL_SENSITIVE_PROFILE_FIELDS or profile)
+    if canonical in _CANONICAL_SENSITIVE_PROFILE_FIELDS:
         return profile
     return True
 
@@ -332,21 +383,25 @@ def _projection(actor, person_id, row=None):
             payroll=payroll,
             attachments=attachments,
         )
+        raw_present = value is not None
+        canonical = _canonical_field_name(name)
         field_id = fields.get(name) if isinstance(fields, dict) else None
-        if name in ATTACHMENT_FIELDS and visible:
+        if canonical in _CANONICAL_ATTACHMENT_FIELDS and visible:
             value = _master_attachment_versions(
                 person_id,
                 field_id,
                 value if attachment_mapping_verified and _valid_id(field_id) else None,
-                [file for file in archives if file.field_name == name],
+                [file for file in archives if _canonical_field_name(file.field_name) == canonical],
                 row.source_record_id if row else "",
             )
+        elif visible and canonical in _CANONICAL_MASKED_NUMBER_FIELDS:
+            value = _mask_number_value(value)
         values.append(
             {
                 "name": name,
                 "field_id": field_id,
                 "value": value if visible else None,
-                "redacted": bool(value is not None and not visible),
+                "redacted": bool(raw_present and not visible),
             }
         )
     if row is None:

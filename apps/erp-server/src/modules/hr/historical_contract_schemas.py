@@ -90,6 +90,7 @@ class HistoricalFieldChange(Schema):
 class HistoricalContractChange(Schema):
     id: int
     actor_id: int | None
+    actor_name: str | None = None
     created_at: datetime
     revision: int | None
     reason: str

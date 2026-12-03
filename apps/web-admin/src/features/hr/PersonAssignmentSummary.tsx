@@ -7,7 +7,7 @@ const assignmentStatusLabels: Record<Schema['PersonDetail']['assignment_status']
   COMPANY_UNCONFIRMED: '公司待核对',
   NO_CURRENT_ASSIGNMENT: '暂无当前任职',
   ASSIGNMENT_CONFLICT: '任职关系冲突',
-  PROJECTION_CONFLICT: '投影结果冲突',
+  PROJECTION_CONFLICT: '任职信息冲突',
   STRUCTURE_INVALID: '组织结构待核对',
   READ_CHANGED: '读取期间发生变化',
 };

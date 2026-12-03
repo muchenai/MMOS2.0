@@ -10,7 +10,7 @@ import { PilotNavigationProvider } from '../../shared/navigation/PilotNavigation
 import { ApprovalListPage } from './ApprovalListPage';
 import { OfferMaterialsPage } from './OfferMaterialsPage';
 import { PersonnelChangesPage } from './PersonnelChangesPage';
-import { approvalCategoryPath, type ApprovalDefinition, type ApprovalDirectory } from './approvalSections';
+import { approvalCategoryPath, clearApprovalReturnPath, rememberApprovalReturnPath, type ApprovalDefinition, type ApprovalDirectory } from './approvalSections';
 
 const { get, post, put } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }));
 vi.mock('../../shared/api/client', () => ({ erpApi: { GET: get, POST: post, PUT: put } }));
@@ -235,7 +235,7 @@ it('provides scoped HR destinations and removes identity linking even when its o
 it('shows separate statuses, unknown metadata, server-wide counts and keyboard row navigation', async () => {
   page('/hr-approvals/transfer');
   expect(await screen.findByRole('columnheader', { name: '飞书审批状态' })).toBeInTheDocument();
-  expect(screen.getByRole('columnheader', { name: 'ERP同步状态' })).toBeInTheDocument();
+  expect(screen.getByRole('columnheader', { name: '系统同步状态' })).toBeInTheDocument();
   expect(screen.getByRole('cell', { name: '仅观察' })).toBeInTheDocument();
   expect(screen.getByRole('cell', { name: '待审批' })).toBeInTheDocument();
   expect(screen.getAllByText('待读取').length).toBeGreaterThan(0);
@@ -424,13 +424,12 @@ it('sends server search, inclusive end date and page offset rather than filterin
   await waitFor(() => expect(get).toHaveBeenLastCalledWith('/api/v1/integrations/feishu/approvals', expect.objectContaining({ params: { query: expect.objectContaining({ offset: 20, q: 'E007' }) } })));
 });
 
-it('opens the approval directory without treating pending types as approval instances', async () => {
+it('redirects the retired /hr-approvals root directly to the last visited or first category', async () => {
+  clearApprovalReturnPath();
+  rememberApprovalReturnPath(approvalCategoryPath('PROBATION_CONVERSION'));
   page('/hr-approvals');
-  await screen.findByRole('heading', { name: '人事审批' });
-  for (const item of directoryItems) expect(screen.getByRole('button', { name: item.name })).toBeInTheDocument();
-  expect(screen.getAllByText('审批记录待接入')).toHaveLength(1);
-  expect(screen.getAllByText('接入暂缓')).toHaveLength(1);
-  expect(get).not.toHaveBeenCalled();
+  await screen.findByRole('heading', { name: '转正申请' });
+  expect(navigate).toHaveBeenCalledWith(approvalCategoryPath('PROBATION_CONVERSION'));
 });
 
 it('guides the old onboarding approval link only to a permitted onboarding checklist', async () => {
@@ -627,7 +626,7 @@ it.each(['probation', 'transfer', 'resignation'])('restores %s filters after rea
   fireEvent.keyDown(screen.getByLabelText('搜索审批'), { key: 'Enter' });
   fireEvent.mouseDown(screen.getByRole('combobox', { name: '飞书审批状态' }));
   fireEvent.click(await screen.findByText('已通过', { selector: '.ant-select-item-option-content' }));
-  fireEvent.mouseDown(screen.getByRole('combobox', { name: 'ERP同步状态' }));
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: '系统同步状态' }));
   fireEvent.click(await screen.findByText('已接收', { selector: '.ant-select-item-option-content' }));
   fillDateInput(screen.getByLabelText('接收日期起'), '2026-10-12');
   fillDateInput(screen.getByLabelText('接收日期止'), '2026-10-13');
@@ -644,7 +643,7 @@ it.each(['probation', 'transfer', 'resignation'])('restores %s filters after rea
   expect(screen.getByLabelText('接收日期止')).toHaveValue('2026-10-13');
   expect(screen.getByTitle('2')).toHaveClass('ant-pagination-item-active');
   expect(screen.getByRole('combobox', { name: '飞书审批状态' }).closest('.ant-select')).toHaveTextContent('已通过');
-  expect(screen.getByRole('combobox', { name: 'ERP同步状态' }).closest('.ant-select')).toHaveTextContent('已接收');
+  expect(screen.getByRole('combobox', { name: '系统同步状态' }).closest('.ant-select')).toHaveTextContent('已接收');
   expect(get).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ params: { query: expect.objectContaining(query) } }));
   view.rerender(rememberedPage(`/hr-approvals/${section === 'transfer' ? 'probation' : 'transfer'}`));
   await waitFor(() => expect(get).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ params: { query: expect.objectContaining({ q: '', offset: 0 }) } })));
@@ -754,4 +753,76 @@ it('saves and registers the onboarding location with the displayed record versio
   ));
   expect(await screen.findByText('已登记到人员主库')).toBeInTheDocument();
   await waitFor(() => expect(screen.getAllByText('测试总部').length).toBeGreaterThan(1));
+});
+
+it('formats feishu_source values, dates, attachments, and bank source references without raw JSON or technical keys', async () => {
+  const hash = 'a'.repeat(64);
+  get.mockResolvedValue(ok({
+    ...person,
+    dossier: { state: 'AVAILABLE', attachment_fields: [], approval_attachments: [], approved_info_review_required: false, values: { gender: '男', phone: null } },
+    benefits: {
+      bank_accounts: [{
+        account_id: 9,
+        bank_name: '中国银行',
+        account_number: '****2749',
+        branch_name: '测试支行',
+        attachment: '飞书来源有附件',
+        source: '飞书人员主库',
+        state: 'VERIFIED',
+        reason: null,
+        source_records: ['feishu:recvtjQ9KyfYU1:中国银行卡号'],
+        source_details: [{
+          reference: 'feishu:recvtjQ9KyfYU1:中国银行卡号',
+          bank_name: '中国银行',
+          branch_name: '测试支行',
+          has_attachment: true,
+          attachments: [{ name: '中国银行卡.pdf', download_url: `/api/v1/hr/people/7/feishu-source/attachments/fld_bank/${hash}`, state: 'ARCHIVED' }],
+        }],
+      }],
+      bank: {},
+      benefits: {},
+    },
+    feishu_source: {
+      state: 'AVAILABLE',
+      source: 'FEISHU_PERSONNEL_MASTER',
+      source_record_id: 'recvtjQ9KyfYU1',
+      mapped_field_count: 6,
+      last_success_at: '2026-12-03T08:00:00Z',
+      last_attempt_at: '2026-12-03T08:00:00Z',
+      failure_reason: null,
+      fields: [
+        { name: '专业', value: [{ text: '电子信息工程', type: 'text' }], redacted: false },
+        { name: '交付线归属 (自动)', value: { type: 1, value: [{ text: '标注交付线', type: 'text' }] }, redacted: false },
+        { name: '社保购买开始日期', value: 1788192000000, redacted: false },
+        { name: '出勤状态关联', value: { link_record_ids: null }, redacted: false },
+        { name: '入职 PM', value: [{ id: 'ou_abc', name: '李经理', en_name: 'Li', avatar_url: 'https://example.test/a.png' }], redacted: false },
+        { name: '身份证正反面pdf文件', value: [{ name: '证件.pdf', download_url: `/api/v1/hr/people/7/feishu-source/attachments/fld_id/${hash}`, state: 'ARCHIVED' }], redacted: false },
+        { name: '其他银行卡正反面pdf文件', value: [], redacted: false },
+      ],
+    },
+  }));
+  page('/people/7', {
+    ...capabilities,
+    operations: {
+      ...capabilities.operations,
+      'annotation.view_bank_accounts': true,
+      'payroll.view_current_position_costs': true,
+    },
+  });
+  fireEvent.click(await screen.findByRole('tab', { name: '银行资料' }));
+  expect(await screen.findByText('飞书人员主库 · 中国银行卡号')).toBeInTheDocument();
+  expect(screen.getByText('来源 1（飞书人员主库 · 中国银行卡号）')).toBeInTheDocument();
+  expect(screen.queryByText(/recvtjQ9KyfYU1/)).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('tab', { name: '薪资与保障' }));
+  expect(await screen.findByText('2026-09-01')).toBeInTheDocument();
+  expect(screen.queryByText('1788192000000')).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('tab', { name: '飞书来源' }));
+  expect(await screen.findByText('飞书人员主库多维表')).toBeInTheDocument();
+  expect(screen.getByText('电子信息工程')).toBeInTheDocument();
+  expect(screen.getByText('标注交付线')).toBeInTheDocument();
+  expect(screen.getByText('李经理')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: '证件.pdf' })).toHaveAttribute('href', `/api/v1/hr/people/7/feishu-source/attachments/fld_id/${hash}`);
+  expect(screen.queryByText(/ou_abc|avatar_url|link_record_ids|FEISHU_PERSONNEL_MASTER|\[\]/)).not.toBeInTheDocument();
 });

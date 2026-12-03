@@ -13,7 +13,13 @@ from modules.annotation.models import Project
 from modules.audit.services import record_business_operation
 from modules.payroll import services as payroll
 
-from ..models import Candidate, PendingOnboarding, Person, ProjectTrainingEnrollment
+from ..models import (
+    Candidate,
+    CandidateTrainingWriteback,
+    PendingOnboarding,
+    Person,
+    ProjectTrainingEnrollment,
+)
 from .candidate_sample_supplement import lock_local_candidate_updates
 from .candidate_training import _link_with_recovery, _reconcile_after_training
 from .project_training_periods import (
@@ -42,51 +48,73 @@ def project_subsidy_days(value, maximum):
     return abs(days) if days == 0 else days
 
 
-def training_projection(actor, candidate):
-    enrollment = ProjectTrainingEnrollment.objects.filter(candidate=candidate).first()
-    if not enrollment:
-        return None
-    deadline = (
-        datetime.combine(enrollment.deadline_on, time(18), tzinfo=BUSINESS_TZ)
-        if enrollment.deadline_on
-        else None
-    )
+def training_projections(actor, candidates):
+    candidate_ids = [candidate.pk for candidate in candidates if candidate is not None]
+    if not candidate_ids:
+        return {}
+    enrollments = list(ProjectTrainingEnrollment.objects.filter(candidate_id__in=candidate_ids))
+    if not enrollments:
+        return {}
+    enrolled_ids = [enrollment.candidate_id for enrollment in enrollments]
+    latest_writebacks = {}
+    for row in CandidateTrainingWriteback.objects.filter(candidate_id__in=enrolled_ids).order_by(
+        "candidate_id", "-revision"
+    ):
+        if row.candidate_id not in latest_writebacks:
+            latest_writebacks[row.candidate_id] = row
+    from .project_training_periods import training_permission
     from .training_subsidy import can_view_amount
 
     show_money = can_view_amount(actor)
-    from .project_training_periods import training_permission
-
-    latest = candidate.training_writebacks.order_by("-revision").first()
     review = training_permission(actor, "hr.review_training_checkout")
     projects = assessment_project_ids(actor)
-    may_assess = can_assess_candidate(actor, candidate.pk, enrollment.project_id, projects=projects)
-    return {
-        "id": enrollment.pk,
-        "version": enrollment.version,
-        "project_id": enrollment.project_id,
-        "state": enrollment.state,
-        "locked_days": enrollment.locked_days,
-        "started_on": enrollment.started_on,
-        "deadline_on": enrollment.deadline_on,
-        "calendar_issue": enrollment.calendar_issue,
-        "overdue": enrollment.state == "training"
-        and deadline is not None
-        and timezone.now() > deadline,
-        "assessed_at": enrollment.assessed_at,
-        "assessed_day": enrollment.assessment.get("assessed_day"),
-        "schedule_dates": training_workday_dates(
-            enrollment.company_id, enrollment.started_on, enrollment.locked_days
-        ),
-        "can_assess": enrollment.state == "training" and may_assess,
-        "subsidy_days": enrollment.assessment.get("subsidy_days") if show_money else None,
-        "subsidy_amount": enrollment.assessment.get("subsidy_amount") if show_money else None,
-        "writeback_state": latest.state if latest else None,
-        "writeback_error": latest.error_code if latest else "",
-        "can_retry_writeback": bool(
-            latest and latest.state in {"blocked", "failed"} and (review or may_assess)
-        ),
-        "can_repair_schedule": review and not enrollment.deadline_on,
-    }
+    assessable = assessable_candidates(
+        actor,
+        [(enrollment.project_id, enrollment.candidate_id) for enrollment in enrollments],
+        projects=projects,
+    )
+    now = timezone.now()
+    schedule_cache = {}
+    projections = {}
+    for enrollment in enrollments:
+        deadline = (
+            datetime.combine(enrollment.deadline_on, time(18), tzinfo=BUSINESS_TZ)
+            if enrollment.deadline_on
+            else None
+        )
+        latest = latest_writebacks.get(enrollment.candidate_id)
+        may_assess = (enrollment.project_id, enrollment.candidate_id) in assessable
+        schedule_key = (enrollment.company_id, enrollment.started_on, enrollment.locked_days)
+        if schedule_key not in schedule_cache:
+            schedule_cache[schedule_key] = training_workday_dates(*schedule_key)
+        projections[enrollment.candidate_id] = {
+            "id": enrollment.pk,
+            "version": enrollment.version,
+            "project_id": enrollment.project_id,
+            "state": enrollment.state,
+            "locked_days": enrollment.locked_days,
+            "started_on": enrollment.started_on,
+            "deadline_on": enrollment.deadline_on,
+            "calendar_issue": enrollment.calendar_issue,
+            "overdue": enrollment.state == "training" and deadline is not None and now > deadline,
+            "assessed_at": enrollment.assessed_at,
+            "assessed_day": enrollment.assessment.get("assessed_day"),
+            "schedule_dates": schedule_cache[schedule_key],
+            "can_assess": enrollment.state == "training" and may_assess,
+            "subsidy_days": enrollment.assessment.get("subsidy_days") if show_money else None,
+            "subsidy_amount": enrollment.assessment.get("subsidy_amount") if show_money else None,
+            "writeback_state": latest.state if latest else None,
+            "writeback_error": latest.error_code if latest else "",
+            "can_retry_writeback": bool(
+                latest and latest.state in {"blocked", "failed"} and (review or may_assess)
+            ),
+            "can_repair_schedule": review and not enrollment.deadline_on,
+        }
+    return projections
+
+
+def training_projection(actor, candidate):
+    return training_projections(actor, [candidate]).get(candidate.pk)
 
 
 def project_training_detail(actor, candidate_id):

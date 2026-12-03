@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { EntityListPage } from '@mmos/ui';
+import { EntityListPage, PageState } from '@mmos/ui';
 import { Alert, Button, Empty, Flex, Input, Select, Space, Table, Tabs } from 'antd';
 import { ApiError, type Capabilities } from '../projects/api';
 import { canOperate, hasBusinessAccess } from '../projects/permissions';
@@ -29,7 +29,7 @@ export function SyncCenterPage({ capabilities, navigate }: { capabilities: Capab
   if (canOperate(capabilities, 'integration.configure_hr_approvals')) {
     return <EntityListPage title="人事审批自动生效"><ApprovalExecutionSettings capabilities={capabilities} /></EntityListPage>;
   }
-  return <Alert type="info" title="无同步配置权限" />;
+  return <PageState state="forbidden" />;
 }
 
 function DirectorySyncCenter({ capabilities, navigate }: { capabilities: Capabilities; navigate: (path: string) => void }) {

@@ -85,3 +85,35 @@ it("clears the previous candidate profile when access is denied on refresh", asy
   expect(await screen.findByText("无权查看候选人")).toBeVisible();
   expect(screen.queryByText("合成样本大学")).not.toBeInTheDocument();
 });
+
+it("formats raw boolean strings, ISO-8601 timestamps, linked record IDs, and source_record_id cleanly", async () => {
+  api.candidateDetail.mockResolvedValue({
+    ...candidate,
+    detail_groups: [
+      {
+        key: "basic",
+        label: "基础信息",
+        fields: [
+          { key: "source_record_id", label: "源记录标识", value: "reczz28geGXas7i5", source_value: "reczz28geGXas7i5", redacted: false, source_field: false },
+          { key: "source_phone_valid", label: "来源手机号判断", value: "true", source_value: "true", redacted: false, source_field: true },
+        ],
+      },
+      {
+        key: "recruitment",
+        label: "招聘跟进",
+        fields: [
+          { key: "interview_registration", label: "面试登记", value: { linked_record_ids: ["reczz28ecyFH1STq"] }, source_value: null, redacted: false, source_field: true },
+          { key: "source_created_at", label: "来源创建时间", value: "2026-12-02T18:31:53+08:00", source_value: "2026-12-02T18:31:53+08:00", redacted: false, source_field: true },
+        ],
+      },
+    ],
+  });
+  render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}>
+    <CandidateDetailPage id={42} navigate={vi.fn()} />
+  </ConfigProvider></AppProviders>);
+  expect(await screen.findByText("已关联飞书记录")).toBeVisible();
+  expect(screen.getByText("是")).toBeVisible();
+  expect(screen.getByText("已关联 1 条记录")).toBeVisible();
+  expect(screen.getByText("2026-12-02 18:31")).toBeVisible();
+  expect(screen.queryByText(/reczz28|2026-12-02T18:31/)).not.toBeInTheDocument();
+});

@@ -522,3 +522,15 @@ it("navigates from an actual finance todo click to its billing request", async (
   expect(new URLSearchParams(window.location.search).get("return_to")).toBe("/todos?todo_category=INVOICE");
   expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/billing-requests", expect.objectContaining({ params: { query: expect.objectContaining({ billing_request_id: 7 }) } }));
 });
+
+it("shows the consistent forbidden state instead of read failure when PM visits /directory-sync directly", async () => {
+  window.history.replaceState(null, "", "/directory-sync");
+  get.mockImplementation((requestPath: string) => Promise.resolve({
+    data: requestPath === "/api/v1/iam/session" ? authorized : pmCapabilities,
+    response: new Response(null, { status: 200 }),
+  }));
+  renderApp();
+  await screen.findByText("对象不存在或当前账号无权访问");
+  expect(screen.queryByText("读取失败，请重试")).not.toBeInTheDocument();
+  expect(get.mock.calls.some(([requestPath]) => String(requestPath).includes("/integrations/feishu/directory/"))).toBe(false);
+});
