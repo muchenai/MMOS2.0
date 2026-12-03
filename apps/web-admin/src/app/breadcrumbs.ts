@@ -4,7 +4,7 @@ import { normalizePath } from "./router";
 import { isRetiredAttendancePath } from "../features/attendance-month/navigation";
 import { requirementSection } from "../features/projects/requirementSections";
 import { financeApprovalNavigationSection, financeApprovalSectionPath } from "../features/finance-approvals/presentation";
-import { canonicalApprovalPath, HR_APPROVAL_ROOT, HR_APPROVAL_TYPES, isApprovalCategoryPath, lastApprovalReturnPath, LEGACY_ONBOARDING_APPROVAL } from '../features/hr/approvalSections';
+import { approvalDetailTitle, canonicalApprovalPath, HR_APPROVAL_ROOT, HR_APPROVAL_TYPES, isApprovalCategoryPath, lastApprovalReturnPath, LEGACY_ONBOARDING_APPROVAL } from '../features/hr/approvalSections';
 
 const detailLabels: Record<string, string> = {
   projects: "项目详情", requirements: "需求详情", applications: "立项申请详情",
@@ -121,9 +121,10 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
     if (detail[1] === 'hr-approvals') {
       const returnPath = lastApprovalReturnPath();
       const returnLabel = returnPath ? labels.get(returnPath) : undefined;
+      const leafLabel = approvalDetailTitle(returnPath);
       return returnPath && returnLabel
-        ? [root, { label: '人事审批' }, { label: returnLabel, href: returnPath }, { label: detailLabels['hr-approvals'] }]
-        : [root, { label: labels.get('/hr-approvals')!, href: returnPath ?? '/hr-approvals' }, { label: detailLabels['hr-approvals'] }];
+        ? [root, { label: '人事审批' }, { label: returnLabel, href: returnPath }, { label: leafLabel }]
+        : [root, { label: labels.get('/hr-approvals')!, href: returnPath ?? '/hr-approvals' }, { label: leafLabel }];
     }
     return [root, { label: labels.get(`/${detail[1]}`)!, href: `/${detail[1]}` }, { label: detailLabels[detail[1]] }];
   }

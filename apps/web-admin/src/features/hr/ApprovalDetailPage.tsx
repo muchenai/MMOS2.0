@@ -11,7 +11,7 @@ import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
 import { hrApi } from './api';
 import { formDetailRows } from './approvalFormDetail';
 import { canReadChanges } from './permissions';
-import { approvalCategoryPath, HR_APPROVAL_ROOT, lastApprovalReturnPath } from './approvalSections';
+import { approvalCategoryPath, approvalDetailTitle, HR_APPROVAL_ROOT, lastApprovalReturnPath } from './approvalSections';
 
 const metadataErrorLabels: Record<string, string> = {
   approval_subject_unmatched: '飞书身份与人员主库关联待核对',
@@ -70,7 +70,8 @@ export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { i
   const isTransfer = row?.approval_type === 'POSITION_TRANSFER';
   const effectiveLabel = row ? EFFECTIVE_DATE_LABELS[row.approval_type] : undefined;
   const returnTarget = row ? approvalCategoryPath(row.approval_type) : (lastApprovalReturnPath() ?? HR_APPROVAL_ROOT);
-  return <div className="hr-detail-page" style={{ overflowWrap: 'anywhere' }}><ObjectDetailPage title="人事审批详情" back={{ label: '返回审批列表', onClick: () => navigate(returnTarget) }}
+  const detailTitle = approvalDetailTitle(row?.approval_type ?? lastApprovalReturnPath());
+  return <div className="hr-detail-page" style={{ overflowWrap: 'anywhere' }}><ObjectDetailPage title={detailTitle} back={{ label: '返回审批列表', onClick: () => navigate(returnTarget) }}
     actions={row?.can_retry_execution && canOperate(capabilities, 'integration.configure_hr_approvals') ? <RetryExecution key={row.instance_code} instanceCode={row.instance_code} reload={state.reload} deny={state.deny} /> : undefined}>
     {!row ? <ResourceState error={state.error} reload={state.reload} /> : <>
       {row.erp_status === 'OBSERVED' && <p className="ant-typography-secondary">{isLifecycle ? '仅观察，未变更人事资料。' : '只读审批记录，仅作查看留存，不变更人员主库。'}</p>}
@@ -108,7 +109,12 @@ export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { i
           items={formDetailRows(row.form_detail).map(item => ({ key: item.key, label: item.label, children: item.value }))} />
       </>}
       {row.unprocessed_reason && (isLifecycle || row.execution_error || row.metadata_status === 'NOT_READ') && (
-        <Alert type="warning" showIcon title="未处理原因" description={row.unprocessed_reason} />
+        <Alert
+          type={row.execution_error || row.metadata_status === 'FAILED' ? 'warning' : 'info'}
+          showIcon
+          title={row.execution_error || row.metadata_status === 'FAILED' ? '未处理原因' : '处理状态说明'}
+          description={row.unprocessed_reason}
+        />
       )}
       {row.execution_error && row.execution_error !== row.unprocessed_reason && <Alert type="warning" showIcon title="执行说明" description={row.execution_error} />}
       {isLifecycle && <ExecutionDifference row={row} />}

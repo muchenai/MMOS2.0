@@ -529,7 +529,15 @@ def approval_display_detail(actor, instance_code):
                 target[key + "_id"], target[key + "_name"] = obj.pk, getattr(obj, label)
     reason = result["execution_error"]
     if not reason and not result["execution_job_id"] and row.status == "OBSERVED":
-        reason = "仅观察留存，尚未执行 ERP 人事变更"
+        if row.approval_status == "PENDING":
+            reason = "飞书审批尚未通过，待审批通过后再按策略处理"
+        elif row.approval_status == "APPROVED" and result["approval_type"] in {
+            "POSITION_TRANSFER",
+            "PROBATION_CONVERSION",
+            "RESIGNATION",
+            "PERSONAL_INFO_CHANGE",
+        }:
+            reason = "当前环境未开启自动写回策略，仅只读留存该审批记录"
     if result["metadata_status"] == "NOT_READ":
         reason = (reason + "；" if reason else "") + "详情未读取"
     before, after = None, None
