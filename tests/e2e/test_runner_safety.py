@@ -109,9 +109,7 @@ class RunnerSafetyTests(unittest.TestCase):
                     self.assertNotEqual(result.returncode, 0)
                     self.assertIn("cannot reuse", result.stdout + result.stderr)
                 else:
-                    self.assertEqual(
-                        result.returncode, 0, result.stdout + result.stderr
-                    )
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                     report = json.loads(result.stdout)
                     self.assertEqual(runner.collected_tests(report["suites"]), count)
 
@@ -199,9 +197,7 @@ class RunnerSafetyTests(unittest.TestCase):
         ]
         for arguments, expected in cases:
             with self.subTest(arguments=arguments):
-                self.assertEqual(
-                    runner.browser_partitions("GRANULAR", arguments), expected
-                )
+                self.assertEqual(runner.browser_partitions("GRANULAR", arguments), expected)
 
     def test_granular_partitions_keep_filters_and_failure_results(self):
         arguments = ["approval-routing.spec.ts", "pmo-todos.spec.ts"]
@@ -293,9 +289,7 @@ class RunnerSafetyTests(unittest.TestCase):
                 ("workflow", "GRANULAR", os.getpid(), None),
                 ("", "GRANULAR", os.getpid(), 2),
             ]:
-                with self.subTest(
-                    partition=partition, mode=mode, marker_pid=marker_pid
-                ):
+                with self.subTest(partition=partition, mode=mode, marker_pid=marker_pid):
                     environment["PROJECT_E2E_BROWSER_PARTITION"] = partition
                     environment["PROJECT_E2E_MODE"] = mode
                     marker.write_text(
@@ -336,14 +330,10 @@ class RunnerSafetyTests(unittest.TestCase):
                             result.stdout + result.stderr,
                         )
                     else:
-                        self.assertEqual(
-                            result.returncode, 0, result.stdout + result.stderr
-                        )
+                        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                         report = json.loads(result.stdout)
                         self.assertEqual(report.get("errors"), [])
-                        self.assertEqual(
-                            runner.collected_tests(report["suites"]), expected
-                        )
+                        self.assertEqual(runner.collected_tests(report["suites"]), expected)
 
     def test_partition_collection_is_reserved_for_potentially_empty_filters(self):
         for arguments, expected in [
@@ -376,9 +366,7 @@ class RunnerSafetyTests(unittest.TestCase):
             patch.object(runner.os, "name", "nt"),
             patch.object(runner.signal, "SIGBREAK", 21, create=True),
             patch.object(runner.signal, "CTRL_BREAK_EVENT", 1, create=True),
-            patch.object(
-                runner.subprocess, "CREATE_NEW_PROCESS_GROUP", 512, create=True
-            ),
+            patch.object(runner.subprocess, "CREATE_NEW_PROCESS_GROUP", 512, create=True),
             patch.object(
                 runner.signal,
                 "signal",
@@ -390,15 +378,9 @@ class RunnerSafetyTests(unittest.TestCase):
             try:
                 runner.wait_runner("LEGACY", ["project-workflow.spec.ts"])
             finally:
-                self.assertEqual(
-                    handlers.get(runner.signal.SIGBREAK), runner.interrupted
-                )
-                child.send_signal.assert_called_once_with(
-                    runner.signal.CTRL_BREAK_EVENT
-                )
-                self.assertEqual(
-                    child.wait.call_args_list[-1], unittest.mock.call(timeout=30)
-                )
+                self.assertEqual(handlers.get(runner.signal.SIGBREAK), runner.interrupted)
+                child.send_signal.assert_called_once_with(runner.signal.CTRL_BREAK_EVENT)
+                self.assertEqual(child.wait.call_args_list[-1], unittest.mock.call(timeout=30))
                 self.assertEqual(popen.call_count, 1)
 
     def test_partition_workers_forward_mode_filters_and_aggregate_empty_results(self):
@@ -424,9 +406,7 @@ class RunnerSafetyTests(unittest.TestCase):
             ]
             with (
                 self.subTest(results=results),
-                patch.dict(
-                    os.environ, {"E2E_BASE_URL": "", "POSTGRES_HOST": "127.0.0.1"}
-                ),
+                patch.dict(os.environ, {"E2E_BASE_URL": "", "POSTGRES_HOST": "127.0.0.1"}),
                 patch.object(runner.subprocess, "Popen", side_effect=children) as popen,
             ):
                 self.assertEqual(runner.run_mode("LEGACY", arguments), expected)
@@ -446,9 +426,7 @@ class RunnerSafetyTests(unittest.TestCase):
                             *arguments,
                         ],
                     )
-                    self.assertEqual(
-                        call.kwargs["env"]["PROJECT_E2E_BROWSER_PARTITION"], partition
-                    )
+                    self.assertEqual(call.kwargs["env"]["PROJECT_E2E_BROWSER_PARTITION"], partition)
 
     def test_private_partition_worker_never_bypasses_local_guards_or_recurses(self):
         for host in ("example.invalid", "127.0.0.1"):
@@ -550,9 +528,7 @@ class RunnerSafetyTests(unittest.TestCase):
                         result.stdout + result.stderr,
                     )
                 else:
-                    self.assertEqual(
-                        result.returncode, 0, result.stdout + result.stderr
-                    )
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                     report = json.loads(result.stdout)
                     self.assertEqual(report.get("errors"), [])
                     self.assertEqual(runner.collected_tests(report["suites"]), expected)
@@ -572,9 +548,7 @@ class RunnerSafetyTests(unittest.TestCase):
             directory.mkdir()
             fixture = directory / "sessions.json"
             marker = directory / "owner.json"
-            marker.write_text(
-                json.dumps({"database": database, "runner_pid": os.getpid()})
-            )
+            marker.write_text(json.dumps({"database": database, "runner_pid": os.getpid()}))
             fixture_module.validate_fixture(database, fixture)
             for wrong_database, wrong_fixture in (
                 ("enterprise_erp", fixture),
@@ -609,9 +583,7 @@ class RunnerSafetyTests(unittest.TestCase):
                 resolved_env = env_file.resolve()
                 try:
                     expected_env = Path(
-                        os.path.relpath(
-                            resolved_env, hr_path.parents[2] / "apps/erp-server"
-                        )
+                        os.path.relpath(resolved_env, hr_path.parents[2] / "apps/erp-server")
                     ).as_posix()
                 except ValueError:
                     expected_env = resolved_env.as_posix()
@@ -629,9 +601,7 @@ class RunnerSafetyTests(unittest.TestCase):
 
     def test_postgresql_major_guard_rejects_an_incompatible_server(self):
         guard = getattr(runner, "require_postgresql18", None)
-        self.assertIsNotNone(
-            guard, "runner must reject incompatible database major versions"
-        )
+        self.assertIsNotNone(guard, "runner must reject incompatible database major versions")
         connection = unittest.mock.Mock()
         connection.execute.return_value.fetchone.return_value = ("170006",)
         with self.assertRaisesRegex(RuntimeError, "PostgreSQL 18"):
@@ -706,9 +676,7 @@ class RunnerSafetyTests(unittest.TestCase):
                             if rule["type"] == "Allow"
                         )
                     )
-                self.assertTrue(
-                    all(rule["inherited"] for rule in metadata["items"][1]["rules"])
-                )
+                self.assertTrue(all(rule["inherited"] for rule in metadata["items"][1]["rules"]))
                 print(
                     "Synthetic directory/file ACL: "
                     "no Everyone/AuthenticatedUsers/ordinary Users allow rule"
@@ -743,9 +711,7 @@ class RunnerSafetyTests(unittest.TestCase):
         }
 
         for baseline in required.values():
-            baseline.update(
-                {"monthly-attendance.spec.ts", "output-attendance-workspace.spec.ts"}
-            )
+            baseline.update({"monthly-attendance.spec.ts", "output-attendance-workspace.spec.ts"})
 
         def discovered_files(suites):
             files = set()
@@ -796,13 +762,9 @@ class RunnerSafetyTests(unittest.TestCase):
                         timeout=60,
                         check=False,
                     )
-                    self.assertEqual(
-                        result.returncode, 0, result.stdout + result.stderr
-                    )
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                     files = discovered_files(json.loads(result.stdout)["suites"])
-                    print(
-                        f"{mode} discovered baseline files: {', '.join(sorted(files))}"
-                    )
+                    print(f"{mode} discovered baseline files: {', '.join(sorted(files))}")
                     self.assertTrue(
                         baseline_files <= files,
                         f"{mode} omitted baseline specs: {sorted(baseline_files - files)}",
@@ -810,17 +772,13 @@ class RunnerSafetyTests(unittest.TestCase):
 
     def test_smoke_runner_normalizes_color_environment_and_forwards_result(self):
         smoke_path = Path(__file__).with_name("run-smoke-e2e.py")
-        self.assertTrue(
-            smoke_path.exists(), "smoke runner must normalize its child environment"
-        )
+        self.assertTrue(smoke_path.exists(), "smoke runner must normalize its child environment")
         smoke_spec = importlib.util.spec_from_file_location("smoke_runner", smoke_path)
         smoke_runner = importlib.util.module_from_spec(smoke_spec)
         smoke_spec.loader.exec_module(smoke_runner)
         completed = unittest.mock.Mock(returncode=23)
         with (
-            patch.dict(
-                os.environ, {"NO_COLOR": "1", "FORCE_COLOR": "1", "E2E_BASE_URL": ""}
-            ),
+            patch.dict(os.environ, {"NO_COLOR": "1", "FORCE_COLOR": "1", "E2E_BASE_URL": ""}),
             patch.object(smoke_runner.shutil, "which", return_value="pnpm.cmd"),
             patch.object(smoke_runner.subprocess, "run", return_value=completed) as run,
         ):
@@ -847,9 +805,7 @@ class RunnerSafetyTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as parent:
             directory = Path(parent) / "owned"
             real_mkdir = Path.mkdir
-            with patch.object(
-                Path, "mkdir", autospec=True, side_effect=real_mkdir
-            ) as mkdir:
+            with patch.object(Path, "mkdir", autospec=True, side_effect=real_mkdir) as mkdir:
                 creator(directory)
             mkdir.assert_called_once_with(
                 directory,
@@ -889,9 +845,7 @@ class RunnerSafetyTests(unittest.TestCase):
 
     def test_rejects_remote_database_before_creating_any_resources(self):
         with (
-            patch.dict(
-                os.environ, {"E2E_BASE_URL": "", "POSTGRES_HOST": "example.invalid"}
-            ),
+            patch.dict(os.environ, {"E2E_BASE_URL": "", "POSTGRES_HOST": "example.invalid"}),
             self.assertRaisesRegex(SystemExit, "local PostgreSQL"),
         ):
             runner.main("LEGACY", [])
@@ -921,16 +875,12 @@ class RunnerSafetyTests(unittest.TestCase):
                         "SELECT 1 FROM pg_database WHERE datname = %s", [dbname]
                     ).fetchone()
                 )
-                connection.execute(
-                    sql.SQL("CREATE DATABASE {}").format(sql.Identifier(dbname))
-                )
+                connection.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(dbname)))
                 owned = True
                 with (
                     patch.dict(os.environ, {"E2E_BASE_URL": ""}),
                     patch.object(runner.uuid, "uuid4", return_value=run_id),
-                    self.assertRaisesRegex(
-                        RuntimeError, "Refusing an existing database"
-                    ),
+                    self.assertRaisesRegex(RuntimeError, "Refusing an existing database"),
                 ):
                     runner.main("LEGACY", [])
                 self.assertEqual(
@@ -942,9 +892,7 @@ class RunnerSafetyTests(unittest.TestCase):
                 self.assertFalse((runner.ROOT / ".tmp" / dbname).exists())
             finally:
                 if owned:
-                    connection.execute(
-                        sql.SQL("DROP DATABASE {}").format(sql.Identifier(dbname))
-                    )
+                    connection.execute(sql.SQL("DROP DATABASE {}").format(sql.Identifier(dbname)))
                     self.assertIsNone(
                         connection.execute(
                             "SELECT 1 FROM pg_database WHERE datname = %s", [dbname]

@@ -65,7 +65,7 @@ from .use_cases.monthly_cost_labels import (
     save_person_monthly_cost_label,
 )
 from .use_cases.operating_positions import operating_position_projection
-from .use_cases.people import import_directory_people, save_person
+from .use_cases.people import import_directory_people, require_people_admin, save_person
 from .use_cases.people_dashboard import people_dashboard, people_dashboard_details
 from .use_cases.people_queries import historical_person_check, people_page, people_projection
 from .use_cases.person_bank_accounts import (
@@ -1364,4 +1364,4 @@ def is_person_in_training_on(person_id: int, day) -> bool:
     return False
 
 
-__all__ += ["is_person_in_training_on"]
+__all__ += ["is_person_in_training_on", "require_people_admin"]

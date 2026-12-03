@@ -12,7 +12,7 @@ from ninja.errors import HttpError
 from modules.audit.models import BusinessOperation
 from modules.audit.services import record_business_operation
 from modules.iam import services as iam
-from modules.integration.use_cases import historical_person_source
+from modules.integration import services as integration_services
 from modules.organization.models import Organization, Position
 from modules.organization.services import lock_structure_mutation, position_is_selectable
 
@@ -47,7 +47,7 @@ def _authorize(actor, department_id):
 
 def historical_person_source_ready():
     """仅当飞书人员主库（108项映射）及人事飞书应用凭据就绪时放行历史补录。"""
-    return historical_person_source.historical_person_source_configured()
+    return integration_services.historical_person_source_configured()
 
 
 def _require_verified_history():
@@ -57,16 +57,15 @@ def _require_verified_history():
 
 def _verify_source_evidence(payload):
     _require_verified_history()
-    if not historical_person_source.historical_person_source_configured():
+    if not integration_services.historical_person_source_configured():
         # 允许单测显式 monkeypatch historical_person_source_ready 时独立验证事务与幂等逻辑。
         return None
-    evidence = historical_person_source.lookup_historical_person_source(payload.employee_no)
+    evidence = integration_services.lookup_historical_person_source(payload.employee_no)
     if evidence.get("status") != "verified":
         raise HttpError(409, evidence.get("issue") or "历史来源核验未通过，暂不能补录")
-    if (
-        payload.source_reference != evidence.get("source_reference")
-        or payload.account_evidence_reference != evidence.get("account_evidence_reference")
-    ):
+    if payload.source_reference != evidence.get(
+        "source_reference"
+    ) or payload.account_evidence_reference != evidence.get("account_evidence_reference"):
         raise HttpError(409, "历史来源编号或企业账号核对编号与飞书核验结果不一致，请重新核对")
     if evidence.get("name") and payload.name.strip() != evidence["name"].strip():
         raise HttpError(409, f"姓名与飞书人员主库记录（{evidence['name']}）不一致，请先核对")
@@ -245,7 +244,7 @@ def apply_historical_person(actor, payload):
         date=payload.assignment_date,
         reason="已核验的历史人员补录",
     )
-    historical_person_source.link_verified_feishu_mapping(person, evidence)
+    integration_services.link_verified_feishu_mapping(person, evidence)
     record_business_operation(
         actor=actor,
         action=ACTION,

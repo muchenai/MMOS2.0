@@ -386,8 +386,17 @@ class FadadaOnboardingProvider:
                 for item in fill_fields:
                     if not isinstance(item, dict):
                         continue
-                    field_key = _text(item.get("fieldId") or item.get("fieldName") or "fillField")
-                    value_key = "fieldValue" if "fieldValue" in item else "value"
+                    field_key = _text(
+                        item.get("fieldId")
+                        or item.get("fieldName")
+                        or item.get("controlId")
+                        or "fillField"
+                    )
+                    value_key = (
+                        "fieldValue"
+                        if "fieldValue" in item
+                        else ("controlValue" if "controlValue" in item else "value")
+                    )
                     raw_val = item.get(value_key)
                     if raw_val is None:
                         missing.append({"field": field_key, "source": f"{actor_label}.fillFields"})
@@ -461,7 +470,12 @@ class FadadaOnboardingProvider:
                 for item in fill_fields:
                     if not isinstance(item, dict):
                         return False
-                    val = item.get("fieldValue") if "fieldValue" in item else item.get("value")
+                    if "fieldValue" in item:
+                        val = item.get("fieldValue")
+                    elif "controlValue" in item:
+                        val = item.get("controlValue")
+                    else:
+                        val = item.get("value")
                     if not _text(val):
                         return False
             elif isinstance(fill_fields, dict) and any(

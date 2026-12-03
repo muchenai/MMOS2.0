@@ -126,10 +126,7 @@ def seed(fixtures):
     from modules.organization.models import Organization, Position
 
     database = settings.DATABASES["default"]["NAME"]
-    if (
-        not re.fullmatch(r"erp_e2e_[0-9a-f]{32}", database)
-        or fixtures.parent.name != database
-    ):
+    if not re.fullmatch(r"erp_e2e_[0-9a-f]{32}", database) or fixtures.parent.name != database:
         raise RuntimeError("Seeding requires this runner's exact owned database")
 
     # Owned database fixture, not a production bootstrap or an authorization bypass.
@@ -322,12 +319,8 @@ def seed(fixtures):
             },
         }
     policy_admin = User.objects.get(pk=output["permission_admin"]["user_id"])
-    pmo_role = RoleProfile.objects.create(
-        group=Group.objects.create(name="合成PMO角色")
-    )
-    initialize_pmo_policy(
-        department_id=department.pk, role_id=pmo_role.pk, actor=policy_admin
-    )
+    pmo_role = RoleProfile.objects.create(group=Group.objects.create(name="合成PMO角色"))
+    initialize_pmo_policy(department_id=department.pk, role_id=pmo_role.pk, actor=policy_admin)
     output["pmo"]["role_id"] = pmo_role.pk
     output["pmo"]["department_id"] = department.pk
     # Historical V1 must be exercised without downgrading a newly created V2 project.
@@ -394,9 +387,7 @@ def seed(fixtures):
         commercial_workflow_version=2,
         started_on=timezone.localdate(),
     )
-    output_project.role_assignments.create(
-        role="PA", person_id=output["output_pa"]["person_id"]
-    )
+    output_project.role_assignments.create(role="PA", person_id=output["output_pa"]["person_id"])
     ProjectInitiationRequest.objects.create(
         project=output_project,
         requirement=output_requirement,
@@ -442,9 +433,7 @@ def seed(fixtures):
         output["legacy_granular_projects"].append(project.pk)
     from modules.audit.models import AuditEvent
 
-    AuditEvent.objects.create(
-        action="logout", actor_id=output["retained_recipient"]["user_id"]
-    )
+    AuditEvent.objects.create(action="logout", actor_id=output["retained_recipient"]["user_id"])
     AuditEvent.objects.create(
         action="logout",
         actor_id=output["pm2"]["user_id"],
@@ -469,9 +458,7 @@ def seed(fixtures):
             reason="隔离合成验收切换",
         )
         assert converted["mode"] == "GRANULAR"
-        print(
-            "Signed public conversion completed on owned synthetic database", flush=True
-        )
+        print("Signed public conversion completed on owned synthetic database", flush=True)
         summary_permission = Permission.objects.get(
             content_type__app_label="payroll", codename="view_current_position_costs"
         )
@@ -526,9 +513,7 @@ def seed(fixtures):
     today = timezone.localdate()
     old = today - timedelta(days=30)
 
-    def record(
-        key, day, name, quantity, *, employee="", person_type="外部", work="标注"
-    ):
+    def record(key, day, name, quantity, *, employee="", person_type="外部", work="标注"):
         return {
             "record_id": key,
             "fields": {
@@ -563,9 +548,7 @@ def seed(fixtures):
             record("syntheticExternal", today, "合成外部人员", "7"),
             record("syntheticDelete", today, "合成待删除人员", "2"),
             record("syntheticForbidden", today, "合成受限人员", "3"),
-            record(
-                "syntheticSummary", today, "", "17", person_type="项目汇总", work=""
-            ),
+            record("syntheticSummary", today, "", "17", person_type="项目汇总", work=""),
             record("syntheticInvalid", today, "合成异常人员", "invalid"),
             record("syntheticOld", old, "合成外部人员", "11"),
         ],
@@ -598,9 +581,7 @@ def seed(fixtures):
         commercial_workflow_version=2,
         started_on=timezone.localdate(),
     )
-    workspace_project.role_assignments.create(
-        role="PA", person_id=output["output_pa"]["person_id"]
-    )
+    workspace_project.role_assignments.create(role="PA", person_id=output["output_pa"]["person_id"])
     output["output_workspace_project"] = {
         **output["output_collection_project"],
         "id": workspace_project.pk,
@@ -671,9 +652,7 @@ def main(mode, arguments, *, partition=None):
                 "SELECT 1 FROM pg_database WHERE datname = %s", [dbname]
             ).fetchone():
                 raise RuntimeError("Refusing an existing database")
-            connection.execute(
-                sql.SQL("CREATE DATABASE {}").format(sql.Identifier(dbname))
-            )
+            connection.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(dbname)))
             owned = True
         print(f"Created isolated database: {dbname}", flush=True)
         os.environ.update(
@@ -687,17 +666,11 @@ def main(mode, arguments, *, partition=None):
                 "PROJECT_E2E_FIXTURES": str(fixtures),
                 "PROJECT_E2E_ARCHIVE_MEDIA_ROOT": str(media),
                 "PROJECT_E2E_RUNNER_PID": str(os.getpid()),
-                "PATH": str(Path(sys.executable).parent)
-                + os.pathsep
-                + os.environ["PATH"],
+                "PATH": str(Path(sys.executable).parent) + os.pathsep + os.environ["PATH"],
                 "PROJECT_E2E_GROUP_PROTOCOL": str(directory / "group-protocol.json"),
                 "PROJECT_E2E_OUTPUT_PROTOCOL": str(directory / "output-protocol.json"),
-                "PROJECT_E2E_ATTENDANCE_PROTOCOL": str(
-                    directory / "attendance-protocol.json"
-                ),
-                "PROJECT_E2E_ATTENDANCE_CLOCK": str(
-                    directory / "attendance-clock.json"
-                ),
+                "PROJECT_E2E_ATTENDANCE_PROTOCOL": str(directory / "attendance-protocol.json"),
+                "PROJECT_E2E_ATTENDANCE_CLOCK": str(directory / "attendance-clock.json"),
                 "PROJECT_E2E_FRONTEND_PORT": str(frontend_port),
                 "PROJECT_E2E_BACKEND_PORT": str(backend_port),
                 "PROJECT_E2E_MODE": mode,
@@ -755,9 +728,9 @@ def main(mode, arguments, *, partition=None):
         assert "integration.view_approval_events" in coverage["manual_only_operations"]
         # Pin the reviewed v29 assignment of every code; print the differences on drift.
         expected = json.loads(
-            (
-                Path(__file__).parent / "project-settings" / "permission-v29.json"
-            ).read_text(encoding="utf-8")
+            (Path(__file__).parent / "project-settings" / "permission-v29.json").read_text(
+                encoding="utf-8"
+            )
         )
         for key in ("implemented_operations", "manual_only_operations"):
             actual, baseline = set(coverage[key]), set(expected[key])
@@ -777,14 +750,10 @@ def main(mode, arguments, *, partition=None):
             row.integration_status == ("pending" if code in pending else "integrated")
             for code, row in BUSINESS_CATALOG.items()
         )
-        stored_permissions = Permission.objects.values_list(
-            "content_type__app_label", "codename"
-        )
+        stored_permissions = Permission.objects.values_list("content_type__app_label", "codename")
 
         counts = Counter(f"{app}.{code}" for app, code in stored_permissions)
-        mismatches = {
-            code: counts[code] for code in BUSINESS_CATALOG if counts[code] != 1
-        }
+        mismatches = {code: counts[code] for code in BUSINESS_CATALOG if counts[code] != 1}
         assert not mismatches, mismatches
         assert (
             AuthorizationBinding.objects.count()
@@ -925,9 +894,7 @@ def main(mode, arguments, *, partition=None):
                     [dbname],
                 ).fetchone() == (True,)
                 connection.execute(
-                    sql.SQL("DROP DATABASE {} WITH (FORCE)").format(
-                        sql.Identifier(dbname)
-                    )
+                    sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(dbname))
                 )
                 assert not connection.execute(
                     "SELECT 1 FROM pg_database WHERE datname = %s", [dbname]
@@ -936,9 +903,7 @@ def main(mode, arguments, *, partition=None):
         marker.unlink(missing_ok=True)
         if media.exists():
             if media.is_symlink() or media.resolve().parent != directory.resolve():
-                raise RuntimeError(
-                    "Refusing media cleanup outside the owned E2E directory"
-                )
+                raise RuntimeError("Refusing media cleanup outside the owned E2E directory")
             shutil.rmtree(media)
         directory.rmdir()
 
@@ -953,9 +918,7 @@ def browser_partitions(mode, arguments):
         return ("quotation-policy", *_compatibility_partitions(mode, arguments))
     if policy in files:
         remaining = [
-            argument
-            for argument in arguments
-            if Path(argument.replace("\\", "/")).name != policy
+            argument for argument in arguments if Path(argument.replace("\\", "/")).name != policy
         ]
         if not remaining:
             return ("quotation-policy",)
@@ -975,11 +938,7 @@ def _compatibility_partitions(mode, arguments):
         files = {Path(argument.replace("\\", "/")).name for argument in arguments}
         if "approval-routing.spec.ts" not in files:
             return (None,)
-        return (
-            ("routing",)
-            if files == {"approval-routing.spec.ts"}
-            else ("routing", "remaining")
-        )
+        return ("routing",) if files == {"approval-routing.spec.ts"} else ("routing", "remaining")
     if mode != "LEGACY":
         return (None,)
     if partition_needs_collection(arguments):
@@ -996,25 +955,18 @@ def needs_attendance_fixture(arguments, *, partition):
         "remaining",
     ):
         return False
-    files = {
-        Path(arg.replace("\\", "/")).name
-        for arg in arguments
-        if arg.endswith(".spec.ts")
-    }
+    files = {Path(arg.replace("\\", "/")).name for arg in arguments if arg.endswith(".spec.ts")}
     return not files or "monthly-attendance.spec.ts" in files
 
 
 def partition_needs_collection(arguments):
     # Preserve arbitrary filters without reimplementing the Playwright CLI parser.
-    return any(
-        not re.fullmatch(r"(?:.*[/\\])?[\w-]+\.spec\.ts", arg) for arg in arguments
-    )
+    return any(not re.fullmatch(r"(?:.*[/\\])?[\w-]+\.spec\.ts", arg) for arg in arguments)
 
 
 def collected_tests(suites):
     return sum(
-        len(suite.get("specs", [])) + collected_tests(suite.get("suites", []))
-        for suite in suites
+        len(suite.get("specs", [])) + collected_tests(suite.get("suites", [])) for suite in suites
     )
 
 
@@ -1032,9 +984,7 @@ def wait_runner(mode, arguments, *, environment=None):
     finally:
         if child.poll() is None:
             # Ask this exact child runner to enter its credential/database finally block.
-            child.send_signal(
-                signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGTERM
-            )
+            child.send_signal(signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGTERM)
             child.wait(timeout=30)
 
 

@@ -8,7 +8,8 @@ from django.core.exceptions import PermissionDenied
 from django.db.models import Exists, OuterRef, Q, Subquery
 from ninja.errors import HttpError
 
-from modules.integration.services import active_candidate_number_scope_digest, read_candidate_source
+from modules.integration import services as integration_services
+from modules.integration.services import read_candidate_source
 from modules.organization import services as organization_services
 from modules.organization.models import Organization
 
@@ -265,7 +266,7 @@ def candidate_page(actor, *, query):
             rows = rows.filter(**{f"details__{DAY_TWO}__has_key": "passed_date"})
         else:
             rows = rows.filter(**{f"details__{DAY_TWO}__outcome": query.result})
-    number_scope_digest = active_candidate_number_scope_digest()
+    number_scope_digest = integration_services.active_candidate_number_scope_digest()
     matched_checkout = TrainingCheckout.objects.filter(
         candidate_id=OuterRef("pk"), match_state="matched"
     )
@@ -352,7 +353,7 @@ def candidate_detail(actor, candidate_id, *, refresh_source=False):
         actor,
         candidate,
         scope,
-        number_scope_digest=active_candidate_number_scope_digest(),
+        number_scope_digest=integration_services.active_candidate_number_scope_digest(),
         subsidy=subsidies.get(candidate.pk),
         configured_training_days=policy_days.get(candidate.training_project_id),
     )

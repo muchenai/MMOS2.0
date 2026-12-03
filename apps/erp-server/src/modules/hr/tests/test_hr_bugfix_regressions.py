@@ -59,9 +59,7 @@ def test_first_day_pending_filter_includes_project_v1_candidates_without_status(
         )
     )
 
-    c_none = _formal_candidate(
-        "rec-none", {"name": "新同步无状态", "training_flow": "project_v1"}
-    )
+    c_none = _formal_candidate("rec-none", {"name": "新同步无状态", "training_flow": "project_v1"})
     c_empty = _formal_candidate(
         "rec-empty",
         {"name": "新同步空串", "training_flow": "project_v1", "first_day_status": ""},

@@ -680,7 +680,7 @@ def _match_source_record(employee_no, bundle):
 def sync_all_personnel_sources(actor=None, *, transport=None):
     """Batch-read Feishu personnel master records and populate snapshots for scoped people."""
     from modules.hr.models import Person
-    from modules.hr.use_cases.people import require_people_admin
+    from modules.hr.services import require_people_admin
     from modules.iam.services import business_permissions_enabled, business_read_scope
 
     people_qs = Person.objects.exclude(employee_no__isnull=True).exclude(employee_no="")

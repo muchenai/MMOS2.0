@@ -1,5 +1,6 @@
 """The shared badge must preserve every independently introduced work queue."""
 
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
@@ -16,8 +17,8 @@ from modules.approval.use_cases import todos
 def test_todo_count_combines_approval_startup_operating_and_signing_queues(
     monkeypatch, approval_count, startup_count, operating_count, signing_count, expected
 ):
-    actor = object()
-    authorization = {"actor": actor}
+    actor = SimpleNamespace(is_active=True)
+    authorization = {"actor": actor, "granular": False}
     read_authorization = Mock(return_value=authorization)
     approval_rows = Mock()
     approval_rows.count.return_value = approval_count
