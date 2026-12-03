@@ -127,19 +127,13 @@ def person_project_associations(actor, person_id):
                 "delivery_line": project.business_type or None,
                 "delivery_line_auto": _metadata_value(
                     metadata, "delivery_line_auto", "delivery_line_automatic"
-                )
-                or (project.requirement.business_type if project.requirement_id else None)
-                or None,
+                ),
                 "delivery_line_backup": _metadata_value(
                     metadata, "delivery_line_backup", "delivery_line_fallback"
-                )
-                or project.project_tag
-                or None,
+                ),
                 "delivery_line_note": _metadata_value(
                     metadata, "delivery_line_note", "delivery_line_remark", "project_manager_note"
-                )
-                or project.remarks
-                or None,
+                ),
                 "roles": sorted(set(roles)),
                 "source": "项目关系",
                 "membership_status": (

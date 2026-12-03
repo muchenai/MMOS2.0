@@ -26,6 +26,7 @@ from ..models import (
     PersonnelOutputObservation,
     Project,
     ProjectMember,
+    ProjectOutputSyncJob,
 )
 from ..models.personnel_scheduling import EXECUTED_SECONDMENT_STATUSES
 from ..project_roles import is_project_operator, operator_filter
@@ -686,6 +687,54 @@ def _case_rows(results, tasks):
         yield row
 
 
+def _source_sync_status(project_ids, projects):
+    if not project_ids:
+        return None
+    jobs = (
+        ProjectOutputSyncJob.objects.filter(
+            project_id__in=project_ids,
+            status__in=["SUCCEEDED", "PARTIAL", "FAILED"],
+        )
+        .order_by("-finished_at", "-pk")
+        .values("project_id", "status", "finished_at", "error_code")
+    )
+    latest_success_by_project = {}
+    latest_failed_by_project = {}
+    overall_success = None
+    for job in jobs:
+        pid = job["project_id"]
+        finished = job["finished_at"]
+        if job["status"] in {"SUCCEEDED", "PARTIAL"}:
+            if pid not in latest_success_by_project:
+                latest_success_by_project[pid] = finished
+            if finished and (overall_success is None or finished > overall_success):
+                overall_success = finished
+        elif job["status"] == "FAILED" and pid not in latest_failed_by_project:
+            latest_failed_by_project[pid] = job
+    failed_names = []
+    latest_failed_at = None
+    latest_error_code = None
+    for pid, job in latest_failed_by_project.items():
+        success_at = latest_success_by_project.get(pid)
+        failed_at = job["finished_at"]
+        if success_at is not None and failed_at is not None and failed_at <= success_at:
+            continue
+        failed_names.append(projects[pid]["name"] if pid in projects else f"项目#{pid}")
+        if failed_at and (latest_failed_at is None or failed_at > latest_failed_at):
+            latest_failed_at = failed_at
+            latest_error_code = job["error_code"] or "SYNC_FAILED"
+        elif latest_error_code is None:
+            latest_error_code = job["error_code"] or "SYNC_FAILED"
+    if overall_success is None and not failed_names:
+        return None
+    return {
+        "last_success_at": overall_success.isoformat() if overall_success else None,
+        "latest_failed_at": latest_failed_at.isoformat() if latest_failed_at else None,
+        "latest_error_code": latest_error_code,
+        "failed_project_names": sorted(set(failed_names)) or None,
+    }
+
+
 def _complete_case_row(row):
     result = row.pop("_review")
     if "_findings" in result:
@@ -831,6 +880,33 @@ def _output_check(plan_id, projects):
             .values_list("project_id", flat=True)
             .first()
         )
+    elif plan.kind == "LEAVE" and plan.status in {"ACTIVE", "CLAIMED"}:
+        today = schedule_today()
+        end_day = max(plan.starts_on, today)
+        obs = list(
+            PersonnelOutputObservation.objects.filter(
+                person_id=plan.person_id,
+                work_date__gte=plan.starts_on,
+                work_date__lte=end_day,
+                current=True,
+                reason="",
+                evidence__verified=True,
+                project_id__in=projects,
+            ).values_list("work_date", "project_id")
+        )
+        if not obs:
+            return {
+                "work_date": end_day,
+                "status": "NEEDS_VERIFICATION",
+                "projects": [],
+            }
+        latest_day = max(d for d, _ in obs)
+        actual = sorted({pid for d, pid in obs if d == latest_day})
+        return {
+            "work_date": latest_day,
+            "status": "ACTUAL_ATTENDANCE",
+            "projects": [{"id": pk, "name": projects[pk]["name"]} for pk in actual],
+        }
     else:
         return None
     if not day:
@@ -1151,9 +1227,12 @@ def scheduling_rows(
                 row["actions"].insert(0, action)
             if "_original_pm_id" in row:
                 row["original_pm_name"] = names.get(row.pop("_original_pm_id"))
+    source_sync = None
     if view == "cases":
         for row in items:
             _complete_case_row(row)
+        sync_project_ids = [project_id] if project_id else list(projects)
+        source_sync = _source_sync_status(sync_project_ids, projects)
     if view in {"intern", "rests"}:
         _add_rest_summaries([r for r in items if r["kind"] in {"LEAVE", "EXTRACT"}], projects)
     return dict(
@@ -1163,4 +1242,5 @@ def scheduling_rows(
         managers=[
             dict(id=pk, name=name) for pk, name in sorted(managers, key=lambda pair: pair[1])
         ],
+        source_sync=source_sync,
     )

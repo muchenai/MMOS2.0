@@ -30,7 +30,7 @@ export const restColumns: TableColumnsType<Row> = [
       return rest && openLeave(r) ? '期间未结束' : '待核实';
     },
   },
-  { title: '前任 PM', width: 110, render: (_, r) => r.rest_summary?.original_pm_name || '待核实' },
+  { title: '前任 PM', width: 110, render: (_, r) => r.rest_summary?.original_pm_name || '未记录' },
   {
     title: '接收安排',
     width: 175,

@@ -24602,6 +24602,8 @@ export interface components {
              * @default
              */
             sheet_name: string;
+            /** Sync Effective From */
+            sync_effective_from?: string | null;
             /**
              * Table Url
              * @default
@@ -24673,6 +24675,8 @@ export interface components {
              * @enum {string}
              */
             status: "UNCONFIGURED" | "CONFIGURED" | "DISABLED" | "NEEDS_VALIDATION";
+            /** Sync Effective From */
+            sync_effective_from?: string | null;
             /** Sync Ready */
             sync_ready: boolean;
             /** Table Id */
@@ -25473,6 +25477,8 @@ export interface components {
              * @enum {string}
              */
             status: "UNCONFIGURED" | "CONFIGURED" | "DISABLED" | "NEEDS_VALIDATION";
+            /** Sync Effective From */
+            sync_effective_from?: string | null;
             /** Sync Ready */
             sync_ready: boolean;
             /** Table Id */
@@ -26228,6 +26234,10 @@ export interface components {
             last_success_at?: string | null;
             /** Month */
             month: string;
+            /** Raw Total Days */
+            raw_total_days?: string | null;
+            /** Raw Total Hours */
+            raw_total_hours?: string | null;
             /** Read At */
             read_at?: string | null;
             /** Source */
@@ -26258,8 +26268,16 @@ export interface components {
         };
         /** PersonAttendanceHistoryEntry */
         PersonAttendanceHistoryEntry: {
+            /** Daily */
+            daily?: components["schemas"]["PersonAttendanceDay"][] | null;
+            /** Failure Reason */
+            failure_reason?: string | null;
             /** Is Original Snapshot */
             is_original_snapshot?: boolean | null;
+            /** Raw Total Days */
+            raw_total_days?: string | null;
+            /** Raw Total Hours */
+            raw_total_hours?: string | null;
             /**
              * Read At
              * Format: date-time
@@ -32735,8 +32753,20 @@ export interface components {
             managers?: components["schemas"]["ScheduleOption"][];
             /** Scope Total */
             scope_total?: number | null;
+            source_sync?: components["schemas"]["ScheduleSourceSyncStatus"] | null;
             /** Total */
             total: number;
+        };
+        /** ScheduleSourceSyncStatus */
+        ScheduleSourceSyncStatus: {
+            /** Failed Project Names */
+            failed_project_names?: string[] | null;
+            /** Last Success At */
+            last_success_at?: string | null;
+            /** Latest Error Code */
+            latest_error_code?: string | null;
+            /** Latest Failed At */
+            latest_failed_at?: string | null;
         };
         /** ScheduleWorkspace */
         ScheduleWorkspace: {

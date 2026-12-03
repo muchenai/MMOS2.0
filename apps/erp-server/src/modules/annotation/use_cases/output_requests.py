@@ -89,6 +89,8 @@ def request_output_sync(actor, project_id, data):
         raise HttpError(409, "产出配置已更新，请刷新重试")
     if config.source_status != "CONFIGURED" or not config.validated_at:
         raise HttpError(409, "请先配置并校验产出来源")
+    if config.sync_effective_from and payload["date_from"] < config.sync_effective_from:
+        raise HttpError(422, "同步开始日期不能早于映射配置生效日期")
     if ProjectOutputSyncJob.objects.filter(project=project, status__in=ACTIVE).exists():
         raise HttpError(409, "项目已有待审核或执行中的同步请求")
     old = payload["date_from"] < classified_day - timedelta(days=14)

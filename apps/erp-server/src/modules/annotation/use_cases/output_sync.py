@@ -1,6 +1,6 @@
 """Lease a durable job, read outside locks, then atomically publish source facts."""
 
-from datetime import timedelta
+from datetime import date, timedelta
 from uuid import uuid4
 
 from django.core.exceptions import PermissionDenied
@@ -391,6 +391,19 @@ def execute_output_sync(job_id):
             if is_trial_project(current.project) != evidence["trial_only"]:
                 raise integration.ProjectTableSourceError("project_output_scope_changed")
             ProjectOutputError.objects.filter(job=current).delete()
+            effective_raw = (
+                current.frozen_source.get("sync_effective_from")
+                if isinstance(current.frozen_source, dict)
+                else None
+            )
+            effective_from = (
+                date.fromisoformat(effective_raw)
+                if isinstance(effective_raw, str) and effective_raw
+                else None
+            )
+            effective_start = (
+                max(current.date_from, effective_from) if effective_from else current.date_from
+            )
             scoped_errors = []
             diagnostic_details = []
             for index, row, code in errors:
@@ -401,7 +414,7 @@ def execute_output_sync(job_id):
                     day = work_date(row.values.get("日期"), source_kind=kind)
                 except RowError:
                     day = None
-                if day is None or current.date_from <= day <= current.date_to:
+                if day is None or effective_start <= day <= current.date_to:
                     scoped_errors.append((index, row, code))
                     detail = row_diagnostics(row, code, kind)
                     diagnostic_details.append(detail)
@@ -426,16 +439,21 @@ def execute_output_sync(job_id):
             from .external_output_identity import claim_legacy_source_identity_keys
             from .output_record_reconciliation import reconcile_multiline_records
 
+            scoped_valid = [
+                entry
+                for entry in valid
+                if effective_from is None or entry[3]["work_date"] >= effective_from
+            ]
             if any(
-                current.date_from <= fields["work_date"] <= current.date_to
-                for _, _, _, fields in valid
+                effective_start <= fields["work_date"] <= current.date_to
+                for _, _, _, fields in scoped_valid
             ):
                 claim_legacy_source_identity_keys(
                     current.project, logical_source_id=current.logical_source_id
                 )
-            reconcile_multiline_records(current, snapshot, valid, scoped_errors, evidence)
-            for _, row, key, fields in valid:
-                if not current.date_from <= fields["work_date"] <= current.date_to:
+            reconcile_multiline_records(current, snapshot, scoped_valid, scoped_errors, evidence)
+            for _, row, key, fields in scoped_valid:
+                if not effective_start <= fields["work_date"] <= current.date_to:
                     continue
                 accepted_count += 1
                 fact = (
@@ -473,7 +491,7 @@ def execute_output_sync(job_id):
                 changed = (
                     not fact
                     or before != fields["normalized_fields"]
-                    or fact.parent_record_key != row.parent_record_key
+                    or fact.parent_record_key != fields["parent_record_key"]
                     or fact.record_kind != fields["record_kind"]
                     or fact.person_type_snapshot != fields.get("person_type_snapshot", {})
                     or fact.effective_quantity != fields["effective_quantity"]

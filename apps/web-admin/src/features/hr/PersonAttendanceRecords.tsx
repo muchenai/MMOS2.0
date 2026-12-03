@@ -194,7 +194,18 @@ export function PersonAttendanceRecords({ personId }: { personId: number }) {
         <Alert type="error" title={state.error?.message || mutation.error?.message} />
       )}
       {(monthly?.failure_reason || errors.length > 0) && (
-        <Alert type="warning" title="最近一次读取失败，保留上次成功数据" />
+        <Alert
+          type="warning"
+          title="最近一次读取失败，保留上次成功数据"
+          description={
+            <>
+              {monthly?.last_success_at
+                ? `数据截至 ${formatDateTime(monthly.last_success_at)}`
+                : "尚无历史成功读取记录"}
+              {monthly?.failure_reason && ` · 原因：${monthly.failure_reason}`}
+            </>
+          }
+        />
       )}
       <Tabs
         destroyOnHidden
@@ -213,12 +224,16 @@ export function PersonAttendanceRecords({ personId }: { personId: number }) {
                       {
                         key: "hours",
                         label: "月度总工时",
-                        children: monthly.total_hours ?? "未取得工时",
+                        children: monthly.total_hours
+                          ? `${monthly.total_hours}${monthly.raw_total_hours && monthly.raw_total_hours !== monthly.total_hours ? `（原值 ${monthly.raw_total_hours}）` : ""}`
+                          : "未取得工时",
                       },
                       {
                         key: "days",
                         label: "月度出勤天数",
-                        children: monthly.total_days ?? "未汇总",
+                        children: monthly.total_days
+                          ? `${monthly.total_days}${monthly.raw_total_days && monthly.raw_total_days !== monthly.total_days ? `（原值 ${monthly.raw_total_days}）` : ""}`
+                          : "未汇总",
                       },
                       {
                         key: "source",
@@ -265,6 +280,32 @@ export function PersonAttendanceRecords({ personId }: { personId: number }) {
                     dataSource={monthly.history}
                     scroll={{ x: 760 }}
                     pagination={false}
+                    expandable={{
+                      rowExpandable: (row) => Boolean(row.daily?.length),
+                      expandedRowRender: (row) => (
+                        <Table
+                          aria-label={`批次${row.version ?? ""}每日明细`}
+                          size="small"
+                          rowKey="date"
+                          pagination={false}
+                          dataSource={row.daily ?? []}
+                          columns={[
+                            { title: "日期", dataIndex: "date", width: 120 },
+                            {
+                              title: "状态",
+                              dataIndex: "status",
+                              width: 140,
+                              render: (value) => value || "—",
+                            },
+                            {
+                              title: "明细",
+                              dataIndex: "values",
+                              render: formatDailyValues,
+                            },
+                          ]}
+                        />
+                      ),
+                    }}
                     columns={[
                       { title: "读取时间", dataIndex: "read_at", render: formatDateTime },
                       {
@@ -277,11 +318,27 @@ export function PersonAttendanceRecords({ personId }: { personId: number }) {
                       {
                         title: "读取结果",
                         dataIndex: "state",
-                        render: (value) =>
-                          value === "FAILED" ? "失败" : value === "SUCCESS" ? "成功" : "待核对",
+                        render: (value, row) =>
+                          value === "FAILED"
+                            ? `失败${row.failure_reason ? `（${row.failure_reason}）` : ""}`
+                            : value === "SUCCESS"
+                              ? "成功"
+                              : "待核对",
                       },
-                      { title: "总工时", dataIndex: "total_hours", render: (value) => value ?? "—" },
-                      { title: "出勤天数", dataIndex: "total_days", render: (value) => value ?? "—" },
+                      { title: "总工时", dataIndex: "total_hours", render: (v) => v ?? "—" },
+                      {
+                        title: "出勤天数",
+                        dataIndex: "total_days",
+                        render: (v, row) =>
+                          v
+                            ? `${v}${row.raw_total_days && row.raw_total_days !== v ? `（原值 ${row.raw_total_days}）` : ""}`
+                            : "—",
+                      },
+                      {
+                        title: "逐日明细数",
+                        key: "daily_count",
+                        render: (_, row) => (row.daily?.length ? `${row.daily.length} 天` : "—"),
+                      },
                       {
                         title: "来源",
                         dataIndex: "source",

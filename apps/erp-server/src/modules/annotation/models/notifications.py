@@ -59,6 +59,7 @@ class ProjectOutputConfiguration(models.Model):
     file_checksum = models.CharField(max_length=64, blank=True)
     sheet_name = models.CharField(max_length=255, blank=True)
     validated_at = models.DateTimeField(null=True, blank=True)
+    sync_effective_from = models.DateField(null=True, blank=True)
     validation_token = models.CharField(max_length=64, blank=True)
     validation_expires_at = models.DateTimeField(null=True, blank=True)
 

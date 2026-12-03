@@ -219,6 +219,16 @@ def authorize_live_decision(actor, row, kind, *, lock=False):
         personnel_schedule_project(
             actor, row["project_id"], row.get("represented_pm_id"), "confirm"
         )
+    if plan.status != "PENDING":
+        # 并发取消或已被处理时，原审批侧仍应收到 VERSION_CONFLICT / INVALID_STATE，
+        # 而不是误报 FORBIDDEN；无权项目仍由上方权限与归属校验阻断。
+        allowed_routes = {
+            (plan.source.get("original_project_id"), plan.source.get("original_pm_id")),
+            (plan.source.get("handling_project_id"), plan.source.get("handling_pm_id")),
+        }
+        if (row["project_id"], row["represented_pm_id"]) in allowed_routes:
+            return
+        raise PermissionDenied
     # Never disclose missing evidence to the operator of an unrelated project.
     try:
         route = live_route(plan)

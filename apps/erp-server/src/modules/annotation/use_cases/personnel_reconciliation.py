@@ -327,6 +327,10 @@ def _coverage(row, proof):
             ),
             None,
         )
+        if covered is None:
+            # 同 PM 同日出勤按既有出勤规则处理，不生成跨 PM UNCOVERED 补办案件。
+            proof.update(same_pm=True)
+            return "", period.manager_id, pm
     if covered:
         proof.update(arrangement_id=covered.pk, arrangement_version=covered.version)
         return "", period.manager_id, pm

@@ -3,7 +3,7 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import PermissionDenied
-from django.db.models import Exists, OuterRef, Prefetch, Q, Subquery, prefetch_related_objects
+from django.db.models import Exists, F, OuterRef, Prefetch, Q, Subquery, prefetch_related_objects
 
 from modules.hr.models import Person
 from modules.iam.services import (
@@ -146,7 +146,9 @@ def _arrangement_todos(
     scopes = business_authorization_summary(actor)["scopes"]
     coord = not inbox and all(scopes.get(key) == "all" for key in COORDINATION_PERMISSIONS)
     projects = Project.objects.filter(operator_filter(person_id))
-    backfill = Q(reason="UNCOVERED", using_pm_id__isnull=False, manager_id__isnull=False)
+    backfill = Q(reason="UNCOVERED", using_pm_id__isnull=False, manager_id__isnull=False) & ~Q(
+        manager_id=F("using_pm_id")
+    )
     historical = Q(source__has_key="historical_evidence")
     can_confirm = include_plans and scopes.get("annotation.confirm_personnel_schedule") in {
         "self",

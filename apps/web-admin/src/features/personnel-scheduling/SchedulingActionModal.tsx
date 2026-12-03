@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Alert, DatePicker, Form, Input, Modal, Radio, Select, Tag } from 'antd';
+import { Alert, Button, DatePicker, Form, Input, Modal, Radio, Select, Space, Tag } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
 import { useMutation } from '../projects/useResource';
@@ -8,6 +8,7 @@ import { label } from './labels';
 import { eligibleTarget, targetActions, usageActions } from './access';
 
 export type Operation = { action: string; rows: Row[]; target?: number; onSuccess?: () => void };
+type DecisionValue = { approved?: boolean; reason?: string };
 type Values = {
   target?: number;
   original?: number;
@@ -17,6 +18,7 @@ type Values = {
   ends?: Dayjs;
   approved?: boolean;
   reason?: string;
+  decisions?: Record<string, DecisionValue>;
   evidence?: number[];
 };
 const needsStart = [
@@ -71,7 +73,10 @@ export function SchedulingActionModal({
       ? watchedEnds.startOf('day').diff(watchedStarts.startOf('day'), 'day') + 1
       : null;
   const targets = projects.filter((p) => eligibleTarget(p, action, rows));
+  const noValidTarget = targetRequired && targets.length === 0;
+  const multiDecide = decide && rows.length > 1;
   const approved = Form.useWatch('approved', form);
+  const decisions = Form.useWatch('decisions', form);
   const evidence = rows[0].details?.filter((d) => !d.resolved && !d.pending) ?? [];
   const submit = (v: Values) => {
     const startsOn = v.starts?.format('YYYY-MM-DD');
@@ -109,13 +114,16 @@ export function SchedulingActionModal({
         setInvalid('办理项目或人员已失效，请关闭表单并刷新列表。');
         return;
       }
+      const rowDecision = multiDecide ? v.decisions?.[row.key] : undefined;
+      const rowApproved = multiDecide ? rowDecision?.approved : v.approved;
+      const rowReason = multiDecide ? (rowDecision?.reason ?? '') : (v.reason ?? '');
       body.push({
         person_id: row.person_id,
         project_id: project,
         represented_pm_id: pm,
         arrangement_id: row.arrangement_id,
         version: row.version,
-        reason: v.reason?.trim() ?? '',
+        reason: rowReason.trim(),
         original_project_id: backfill || (row.historical && action.startsWith('cancel_'))
           ? v.original
           : usageActions.includes(command)
@@ -126,7 +134,7 @@ export function SchedulingActionModal({
         starts_on: startsOn,
         ends_on: endRequired ? v.ends?.format('YYYY-MM-DD') : undefined,
         verified_through: verifiedThrough,
-        approved: v.approved,
+        approved: rowApproved,
         evidence_ids: v.evidence,
       });
     }
@@ -181,6 +189,16 @@ export function SchedulingActionModal({
       ? targets[0].id
       : undefined;
   const today = shanghaiToday();
+  const setAllDecisions = (value: boolean) => {
+    const next: Record<string, DecisionValue> = {};
+    for (const row of rows) {
+      next[row.key] = { approved: value, reason: value ? '' : (form.getFieldValue(['decisions', row.key, 'reason']) ?? '') };
+    }
+    form.setFieldValue('decisions', next);
+  };
+  const initialDecisions = multiDecide
+    ? Object.fromEntries(rows.map((r) => [r.key, { approved: true, reason: '' }]))
+    : undefined;
   return (
     <Modal
       open
@@ -188,6 +206,7 @@ export function SchedulingActionModal({
       onCancel={close}
       onOk={() => form.submit()}
       confirmLoading={mutation.pending}
+      okButtonProps={{ disabled: noValidTarget || (pick && !usages.length) }}
       cancelButtonProps={{ disabled: mutation.pending }}
       closable={!mutation.pending}
       mask={{ closable: false }}
@@ -203,6 +222,13 @@ export function SchedulingActionModal({
       </div>
       {invalid && <Alert type="error" title={invalid} />}
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
+      {action === 'withdraw' && (
+        <Alert
+          type="info"
+          title="取消预计释放后，人员仍保留在原项目与原 PM 名下，已提交的长期/短期使用申请将继续保留待审批状态。"
+        />
+      )}
+      {noValidTarget && <Alert type="warning" title="无有效接收项目，无法发起办理。" />}
       {pick && <Alert type="info" title="跨 PM 需原 PM 或其项目 PA 审批；PA 办理后会通知原 PM。" />}
       {pick && !usages.length && <Alert type="warning" title="所选人员可用的使用方式不同，请分开办理。" />}
       {action === 'return' && <Alert type="info" title="归还当日仍计入短期使用，此人次日回到原项目。" />}
@@ -212,7 +238,8 @@ export function SchedulingActionModal({
         onFinish={submit}
         initialValues={{
           target: initialTarget,
-          approved: decide ? true : undefined,
+          approved: decide && !multiDecide ? true : undefined,
+          decisions: initialDecisions,
           method: backfill ? 'backfill_loan' : undefined,
           usage: pick && usages.length === 1 ? usages[0] : undefined,
           original: rows[0].origin_choices?.length === 1 ? rows[0].origin_choices[0].id : undefined,
@@ -228,7 +255,7 @@ export function SchedulingActionModal({
       >
         {targetRequired && (
           <Form.Item label="目标项目" name="target" rules={[{ required: true, message: '请选择目标项目' }]}>
-            <Select options={targets.map((p) => ({ value: p.id, label: p.name }))} />
+            <Select notFoundContent="无有效接收项目" options={targets.map((p) => ({ value: p.id, label: p.name }))} />
           </Form.Item>
         )}
         {pick && (
@@ -341,7 +368,7 @@ export function SchedulingActionModal({
             </Form.Item>
           </>
         )}
-        {decide && (
+        {decide && !multiDecide && (
           <Form.Item label="确认意见" name="approved">
             <Radio.Group
               options={[
@@ -351,7 +378,7 @@ export function SchedulingActionModal({
             />
           </Form.Item>
         )}
-        {decide && approved === false && (
+        {decide && !multiDecide && approved === false && (
           <Form.Item
             name="reason"
             label="拒绝原因（最多 1000 字）"
@@ -359,6 +386,54 @@ export function SchedulingActionModal({
           >
             <Input.TextArea maxLength={1000} showCount />
           </Form.Item>
+        )}
+        {multiDecide && (
+          <div className="ps-batch-decisions">
+            <Space className="ps-batch-decisions-toolbar" size="small">
+              <span>逐人确认意见：</span>
+              <Button size="small" onClick={() => setAllDecisions(true)}>
+                全部同意
+              </Button>
+              <Button size="small" onClick={() => setAllDecisions(false)}>
+                全部拒绝
+              </Button>
+            </Space>
+            {rows.map((r) => {
+              const rowApproved = decisions?.[r.key]?.approved ?? true;
+              return (
+                <div key={r.key} className="ps-batch-decision-row">
+                  <div className="ps-batch-decision-head">
+                    <strong>
+                      {r.name} · {r.employee_no || '未记录'} · {r.project_name}
+                    </strong>
+                    <Form.Item
+                      name={['decisions', r.key, 'approved']}
+                      rules={[{ required: true, message: '请选择确认意见' }]}
+                      style={{ marginBottom: 0 }}
+                    >
+                      <Radio.Group
+                        aria-label={`${r.name}确认意见`}
+                        options={[
+                          { value: true, label: '同意' },
+                          { value: false, label: '拒绝' },
+                        ]}
+                      />
+                    </Form.Item>
+                  </div>
+                  {rowApproved === false && (
+                    <Form.Item
+                      name={['decisions', r.key, 'reason']}
+                      label={`${r.name}拒绝原因（最多 1000 字）`}
+                      rules={[{ required: true, whitespace: true, message: `请填写${r.name}的拒绝原因` }]}
+                      style={{ marginBottom: 0, marginTop: 8 }}
+                    >
+                      <Input.TextArea maxLength={1000} showCount rows={2} />
+                    </Form.Item>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         )}
       </Form>
     </Modal>

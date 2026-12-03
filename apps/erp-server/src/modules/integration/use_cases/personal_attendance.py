@@ -43,6 +43,15 @@ def _text(value):
     return format(number.quantize(Decimal("0.001"), rounding=ROUND_HALF_UP), "f")
 
 
+def _raw_text(value):
+    number = _decimal(value)
+    if number is None:
+        return None
+    normalized = number.normalize()
+    text = format(normalized, "f")
+    return "0" if text in {"-0", "0.0"} else text
+
+
 def _epoch(value):
     number = _decimal(value)
     if number is None:
@@ -215,12 +224,13 @@ def read_personal_attendance(person, month, *, read_mode="MANUAL", transport=Non
             duration_mode = "UNMAPPED"
     else:
         duration_mode = "STATS"
+    raw_days = (total_hours / Decimal("8")) if total_hours is not None else None
     return {
         "source_user_id": user_id,
         "source_employee_type": employee_type,
         "daily": daily,
         "total_hours": _text(total_hours),
-        "total_days": _text(total_hours / Decimal("8")) if total_hours is not None else None,
+        "total_days": _text(raw_days),
         "source_snapshot": {
             "tasks": safe_tasks,
             "stats": stats if isinstance(stats, dict) else {},
@@ -230,6 +240,8 @@ def read_personal_attendance(person, month, *, read_mode="MANUAL", transport=Non
             "duration_field": duration_field,
             "stats_error": stats_error,
             "timezone": "Asia/Shanghai",
+            "raw_total_hours": _raw_text(total_hours),
+            "raw_total_days": _raw_text(raw_days),
         },
     }
 
@@ -260,11 +272,19 @@ def _projection(person_id, month):
             "read_at": row.read_at or row.attempted_at,
             "total_hours": row.total_hours or None,
             "total_days": row.total_days or None,
+            "raw_total_hours": (
+                row.mapping.get("raw_total_hours") if isinstance(row.mapping, dict) else None
+            ),
+            "raw_total_days": (
+                row.mapping.get("raw_total_days") if isinstance(row.mapping, dict) else None
+            ),
             "source": SOURCE,
             "read_mode": row.read_mode,
             "version": row.version,
             "state": row.state,
             "is_original_snapshot": row.pk == original,
+            "failure_reason": row.failure_reason or None,
+            "daily": row.daily if isinstance(row.daily, list) else [],
         }
         for row in rows
     ]
@@ -274,6 +294,8 @@ def _projection(person_id, month):
             "month": month.strftime("%Y-%m"),
             "total_hours": None,
             "total_days": None,
+            "raw_total_hours": None,
+            "raw_total_days": None,
             "read_at": None,
             "daily": [],
             "history": history,
@@ -287,6 +309,12 @@ def _projection(person_id, month):
         "month": month.strftime("%Y-%m"),
         "total_hours": success.total_hours or None,
         "total_days": success.total_days or None,
+        "raw_total_hours": (
+            success.mapping.get("raw_total_hours") if isinstance(success.mapping, dict) else None
+        ),
+        "raw_total_days": (
+            success.mapping.get("raw_total_days") if isinstance(success.mapping, dict) else None
+        ),
         "read_at": success.read_at,
         "daily": success.daily if isinstance(success.daily, list) else [],
         "history": history,
@@ -358,9 +386,17 @@ def save_attendance_result(
         .first()
     )
     version = previous.version + 1 if previous else 1
+    mapping = result.get("mapping") if isinstance(result, dict) else {}
+    unmapped_empty = (
+        result is not None
+        and isinstance(mapping, dict)
+        and mapping.get("duration_mode") == "UNMAPPED"
+        and not result.get("total_hours")
+    )
+    effective_failure = failure_reason or ("attendance_duration_unmapped" if unmapped_empty else "")
     state = (
         FeishuPersonalAttendanceRead.State.SUCCESS
-        if result is not None
+        if result is not None and not unmapped_empty
         else FeishuPersonalAttendanceRead.State.FAILED
     )
     row = FeishuPersonalAttendanceRead.objects.create(
@@ -376,9 +412,9 @@ def save_attendance_result(
         total_days=result["total_days"] or "" if result else "",
         source_snapshot=result["source_snapshot"] if result else {},
         mapping=result["mapping"] if result else {},
-        failure_reason=failure_reason,
+        failure_reason=effective_failure,
         attempted_at=attempted_at,
-        read_at=timezone.now() if result is not None else None,
+        read_at=timezone.now() if state == FeishuPersonalAttendanceRead.State.SUCCESS else None,
         version=version,
     )
     record_business_operation(
