@@ -90,25 +90,26 @@ def _training_scope_filter(actor, scope, *, write=False):
     return visible | Q(training_department_id__in=managed)
 
 
-def _within_training_scope(actor, candidate, scope, *, write=False, lock=False):
+def _within_training_scope(
+    actor, candidate, scope, *, write=False, lock=False, member_projects=None
+):
     if scope is None:
         return True
     if write and _is_formal(candidate) and not formal_training_scope_confirmed(candidate):
         return False
     person_id, departments = scope
     if candidate.training_project_id:
-        from modules.annotation.services import member_project_ids
-
         project = (
             Project.objects.select_for_update().get(pk=candidate.training_project_id)
             if lock
             else candidate.training_project
         )
+        if member_projects is None:
+            from modules.annotation.services import member_project_ids
+
+            member_projects = member_project_ids(actor, "training_assess")
         return bool(
-            (
-                (person_id and project.pm_id == person_id)
-                or project.pk in member_project_ids(actor, "training_assess")
-            )
+            ((person_id and project.pm_id == person_id) or project.pk in member_projects)
             and (not write or project.status not in TERMINAL_PROJECT_STATUSES)
         )
     department_id = candidate.training_department_id

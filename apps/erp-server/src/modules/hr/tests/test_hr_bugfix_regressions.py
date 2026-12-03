@@ -96,3 +96,91 @@ def test_people_page_strips_whitespace_in_search(django_user_model):
     assert [item["person_id"] for item in result["items"]] == [person.pk]
     result_by_name = services.people_page(actor, search=" 张去空格 ")
     assert [item["person_id"] for item in result_by_name["items"]] == [person.pk]
+
+
+def test_candidate_page_query_count_is_constant_across_page_size(django_user_model, settings):
+    from datetime import date
+
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from modules.annotation.models import Customer, Project, ProjectRequirement
+    from modules.hr.models import Person, ProjectTrainingEnrollment, TrainingCheckout
+    from modules.organization.models import Organization
+
+    settings.HR_ONBOARDING_ENABLED = True
+    actor = django_user_model.objects.create_user(username="hr_query_budget")
+    actor.user_permissions.add(
+        *Permission.objects.filter(
+            content_type__app_label="hr",
+            codename__in=[
+                "view_candidate",
+                "change_candidate",
+                "correct_candidate_training",
+                "manage_candidate_training_scope",
+                "view_pendingonboarding",
+                "add_pendingonboarding",
+            ],
+        )
+    )
+    company = Organization.objects.create(
+        organization_code="PERF-CO",
+        organization_name="性能测试公司",
+        organization_type="COMPANY",
+    )
+    pm = Person.objects.create(employee_no="MCE900001", name="测试经理", company=company)
+    customer = Customer.objects.create(customer_code="PERF-CUST", customer_name="性能客户")
+    requirement = ProjectRequirement.objects.create(name="性能项目需求", customer=customer)
+    project = Project.objects.create(
+        project_code="PERF-PRJ",
+        project_name="性能测试项目",
+        customer=customer,
+        requirement=requirement,
+        pm=pm,
+    )
+    for idx in range(15):
+        candidate = _formal_candidate(
+            f"rec-perf-{idx}",
+            {
+                "name": f"性能候选人{idx}",
+                "training_flow": "project_v1",
+                "first_day_status": "培训中",
+            },
+        )
+        candidate.training_project = project
+        candidate.save(update_fields=["training_project"])
+        checkout = TrainingCheckout.objects.create(
+            identity_key=f"perf-identity-{idx}",
+            identity_app_id="perf-app",
+            identity_tenant="perf-tenant",
+            identity_open_id=f"ou_perf_{idx}",
+            name=f"性能候选人{idx}",
+            phone=f"1380000{idx:04d}",
+            training_location="重庆",
+            intention=TrainingCheckout.Intention.PARTICIPATE,
+            candidate=candidate,
+            match_state=TrainingCheckout.MatchState.MATCHED,
+            business_date=date(2026, 12, 3),
+        )
+        ProjectTrainingEnrollment.objects.create(
+            candidate=candidate,
+            checkout=checkout,
+            project=project,
+            company=company,
+            locked_days=3,
+            started_on=date(2026, 12, 3),
+            deadline_on=date(2026, 12, 5),
+        )
+
+    actor_5 = django_user_model.objects.get(pk=actor.pk)
+    with CaptureQueriesContext(connection) as q5:
+        page5 = services.candidate_page(actor_5, query=CandidatePageQuery(page=1, page_size=5))
+    actor_15 = django_user_model.objects.get(pk=actor.pk)
+    with CaptureQueriesContext(connection) as q15:
+        page15 = services.candidate_page(actor_15, query=CandidatePageQuery(page=1, page_size=15))
+
+    assert len(page5["items"]) == 5
+    assert len(page15["items"]) == 15
+    assert len(q15) == len(q5), (
+        f"Expected constant queries across page_size, got {len(q5)} vs {len(q15)}"
+    )

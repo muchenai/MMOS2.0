@@ -8,7 +8,7 @@ from django.core.exceptions import PermissionDenied
 from django.db.models import Exists, OuterRef, Q, Subquery
 from ninja.errors import HttpError
 
-from modules.integration.services import active_candidate_number_scope_digest, read_candidate_source
+from modules.integration import services as integration_services
 from modules.organization import services as organization_services
 from modules.organization.models import Organization
 
@@ -92,9 +92,30 @@ def _candidate_query(actor):
     return rows, scope
 
 
+def _actor_permissions(actor):
+    return {
+        "change_candidate": permits_onboarding_action(actor, "hr.change_candidate"),
+        "view_pendingonboarding": permits_onboarding_action(actor, "hr.view_pendingonboarding"),
+        "add_pendingonboarding": permits_onboarding_action(actor, "hr.add_pendingonboarding"),
+        "correct_training": permits_onboarding_action(actor, CORRECT_TRAINING),
+        "issue_material_link": permits_offer_material_issuance(actor),
+    }
+
+
 def _row(
-    actor, candidate, scope, *, number_scope_digest, subsidy=None, configured_training_days=None
+    actor,
+    candidate,
+    scope,
+    *,
+    number_scope_digest,
+    subsidy=None,
+    configured_training_days=None,
+    actor_perms=None,
+    project_training=None,
+    project_training_loaded=False,
+    member_projects=None,
 ):
+    perms = actor_perms if actor_perms is not None else _actor_permissions(actor)
     money = subsidy["money"] if subsidy else None
     details = candidate.details
     has_matched_checkout = (
@@ -113,24 +134,33 @@ def _row(
     first_label = {"passed": "通过", "eliminated": "淘汰"}.get(first_outcome)
     second_outcome = second.get("outcome", "passed") if second else None
     third_outcome = third.get("outcome", "passed") if third else None
+    within_write_scope = None
+
+    def _can_write_scope():
+        nonlocal within_write_scope
+        if within_write_scope is None:
+            within_write_scope = _within_training_scope(
+                actor, candidate, scope, write=True, member_projects=member_projects
+            )
+        return within_write_scope
+
     can_manage_candidate = (
-        permits_onboarding_action(actor, "hr.change_candidate")
-        and _eligible_for_training(candidate)
-        and _within_training_scope(actor, candidate, scope, write=True)
+        perms["change_candidate"] and _eligible_for_training(candidate) and _can_write_scope()
     )
     can_assess = can_manage_candidate
-    can_open_case = permits_onboarding_action(actor, "hr.view_pendingonboarding")
-    can_create = permits_onboarding_action(actor, "hr.add_pendingonboarding")
+    can_open_case = perms["view_pendingonboarding"]
+    can_create = perms["add_pendingonboarding"]
     can_verify = scope is None and can_manage_candidate and not formal
     number_verified = recruitment_number_verified(candidate, scope_digest=number_scope_digest)
     source_issues = list(source.issues) if source else []
-    from .project_training import training_projection
+    if not project_training_loaded:
+        from .project_training import training_projection
 
-    project_training = (
-        training_projection(actor, candidate)
-        if details.get("training_flow") == "project_v1"
-        else None
-    )
+        project_training = (
+            training_projection(actor, candidate)
+            if details.get("training_flow") == "project_v1"
+            else None
+        )
     if details.get("training_flow") == "project_v1":
         can_assess = bool(project_training and project_training["can_assess"])
     if source:
@@ -191,18 +221,18 @@ def _row(
         and bool(latest)
         and scope is None
         and can_assess
-        and permits_onboarding_action(actor, CORRECT_TRAINING),
+        and perms["correct_training"],
         "can_verify_number": can_verify,
         "can_assign_scope": scope is None and (formal or can_assess) and not has_matched_checkout,
         "can_issue_material_link": scope is None
         and number_verified
         and can_manage_candidate
-        and (not formal or permits_offer_material_issuance(actor)),
+        and (not formal or perms["issue_material_link"]),
         "can_retry_training_link": formal
         and can_create
         and second_outcome == "passed"
         and bool(second.get("onboarding_link_issue"))
-        and _within_training_scope(actor, candidate, scope, write=True),
+        and _can_write_scope(),
         "has_onboarding": bool(second.get("onboarding_id")),
         "material_intake_id": getattr(candidate, "material_intake_id", None),
         "training_project_id": candidate.training_project_id,
@@ -265,20 +295,31 @@ def candidate_page(actor, *, query):
             rows = rows.filter(**{f"details__{DAY_TWO}__has_key": "passed_date"})
         else:
             rows = rows.filter(**{f"details__{DAY_TWO}__outcome": query.result})
-    number_scope_digest = active_candidate_number_scope_digest()
+    number_scope_digest = integration_services.active_candidate_number_scope_digest()
     matched_checkout = TrainingCheckout.objects.filter(
         candidate_id=OuterRef("pk"), match_state="matched"
     )
     rows = rows.annotate(has_matched_checkout=Exists(matched_checkout))
+    from .project_training import training_projections
     from .project_training_periods import current_policy_days_map
 
     page = list(
         rows.order_by("-pk")[(query.page - 1) * query.page_size : query.page * query.page_size]
     )
+    actor_perms = _actor_permissions(actor)
+    member_projects = None
+    if scope is not None:
+        from modules.annotation.services import member_project_ids
+
+        member_projects = set(member_project_ids(actor, "training_assess"))
     policy_days = current_policy_days_map(
         [candidate.training_project_id for candidate in page if candidate.training_project_id]
     )
     subsidies = subsidy_projections(actor, {candidate.pk: candidate.details for candidate in page})
+    project_trainings = training_projections(
+        actor,
+        [candidate for candidate in page if candidate.details.get("training_flow") == "project_v1"],
+    )
     return {
         "total": rows.count(),
         "page": query.page,
@@ -291,6 +332,10 @@ def candidate_page(actor, *, query):
                 number_scope_digest=number_scope_digest,
                 subsidy=subsidies.get(candidate.pk),
                 configured_training_days=policy_days.get(candidate.training_project_id),
+                actor_perms=actor_perms,
+                project_training=project_trainings.get(candidate.pk),
+                project_training_loaded=True,
+                member_projects=member_projects,
             )
             for candidate in page
         ],
@@ -310,7 +355,7 @@ def candidate_detail(actor, candidate_id, *, refresh_source=False):
     mapping_version = source.mapping_version if source else None
     if refresh_source and source:
         try:
-            live = read_candidate_source(source.source, source.record_id)
+            live = integration_services.read_candidate_source(source.source, source.record_id)
             latest = live["snapshot"]
             # Project viewers cannot gain a new source scope during a live read.
             if scope is not None and any(
@@ -352,7 +397,7 @@ def candidate_detail(actor, candidate_id, *, refresh_source=False):
         actor,
         candidate,
         scope,
-        number_scope_digest=active_candidate_number_scope_digest(),
+        number_scope_digest=integration_services.active_candidate_number_scope_digest(),
         subsidy=subsidies.get(candidate.pk),
         configured_training_days=policy_days.get(candidate.training_project_id),
     )

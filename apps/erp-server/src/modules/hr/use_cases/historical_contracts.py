@@ -122,14 +122,26 @@ def _ledger_pdf_path(contract):
     return _archived_contract_path(contract)
 
 
-def _may_read_original(actor, contract, person_id):
-    if not permits_contract_action(actor, "hr.view_employmentcontract_original"):
+def _may_read_original(
+    actor, contract, person_id, *, has_original_perm=None, renewal_cache=None
+):
+    allowed = (
+        permits_contract_action(actor, "hr.view_employmentcontract_original")
+        if has_original_perm is None
+        else has_original_perm
+    )
+    if not allowed:
         return False
     if contract.details.get("source") != RENEWAL_SOURCE:
         return True
+    if renewal_cache is not None and person_id in renewal_cache:
+        return renewal_cache[person_id]
     from .renewal_detail import can_read_renewal_original
 
-    return can_read_renewal_original(actor, person_id)
+    result = can_read_renewal_original(actor, person_id)
+    if renewal_cache is not None:
+        renewal_cache[person_id] = result
+    return result
 
 
 def _people_matching(actor, search):
@@ -214,6 +226,8 @@ def list_historical_contracts(
     by_id = visible_people.in_bulk([int(contract.person_ref) for contract in all_records])
     today = timezone.localdate(timezone=ZoneInfo("Asia/Shanghai"))
     export_access = permits_contract_action(actor, "hr.export_employmentcontracts")
+    has_original_perm = permits_contract_action(actor, "hr.view_employmentcontract_original")
+    renewal_original_cache = {}
     items = []
     for contract in all_records:
         person = by_id.get(int(contract.person_ref))
@@ -234,7 +248,13 @@ def list_historical_contracts(
         if execution_state and execution["state"] != execution_state:
             continue
         has_original = _ledger_pdf_path(contract) is not None
-        may_read_original = _may_read_original(actor, contract, person.pk)
+        may_read_original = _may_read_original(
+            actor,
+            contract,
+            person.pk,
+            has_original_perm=has_original_perm,
+            renewal_cache=renewal_original_cache,
+        )
         deleted = _ledger_deleted(contract)
         terms = facts.get("terms")
         terms = terms if isinstance(terms, dict) else {}
