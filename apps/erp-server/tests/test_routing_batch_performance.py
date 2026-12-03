@@ -126,14 +126,9 @@ def test_supervision_empty_approval_queues_do_not_repeat_per_manager(setup, sett
 def test_supervision_pending_queue_uses_each_manager_scope_and_pages_before_hydration(
     setup, settings, extra
 ):
-    from datetime import date
-    from uuid import uuid4
-
-    from django.utils import timezone
-
-    from modules.annotation.models import MonthlyAttendanceSubmission, Project
-    from modules.approval.models import ApprovalInstance, ApprovalTask
+    from modules.annotation.models import Project
     from modules.approval.services import project_manager_todos
+    from test_operating_work_items import pending_attendance_task
 
     pm, person, other, other_person, pmo, project, foreign = setup
     activate_granular_permissions()
@@ -142,24 +137,9 @@ def test_supervision_pending_queue_uses_each_manager_scope_and_pages_before_hydr
     grant_operation(person, "annotation.review_monthly_attendance", "self")
     grant_operation(other_person, "annotation.review_monthly_attendance", "self")
     tasks = []
-    for target in (project, foreign):
-        submission = MonthlyAttendanceSubmission.objects.create(
-            project=target,
-            month=date(2026, 11, 1),
-            actor=pmo,
-            submitted_at=timezone.now(),
-            source_kind="MANUAL",
-            intent={},
-            idempotency_key=uuid4(),
-        )
-        instance = ApprovalInstance.objects.create(
-            approval_type="PROJECT_MONTHLY_ATTENDANCE",
-            object_type="monthly_attendance",
-            object_id=submission.pk,
-        )
-        tasks.append(
-            ApprovalTask.objects.create(instance=instance, initiator=pmo, status="PENDING")
-        )
+    for initiator, target, reviewer in ((other, foreign, person), (pm, project, other_person)):
+        target.role_assignments.create(role="PA", person=reviewer)
+        tasks.append(pending_attendance_task(initiator, target))
     with CaptureQueriesContext(connection) as small:
         initial = project_manager_todos(pmo, limit=1)
     assert initial["count"] == 2

@@ -226,7 +226,7 @@ function ScopeForm({
     </Space>
   );
 }
-export function MonthScopeConfiguration({ writable }: { writable: boolean }) {
+export function MonthScopeConfiguration() {
   const [page, setPage] = useState(1),
     [editing, setEditing] = useState<Schema["AttendanceScopeOut"] | "NEW">();
   const state = useResource(
@@ -239,11 +239,9 @@ export function MonthScopeConfiguration({ writable }: { writable: boolean }) {
   return (
     <Space orientation="vertical" style={{ width: "100%" }}>
       <Space>
-        {writable && (
-          <Button type="primary" onClick={() => setEditing("NEW")}>
-            新增责任范围
-          </Button>
-        )}
+        <Button type="primary" onClick={() => setEditing("NEW")}>
+          新增责任范围
+        </Button>
         <Button onClick={state.reload}>刷新范围</Button>
       </Space>
       {!state.data ? (
@@ -287,14 +285,11 @@ export function MonthScopeConfiguration({ writable }: { writable: boolean }) {
             },
             {
               title: "操作",
-              render: (_, row) =>
-                writable ? (
-                  <Button size="small" onClick={() => setEditing(row)}>
-                    修改范围
-                  </Button>
-                ) : (
-                  "—"
-                ),
+              render: (_, row) => (
+                <Button size="small" onClick={() => setEditing(row)}>
+                  修改范围
+                </Button>
+              ),
             },
           ]}
         />

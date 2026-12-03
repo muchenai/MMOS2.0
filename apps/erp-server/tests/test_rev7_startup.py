@@ -478,38 +478,108 @@ def test_output_configuration_starts_project_without_separate_link_submission(
     assert project.first_started_at is not None
 
 
-def test_latest_attendance_link_respects_independent_permission(monkeypatch):
+def test_latest_attendance_link_requires_a_project_source_row_and_whole_sheet_access():
     from datetime import date
     from uuid import uuid4
 
+    from django.contrib.auth.models import Permission
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
     from django.utils import timezone
 
-    from modules.annotation import attendance_access, services
-    from modules.annotation.models import MonthlyAttendanceSubmission
+    from modules.annotation import services
+    from modules.annotation.models import AttendanceMonth, AttendanceMonthChange, AttendanceMonthRow
+    from modules.annotation.use_cases.project_attendance_evidence import attendance_sheet_reused
+    from modules.hr.models import Person
+    from modules.organization.models import Organization
 
-    user, _, project = waiting_project()
-    for url in ("https://example.com/old", "https://example.com/latest"):
-        MonthlyAttendanceSubmission.objects.create(
-            project=project,
-            month=date(2026, 10, 1),
-            actor=user,
+    user, reviewer, project = waiting_project()
+    month = AttendanceMonth.objects.create(owner_pm=project.pm, month=date(2026, 10, 1))
+    foreign = Project.objects.create(
+        customer=project.customer, project_code="DOC-OTHER", project_name="Other"
+    )
+    department = Organization.objects.create(
+        organization_code="DOC-DEP", organization_name="Other dept"
+    )
+
+    def online(key, targets, *, actor=user, record=month, locator=None):
+        snapshot = {"url": f"https://example.com/{key}"}
+        if locator is not None:
+            snapshot["locator"] = locator
+        change = AttendanceMonthChange.objects.create(
+            month=record,
+            actor=actor,
+            status="APPLIED",
             submitted_at=timezone.now(),
-            source_kind="ONLINE",
-            source_snapshot={"url": url},
-            intent={},
+            source_snapshot=snapshot,
             idempotency_key=uuid4(),
-            read_status="SUCCEEDED",
         )
-    monkeypatch.setattr(
-        attendance_access, "authorization", lambda actor: (actor, {}, project.pm_id)
+        for ordinal, target in enumerate(targets, start=1):
+            AttendanceMonthRow.objects.create(change=change, ordinal=ordinal, **target)
+        return change
+
+    def link(actor=user):
+        return services.project_startup(actor, project.pk)["latest_attendance_url"]
+
+    first = online("first", [{"project": project}])
+    assert link() == ""
+    user.user_permissions.add(
+        Permission.objects.get(
+            content_type__app_label="annotation", codename="submit_monthly_attendance"
+        )
     )
-    assert services.project_startup(user, project.pk)["latest_attendance_url"] == ""
-    monkeypatch.setattr(
-        attendance_access,
-        "authorization",
-        lambda actor: (actor, {attendance_access.VIEW: "self"}, project.pm_id),
+    # A submitter may see row metadata without being able to read its underlying sheet.
+    assert link() == ""
+    user.user_permissions.add(
+        Permission.objects.get(
+            content_type__app_label="annotation", codename="view_monthly_attendance"
+        )
     )
+    assert link() == first.source_snapshot["url"]
+    current = online("current", [{"project": project}])
+    online("unrelated", [{"project": foreign}, {"project": project, "action": "REMOVE"}])
+    assert link() == current.source_snapshot["url"]
+    another_pm_month = AttendanceMonth.objects.create(
+        owner_pm=Person.objects.create(name="Other PM"), month=date(2026, 11, 1)
+    )
+    # The live URL is reused by another PM for an unrelated project. No prior version is safe.
+    online("current", [{"project": foreign}], record=another_pm_month, actor=reviewer)
+    assert attendance_sheet_reused(current) and link() == ""
+    locator = {"kind": "SHEETS", "document_id": "book", "table_id": "sheet", "view_id": ""}
+    source = online("original-alias", [{"project": project}], locator=locator)
+    online("different-sheet", [{"project": foreign}], locator={**locator, "table_id": "other"})
+    assert not attendance_sheet_reused(source) and link() == source.source_snapshot["url"]
+    # A different URL/view for the same document and sheet is not a separate source. There
+    # need not be any parsed rows yet; submission timestamp ties are ordered by change ID.
+    alias = online(
+        "another-alias",
+        [],
+        record=another_pm_month,
+        actor=reviewer,
+        locator={**locator, "view_id": "view"},
+    )
+    AttendanceMonthChange.objects.filter(pk=alias.pk).update(
+        status="QUEUED", submitted_at=source.submitted_at
+    )
+    assert attendance_sheet_reused(source) and not attendance_sheet_reused(alias)
+    assert link() == ""
+    mixed = online("mixed-project", [{"project": project}, {"project": foreign}])
+    assert link() == ""
+    # A full-scope independent reviewer can see the same source as change detail.
     assert (
-        services.project_startup(user, project.pk)["latest_attendance_url"]
-        == "https://example.com/latest"
+        link(reviewer)
+        == services.attendance_month_change_detail(reviewer, mixed.pk)["source_url"]
+        == mixed.source_snapshot["url"]
     )
+    mixed_targets = [{"project": project}, {"department": department}]
+    online("mixed-department", mixed_targets)
+    with CaptureQueriesContext(connection) as before:
+        assert link() == ""
+    for i in range(8):
+        online(f"hidden-{i}", mixed_targets)
+    with CaptureQueriesContext(connection) as after:
+        assert link() == ""
+    assert len(after) <= len(before) + 1
+    # Current project read access alone does not reveal someone else's source document.
+    online("other-submitter", [{"project": project}], actor=reviewer)
+    assert link() == ""

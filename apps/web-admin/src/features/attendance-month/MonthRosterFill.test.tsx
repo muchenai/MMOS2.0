@@ -76,6 +76,7 @@ it.each(["DEPARTMENT", "PROJECT"])("fills selected people only within %s while p
         roles: [],
         reason: "",
       },
+      { person_id: null, person_key: "external:7", employee_no: "", name: "范围外人员", eligible: false, roles: [], reason: "ambiguous_external_employment" },
     ],
   });
   let complete!: (value: { id: number; status: string }) => void;
@@ -106,6 +107,10 @@ it.each(["DEPARTMENT", "PROJECT"])("fills selected people only within %s while p
   );
   fireEvent.click(screen.getByRole("button", { name: "载入对象人员名单" }));
   fireEvent.click(await screen.findByRole("checkbox", { name: "填补 员工甲" }));
+  expect(screen.getByText("外部人员性质未明确")).toBeVisible();
+  expect(screen.getByRole("checkbox", { name: "填补 范围外人员" })).toBeDisabled();
+  expect(screen.queryByLabelText("范围外人员 出勤天数")).not.toBeInTheDocument();
+  fireEvent.change(screen.getByRole("textbox", { name: "员工甲 员工类型" }), { target: { value: "线上" } });
   fireEvent.change(screen.getByLabelText("员工甲 出勤天数"), {
     target: { value: "5" },
   });
@@ -130,7 +135,7 @@ it.each(["DEPARTMENT", "PROJECT"])("fills selected people only within %s while p
         target_kind: targetType,
         target_id: 13,
         rows: [
-          expect.objectContaining({ person_id: 5, attendance_days: "5" }),
+          expect.objectContaining({ person_id: 5, employee_type: "线上", attendance_days: "5" }),
           expect.objectContaining({ person_id: 6 }),
         ],
       }),

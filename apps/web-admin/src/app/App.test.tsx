@@ -54,6 +54,12 @@ it.each([true, false])("requires the explicit PMO billing operation for applicat
 });
 
 it("opens personnel change pages from the group and switches the renewal tabs", async () => {
+  await Promise.all([
+    import("../features/projects/BusinessPages"),
+    import("../features/hr/LocalOnboardingPage"),
+    import("../features/hr/OfferMaterialsPage"),
+    import("../features/hr/ContractRenewalsPage"),
+  ]);
   window.history.replaceState(null, "", "/hr/onboarding");
   get.mockImplementation((endpoint: string) => Promise.resolve({
     data: endpoint === "/api/v1/iam/session" ? authorized
@@ -78,7 +84,8 @@ it("opens personnel change pages from the group and switches the renewal tabs", 
   expect(await screen.findByRole("heading", { name: "续签管理" })).toBeInTheDocument();
   expect(window.location.pathname).toBe("/hr/renewals");
   expect(screen.getByRole("tab", { name: "实习生续签" })).toHaveAttribute("aria-selected", "true");
-  expect(screen.getAllByRole("columnheader").map(header => header.textContent)).toEqual([
+  const headers = await screen.findAllByRole("columnheader");
+  expect(headers.map(header => header.textContent)).toEqual([
     "人员", "原合同到期", "续签期限", "当前进度", "待处理人", "操作",
   ]);
   fireEvent.click(screen.getByRole("tab", { name: "全职员工续签" }));

@@ -20,12 +20,12 @@ import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 import { ResourceState } from "../projects/ResourceState";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import { formatDateTime } from "../../shared/presentation/dateTime";
-import { attendanceFields, displayValue } from "../attendance/presentation";
 import { refreshTodos } from "../todos/api";
 import { monthApi } from "./api";
 import { MonthRemovalConfirmation } from "./MonthRemovalConfirmation";
 import { MonthReviewActions } from "./MonthReviewActions";
-import { monthReason, monthStatus, sourceFieldLabels } from "./presentation";
+import { attendanceFields, displayValue, monthChangeKind, monthReason, monthStatus, sourceFieldLabels } from "./presentation";
+import "./attendance-month.css";
 const changeLayers = [
   ":scope > .ant-space-item:has(> .erp-detail-header)",
   ".attendance-change-content > .ant-space-item:has(> .attendance-change-tabs)",
@@ -229,6 +229,7 @@ function ChangeContent({
         items={[
           { key: "owner", label: "归属 PM", children: change.owner_pm_name },
           { key: "month", label: "统计月", children: change.month },
+          { key: "kind", label: "方式", children: monthChangeKind(change.kind) },
           { key: "actor", label: "实际操作人", children: change.actor_name },
           {
             key: "submitted",
@@ -245,7 +246,7 @@ function ChangeContent({
       {change.source_url && (
         <details className="attendance-source-details">
           <summary>查看来源链接</summary>
-          <p className="attendance-batch-url">{change.source_url}</p>
+          <p>{change.source_url}</p>
         </details>
       )}
       {change.error_code && (

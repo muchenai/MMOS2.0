@@ -1,3 +1,21 @@
+export function validAttendanceMonth(value: string | null | undefined) {
+  return value && /^\d{4}-(0[1-9]|1[0-2])$/.test(value) && !value.startsWith("0000") ? value : undefined;
+}
+
+export function isRetiredAttendancePath(path: string) {
+  return /^\/attendance\/(projects|submissions|batches)(?:\/|$)/.test(path);
+}
+
+export function attendanceBookmarkDestination(path: string, search: string, hash: string) {
+  const params = new URLSearchParams(search);
+  const projectMonth = /^\/attendance\/projects(?:\/\d+)?\/month\/([^/]+)\/?$/.exec(path)?.[1];
+  const month = validAttendanceMonth(projectMonth) ?? validAttendanceMonth(params.get("month"));
+  if (month) params.set("month", month);
+  else params.delete("month");
+  const query = params.toString();
+  return `/attendance${query ? `?${query}` : ""}${hash}`;
+}
+
 export function monthQuery(key: string) { return new URLSearchParams(window.location.search).get(key) || ""; }
 export function setMonthQuery(values: Record<string, string | number | undefined>) {
   const url = new URL(window.location.href);

@@ -11,16 +11,17 @@ from ninja.errors import HttpError
 from ninja.testing import TestClient
 
 from modules.annotation import services
-from modules.annotation.attendance_api import router as attendance_router
+from modules.annotation.attendance_scope_api import router as attendance_router
 from modules.annotation.models import (
-    EffectiveMonthlyAttendance,
-    MonthlyAttendanceRow,
-    MonthlyAttendanceSubmission,
+    AttendanceMonth,
+    AttendanceMonthChange,
+    AttendanceMonthEffective,
+    AttendanceMonthRow,
     Project,
     ProjectOutputConfiguration,
 )
 from modules.annotation.output_api import router
-from modules.iam.models import User
+from modules.hr.models import Person
 from modules.integration.dto.project_tables import ProjectTableRow, ProjectTableSnapshot
 from modules.integration.use_cases.project_tables import OUTPUT_COLUMNS
 
@@ -134,42 +135,59 @@ def test_invalid_mapping_preserves_source(output_fixture, mapping):
     assert services.project_output_configuration(f.actor, f.project.pk) == original
 
 
+def attendance_grant(actor, code="view_monthly_attendance"):
+    permission = Permission.objects.get(content_type__app_label="annotation", codename=code)
+    actor.user_permissions.add(permission)
+    return permission
+
+
+def saved_month_change(f, month, status="APPLIED"):
+    return AttendanceMonthChange.objects.create(
+        month=month,
+        actor=f.actor,
+        status=status,
+        submitted_at=timezone.now(),
+        idempotency_key=uuid4(),
+    )
+
+
 def test_attendance_list_current_effective_projection(output_fixture):
     f = output_fixture
-    admin = User.objects.create_superuser(username="attendance-workspace-admin")
-    s = MonthlyAttendanceSubmission.objects.create(
-        project=f.project,
-        month=date(2026, 10, 1),
-        actor=f.actor,
-        submitted_at=timezone.now(),
-        source_kind="FILL",
-        intent={},
-        idempotency_key=uuid4(),
-        read_status="SUCCEEDED",
-        valid_count=2,
-    )
-    r = MonthlyAttendanceRow.objects.create(
-        submission=s, ordinal=1, person_key="p1", role="ANNOTATOR", effective_at=timezone.now()
-    )
-    MonthlyAttendanceRow.objects.create(
-        submission=s, ordinal=2, person_key="p2", role="ANNOTATOR", effective_at=timezone.now()
-    )
-    EffectiveMonthlyAttendance.objects.create(
-        project=f.project,
-        month=s.month,
-        person_key="p1",
-        role="ANNOTATOR",
-        row=r,
-        effective_at=timezone.now(),
-    )
+    attendance_grant(f.actor)
+    month = AttendanceMonth.objects.create(owner_pm=f.person, month=date(2026, 10, 1))
+    change = saved_month_change(f, month)
+    removed_person = Person.objects.create(name="Removed")
+    rows = []
+    for ordinal, (person, removed) in enumerate(((f.person, False), (removed_person, True)), 1):
+        row = AttendanceMonthRow.objects.create(
+            change=change,
+            ordinal=ordinal,
+            project=f.project,
+            person=person,
+            action="REMOVE" if removed else "UPSERT",
+            values={"attendance_days": "4"},
+        )
+        AttendanceMonthEffective.objects.create(
+            month=month,
+            project=f.project,
+            person=person,
+            row=row,
+            values=row.values,
+            submitted_at=change.submitted_at,
+            effective_at=change.submitted_at,
+            is_removed=removed,
+        )
+        rows.append(row.pk)
     response = TestClient(attendance_router).get(
-        "/attendance/submissions?month=2026-10", auth=admin
+        f"/attendance/months/{month.pk}/effective?target_type=PROJECT&target_id={f.project.pk}",
+        auth=f.actor,
     )
     assert response.status_code == 200
-    row = response.json()["items"][0]
-    assert row["effective_status"] == "PARTIALLY_EFFECTIVE"
-    assert row["current_effective_count"] == 1
-    assert row["project_code"] == f.project.project_code
+    result = response.json()
+    assert result["total"] == 1
+    assert [(r["row_id"], r["values"]["attendance_days"]) for r in result["items"]] == [
+        (rows[0], "4")
+    ]
 
 
 def test_workspace_query_count_does_not_grow_per_project(sync_fixture, settings):
@@ -372,71 +390,41 @@ def test_preview_canonical_priority_and_ambiguous_headers(output_fixture, monkey
         preview(("实际产量", "实际产量"), {"产出量": "实际产量"})
 
 
-def test_attendance_submit_only_cannot_list_history(output_fixture):
+def test_attendance_submit_only_can_read_metadata_not_effective_rows(output_fixture):
     f = output_fixture
     f.actor.user_permissions.clear()
-    f.actor.user_permissions.add(
-        Permission.objects.get(
-            codename="submit_monthly_attendance", content_type__app_label="annotation"
-        )
-    )
+    attendance_grant(f.actor, "submit_monthly_attendance")
+    month = AttendanceMonth.objects.create(owner_pm=f.person, month=date(2026, 10, 1))
+    assert services.attendance_month_detail(f.actor, month.pk)["totals"] is None
     with pytest.raises(PermissionDenied):
-        services.monthly_attendance_submissions(f.actor, {})
+        services.attendance_month_effective(f.actor, month.pk, {})
 
 
-def test_attendance_effective_statuses_filters_and_no_history_rewrite(output_fixture):
+def test_attendance_history_is_not_rewritten_by_a_new_online_version(output_fixture):
     f = output_fixture
-    admin = User.objects.create_superuser(username="attendance-state-admin")
-    saved = []
-    for i in range(4):
-        s = MonthlyAttendanceSubmission.objects.create(
-            project=f.project,
-            month=date(2026, 10, 1),
-            actor=f.actor,
-            submitted_at=timezone.now(),
-            source_kind="FILL",
-            intent={},
-            idempotency_key=uuid4(),
-            read_status="SUCCEEDED",
-            valid_count=1,
+    attendance_grant(f.actor)
+    month = AttendanceMonth.objects.create(owner_pm=f.person, month=date(2026, 10, 1))
+    old, current, pending = (
+        saved_month_change(f, month, status)
+        for status in (
+            "APPLIED",
+            "APPLIED",
+            "PENDING_REVIEW",
         )
-        r = MonthlyAttendanceRow.objects.create(
-            submission=s,
-            ordinal=1,
-            person_key=str(i),
-            role="ANNOTATOR",
-            effective_at=timezone.now() if i < 3 else None,
-        )
-        if i < 2:
-            EffectiveMonthlyAttendance.objects.create(
-                project=f.project,
-                month=s.month,
-                person_key=str(i),
-                role="ANNOTATOR",
-                row=r,
-                effective_at=timezone.now(),
-            )
-        if i == 1:
-            MonthlyAttendanceRow.objects.create(submission=s, ordinal=2, errors=["invalid_number"])
-        saved.append(s)
-    page = services.monthly_attendance_submissions(
-        admin, {"month": "2026-10", "search": f.person.name}
     )
-    assert {r["effective_status"] for r in page["items"]} == {
-        "ALL_EFFECTIVE",
-        "PARTIALLY_EFFECTIVE",
-        "REPLACED",
-        "NOT_EFFECTIVE",
-    }
-    for status in ("ALL_EFFECTIVE", "PARTIALLY_EFFECTIVE", "REPLACED", "NOT_EFFECTIVE"):
-        assert (
-            services.monthly_attendance_submissions(admin, {"effective_status": status})["count"]
-            == 1
+    for change in (old, current, pending):
+        AttendanceMonthRow.objects.create(
+            change=change, project=f.project, person=f.person, ordinal=1
         )
-    assert services.monthly_attendance_submissions(admin, {"month": "2026-09"})["count"] == 0
-    for s in saved:
-        s.refresh_from_db()
-        assert s.valid_count == 1 and s.version == 1
+    page = services.attendance_month_changes(f.actor, month.pk, {})
+    assert page["total"] == 3
+    assert [(r["id"], r["status"], r["is_replaced"]) for r in page["items"]] == [
+        (pending.pk, "PENDING_REVIEW", False),
+        (current.pk, "APPLIED", False),
+        (old.pk, "APPLIED", True),
+    ]
+    old.refresh_from_db()
+    assert (old.status, old.version) == ("APPLIED", 1)
 
 
 @pytest.mark.parametrize(
@@ -457,51 +445,25 @@ def test_workspace_scopes_and_revocation(output_fixture, monkeypatch, scope, exp
         services.output_workspace(f.actor, {})
 
 
-def test_attendance_scope_filters_and_batch_query_count(output_fixture, monkeypatch):
-    from modules.annotation import attendance_queries as query_module
-    from modules.annotation.attendance_access import VIEW
-
+def test_attendance_month_workspace_limits_owner_scope_and_query_count(output_fixture):
     f = output_fixture
-    foreign = Project.objects.create(
-        project_code="ATT-OTHER", project_name="Attendance Other", customer=f.project.customer
-    )
-
-    def submit(project, i):
-        return MonthlyAttendanceSubmission.objects.create(
-            project=project,
-            month=date(2026, 10, 1),
-            actor=f.actor,
-            submitted_at=timezone.now(),
-            source_kind="FILL",
-            intent={},
-            idempotency_key=uuid4(),
-            read_status="SUCCEEDED",
-        )
-
-    submit(f.project, 0)
-    submit(foreign, 1)
-    scopes = {VIEW: "self"}
-    monkeypatch.setattr(query_module, "authorization", lambda actor: (actor, scopes, f.person.pk))
-    assert services.monthly_attendance_submissions(f.actor, {})["count"] == 1
-    assert (
-        services.monthly_attendance_submissions(f.actor, {"project_id": foreign.pk})["count"] == 0
-    )
-    scopes[VIEW] = "all_except_self"
-    assert (
-        services.monthly_attendance_submissions(f.actor, {})["items"][0]["project_id"] == foreign.pk
-    )
-    scopes[VIEW] = "all"
+    permission = attendance_grant(f.actor)
+    own = AttendanceMonth.objects.create(owner_pm=f.person, month=date(2026, 10, 1))
+    other = Person.objects.create(name="Other owner")
+    AttendanceMonth.objects.create(owner_pm=other, month=own.month)
     with CaptureQueriesContext(connection) as before:
-        services.monthly_attendance_submissions(f.actor, {})
-    for i in range(6):
-        submit(foreign, i + 2)
+        page = services.attendance_months(f.actor, {})
+    assert [r["id"] for r in page["items"]] == [own.pk]
+    assert services.attendance_months(f.actor, {"owner_pm_id": other.pk})["total"] == 0
+    for number in range(1, 7):
+        AttendanceMonth.objects.create(owner_pm=f.person, month=date(2026, number, 1))
     with CaptureQueriesContext(connection) as after:
-        page = services.monthly_attendance_submissions(f.actor, {})
-    assert page["count"] == 8
+        expanded = services.attendance_months(f.actor, {})
+    assert expanded["total"] == 7
     assert len(after) <= len(before) + 1
-    scopes.clear()
+    f.actor.user_permissions.remove(permission)
     with pytest.raises(PermissionDenied):
-        services.monthly_attendance_submissions(f.actor, {})
+        services.attendance_months(f.actor, {})
 
 
 def test_workspace_marks_partial_missing_totals_without_changing_summary(sync_fixture):

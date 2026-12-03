@@ -31,5 +31,8 @@ export const previewProjectResponses: Record<string, unknown> = {
     today: "2026-10-20", date_from: "2026-10-01", date_to: "2026-10-20", recent_date_from: "2026-10-01", count: 1,
     items: [{ project_id: 12, project_code: "SYNTH-P012", project_name: "合成产出项目", customer_name: "合成客户", pm_name: "合成项目经理", source_status: "UNCONFIGURED", sync_status: "NOT_STARTED", source_version: 0, logical_source_id: "", can_view_source: false, can_edit_source: false, can_sync: false, can_sync_permission: false, can_view_output: false, can_bypass_backfill: false, sync_ready: false, summary: null, latest_job: null, incomplete_metrics: null, person_entry_count: null, pending_quantity: null, last_successful_collection_at: null }],
   } satisfies PreviewRead<"/api/v1/annotation-projects/output-workspace">,
-  "/api/v1/annotation-projects/attendance/submissions": { count: 0, items: [] },
+  "/api/v1/annotation-projects/attendance/test-clock": { enabled: false, mode: "DISABLED", active: false, can_manage: false, revision: 0, timezone: "Asia/Shanghai", real_now: "2026-10-20T00:00:00Z", business_now: "2026-10-20T00:00:00Z", expires_at: null } satisfies PreviewRead<"/api/v1/annotation-projects/attendance/test-clock">,
+  "/api/v1/annotation-projects/attendance/months/capabilities": { can_read: true, can_submit: false, can_manage_scope: false, can_view_summary: false, can_reconcile_duplicates: false, default_owner_pm_id: 7, selectable_months: ["2026-10", "2026-09"] } satisfies PreviewRead<"/api/v1/annotation-projects/attendance/months/capabilities">,
+  "/api/v1/annotation-projects/attendance/months/owners": { total: 1, items: [{ id: 7, name: "合成项目经理", code: "SYNTH-PM7", employee_no: "SYNTH-PM7" }] } satisfies PreviewRead<"/api/v1/annotation-projects/attendance/months/owners">,
+  "/api/v1/annotation-projects/attendance/months": { total: 0, items: [] } satisfies PreviewRead<"/api/v1/annotation-projects/attendance/months">,
 };

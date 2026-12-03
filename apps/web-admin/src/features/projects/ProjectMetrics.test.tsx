@@ -21,7 +21,7 @@ const outputFact = (overrides: Partial<Schema["OutputFactOut"]> = {}): Schema["O
 });
 
 beforeEach(() => { get.mockReset(); put.mockReset(); put.mockResolvedValue(ok({})); get.mockImplementation(async (path: string) => ok(path.endsWith("/metrics") ? projectMetricsFixture : { count: 0, items: [] })); });
-const mount = (view: "output" | "attendance" = "output") => render(<ConfigProvider theme={{ token: { motion: false } }}><AppProviders><ProjectMetrics view={view} projectId={7} navigate={vi.fn()} onDocuments={vi.fn()} /></AppProviders></ConfigProvider>);
+const mount = (view: "output" | "attendance" = "output", navigate = vi.fn()) => render(<ConfigProvider theme={{ token: { motion: false } }}><AppProviders><ProjectMetrics view={view} projectId={7} navigate={navigate} onDocuments={vi.fn()} /></AppProviders></ConfigProvider>);
 it("shows the effective output trend and offers numeric issue details", async () => {
   get.mockImplementation(async (path: string) => ok(path.endsWith("/metrics") ? {
     ...projectMetricsFixture, output: { ...projectMetricsFixture.output, quantity_basis: "EFFECTIVE", data_issue_count: 1,
@@ -184,18 +184,20 @@ it("applies one personnel scope to summary and both detail requests without rese
   expect(get).toHaveBeenCalledWith(expect.stringMatching(/\/metrics\/data-issues$/), expect.objectContaining({
     params: { path: { project_id: 7 }, query: expect.objectContaining({ person_scope: "external", offset: 0, limit: 20 }) },
   }));
-  const attendanceView = mount("attendance");
+  const navigate = vi.fn();
+  const attendanceView = mount("attendance", navigate);
   const panel = within(attendanceView.getByRole("region", { name: "项目出勤" }));
-  await panel.findByText("查看出勤提报与审核记录");
+  fireEvent.click(await panel.findByRole("button", { name: "查看 PM 月度出勤" }));
+  expect(navigate).toHaveBeenCalledWith(`/attendance?month=${initial.attendance_month}&target_type=PROJECT&target_id=7`);
   expect(panel.queryByRole("button", { name: "配置产出表" })).not.toBeInTheDocument();
   fireEvent.mouseDown(panel.getByRole("combobox", { name: "人员范围" }));
   fireEvent.click(await screen.findByText("外部人员", { selector: ".ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option-content" }));
   expect(await screen.findByText("外部出勤样例")).toBeVisible();
   expect(screen.getByText(/涉及 21 人.*合计 42 天/)).toBeInTheDocument();
-  expect(get).toHaveBeenCalledWith(expect.stringMatching(/\/effective$/), expect.objectContaining({
-    params: { path: { project_id: 7 }, query: expect.objectContaining({
-      month: initial.attendance_month, person_scope: "external", offset: 0,
-    }) },
+  expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/attendance/projects/{project_id}/effective", expect.objectContaining({
+    params: { path: { project_id: 7 }, query: {
+      month: initial.attendance_month, person_scope: "external", offset: 0, limit: 20,
+    } },
   }));
 
 });

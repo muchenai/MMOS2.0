@@ -7,9 +7,7 @@ from pydantic import Field
 from erp_server.business import ERRORS, PositiveId
 from modules.annotation.types import (
     AcceptanceOut,
-    AttendanceDetail,
     AttendanceMonthChangeOut,
-    AttendanceSubmissionOut,
     OutputJobOut,
     QuotationAmendmentOut,
     QuotationOut,
@@ -44,7 +42,6 @@ class TodoOut(RoutingAssignmentOut):
     acceptance_id: int | None = None
     output_request_id: int | None = None
     renewal_id: int | None = None
-    attendance_submission_id: int | None = None
     attendance_month_change_id: int | None = None
     project_id: int | None = None
     status: str
@@ -128,11 +125,6 @@ class OutputBackfillTodoDetail(TodoOut):
     submitted_snapshot: dict
 
 
-class AttendanceTodoDetail(TodoOut):
-    attendance_request: AttendanceDetail | None
-    submitted_snapshot: dict
-
-
 class AttendanceMonthTodoDetail(TodoOut):
     attendance_month_change: AttendanceMonthChangeOut | None
     submitted_snapshot: dict
@@ -211,7 +203,6 @@ def project_manager_todos(
         | QuotationTodoDetail
         | AcceptanceTodoDetail
         | OutputBackfillTodoDetail
-        | AttendanceTodoDetail
         | AttendanceMonthTodoDetail
         | QuotationAmendmentTodoDetail
         | ContractRenewalTodoDetail
@@ -230,7 +221,6 @@ def todo_detail(request, task_id: int):
         | QuotationOut
         | AcceptanceOut
         | OutputJobOut
-        | AttendanceSubmissionOut
         | AttendanceMonthChangeOut
         | QuotationAmendmentOut
         | ContractRenewalDetail

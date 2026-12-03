@@ -15,6 +15,7 @@ import { requirementSection } from "../features/projects/requirementSections";
 import { canGroupFinanceApprovals, canViewFinanceApprovals } from "../features/finance-approvals/access";
 import { canOpenRenewalManagement } from "../features/hr/permissions";
 import { canViewFinanceHome } from "../features/finance-home/access";
+import { attendanceBookmarkDestination, isRetiredAttendancePath } from "../features/attendance-month/navigation";
 
 const CliPlanPage = lazy(() => import('../features/cli/CliPlanPage').then(module => ({ default: module.CliPlanPage })));
 const CliAuthorizePage = lazy(() => import('../features/cli/CliAuthorizePage').then(module => ({ default: module.CliAuthorizePage })));
@@ -161,6 +162,10 @@ export function AppRoutes({
   if (path === '/project-group-settings') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
     return <ProjectGroupSettings capabilities={capabilities} />;
+  }
+  if (isRetiredAttendancePath(path)) {
+    const destination = attendanceBookmarkDestination(path, window.location.search, window.location.hash);
+    return <PageRedirect to={destination} navigate={navigate} />;
   }
   if (path === "/output-attendance" || /^\/(outputs|attendance)(?:\/|$)/.test(path)) {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;

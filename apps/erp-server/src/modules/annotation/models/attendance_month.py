@@ -1,4 +1,4 @@
-"""PM-owned attendance facts. Legacy tables remain immutable during cutover."""
+"""PM-owned monthly attendance, responsibility and effective records."""
 
 from django.db import models
 
@@ -20,6 +20,9 @@ class AttendanceMonth(models.Model):
             ("manage_attendance_scope", "维护出勤责任范围"),
             ("view_attendance_month_summary", "查看全量人员月度出勤汇总"),
             ("reconcile_attendance_duplicates", "核对跨 PM 疑似重复出勤"),
+            ("view_monthly_attendance", "查看月度出勤"),
+            ("submit_monthly_attendance", "提交月度出勤"),
+            ("review_monthly_attendance", "审核逾期月度出勤"),
         ]
         constraints = [
             models.UniqueConstraint(fields=["owner_pm", "month"], name="attendance_pm_month_uq")
@@ -106,7 +109,14 @@ class AttendanceMonthChange(models.Model):
                 name="attendance_month_active_online_uq",
             )
         ]
-        indexes = [models.Index(fields=["month", "submitted_at"])]
+        indexes = [
+            models.Index(fields=["month", "submitted_at"]),
+            models.Index(
+                fields=["status", "finished_at"],
+                condition=models.Q(kind="ONLINE"),
+                name="att_month_read_finished_idx",
+            ),
+        ]
 
     def __str__(self):
         return f"{type(self).__name__}:{self.pk}"
@@ -195,22 +205,6 @@ class AttendanceDuplicateReview(models.Model):
                 name="attendance_duplicate_fingerprint_uq",
             )
         ]
-
-    def __str__(self):
-        return f"{type(self).__name__}:{self.pk}"
-
-
-class AttendanceLegacyMapping(models.Model):
-    legacy_effective = models.OneToOneField(
-        "annotation.EffectiveMonthlyAttendance", on_delete=models.PROTECT
-    )
-    month_effective = models.ForeignKey(AttendanceMonthEffective, on_delete=models.PROTECT)
-    source_digest = models.CharField(max_length=64)
-    created_at = models.DateTimeField(auto_now_add=True)
-    actor = models.ForeignKey("iam.User", null=True, on_delete=models.PROTECT)
-
-    class Meta:
-        default_permissions = ()
 
     def __str__(self):
         return f"{type(self).__name__}:{self.pk}"

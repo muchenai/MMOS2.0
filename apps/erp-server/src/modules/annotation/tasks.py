@@ -62,30 +62,6 @@ def notify_output_sync_task(job_id):
 
 
 @shared_task(autoretry_for=(OperationalError, InterfaceError), retry_backoff=True, max_retries=3)
-def read_monthly_attendance_task(submission_id):
-    result = services.read_monthly_attendance(submission_id)
-    if result["read_status"] == "QUEUED":
-        services.enqueue_monthly_attendance(submission_id)
-    return result
-
-
-@shared_task(autoretry_for=(OperationalError, InterfaceError), retry_backoff=True, max_retries=3)
-def recover_monthly_attendance_task():
-    return {
-        "recovered": services.recover_monthly_attendance(),
-        "batches": services.recover_attendance_batches(),
-    }
-
-
-@shared_task(autoretry_for=(OperationalError, InterfaceError), retry_backoff=True, max_retries=3)
-def read_attendance_batch_task(batch_id):
-    result = services.read_attendance_batch(batch_id)
-    if result["read_status"] == "QUEUED":
-        services.enqueue_attendance_batch(batch_id)
-    return result
-
-
-@shared_task(autoretry_for=(OperationalError, InterfaceError), retry_backoff=True, max_retries=3)
 def process_project_maintenance_event_task(event_id):
     return services.process_project_maintenance_event(event_id)
 

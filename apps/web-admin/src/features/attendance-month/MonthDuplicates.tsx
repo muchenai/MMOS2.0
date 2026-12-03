@@ -71,13 +71,7 @@ function Reconcile({
     </Space>
   );
 }
-export function MonthDuplicates({
-  month,
-  writable,
-}: {
-  month: string;
-  writable: boolean;
-}) {
+export function MonthDuplicates({ month }: { month: string }) {
   const [page, setPage] = useState(1);
   const state = useResource(
     useCallback(
@@ -124,20 +118,11 @@ export function MonthDuplicates({
             },
             { title: "说明", dataIndex: "note" },
           ]}
-          expandable={
-            writable
-              ? {
-                  expandedRowRender: (row) => (
-                    <Reconcile
-                      key={row.fingerprint}
-                      row={row}
-                      done={state.reload}
-                      denied={state.deny}
-                    />
-                  ),
-                }
-              : undefined
-          }
+          expandable={{
+            expandedRowRender: (row) => (
+              <Reconcile key={row.fingerprint} row={row} done={state.reload} denied={state.deny} />
+            ),
+          }}
         />
       )}
     </>

@@ -1,11 +1,7 @@
-import { useCallback } from "react";
 import { Alert, Descriptions } from "antd";
 import { ObjectDetailPage } from "@mmos/ui";
 import type { Schema } from "../projects/api";
-import { useResource } from "../projects/useResource";
-import { ResourceState } from "../projects/ResourceState";
-import { displayValue } from "../attendance/presentation";
-import { monthApi } from "./api";
+import { displayValue } from "./presentation";
 import { MonthChangeDetail } from "./MonthChangeDetail";
 export function AttendanceMonthTodo({
   task,
@@ -16,12 +12,6 @@ export function AttendanceMonthTodo({
   navigate: (path: string) => void;
   reload: () => void;
 }) {
-  const state = useResource(
-    useCallback((signal: AbortSignal) => monthApi.capabilities(signal), []),
-    { refreshOnPermissionsChanged: true },
-  );
-  if (!state.data)
-    return <ResourceState error={state.error} reload={state.reload} />;
   const change = task.attendance_month_change;
   return (
     <ObjectDetailPage
@@ -32,7 +22,7 @@ export function AttendanceMonthTodo({
       {change ? (
         <MonthChangeDetail
           id={change.id}
-          writable={state.data.ready && task.can_review}
+          writable={task.can_review}
           navigate={navigate}
           onChanged={reload}
           showWorkspaceLink={false}

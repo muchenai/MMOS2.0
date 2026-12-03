@@ -4,7 +4,6 @@ import hashlib
 import json
 from decimal import Decimal, InvalidOperation
 
-from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db.models import Count, Exists, OuterRef, Q, Subquery
 from django.shortcuts import get_object_or_404
@@ -12,7 +11,7 @@ from django.shortcuts import get_object_or_404
 from modules.hr.models import EmploymentAssignment, Person
 
 from .attendance_access import SUBMIT, VIEW
-from .attendance_clock import attendance_now
+from .attendance_clock import SHANGHAI, attendance_now
 from .attendance_month_access import (
     MANAGE_SCOPE,
     RECONCILE,
@@ -23,7 +22,7 @@ from .attendance_month_access import (
     require_month_access,
     require_operation,
 )
-from .attendance_queries import SHANGHAI, selectable_months
+from .attendance_queries import selectable_months
 from .attendance_roster import roster_snapshot
 from .models import (
     AttendanceDuplicateReview,
@@ -46,15 +45,8 @@ def pagination(params):
 
 
 def month_capabilities(actor):
-    from .services import attendance_month_migration_readiness
-
     _, scopes, person = month_authorization(actor)
-    enabled = bool(getattr(settings, "ATTENDANCE_MONTH_ENABLED", False))
-    ready = attendance_month_migration_readiness()["ready"]
     return dict(
-        enabled=enabled,
-        ready=ready,
-        readiness_message="" if ready else "历史出勤尚未完成核对迁移，暂不可提交",
         can_read=scopes.get(VIEW, "none") != "none",
         can_submit=scopes.get(SUBMIT, "none") != "none",
         can_manage_scope=scopes.get(MANAGE_SCOPE) == "all",

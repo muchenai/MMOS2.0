@@ -21,6 +21,7 @@ from .attendance_month_schemas import (
     AttendanceScopeOut,
     AttendanceScopePage,
 )
+from .attendance_month_write_schemas import AttendanceMonthEnsureInput
 
 router = Router(tags=["attendance-months"])
 
@@ -86,6 +87,16 @@ def attendance_months(
     return services.attendance_months(
         request.auth, dict(owner_pm_id=owner_pm_id, month=month, offset=offset, limit=limit)
     )
+
+
+@router.post(
+    "/attendance/months",
+    response={200: AttendanceMonthOut, **ERRORS},
+    operation_id="modules_annotation_attendance_month_api_ensure_month",
+    tags=["pm-month-attendance"],
+)
+def ensure_month(request, payload: AttendanceMonthEnsureInput):
+    return services.ensure_attendance_month(request.auth, payload.model_dump())
 
 
 @router.get("/attendance/months/{month_id}", response={200: AttendanceMonthOut, **ERRORS})

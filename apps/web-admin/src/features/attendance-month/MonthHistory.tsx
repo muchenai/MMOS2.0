@@ -5,7 +5,7 @@ import { ResourceState } from "../projects/ResourceState";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { monthQueryId, setMonthQuery } from "./navigation";
 import { monthApi } from "./api";
-import { monthStatus } from "./presentation";
+import { monthChangeKind, monthStatus } from "./presentation";
 export function MonthHistory({
   monthId,
   navigate,
@@ -56,16 +56,7 @@ export function MonthHistory({
           dataIndex: "submitted_at",
           render: formatDateTime,
         },
-        {
-          title: "方式",
-          dataIndex: "kind",
-          render: (value: string) =>
-            value === "ONLINE"
-              ? "飞书表格导入"
-              : value === "ROW_EDIT"
-                ? "单条修改"
-                : "手工填报",
-        },
+        { title: "方式", dataIndex: "kind", render: monthChangeKind },
         { title: "状态", render: (_, row) => row.is_replaced ? "已替代" : monthStatus(row.status) },
         {
           title: "有效/异常",

@@ -5,7 +5,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("annotation", "0163_merge_cost_preview_histories"),
+        ("annotation", "0165_attendance_month_read_index"),
     ]
 
     operations = [

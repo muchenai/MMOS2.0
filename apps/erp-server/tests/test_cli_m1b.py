@@ -55,14 +55,7 @@ def test_approval_projection_preserves_unknown_type_without_payload(mocker):
     assert "future_payload" not in output
 
 
-@pytest.mark.parametrize(
-    "kind,key",
-    [
-        ("PROJECT_MONTHLY_ATTENDANCE", "attendance_request"),
-        ("PM_MONTH_ATTENDANCE", "attendance_month_change"),
-    ],
-)
-def test_approval_known_nullable_detail(kind, key, mocker):
+def test_pm_month_approval_preserves_nullable_detail_and_safe_snapshot(mocker):
     from modules.approval.services import cli_read
     from modules.assistant.services import command_specs
 
@@ -70,12 +63,12 @@ def test_approval_known_nullable_detail(kind, key, mocker):
         "modules.approval.services.todo_detail",
         return_value={
             "id": 5,
-            "type": kind,
+            "type": "PM_MONTH_ATTENDANCE",
             "status": "PENDING",
             "title": "出勤",
             "created_at": "2026-11-12T00:00:00Z",
             "can_review": True,
-            key: None,
+            "attendance_month_change": None,
             "submitted_snapshot": {"project_name": "已批准字段", "secret": "private"},
         },
     )
@@ -84,7 +77,9 @@ def test_approval_known_nullable_detail(kind, key, mocker):
         .output_schema.model_validate(cli_read(None, "approval.get", {"id": 5}))
         .model_dump(mode="json")
     )
-    assert output[key] is None
+    assert output["attendance_month_change"] is None
+    assert "attendance_request" not in output
+    assert "attendance_submission_id" not in output
     assert output["submitted_snapshot"]["project_name"] == "已批准字段"
     assert "secret" not in output["submitted_snapshot"]
 

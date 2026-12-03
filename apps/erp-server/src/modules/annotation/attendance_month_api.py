@@ -1,10 +1,8 @@
 from ninja import Router, Schema
-from pydantic import Field
 
-from erp_server.business import ERRORS, StrictSchema
+from erp_server.business import ERRORS
 
 from . import services
-from .attendance_month_schemas import AttendanceMonthOut
 from .attendance_month_write_schemas import (
     AttendanceMonthCancelOut,
     AttendanceMonthChangeOut,
@@ -21,19 +19,9 @@ from .attendance_month_write_schemas import (
 router = Router(tags=["pm-month-attendance"])
 
 
-class AttendanceMonthEnsureInput(StrictSchema):
-    owner_pm_id: int = Field(gt=0)
-    month: str = Field(pattern=r"^\d{4}-\d{2}$")
-
-
 class AttendanceMonthChangePage(Schema):
     total: int
     items: list[AttendanceMonthHistoryOut]
-
-
-@router.post("/attendance/months", response={200: AttendanceMonthOut, **ERRORS})
-def ensure_month(request, payload: AttendanceMonthEnsureInput):
-    return services.ensure_attendance_month(request.auth, payload.model_dump())
 
 
 @router.get(

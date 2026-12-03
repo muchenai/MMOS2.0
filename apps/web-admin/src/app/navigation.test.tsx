@@ -331,7 +331,12 @@ it("places a single output-attendance entry between quotation and acceptance", (
   expect(keys.indexOf("/acceptances")).toBe(keys.indexOf("/output-attendance") + 1);
   expect(JSON.stringify(items)).not.toContain('"key":"/attendance"');
   expect(JSON.stringify(items)).not.toContain('"key":"/outputs"');
-  expect(findNavigationLabel(items, "/attendance/submissions/3")).toBe("产出出勤");
+  expect(findNavigationLabel(items, "/attendance/month-changes/3")).toBe("产出出勤");
+});
+
+it("keeps a reviewer-only account out of the attendance workspace menu", () => {
+  const items = buildNavigation({ capabilities: { ...base, permissions_mode: "GRANULAR", operations: { "annotation.review_monthly_attendance": true } }, canReadAudit: false });
+  expect(JSON.stringify(items)).not.toContain('"key":"/output-attendance"');
 });
 
 it("offers the combined entry to attendance-only accounts", () => {

@@ -4,7 +4,7 @@ import {
   attendanceFields,
   normalizeAttendanceValues,
   type AttendanceValues,
-} from "../attendance/presentation";
+} from "./presentation";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 export type MonthEditableRow = {
   id: number;
@@ -86,6 +86,7 @@ export function MonthRowEditor({
           {label}
           <Input
             aria-label={label}
+            inputMode={field === "employee_type" || field === "remarks" ? "text" : "decimal"}
             value={values[field]}
             disabled={pending}
             onChange={(event) => {

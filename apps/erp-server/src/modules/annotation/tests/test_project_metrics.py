@@ -1,10 +1,18 @@
 from datetime import date
 from decimal import Decimal
 from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
 from django.contrib.auth.models import Permission
+from django.utils import timezone
 
+from modules.annotation.models import (
+    AttendanceMonth,
+    AttendanceMonthChange,
+    AttendanceMonthEffective,
+    AttendanceMonthRow,
+)
 from modules.annotation.use_cases.project_metrics import summarize_metrics
 
 
@@ -123,60 +131,55 @@ def test_output_and_attendance_permissions_do_not_leak_each_other(metrics_fixtur
 
     f = metrics_fixture
     monkeypatch.setattr(domain, "output_project_allowed", lambda *a, **kw: False)
-    monkeypatch.setattr(domain, "authorization", lambda actor: (actor, {}, f.person.pk))
     result = domain.project_metrics(f.actor, f.project.pk, month="2026-10")
     assert result["output"] is None and result["attendance"] is None
 
 
-def test_attendance_counts_only_effective_rows(metrics_fixture, monkeypatch):
-    from uuid import uuid4
-
-    from django.utils import timezone
-
-    from modules.annotation.models import (
-        EffectiveMonthlyAttendance,
-        MonthlyAttendanceRow,
-        MonthlyAttendanceSubmission,
-    )
-    from modules.annotation.use_cases import project_metrics as domain
+def test_attendance_counts_only_visible_effectives_and_marks_missing_days(metrics_fixture):
+    from modules.annotation import services
+    from modules.hr.models import Person
 
     f = metrics_fixture
-    monkeypatch.setattr(domain, "output_project_allowed", lambda *a, **kw: False)
-    monkeypatch.setattr(
-        domain, "authorization", lambda actor: (actor, {domain.VIEW: "self"}, f.person.pk)
+    f.actor.user_permissions.add(Permission.objects.get(codename="view_monthly_attendance"))
+    month = AttendanceMonth.objects.create(owner_pm=f.person, month=date(2026, 10, 1))
+    stamp = timezone.now()
+    change = AttendanceMonthChange.objects.create(
+        month=month, actor=f.actor, status="APPLIED", submitted_at=stamp, idempotency_key=uuid4()
     )
-    for number, days in enumerate(["8", "10"]):
-        submission = MonthlyAttendanceSubmission.objects.create(
+    for ordinal, (state, days) in enumerate(
+        [("old", "8"), ("current", "10"), ("removed", "30"), ("current", None)], start=1
+    ):
+        person = Person.objects.create(name=f"Metric {ordinal}")
+        row = AttendanceMonthRow.objects.create(
+            change=change,
+            ordinal=ordinal,
+            person=person,
             project=f.project,
-            month=date(2026, 10, 1),
-            actor=f.actor,
-            submitted_at=timezone.now(),
-            source_kind="ONLINE",
-            intent={},
-            idempotency_key=uuid4(),
-            read_status="SUCCEEDED",
-        )
-        candidate = MonthlyAttendanceRow.objects.create(
-            submission=submission,
-            ordinal=1,
-            person_key="one",
-            role="PM",
+            action="REMOVE" if state == "removed" else "UPSERT",
             values={"attendance_days": days},
         )
-        if number == 1:
-            EffectiveMonthlyAttendance.objects.create(
+        if state != "old":
+            AttendanceMonthEffective.objects.create(
+                month=month,
+                person=person,
                 project=f.project,
-                month=date(2026, 10, 1),
-                person_key="one",
-                role="PM",
-                row=candidate,
-                values=candidate.values,
-                effective_at=timezone.now(),
+                row=row,
+                values=row.values,
+                is_removed=state == "removed",
+                submitted_at=stamp,
+                effective_at=stamp,
             )
-    result = domain.project_metrics(f.actor, f.project.pk, month="2026-10")
-    assert result["output"] is None
-    assert result["attendance"]["total_days"]["value"] == "10"
-    assert result["attendance"]["row_count"] == 1
+
+    def summary():
+        return services.project_metrics(f.actor, f.project.pk, month="2026-10")["attendance"]
+
+    assert summary()["row_count"] == summary()["people_count"] == 2
+    assert summary()["total_days"] == {"value": "10", "reason": "MISSING_FIELD", "partial": True}
+    assert services.effective_project_attendance(f.actor, f.project.pk, "2026-10", {})["count"] == 2
+    AttendanceMonthEffective.objects.filter(month=month, values__attendance_days="10").update(
+        values={}
+    )
+    assert summary()["total_days"] == {"value": None, "reason": "MISSING_FIELD", "partial": True}
 
 
 def test_invalid_month_is_rejected(metrics_fixture):
@@ -230,10 +233,9 @@ def test_output_date_range_is_independent_from_attendance_month(metrics_fixture,
     attendance_starts = []
     monkeypatch.setattr(
         domain,
-        "legacy_metric_attendance",
-        lambda project_id, start, person_scope: attendance_starts.append(start) or [],
+        "modern_metric_attendance",
+        lambda actor, project_id, start, person_scope: attendance_starts.append(start) or [],
     )
-    monkeypatch.setattr(domain, "allowed", lambda *args, **kwargs: True)
 
     result = services.project_metrics(
         f.actor,
@@ -577,30 +579,16 @@ def test_output_metric_scope_matches_cross_page_details_with_failed_source(metri
     assert sum(int(r["normalized_fields"]["产出量"]) for r in details) == 46
 
 
-@pytest.mark.parametrize("modern", [False, True])
-def test_project_attendance_filter_uses_same_generation_and_record_time_identity(
-    metrics_fixture, settings, modern, monkeypatch
+def test_project_attendance_filter_uses_pm_month_scope_and_record_time_identity(
+    metrics_fixture, monkeypatch
 ):
-    from uuid import uuid4
-
     from django.core.exceptions import PermissionDenied
-    from django.utils import timezone
 
     from modules.annotation import services
-    from modules.annotation.models import (
-        AttendanceMonth,
-        AttendanceMonthChange,
-        AttendanceMonthEffective,
-        AttendanceMonthRow,
-        EffectiveMonthlyAttendance,
-        MonthlyAttendanceRow,
-        MonthlyAttendanceSubmission,
-    )
     from modules.annotation.use_cases import project_metrics as domain
     from modules.hr.models import Person
 
     f = metrics_fixture
-    settings.ATTENDANCE_MONTH_ENABLED = modern
     monkeypatch.setattr(domain, "output_project_allowed", lambda *args: False)
     f.actor.user_permissions.add(
         Permission.objects.get(
@@ -610,20 +598,15 @@ def test_project_attendance_filter_uses_same_generation_and_record_time_identity
     )
     month = date(2026, 10, 1)
     stamp = timezone.now()
-    legacy = MonthlyAttendanceSubmission.objects.create(
-        project=f.project,
-        month=month,
-        actor=f.actor,
-        submitted_at=stamp,
-        source_kind="ONLINE",
-        idempotency_key=uuid4(),
-        intent={},
-    )
     owner_month = AttendanceMonth.objects.create(month=month, owner_pm=f.person)
     change = AttendanceMonthChange.objects.create(
-        month=owner_month, actor=f.actor, submitted_at=stamp, idempotency_key=uuid4()
+        month=owner_month,
+        actor=f.actor,
+        status="APPLIED",
+        submitted_at=stamp,
+        idempotency_key=uuid4(),
     )
-    groups = ["internal"] + ["external"] * 21 + ["unknown"]
+    groups = ["internal"] + ["external"] * 21 + ["unknown", "conflict"]
     for index, category in enumerate(groups, start=1):
         # The current type deliberately disagrees with the immutable identity captured on the row.
         person = Person.objects.create(
@@ -633,6 +616,7 @@ def test_project_attendance_filter_uses_same_generation_and_record_time_identity
             "internal": f"MCE{index:08}",
             "external": f"EXT{index:010}",
             "unknown": "LEGACY" + str(index),
+            "conflict": f"MCE{index:08}",
         }[category]
         days = {
             "attendance_days": "0"
@@ -641,44 +625,49 @@ def test_project_attendance_filter_uses_same_generation_and_record_time_identity
             if category == "external"
             else "1"
         }
-        key = f"person:{person.pk}"
-        if modern:
-            detail = AttendanceMonthRow.objects.create(
-                change=change,
-                ordinal=index,
-                person=person,
-                project=f.project,
-                role="OPERATOR",
-                employee_no=number,
-                name=person.name,
-            )
-            AttendanceMonthEffective.objects.create(
-                month=owner_month,
-                project=f.project,
-                person=person,
-                row=detail,
-                values=days,
-                effective_at=stamp,
-                submitted_at=stamp,
-            )
-        else:
-            detail = MonthlyAttendanceRow.objects.create(
-                submission=legacy,
-                ordinal=index,
-                person_key=key,
-                employee_no=number,
-                role="OPERATOR",
-                name=person.name,
-            )
-            EffectiveMonthlyAttendance.objects.create(
-                project=f.project,
-                month=month,
-                person_key=key,
-                row=detail,
-                role="OPERATOR",
-                values=days,
-                effective_at=stamp,
-            )
+        detail = AttendanceMonthRow.objects.create(
+            change=change,
+            ordinal=index,
+            person=person,
+            project=f.project,
+            role="OPERATOR",
+            employee_no=number if index != 2 else "historical-number",
+            name=person.name,
+            scope_snapshot={"person_kind": "external"}
+            if index == 2 or category == "conflict"
+            else {},
+        )
+        AttendanceMonthEffective.objects.create(
+            month=owner_month,
+            project=f.project,
+            person=person,
+            row=detail,
+            values=days,
+            effective_at=stamp,
+            submitted_at=stamp,
+        )
+    # Same project/person under a different PM month is not visible merely because this PM
+    # now owns the project. Metrics and both detail pages must all omit the hidden record.
+    foreign_month = AttendanceMonth.objects.create(owner_pm=person, month=month)
+    foreign = AttendanceMonthChange.objects.create(
+        month=foreign_month,
+        actor=f.actor,
+        status="APPLIED",
+        submitted_at=stamp,
+        idempotency_key=uuid4(),
+    )
+    hidden = AttendanceMonthRow.objects.create(
+        change=foreign, ordinal=1, person=person, project=f.project, employee_no="EXT0000000999"
+    )
+    AttendanceMonthEffective.objects.create(
+        month=foreign_month,
+        project=f.project,
+        person=person,
+        row=hidden,
+        values={"attendance_days": "900"},
+        effective_at=stamp,
+        submitted_at=stamp,
+    )
     results = services.project_metrics(
         f.actor, f.project.pk, month="2026-10", person_scope="external"
     )
@@ -698,9 +687,9 @@ def test_project_attendance_filter_uses_same_generation_and_record_time_identity
     assert {entry["person_category"] for entry in rows} == {"external"}
     assert sum(int(entry["values"]["attendance_days"]) for entry in rows) == 42
     all_rows = services.effective_project_attendance(f.actor, f.project.pk, "2026-10", {})
-    assert all_rows["count"] == 23
+    assert all_rows["count"] == 24
     all_summary = services.project_metrics(f.actor, f.project.pk, month="2026-10")["attendance"]
-    assert all_summary["row_count"] == 23 and all_summary["unknown_type_rows"] == 1
+    assert all_summary["row_count"] == 24 and all_summary["unknown_type_rows"] == 2
     zero = services.project_metrics(f.actor, f.project.pk, month="2026-10", person_scope="internal")
     assert zero["attendance"]["total_days"]["value"] == "0"
     empty = services.project_metrics(

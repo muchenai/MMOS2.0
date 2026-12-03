@@ -6,10 +6,9 @@ import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import { formatDateTime } from "../../shared/presentation/dateTime";
-import { attendanceFields, displayValue } from "../attendance/presentation";
 import { monthApi } from "./api";
 import { MonthRowEditor, type MonthEditableRow } from "./MonthRowEditor";
-import { monthReason } from "./presentation";
+import { attendanceFields, displayValue, monthReason } from "./presentation";
 export function MonthEffectiveTable({
   monthId,
   ownerName,
