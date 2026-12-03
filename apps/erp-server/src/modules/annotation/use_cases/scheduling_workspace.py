@@ -790,7 +790,7 @@ def _reviews(actor, project_ids, tasks):
 
 def _workspace_review_count(actor, projects, tasks):
     from .personnel_reconciliation import (
-        CROSS_PROJECT_HOURS,
+        NON_COVERAGE_CASE_REASONS,
         current_case_observations,
         output_case_state,
         visible_output_case,
@@ -805,7 +805,7 @@ def _workspace_review_count(actor, projects, tasks):
             # A former PM must still pass the historical project and per-day evidence checks.
             visible_output_case(actor, project_id=task["project_id"], case_id=task["case_id"])
             assigned_elsewhere += 1
-        elif task["reason"] != CROSS_PROJECT_HOURS:
+        elif task["reason"] not in NON_COVERAGE_CASE_REASONS:
             known_open.add(task["case_id"])
 
     remaining = PersonnelOutputCase.objects.filter(

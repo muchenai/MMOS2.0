@@ -35,19 +35,25 @@ export function useSchedulingWorkspace(navigate: (path: string) => void) {
   const deny = (error: Error) => {
     setOperation(null);
     setOutcomes([]);
+    setPermissionsRevision((n) => n + 1);
     state.deny(error);
   };
   const saved = (results: Outcome[], rows: Row[]) => {
     setOperation(null);
+    const hasForbidden = results.some((r) => r.error_code === 'FORBIDDEN');
+    const allForbidden = results.length > 0 && results.every((r) => r.error_code === 'FORBIDDEN');
     setOutcomes(
-      results.map((r) => ({
-        result: r,
-        name:
-          r.error_code === 'FORBIDDEN'
-            ? '权限已变更'
-            : (rows.find((row) => row.person_id === r.person_id)?.name ?? String(r.person_id)),
-      })),
+      allForbidden
+        ? []
+        : results.map((r) => ({
+            result: r,
+            name:
+              r.error_code === 'FORBIDDEN'
+                ? '权限已变更'
+                : (rows.find((row) => row.person_id === r.person_id)?.name ?? String(r.person_id)),
+          })),
     );
+    if (hasForbidden) setPermissionsRevision((n) => n + 1);
     setRevision((n) => n + 1);
     state.reload();
     refreshTodos();

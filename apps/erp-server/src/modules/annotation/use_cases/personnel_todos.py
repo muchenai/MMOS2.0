@@ -24,9 +24,9 @@ from ..models import (
 from ..project_roles import operator_filter
 from .personnel_loans import _authorize_historical_project
 from .personnel_reconciliation import (
-    CROSS_PROJECT_HOURS,
+    NON_COVERAGE_CASE_REASONS,
+    current_anomaly_case_rows,
     current_case_observations,
-    current_hours_case_rows,
     has_unrequested_output,
     output_case_state,
 )
@@ -190,7 +190,7 @@ def _arrangement_todos(
         # all_except_self the current PM/PA project is excluded and the historical
         # self-read fallback also denies it (see _visible_output_cases).
         allowed_cases &= ~Q(project_id__in=projects)
-    coordination = ~backfill & ~Q(reason=CROSS_PROJECT_HOURS, using_pm_id__isnull=False)
+    coordination = ~backfill & ~Q(reason__in=NON_COVERAGE_CASE_REASONS, using_pm_id__isnull=False)
     cases = cases.filter((coordination if coord else Q(pk__in=[])) | (backfill & allowed_cases))
     if inbox or counts_only:
         # Avoid loading/checking pending requests per observation when the case's
@@ -310,9 +310,9 @@ def _arrangement_todos(
             if not has_unrequested_output(case):
                 continue
             state = "OPEN"
-        elif case.reason == CROSS_PROJECT_HOURS:
+        elif case.reason in NON_COVERAGE_CASE_REASONS:
             # Coordination follows the live person/day warning even before case links catch up.
-            state = "OPEN" if current_hours_case_rows(case) else "CLOSED"
+            state = "OPEN" if current_anomaly_case_rows(case) else "CLOSED"
         else:
             state = output_case_state(case, pending=not (counts_only or workspace))
         if state != "CLOSED":

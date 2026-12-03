@@ -1309,3 +1309,59 @@ def recover_work_experience():
     from .use_cases.work_experience import recover_work_experience as execute
 
     return execute()
+
+
+def is_person_in_training_on(person_id: int, day) -> bool:
+    """只读判定指定人员在某业务日是否处于有效新人项目培训期内。"""
+    from zoneinfo import ZoneInfo
+
+    from django.db.models import Q
+    from django.utils import timezone
+
+    from .models import (
+        Candidate,
+        OnboardingSigningReceipt,
+        PendingOnboarding,
+        ProjectTrainingEnrollment,
+    )
+
+    candidate_ids: set[int] = set()
+    source_keys: set[str] = set()
+    for details in PendingOnboarding.objects.filter(person_id=person_id).values_list(
+        "details", flat=True
+    ):
+        if not isinstance(details, dict):
+            continue
+        local_cid = details.get("local_training_candidate_id")
+        if type(local_cid) is int:
+            candidate_ids.add(local_cid)
+        formal_src = details.get("formal_candidate_source")
+        if isinstance(formal_src, str) and formal_src.strip():
+            source_keys.add(formal_src.strip())
+    for key in OnboardingSigningReceipt.objects.filter(onboarding__person_id=person_id).values_list(
+        "candidate_source_key", flat=True
+    ):
+        if isinstance(key, str) and key.strip():
+            source_keys.add(key.strip())
+    if source_keys:
+        candidate_ids.update(
+            Candidate.objects.filter(source_key__in=source_keys).values_list("pk", flat=True)
+        )
+    if not candidate_ids:
+        return False
+    shanghai = ZoneInfo("Asia/Shanghai")
+    enrollments = ProjectTrainingEnrollment.objects.filter(
+        candidate_id__in=candidate_ids,
+        started_on__lte=day,
+    ).exclude(state=ProjectTrainingEnrollment.State.ELIMINATED)
+    enrollments = enrollments.filter(Q(deadline_on__isnull=True) | Q(deadline_on__gte=day))
+    for enrollment in enrollments:
+        if enrollment.state == ProjectTrainingEnrollment.State.PASSED and enrollment.assessed_at:
+            assessed_day = timezone.localtime(enrollment.assessed_at, shanghai).date()
+            if day > assessed_day:
+                continue
+        return True
+    return False
+
+
+__all__ += ["is_person_in_training_on"]

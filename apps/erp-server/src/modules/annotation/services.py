@@ -2583,7 +2583,13 @@ from .use_cases.personnel_reconciliation import (  # noqa: E402
     project_manager_on as project_manager_on,
 )
 from .use_cases.personnel_reconciliation import (  # noqa: E402
+    reconcile_person_attendance_anomalies as reconcile_person_attendance_anomalies,
+)
+from .use_cases.personnel_reconciliation import (  # noqa: E402
     reconcile_personnel_output_fact as reconcile_personnel_output_fact,
+)
+from .use_cases.personnel_reconciliation import (  # noqa: E402
+    refresh_output_cases as refresh_output_cases,
 )
 from .use_cases.personnel_releases import (  # noqa: E402
     available_personnel_releases as available_personnel_releases,

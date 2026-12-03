@@ -19,6 +19,7 @@ from ..models import (
     PersonnelOutputObservation,
     PersonnelScheduleEvidence,
     Project,
+    ProjectMember,
     ProjectOutputConfiguration,
     ProjectOutputFact,
     SchedulingProjectManagerPeriod,
@@ -38,6 +39,20 @@ from .personnel_scheduling_state import (
 from .personnel_transfers import _verified_work
 
 CROSS_PROJECT_HOURS = "CROSS_PROJECT_HOURS"
+SETTLEMENT_EXCEEDS_ATTENDANCE = "SETTLEMENT_EXCEEDS_ATTENDANCE"
+OUTPUT_WITHOUT_CLOCKIN = "OUTPUT_WITHOUT_CLOCKIN"
+CLOCKIN_WITHOUT_OUTPUT = "CLOCKIN_WITHOUT_OUTPUT"
+NON_COVERAGE_CASE_REASONS = frozenset(
+    {
+        CROSS_PROJECT_HOURS,
+        SETTLEMENT_EXCEEDS_ATTENDANCE,
+        OUTPUT_WITHOUT_CLOCKIN,
+        CLOCKIN_WITHOUT_OUTPUT,
+    }
+)
+_TERMINAL_PROJECT_STATUSES = frozenset(
+    {"CLOSED", "DELIVERY_COMPLETED", "ENDED", "VOIDED", "CANCELLED"}
+)
 
 
 def project_manager_on(actor, *, project_id, day):
@@ -167,6 +182,10 @@ def capture_output(fact, *, withdrawal=None, job_id=None):
         "attendance_hours": format(fact.attendance_hours, ".6f")
         if fact.attendance_hours is not None
         else None,
+        "settlement_hours": format(fact.settlement_hours, ".6f")
+        if fact.settlement_hours is not None
+        else None,
+        "work_type": fact.work_type or "",
         "confirmation_status": fact.confirmation_status,
         "reason": reason,
         "withdrawal_job_id": job_id,
@@ -236,6 +255,14 @@ def reconcile_personnel_output_fact(fact_id):
         row = capture_output(fact)
     process_personnel_observations([row.pk])
     return row.evidence_id
+
+
+@transaction.atomic
+def reconcile_person_attendance_anomalies(person_id):
+    person = Person.objects.select_for_update(no_key=True).filter(pk=person_id).first()
+    if person is None:
+        return
+    refresh_output_cases(person.pk)
 
 
 def process_personnel_observations(ids, *, version=None):
@@ -429,13 +456,187 @@ def has_unrequested_output(case):
     )
 
 
+def _fact_settlement_map(rows):
+    fact_ids = {
+        fid
+        for row in rows
+        if not row.source_key.startswith("clockin:")
+        and type(fid := row.evidence.snapshot.get("fact_id")) is int
+    }
+    if not fact_ids:
+        return {}
+    return dict(
+        ProjectOutputFact.objects.filter(pk__in=fact_ids).values_list("pk", "settlement_hours")
+    )
+
+
+def _is_settlement_exceeds_row(row, fact_settlement):
+    if row.source_key.startswith("clockin:"):
+        return False
+    snap = row.evidence.snapshot
+    if snap.get("record_kind") != "DETAIL" or snap.get("withdrawal_job_id") is not None:
+        return False
+    att_raw = snap.get("attendance_hours")
+    if att_raw is None:
+        return False
+    att = Decimal(str(att_raw))
+    fact_id = snap.get("fact_id")
+    if type(fact_id) is int and fact_id in fact_settlement:
+        live_settle = fact_settlement[fact_id]
+        settle = live_settle if live_settle is not None else None
+    else:
+        settle_raw = snap.get("settlement_hours")
+        settle = Decimal(str(settle_raw)) if settle_raw is not None else None
+    return settle is not None and settle > att
+
+
+def _person_has_output_on(person_id, day):
+    if (
+        ProjectOutputFact.objects.filter(person_id=person_id, work_date=day, record_kind="DETAIL")
+        .filter(Q(attendance_hours__gt=0) | Q(output_quantity__gt=0))
+        .exists()
+    ):
+        return True
+    for obs in PersonnelOutputObservation.objects.filter(
+        person_id=person_id, work_date=day, current=True
+    ).exclude(source_key__startswith="clockin:"):
+        snap = obs.evidence.snapshot
+        if snap.get("record_kind") == "DETAIL" and snap.get("withdrawal_job_id") is None:
+            raw_hours = snap.get("attendance_hours")
+            if raw_hours is not None and Decimal(str(raw_hours)) > 0:
+                return True
+    return False
+
+
+def _active_person_projects_on(person_id, day):
+    found: list[tuple[int, int | None]] = []
+    seen: set[int] = set()
+
+    def add(pid, fallback_pm):
+        if pid and pid not in seen:
+            seen.add(pid)
+            found.append((pid, _hours_manager(pid, day) or fallback_pm))
+
+    loans = covering_secondments(
+        PersonnelArrangement.objects.filter(
+            person_id=person_id,
+            kind="SECONDMENT",
+            status__in=["ACTIVE", "RETURNED", "ENDED"],
+        ),
+        day,
+    )
+    for loan in loans.order_by("pk"):
+        add(loan.project_id, loan.manager_id)
+    if found:
+        return found
+
+    works = covering_day(
+        PersonnelArrangement.objects.filter(
+            person_id=person_id, kind="WORK", status__in=["ACTIVE", "ENDED"]
+        ),
+        day,
+    )
+    for work in works.order_by("pk"):
+        if _verified_work(work):
+            add(work.project_id, work.manager_id)
+    if found:
+        return found
+
+    members = (
+        ProjectMember.objects.select_related("project")
+        .filter(person_id=person_id, member_type="INTERNAL", status="ACTIVE")
+        .filter(Q(joined_at__isnull=True) | Q(joined_at__date__lte=day))
+        .filter(Q(exited_at__isnull=True) | Q(exited_at__date__gte=day))
+        .order_by("pk")
+    )
+    for member in members:
+        add(member.project_id, member.project.pm_id)
+    if found:
+        return found
+
+    try:
+        period = management_on(person_id, day)
+    except SchedulingVerificationRequired:
+        return found
+    proj = (
+        Project.objects.filter(pm_id=period.manager_id)
+        .exclude(status__in=_TERMINAL_PROJECT_STATUSES)
+        .order_by("pk")
+        .first()
+    )
+    if proj is not None:
+        add(proj.pk, period.manager_id)
+    return found
+
+
+def current_anomaly_case_rows(case):
+    if case.closed_at:
+        return set()
+    if case.reason == CROSS_PROJECT_HOURS:
+        return current_hours_case_rows(case)
+    if case.reason == SETTLEMENT_EXCEEDS_ATTENDANCE:
+        qs = PersonnelOutputObservation.objects.filter(
+            project_id=case.project_id, work_date=case.starts_on, current=True
+        ).select_related("evidence")
+        qs = qs.filter(person_id=case.person_id) if case.person_id else qs.filter(cases=case)
+        rows = list(qs)
+        fact_map = _fact_settlement_map(rows)
+        return {row.pk for row in rows if _is_settlement_exceeds_row(row, fact_map)}
+    if case.person_id is None:
+        return set()
+    from modules.hr import services as hr_services
+    from modules.integration import services as integration_services
+
+    if case.reason == OUTPUT_WITHOUT_CLOCKIN:
+        if hr_services.is_person_in_training_on(case.person_id, case.starts_on):
+            return set()
+        clocked = integration_services.person_month_clocked_days(
+            case.person_id, case.starts_on.replace(day=1)
+        )
+        if clocked is None or case.starts_on in clocked:
+            return set()
+        rows = [
+            row
+            for row in PersonnelOutputObservation.objects.filter(
+                person_id=case.person_id,
+                project_id=case.project_id,
+                work_date=case.starts_on,
+                current=True,
+            )
+            .exclude(source_key__startswith="clockin:")
+            .select_related("evidence")
+            if not row.reason and row.evidence.verified
+        ]
+        if not rows or all(row.evidence.snapshot.get("work_type") == "培训" for row in rows):
+            return set()
+        return {row.pk for row in rows}
+    if case.reason == CLOCKIN_WITHOUT_OUTPUT:
+        clocked = integration_services.person_month_clocked_days(
+            case.person_id, case.starts_on.replace(day=1)
+        )
+        if clocked is None or case.starts_on not in clocked:
+            return set()
+        if _person_has_output_on(case.person_id, case.starts_on):
+            return set()
+        return set(
+            PersonnelOutputObservation.objects.filter(
+                person_id=case.person_id,
+                project_id=case.project_id,
+                work_date=case.starts_on,
+                source_key__startswith="clockin:",
+                current=True,
+            ).values_list("pk", flat=True)
+        )
+    return set()
+
+
 def output_case_state(case, *, pending=True):
     if case.closed_at:
         return "CLOSED"
     observations = case._current_observations
-    if case.reason == CROSS_PROJECT_HOURS:
-        hours = current_hours_case_rows(case)
-        return "OPEN" if any(row.pk in hours for row in observations) else "CLOSED"
+    if case.reason in NON_COVERAGE_CASE_REASONS:
+        active_rows = current_anomaly_case_rows(case)
+        return "OPEN" if any(row.pk in active_rows for row in observations) else "CLOSED"
     expected = (case.reason, case.manager_id, case.using_pm_id)
     state = "CLOSED"
     for row in observations:
@@ -494,6 +695,215 @@ def _refresh_hours_cases(person_id, rows, previous):
     return active
 
 
+def _upsert_anomaly_case(open_cases, *, reason, action, person_id, project_id, day, pm, own_rows):
+    from .personnel_notices import system_event
+
+    if pm is None:
+        pm = Project.objects.filter(pk=project_id).values_list("pm_id", flat=True).first()
+    case = open_cases.get((day, project_id, pm))
+    created = case is None
+    if created:
+        case = PersonnelOutputCase.objects.create(
+            project_id=project_id,
+            person_id=person_id,
+            reason=reason,
+            using_pm_id=pm,
+            starts_on=day,
+            ends_on=day,
+        )
+        open_cases[(day, project_id, pm)] = case
+    case.observations.add(*own_rows)
+    if created:
+        system_event(
+            f"case:{case.pk}",
+            action,
+            {
+                "case_id": case.pk,
+                "person_id": person_id,
+                "project_id": project_id,
+                "manager_id": pm,
+                "starts_on": day.isoformat(),
+            },
+            pm,
+        )
+    return case.pk
+
+
+def _refresh_settlement_exceeds_cases(person_id, rows, previous):
+    fact_map = _fact_settlement_map(rows)
+    exceeding = [row for row in rows if _is_settlement_exceeds_row(row, fact_map)]
+    if not exceeding:
+        return set()
+    open_cases = {
+        (case.starts_on, case.project_id, case.using_pm_id): case
+        for case in previous
+        if case.reason == SETTLEMENT_EXCEEDS_ATTENDANCE
+    }
+    grouped: dict[tuple[date, int], list] = {}
+    for row in exceeding:
+        grouped.setdefault((row.work_date, row.project_id), []).append(row)
+    active = set()
+    for (day, project_id), own_rows in grouped.items():
+        pm = _hours_manager(project_id, day)
+        active.add(
+            _upsert_anomaly_case(
+                open_cases,
+                reason=SETTLEMENT_EXCEEDS_ATTENDANCE,
+                action="settlement_exceeds_attendance",
+                person_id=person_id,
+                project_id=project_id,
+                day=day,
+                pm=pm,
+                own_rows=own_rows,
+            )
+        )
+    return active
+
+
+def _refresh_output_without_clockin_cases(person_id, rows, previous):
+    if person_id is None:
+        return set()
+    from modules.hr import services as hr_services
+    from modules.integration import services as integration_services
+
+    valid_rows = [
+        row
+        for row in rows
+        if not row.source_key.startswith("clockin:") and not row.reason and row.evidence.verified
+    ]
+    if not valid_rows:
+        return set()
+    month_cache: dict[date, set[date] | None] = {}
+    training_cache: dict[date, bool] = {}
+    open_cases = {
+        (case.starts_on, case.project_id, case.using_pm_id): case
+        for case in previous
+        if case.reason == OUTPUT_WITHOUT_CLOCKIN
+    }
+    grouped: dict[tuple[date, int], list] = {}
+    for row in valid_rows:
+        grouped.setdefault((row.work_date, row.project_id), []).append(row)
+    active = set()
+    for (day, project_id), own_rows in grouped.items():
+        if all(row.evidence.snapshot.get("work_type") == "培训" for row in own_rows):
+            continue
+        month_key = day.replace(day=1)
+        if month_key not in month_cache:
+            month_cache[month_key] = integration_services.person_month_clocked_days(
+                person_id, month_key
+            )
+        clocked = month_cache[month_key]
+        if clocked is None or day in clocked:
+            continue
+        if day not in training_cache:
+            training_cache[day] = hr_services.is_person_in_training_on(person_id, day)
+        if training_cache[day]:
+            continue
+        pm = _hours_manager(project_id, day)
+        active.add(
+            _upsert_anomaly_case(
+                open_cases,
+                reason=OUTPUT_WITHOUT_CLOCKIN,
+                action="output_without_clockin",
+                person_id=person_id,
+                project_id=project_id,
+                day=day,
+                pm=pm,
+                own_rows=own_rows,
+            )
+        )
+    return active
+
+
+def _refresh_clockin_without_output_cases(person_id, rows, previous):
+    if person_id is None:
+        return set()
+    from modules.integration import services as integration_services
+
+    clocked_map = integration_services.person_all_clocked_days(person_id)
+    active_source_keys: set[str] = set()
+    active_cases: set[int] = set()
+    if clocked_map:
+        output_days = set(
+            ProjectOutputFact.objects.filter(person_id=person_id, record_kind="DETAIL")
+            .filter(Q(attendance_hours__gt=0) | Q(output_quantity__gt=0))
+            .values_list("work_date", flat=True)
+        )
+        for row in rows:
+            if row.source_key.startswith("clockin:"):
+                continue
+            snap = row.evidence.snapshot
+            if snap.get("record_kind") == "DETAIL" and snap.get("withdrawal_job_id") is None:
+                raw_hours = snap.get("attendance_hours")
+                if raw_hours is not None and Decimal(str(raw_hours)) > 0:
+                    output_days.add(row.work_date)
+        open_cases = {
+            (case.starts_on, case.project_id, case.using_pm_id): case
+            for case in previous
+            if case.reason == CLOCKIN_WITHOUT_OUTPUT
+        }
+        today = schedule_today()
+        for day, info in sorted(clocked_map.items()):
+            if day > today or day in output_days:
+                continue
+            for project_id, pm in _active_person_projects_on(person_id, day):
+                src_key = f"clockin:{project_id}:{person_id}:{day.isoformat()}"
+                active_source_keys.add(src_key)
+                obs = (
+                    PersonnelOutputObservation.objects.select_related("evidence")
+                    .filter(source_key=src_key, current=True)
+                    .first()
+                )
+                snapshot = {
+                    "project_id": project_id,
+                    "person_id": person_id,
+                    "work_date": day.isoformat(),
+                    "attendance_hours": info.get("hours"),
+                    "clockin_status": info.get("status", ""),
+                    "read_id": info.get("read_id"),
+                    "reason": CLOCKIN_WITHOUT_OUTPUT,
+                    "record_kind": "CLOCKIN",
+                }
+                if obs is None or obs.evidence.snapshot != snapshot:
+                    prev_obs = obs
+                    if prev_obs is not None:
+                        prev_obs.current = False
+                        prev_obs.save(update_fields=["current"])
+                    evidence = PersonnelScheduleEvidence.objects.create(
+                        source_system="feishu_personal_attendance",
+                        source_key=src_key,
+                        source_version=str(prev_obs.pk + 1 if prev_obs else 1),
+                        snapshot=snapshot,
+                        verified=False,
+                    )
+                    obs = PersonnelOutputObservation.objects.create(
+                        evidence=evidence,
+                        source_key=src_key,
+                        project_id=project_id,
+                        person_id=person_id,
+                        work_date=day,
+                        reason=CLOCKIN_WITHOUT_OUTPUT,
+                        processed=True,
+                    )
+                active_cases.add(
+                    _upsert_anomaly_case(
+                        open_cases,
+                        reason=CLOCKIN_WITHOUT_OUTPUT,
+                        action="clockin_without_output",
+                        person_id=person_id,
+                        project_id=project_id,
+                        day=day,
+                        pm=pm,
+                        own_rows=[obs],
+                    )
+                )
+    stale_clockin_obs = PersonnelOutputObservation.objects.filter(
+        person_id=person_id, source_key__startswith="clockin:", current=True
+    ).exclude(source_key__in=active_source_keys)
+    stale_clockin_obs.update(current=False)
+    return active_cases
+
+
 def refresh_output_cases(person_id, *, source_key=None):
     """Serialize under the Person lock. Unidentified rows belong only to their own source."""
     rows = PersonnelOutputObservation.objects.filter(
@@ -506,7 +916,12 @@ def refresh_output_cases(person_id, *, source_key=None):
     previous = list(cases.order_by("pk"))
     rows = list(rows.order_by("work_date", "pk"))
     active = _refresh_hours_cases(person_id, rows, previous) if person_id else set()
+    active |= _refresh_settlement_exceeds_cases(person_id, rows, previous)
+    active |= _refresh_output_without_clockin_cases(person_id, rows, previous)
+    active |= _refresh_clockin_without_output_cases(person_id, rows, previous)
     for row in rows:
+        if row.source_key.startswith("clockin:"):
+            continue
         reason, owner, pm = _assess(row)
         if reason in {"", "SUMMARY", "REPLACED"}:
             continue
@@ -623,12 +1038,12 @@ def _case_findings(case):
     observations = getattr(case, "_ordered_observations", None)
     if observations is None:
         observations = list(case_observation_rows().filter(cases=case))
-    hours_case = case.reason == CROSS_PROJECT_HOURS
-    hours_rows = current_hours_case_rows(case) if hours_case else set()
+    anomaly_case = case.reason in NON_COVERAGE_CASE_REASONS
+    anomaly_rows = current_anomaly_case_rows(case) if anomaly_case else set()
     findings = []
     for row in observations:
-        if hours_case and row.current:
-            reason = CROSS_PROJECT_HOURS if row.pk in hours_rows else "RESOLVED"
+        if anomaly_case and row.current:
+            reason = case.reason if row.pk in anomaly_rows else "RESOLVED"
             owner, pm = None, case.using_pm_id
         else:
             reason, owner, pm = output_coverage(row) if row.current else ("SUPERSEDED", None, None)
@@ -687,7 +1102,7 @@ def complete_case_history(result):
         predecessors[pk] = last.get(key)
         last[key] = (evidence_id, hours)
     assessments = {}
-    if result["reason"] != CROSS_PROJECT_HOURS:
+    if result["reason"] not in NON_COVERAGE_CASE_REASONS:
         assessments = dict(
             PersonnelScheduleEvidence.objects.filter(
                 source_system="personnel_output_review",

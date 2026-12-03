@@ -125,6 +125,8 @@ from .use_cases.person_link_access import (
 )
 from .use_cases.personal_attendance import (
     can_refresh_personal_attendance,
+    person_all_clocked_days,
+    person_month_clocked_days,
     personal_attendance,
     refresh_personal_attendance,
 )
@@ -180,6 +182,8 @@ __all__ = [
     "refresh_personnel_source",
     "sync_all_personnel_sources",
     "personal_attendance",
+    "person_all_clocked_days",
+    "person_month_clocked_days",
     "verified_hr_account_person_ids",
     "refresh_personal_attendance",
     "can_refresh_personal_attendance",

@@ -194,3 +194,130 @@ test('HXFP-012/147: date range guards invalid intervals and history retries fail
   expect(getRetryCalled()).toBe(1);
   expect(errors).toEqual([]);
 });
+
+test('HXFP-020/027: incompatible batch selection shows adjust prompt and permission revocation clears open modal & detail', async ({
+  page,
+}) => {
+  const { errors } = await setupSchedulingMocks(page);
+  let revoked = false;
+  await page.route('**/api/v1/annotation-projects/scheduling/workspace', (route) =>
+    route.fulfill({
+      json: {
+        projects: revoked
+          ? []
+          : [
+              {
+                id: 11,
+                name: '图像项目',
+                project_code: 'P11',
+                pm_id: 2,
+                pm_name: 'PM甲',
+                actions: ['release', 'request', 'confirm', 'rest'],
+                eligible_target: true,
+                current: true,
+              },
+            ],
+        can_handle_assigned: false,
+        fulltime: revoked ? 0 : 1,
+        interns: revoked ? 0 : 1,
+        confirm: 0,
+        reviews: 0,
+        todo_confirm: 0,
+        backfill: 0,
+        returns: 0,
+        coordination: 0,
+      },
+    }),
+  );
+  await page.route('**/api/v1/annotation-projects/scheduling/rows**', (route) =>
+    route.fulfill({
+      json: revoked
+        ? { total: 0, scope_total: 0, items: [] }
+        : {
+            total: 2,
+            scope_total: 2,
+            items: [
+              {
+                key: 'p:11:7',
+                person_id: 7,
+                name: '林宁',
+                employee_no: 'E007',
+                project_id: 11,
+                project_name: '图像项目',
+                manager_id: 2,
+                manager_name: 'PM甲',
+                classification: 'FULL_TIME',
+                classification_reason: '',
+                relation: 'OWN',
+                kind: 'PERSON',
+                status: 'UNPUBLISHED',
+                starts_on: null,
+                ends_on: null,
+                version: 1,
+                actions: ['publish'],
+                actor_name: '',
+                authorizer_name: '',
+                historical: false,
+                recorded_at: '',
+                reason: '',
+                overdue: false,
+              },
+              {
+                key: 'p:11:8',
+                person_id: 8,
+                name: '周实习',
+                employee_no: 'I008',
+                project_id: 11,
+                project_name: '图像项目',
+                manager_id: 2,
+                manager_name: 'PM甲',
+                classification: 'INTERN',
+                classification_reason: '',
+                relation: 'OWN',
+                kind: 'PERSON',
+                status: '',
+                starts_on: null,
+                ends_on: null,
+                version: 1,
+                actions: ['rest'],
+                actor_name: '',
+                authorizer_name: '',
+                historical: false,
+                recorded_at: '',
+                reason: '',
+                overdue: false,
+              },
+            ],
+          },
+    }),
+  );
+
+  await page.goto('/project-people');
+  await expect(page.getByText('林宁')).toBeVisible();
+  await expect(page.getByText('周实习')).toBeVisible();
+
+  // HXFP-020: 混选全职与实习生 -> 批量按钮全部禁用并提示调整选择
+  const checkboxes = page.getByRole('checkbox');
+  await checkboxes.nth(1).check();
+  await checkboxes.nth(2).check();
+  await expect(
+    page.getByText('当前所选对象类型不兼容或无共同可执行动作，请调整选择'),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: '批量设置预计释放' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '批量安排调休' })).toBeDisabled();
+
+  // HXFP-027: 打开人员详情抽屉与办理弹窗后权限变更 -> 关闭弹窗、清空旧详情与人员敏感字段并重新读取工作区
+  await page.getByRole('button', { name: '详情' }).first().click();
+  await expect(page.getByText('业务编号')).toBeVisible();
+  await page.getByRole('button', { name: '设置预计释放' }).last().click();
+  await expect(page.getByRole('button', { name: '确认办理' })).toBeVisible();
+
+  revoked = true;
+  await page.evaluate(() => window.dispatchEvent(new Event('erp:permissions-changed')));
+
+  await expect(page.getByRole('button', { name: '确认办理' })).toBeHidden();
+  await expect(page.getByText('业务编号')).toBeHidden();
+  await expect(page.getByText('林宁')).toBeHidden();
+  await expect(page.getByText('当前范围没有可查看人员')).toBeVisible();
+  expect(errors).toEqual([]);
+});

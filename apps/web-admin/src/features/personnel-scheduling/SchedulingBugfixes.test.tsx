@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ApiError } from '../projects/api';
 import { schedulingApi, type Project, type Row } from './api';
+import { label } from './labels';
 import ProjectPeoplePage from './ProjectPeoplePage';
 import { SchedulingActionModal } from './SchedulingActionModal';
 import { SchedulingDetail } from './SchedulingDetail';
@@ -518,4 +519,85 @@ it('HXFP-087/120/220: REST_OCCUPIED 显示中文原因、核实页展示来源�
   window.history.replaceState(null, '', '/project-people?view=rests');
   render(<ProjectPeoplePage {...pageProps} />);
   expect(await screen.findByText('未记录')).toBeVisible();
+});
+
+it('HXFP-020: 混选不兼容类型时禁用全部批量按钮并显示调整选择提示', async () => {
+  vi.mocked(schedulingApi.workspace).mockResolvedValue({
+    projects,
+    can_handle_assigned: false,
+    fulltime: 1,
+    interns: 1,
+    confirm: 0,
+    reviews: 0,
+  });
+  vi.mocked(schedulingApi.rows).mockResolvedValue({
+    items: [
+      baseRow({ key: 'p:7:1', person_id: 1, name: '全职甲', classification: 'FULL_TIME', actions: ['publish'] }),
+      baseRow({ key: 'p:7:2', person_id: 2, name: '实习乙', classification: 'INTERN', status: '', actions: ['rest'] }),
+    ],
+    total: 2,
+    scope_total: 2,
+  });
+  window.history.replaceState(null, '', '/project-people');
+  render(<ProjectPeoplePage {...pageProps} />);
+  await screen.findByText('全职甲');
+  const checkboxes = screen.getAllByRole('checkbox');
+  fireEvent.click(checkboxes[1]);
+  fireEvent.click(checkboxes[2]);
+  expect(
+    await screen.findByText('当前所选对象类型不兼容或无共同可执行动作，请调整选择'),
+  ).toBeVisible();
+  expect(screen.getByRole('button', { name: '批量设置预计释放' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: '批量安排调休' })).toBeDisabled();
+});
+
+it('HXFP-027/185/190/191: 提交遇到 FORBIDDEN 撤权时关闭弹窗并清除旧详情，新增异常原因具备中文标签', async () => {
+  expect(label('SETTLEMENT_EXCEEDS_ATTENDANCE')).toBe('项目结算工时大于出勤工时');
+  expect(label('OUTPUT_WITHOUT_CLOCKIN')).toBe('有产出或项目出勤但无飞书打卡');
+  expect(label('CLOCKIN_WITHOUT_OUTPUT')).toBe('有飞书打卡但无产出或项目出勤');
+
+  vi.mocked(schedulingApi.workspace).mockResolvedValue({
+    projects,
+    can_handle_assigned: false,
+    fulltime: 1,
+    interns: 0,
+    confirm: 0,
+    reviews: 0,
+  });
+  vi.mocked(schedulingApi.rows).mockResolvedValue({
+    items: [
+      baseRow({
+        key: 'a:77',
+        person_id: 1,
+        name: '敏感人员甲',
+        kind: 'RELEASE',
+        status: 'PUBLISHED',
+        arrangement_id: 77,
+        actions: ['withdraw'],
+      }),
+    ],
+    total: 1,
+    scope_total: 1,
+  });
+  vi.mocked(schedulingApi.action).mockResolvedValue([
+    { person_id: 1, status: 'FAILED', version: 3, error_code: 'FORBIDDEN' },
+  ]);
+  window.history.replaceState(null, '', '/project-people');
+  render(
+    <ConfigProvider theme={{ token: { motion: false } }}>
+      <ProjectPeoplePage {...pageProps} />
+    </ConfigProvider>,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: '详情' }));
+  expect(await screen.findByText('业务编号')).toBeVisible();
+
+  // 打开办理弹窗后权限被收回，后端返回 FORBIDDEN -> 弹窗关闭、清空逐人结果、关闭旧详情抽屉并重新读取工作区
+  fireEvent.click(screen.getAllByRole('button', { name: '取消预计释放' }).at(-1)!);
+  const confirmBtn = await screen.findByRole('button', { name: '确认办理' });
+  vi.mocked(schedulingApi.rows).mockResolvedValue({ items: [], total: 0, scope_total: 0 });
+  fireEvent.click(confirmBtn);
+
+  await waitFor(() => expect(screen.queryByRole('button', { name: '确认办理' })).toBeNull());
+  expect(screen.queryByText('业务编号')).toBeNull();
+  expect(screen.queryByText(/敏感人员甲 ·/)).toBeNull();
 });

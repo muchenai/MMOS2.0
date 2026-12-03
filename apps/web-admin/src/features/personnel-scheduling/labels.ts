@@ -72,6 +72,12 @@ export const labels: Record<string, string> = {
   RELEASE: '预计释放',
   UNCOVERED: '跨 PM 出勤缺少流程',
   CROSS_PROJECT_HOURS: '跨项目当日工时超过 8 小时',
+  SETTLEMENT_EXCEEDS_ATTENDANCE: '项目结算工时大于出勤工时',
+  OUTPUT_WITHOUT_CLOCKIN: '有产出或项目出勤但无飞书打卡',
+  CLOCKIN_WITHOUT_OUTPUT: '有飞书打卡但无产出或项目出勤',
+  settlement_exceeds_attendance: '项目结算工时大于出勤工时',
+  output_without_clockin: '有产出但无飞书打卡',
+  clockin_without_output: '有飞书打卡但无产出',
   // 产出核实原因：来源数据不可用或判定依据缺失，修正后系统重新核对。
   IDENTITY_UNVERIFIED: '人员身份未核实',
   EMPLOYEE_NO_MISSING: '工号缺失',
