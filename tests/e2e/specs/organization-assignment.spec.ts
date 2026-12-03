@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 
-test("company position form uses one fixed company and never sends a department", async ({ page }) => {
+test("position form uses one fixed company with required department and validity", async ({ page }) => {
   await authorizeHr(page);
   await page.route("**/api/v1/annotation-projects/capabilities", (route) => route.fulfill({ json: {
     permissions_mode: "GRANULAR", operations: {
@@ -13,26 +13,43 @@ test("company position form uses one fixed company and never sends a department"
     organization_id: 2, organization_code: "D2", organization_name: "研发部", organization_type: "DEPARTMENT",
     company_id: 1, company_name: "重庆沐晨人工智能科技有限公司", parent_id: 1, version: 0, status: "ACTIVE",
   }] }));
-  await page.route("**/api/v1/organization/department-options", (route) => route.fulfill({ json: [{
-    id: 1, name: "重庆沐晨人工智能科技有限公司", company_id: 1, kind: "COMPANY", version: 0,
-  }] }));
+  await page.route("**/api/v1/organization/department-options", (route) => route.fulfill({ json: [
+    { id: 1, name: "重庆沐晨人工智能科技有限公司", company_id: 1, kind: "COMPANY", version: 0 },
+    { id: 2, name: "研发部", company_id: 1, kind: "DEPARTMENT", version: 0 },
+  ] }));
+  await page.route("**/api/v1/organization/structure/position-configuration-options**", (route) =>
+    route.fulfill({ json: { key_position_type: [], bonus_level: [] } }),
+  );
+  await page.route("**/api/v1/organization/structure/manager-options**", (route) =>
+    route.fulfill({ json: [] }),
+  );
+  await page.route("**/api/v1/organization/positions", (route) => route.fulfill({ json: [] }));
   let submitted: unknown;
-  await page.route("**/api/v1/organization/positions", (route) => {
+  await page.route("**/api/v1/organization/structure/positions", (route) => {
     if (route.request().method() === "POST") {
       submitted = route.request().postDataJSON();
-      return route.fulfill({ json: { position_id: 3, company_id: 1, position_name: "工程师", version: 0, status: "ACTIVE" } });
+      return route.fulfill({ json: { position_id: 3, company_id: 1, department_id: 2, position_name: "工程师", validity_mode: "ALWAYS_ENABLED", version: 0, status: "ACTIVE" } });
     }
-    return route.fulfill({ json: [] });
+    return route.fallback();
   });
   await page.goto("/organization");
   await expect(page.getByRole("tree")).toContainText("研发部");
+  await page.getByRole("tab", { name: "职位" }).click();
   await page.getByRole("button", { name: "新建职位" }).click();
   const dialog = page.getByRole("dialog", { name: "新建职位" });
   await expect(dialog.getByText("重庆沐晨人工智能科技有限公司")).toBeVisible();
-  await expect(dialog.getByLabel("所属部门")).toHaveCount(0);
+  await dialog.getByRole("combobox", { name: "所属部门" }).click();
+  await page.locator(".ant-select-item-option-content").getByText("研发部", { exact: true }).click();
+  await dialog.getByRole("combobox", { name: "有效性模式" }).click();
+  await page.locator(".ant-select-item-option-content").getByText("永久启用", { exact: true }).click();
   await dialog.getByLabel("职位名称").fill("工程师");
   await dialog.getByRole("button", { name: /^保\s*存$/ }).click();
-  await expect.poll(() => submitted).toEqual({ name: "工程师", company_id: 1, status: "ACTIVE" });
+  await expect.poll(() => submitted).toEqual({
+    name: "工程师", company_id: 1, department_id: 2, default_manager_id: null,
+    key_position_type: "", bonus_level: "", validity_mode: "ALWAYS_ENABLED",
+    valid_from: null, valid_until: null, status: "ACTIVE",
+    expected_version: null, idempotency_key: expect.any(String),
+  });
   await expect(dialog).toHaveCount(0);
 });
 
@@ -84,10 +101,13 @@ test("scoped department creation uses action options without disclosing the comp
       "organization.view_departments": true, "organization.create_department": true,
     },
   } }));
-  await page.route("**/api/v1/organization/departments", (route) => {
+  await page.route("**/api/v1/organization/departments", (route) =>
+    route.fulfill({ json: [{ organization_id: 9, organization_code: "D9", organization_name: "授权部门",
+      parent_id: 2, company_id: 1, status: "ACTIVE", version: 0 }] }),
+  );
+  await page.route("**/api/v1/organization/structure/departments", (route) => {
     if (route.request().method() === "POST") return route.fulfill({ json: { organization_id: 12 } });
-    return route.fulfill({ json: [{ organization_id: 9, organization_code: "D9", organization_name: "授权部门",
-      parent_id: 2, company_id: 1, status: "ACTIVE", version: 0 }] });
+    return route.fallback();
   });
   let operation: string | null = null;
   await page.route((url) => url.pathname === "/api/v1/organization/department-options", (route) => {
@@ -101,9 +121,13 @@ test("scoped department creation uses action options without disclosing the comp
   await dialog.getByLabel("部门名称").fill("下级小组");
   await expect(dialog.getByLabel("上级部门").locator("..", { has: page.locator("input") })).toBeVisible();
   expect(operation).toBe("create_department");
-  const submitted = page.waitForRequest((req) => req.method() === "POST" && new URL(req.url()).pathname === "/api/v1/organization/departments");
+  const submitted = page.waitForRequest((req) => req.method() === "POST" && new URL(req.url()).pathname === "/api/v1/organization/structure/departments");
   await dialog.getByRole("button", { name: /^保\s*存$/ }).click();
-  expect((await submitted).postDataJSON()).toEqual({ name: "下级小组", company_id: 1, parent_id: 9, status: "ACTIVE" });
+  expect((await submitted).postDataJSON()).toEqual({
+    name: "下级小组", company_id: 1, parent_id: 9, status: "ACTIVE",
+    expected_version: null, idempotency_key: expect.any(String),
+    sort_order: 0, remarks: "", manager_user_id: null,
+  });
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("tab", { name: "职位" })).toHaveCount(0);
 });
@@ -240,23 +264,29 @@ test("historical contract preview hides downloads for a viewer", async ({ page }
   await expect(drawer.getByRole("button", { name: "补录合同" })).toHaveCount(0);
 });
 
-test("recruiting staff can issue a material link from a verified Offer without a candidate", async ({ page }) => {
+test("recruiting staff can issue a direct onboarding material link without a candidate", async ({ page }) => {
   await authorizeHr(page);
   await page.route("**/api/v1/annotation-projects/capabilities", route => route.fulfill({ json: {
     permissions_mode: "GRANULAR", operations: { "hr.issue_onboarding_material_links": true },
   } }));
-  await page.route(url => url.pathname === "/api/v1/hr/onboarding-materials/offer-sources", route => route.fulfill({ json: [
-    { id: 7, source_key: "offer:synthetic-007", submitted_at: null },
-  ] }));
-  await page.route("**/api/v1/hr/onboarding-materials/offer-sources/7/link", route => route.fulfill({ json: {
-    path: "/onboarding-materials/#synthetic-token", expires_at: "2026-11-23T09:00:00Z",
-  } }));
+  let issued = 0;
+  await page.route("**/api/v1/hr/onboarding-materials/manual-link", route => {
+    ++issued;
+    return route.fulfill({ json: {
+      path: `/api/v1/public/onboarding-materials/#synthetic-token-${issued}`, expires_at: "2026-11-23T09:00:00Z",
+    } });
+  });
 
   await page.goto("/hr/onboarding-materials");
-  await expect(page.getByRole("cell", { name: "offer:synthetic-007" })).toBeVisible();
-  await page.getByRole("button", { name: "生成资料链接" }).click();
-  await expect(page.getByText("资料链接 · offer:synthetic-007")).toBeVisible();
-  await expect(page.getByText(/onboarding-materials\/#synthetic-token/)).toBeVisible();
+  await expect(page.getByRole("tab", { name: "已提交资料" })).toHaveCount(0);
+  await expect(page.getByText("填写链接已生成")).toBeVisible();
+  await expect(page.getByRole("link", { name: "打开资料填写页" }))
+    .toHaveAttribute("href", /\/api\/v1\/public\/onboarding-materials\/\?return_to=.*#synthetic-token-1$/);
+  await expect(page.getByRole("button", { name: /复制填写链接/ })).toBeVisible();
+  await page.getByRole("button", { name: "生成填写链接" }).click();
+  await expect(page.getByRole("link", { name: "打开资料填写页" }))
+    .toHaveAttribute("href", /\/api\/v1\/public\/onboarding-materials\/\?return_to=.*#synthetic-token-2$/);
+  expect(issued).toBe(2);
 });
 
 test("HR reviews an unmatched Offer submission without opening the candidate list", async ({ page }) => {
@@ -275,20 +305,23 @@ test("HR reviews an unmatched Offer submission without opening the candidate lis
     submitted_at: "2026-11-16T09:00:00Z", fields: [{ label: "姓名", value: "未入库应聘者" }], attachments: [],
   } }));
   let retries = 0;
-  await page.route("**/api/v1/hr/onboarding-materials/15/retry-match", route => {
+  await page.route("**/api/v1/hr/onboarding-materials/15/retry-match-result", route => {
     ++retries;
-    return route.fulfill({ json: true });
+    return route.fulfill({ json: {
+      intake_id: 15, reason: "missing_number", changed: false,
+      match_status: "REVIEW", match_issue: "missing_number",
+    } });
   });
 
   await page.goto("/hr/onboarding-materials");
   await expect(page.getByText("招聘来源暂未提供编号")).toBeVisible();
-  await expect(page.getByRole("tab", { name: "发放填写链接" })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "打开入职资料填写页" })).toHaveCount(0);
   await page.getByRole("button", { name: "查看资料" }).click();
   const dialog = page.getByRole("dialog", { name: "入职资料" });
   await expect(dialog.getByText("未入库应聘者")).toBeVisible();
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "重新核对关联" }).click();
-  await expect(page.getByText("已重新核对，请查看最新关联状态")).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("资料 #15 · 关联结果无变化。Offer 来源缺少招聘编号。");
   expect(retries).toBe(1);
 });
 
@@ -312,7 +345,7 @@ test("onboarding applicant can replace one invalid attachment without reselectin
       <form id="materials" method="post" enctype="multipart/form-data">
         <select name="identity_type"><option>中国大陆居民</option></select>
         <select name="has_previous_name"><option value="0">没有</option></select>
-        <p><input name="entered_on"></p><p><input name="leaves_on"></p><p><input name="previous_name"></p>
+        <p class="field"><input name="entered_on"></p><p class="field"><input name="leaves_on"></p><p class="field"><input name="previous_name"></p>
         <label>证件附件<input type="file" required name="identity_file"></label>
         <label>学历证明附件<input type="file" required name="education_file"></label>
         <label>银行卡附件<input type="file" required name="bank_file"></label>

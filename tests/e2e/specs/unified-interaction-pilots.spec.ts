@@ -11,13 +11,21 @@ for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 960 });
     const guard = await pearlBlueApi(page);
     const reads: URL[] = [];
+    const quote = { ...quotationFixture, project_name: name, project_code: "SYNTH-Q012",
+      stage: "SUCCEEDED", status: "SUCCEEDED", project_status: "OPERATING",
+      capabilities: { ...quotationFixture.capabilities, can_review: false } };
     const responses: Record<string, unknown> = {
       [`${base}capabilities`]: { ...legacyCapabilities, permissions_mode: "GRANULAR", can_view_projects: true,
         operations: { "annotation.view_project": true, "annotation.view_quotation": true } },
-      [`${base}quotations`]: { count: 41, summary: { SUCCEEDED: 41 }, items: [{ ...quotationFixture,
-        project_name: name, project_code: "SYNTH-Q012", stage: "SUCCEEDED", project_status: "OPERATING" }] },
+      [`${base}quotations`]: { count: 41, summary: { SUCCEEDED: 41 }, items: [quote] },
       [`${base}projects/12`]: { ...projectFixture, project_id: 12, project_name: name, status: "OPERATING",
         can_view_history: false, can_view_trial: false },
+      [`${base}projects/12/quotation-context`]: {
+        flow_revision: 1, project_id: 12, commercial_workflow_version: 2, requires_signing_confirmation: false,
+        eligible: true, blocked_reason: "", source: { ...quotationFixture.source, project_name: name, project_code: "SYNTH-Q012" },
+        latest_quote: quote, history: [], pricing_methods: ["包时", "包天", "包月", "计件"],
+        capabilities: { ...quotationFixture.capabilities, can_review: false },
+      },
     };
     await page.route("**/api/**", route => {
       const url = new URL(route.request().url());
@@ -43,10 +51,9 @@ for (const width of [1440, 390]) {
     await expect(page.getByRole("region", { name: "项目全名" })).toHaveCount(0);
     await row.focus();
     await row.press("Enter");
-    await expect(page).toHaveURL(/\/projects\/12$/);
+    await expect(page).toHaveURL(/\/quotations\/12$/);
     await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "项目状态节点" }).locator(".pd-stage")).toHaveCount(7);
-    await page.getByRole("button", { name: "返回报价列表" }).click();
+    await page.getByRole("button", { name: "返回列表" }).click();
     await expect(search).toHaveValue("私有搜索不进地址栏");
     await expect(page.getByRole("tab", { name: "报价结果", exact: true })).toHaveAttribute("aria-selected", "true");
     await expect(page.locator(".ant-pagination-item-2")).toHaveClass(/ant-pagination-item-active/);

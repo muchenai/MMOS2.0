@@ -26,6 +26,8 @@ for (const width of [1440, 390]) {
       await page.route("**/api/**", route => {
         const url = new URL(route.request().url());
         if (route.request().method() !== "GET") return route.fallback();
+        if (url.pathname === "/api/v1/integrations/feishu/hr-approval-definitions" && denied)
+          return route.fulfill({ status: 403, json: { detail: "synthetic denial" } });
         if (url.pathname === hrBase) {
           requests.push(url);
           return route.fulfill({ status: denied ? 403 : 200, json: denied ? { detail: "synthetic denial" } :
