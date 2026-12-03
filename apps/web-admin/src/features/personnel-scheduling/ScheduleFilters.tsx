@@ -49,9 +49,37 @@ export function ScheduleFilters({
   clearShortcut: () => void;
 }) {
   const [batch, setBatch] = useState<string | null>(null);
+  const [dateDraft, setDateDraft] = useState<{ from?: string; to?: string }>({
+    from: filters.starts_from ?? undefined,
+    to: filters.starts_to ?? undefined,
+  });
+  const [dateError, setDateError] = useState('');
   const list = isListView(view);
   const poolSearch = view === 'intern' || view === 'fulltime';
   const pm = pmTitle(view);
+  const applyDateDraft = (nextFrom?: string, nextTo?: string) => {
+    setDateDraft({ from: nextFrom, to: nextTo });
+    if (!nextFrom && !nextTo) {
+      setDateError('');
+      if (filters.starts_from || filters.starts_to) update({ starts_from: undefined, starts_to: undefined });
+      return;
+    }
+    if (!nextFrom || !nextTo) {
+      setDateError('请同时选择起始与结束日期');
+      return;
+    }
+    if (nextTo < nextFrom) {
+      setDateError('结束日期不能早于开始日期，请修正');
+      return;
+    }
+    setDateError('');
+    update({ starts_from: nextFrom, starts_to: nextTo });
+  };
+  const resetAll = () => {
+    setDateDraft({});
+    setDateError('');
+    reset();
+  };
   return (
     <>
       <div className="ps-filters" role="group" aria-label="筛选条件">
@@ -148,18 +176,28 @@ export function ScheduleFilters({
         )}
         {view !== 'history' && (
           <FilterField title={dateTitles[view]} wide>
-            <DatePicker.RangePicker
-              value={
-                filters.starts_from && filters.starts_to ? [dayjs(filters.starts_from), dayjs(filters.starts_to)] : null
-              }
-              aria-label={dateTitles[view]}
-              placeholder={['起始日期', '结束日期']}
-              onChange={(_, d) => update({ starts_from: d[0] || undefined, starts_to: d[1] || undefined })}
-            />
+            <div className="ps-date-range" role="group" aria-label={dateTitles[view]}>
+              <DatePicker
+                value={dateDraft.from ? dayjs(dateDraft.from) : null}
+                aria-label={`${dateTitles[view]}起始日期`}
+                placeholder="起始日期"
+                status={dateError ? 'error' : undefined}
+                onChange={(_, text) => applyDateDraft(typeof text === 'string' && text ? text : undefined, dateDraft.to)}
+              />
+              <span className="ps-date-sep" aria-hidden="true">至</span>
+              <DatePicker
+                value={dateDraft.to ? dayjs(dateDraft.to) : null}
+                aria-label={`${dateTitles[view]}结束日期`}
+                placeholder="结束日期"
+                status={dateError ? 'error' : undefined}
+                onChange={(_, text) => applyDateDraft(dateDraft.from, typeof text === 'string' && text ? text : undefined)}
+              />
+            </div>
+            {dateError && <span className="ps-date-error" role="alert">{dateError}</span>}
           </FilterField>
         )}
         <div className="ps-filter-footer">
-          <Button type="link" onClick={reset}>
+          <Button type="link" onClick={resetAll}>
             重置筛选
           </Button>
           {list && <p className="ps-note">能力标签、学历及专业：来源待接入。</p>}

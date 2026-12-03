@@ -11,7 +11,7 @@ export const labels: Record<string, string> = {
   status: '状态',
   evidence_id: '证据编号',
   project_id: '项目编号',
-  represented_pm_id: '代表 PM 编号',
+  represented_pm_id: '代表 PM',
   decision_reason: '确认意见',
   management_period_version: '管理期间版本',
   restoration_evidence_id: '恢复证据',
@@ -74,6 +74,8 @@ export const labels: Record<string, string> = {
   CROSS_PROJECT_HOURS: '跨项目当日工时超过 8 小时',
   // 产出核实原因：来源数据不可用或判定依据缺失，修正后系统重新核对。
   IDENTITY_UNVERIFIED: '人员身份未核实',
+  EMPLOYEE_NO_MISSING: '工号缺失',
+  EMPLOYEE_NO_MISMATCH: '工号未匹配人员主库',
   SOURCE_INACTIVE: '产出来源未配置或已更换',
   SOURCE_UNVERIFIED: '产出同步记录未核实',
   UNCONFIRMED: '出勤未确认',
@@ -91,13 +93,26 @@ export const labels: Record<string, string> = {
   NEEDS_VERIFICATION: '待核实',
   PERSON: '项目成员',
   CASE: '产出复核',
-  VERSION_CONFLICT: '记录已更新，请刷新',
+  VERSION_CONFLICT: '记录已更新，请刷新后按最新版本重新办理',
+  INVALID_STATE: '状态已变化，请刷新后重试',
   PROJECT_BUSY: '项目正在办理',
   FORBIDDEN: '当前无办理权限',
   ALREADY_RELEASED: '已发布',
-  PROJECT_INELIGIBLE: '项目当前不可用',
+  PROJECT_INELIGIBLE: '项目当前不可用（已结束或未开始）',
   LOAN_NOT_RETURNED: '短期使用尚未归还',
   SECONDMENT_OVERLAP: '与已有短期使用时间重叠',
+  TRANSFER_OCCUPIED: '已有已确认长期使用安排',
+  BEFORE_RELEASE_DATE: '不能早于预计可用日期',
+  SAME_PROJECT: '目标项目不能与原项目相同',
+  WITHDRAW_RELEASE_FIRST: '请先取消预计释放',
+  OWNERSHIP_CHANGED: '人员管理归属已变更',
+  OWNERSHIP_BOUNDARY: '超出当前管理期间范围',
+  PERSON_INELIGIBLE: '人员当前状态不可办理',
+  CLASSIFICATION_INELIGIBLE: '人员类型不符合该办理方式',
+  PENDING_REQUEST_EXISTS: '已存在待确认申请',
+  OUTPUT_EXCEPTION_CHANGED: '产出核实状态已变化，请刷新',
+  RELEASE_SOURCE_CHANGED: '预计释放状态已变化，请刷新',
+  NOT_FOUND: '记录不存在或已失效',
   FOLLOWING_PLAN_EXISTS: '已有后续安排，请先取消后续安排',
   AWAITING_RETURN: '等待上一段短期使用归还',
   RETURN_REQUIRED: '短期使用须由借入方归还',
@@ -125,5 +140,15 @@ export const labels: Record<string, string> = {
   backfill_loan: '补办借调',
   decide_backfill_transfer: '确认补办换项',
   decide_backfill_loan: '确认补办借调',
+  retry_notice: '补发通知',
 };
 export const label = (key: string) => labels[key] ?? key;
+
+/** 短期使用计划日历天数（含开始日与截止日，仅作计划展示，不折算出勤工时）。 */
+export function inclusiveCalendarDays(startsOn?: string | null, endsOn?: string | null): number | null {
+  if (!startsOn || !endsOn) return null;
+  const start = Date.parse(`${startsOn}T00:00:00Z`);
+  const end = Date.parse(`${endsOn}T00:00:00Z`);
+  if (Number.isNaN(start) || Number.isNaN(end) || end < start) return null;
+  return Math.round((end - start) / 86_400_000) + 1;
+}

@@ -428,7 +428,24 @@ def test_loan_inclusive_end_and_future_ownership_block_conflicting_transfers(ros
     assert decide(f, overlapping, key="loan-conflict")["error_code"] == "SECONDMENT_OVERLAP"
     # 借调归还前，计划截止日之后的长期使用也不能确认。
     assert decide(f, pending, key="loan-not-returned")["error_code"] == "LOAN_NOT_RETURNED"
-    assert request(f, published, key="request-while-held")["error_code"] == "LOAN_NOT_RETURNED"
+    overlapping_req = request(f, published, key="request-while-held-overlap")
+    assert overlapping_req["error_code"] == "SECONDMENT_OVERLAP"
+    assert overlapping_req["conflict"] == {
+        "kind": "SECONDMENT",
+        "project_name": f.extra.project_name,
+        "starts_on": TODAY.isoformat(),
+        "ends_on": TOMORROW.isoformat(),
+        "status": "CONFIRMED",
+    }
+    post_loan_req = request(f, published, key="request-while-held", starts_on=next_day.isoformat())
+    assert post_loan_req["error_code"] == "LOAN_NOT_RETURNED"
+    assert post_loan_req["conflict"] == {
+        "kind": "SECONDMENT",
+        "project_name": f.extra.project_name,
+        "starts_on": TODAY.isoformat(),
+        "ends_on": TOMORROW.isoformat(),
+        "status": "CONFIRMED",
+    }
     loan.status = "RETURNED"
     loan.save(update_fields=["status"])
     assert decide(f, overlapping, key="returned-conflict")["error_code"] == "SECONDMENT_OVERLAP"

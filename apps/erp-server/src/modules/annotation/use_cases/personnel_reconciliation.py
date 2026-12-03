@@ -607,6 +607,8 @@ def case_observation_rows():
             source_version_value=F("evidence__source_version"),
             source_revision_value=F("evidence__snapshot__revision_id"),
             attendance_hours_value=F("evidence__snapshot__attendance_hours"),
+            source_employee_no_value=F("evidence__snapshot__matched_employee_no"),
+            source_record_key_value=F("evidence__snapshot__source_record_key"),
         )
         .order_by("work_date", "pk")
     )
@@ -706,6 +708,8 @@ def complete_case_history(result):
                 "resolved": resolved,
                 "pending": bool(pending),
                 "current_reason": reason or "COVERED",
+                "source_employee_no": str(getattr(row, "source_employee_no_value", "") or ""),
+                "source_record_key": str(getattr(row, "source_record_key_value", "") or ""),
             }
         )
     result["details"] = details

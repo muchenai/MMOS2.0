@@ -7,6 +7,7 @@ export function useResource<T>(loader: (signal: AbortSignal) => Promise<T>, { pr
     data?: T;
     error?: Error;
     loading: boolean;
+    loadedAt?: Date;
   }>({ loading: true });
   const [revision, setRevision] = useState(0);
   const generation = useRef(0);
@@ -17,7 +18,11 @@ export function useResource<T>(loader: (signal: AbortSignal) => Promise<T>, { pr
     activeController.current?.abort();
     denied.current = false;
     generation.current++;
-    setState((current) => ({ loading: true, data: preserveDataOnReload ? current.data : undefined }));
+    setState((current) => ({
+      loading: true,
+      data: preserveDataOnReload ? current.data : undefined,
+      loadedAt: preserveDataOnReload ? current.loadedAt : undefined,
+    }));
     setRevision((n) => n + 1);
   }, [preserveDataOnReload]);
   const deny = useCallback((error: Error) => {
@@ -49,7 +54,7 @@ export function useResource<T>(loader: (signal: AbortSignal) => Promise<T>, { pr
     void loader(controller.signal).then(
       (data) => {
         if (!controller.signal.aborted && token === generation.current)
-          setState({ loading: false, data });
+          setState({ loading: false, data, loadedAt: new Date() });
       },
       (error: unknown) => {
         if (controller.signal.aborted || token !== generation.current) return;
@@ -57,9 +62,12 @@ export function useResource<T>(loader: (signal: AbortSignal) => Promise<T>, { pr
           deny(error);
           return;
         }
+        const keep =
+          preserveDataOnError && !(error instanceof ApiError && [401, 403, 404].includes(error.status));
         setState((current) => ({
           loading: false,
-          data: preserveDataOnError && !(error instanceof ApiError && [401, 403, 404].includes(error.status)) ? current.data : undefined,
+          data: keep ? current.data : undefined,
+          loadedAt: keep ? current.loadedAt : undefined,
           error: error instanceof Error ? error : new Error("加载失败"),
         }));
       },

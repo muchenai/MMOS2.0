@@ -2,7 +2,9 @@
 
 import re
 from collections import defaultdict
+from contextlib import suppress
 from datetime import date
+from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
 from django.db.models import Case, Exists, OuterRef, Prefetch, Q, When
@@ -53,8 +55,9 @@ from .personnel_scheduling_state import (
     is_overdue_loan,
     schedule_today,
     scheduling_classification,
+    unreturned_secondments,
 )
-from .personnel_todos import personnel_schedule_todos
+from .personnel_todos import _return_todos, personnel_schedule_todos
 from .scheduling_history import actor_name, history_rows
 
 
@@ -142,6 +145,7 @@ def _plan_row(plan):
         version=plan.version,
         starts_on=plan.starts_on,
         ends_on=plan.ends_on,
+        decided_at=str(plan.source.get("decided_at") or plan.source.get("confirmed_at") or ""),
         historical="historical_evidence" in plan.source,
         overdue=is_overdue_loan(plan),
     )
@@ -288,6 +292,39 @@ def _public(actor, view, project_id, projects):
         if plan.person_id:
             row["_work_experience_summary"] = plan.person.work_experience_summary
         rows.append(row)
+    if view == "fulltime":
+        # 已同意待生效的长期使用保留为不可提取只读行，明确去向与生效日；
+        # 未归还短期使用遵循 2026-11-28 规则继续从全职池隐藏。
+        listed_people = {r["person_id"] for r in rows if r["person_id"]}
+        confirmed_transfers = (
+            _plans()
+            .filter(
+                kind="TRANSFER",
+                status="CONFIRMED",
+                person_id__in=PersonnelArrangement.objects.filter(
+                    kind="RELEASE", status="PUBLISHED"
+                ).values("person_id"),
+            )
+            .exclude(person_id__in=listed_people)
+            .order_by("starts_on", "pk")
+        )
+        seen_confirmed = set()
+        for transfer in confirmed_transfers:
+            if transfer.person_id in seen_confirmed:
+                continue
+            if unreturned_secondments(transfer.person_id).exists():
+                continue
+            seen_confirmed.add(transfer.person_id)
+            row = _plan_row(transfer)
+            row.update(
+                classification="FULL_TIME",
+                confirmed_plan_kind=transfer.kind,
+                confirmed_plan_status=transfer.status,
+                confirmed_plan_project_name=transfer.project.project_name,
+                confirmed_plan_starts_on=transfer.starts_on,
+                confirmed_plan_ends_on=transfer.ends_on,
+            )
+            rows.append(row)
     if view == "intern":
         # A project party may still track its reserved leave. The target never
         # becomes a public filter and a reserved row cannot be claimed again.
@@ -362,6 +399,29 @@ def _roster(projects, project_ids):
             person_id__in=ids, kind="RELEASE", status="PUBLISHED"
         ).only("person_id", "project_id", "version", "starts_on")
     }
+    origin_project_ids = {
+        loan.source.get("original_project_id")
+        for by_person in loans.values()
+        for loan in by_person.values()
+        if isinstance(loan.source, dict) and type(loan.source.get("original_project_id")) is int
+    }
+    origin_project_names = (
+        dict(Project.objects.filter(pk__in=origin_project_ids).values_list("pk", "project_name"))
+        if origin_project_ids
+        else {}
+    )
+    outgoing_plans = {}
+    if ids:
+        for plan in (
+            PersonnelArrangement.objects.select_related("project")
+            .filter(person_id__in=ids)
+            .filter(
+                Q(kind="TRANSFER", status="CONFIRMED")
+                | Q(kind="SECONDMENT", status__in=["CONFIRMED", "ACTIVE"])
+            )
+            .order_by(Case(When(status="ACTIVE", then=0), default=1), "starts_on", "pk")
+        ):
+            outgoing_plans.setdefault(plan.person_id, plan)
     people = defaultdict(list)
     projects_by_person = defaultdict(list)
     for pid, person_ids in members.items():
@@ -408,32 +468,45 @@ def _roster(projects, project_ids):
             )
             if loan:
                 # 借入行带上借调本身，借入项目的 PM 或 PA 可直接归还。
+                source = loan.source if isinstance(loan.source, dict) else {}
+                origin_pid = source.get("original_project_id")
                 row.update(
                     arrangement_id=loan.pk,
                     version=loan.version,
                     starts_on=loan.starts_on,
                     ends_on=loan.ends_on,
                     overdue=is_overdue_loan(loan, today),
+                    origin_project_name=origin_project_names.get(origin_pid, ""),
                 )
                 if loan.status == "ACTIVE" and "return" in project["actions"]:
                     row["actions"] = ["return"]
-            elif period and period.manager_id == project["pm_id"]:
-                rights = project["actions"]
-                employed = person.status == "ACTIVE" and person.employment_status == "EMPLOYED"
-                if release and release.project_id == pid:
+            else:
+                outgoing = outgoing_plans.get(person.pk)
+                if outgoing is not None:
                     row.update(
-                        arrangement_id=release.pk,
-                        version=release.version,
-                        starts_on=release.starts_on,
+                        confirmed_plan_kind=outgoing.kind,
+                        confirmed_plan_status=outgoing.status,
+                        confirmed_plan_project_name=outgoing.project.project_name,
+                        confirmed_plan_starts_on=outgoing.starts_on,
+                        confirmed_plan_ends_on=outgoing.ends_on,
                     )
-                    if "release" in rights:
-                        row["actions"] = ["withdraw", "release_date"]
-                elif not release and employed and classification == "FULL_TIME":
-                    row["actions"] = (["publish"] if "release" in rights else []) + (
-                        ["transfer"] if "request" in rights else []
-                    )
-                elif employed and classification == "INTERN" and "leave" in rights:
-                    row["actions"] = ["rest"]
+                if period and period.manager_id == project["pm_id"]:
+                    rights = project["actions"]
+                    employed = person.status == "ACTIVE" and person.employment_status == "EMPLOYED"
+                    if release and release.project_id == pid:
+                        row.update(
+                            arrangement_id=release.pk,
+                            version=release.version,
+                            starts_on=release.starts_on,
+                        )
+                        if "release" in rights:
+                            row["actions"] = ["withdraw", "release_date"]
+                    elif not release and employed and classification == "FULL_TIME":
+                        row["actions"] = (["publish"] if "release" in rights else []) + (
+                            ["transfer"] if "request" in rights else []
+                        )
+                    elif employed and classification == "INTERN" and "leave" in rights:
+                        row["actions"] = ["rest"]
             yield row
 
 
@@ -526,6 +599,51 @@ def _requests(
         yield row
 
 
+def _format_hours(total):
+    if total is None or total <= 0:
+        return ""
+    text = format(total.normalize(), "f")
+    return text.rstrip("0").rstrip(".") if "." in text else text
+
+
+def _case_metrics(result, person):
+    unresolved = 0
+    total_hours = Decimal(0)
+    has_hours = False
+    source_emp_nos = []
+    if "_findings" in result:
+        for obs, _, resolved, _ in result["_findings"]:
+            if resolved:
+                continue
+            unresolved += 1
+            raw_hours = getattr(obs, "attendance_hours_value", None)
+            if raw_hours is not None:
+                with suppress(InvalidOperation):
+                    total_hours += Decimal(str(raw_hours))
+                    has_hours = True
+            source_emp_nos.append(str(getattr(obs, "source_employee_no_value", "") or "").strip())
+    else:
+        for detail in result.get("details", []):
+            if detail.get("resolved"):
+                continue
+            unresolved += 1
+            raw_hours = detail.get("attendance_hours")
+            if raw_hours is not None:
+                with suppress(InvalidOperation):
+                    total_hours += Decimal(str(raw_hours))
+                    has_hours = True
+            source_emp_nos.append(str(detail.get("source_employee_no") or "").strip())
+    reason_detail = ""
+    if result["reason"] == "IDENTITY_UNVERIFIED" and source_emp_nos:
+        if all(not emp for emp in source_emp_nos):
+            reason_detail = "EMPLOYEE_NO_MISSING"
+        elif person is None or any(
+            emp and emp != (person.employee_no or "") for emp in source_emp_nos
+        ):
+            reason_detail = "EMPLOYEE_NO_MISMATCH"
+    return unresolved, (_format_hours(total_hours) if has_hours else ""), reason_detail
+
+
 def _case_rows(results, tasks):
     people = Person.objects.only("name", "employee_no").in_bulk(
         {pk for result in results for pk in (result["person_id"], result["using_pm_id"]) if pk}
@@ -536,8 +654,10 @@ def _case_rows(results, tasks):
         )
     )
     for result in results:
+        person = people.get(result["person_id"])
+        unresolved_count, unresolved_hours, reason_detail = _case_metrics(result, person)
         row = _base(
-            people.get(result["person_id"]),
+            person,
             result["project_id"],
             names[result["project_id"]],
             people.get(result["using_pm_id"]),
@@ -548,6 +668,10 @@ def _case_rows(results, tasks):
             starts_on=result["starts_on"],
             ends_on=result["ends_on"],
             reason=result["reason"],
+            reason_detail=reason_detail,
+            unresolved_count=unresolved_count,
+            unresolved_hours=unresolved_hours,
+            pending_request_ids=result.get("pending_ids", []),
             _review=result,
         )
         if result["reason"] == "UNCOVERED" and result["case_id"] in tasks:
@@ -659,6 +783,18 @@ def scheduling_workspace(actor):
         status="PENDING",
     )
     read_project = next(iter(projects), None)
+    person_id = active_person_id(actor)
+    read_scope = business_authorization_summary(actor)["scopes"].get(
+        "annotation.read_personnel_schedule", "none"
+    )
+    returns = (
+        sum(1 for _ in _return_todos(actor, person_id, counts_only=True))
+        if person_id and read_scope != "all_except_self"
+        else 0
+    )
+    todo_confirm = sum(1 for t in tasks if t["kind"] == "PERSONNEL_CONFIRM")
+    backfill = sum(1 for t in tasks if t["kind"] == "PERSONNEL_BACKFILL")
+    coordination = sum(1 for t in tasks if t["kind"] == "PERSONNEL_COORDINATE")
     return dict(
         projects=list(projects.values()),
         can_handle_assigned=any(
@@ -671,6 +807,10 @@ def scheduling_workspace(actor):
         interns=len(available_intern_rests(actor, project_id=read_project)) if projects else 0,
         confirm=pending.count(),
         reviews=_workspace_review_count(actor, projects, tasks),
+        todo_confirm=todo_confirm,
+        backfill=backfill,
+        returns=returns,
+        coordination=coordination,
     )
 
 
@@ -739,8 +879,34 @@ def _audit_timeline(actor, row):
         "restoration_evidence_id",
     }
 
+    events = list(
+        business_operations_for_object(
+            actor=actor, object_type="personnel_schedule", object_id=row["arrangement_id"]
+        )
+        .filter(after__arrangement_id=row["arrangement_id"], after__person_id=row["person_id"])
+        .select_related("actor__userpersonlink__person")
+    )
+    pm_ids = {
+        int(value)
+        for event in events
+        for mapping in (event.before, event.after)
+        if isinstance(mapping, dict)
+        and (value := mapping.get("represented_pm_id")) is not None
+        and str(value).isdigit()
+    }
+    pm_names = (
+        dict(Person.objects.filter(pk__in=pm_ids).values_list("pk", "name")) if pm_ids else {}
+    )
+
     def snapshot(values):
-        return {k: str(v) for k, v in values.items() if k in fields and v is not None}
+        out = {}
+        for k, v in values.items():
+            if k in fields and v is not None:
+                if k == "represented_pm_id" and str(v).isdigit() and int(v) in pm_names:
+                    out[k] = pm_names[int(v)]
+                else:
+                    out[k] = str(v)
+        return out
 
     return [
         dict(
@@ -750,11 +916,7 @@ def _audit_timeline(actor, row):
             before=snapshot(event.before),
             after=snapshot(event.after),
         )
-        for event in business_operations_for_object(
-            actor=actor, object_type="personnel_schedule", object_id=row["arrangement_id"]
-        )
-        .filter(after__arrangement_id=row["arrangement_id"], after__person_id=row["person_id"])
-        .select_related("actor__userpersonlink__person")
+        for event in events
     ]
 
 
@@ -930,7 +1092,13 @@ def scheduling_rows(
     unique = {}
     items = []
     total = 0
+    scope_people = set()
+    scope_count = 0
     for row in rows:
+        if view == "roster" and not project_id:
+            scope_people.add(row["person_id"])
+        else:
+            scope_count += 1
         if row["manager_id"]:
             managers.add((row["manager_id"], row["manager_name"]))
         if not matches(row):
@@ -954,6 +1122,7 @@ def scheduling_rows(
         elif offset <= total < offset + limit:
             items.append(row)
         total += 1
+    scope_total = len(scope_people) if (view == "roster" and not project_id) else scope_count
     if unique:
         ordered = sorted(
             (row for _, row in unique.values() if not select_all or row["actions"]),
@@ -989,6 +1158,7 @@ def scheduling_rows(
         _add_rest_summaries([r for r in items if r["kind"] in {"LEAVE", "EXTRACT"}], projects)
     return dict(
         total=total,
+        scope_total=scope_total,
         items=items,
         managers=[
             dict(id=pk, name=name) for pk, name in sorted(managers, key=lambda pair: pair[1])

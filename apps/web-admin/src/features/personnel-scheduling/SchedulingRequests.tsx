@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import type { TableColumnsType } from 'antd';
 import { Tag } from 'antd';
 import type { Row } from './api';
-import { label } from './labels';
+import { inclusiveCalendarDays, label } from './labels';
 
 export function renderPersonnelIdentity(row: Row, showKind = false, name?: ReactNode, match?: ReactNode) {
   return (
@@ -21,26 +21,66 @@ export const personnelColumn: TableColumnsType<Row>[number] = {
 };
 export const periodColumn: TableColumnsType<Row>[number] = {
   title: '项目 / 时段',
-  width: 190,
-  render: (_, r) => (
-    <>
-      {r.project_name}
-      <small>{[r.starts_on, r.ends_on].filter(Boolean).join(' 至 ') || '—'}</small>
-    </>
-  ),
+  width: 220,
+  render: (_, r) => {
+    const showDays = r.kind === 'SECONDMENT' || r.relation === 'BORROWED';
+    const days = showDays ? inclusiveCalendarDays(r.starts_on, r.ends_on) : null;
+    const range = [r.starts_on, r.ends_on].filter(Boolean).join(' 至 ');
+    const planRange = [r.confirmed_plan_starts_on, r.confirmed_plan_ends_on].filter(Boolean).join(' 至 ');
+    const planDays =
+      r.confirmed_plan_kind === 'SECONDMENT'
+        ? inclusiveCalendarDays(r.confirmed_plan_starts_on, r.confirmed_plan_ends_on)
+        : null;
+    const projectLine =
+      r.relation === 'BORROWED' && r.origin_project_name
+        ? `${r.origin_project_name} → ${r.project_name}`
+        : r.project_name;
+    return (
+      <>
+        {projectLine}
+        <small>
+          {range || '—'}
+          {days !== null && `（预计 ${days} 天）`}
+        </small>
+        {r.confirmed_plan_project_name && r.relation !== 'BORROWED' && (
+          <small>
+            已确认去向（{label(r.confirmed_plan_kind || '')}）：{r.confirmed_plan_project_name}
+            {planRange && ` · ${planRange}`}
+            {planDays !== null && `（预计 ${planDays} 天）`}
+          </small>
+        )}
+      </>
+    );
+  },
 };
 export const statusColumn: TableColumnsType<Row>[number] = {
   title: '状态',
-  width: 120,
-  render: (_, r) =>
-    !r.status && !r.overdue ? (
-      '—'
-    ) : (
+  width: 135,
+  render: (_, r) => {
+    if (!r.status && !r.overdue) return '—';
+    const statusText =
+      r.kind === 'CASE' && r.reason === 'UNCOVERED' && r.status === 'OPEN'
+        ? '待补办'
+        : label(r.status);
+    const statusColor =
+      r.kind === 'CASE' && r.reason === 'UNCOVERED' && r.status === 'OPEN'
+        ? 'orange'
+        : r.kind === 'CASE' && r.status === 'PENDING_CONFIRMATION'
+          ? 'processing'
+          : undefined;
+    return (
       <>
-        {r.status && <Tag>{label(r.status)}</Tag>}
+        {r.status && <Tag color={statusColor}>{statusText}</Tag>}
         {r.overdue && <Tag color="warning">{label('loan_overdue')}</Tag>}
+        {r.kind === 'PERSON' && r.confirmed_plan_status && r.relation !== 'BORROWED' && (
+          <Tag color="blue">{label(r.confirmed_plan_status)}</Tag>
+        )}
+        {r.kind === 'CASE' && r.status === 'PENDING_CONFIRMATION' && !!r.pending_request_ids?.length && (
+          <small>已关联申请 #{r.pending_request_ids.join('、#')}</small>
+        )}
       </>
-    ),
+    );
+  },
 };
 export const requestColumns: TableColumnsType<Row> = [
   {
@@ -58,7 +98,16 @@ export const requestColumns: TableColumnsType<Row> = [
 ];
 export const reviewColumns: TableColumnsType<Row> = [
   personnelColumn,
-  { title: '核实原因', width: 210, render: (_, r) => label(r.reason) },
+  { title: '核实原因', width: 185, render: (_, r) => label(r.reason_detail || r.reason) },
+  { title: '实际用人 PM', width: 120, render: (_, r) => r.manager_name || '待核实' },
   periodColumn,
+  {
+    title: '未解决明细数',
+    width: 130,
+    render: (_, r) =>
+      r.unresolved_count
+        ? `${r.unresolved_count} 条${r.unresolved_hours ? ` · ${r.unresolved_hours} 小时` : ''}`
+        : '—',
+  },
   statusColumn,
 ];

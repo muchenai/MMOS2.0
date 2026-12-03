@@ -666,13 +666,16 @@ def pending_inbox(actor, *, offset=0, limit=50):
                     "approval": approval,
                     "project_name": "",
                     "person_name": "",
+                    "period_summary": "",
+                    "hours_summary": "",
+                    "reason_label": "",
                 }
             )
     return {"count": count, "items": items}
 
 
 @authorization_read_scope
-def todo_count(actor):
+def todo_count_summary(actor):
     from modules.annotation.services import (
         operating_issue_count,
         pending_startup_count,
@@ -681,15 +684,29 @@ def todo_count(actor):
     )
 
     authorization = _read_authorization(actor)
+    approvals = _pending_approval_count(actor, authorization)
+    operating = operating_issue_count(actor, authorization=authorization)
+    startup = pending_startup_count(actor, authorization=authorization)
+    personnel = personnel_schedule_todo_counts(actor, authorization=authorization)
+    signing = signing_todo_count(actor, authorization=authorization)
+    personnel_inbox = personnel["confirm"] + personnel["backfill"] + personnel["returns"]
+    total = approvals + operating + startup + sum(personnel.values()) + signing
     return {
-        "count": (
-            _pending_approval_count(actor, authorization)
-            + operating_issue_count(actor, authorization=authorization)
-            + pending_startup_count(actor, authorization=authorization)
-            + sum(personnel_schedule_todo_counts(actor, authorization=authorization).values())
-            + signing_todo_count(actor, authorization=authorization)
-        )
+        "count": total,
+        "approval": approvals + personnel_inbox,
+        "operating": operating,
+        "project_work": startup + personnel["coordination"],
+        "signing": signing,
+        "personnel_confirm": personnel["confirm"],
+        "personnel_backfill": personnel["backfill"],
+        "personnel_return": personnel["returns"],
+        "personnel_coordination": personnel["coordination"],
     }
+
+
+@authorization_read_scope
+def todo_count(actor):
+    return {"count": todo_count_summary(actor)["count"]}
 
 
 def project_manager_todos(actor, *, pm_id=None, offset=0, limit=20):

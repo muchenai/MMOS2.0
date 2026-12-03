@@ -67,6 +67,9 @@ class PendingInboxItem(Schema):
     approval: TodoOut | None
     project_name: str
     person_name: str
+    period_summary: str | None = None
+    hours_summary: str | None = None
+    reason_label: str | None = None
 
 
 class PendingInboxPage(Schema):
@@ -76,6 +79,18 @@ class PendingInboxPage(Schema):
 
 class TodoCount(Schema):
     count: int
+
+
+class TodoCountSummary(Schema):
+    count: int
+    approval: int = 0
+    operating: int = 0
+    project_work: int = 0
+    signing: int = 0
+    personnel_confirm: int = 0
+    personnel_backfill: int = 0
+    personnel_return: int = 0
+    personnel_coordination: int = 0
 
 
 class TodoReviewRecord(Schema):
@@ -148,6 +163,11 @@ def pending_inbox(request, offset: Offset = 0, limit: Limit = 50):
 @router.get("todos/count", response={200: TodoCount, **ERRORS})
 def todo_count(request):
     return services.todo_count(request.auth)
+
+
+@router.get("todos/count-summary", response={200: TodoCountSummary, **ERRORS})
+def todo_count_summary(request):
+    return services.todo_count_summary(request.auth)
 
 
 class ProjectManagerTodoOut(Schema):

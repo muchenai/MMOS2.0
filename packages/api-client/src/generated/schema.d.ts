@@ -5047,6 +5047,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/scheduling/notices/{notice_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Schedule Notice Retry */
+        post: operations["modules_annotation_scheduling_api_schedule_notice_retry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/scheduling/rows": {
         parameters: {
             query?: never;
@@ -5910,6 +5927,23 @@ export interface paths {
         };
         /** Todo Count */
         get: operations["modules_approval_api_todo_count"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/approvals/todos/count-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Todo Count Summary */
+        get: operations["modules_approval_api_todo_count_summary"];
         put?: never;
         post?: never;
         delete?: never;
@@ -25774,6 +25808,8 @@ export interface components {
             approval: components["schemas"]["TodoOut"] | null;
             /** Created At */
             created_at: string | null;
+            /** Hours Summary */
+            hours_summary?: string | null;
             /** Key */
             key: string;
             /**
@@ -25781,10 +25817,14 @@ export interface components {
              * @enum {string}
              */
             kind: "APPROVAL" | "PERSONNEL_CONFIRM" | "PERSONNEL_BACKFILL" | "PERSONNEL_RETURN";
+            /** Period Summary */
+            period_summary?: string | null;
             /** Person Name */
             person_name: string;
             /** Project Name */
             project_name: string;
+            /** Reason Label */
+            reason_label?: string | null;
             /** Target Url */
             target_url: string;
             /** Title */
@@ -32412,6 +32452,19 @@ export interface components {
             /** Version */
             version?: number | null;
         };
+        /** ScheduleConflictDetail */
+        ScheduleConflictDetail: {
+            /** Ends On */
+            ends_on?: string | null;
+            /** Kind */
+            kind: string;
+            /** Project Name */
+            project_name: string;
+            /** Starts On */
+            starts_on?: string | null;
+            /** Status */
+            status: string;
+        };
         /** ScheduleCounts */
         ScheduleCounts: {
             /** Backfill */
@@ -32442,6 +32495,10 @@ export interface components {
             previous_hours: string | null;
             /** Resolved */
             resolved: boolean;
+            /** Source Employee No */
+            source_employee_no?: string | null;
+            /** Source Record Key */
+            source_record_key?: string | null;
             /** Source Revision Id */
             source_revision_id: number | null;
             /** Source Version */
@@ -32452,6 +32509,20 @@ export interface components {
              */
             work_date: string;
         };
+        /** ScheduleNoticeRetryOut */
+        ScheduleNoticeRetryOut: {
+            /** Attempts */
+            attempts: number;
+            /**
+             * Error Code
+             * @default
+             */
+            error_code: string;
+            /** Notice Id */
+            notice_id: number;
+            /** Status */
+            status: string;
+        };
         /** ScheduleOption */
         ScheduleOption: {
             /** Id */
@@ -32461,6 +32532,7 @@ export interface components {
         };
         /** ScheduleOutcome */
         ScheduleOutcome: {
+            conflict?: components["schemas"]["ScheduleConflictDetail"] | null;
             /** Error Code */
             error_code: string;
             /** Person Id */
@@ -32556,6 +32628,18 @@ export interface components {
              * @default
              */
             classification_reason: string;
+            /** Confirmed Plan Ends On */
+            confirmed_plan_ends_on?: string | null;
+            /** Confirmed Plan Kind */
+            confirmed_plan_kind?: string | null;
+            /** Confirmed Plan Project Name */
+            confirmed_plan_project_name?: string | null;
+            /** Confirmed Plan Starts On */
+            confirmed_plan_starts_on?: string | null;
+            /** Confirmed Plan Status */
+            confirmed_plan_status?: string | null;
+            /** Decided At */
+            decided_at?: string | null;
             /** Delivery Attempts */
             delivery_attempts?: number | null;
             /** Details */
@@ -32579,8 +32663,16 @@ export interface components {
             manager_name: string;
             /** Name */
             name: string;
+            /** Notice Error Code */
+            notice_error_code?: string | null;
+            /** Notice Id */
+            notice_id?: number | null;
+            /** Notice Title */
+            notice_title?: string | null;
             /** Origin Choices */
             origin_choices?: components["schemas"]["ScheduleOption"][];
+            /** Origin Project Name */
+            origin_project_name?: string | null;
             /** Original Pm Name */
             original_pm_name?: string | null;
             output_check?: components["schemas"]["ScheduleOutputCheck"] | null;
@@ -32589,6 +32681,8 @@ export interface components {
              * @default false
              */
             overdue: boolean;
+            /** Pending Request Ids */
+            pending_request_ids?: number[] | null;
             /** Person Id */
             person_id: number | null;
             /** Project Id */
@@ -32600,6 +32694,10 @@ export interface components {
              * @default
              */
             reason: string;
+            /** Reason Detail */
+            reason_detail?: string | null;
+            /** Recipient Name */
+            recipient_name?: string | null;
             /**
              * Recorded At
              * @default
@@ -32617,6 +32715,10 @@ export interface components {
             status: string;
             /** Timeline */
             timeline?: components["schemas"]["ScheduleAuditStep"][];
+            /** Unresolved Count */
+            unresolved_count?: number | null;
+            /** Unresolved Hours */
+            unresolved_hours?: string | null;
             /**
              * Version
              * @default 0
@@ -32631,23 +32733,33 @@ export interface components {
             items: components["schemas"]["ScheduleRow"][];
             /** Managers */
             managers?: components["schemas"]["ScheduleOption"][];
+            /** Scope Total */
+            scope_total?: number | null;
             /** Total */
             total: number;
         };
         /** ScheduleWorkspace */
         ScheduleWorkspace: {
+            /** Backfill */
+            backfill?: number | null;
             /** Can Handle Assigned */
             can_handle_assigned: boolean;
             /** Confirm */
             confirm: number;
+            /** Coordination */
+            coordination?: number | null;
             /** Fulltime */
             fulltime: number;
             /** Interns */
             interns: number;
             /** Projects */
             projects: components["schemas"]["ScheduleProject"][];
+            /** Returns */
+            returns?: number | null;
             /** Reviews */
             reviews: number;
+            /** Todo Confirm */
+            todo_confirm?: number | null;
         };
         /** SecondmentRequestInput */
         SecondmentRequestInput: {
@@ -34116,6 +34228,51 @@ export interface components {
         TodoCount: {
             /** Count */
             count: number;
+        };
+        /** TodoCountSummary */
+        TodoCountSummary: {
+            /**
+             * Approval
+             * @default 0
+             */
+            approval: number;
+            /** Count */
+            count: number;
+            /**
+             * Operating
+             * @default 0
+             */
+            operating: number;
+            /**
+             * Personnel Backfill
+             * @default 0
+             */
+            personnel_backfill: number;
+            /**
+             * Personnel Confirm
+             * @default 0
+             */
+            personnel_confirm: number;
+            /**
+             * Personnel Coordination
+             * @default 0
+             */
+            personnel_coordination: number;
+            /**
+             * Personnel Return
+             * @default 0
+             */
+            personnel_return: number;
+            /**
+             * Project Work
+             * @default 0
+             */
+            project_work: number;
+            /**
+             * Signing
+             * @default 0
+             */
+            signing: number;
         };
         /** TodoDetail */
         TodoDetail: {
@@ -58314,6 +58471,73 @@ export interface operations {
             };
         };
     };
+    modules_annotation_scheduling_api_schedule_notice_retry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notice_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleNoticeRetryOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_annotation_scheduling_api_schedule_rows: {
         parameters: {
             query: {
@@ -62078,6 +62302,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TodoCount"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_approval_api_todo_count_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoCountSummary"];
                 };
             };
             /** @description Unauthorized */

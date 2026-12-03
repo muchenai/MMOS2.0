@@ -2475,6 +2475,9 @@ from .use_cases.personnel_loans import (  # noqa: E402
 from .use_cases.personnel_notices import (  # noqa: E402
     deliver_personnel_notice as deliver_personnel_notice,  # noqa: E402
 )
+from .use_cases.personnel_notices import (  # noqa: E402
+    retry_personnel_schedule_notice as retry_personnel_schedule_notice,  # noqa: E402
+)
 from .use_cases.personnel_reconciliation import (  # noqa: E402
     personnel_output_case as personnel_output_case,
 )

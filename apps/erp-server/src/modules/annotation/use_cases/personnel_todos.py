@@ -1,4 +1,6 @@
+from contextlib import suppress
 from datetime import date
+from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import PermissionDenied
 from django.db.models import Exists, OuterRef, Prefetch, Q, Subquery, prefetch_related_objects
@@ -337,6 +339,32 @@ def personnel_schedule_todos(actor, *, category=None):
     return list(_schedule_todos(actor, counts_only=False, category=category))
 
 
+def _format_period(starts_on, ends_on=None):
+    if not starts_on:
+        return ""
+    if ends_on and ends_on != starts_on:
+        return f"{starts_on.isoformat()} 至 {ends_on.isoformat()}"
+    return starts_on.isoformat()
+
+
+def _format_case_hours(observations):
+    total = Decimal(0)
+    count = 0
+    for obs in observations:
+        count += 1
+        raw = obs.evidence.snapshot.get("attendance_hours") if obs.evidence else None
+        if raw is not None:
+            with suppress(InvalidOperation):
+                total += Decimal(str(raw))
+    if not count:
+        return ""
+    if total > 0:
+        text = format(total.normalize(), "f")
+        hours = text.rstrip("0").rstrip(".") if "." in text else text
+        return f"{count} 条明细 · {hours} 小时"
+    return f"{count} 条明细"
+
+
 def scheduling_pending_inbox_items(actor):
     rows = personnel_schedule_todos(actor, category="inbox")
     projects = dict(
@@ -347,19 +375,55 @@ def scheduling_pending_inbox_items(actor):
     people = dict(
         Person.objects.filter(pk__in={row["person_id"] for row in rows}).values_list("pk", "name")
     )
-    return [
+    arrangement_ids = {row["arrangement_id"] for row in rows if row.get("arrangement_id")}
+    arrangements = (
+        PersonnelArrangement.objects.filter(pk__in=arrangement_ids)
+        .only("pk", "starts_on", "ends_on", "kind")
+        .in_bulk()
+        if arrangement_ids
+        else {}
+    )
+    case_ids = {row["case_id"] for row in rows if row.get("case_id")}
+    cases = (
         {
-            "key": f"{row['kind']}:{row.get('case_id') or row['arrangement_id']}",
-            "kind": row["kind"],
-            "title": row["title"],
-            "project_id": row["project_id"],
-            "project_name": projects[row["project_id"]],
-            "person_name": people.get(row["person_id"], "身份待核实"),
-            "target_url": row["target_url"],
-            "created_at": row["created_at"],
+            case.pk: case
+            for case in current_case_observations(
+                PersonnelOutputCase.objects.filter(pk__in=case_ids)
+            )
         }
-        for row in rows
-    ]
+        if case_ids
+        else {}
+    )
+    items = []
+    for row in rows:
+        period_summary = ""
+        hours_summary = ""
+        reason_label = ""
+        if row.get("case_id") and row["case_id"] in cases:
+            case = cases[row["case_id"]]
+            period_summary = _format_period(case.starts_on, case.ends_on)
+            hours_summary = _format_case_hours(case._current_observations)
+            reason_label = "跨 PM 出勤缺少流程" if case.reason == "UNCOVERED" else case.reason
+        elif row.get("arrangement_id") and row["arrangement_id"] in arrangements:
+            plan = arrangements[row["arrangement_id"]]
+            period_summary = _format_period(plan.starts_on, plan.ends_on)
+            reason_label = "长期使用" if plan.kind == "TRANSFER" else "短期使用"
+        items.append(
+            {
+                "key": f"{row['kind']}:{row.get('case_id') or row['arrangement_id']}",
+                "kind": row["kind"],
+                "title": row["title"],
+                "project_id": row["project_id"],
+                "project_name": projects[row["project_id"]],
+                "person_name": people.get(row["person_id"], "身份待核实"),
+                "target_url": row["target_url"],
+                "created_at": row["created_at"],
+                "period_summary": period_summary,
+                "hours_summary": hours_summary,
+                "reason_label": reason_label,
+            }
+        )
+    return items
 
 
 def personnel_schedule_todo_counts(actor, *, authorization=None):

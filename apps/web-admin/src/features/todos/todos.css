@@ -1,4 +1,7 @@
 .todo-center { min-width: 0; }
+.todo-distribution { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; margin-bottom: 12px; border: 1px solid var(--mmos-border); border-radius: var(--mmos-radius-control); background: var(--mmos-surface); font-size: 13px; }
+.todo-distribution-total { font-weight: 600; color: var(--mmos-heading); }
+.todo-distribution-personnel { color: var(--mmos-muted); font-size: 12px; }
 .todo-center .erp-table-region { padding: 0 20px 8px; box-shadow: none; border-radius: var(--mmos-radius-control); background: var(--mmos-surface); }
 .todo-primary-tabs > .ant-tabs-nav { margin: 0; }
 .todo-primary-tabs .ant-tabs-extra-content { margin-inline-start: 12px; }

@@ -392,3 +392,28 @@ def deliver_personnel_notice(notice_id, *, manual_retry=False):
     )
     event.save(update_fields=["attempts", "delivery_status"])
     return notice.status
+
+
+def retry_personnel_schedule_notice(actor, *, notice_id):
+    """仅补发本人失败通知，不重新触发任何换项、借调或调休业务动作。"""
+    from ninja.errors import HttpError
+
+    fresh = active_schedule_actor(actor)
+    notice = (
+        visible_personnel_schedule_notices(fresh)
+        .select_related("event")
+        .filter(pk=notice_id)
+        .first()
+    )
+    if notice is None:
+        raise PermissionDenied
+    if notice.status != "FAILED":
+        raise HttpError(409, "当前通知状态不支持补发")
+    deliver_personnel_notice(notice.pk, manual_retry=True)
+    notice.refresh_from_db(fields=["status", "attempts", "error_code"])
+    return {
+        "notice_id": notice.pk,
+        "status": notice.status,
+        "attempts": notice.attempts,
+        "error_code": notice.error_code,
+    }

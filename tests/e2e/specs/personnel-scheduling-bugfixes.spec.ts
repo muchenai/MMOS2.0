@@ -1,0 +1,196 @@
+import { expect, test, type Page } from '@playwright/test';
+import { EMPTY_CAPABILITIES } from '../../../apps/web-admin/src/features/projects/permissions';
+import { pearlBlueApi } from '../fixtures/pearl-blue';
+
+async function setupSchedulingMocks(page: Page) {
+  const { errors } = await pearlBlueApi(page);
+  const rowsRequests: URLSearchParams[] = [];
+  let retryCalled = 0;
+
+  await page.route('**/api/v1/annotation-projects/capabilities', (route) =>
+    route.fulfill({
+      json: {
+        ...EMPTY_CAPABILITIES,
+        can_view_projects: true,
+        permissions_mode: 'GRANULAR',
+        operations: {
+          'annotation.view_project': true,
+          'annotation.read_personnel_schedule': true,
+        },
+      },
+    }),
+  );
+
+  await page.route('**/api/v1/annotation-projects/scheduling/workspace', (route) =>
+    route.fulfill({
+      json: {
+        projects: [
+          {
+            id: 11,
+            name: '图像项目',
+            project_code: 'P11',
+            pm_id: 2,
+            pm_name: 'PM甲',
+            actions: ['release', 'request', 'confirm'],
+            eligible_target: true,
+            current: true,
+          },
+        ],
+        can_handle_assigned: true,
+        fulltime: 1,
+        interns: 0,
+        confirm: 2,
+        reviews: 1,
+        todo_confirm: 2,
+        backfill: 1,
+        returns: 1,
+        coordination: 0,
+      },
+    }),
+  );
+
+  await page.route('**/api/v1/annotation-projects/scheduling/rows**', (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    rowsRequests.push(query);
+    const view = query.get('view');
+    if (view === 'history') {
+      return route.fulfill({
+        json: {
+          total: 1,
+          scope_total: 1,
+          items: [
+            {
+              key: 'e:99',
+              person_id: 7,
+              name: '林宁',
+              employee_no: 'E007',
+              project_id: 11,
+              project_name: '图像项目',
+              manager_id: 2,
+              manager_name: 'PM甲',
+              classification: 'FULL_TIME',
+              classification_reason: '',
+              relation: 'OWN',
+              kind: 'transfer_confirmed',
+              status: retryCalled > 0 ? 'SENT' : 'FAILED',
+              starts_on: '2026-12-01',
+              ends_on: null,
+              version: 1,
+              actions: retryCalled > 0 ? [] : ['retry_notice'],
+              actor_name: 'PA甲',
+              authorizer_name: 'PM甲',
+              recipient_name: 'PM甲',
+              notice_id: 55,
+              notice_error_code: retryCalled > 0 ? '' : 'RuntimeError',
+              notice_title: 'PA甲已代办 · 长期使用已同意',
+              delivery_attempts: retryCalled > 0 ? 2 : 1,
+              historical: false,
+              recorded_at: '2026-12-01 10:00:00',
+              reason: '',
+              overdue: false,
+            },
+          ],
+        },
+      });
+    }
+    return route.fulfill({
+      json: {
+        total: 1,
+        scope_total: 3,
+        items: [
+          {
+            key: 'p:11:7',
+            person_id: 7,
+            name: '林宁',
+            employee_no: 'E007',
+            project_id: 11,
+            project_name: '图像项目',
+            manager_id: 2,
+            manager_name: 'PM甲',
+            classification: 'FULL_TIME',
+            classification_reason: '',
+            relation: 'OWN',
+            kind: 'PERSON',
+            status: 'UNPUBLISHED',
+            starts_on: null,
+            ends_on: null,
+            version: 1,
+            actions: ['publish'],
+            actor_name: '',
+            authorizer_name: '',
+            historical: false,
+            recorded_at: '',
+            reason: '',
+            overdue: false,
+          },
+        ],
+      },
+    });
+  });
+
+  await page.route('**/api/v1/annotation-projects/scheduling/notices/55/retry', (route) => {
+    retryCalled += 1;
+    return route.fulfill({
+      json: { notice_id: 55, status: 'SENT', attempts: 2, error_code: '' },
+    });
+  });
+
+  return { errors, rowsRequests, getRetryCalled: () => retryCalled };
+}
+
+test('HXFP-131/138: scheduling pages render without horizontal overflow on 390x844 and 805x900 viewports', async ({
+  page,
+}) => {
+  const { errors } = await setupSchedulingMocks(page);
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 805, height: 900 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto('/project-people');
+    await expect(page.getByRole('region', { name: '人员调配待办汇总' })).toBeVisible();
+    await expect(page.getByText('林宁')).toBeVisible();
+    await expect(page.getByText(/当前范围 3 人 · 符合条件 1 人/)).toBeVisible();
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    expect(overflow, `viewport ${viewport.width}x${viewport.height} horizontal overflow`).toBeLessThanOrEqual(1);
+
+    await page.goto('/project-intern-pool?view=fulltime');
+    await expect(page.getByText('林宁')).toBeVisible();
+    const poolOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    expect(poolOverflow, `pool viewport ${viewport.width}x${viewport.height} horizontal overflow`).toBeLessThanOrEqual(1);
+  }
+  expect(errors).toEqual([]);
+});
+
+test('HXFP-012/147: date range guards invalid intervals and history retries failed notice', async ({
+  page,
+}) => {
+  const { errors, rowsRequests, getRetryCalled } = await setupSchedulingMocks(page);
+  await page.goto('/project-people');
+  await expect(page.getByText('林宁')).toBeVisible();
+  const beforeCount = rowsRequests.length;
+
+  const start = page.getByLabel('预计可用日期起始日期');
+  const end = page.getByLabel('预计可用日期结束日期');
+  await start.fill('2026-12-10');
+  await start.press('Enter');
+  await expect(page.getByText('请同时选择起始与结束日期')).toBeVisible();
+  expect(rowsRequests.length).toBe(beforeCount);
+
+  await end.fill('2026-12-05');
+  await end.press('Enter');
+  await expect(page.getByText('结束日期不能早于开始日期，请修正')).toBeVisible();
+  expect(rowsRequests.length).toBe(beforeCount);
+
+  await page.getByRole('tab', { name: '通知与日志' }).click();
+  await expect(page.getByText(/仅代表站内投递记录/)).toBeVisible();
+  await expect(page.getByText('失败原因：RuntimeError')).toBeVisible();
+  await page.getByRole('button', { name: '补发通知' }).click();
+  await expect(page.getByText(/通知已补发（累计投递 2 次，未重复触发业务动作）/)).toBeVisible();
+  expect(getRetryCalled()).toBe(1);
+  expect(errors).toEqual([]);
+});

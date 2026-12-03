@@ -30,9 +30,72 @@
 }
 .ps-workspace-body > .ant-tabs,
 .ps-workspace-body > .ant-alert,
+.ps-workspace-body > .ps-summary-strip,
 .ps-workspace > .ant-tabs,
-.ps-workspace > .ant-alert {
+.ps-workspace > .ant-alert,
+.ps-workspace > .ps-summary-strip {
   flex: none;
+}
+.ps-summary-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+  min-width: 0;
+}
+.ps-summary-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid #dfe9f6;
+  border-radius: 10px;
+  background: #fff;
+  color: #142b49;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+.ps-summary-card:hover {
+  border-color: #91caff;
+  background: #f6faff;
+}
+.ps-summary-card strong {
+  font-size: 16px;
+  color: #1677ff;
+  flex: none;
+}
+.ps-summary-card-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ps-refresh-banner {
+  margin-bottom: 10px;
+}
+.ps-date-range {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.ps-date-range .ant-picker {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.ps-date-sep {
+  color: #576d89;
+  font-size: 12px;
+  flex: none;
+}
+.ps-date-error {
+  color: #cf1322;
+  font-size: 12px;
+}
+.ps-history-note {
+  margin-top: 10px;
 }
 .ps-outcomes .ant-alert-description {
   max-height: min(25dvh, 240px);
@@ -237,6 +300,11 @@
   background: #eff5fc;
   color: #415c7c;
 }
+@container (max-width:860px) {
+  .ps-summary-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 @container (max-width:760px) {
   .ps-columns {
     grid-template-columns: minmax(112px, 24%) minmax(0, 1fr);
@@ -251,7 +319,7 @@
     display: flex;
     flex-wrap: wrap;
     width: 100%;
-    max-height: min(30%, 160px);
+    max-height: 200px;
     flex: none;
   }
   .ps-list-card {
@@ -265,12 +333,46 @@
     max-width: 100%;
   }
 }
-@container (max-width:380px) {
+@container (max-width:460px) {
   .ps-filters {
     grid-template-columns: minmax(0, 1fr);
   }
   .ps-filter-wide {
     grid-column: auto;
+  }
+  .ps-date-range {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .ps-date-sep {
+    display: none;
+  }
+}
+@media (max-width: 767px) {
+  .erp-main:has(.ps-workspace) {
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+  .erp-main:has(.ps-workspace) .erp-content {
+    display: block;
+    overflow-x: clip;
+  }
+  .ps-workspace {
+    padding: 12px;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  .ps-filters {
+    max-height: none;
+    overflow: visible;
+  }
+  .ps-records {
+    overflow-x: auto;
+    overflow-y: visible;
+  }
+  .ps-summary-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 /* Keep project text inside the button's native drop target. */

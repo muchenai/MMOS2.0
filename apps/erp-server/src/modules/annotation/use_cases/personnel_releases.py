@@ -9,6 +9,7 @@ from modules.iam.services import business_permission_scope
 from .personnel_scheduling import SchedulingConflict, SchedulingVerificationRequired
 from .personnel_scheduling_access import active_schedule_actor, personnel_schedule_project
 from .personnel_scheduling_state import (
+    arrangement_conflict,
     arrangement_for,
     arrangement_snapshot,
     authorize_project_row,
@@ -75,9 +76,13 @@ def publish_personnel_releases(actor, *, request_key, rows):
         period = require_scheduling_person(item.person, "FULL_TIME", day=day)
         if period.manager_id != row.get("represented_pm_id"):
             raise PermissionDenied
-        existing = published_releases(item.person_id).first()
+        existing = published_releases(item.person_id).select_related("project").first()
         if existing:
-            raise SchedulingConflict("ALREADY_RELEASED", current_version=existing.version)
+            raise SchedulingConflict(
+                "ALREADY_RELEASED",
+                current_version=existing.version,
+                conflict=arrangement_conflict(existing),
+            )
         release = PersonnelArrangement.objects.create(
             person_id=item.person_id,
             project_id=row["project_id"],

@@ -9,6 +9,7 @@ from . import services
 from .scheduling_schemas import (
     ScheduleCommand,
     ScheduleCounts,
+    ScheduleNoticeRetryOut,
     ScheduleOutcome,
     ScheduleRows,
     ScheduleWorkspace,
@@ -79,3 +80,8 @@ def schedule_action(request, action: str, payload: ScheduleCommand):
         payload.request_key,
         [r.model_dump(mode="json", exclude_none=True) for r in payload.rows],
     )
+
+
+@router.post("notices/{notice_id}/retry", response={200: ScheduleNoticeRetryOut, **ERRORS})
+def schedule_notice_retry(request, notice_id: PositiveId):
+    return services.retry_personnel_schedule_notice(request.auth, notice_id=notice_id)
