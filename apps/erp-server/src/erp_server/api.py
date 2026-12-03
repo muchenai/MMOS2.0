@@ -1,7 +1,6 @@
 import json
 import re
 
-from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.http import Http404
 from ninja import NinjaAPI, Schema
@@ -89,10 +88,7 @@ def object_not_found(request, exc):
         return api.create_response(
             request, envelope(request, error=CliError("NOT_FOUND", 404)), status=404
         )
-    message = "Not Found"
-    if settings.DEBUG:
-        message += f": {exc}"
-    return api.create_response(request, {"detail": message}, status=404)
+    return api.create_response(request, {"detail": "Not Found"}, status=404)
 
 
 @api.exception_handler(HttpError)

@@ -51,6 +51,7 @@ const PartTimeSettlementsPage = lazy(() => import("../features/part-time-settlem
 const FinanceApprovalsPage = lazy(() => import("../features/finance-approvals/FinanceApprovalsPage"));
 const OperationsWorkbench = lazy(() => import('../features/operations/OperationsWorkbench'));
 const CompanyCalendarPage = lazy(() => import('../features/operations/CompanyCalendarPage').then(module => ({ default: module.CompanyCalendarPage })));
+const SyncCenterPage = lazy(() => import('../features/organization-sync/SyncCenterPage').then(module => ({ default: module.SyncCenterPage })));
 
 interface AppRoutesProps {
   path: string;
@@ -154,6 +155,12 @@ export function AppRoutes({
     return canOpenRenewalManagement(capabilities) ? <ContractRenewalsPage key={user.id}
       canManage={hasBusinessAccess(capabilities, "hr.change_employmentcontract")}
       canViewOriginal={hasBusinessAccess(capabilities, "hr.view_employmentcontract_original")} /> : <PageState state="forbidden" />;
+  }
+  if (/^\/directory-sync(?:\/|$)/.test(path)) {
+    if (!capabilities) return <PageState state={capabilitiesFailed ? "error" : "loading"} />;
+    return path === "/directory-sync" && (hasBusinessAccess(capabilities, "integration.view_sync") || hasBusinessAccess(capabilities, "integration.configure_hr_approvals"))
+      ? <SyncCenterPage capabilities={capabilities} navigate={navigate} />
+      : <PageState state="forbidden" />;
   }
   if (path === '/position-costs') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;

@@ -113,7 +113,7 @@ class MaterialIntakeForm(forms.Form):
     emergency_relationship = forms.CharField(label="紧急联系关系", max_length=80)
     emergency_phone = forms.CharField(label="紧急联系人电话", max_length=40)
     education = forms.ChoiceField(
-        label="学历", choices=choices("大专", "成人本科", "本科", "研究生", "硕士研究生")
+        label="学历", choices=choices("大专", "成人本科", "本科", "硕士研究生", "博士研究生")
     )
     school = forms.CharField(label="学校", max_length=180)
     major = forms.CharField(label="专业", max_length=180)
@@ -132,7 +132,6 @@ class MaterialIntakeForm(forms.Form):
             "雅思6.5及以上",
             "托福100及以上",
             "俄语专业八级",
-            "英语四、六级 TOPIK5级 朝鲜语专四、专八",
         ),
     )
     education_file = forms.FileField(label="学历证明附件")

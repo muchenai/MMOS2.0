@@ -463,3 +463,27 @@ def test_historical_contract_changes_include_actor_name(settings):
     history = services.list_historical_contract_changes(actor, contract.pk, offset=0)
     assert history["items"][0]["actor_id"] == actor.pk
     assert history["items"][0]["actor_name"] == "历史合同一号人事"
+
+
+def test_unknown_api_paths_return_json_404_even_with_debug_enabled(settings, client):
+    settings.DEBUG = True
+    for url in (
+        "/api/v1/hr/contracts",
+        "/api/v1/hr/onboarding-materials",
+        "/api/v1/nonexistent-route",
+        "/api/other",
+    ):
+        response = client.get(url)
+        assert response.status_code == 404
+        assert response["Content-Type"].startswith("application/json")
+        assert response.json() == {"detail": "Not Found"}
+
+
+def test_material_intake_form_excludes_duplicate_and_dirty_options():
+    from modules.hr.material_intake_form import MaterialIntakeForm
+
+    education_values = {str(k) for k, _ in MaterialIntakeForm.base_fields["education"].choices}
+    english_values = {str(k) for k, _ in MaterialIntakeForm.base_fields["english"].choices}
+    assert "硕士研究生" in education_values
+    assert "研究生" not in education_values
+    assert "英语四、六级 TOPIK5级 朝鲜语专四、专八" not in english_values

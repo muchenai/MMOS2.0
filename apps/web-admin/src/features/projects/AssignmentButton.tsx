@@ -43,7 +43,8 @@ function AssignmentDialog({ person, canHistory, canChange, onChanged, onDenied, 
     request.current = command;
     void mutation.run(() => api.previewAssignment(person.id, command), (impact) => setPrepared({ command, impact }));
   };
-  return <Modal title={`${person.name} · 任职管理`} open footer={null} width={760} onCancel={onClose} destroyOnHidden
+  return <Modal title={`${person.name} · 任职管理`} open footer={null} width={900} centered onCancel={onClose} destroyOnHidden
+    styles={{ body: { maxHeight: "75vh", overflowY: "auto", paddingRight: 8 } }}
     closable={!mutation.pending} keyboard={!mutation.pending} mask={{ closable: !mutation.pending }}>
     {canChange && (options.error instanceof ApiError && options.error.status === 403
       ? <Alert type="info" showIcon title="当前账号无法调整该人员的任职。" />
@@ -70,10 +71,16 @@ function AssignmentDialog({ person, canHistory, canChange, onChanged, onDenied, 
         <Button disabled={mutation.pending} onClick={onClose}>关闭</Button>
       </Space>
     </Form>)}
-    {canHistory && (!history.data ? <ResourceState error={history.error} reload={history.reload} /> : <Table rowKey="assignment_id" style={{ marginTop: 24 }} dataSource={history.data.items} pagination={false} scroll={{ x: 760 }}
-      columns={[{ title: "生效日期", dataIndex: "effective_from" }, { title: "结束日期", dataIndex: "effective_to", render: formatAssignmentEndDate },
-        { title: "公司", dataIndex: "company_name_snapshot", render: snapshot }, { title: "部门", dataIndex: "department_name_snapshot", render: snapshot },
-        { title: "职位", dataIndex: "position_name_snapshot", render: snapshot }, { title: "主管", dataIndex: "manager_name_snapshot", render: snapshot }, { title: "原因", dataIndex: "change_reason" }]} />)}
+    {canHistory && (!history.data ? <ResourceState error={history.error} reload={history.reload} /> : <Table rowKey="assignment_id" style={{ marginTop: 24 }} dataSource={history.data.items} pagination={false} scroll={{ x: 860 }}
+      columns={[
+        { title: "生效日期", dataIndex: "effective_from", width: 112 },
+        { title: "结束日期", dataIndex: "effective_to", width: 112, render: formatAssignmentEndDate },
+        { title: "公司", dataIndex: "company_name_snapshot", width: 150, ellipsis: true, render: snapshot },
+        { title: "部门", dataIndex: "department_name_snapshot", width: 120, ellipsis: true, render: snapshot },
+        { title: "职位", dataIndex: "position_name_snapshot", width: 120, ellipsis: true, render: snapshot },
+        { title: "主管", dataIndex: "manager_name_snapshot", width: 100, ellipsis: true, render: snapshot },
+        { title: "原因", dataIndex: "change_reason", width: 180, ellipsis: { showTitle: true }, render: (value: string | null | undefined) => value || "—" },
+      ]} />)}
   </Modal>;
 }
 

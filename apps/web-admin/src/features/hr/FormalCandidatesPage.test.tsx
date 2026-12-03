@@ -289,3 +289,30 @@ it("formats source timestamps in YYYY-MM-DD HH:mm and hides raw Feishu record ID
   expect(within(dialog).getByText("已关联飞书记录")).toBeInTheDocument();
   expect(within(dialog).queryByText("reczz28geGXas7i5")).not.toBeInTheDocument();
 });
+
+it("displays Chinese label for disabled Day-1 eliminated select and unified YYYY-MM-DD HH:mm times", async () => {
+  useRow({
+    day_one_passed: false,
+    day_one_outcome: "eliminated",
+    can_eliminate_first_day: false,
+    last_assessed_at: "2026-11-23T08:51:00Z",
+    local_training: { schedule: { day_one: "2026-11-23", day_two: "2026-11-24", issue: null } },
+  });
+  api.candidateSyncJobs.mockResolvedValue({
+    last_complete_read_at: "2026-12-03T07:44:00Z",
+    total: 1,
+    items: [{ id: "job-1", kind: "supplement", business_date: "2026-12-03", state: "SUCCEEDED", created_at: "2026-12-03T07:44:00Z" }],
+  });
+  render(<FormalCandidatesPage syncPermissions={{ view: true, sync: true, supplement: true }} />);
+  fireEvent.click(await screen.findByRole("button", { name: "查看 候选甲" }));
+  const dialog = await dialogForTitle("候选甲");
+  expect(await within(dialog).findByText("不通过（淘汰）")).toBeInTheDocument();
+  expect(within(dialog).queryByText("eliminated")).not.toBeInTheDocument();
+  expect(within(dialog).getByText("2026-11-23 16:51")).toBeInTheDocument();
+
+  fireEvent.click(within(dialog).getByRole("button", { name: /close|关闭/i }));
+  fireEvent.click(await screen.findByRole("button", { name: "同步任务" }));
+  const syncDialog = await dialogForTitle("正式候选同步任务");
+  expect(await within(syncDialog).findAllByText("2026-12-03 15:44")).toHaveLength(2);
+  expect(within(syncDialog).queryByText(/2026\/12\/3/)).not.toBeInTheDocument();
+});

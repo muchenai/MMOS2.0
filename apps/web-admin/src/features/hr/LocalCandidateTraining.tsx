@@ -35,6 +35,9 @@ function outcomeOptions(value: Outcome, canEliminate: boolean) {
     { value: "passed", label: "通过" },
     ...(canEliminate ? [{ value: "eliminated", label: "不通过（淘汰）" }] : []),
   ];
+  if (!canEliminate && value === "eliminated") {
+    options.push({ value: "eliminated", label: "不通过（淘汰）", disabled: true });
+  }
   // 历史培训储备只在确实有这个结果时出现，不污染新评定下拉。
   if (value === "reserve") options.push({ value: "reserve", label: "培训储备（历史）", disabled: true });
   return options;
