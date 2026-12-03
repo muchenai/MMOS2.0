@@ -28,7 +28,11 @@ it('uses the published grade standards as the default and keeps historical posit
   const rows = await screen.findAllByRole('row');
   expect(rows.slice(1).map(row => within(row).getAllByRole('cell')[0].textContent)).toEqual(grades);
   expect(get.mock.calls.every(([path]) => path === endpoint)).toBe(true);
-  fireEvent.click(screen.getByRole('button', { name: '历史岗位标准' }));
+  const controls = within(screen.getByRole('region', { name: '筛选条件' }));
+  const history = controls.getByRole('button', { name: '历史岗位标准' });
+  expect(controls.getByLabelText('适用月份')).toAppearBefore(history);
+  expect(screen.queryByRole('button', { name: /^刷\s*新$/ })).not.toBeInTheDocument();
+  fireEvent.click(history);
   await waitFor(() => expect(get).toHaveBeenCalledWith('/api/v1/payroll/position-costs', expect.objectContaining({
     params: { query: expect.objectContaining({ month: '2026-11' }) },
   })));
