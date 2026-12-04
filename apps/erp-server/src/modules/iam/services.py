@@ -154,6 +154,11 @@ from .use_cases.quotation_permission_transition import (  # noqa: F401
     apply_quotation_permission_transition,
     preview_quotation_permission_transition,
 )
+from .use_cases.session_lifetime import (
+    initialize_interactive_session,
+    maybe_renew_interactive_session,
+    session_past_absolute_cap,
+)
 from .use_cases.system_status_authorization import (  # noqa: F401
     can_view_system_status,
     require_system_status,
@@ -368,7 +373,7 @@ def complete_login(request, *, state, code, error=""):
         login(request, user, backend="django.contrib.auth.backends.ModelBackend")
         request.session["iam_identity_id"] = identity.pk
         request.session["iam_auth_version"] = user.auth_version
-        request.session.set_expiry(settings.SESSION_COOKIE_AGE)
+        initialize_interactive_session(request.session)
     return safe_return_to(return_to)
 
 
@@ -396,7 +401,7 @@ def validate_interactive_identity(user, identity_id, auth_version):
     )
 
 
-def current_actor(request):
+def current_actor(request, *, renew=True):
     user = request.user
     if not user.is_authenticated:
         return None
@@ -406,11 +411,16 @@ def current_actor(request):
         record_security_event("session_revoked", actor=user, request_id=request.request_id)
         logout(request)
         return None
+    if session_past_absolute_cap(request.session):
+        logout(request)
+        return None
+    if renew:
+        maybe_renew_interactive_session(request)
     return user
 
 
 def session_info(request):
-    user = current_actor(request)
+    user = current_actor(request, renew=False)
     grant = LoginGrant.objects.get(user=user) if user else None
     return {
         "authenticated": bool(user),

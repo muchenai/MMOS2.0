@@ -1,11 +1,13 @@
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from threading import Barrier
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from django.contrib.auth.models import Permission
+from django.contrib.sessions.models import Session
+from django.core.checks import run_checks
 from django.db import IntegrityError, close_old_connections, connection
 from django.test import Client
 from django.utils import timezone
@@ -351,3 +353,267 @@ def test_concurrent_first_logins_create_one_binding(grant):
         results = list(pool.map(lambda _: bind(), range(2)))
     assert len(set(results)) == 1
     assert FeishuIdentity.objects.count() == 1
+
+
+def test_sliding_session_initializes_timestamps_and_throttles_active_renewals(
+    client, grant, profile, monkeypatch
+):
+    now = datetime(2026, 12, 4, 9, 0, tzinfo=UTC)
+    monkeypatch.setattr(timezone, "now", lambda: now)
+
+    complete(client, begin(client))
+    session_key = client.cookies["erp_sessionid"].value
+    row = Session.objects.get(session_key=session_key)
+    assert row.expire_date == now + timedelta(hours=24)
+    assert client.session["iam_session_started_at"] == now.isoformat()
+    assert client.session["iam_session_renewed_at"] == now.isoformat()
+
+    # Inside the 15-minute throttle window: active request does not rewrite session or cookie.
+    now = now + timedelta(minutes=14, seconds=59)
+    throttled = client.get("/api/v1/assistant/health", HTTP_X_MMOS_USER_ACTIVE="1")
+    assert throttled.status_code == 200
+    assert "erp_sessionid" not in throttled.cookies
+    row.refresh_from_db()
+    assert row.expire_date == datetime(2026, 12, 5, 9, 0, tzinfo=UTC)
+
+    # Past the 15-minute throttle window: active request extends DB expiry and refreshes cookie.
+    now = now + timedelta(seconds=1)
+    renewed = client.get("/api/v1/assistant/health", HTTP_X_MMOS_USER_ACTIVE="1")
+    assert renewed.status_code == 200
+    assert renewed.cookies["erp_sessionid"].value == session_key
+    assert int(renewed.cookies["erp_sessionid"]["max-age"]) == 24 * 60 * 60
+    row.refresh_from_db()
+    assert row.expire_date == now + timedelta(hours=24)
+    assert client.session["iam_session_started_at"] == "2026-12-04T09:00:00+00:00"
+    assert client.session["iam_session_renewed_at"] == now.isoformat()
+
+
+def test_passive_requests_do_not_renew_and_idle_session_expires_after_24_hours(
+    client, grant, profile, monkeypatch
+):
+    start = datetime(2026, 12, 4, 9, 0, tzinfo=UTC)
+    now = start
+    monkeypatch.setattr(timezone, "now", lambda: now)
+
+    complete(client, begin(client))
+    session_key = client.cookies["erp_sessionid"].value
+    initial_expiry = start + timedelta(hours=24)
+
+    now = start + timedelta(hours=1)
+    passive_active_api = client.get("/api/v1/assistant/health", HTTP_X_MMOS_USER_ACTIVE="0")
+    assert passive_active_api.status_code == 200
+    assert "erp_sessionid" not in passive_active_api.cookies
+
+    session_check = client.get("/api/v1/iam/session", HTTP_X_MMOS_USER_ACTIVE="1")
+    assert session_check.status_code == 200
+    assert session_check.json()["authenticated"] is True
+    assert "erp_sessionid" not in session_check.cookies
+
+    for path in (
+        "/api/v1/annotation-projects/notifications/unread-count",
+        "/api/v1/approvals/todos/count",
+        "/api/v1/integrations/runtime-status",
+    ):
+        response = client.get(path)
+        assert response.status_code != 401
+        assert "erp_sessionid" not in response.cookies
+
+    assert Session.objects.get(session_key=session_key).expire_date == initial_expiry
+
+    now = initial_expiry + timedelta(seconds=1)
+    assert client.get("/api/v1/assistant/health", HTTP_X_MMOS_USER_ACTIVE="1").status_code == 401
+    assert client.get("/api/v1/iam/session").json()["authenticated"] is False
+    assert AuditEvent.objects.filter(action="session_revoked").count() == 0
+
+
+def test_active_session_clamps_to_7_day_absolute_cap_and_requires_relogin(
+    client, grant, profile, monkeypatch
+):
+    start = datetime(2026, 12, 4, 9, 0, tzinfo=UTC)
+    now = start
+    monkeypatch.setattr(timezone, "now", lambda: now)
+
+    complete(client, begin(client))
+    session_key = client.cookies["erp_sessionid"].value
+    absolute_deadline = start + timedelta(days=7)
+
+    # Active once every 20 hours slides smoothly past the initial 24-hour window up to day 5+20h.
+    for step in range(1, 8):
+        now = start + timedelta(hours=20 * step)
+        response = client.get("/api/v1/assistant/health", HTTP_X_MMOS_USER_ACTIVE="1")
+        assert response.status_code == 200
+        assert Session.objects.get(session_key=session_key).expire_date == now + timedelta(hours=24)
+
+    # At day 6 + 1h (145h, only 5h after 140h), expiry clamps to the exact 7-day ceiling (168h).
+    now = start + timedelta(days=6, hours=1)
+    clamped = client.get("/api/v1/assistant/health", HTTP_X_MMOS_USER_ACTIVE="1")
+    assert clamped.status_code == 200
+    assert "erp_sessionid" in clamped.cookies
+    assert int(clamped.cookies["erp_sessionid"]["max-age"]) == 23 * 60 * 60
+    assert Session.objects.get(session_key=session_key).expire_date == absolute_deadline
+
+    # Further active requests already at the 7-day ceiling do not rewrite the session row.
+    now = start + timedelta(days=6, hours=12)
+    at_cap = client.get("/api/v1/assistant/health", HTTP_X_MMOS_USER_ACTIVE="1")
+    assert at_cap.status_code == 200
+    assert "erp_sessionid" not in at_cap.cookies
+    assert Session.objects.get(session_key=session_key).expire_date == absolute_deadline
+
+    # Reaching the 7-day ceiling forces re-login without logging an admin revocation.
+    now = absolute_deadline
+    assert client.get("/api/v1/assistant/health", HTTP_X_MMOS_USER_ACTIVE="1").status_code == 401
+    assert client.get("/api/v1/iam/session").json()["authenticated"] is False
+    assert AuditEvent.objects.filter(action="session_revoked").count() == 0
+
+
+def test_lowered_absolute_cap_clamps_and_expires_existing_session(
+    client, grant, profile, settings, monkeypatch
+):
+    start = datetime(2026, 12, 4, 9, 0, tzinfo=UTC)
+    now = start
+    monkeypatch.setattr(timezone, "now", lambda: now)
+
+    complete(client, begin(client))
+    session_key = client.cookies["erp_sessionid"].value
+
+    # Lowering absolute cap below the stored DB expire_date clamps it immediately.
+    settings.SESSION_ABSOLUTE_MAX_AGE = 12 * 60 * 60
+    now = start + timedelta(hours=10)
+    clamped = client.get("/api/v1/assistant/health", HTTP_X_MMOS_USER_ACTIVE="0")
+    assert clamped.status_code == 200
+    assert Session.objects.get(session_key=session_key).expire_date == start + timedelta(hours=12)
+
+    # Even if DB expire_date were still ahead, current_actor enforces the absolute cap.
+    Session.objects.filter(session_key=session_key).update(expire_date=start + timedelta(hours=24))
+    now = start + timedelta(hours=12)
+    expired = client.get("/api/v1/assistant/health", HTTP_X_MMOS_USER_ACTIVE="1")
+    assert expired.status_code == 401
+    assert not Session.objects.filter(session_key=session_key).exists()
+    assert AuditEvent.objects.filter(action="session_revoked").count() == 0
+
+
+def test_legacy_synthetic_session_without_started_at_is_preserved_without_renewal(
+    client, grant, monkeypatch
+):
+    start = datetime(2026, 12, 4, 9, 0, tzinfo=UTC)
+    now = start
+    monkeypatch.setattr(timezone, "now", lambda: now)
+
+    identity = FeishuIdentity.objects.create(
+        user=grant.user,
+        app_id="test-app",
+        tenant_key="tenant-test",
+        open_id="open-legacy",
+        employee_no="E001",
+    )
+    client.force_login(grant.user)
+    session = client.session
+    session["iam_identity_id"] = identity.pk
+    session["iam_auth_version"] = grant.user.auth_version
+    session.set_expiry(3 * 24 * 60 * 60)
+    session.save()
+    session_key = client.cookies["erp_sessionid"].value
+    original_expiry = Session.objects.get(session_key=session_key).expire_date
+
+    now = start + timedelta(days=2)
+    response = client.get("/api/v1/assistant/health", HTTP_X_MMOS_USER_ACTIVE="1")
+    assert response.status_code == 200
+    assert "erp_sessionid" not in response.cookies
+    assert Session.objects.get(session_key=session_key).expire_date == original_expiry
+
+
+def test_admin_navigation_renews_session_and_logout_paths_never_renew(client, profile, monkeypatch):
+    admin_grant = provision_access(
+        tenant_key="tenant-test", employee_no="E001", display_name="管理员", administrator=True
+    )
+    start = datetime(2026, 12, 4, 9, 0, tzinfo=UTC)
+    now = start
+    monkeypatch.setattr(timezone, "now", lambda: now)
+
+    complete(client, begin(client, destination="/admin/"))
+    session_key = client.cookies["erp_sessionid"].value
+
+    now = start + timedelta(hours=1)
+    admin_page = client.get("/admin/")
+    assert admin_page.status_code == 200
+    assert Session.objects.get(session_key=session_key).expire_date == now + timedelta(hours=24)
+
+    now = start + timedelta(hours=2)
+    assert client.post("/api/v1/iam/logout").status_code == 200
+    assert not Session.objects.filter(session_key=session_key).exists()
+    assert AuditEvent.objects.filter(action="logout", actor=admin_grant.user).count() == 1
+
+
+def test_revocation_takes_effect_immediately_after_sliding_renewal(
+    client, grant, profile, monkeypatch
+):
+    admin = provision_access(
+        tenant_key="tenant-test", employee_no="ADMIN", display_name="管理员", administrator=True
+    ).user
+    start = datetime(2026, 12, 4, 9, 0, tzinfo=UTC)
+    now = start
+    monkeypatch.setattr(timezone, "now", lambda: now)
+
+    complete(client, begin(client))
+    now = start + timedelta(hours=1)
+    assert client.get("/api/v1/assistant/health", HTTP_X_MMOS_USER_ACTIVE="1").status_code == 200
+
+    # Auth version bump while active triggers current_actor revocation & session_revoked audit.
+    User.objects.filter(pk=grant.user_id).update(auth_version=grant.user.auth_version + 1)
+    assert client.get("/api/v1/assistant/health", HTTP_X_MMOS_USER_ACTIVE="1").status_code == 401
+    assert AuditEvent.objects.filter(action="session_revoked", actor=grant.user).count() == 1
+
+    # Re-login and slide once, then disable_access revokes immediately on next request.
+    complete(client, begin(client))
+    now = start + timedelta(hours=2)
+    assert client.get("/api/v1/assistant/health", HTTP_X_MMOS_USER_ACTIVE="1").status_code == 200
+    disable_access(user_id=grant.user_id, actor=admin)
+    assert client.get("/api/v1/assistant/health", HTTP_X_MMOS_USER_ACTIVE="1").status_code == 401
+    assert AuditEvent.objects.filter(action="access_disabled", target_user=grant.user).count() == 1
+
+
+@pytest.mark.parametrize(
+    ("idle", "absolute", "interval", "expected_errors"),
+    [
+        (86400, 604800, 900, set()),
+        (86400, 86400, 0, set()),
+        (0, 604800, 900, {"iam.E003"}),
+        (86400, 43200, 900, {"iam.E003"}),
+        (86400, 604800, -1, {"iam.E003"}),
+        (86400, 604800, 86400, {"iam.E003"}),
+        (True, 604800, 0, {"iam.E003"}),
+    ],
+)
+def test_session_lifetime_system_check_validates_bounds(
+    settings, idle, absolute, interval, expected_errors
+):
+    settings.SESSION_COOKIE_AGE = idle
+    settings.SESSION_ABSOLUTE_MAX_AGE = absolute
+    settings.SESSION_RENEW_INTERVAL = interval
+    found = {issue.id for issue in run_checks(tags=["mmos_runtime"])}
+    assert found == expected_errors
+
+
+def test_sliding_renewal_does_not_invalidate_request_read_scope(
+    client, grant, profile, monkeypatch
+):
+    from modules.iam import read_scope as iam_read_scope
+
+    start = datetime(2026, 12, 4, 9, 0, tzinfo=UTC)
+    now = start
+    monkeypatch.setattr(timezone, "now", lambda: now)
+    complete(client, begin(client))
+
+    generations = []
+    original_invalidate = iam_read_scope._Scope.invalidate
+
+    def spy_invalidate(self):
+        generations.append(self.generation)
+        return original_invalidate(self)
+
+    monkeypatch.setattr(iam_read_scope._Scope, "invalidate", spy_invalidate)
+    now = start + timedelta(minutes=20)
+    response = client.get("/api/v1/assistant/health", HTTP_X_MMOS_USER_ACTIVE="1")
+    assert response.status_code == 200
+    assert "erp_sessionid" in response.cookies
+    assert generations == []

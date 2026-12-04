@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createErpApiClient } from "@mmos/api-client";
 
 import { csrfCookie, erpApi } from "./client";
+import { USER_ACTIVITY_WINDOW_MS, resetUserActivityForTest } from "./userActivity";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -58,7 +59,29 @@ describe("generated ERP API client", () => {
     const requests = fetch.mock.calls.map(([request]) => request);
     expect(requests[0].credentials).toBe("include");
     expect(requests[0].headers.has("X-CSRFToken")).toBe(false);
+    expect(requests[0].headers.has("X-MMOS-User-Active")).toBe(false);
     expect(requests[1].headers.get("X-CSRFToken")).toBe("csrf-test");
+  });
+
+  it("attaches X-MMOS-User-Active based on recent user interaction", async () => {
+    vi.useFakeTimers();
+    const start = new Date("2026-12-04T09:00:00Z").getTime();
+    vi.setSystemTime(start);
+    resetUserActivityForTest(start);
+
+    const fetch = vi
+      .fn<(request: Request) => Promise<Response>>()
+      .mockImplementation(async () => new Response("{}", { headers: { "Content-Type": "application/json" } }));
+    try {
+      await erpApi.GET("/api/v1/iam/session", { baseUrl: "https://erp.test", fetch });
+      vi.advanceTimersByTime(USER_ACTIVITY_WINDOW_MS + 1000);
+      await erpApi.GET("/api/v1/iam/session", { baseUrl: "https://erp.test", fetch });
+      expect(fetch.mock.calls[0][0].headers.get("X-MMOS-User-Active")).toBe("1");
+      expect(fetch.mock.calls[1][0].headers.get("X-MMOS-User-Active")).toBe("0");
+    } finally {
+      vi.useRealTimers();
+      resetUserActivityForTest(Date.now());
+    }
   });
 
   it("notifies the app on 401 rather than silently ignoring session expiration", async () => {
