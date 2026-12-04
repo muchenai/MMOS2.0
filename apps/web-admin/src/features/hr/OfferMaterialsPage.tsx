@@ -149,7 +149,13 @@ function MaterialReview() {
 
 function MissingFieldsCell({ fields, complete }: { fields?: string[] | null; complete: boolean }) {
   if (!fields?.length) return <>{complete ? "—" : "待核对"}</>;
-  if (fields.length <= 2) return <span>{fields.join("、")}</span>;
+  if (fields.length <= 2) {
+    return (
+      <span style={{ display: "block", maxWidth: "100%", whiteSpace: "normal", wordBreak: "break-word", overflowWrap: "anywhere" }}>
+        {fields.join("、")}
+      </span>
+    );
+  }
   return (
     <Popover
       title={`共缺 ${fields.length} 项资料`}
@@ -161,10 +167,10 @@ function MissingFieldsCell({ fields, complete }: { fields?: string[] | null; com
         </div>
       }
     >
-      <Space size={6} style={{ cursor: "pointer" }}>
-        <Tag color="orange" style={{ marginInlineEnd: 0 }}>缺 {fields.length} 项</Tag>
-        <Typography.Text ellipsis style={{ maxWidth: 165 }}>{fields.slice(0, 2).join("、")} 等</Typography.Text>
-      </Space>
+      <div style={{ display: "flex", alignItems: "center", gap: 6, width: "100%", maxWidth: "100%", minWidth: 0, overflow: "hidden", cursor: "pointer" }}>
+        <Tag color="orange" style={{ marginInlineEnd: 0, flexShrink: 0 }}>缺 {fields.length} 项</Tag>
+        <Typography.Text ellipsis style={{ flex: 1, minWidth: 0 }}>{fields.slice(0, 2).join("、")} 等</Typography.Text>
+      </div>
     </Popover>
   );
 }
@@ -195,7 +201,7 @@ function MaterialReviewRows({ state, status, page, onPageChange }: {
   </>;
   return <>
     {feedback && !items.some(row => row.id === feedback.id) && notice}
-    <Table rowKey="id" size="small" loading={state.loading} dataSource={items} pagination={false} scroll={{ x: 1406 }}
+    <Table rowKey="id" size="small" loading={state.loading} dataSource={items} pagination={false} scroll={{ x: 1490 }}
       expandable={{ showExpandColumn: false, expandedRowKeys: feedback ? [feedback.id] : [],
         expandedRowRender: row => row.id === feedback?.id ? notice : null }}
       locale={{ emptyText: status === "all" ? "暂无已提交资料" : "暂无此状态的已提交资料" }} columns={[
@@ -218,7 +224,8 @@ function MaterialReviewRows({ state, status, page, onPageChange }: {
         },
         {
           title: "具体缺项",
-          width: 144,
+          width: 220,
+          onCell: () => ({ style: { overflow: "hidden" } }),
           render: (_, row) => (
             <MissingFieldsCell
               fields={row.material_check?.missing_fields}
@@ -226,7 +233,7 @@ function MaterialReviewRows({ state, status, page, onPageChange }: {
             />
           ),
         },
-        { title: "关联状态", width: 76, render: (_, row) => statuses[row.match_status] },
+        { title: "关联状态", width: 84, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: (_, row) => statuses[row.match_status] },
         { title: "关联异常", width: 124, render: (_, row) => <Space orientation="vertical" size={0}>
           <span>{materialMatchIssues[row.match_issue] ?? "—"}</span>
           {row.has_registered_binding && row.match_issue && <Typography.Text type="secondary">原建档关联已保留</Typography.Text>}

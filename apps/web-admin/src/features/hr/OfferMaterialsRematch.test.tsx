@@ -165,3 +165,23 @@ it("disables offer sync with explanation when backend reports offer source uncon
   const linkText = await screen.findByText(new RegExp("/api/v1/public/onboarding-materials/"));
   expect(linkText).toHaveStyle({ wordBreak: "break-all" });
 });
+
+it("clips multi-item missing fields cell within its column without overflowing into match status", async () => {
+  load.mockResolvedValue({
+    count: 1,
+    offer_sync_available: true,
+    items: [{
+      ...row(64, true),
+      material_check: {
+        state: "INCOMPLETE",
+        missing_fields: ["证件附件", "学历证明附件", "当前联系电话", "银行卡附件"],
+      },
+    }],
+  });
+  open();
+  const badge = await screen.findByText("缺 4 项");
+  const container = badge.parentElement!;
+  expect(container).toHaveStyle({ overflow: "hidden", width: "100%" });
+  expect(within(container).getByText("证件附件、学历证明附件 等")).toBeInTheDocument();
+  expect(container.closest("td")).toHaveStyle({ overflow: "hidden" });
+});
