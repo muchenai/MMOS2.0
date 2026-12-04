@@ -41,7 +41,6 @@ from .acceptance_company import (
     resolved_company_facts,
 )
 from .acceptance_eligibility import (
-    MEMBER_ACCEPTANCE_ACTIONS,
     REV7_CREATION_STATES,
     creation_status_allowed,
     delegated_acceptance_action,
@@ -186,6 +185,8 @@ def _eligible(actor, project, *, review=False, operation=None, batch=None):
 
 
 def _locked(actor, acceptance_id, version, *, review=False, operation=None):
+    from .member_permissions import member_allows
+
     actor = _actor(actor)
     pointer = get_object_or_404(AcceptanceBatch.objects.only("project_id"), pk=acceptance_id)
     try:
@@ -193,20 +194,20 @@ def _locked(actor, acceptance_id, version, *, review=False, operation=None):
             actor,
             pointer.project_id,
             lock=True,
-            include_members=operation in MEMBER_ACCEPTANCE_ACTIONS,
+            include_members=True,
         )
     except (PermissionDenied, Http404):
         if not business_permissions_enabled():
             raise
         return get_object_or_404(AcceptanceBatch.objects.none(), pk=acceptance_id)
     rows = AcceptanceBatch.objects.filter(project=project, workflow_version=2)
-    delegated = delegated_acceptance_action(actor, project, operation)
+    member_readable = member_allows(actor, project, "acceptance")
     if business_permissions_enabled():
         try:
             rows = operation_rows(actor, rows, "annotation.view_acceptance", "project__pm_id")
         except PermissionDenied:
             rows = rows.none()
-        if delegated:
+        if member_readable:
             rows |= AcceptanceBatch.objects.filter(
                 project=project, workflow_version=2, recorded_by=actor
             )
