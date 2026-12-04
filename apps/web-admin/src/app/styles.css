@@ -1,9 +1,5 @@
 :root { font-family: var(--mmos-font); color: var(--mmos-text); font-synthesis: none; text-rendering: optimizeLegibility; }
 .erp-code-value { font-variant-numeric: tabular-nums; font-weight: 400; font-size: 13px; color: var(--mmos-muted); }
-.login-page { display: grid; place-items: center; min-height: 100vh; padding: 24px; background: var(--mmos-atmosphere-canvas); }
-.login-card { width: min(100%, 440px); background-image: var(--mmos-atmosphere-surface); border-color: var(--mmos-atmosphere-line); box-shadow: var(--mmos-shadow-overlay); }
-.login-brand { display: block; width: 56px; height: 56px; }
-.login-card h1.ant-typography { font-size: 30px; margin-bottom: 8px; }
 .erp-workspace .ant-form { max-width: 880px; margin-block: 20px; }
 .erp-workspace .ant-form > .ant-alert { margin-bottom: 20px; }
 .erp-workspace > .ant-alert { margin-block: 16px; }
@@ -300,6 +296,3 @@
 @media (max-width: 1100px) {
   .requirement-create-page .requirement-source-panel textarea { min-height: 180px; }
 }
-
-/* Preserve the legacy login typography without a global body baseline. */
-.login-page { line-height: 1.57; }

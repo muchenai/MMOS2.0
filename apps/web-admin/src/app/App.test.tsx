@@ -173,7 +173,13 @@ describe("App", () => {
     renderApp();
 
     expect(await screen.findByRole("heading", { name: "MMOS" })).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "MMOS 标志" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "MMOS 标志" })).toHaveAttribute(
+      "src",
+      "/brand/mmos-2.0-icon.svg",
+    );
+    expect(
+      screen.queryByRole("button", { name: /重新检查登录状态/ }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows the MMOS brand in the authenticated shell", async () => {
@@ -415,6 +421,10 @@ describe("App", () => {
     expect(
       await screen.findByRole("button", { name: "使用飞书登录" }),
     ).toBeEnabled();
+    expect(
+      screen.queryByRole("button", { name: /重新检查登录状态/ }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/正在检查登录状态/)).not.toBeInTheDocument();
     expect(document.querySelector("input[type=password]")).toBeNull();
   });
 

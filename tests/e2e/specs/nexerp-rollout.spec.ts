@@ -101,13 +101,14 @@ for (const family of ["trials", "requirement", "people", "todo", "finance", "per
   });
 }
 
-test("login uses the same atmosphere while retaining SSO and retry controls", async ({ page }) => {
+test("login uses the same atmosphere while retaining SSO without status-check controls", async ({ page }) => {
   await mkdir(screenshots, { recursive: true });
   await page.route("**/api/v1/iam/session", route => route.fulfill({ json: { authenticated: false, configured: true, sso_enabled: true } }));
   await page.goto("/");
   await expect(page.getByRole("button", { name: "使用飞书登录", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "重新检查登录状态", exact: true }).click();
   await expect(page.getByRole("button", { name: "使用飞书登录", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "重新检查登录状态" })).toHaveCount(0);
+  await expect(page.getByText("正在检查登录状态")).toHaveCount(0);
   await expect(page.locator(".login-page")).toHaveCSS("background-image", /radial-gradient/);
   await expect(page.locator(".login-card")).toHaveCSS("background-image", /linear-gradient/);
   for (const width of [1440, 390, 320]) {
