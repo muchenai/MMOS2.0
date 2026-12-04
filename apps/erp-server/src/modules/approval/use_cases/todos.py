@@ -28,6 +28,7 @@ READ_PERMISSION_CODES = (
     "hr.review_recruitment_request",
     # Superset of the application detail projection delegated below.
     "annotation.assign_application_pm",
+    "annotation.perform_project_quotation",
     "approval.reassign_project_approval",
     "annotation.create_subproject",
     "annotation.view_project_output_configuration",
@@ -629,30 +630,39 @@ def todos(actor, *, tab="PENDING", offset=0, limit=50):
 def pending_inbox(actor, *, offset=0, limit=50):
     from datetime import UTC, datetime
 
-    from modules.annotation.services import scheduling_pending_inbox_items
+    from modules.annotation.services import (
+        quotation_pending_inbox_items,
+        scheduling_pending_inbox_items,
+    )
 
     authorization = _read_authorization(actor)
     approvals = _todo_query(actor, "PENDING", authorization).order_by("-created_at", "-pk")
-    scheduling = {item["key"]: item for item in scheduling_pending_inbox_items(actor)}
-    count = approvals.count() + len(scheduling)
+    extras = {
+        item["key"]: item
+        for item in (
+            *scheduling_pending_inbox_items(actor),
+            *quotation_pending_inbox_items(actor, authorization=authorization),
+        )
+    }
+    count = approvals.count() + len(extras)
     if offset >= count:
         return {"count": count, "items": []}
 
-    # Even if all scheduling items rank first, these approvals precede the requested page.
-    skip = max(0, offset - len(scheduling))
+    # Even if all extra items rank first, these approvals precede the requested page.
+    skip = max(0, offset - len(extras))
     ranked = [
         (created, pk, f"APPROVAL:{pk}")
         for pk, created in approvals.values_list("pk", "created_at")[skip : offset + limit]
     ]
     earliest = datetime.min.replace(tzinfo=UTC)
-    ranked.extend((item["created_at"] or earliest, 0, key) for key, item in scheduling.items())
+    ranked.extend((item["created_at"] or earliest, 0, key) for key, item in extras.items())
     ranked.sort(reverse=True)
     page = ranked[offset - skip : offset - skip + limit]
     tasks = approvals.in_bulk([pk for _, pk, _ in page if pk])
     items = []
     for _, pk, key in page:
         if not pk:
-            items.append({**scheduling[key], "approval": None})
+            items.append({**extras[key], "approval": None})
         elif pk in tasks:
             # Hydrate through the same visible PENDING query if an item changed mid-read.
             approval = _todo_result(actor, tasks[pk], can_review=True, authorization=authorization)
@@ -680,6 +690,7 @@ def todo_count_summary(actor):
         operating_issue_count,
         pending_startup_count,
         personnel_schedule_todo_counts,
+        quotation_todo_count,
         signing_todo_count,
     )
 
@@ -689,14 +700,16 @@ def todo_count_summary(actor):
     startup = pending_startup_count(actor, authorization=authorization)
     personnel = personnel_schedule_todo_counts(actor, authorization=authorization)
     signing = signing_todo_count(actor, authorization=authorization)
+    quotation = quotation_todo_count(actor, authorization=authorization)
     personnel_inbox = personnel["confirm"] + personnel["backfill"] + personnel["returns"]
-    total = approvals + operating + startup + sum(personnel.values()) + signing
+    total = approvals + operating + startup + sum(personnel.values()) + signing + quotation
     return {
         "count": total,
-        "approval": approvals + personnel_inbox,
+        "approval": approvals + personnel_inbox + quotation,
         "operating": operating,
         "project_work": startup + personnel["coordination"],
         "signing": signing,
+        "quotation": quotation,
         "personnel_confirm": personnel["confirm"],
         "personnel_backfill": personnel["backfill"],
         "personnel_return": personnel["returns"],

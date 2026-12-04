@@ -32,7 +32,12 @@ const descriptions: Record<TodoTab, string> = {
 };
 
 type InboxItem = Schema['PendingInboxItem'];
-const personnelAction = { PERSONNEL_CONFIRM: '去确认', PERSONNEL_BACKFILL: '去补办', PERSONNEL_RETURN: '去归还' };
+const inboxAction: Record<Exclude<InboxItem['kind'], 'APPROVAL'>, string> = {
+  PERSONNEL_CONFIRM: '去确认',
+  PERSONNEL_BACKFILL: '去补办',
+  PERSONNEL_RETURN: '去归还',
+  PROJECT_QUOTATION: '去报价',
+};
 
 function ApprovalList({ tab, navigate }: { tab: TodoTab; navigate: (path: string) => void }) {
   const paging = useTodoPagination(`approval.${tab}`);
@@ -80,7 +85,7 @@ function ApprovalList({ tab, navigate }: { tab: TodoTab; navigate: (path: string
         ...(tab !== "PENDING" ? [{ title: tab === "HANDLED" ? "处理结果" : "当前状态", key: "status", width: 110, render: (_: unknown, row: InboxItem) => row.approval && <EnumTag domain="todo" value={row.approval.status} /> }] : []),
         { title: tab === "PENDING" ? "待办时间" : tab === "HANDLED" ? "处理时间" : "提交时间", key: "time", width: 160, render: (_, row) => <time className="todo-date">{formatDateTime(tab === "HANDLED" ? row.approval?.handled_at : row.created_at)}</time> },
         { title: "操作", key: "action", width: 90, render: (_, row) => <Button type="link" onClick={event => { event.stopPropagation(); navigate(row.target_url); }}>
-          {row.kind === 'APPROVAL' ? (row.approval?.can_review ? '处理' : '查看') : personnelAction[row.kind]}
+          {row.kind === 'APPROVAL' ? (row.approval?.can_review ? '处理' : '查看') : inboxAction[row.kind]}
         </Button> },
       ]}
     />}
@@ -134,6 +139,11 @@ export function TodoList({ navigate, canManageSigning = false, canViewInvoiceTas
           <Button type={active === 'SIGNING' ? 'primary' : 'default'} size="small" onClick={() => setCategory('SIGNING')}>
             签单待办 {summary.signing}
           </Button>
+        )}
+        {(summary.quotation ?? 0) > 0 && (
+          <span className="todo-distribution-personnel">
+            （含待报价 {summary.quotation}）
+          </span>
         )}
         {(summary.personnel_confirm > 0 || summary.personnel_backfill > 0 || summary.personnel_return > 0) && (
           <span className="todo-distribution-personnel">

@@ -92,4 +92,4 @@ function ManagerBusinessList({ pmId }: { pmId?: number }) {
 
 const ownerLabels: Record<string, string> = { ORIGINAL_CREATOR: '原创建人', ASSIGNEE: '原业务负责人', REVIEWER: '审核归属' };
 const statusLabels: Record<string, string> = { EDITING: '编辑中', RETURNED: '已退回', WITHDRAWN: '已撤回待修改', SUBMITTED: '待审核', PENDING: '待审核', OPEN: '待处理' };
-const todoTypes: Record<string, string> = { PROJECT_INITIATION: '立项申请', PROJECT_QUOTATION: '项目报价', PROJECT_QUOTATION_AMENDMENT: '报价变更', PROJECT_ACCEPTANCE: '项目验收', PROJECT_OUTPUT_BACKFILL: '产出补采', PM_MONTH_ATTENDANCE: '月度出勤审批', STARTUP_OUTPUT: '启动产出表', STARTUP_MANAGEMENT: '启动管理表', TRIAL_REVIEW: '试标核对' };
+const todoTypes: Record<string, string> = { PROJECT_INITIATION: '立项申请', PROJECT_QUOTATION: '项目报价', PROJECT_QUOTATION_AMENDMENT: '报价变更', PROJECT_ACCEPTANCE: '项目验收', PROJECT_OUTPUT_BACKFILL: '产出补采', PM_MONTH_ATTENDANCE: '月度出勤审批', TRIAL_OUTPUT: '试标产出表', OUTPUT_REPAIR: '修复产出来源', STARTUP_OUTPUT: '启动产出表', STARTUP_MANAGEMENT: '启动管理表', TRIAL_REVIEW: '试标核对' };
