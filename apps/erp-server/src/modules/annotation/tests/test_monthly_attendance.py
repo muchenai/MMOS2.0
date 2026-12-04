@@ -6,7 +6,7 @@ from uuid import uuid4
 import pytest
 from django.contrib.auth.models import Permission
 from django.core.exceptions import PermissionDenied
-from django.urls import Resolver404, resolve
+from django.urls import resolve
 from ninja.testing import TestClient
 from tests.granular_helpers import (
     activate_granular_permissions,
@@ -15,6 +15,7 @@ from tests.granular_helpers import (
 )
 from tests.test_attendance231_changes import month_case as _month_case
 
+from erp_server.urls import api_not_found
 from modules.annotation import models, services
 from modules.annotation.attendance_clock import SHANGHAI
 from modules.annotation.attendance_queries import month_date, pagination
@@ -42,8 +43,7 @@ def test_only_clock_and_effective_project_lookup_remain_outside_month_reporting(
         "batches/1/preview",
         "batches/1/confirm",
     ):
-        with pytest.raises(Resolver404):
-            resolve(prefix + path)
+        assert resolve(prefix + path).func is api_not_found
     for path in ("months/capabilities", "month-changes", "projects/1/effective", "test-clock"):
         assert resolve(prefix + path)
 

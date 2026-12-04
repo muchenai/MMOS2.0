@@ -218,9 +218,7 @@ class Command(BaseCommand):
         raw_json = options.get("codes_json")
         if raw_json:
             candidate = Path(raw_json)
-            payload = (
-                candidate.read_text(encoding="utf-8") if candidate.is_file() else raw_json
-            )
+            payload = candidate.read_text(encoding="utf-8") if candidate.is_file() else raw_json
             try:
                 parsed = json.loads(payload)
             except ValueError as exc:

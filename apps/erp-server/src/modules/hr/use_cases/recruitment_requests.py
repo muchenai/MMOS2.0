@@ -305,30 +305,36 @@ def recruitment_manager_eligibilities(actors):
     for assignment in assignments:
         by_person.setdefault(assignment.person_id, []).append(assignment)
     configured = getattr(settings, "RECRUITMENT_MANAGER_POSITION_ID", None)
-    position_by_company = {}
+    if configured:
+        active_configured = (
+            configured if Position.objects.filter(pk=configured, status="ACTIVE").exists() else None
+        )
+        position_by_company = None
+    else:
+        company_ids = {rows[0].company_id for rows in by_person.values() if len(rows) == 1}
+        position_by_company = {}
+        if company_ids:
+            filters = {
+                "position_name": "招聘经理",
+                "status": "ACTIVE",
+                "company_id__in": company_ids,
+            }
+            if hasattr(Position, "deleted_at"):
+                filters["deleted_at__isnull"] = True
+            matched = {}
+            for pk, cid in Position.objects.filter(**filters).values_list("pk", "company_id"):
+                matched.setdefault(cid, []).append(pk)
+            position_by_company = {cid: pks[0] for cid, pks in matched.items() if len(pks) == 1}
+        active_configured = None
     for actor_id, person_id in links.items():
         rows = by_person.get(person_id, [])
         if len(rows) != 1:
             continue
         assignment = rows[0]
-        if configured:
-            target_id = configured
-        else:
-            cid = assignment.company_id
-            if cid not in position_by_company:
-                position_by_company[cid] = _configured_id(
-                    "RECRUITMENT_MANAGER_POSITION_ID",
-                    Position,
-                    "position_name",
-                    "招聘经理",
-                    company_id=cid,
-                )
-            target_id = position_by_company[cid]
-        if (
-            target_id
-            and assignment.position_id == target_id
-            and Position.objects.filter(pk=target_id, status="ACTIVE").exists()
-        ):
+        target_id = (
+            active_configured if configured else position_by_company.get(assignment.company_id)
+        )
+        if target_id and assignment.position_id == target_id:
             result[actor_id] = True
     return result
 
