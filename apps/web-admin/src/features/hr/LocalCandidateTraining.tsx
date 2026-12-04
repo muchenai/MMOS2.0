@@ -162,11 +162,17 @@ function LegacyCandidateTrainingPanel({ row, busy, setBusy, loading = false, sav
   const outcomeText = legacyOutcome === "pending" ? "尚未评定"
     : legacyOutcome === "reserve" ? "培训储备（历史）"
       : `${outcomeDayLabel}${legacyOutcome === "passed" ? "通过" : "淘汰"}`;
+  const dayTwoValue = (
+    "day_two_own_outcome" in row && row.day_two_own_outcome !== undefined
+      ? row.day_two_own_outcome
+      : row.day_two_outcome
+  ) ?? "pending";
+  const terminalLocked = row.day_three_outcome === "passed" || row.day_three_outcome === "eliminated";
   const days: { day: TrainingDay; label: string; date: string; value: Outcome }[] = [
     { day: 1, label: "第一天", date: row.training_schedule?.day_one ?? row.arrival_date ?? "待核对",
       value: (row.day_one_outcome ?? "pending") as Outcome },
     { day: 2, label: "第二天", date: row.training_schedule?.day_two ?? "待核对",
-      value: (row.day_two_own_outcome ?? row.day_two_outcome ?? "pending") as Outcome },
+      value: dayTwoValue as Outcome },
     { day: 3, label: "第三天", date: row.training_schedule?.day_three ?? "待核对",
       value: (row.day_three_outcome ?? "pending") as Outcome },
   ];
@@ -219,7 +225,7 @@ function LegacyCandidateTrainingPanel({ row, busy, setBusy, loading = false, sav
             <Select
               size="small"
               aria-label={`${label}评定`}
-              disabled={disabled || !row.can_edit || !pending}
+              disabled={disabled || !row.can_edit || !pending || (terminalLocked && day < 3)}
               value={value}
               onChange={(next) => onOutcomeChange(day, next)}
               options={outcomeOptions(value, row.can_eliminate_first_day !== false || day !== 1)}

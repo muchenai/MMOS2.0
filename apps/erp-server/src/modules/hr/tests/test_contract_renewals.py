@@ -479,3 +479,44 @@ def test_contract_completion_closes_old_contract_on_effective_day_and_keeps_nda(
     )
     confidentiality.refresh_from_db()
     assert "replacement_effective_on" not in confidentiality.details["terms"]
+
+
+def test_completed_renewal_with_only_contract_id_keeps_original_missing(settings):
+    actor, person = _actor(settings, suffix="completed-legacy-id")
+    record = ContractRenewal.objects.create(
+        details={
+            "person_id": person.pk,
+            "employee_type": "全职",
+            "stage": "已完成",
+            "contract_id": 55,
+            "renewal_type": "劳动合同",
+            "source_status": "LOCAL_SOURCE",
+        },
+    )
+
+    page = services.contract_renewals_page(actor)
+    assert page["items"][0]["original_contract_id"] is None
+
+    detail = services.contract_renewal_detail(actor, record.pk)
+    assert detail["original_contract_id"] is None
+    assert detail["new_contract_id"] == 55
+    assert detail["original_contract_url"] is None
+    assert detail["replacement_status"] == "待建立"
+
+    conflicting = ContractRenewal.objects.create(
+        details={
+            "person_id": person.pk,
+            "employee_type": "全职",
+            "stage": "已完成",
+            "original_contract_id": 31,
+            "original_contract": {"id": 99},
+            "contract_id": 56,
+            "renewal_type": "劳动合同",
+            "source_status": "LOCAL_SOURCE",
+        },
+    )
+    conflicting_detail = services.contract_renewal_detail(actor, conflicting.pk)
+    assert conflicting_detail["original_contract_id"] is None
+    assert conflicting_detail["new_contract_id"] == 56
+    assert conflicting_detail["original_contract_url"] is None
+    assert conflicting_detail["replacement_status"] == "待建立"

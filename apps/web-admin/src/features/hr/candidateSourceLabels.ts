@@ -67,3 +67,46 @@ export function candidateIssue(code: string) {
 export function formatSourceTime(value: string | null | undefined) {
   return formatDateTime(value);
 }
+
+export type CandidateTrainingSummary = Pick<
+  CandidateDetail,
+  | "training_flow"
+  | "project_training"
+  | "day_one_outcome"
+  | "day_two_outcome"
+  | "onboarding_link_issue"
+  | "training_result"
+  | "source_training_result"
+>;
+
+export function candidateTrainingResult(row: CandidateTrainingSummary): string {
+  if (row.training_flow === "project_v1") {
+    const state = row.project_training?.state;
+    if (state === "training") return "培训中";
+    if (state === "passed") return "通过";
+    if (state === "eliminated") return "淘汰";
+    return "待项目签退";
+  }
+  if (row.day_two_outcome === "passed" && row.onboarding_link_issue) {
+    return "旧版通过 · 入职待核对（历史）";
+  }
+  if (row.day_one_outcome === "eliminated" && !row.day_two_outcome) {
+    return "旧版首日淘汰（历史）";
+  }
+  if (row.day_two_outcome === "reserve") return "培训储备（历史）";
+  if (row.day_two_outcome === "passed") return "旧版培训通过（历史）";
+  if (row.day_two_outcome === "eliminated") return "旧版培训淘汰（历史）";
+  if (row.training_result) {
+    return (
+      {
+        通过: "旧版培训通过（历史）",
+        淘汰: "旧版培训淘汰（历史）",
+        培训储备: "培训储备（历史）",
+      } as Record<string, string>
+    )[row.training_result] ?? row.training_result;
+  }
+  if (row.source_training_result) {
+    return `${row.source_training_result.includes("培训储备") ? "培训储备（历史来源）" : row.source_training_result} · 来源`;
+  }
+  return "待评定";
+}

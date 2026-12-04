@@ -4,8 +4,8 @@ import { Alert, Button, Descriptions, Space, Tag, Typography } from "antd";
 import { CandidateTrainingPanel } from "./LocalCandidateTraining";
 import { SubmittedMaterialDialog } from "./SubmittedMaterialDialog";
 import { TrainingScopeDialog } from "./TrainingScopeDialog";
-import { hrApi, type CandidateDetail } from "./api";
-import { candidateIssue, candidateTrainingPhase, formatSourceTime } from "./candidateSourceLabels";
+import { hrApi } from "./api";
+import { candidateIssue, candidateTrainingPhase, candidateTrainingResult, formatSourceTime } from "./candidateSourceLabels";
 import { useMutation } from "../projects/useResource";
 import { useResource } from "../projects/useResource";
 import { CandidateProfileGroups } from "./CandidateProfileGroups";
@@ -19,25 +19,6 @@ function displayValue(value: unknown): string {
     return JSON.stringify(value);
   }
   return String(value);
-}
-
-function trainingResult(candidate: Pick<CandidateDetail,
-  "training_flow" | "project_training" | "day_one_outcome" | "day_two_outcome" | "onboarding_link_issue">) {
-  if (candidate.training_flow === "project_v1") {
-    const state = candidate.project_training?.state;
-    if (state === "training") return "培训中";
-    if (state === "passed") return "通过";
-    if (state === "eliminated") return "淘汰";
-    return "待项目签退";
-  }
-  if (candidate.day_one_outcome === "eliminated" && !candidate.day_two_outcome) return "旧版首日淘汰（历史）";
-  if (candidate.day_two_outcome === "passed" && candidate.onboarding_link_issue) return "旧版通过 · 入职待核对（历史）";
-  const result = candidate.day_two_outcome;
-  return result ? ({
-    passed: "旧版培训通过（历史）",
-    eliminated: "旧版培训淘汰（历史）",
-    reserve: "培训储备（历史）",
-  }[result] ?? "待评定") : "待评定";
 }
 
 export function CandidateDetailPage({ id, navigate }: { id: number; navigate: (path: string) => void }) {
@@ -71,7 +52,7 @@ export function CandidateDetailPage({ id, navigate }: { id: number; navigate: (p
         <Descriptions size="small" column={{ xs: 1, sm: 2, lg: 3 }} items={[
           { key: "employee", label: "MMOS员工编号", children: displayValue(candidate.employee_no) },
           { key: "first", label: "第一天状态", children: candidate.first_day_status || "待确定" },
-          { key: "result", label: "培训结果评定", children: trainingResult(candidate) },
+          { key: "result", label: "培训结果评定", children: candidateTrainingResult(candidate) },
           { key: "readState", label: "最近读取结果", children: candidate.source_read?.state === "live" ? "本次读取成功"
             : candidate.source_read?.state === "failed" ? "本次读取失败" : "使用已保存资料" },
           { key: "read", label: "来源读取时间", children: formatSourceTime(candidate.source_read?.read_at ?? candidate.last_source_read_at) },

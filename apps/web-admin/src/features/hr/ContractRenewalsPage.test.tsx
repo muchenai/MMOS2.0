@@ -299,3 +299,23 @@ it('renders manual complete field labels and HTTP 409 errors inside the modal in
   fireEvent.click(within(dialog).getByRole('button', { name: '确认登记' }));
   expect(await within(dialog).findByText('所选合同不存在或不属于当前人员')).toBeInTheDocument();
 });
+
+it('hides the original contract link and shows 待建立 when a completed renewal only stores new_contract_id', async () => {
+  get.mockImplementation((path: string) => Promise.resolve(path.endsWith('/{renewal_id}')
+    ? ok({
+      ...row,
+      stage: '已完成',
+      original_contract_id: null,
+      original_contract_url: null,
+      new_contract_id: 55,
+      replacement_status: '待建立',
+      missing_items: [],
+      history: [],
+    })
+    : ok({ items: [{ ...row, stage: '已完成', original_contract_id: null }], count: 1, source_state: 'AVAILABLE' })));
+  render(<AppProviders><ContractRenewalsPage /></AppProviders>);
+  fireEvent.click(await screen.findByRole('button', { name: '查看详情' }));
+  expect(await screen.findByText('原合同待核对 → 新合同 #55')).toBeInTheDocument();
+  expect(screen.getByText('待建立')).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: '查看原合同' })).not.toBeInTheDocument();
+});

@@ -117,3 +117,15 @@ it("formats raw boolean strings, ISO-8601 timestamps, linked record IDs, and sou
   expect(screen.getByText("2026-12-02 18:31")).toBeVisible();
   expect(screen.queryByText(/reczz28|2026-12-02T18:31/)).not.toBeInTheDocument();
 });
+
+it.each([
+  [{ training_result: "通过", day_two_outcome: "passed", onboarding_link_issue: "number_unverified" }, "旧版通过 · 入职待核对（历史）"],
+  [{ training_result: null, source_training_result: "培训储备", day_one_outcome: null, day_two_outcome: null }, "培训储备（历史来源） · 来源"],
+  [{ training_result: null, source_training_result: null, day_one_outcome: null, day_two_outcome: null }, "待评定"],
+])("uses the shared trainingResult priority consistent with FormalCandidatesPage: %#", async (overrides, expectedLabel) => {
+  api.candidateDetail.mockResolvedValue({ ...candidate, ...overrides });
+  render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}>
+    <CandidateDetailPage id={42} navigate={vi.fn()} />
+  </ConfigProvider></AppProviders>);
+  expect(await screen.findByText(expectedLabel)).toBeVisible();
+});

@@ -598,6 +598,11 @@ def test_third_day_assessment_uses_three_day_subsidy_and_can_onboard_early(
     assert row["day_three_outcome"] == "eliminated"
     assert row["day_two_outcome"] == "eliminated"
     assert row["day_two_own_outcome"] is None
+    for earlier_day in (1, 2):
+        with pytest.raises(HttpError, match="第三天已评定结案"):
+            services.record_local_training_pass(
+                actor, candidate.pk, day=earlier_day, outcome="passed"
+            )
 
     # 更正为通过即可提前进入职清单，不要求先评第一、第二天。
     corrected = services.record_local_training_pass(

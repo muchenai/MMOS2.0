@@ -316,3 +316,40 @@ it("displays Chinese label for disabled Day-1 eliminated select and unified YYYY
   expect(await within(syncDialog).findAllByText("2026-12-03 15:44")).toHaveLength(2);
   expect(within(syncDialog).queryByText(/2026\/12\/3/)).not.toBeInTheDocument();
 });
+
+it("shows day two as 未评定 when day three is eliminated with null day_two_own_outcome and locks earlier days", async () => {
+  useRow({
+    can_edit: true,
+    can_correct: true,
+    day_one_outcome: null,
+    day_two_outcome: "eliminated",
+    day_two_own_outcome: null,
+    day_three_outcome: "eliminated",
+  });
+  render(<FormalCandidatesPage syncPermissions={closedActions} />);
+  fireEvent.click(await screen.findByRole("button", { name: "办理 候选甲" }));
+  const dialog = await dialogForTitle("候选甲");
+  expect(within(dialog).getByText("第三天淘汰")).toBeVisible();
+  const dayOne = within(dialog).getByRole("combobox", { name: "第一天评定" });
+  const dayTwo = within(dialog).getByRole("combobox", { name: "第二天评定" });
+  const dayThree = within(dialog).getByRole("combobox", { name: "第三天评定" });
+  expect(dayOne).toBeDisabled();
+  expect(dayTwo).toBeDisabled();
+  expect(dayOne.closest(".ant-select")).toHaveTextContent("未评定");
+  expect(dayTwo.closest(".ant-select")).toHaveTextContent("未评定");
+  expect(dayThree.closest(".ant-select")).toHaveTextContent("不通过（淘汰）");
+  expect(within(dialog).getByRole("button", { name: "更正历史补贴天数" })).toBeEnabled();
+});
+
+it.each([
+  [{ training_result: "通过", day_two_outcome: "passed", onboarding_link_issue: "number_unverified" }, "旧版通过 · 入职待核对（历史）"],
+  [{ training_result: null, source_training_result: "培训储备" }, "培训储备（历史来源） · 来源"],
+  [{ training_result: null, source_training_result: null, day_one_outcome: null, day_two_outcome: null }, "待评定"],
+])("matches CandidateDetailPage trainingResult label across list and dialog: %#", async (overrides, expectedLabel) => {
+  useRow(overrides);
+  render(<FormalCandidatesPage syncPermissions={closedActions} />);
+  expect(await screen.findByRole("cell", { name: expectedLabel })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "查看 候选甲" }));
+  const dialog = await dialogForTitle("候选甲");
+  expect(within(dialog).getAllByText(expectedLabel).length).toBeGreaterThanOrEqual(1);
+});
