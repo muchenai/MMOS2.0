@@ -49,6 +49,7 @@ from .use_cases.authorization_delete import (  # noqa: F401
 from .use_cases.bank_import_journal_gaps import bank_import_journal_gaps  # noqa: F401
 from .use_cases.business_authorization import (  # noqa: F401
     audit_permission_scope,
+    business_all_scope_person_ids,
     business_authorization_summary,
     business_has_permission,
     business_permission_catalog,

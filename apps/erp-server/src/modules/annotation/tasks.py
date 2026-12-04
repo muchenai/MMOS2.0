@@ -1,8 +1,10 @@
 """标注项目统计、导入和通知等可重试Celery任务入口。"""
 
 import logging
+from uuid import uuid4
 
 from celery import shared_task
+from django.core.cache import cache
 from django.db import InterfaceError, OperationalError
 
 from . import services
@@ -149,9 +151,24 @@ def ensure_part_time_approval_cost_task(record_id, *, generation):
     return services.ensure_part_time_approval_cost(record_id, generation=generation)
 
 
+RECOVER_PERSONNEL_SCHEDULES_LOCK_KEY = "annotation:recover_personnel_schedules:lock"
+RECOVER_PERSONNEL_SCHEDULES_LOCK_TTL = 300
+
+
 @shared_task(autoretry_for=(OperationalError, InterfaceError), retry_backoff=True, max_retries=3)
 def recover_personnel_schedules_task():
-    return services.recover_personnel_schedules()
+    token = uuid4().hex
+    if not cache.add(
+        RECOVER_PERSONNEL_SCHEDULES_LOCK_KEY,
+        token,
+        timeout=RECOVER_PERSONNEL_SCHEDULES_LOCK_TTL,
+    ):
+        return {"jobs": 0, "notices": 0, "skipped": True}
+    try:
+        return services.recover_personnel_schedules()
+    finally:
+        if cache.get(RECOVER_PERSONNEL_SCHEDULES_LOCK_KEY) == token:
+            cache.delete(RECOVER_PERSONNEL_SCHEDULES_LOCK_KEY)
 
 
 @shared_task(autoretry_for=(OperationalError, InterfaceError), retry_backoff=True, max_retries=3)
