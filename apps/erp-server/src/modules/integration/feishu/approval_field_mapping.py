@@ -317,8 +317,7 @@ def _resolved_map(
     if not overrides:
         return base_map
     resolved = {
-        key: _merge_override(mapping, overrides.get(key))
-        for key, mapping in base_map.items()
+        key: _merge_override(mapping, overrides.get(key)) for key, mapping in base_map.items()
     }
     seen_codes: set[str] = set()
     for mapping in resolved.values():

@@ -123,9 +123,7 @@ def _ledger_pdf_path(contract):
     return _archived_contract_path(contract)
 
 
-def _may_read_original(
-    actor, contract, person_id, *, has_original_perm=None, renewal_cache=None
-):
+def _may_read_original(actor, contract, person_id, *, has_original_perm=None, renewal_cache=None):
     allowed = (
         permits_contract_action(actor, "hr.view_employmentcontract_original")
         if has_original_perm is None
