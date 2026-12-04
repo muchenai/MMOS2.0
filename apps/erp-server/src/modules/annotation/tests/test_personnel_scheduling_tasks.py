@@ -877,3 +877,116 @@ def test_missing_plan_snapshot_uses_only_its_matching_approval_event(roster, mon
     plan.save(update_fields=["source"])
     set_date(monkeypatch, TOMORROW)
     assert services.run_personnel_job("transfer", plan.pk, plan.version)["status"] == "ACTIVE"
+
+
+def test_coordinator_ids_batches_in_constant_queries_and_matches_exact_eligibility(
+    roster, settings
+):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+    from tests.granular_helpers import create_ready_actor, grant_operation
+
+    from modules.annotation.use_cases.personnel_notices import coordinator_ids
+
+    _, pmo = create_ready_actor(settings, suffix="batch-coord-pmo")
+    for code in (
+        "annotation.view_project",
+        "annotation.read_personnel_schedule",
+        "annotation.confirm_personnel_schedule",
+    ):
+        grant_operation(pmo, code, scope="all")
+    admin_user, admin_person = create_ready_actor(settings, suffix="batch-coord-admin")
+    admin_user.is_superuser = True
+    admin_user.save(update_fields=["is_superuser"])
+    _, self_only = create_ready_actor(settings, suffix="batch-coord-self")
+    for code in (
+        "annotation.view_project",
+        "annotation.read_personnel_schedule",
+        "annotation.confirm_personnel_schedule",
+    ):
+        grant_operation(self_only, code, scope="self")
+
+    expected = {pmo.pk, admin_person.pk}
+
+    def measure():
+        with CaptureQueriesContext(connection) as queries:
+            assert coordinator_ids() == expected
+        return len(queries)
+
+    before = measure()
+    for index in range(10):
+        create_ready_actor(settings, suffix=f"batch-coord-extra-{index}")
+    assert measure() <= before + 2
+
+
+def test_recover_personnel_schedules_reuses_coordinator_resolution_across_open_cases(
+    roster, settings, monkeypatch, mocker
+):
+    from datetime import timedelta
+
+    from django.test import TestCase
+    from tests.granular_helpers import create_ready_actor, grant_operation
+
+    from modules.annotation import tasks
+    from modules.annotation.models import PersonnelOutputCase
+    from modules.annotation.use_cases import personnel_jobs
+
+    f = roster
+    _, pmo = create_ready_actor(settings, suffix="recover-batch-pmo")
+    for code in (
+        "annotation.view_project",
+        "annotation.read_personnel_schedule",
+        "annotation.confirm_personnel_schedule",
+    ):
+        grant_operation(pmo, code, scope="all")
+    cases = [
+        PersonnelOutputCase.objects.create(
+            project=f.target,
+            person_id=f.worker.pk,
+            reason="UNCONFIRMED",
+            starts_on=TOMORROW - timedelta(days=offset + 2),
+            ends_on=TOMORROW - timedelta(days=offset + 2),
+        )
+        for offset in range(5)
+    ]
+    monkeypatch.setattr(tasks.run_personnel_job_task, "delay", lambda *a: None)
+    monkeypatch.setattr(tasks.deliver_personnel_notice_task, "delay", lambda *a: None)
+    spy = mocker.spy(personnel_jobs, "coordinator_ids")
+    with TestCase.captureOnCommitCallbacks(execute=True):
+        services.recover_personnel_schedules()
+    assert spy.call_count == 1
+    for case in cases:
+        event = PersonnelScheduleEvent.objects.get(event_key=f"case:{case.pk}")
+        assert event.notices.filter(person=pmo).exists()
+
+    with TestCase.captureOnCommitCallbacks(execute=True):
+        services.recover_personnel_schedules()
+    assert spy.call_count == 1
+
+
+def test_recover_personnel_schedules_task_skips_when_locked_and_releases_lock(
+    settings, monkeypatch, mocker
+):
+    from django.core.cache import cache
+
+    from modules.annotation import tasks
+
+    settings.CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+    cache.clear()
+    recover = mocker.patch.object(
+        services, "recover_personnel_schedules", return_value={"jobs": 1, "notices": 2}
+    )
+    cache.set(tasks.RECOVER_PERSONNEL_SCHEDULES_LOCK_KEY, "other-worker", timeout=60)
+    assert tasks.recover_personnel_schedules_task() == {"jobs": 0, "notices": 0, "skipped": True}
+    assert recover.call_count == 0
+    assert cache.get(tasks.RECOVER_PERSONNEL_SCHEDULES_LOCK_KEY) == "other-worker"
+
+    cache.delete(tasks.RECOVER_PERSONNEL_SCHEDULES_LOCK_KEY)
+    assert tasks.recover_personnel_schedules_task() == {"jobs": 1, "notices": 2}
+    assert recover.call_count == 1
+    assert cache.get(tasks.RECOVER_PERSONNEL_SCHEDULES_LOCK_KEY) is None
+
+    recover.side_effect = RuntimeError("boom")
+    with pytest.raises(RuntimeError, match="boom"):
+        tasks.recover_personnel_schedules_task()
+    assert cache.get(tasks.RECOVER_PERSONNEL_SCHEDULES_LOCK_KEY) is None

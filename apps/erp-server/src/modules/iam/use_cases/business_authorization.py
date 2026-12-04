@@ -334,6 +334,47 @@ def business_has_permission(
     return scope == "all" or scope == "self" and own or scope == "all_except_self" and not own
 
 
+def business_all_scope_person_ids(permission_codes) -> set[int]:
+    """Batch active person IDs whose granular scope is 'all' for every given permission."""
+    from django.conf import settings
+
+    codes = tuple(permission_codes)
+    if not codes or any(key not in BUSINESS_CATALOG for key in codes):
+        return set()
+    if not business_permissions_enabled():
+        return set()
+    now = timezone.now()
+    context = evaluation_context(now)
+    allowed_tenants = set(settings.FEISHU_ALLOWED_TENANT_KEYS)
+    result = set()
+    for person_id, link in context["links"].items():
+        user = link.user
+        if not user.is_active or user.pk in context["access_ended_users"]:
+            continue
+        person = context["people"].get(person_id)
+        grant = context["grants"].get(user.pk)
+        if not (
+            person
+            and person.status == "ACTIVE"
+            and person.person_type == "INTERNAL"
+            and grant
+            and grant.is_active
+            and grant.tenant_key in allowed_tenants
+            and grant.employee_no == person.employee_no
+        ):
+            continue
+        if user.is_superuser:
+            result.add(person_id)
+            continue
+        info = business_explanation(person, now, context)
+        if not info["login_ready"]:
+            continue
+        scopes = {row["permission_code"]: row["effective_scope"] for row in info["operations"]}
+        if all(scopes.get(key) == "all" for key in codes):
+            result.add(person_id)
+    return result
+
+
 def require_business_permission(
     actor, permission_code: str, *, owner_person_id: int | None = None
 ) -> None:
