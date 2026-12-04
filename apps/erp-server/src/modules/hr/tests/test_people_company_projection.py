@@ -490,3 +490,97 @@ def test_historical_import_preserves_dates_audit_and_replay(_admin_client, roste
     with pytest.raises(RuntimeError, match="synthetic audit failure"):
         _admin_client.post(base, body, content_type="application/json")
     assert not Person.objects.filter(employee_no=body["employee_no"]).exists()
+
+
+def test_pending_resignation_leaving_keeps_valid_assignment_until_cutoff(
+    _admin_client, roster, django_user_model
+):
+    from modules.iam.models import IntegrationAuthorityGrant
+    from modules.integration.models import (
+        ApprovalEvidence,
+        FeishuPersonMapping,
+        FeishuSyncConfig,
+        FeishuTenant,
+        IntegrationInboxEvent,
+    )
+
+    r = roster
+    assignments.change(r)
+    company = r.company
+    tenant = FeishuTenant.objects.create(tenant_key="leaving-tenant")
+    config = FeishuSyncConfig.objects.create(app_id="cli-leaving", tenant=tenant, company=company)
+    principal = django_user_model.objects.create_user(
+        username="leaving-worker", is_integration_principal=True
+    )
+    now = timezone.now()
+    authority = IntegrationAuthorityGrant.objects.create(
+        principal=principal,
+        app_id=config.app_id,
+        tenant_key=tenant.tenant_key,
+        company=company,
+        operation="RESIGNATION",
+        valid_until=now + timedelta(days=5),
+    )
+    pm = FeishuPersonMapping.objects.create(
+        person=r.person,
+        tenant=tenant,
+        app_id=config.app_id,
+        open_id="ou_leaving_1",
+        employee_no_snapshot=r.person.employee_no,
+    )
+    event = IntegrationInboxEvent.objects.create(
+        config=config,
+        config_version=config.version,
+        app_id=config.app_id,
+        tenant=tenant,
+        external_event_id="evt-leaving-1",
+        instance_code="inst-leaving-1",
+        approval_code="852C591F-D3AB-44A3-B5ED-411136B5E9C7",
+        approval_status="APPROVED",
+        event_id="feishu-http-signed:evt-leaving-1",
+        event_key="evt-leaving-1",
+        provider="FEISHU_APPROVAL_V1",
+        transport="HTTP_SIGNED",
+        status="PROCESSED",
+        event_type="approval_instance",
+        correlation_key="corr-leaving-1",
+        event_version=1,
+        payload_hash="hash-leaving-1",
+        verified_at=now,
+        occurred_at=now,
+    )
+    evidence = ApprovalEvidence.objects.create(
+        event=event,
+        person_mapping=pm,
+        mapping_version=pm.version,
+        authority=authority,
+        authority_version=authority.version,
+        person=r.person,
+        assignment_version=r.person.assignment_version,
+        change_type="RESIGNATION",
+        approval_status="APPROVED",
+        reverted=False,
+        subject_source="SELF_APPLICANT",
+        effective_at=now + timedelta(days=3),
+        detail_digest="digest-leaving-1",
+    )
+    PersonnelChange.objects.create(
+        person=r.person,
+        source_event=event,
+        approval_evidence=evidence,
+        source_key="resignation-leaving-1",
+        company=company,
+        expected_version=r.person.assignment_version,
+        change_type="RESIGNATION",
+        status="WAITING",
+        effective_at=now + timedelta(days=3),
+        access_cutoff_at=now + timedelta(days=3),
+    )
+    Person.objects.filter(pk=r.person.pk).update(employment_status="LEAVING")
+
+    row = directory_row(_admin_client, r.person)
+    assert row["assignment_status"] == "VALID"
+    assert row["assignment_issue"] is None
+    detail = _admin_client.get(f"/api/v1/hr/people/{r.person.pk}")
+    assert detail.status_code == 200
+    assert detail.json()["assignment_status"] == "VALID"

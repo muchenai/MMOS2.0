@@ -33,8 +33,14 @@ def _window(start, end):
 
 
 def _record(config, detail):
-    occurred_at = detail.start_time or timezone.now()
+    terminal = detail.reverted or detail.status != "PENDING"
+    occurred_at = (
+        (detail.end_time or detail.start_time or timezone.now())
+        if terminal
+        else (detail.start_time or timezone.now())
+    )
     observed_version = int(occurred_at.timestamp() * 1000)
+    status = "REVERTED" if detail.reverted else detail.status
     payload_hash = scoped_digest(
         "api-poll",
         detail.instance_code,
@@ -42,6 +48,7 @@ def _record(config, detail):
         detail.status,
         detail.reverted,
         detail.start_time.isoformat() if detail.start_time else None,
+        detail.end_time.isoformat() if detail.end_time else None,
     )
     event_key = scoped_digest(
         "api-poll",
@@ -67,10 +74,21 @@ def _record(config, detail):
         existing = IntegrationInboxEvent.objects.filter(event_key=event_key).first()
         if existing and latest and existing.pk == latest.pk:
             return existing, False
+        if (
+            latest
+            and latest.config_version == config.version
+            and latest.approval_status == status
+            and latest.transport in {"API_POLL", "API_CONFIRMED"}
+            and (not latest.payload_hash or latest.payload_hash == payload_hash)
+        ):
+            return latest, False
         if existing and latest:
             # A later webhook is a prompt to verify the current provider state.
             # A historical receipt with the same status cannot replace that read.
             event_key = scoped_digest(event_key, "current-read", latest.pk)
+            recheck = IntegrationInboxEvent.objects.filter(event_key=event_key).first()
+            if recheck:
+                return recheck, False
         event_version = (
             max(observed_version, (latest.event_version or 0) + 1) if latest else observed_version
         )

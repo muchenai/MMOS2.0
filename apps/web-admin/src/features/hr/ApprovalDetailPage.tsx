@@ -6,7 +6,7 @@ import { ResourceState } from '../projects/ResourceState';
 import { useMutation, useResource } from '../projects/useResource';
 import { canOperate } from '../projects/permissions';
 import { EnumTag } from '../../shared/presentation/EnumTag';
-import { formatDateTime } from '../../shared/presentation/dateTime';
+import { formatDate, formatDateTime } from '../../shared/presentation/dateTime';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
 import { hrApi } from './api';
 import { formDetailRows } from './approvalFormDetail';
@@ -42,6 +42,28 @@ const EFFECTIVE_DATE_LABELS: Partial<Record<string, string>> = {
   RESIGNATION: '离职生效时间',
   SALARY_ADJUSTMENT: '调薪生效时间',
 };
+
+const EFFECTIVE_DATE_ONLY_TYPES = new Set([
+  'RESIGNATION',
+  'PROBATION_CONVERSION',
+  'POSITION_TRANSFER',
+  'SALARY_ADJUSTMENT',
+]);
+
+function formatEffectiveDetail(row: Schema['ApprovalDisplayDetail']): string {
+  const raw =
+    row.effective_at ??
+    row.form_detail?.effective_date ??
+    row.form_detail?.conversion_date ??
+    row.form_detail?.last_workday ??
+    null;
+  if (!raw) return '—';
+  const dt = formatDateTime(raw);
+  if (EFFECTIVE_DATE_ONLY_TYPES.has(row.approval_type) || dt.endsWith(' 00:00')) {
+    return formatDate(raw);
+  }
+  return dt;
+}
 
 function RetryExecution({ instanceCode, reload, deny }: { instanceCode: string; reload: () => void; deny: (error: Error) => void }) {
   const mutation = useMutation(deny);
@@ -93,7 +115,7 @@ export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { i
         ...(isLifecycle ? [{ key: 'erp', label: '系统同步状态', children: <EnumTag domain="hrExecution" value={row.erp_status} /> }] : []),
         { key: 'metadata', label: '展示资料', children: <EnumTag domain="approvalMetadata" value={row.metadata_status} /> },
         { key: 'received', label: '接收时间', children: formatDateTime(row.received_at) },
-        ...(effectiveLabel ? [{ key: 'effective', label: effectiveLabel, children: formatDateTime(row.effective_at) }] : []),
+        ...(effectiveLabel ? [{ key: 'effective', label: effectiveLabel, children: formatEffectiveDetail(row) }] : []),
         ...(isLifecycle ? [
           { key: 'execution_start', label: '启用起点', children: formatDateTime(row.execution_started_at) },
           { key: 'applied', label: '实际生效时间', children: formatDateTime(row.applied_at) },

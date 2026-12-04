@@ -258,6 +258,10 @@ it('opens approval option mappings and saves explicit target with current versio
   page();
   fireEvent.click(await screen.findByRole('button', { name: '配置' }));
   fireEvent.click(await screen.findByRole('tab', { name: '审批映射' }));
+  expect(await screen.findByRole('columnheader', { name: '审批选项原文' })).toBeInTheDocument();
+  expect(screen.getByRole('columnheader', { name: '主库目标' })).toBeInTheDocument();
+  expect(screen.getByRole('columnheader', { name: '映射版本' })).toBeInTheDocument();
+  expect(screen.queryByRole('columnheader', { name: '员工编号' })).not.toBeInTheDocument();
   fireEvent.click(await screen.findByRole('button', { name: '编辑映射' }));
   expect(await screen.findByLabelText('审批选项原文')).toBeDisabled();
   const save = screen.getByRole('button', { name: '保存明确映射' });

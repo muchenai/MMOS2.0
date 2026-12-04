@@ -5,7 +5,6 @@ import { hrApi } from "./api";
 import { useMutation, useResource } from "../projects/useResource";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { AttendanceApprovalBackfillModal } from "./AttendanceApprovalBackfillModal";
-import { formSummary } from "./approvalFormDetail";
 import type { Schema } from "../projects/api";
 
 const readModeLabels: Record<string, string> = {
@@ -238,19 +237,28 @@ function PersonalApprovals({
           {
             title: kind === "LEAVE" ? "请假类型" : "加班类型",
             key: "kind",
-            render: (_, row) => formSummary(row.form_detail ?? {}).kind,
+            render: (_, row) =>
+              (kind === "LEAVE" ? row.form_detail?.leave_type : row.form_detail?.overtime_type) ||
+              "—",
           },
           {
             title: "实际发生时段",
             key: "period",
-            render: (_, row) => formSummary(row.form_detail ?? {}).span || "待核对",
+            render: (_, row) => {
+              const start = row.form_detail?.start_at ? formatDateTime(row.form_detail.start_at) : "";
+              const end = row.form_detail?.end_at ? formatDateTime(row.form_detail.end_at) : "";
+              return start || end ? `${start || "—"} ~ ${end || "—"}` : "待核对";
+            },
           },
           {
             title: "时长",
             key: "duration",
             render: (_, row) => {
+              const duration = row.form_detail?.duration;
+              if (!duration) return "—";
               const unit = row.form_detail?.duration_unit ?? "";
-              return `${row.form_detail?.duration ?? "—"} ${durationUnitLabels[unit] ?? unit}`.trim();
+              const unitLabel = durationUnitLabels[unit.toLowerCase()] ?? unit;
+              return `${duration} ${unitLabel}`.trim();
             },
           },
           { title: "审批状态", key: "status", render: () => "已通过且有效" },

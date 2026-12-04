@@ -169,6 +169,7 @@ _DEFAULT_READ_ONLY_MAPPINGS: dict[str, ApprovalFieldMapping] = {
         notes="只读查询映射。薪资金额和附件不进入人员状态或薪资生效写入链路，人员控件多选时保留未关联状态。",
         subject_policy="FORM_CONTACT",
         subject_widget_id="widget17900748195310001",
+        container_widget_ids=("widget17900746848750001",),
     ),
     "REMOTE_WORK": ApprovalFieldMapping(
         approval_type="REMOTE_WORK",

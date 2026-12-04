@@ -1,13 +1,14 @@
-/* 日期上方有标题，因此按输入框底边对齐；仅作用于人事审批筛选栏。 */
+/* 人事审批筛选栏所有控件与日期标签在同一水平基线对齐。 */
 .hr-approval-filters > .erp-filter-panel > .ant-space {
-  align-items: flex-end;
+  align-items: center;
 }
 
-/* 标题与日期框分行，换到下一行时仍保留清楚的字段名称。 */
+/* 日期标签与输入框同行排列，避免上方堆叠造成高度错位。 */
 .hr-approval-filters .hr-approval-date-field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
 }
 
 .hr-approval-directory {

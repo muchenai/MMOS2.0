@@ -109,8 +109,16 @@ def read_approval(event):
         raise ApprovalReadError("approval_detail_not_current", retryable=True)
     if not detail.actionable:
         return detail, None, None
-    subject = resolve_approval_subject(detail)
-    contact = FeishuApprovalContactClient(app_id=event.app_id).fetch_contact(
+    contact_client = FeishuApprovalContactClient(app_id=event.app_id)
+    resolved_contacts = {}
+
+    def _resolve_user_id(user_id: str) -> str:
+        fetched = contact_client.fetch_contact(user_id, user_id_type="user_id")
+        resolved_contacts[user_id] = fetched
+        return fetched["open_id"]
+
+    subject = resolve_approval_subject(detail, resolve_user_id=_resolve_user_id)
+    contact = resolved_contacts.get(subject.user_id) or contact_client.fetch_contact(
         subject.open_id, user_id_type="open_id"
     )
     return detail, subject, contact

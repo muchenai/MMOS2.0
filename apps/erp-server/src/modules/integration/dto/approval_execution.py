@@ -84,7 +84,7 @@ class ApprovalExecutionTargetPage(StrictSchema):
 class ApprovalExecutionJobEntry(StrictSchema):
     job_id: int
     instance_code: str
-    approval_type: ApprovalExecutionType
+    approval_type: ApprovalExecutionType | Literal["UNKNOWN"]
     state: str
     execution_error: str | None
     source_created_at: datetime | None

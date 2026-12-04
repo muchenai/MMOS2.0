@@ -3,6 +3,7 @@
 from django.core.exceptions import PermissionDenied
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
 from ..models import (
@@ -200,6 +201,34 @@ def personnel_change_detail(actor, change_id):
             "PROBATION_CONVERSION",
         }
         before = _summary(change.assignment if same_assignment else previous)
+    elif change.status == "WAITING" and change.change_type != "HISTORICAL_ASSIGNMENT":
+        today = timezone.localdate()
+        current_assignment = (
+            EmploymentAssignment.objects.filter(
+                person_id=change.person_id,
+                is_primary=True,
+                effective_from__lte=today,
+            )
+            .filter(Q(effective_to__isnull=True) | Q(effective_to__gt=today))
+            .order_by("-effective_from", "-pk")
+            .first()
+        )
+        before = _summary(current_assignment)
+        before["employment_status"] = change.person.employment_status
+        before["probation_status"] = change.person.probation_status
+        after = dict(before)
+        if change.change_type == "RESIGNATION":
+            after["employment_status"] = Person.EmploymentStatus.LEFT
+        elif change.change_type == "PROBATION_CONVERSION":
+            after["probation_status"] = Person.ProbationStatus.REGULAR
+        elif change.change_type in {"POSITION_TRANSFER", "WORK_LOCATION_CHANGE"}:
+            # 待生效异动的目标组织与地点以生效时为准，先清空待变字段避免误标为保持不变。
+            after["department_id"] = None
+            after["department_name"] = None
+            after["position_id"] = None
+            after["position_name"] = None
+            after["work_location_id"] = None
+            after["work_location_name"] = None
     lifecycle = (
         PersonLifecycleHistory.objects.filter(change=change, person_id=change.person_id)
         .order_by("-pk")

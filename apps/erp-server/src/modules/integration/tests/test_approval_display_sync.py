@@ -397,3 +397,122 @@ def test_extract_hr_display_form_supports_live_feishu_dropdown_and_fieldlist_var
         "booking_line": "火车票",
         "reason": "成都现场巡检",
     }
+
+
+def test_salary_adjustment_resolves_user_id_and_effective_date(
+    approval_config, monkeypatch, settings
+):
+    from modules.hr.models import Person
+    from modules.integration.feishu.approval_field_mapping import DISPLAY_MAPPINGS
+    from modules.integration.models import ApprovalDisplayMetadata, FeishuPersonMapping
+    from modules.integration.use_cases.approval_display_metadata import enrich_approval_display
+    from modules.integration.use_cases.approval_display_sync import _record
+
+    settings.FEISHU_APPROVAL_APP_PROFILE = "hr"
+    settings.FEISHU_HR_APP_ID = approval_config.app_id
+    settings.FEISHU_HR_APP_SECRET = "synthetic-secret"
+    settings.FEISHU_ALLOWED_TENANT_KEYS = [approval_config.tenant.tenant_key]
+    mapping = DISPLAY_MAPPINGS["SALARY_ADJUSTMENT"]
+    person = Person.objects.create(
+        employee_no="MCE000000000004",
+        name="刘欣炆",
+        company=approval_config.company,
+        person_type="INTERNAL",
+    )
+    pm = FeishuPersonMapping.objects.create(
+        app_id=approval_config.app_id,
+        tenant=approval_config.tenant,
+        person=person,
+        employee_no_snapshot=person.employee_no,
+        open_id="ou_liu_salary",
+        user_id="2cg1aa1c",
+    )
+    detail = ApprovalInstanceDetail(
+        instance_code="sal-nested-uid",
+        approval_code=mapping.approval_code,
+        status="APPROVED",
+        reverted=False,
+        initiator_open_id="ou_other",
+        controls=(
+            {
+                "id": "widget-custom-mutable",
+                "type": "mutableGroup",
+                "value": [
+                    {
+                        "id": mapping.subject_widget_id,
+                        "type": "contact",
+                        "value": ["2cg1aa1c"],
+                    }
+                ],
+            },
+            {
+                "id": mapping.fields["effective_date"],
+                "type": "date",
+                "value": "2026-12-15T00:00:00+08:00",
+            },
+        ),
+        start_time=datetime(2026, 12, 4, 1, 0, tzinfo=UTC),
+        end_time=datetime(2026, 12, 4, 2, 0, tzinfo=UTC),
+    )
+    event, created = _record(approval_config, detail)
+    assert created is True
+    assert event.occurred_at == detail.end_time
+    enrich_approval_display(
+        event.pk,
+        _payload=ApprovalDisplayDetail(
+            instance=detail, serial_number="202612040106", form_fields={}
+        ),
+    )
+    from zoneinfo import ZoneInfo
+
+    projection = ApprovalDisplayMetadata.objects.get(source_event=event)
+    assert projection.person_mapping_id == pm.pk
+    assert projection.effective_at is not None
+    assert (
+        projection.effective_at.astimezone(ZoneInfo("Asia/Shanghai")).date().isoformat()
+        == "2026-12-15"
+    )
+
+
+def test_repeated_poll_after_webhook_does_not_duplicate_api_poll_events(approval_config):
+    start = datetime(2026, 12, 4, 1, 0, tzinfo=UTC)
+    end = datetime(2026, 12, 4, 3, 0, tzinfo=UTC)
+    detail = ApprovalInstanceDetail(
+        instance_code="inst-dedup-1",
+        approval_code=OUTING_CODE,
+        status="APPROVED",
+        reverted=False,
+        initiator_open_id="ou_test",
+        controls=(),
+        start_time=start,
+        end_time=end,
+    )
+    first, c1 = approval_display_sync._record(approval_config, detail)
+    IntegrationInboxEvent.objects.create(
+        config=approval_config,
+        config_version=approval_config.version,
+        app_id=approval_config.app_id,
+        tenant=approval_config.tenant,
+        external_event_id="ws-after-1",
+        instance_code="inst-dedup-1",
+        approval_code=OUTING_CODE,
+        approval_status="APPROVED",
+        event_id="ws:after-1",
+        event_key="ws:after-1",
+        provider=approval_display_sync.PROVIDER,
+        transport="SDK_WEBSOCKET",
+        status="OBSERVED",
+        event_type="approval_instance",
+        correlation_key=first.correlation_key,
+        event_version=first.event_version + 1000,
+        payload_hash="ws-hash",
+        verified_at=end,
+        occurred_at=end,
+    )
+    second, c2 = approval_display_sync._record(approval_config, detail)
+    third, c3 = approval_display_sync._record(approval_config, detail)
+    assert (c1, c2, c3) == (True, True, False)
+    assert second.pk == third.pk
+    assert IntegrationInboxEvent.objects.filter(
+        instance_code="inst-dedup-1", transport="API_POLL"
+    ).count() == 2

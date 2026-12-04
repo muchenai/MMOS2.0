@@ -320,7 +320,8 @@ it('shows the attendance framework and loads only the selected person’s recrui
   await waitFor(() => expect(get).toHaveBeenLastCalledWith('/api/v1/hr/people/{person_id}/attendance-approvals',
     expect.objectContaining({ params: { path: { person_id: 7 }, query: expect.objectContaining({ kind: 'LEAVE' }) } })));
   expect(await screen.findByRole('columnheader', { name: '实际发生时段' })).toBeInTheDocument();
-  expect(screen.getByText('事假 · 8小时')).toBeInTheDocument();
+  expect(screen.getByText('事假')).toBeInTheDocument();
+  expect(screen.getByText('8 小时')).toBeInTheDocument();
   expect(screen.getByText('2026-11-20 10:00 ~ 2026-11-20 19:00')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('tab', { name: '加班记录' }));
   await waitFor(() => expect(get).toHaveBeenLastCalledWith('/api/v1/hr/people/{person_id}/attendance-approvals',
@@ -825,4 +826,95 @@ it('formats feishu_source values, dates, attachments, and bank source references
   expect(screen.getByText('李经理')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: '证件.pdf' })).toHaveAttribute('href', `/api/v1/hr/people/7/feishu-source/attachments/fld_id/${hash}`);
   expect(screen.queryByText(/ou_abc|avatar_url|link_record_ids|FEISHU_PERSONNEL_MASTER|\[\]/)).not.toBeInTheDocument();
+});
+
+it('formats pure approval dates without 00:00, includes resignation/remote reasons, and exposes WAITING/APPLIED filters', async () => {
+  get.mockResolvedValue(ok({
+    items: [
+      {
+        ...approval,
+        instance_code: 'res-1',
+        approval_type: 'RESIGNATION',
+        serial_number: '202612040109',
+        effective_at: null,
+        form_detail: { last_workday: '2026-12-10T00:00:00+08:00', reason: '个人职业规划' },
+      },
+      {
+        ...approval,
+        instance_code: 'rem-1',
+        approval_type: 'REMOTE_WORK',
+        serial_number: '202612040110',
+        effective_at: null,
+        form_detail: {
+          outing_type: '居家办公',
+          duration: '8',
+          duration_unit: 'HOUR',
+          start_at: '2026-12-05T09:00:00+08:00',
+          end_at: '2026-12-05T18:00:00+08:00',
+          reason: '配合社区检修',
+        },
+      },
+    ],
+    count: 2,
+    pending_reads: 0,
+    read_failures: 0,
+    statistics: { pending: 0, approved: 2, waiting: 1, needs_attention: 0, observed: 0 },
+  }));
+  page('/hr-approvals/resignation');
+  expect(await screen.findByText('个人职业规划')).toBeInTheDocument();
+  expect(screen.getByText('最后工作日 2026-12-10')).toBeInTheDocument();
+  expect(screen.getByText('2026-12-10')).toBeInTheDocument();
+  expect(screen.getByText(/配合社区检修/)).toBeInTheDocument();
+  expect(screen.queryByText(/2026-12-10 00:00|已读取申请内容/)).not.toBeInTheDocument();
+
+  const erpSelect = screen.getByRole('combobox', { name: '系统同步状态' });
+  fireEvent.mouseDown(erpSelect);
+  fireEvent.change(erpSelect, { target: { value: '待生效' } });
+  expect(await screen.findByText('待生效', { selector: '.ant-select-item-option-content' })).toBeInTheDocument();
+  fireEvent.change(erpSelect, { target: { value: '已生效' } });
+  expect(await screen.findByText('已生效', { selector: '.ant-select-item-option-content' })).toBeInTheDocument();
+});
+
+it('shows planned target copy for WAITING personnel change instead of 历史未采集', async () => {
+  get.mockResolvedValue(ok({
+    id: 55,
+    person_id: 7,
+    employee_no: 'MCE000000000004',
+    person_name: '刘欣炆',
+    change_type: 'RESIGNATION',
+    status: 'WAITING',
+    source_instance_code: null,
+    effective_at: '2026-12-10T16:00:00Z',
+    applied_at: null,
+    created_at: '2026-12-04T06:00:00Z',
+    result_version: null,
+    before: {
+      company_name: '测试公司',
+      department_name: '数据部',
+      position_name: '工程师',
+      manager_name: null,
+      work_location_name: '重庆',
+      employment_status: 'LEAVING',
+      probation_status: 'REGULAR',
+      conversion_date: null,
+    },
+    after: {
+      company_name: '测试公司',
+      department_name: '数据部',
+      position_name: '工程师',
+      manager_name: null,
+      work_location_name: '重庆',
+      employment_status: 'LEFT',
+      probation_status: 'REGULAR',
+      conversion_date: null,
+    },
+    result_available: false,
+    unprocessed_reason: '尚未生效，请核实业务处理状态',
+    late_kind: null,
+    can_release: false,
+  }));
+  page('/personnel-changes/55');
+  expect(await screen.findByText('该异动尚未到生效时间（待生效）')).toBeInTheDocument();
+  expect(screen.getAllByText('待生效时确认').length).toBeGreaterThan(0);
+  expect(screen.queryByText('历史未采集')).not.toBeInTheDocument();
 });
