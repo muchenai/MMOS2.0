@@ -3998,14 +3998,22 @@
         "additionalProperties": false,
         "properties": {
           "approval_type": {
-            "enum": [
-              "PROBATION_CONVERSION",
-              "POSITION_TRANSFER",
-              "RESIGNATION",
-              "PERSONAL_INFO_CHANGE"
+            "anyOf": [
+              {
+                "enum": [
+                  "PROBATION_CONVERSION",
+                  "POSITION_TRANSFER",
+                  "RESIGNATION",
+                  "PERSONAL_INFO_CHANGE"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "UNKNOWN",
+                "type": "string"
+              }
             ],
-            "title": "Approval Type",
-            "type": "string"
+            "title": "Approval Type"
           },
           "can_retry": {
             "title": "Can Retry",
@@ -36510,6 +36518,11 @@
             },
             "title": "Items",
             "type": "array"
+          },
+          "offer_sync_available": {
+            "default": true,
+            "title": "Offer Sync Available",
+            "type": "boolean"
           }
         },
         "required": [

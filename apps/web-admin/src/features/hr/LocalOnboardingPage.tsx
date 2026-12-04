@@ -230,19 +230,27 @@ const materialStatuses = [...Object.values(materialCheckLabels), "有待核验�
 
 type RegistrationCondition = { key: string; label: string; pending: boolean; detail?: string };
 const accountBlockerCodes = new Set(["account_activation", "activation_unverified", "account_identity", "account_directory", "existing_binding"]);
-const recruitmentBlockerCodes = new Set(["recruitment_number", "number_owner", "historical_name"]);
+const recruitmentBlockerCodes = new Set(["recruitment_number", "historical_name"]);
 const employmentBlockerCodes = new Set(["department", "position", "work_location", "manager"]);
-const materialBlockerCodes = new Set(["personal_data", "identity", "material_binding", "material_identity"]);
+const materialBlockerCodes = new Set(["personal_data", "material_binding", "material_identity"]);
 
 function registrationConditions(row: LocalOnboardingRow): RegistrationCondition[] {
   const blockers = new Set(row.registration_blockers);
   const accountPending = row.account.status !== "activated" || [...accountBlockerCodes].some(code => blockers.has(code));
   const recruitmentPending = !row.recruitment_link_verified || [...recruitmentBlockerCodes].some(code => blockers.has(code));
   const employmentPending = [...employmentBlockerCodes].some(code => blockers.has(code));
+  // 已提交入职资料且核验齐全时，身份/工号尚未分配归入“其他前置条件”，不误标“入职材料”为待处理。
+  const materialIdentityPending = row.material_check == null && blockers.has("identity");
   const materialPending = (row.material_check != null && row.material_check.state !== "COMPLETE") ||
-    [...materialBlockerCodes].some(code => blockers.has(code));
+    materialIdentityPending || [...materialBlockerCodes].some(code => blockers.has(code));
   const contractPending = row.contract_status !== "signed";
-  const knownCodes = new Set([...accountBlockerCodes, ...recruitmentBlockerCodes, ...employmentBlockerCodes, ...materialBlockerCodes]);
+  const knownCodes = new Set([
+    ...accountBlockerCodes,
+    ...recruitmentBlockerCodes,
+    ...employmentBlockerCodes,
+    ...materialBlockerCodes,
+    ...(materialIdentityPending ? ["identity"] : []),
+  ]);
   const other = row.registration_blockers.filter(code => !knownCodes.has(code));
   return [
     { key: "account", label: "企业飞书账号", pending: accountPending, detail: accountLabel(row) },
@@ -501,25 +509,25 @@ export function LocalOnboardingPage({ initialId, onCloseInitial }: { initialId?:
     {state.data && !state.error && <Typography.Text type="secondary">共 {visibleRows.length} 条</Typography.Text>}
   </FilterPanel>}>
     {state.error && <Alert type="error" title="无法读取入职清单" />}
-    <Table<LocalOnboardingRow> sticky scroll={{ x: 1320 }} rowKey="id" loading={state.loading && selectedId === undefined} size="middle"
+    <Table<LocalOnboardingRow> sticky scroll={{ x: 1036 }} rowKey="id" loading={state.loading && selectedId === undefined} size="middle"
       dataSource={visibleRows} locale={{ emptyText: hasFilters ? "没有符合条件的入职记录" : "暂无入职记录" }} columns={[
-        { title: "姓名", dataIndex: "person_name", width: 110, render: value => value || "—" },
-        { title: "招聘编号", dataIndex: "recruitment_number", width: 210, render: value => value || "—" },
-        { title: "需求项目", dataIndex: "project", width: 180, render: value => value || "—" },
-        { title: "培训通过日期", dataIndex: "training_passed_date", width: 126, render: value => value || "—" },
-        { title: "办理状态", width: 110, render: (_, row) => <Tag>{processingStatus(row)}</Tag> },
-        { title: "飞书账号", width: 110, render: (_, row) => <Tag color={row.account.status === "activated" ? "green" : undefined}>{accountLabel(row)}</Tag> },
-        { title: "资料完整情况", width: 126, render: (_, row) => {
+        { title: "姓名", dataIndex: "person_name", width: 88, ellipsis: true, render: value => value || "—" },
+        { title: "招聘编号", dataIndex: "recruitment_number", width: 164, ellipsis: true, render: value => value || "—" },
+        { title: "需求项目", dataIndex: "project", width: 132, ellipsis: true, render: value => value || "—" },
+        { title: "培训通过日期", dataIndex: "training_passed_date", width: 108, render: value => value || "—" },
+        { title: "办理状态", width: 92, render: (_, row) => <Tag>{processingStatus(row)}</Tag> },
+        { title: "飞书账号", width: 92, render: (_, row) => <Tag color={row.account.status === "activated" ? "green" : undefined}>{accountLabel(row)}</Tag> },
+        { title: "资料完整情况", width: 96, render: (_, row) => {
           const status = materialsStatus(row);
           return <Tag color={status === "齐全" ? "green" : "orange"}>{status}</Tag>;
         } },
-        { title: "建档结果", width: 110, render: (_, row) => row.registration_completed
+        { title: "建档结果", width: 96, render: (_, row) => row.registration_completed
           ? <Tag color="green">已建档</Tag>
           : <Tag color={row.account.abandoned_at ? "red" : "orange"}>{registrationStatus(row)}</Tag> },
-        { title: "合同签署", width: 110, render: (_, row) => <Tag color={row.contract_status === "signed" ? "green" : undefined}>
+        { title: "合同签署", width: 92, render: (_, row) => <Tag color={row.contract_status === "signed" ? "green" : undefined}>
           {contractLabels[row.contract_status]}
         </Tag> },
-        { title: "操作", width: 96, render: (_, row) => <Button type="link"
+        { title: "操作", width: 76, fixed: "right", render: (_, row) => <Button type="link"
           aria-label={`办理入职清单 ${row.id}`}
           onClick={() => { setError(""); setSelectedId(row.id); }}>办理</Button> },
       ]} />

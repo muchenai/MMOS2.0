@@ -26,6 +26,9 @@ from .renewal_policy import (
     positive_id,
 )
 from .renewal_policy import (
+    original_contract_id as policy_original_contract_id,
+)
+from .renewal_policy import (
     record_person_id as renewal_person_id,
 )
 
@@ -178,8 +181,7 @@ def _row(record, people, today):
         "person_name": person.name if person else _text_value(details.get("person_name")),
         "employee_no": person.employee_no if person else _text_value(details.get("employee_no")),
         "employee_type": _text_value(_fact(details, "employee_type", "employment_type")),
-        "original_contract_id": _int_value(_fact(details, "original_contract_id", "contract_id"))
-        or _int_value(original.get("id")),
+        "original_contract_id": policy_original_contract_id(details),
         "original_contract_number": _text_value(
             _fact(details, "original_contract_number", "contract_number")
         )
@@ -231,10 +233,13 @@ def _detail(record, people, today):
     original_contract_id = row["original_contract_id"]
     onboarding_id = positive_id(original.get("onboarding_id"))
     original_url = None
-    if original.get("source") == "fadada_direct" and onboarding_id:
-        original_url = f"/api/v1/hr/onboarding-contract-samples/{onboarding_id}/pdf"
-    elif original_contract_id and original.get("source") in {None, "hr_historical_material"}:
-        original_url = f"/api/v1/hr/historical-contracts/{original_contract_id}/pdf?download=false"
+    if original_contract_id is not None:
+        if original.get("source") == "fadada_direct" and onboarding_id:
+            original_url = f"/api/v1/hr/onboarding-contract-samples/{onboarding_id}/pdf"
+        elif original.get("source") in {None, "hr_historical_material"}:
+            original_url = (
+                f"/api/v1/hr/historical-contracts/{original_contract_id}/pdf?download=false"
+            )
     person = people.get(row["person_id"])
     manager_name = (
         (person.manager.name if person and person.manager else None)

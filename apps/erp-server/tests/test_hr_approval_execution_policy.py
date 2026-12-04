@@ -255,3 +255,40 @@ def test_new_type_scan_restarts_at_original_boundary_without_moving_activation(s
     policy.refresh_from_db()
     assert response.json()["started_at"] == first.json()["started_at"]
     assert policy.scan_cursor_at == policy.started_at and policy.scan_state == {}
+
+
+@pytest.mark.django_db
+def test_execution_jobs_endpoint_handles_legacy_and_unmapped_approval_codes(setup, settings):
+    from modules.integration.feishu.approval_field_mapping import MAPPINGS
+
+    _, person, config, client = setup
+    for code in (
+        "integration.configure_hr_approvals",
+        "integration.view_approval_events",
+        "hr.view_people",
+    ):
+        grant_operation(person, code)
+    assert enable(client, config).status_code == 200
+    policy = models.ApprovalExecutionPolicy.objects.get(config=config)
+    legacy_code = MAPPINGS["POSITION_TRANSFER"].approval_code
+    settings.FEISHU_HR_APPROVAL_OVERRIDES = {
+        "POSITION_TRANSFER": {"approval_code": "TEST-TRANSFER-CODE-001"},
+    }
+    models.ApprovalExecutionJob.objects.create(
+        config=config,
+        policy=policy,
+        instance_code="legacy-job",
+        approval_code=legacy_code,
+        state="FAILED",
+    )
+    models.ApprovalExecutionJob.objects.create(
+        config=config,
+        policy=policy,
+        instance_code="unknown-job",
+        approval_code="COMPLETELY-UNKNOWN-CODE",
+        state="FAILED",
+    )
+    response = client.get(BASE + f"/{config.pk}/jobs")
+    assert response.status_code == 200, response.content
+    by_code = {item["instance_code"]: item["approval_type"] for item in response.json()["items"]}
+    assert by_code == {"legacy-job": "POSITION_TRANSFER", "unknown-job": "UNKNOWN"}

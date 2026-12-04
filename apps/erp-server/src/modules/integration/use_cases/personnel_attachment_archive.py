@@ -31,16 +31,25 @@ def key_digest(*parts):
     return hashlib.sha256("\x00".join(parts).encode()).hexdigest()
 
 
-def account_fingerprint(value):
+def _extract_account_text(value):
     from collections.abc import Mapping
 
-    if isinstance(value, list) and len(value) == 1:
-        value = value[0]
+    if isinstance(value, str):
+        return value
+    if isinstance(value, (list, tuple)):
+        return "".join(_extract_account_text(item) for item in value)
     if isinstance(value, Mapping):
-        value = value.get("text") or value.get("value")
-    if not isinstance(value, str):
+        for key in ("text", "value"):
+            if key in value and value[key] is not None:
+                return _extract_account_text(value[key])
+    return ""
+
+
+def account_fingerprint(value):
+    text = _extract_account_text(value)
+    if not text:
         return ""
-    number = "".join(value.split()).replace("-", "")
+    number = "".join(text.split()).replace("-", "")
     if not 12 <= len(number) <= 32 or not number.isascii() or not number.isdecimal():
         return ""
     return salted_hmac("personnel-attachment-account", number, algorithm="sha256").hexdigest()

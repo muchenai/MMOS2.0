@@ -406,6 +406,8 @@ def record_local_training_pass(
         not previous or any(training.get(key) for key in later_days)
     ):
         raise HttpError(409, "只能更正最近一次已登记的培训结果")
+    if correction_reason is None and day < 3 and training.get("day_3"):
+        raise HttpError(409, "第三天已评定结案，不能补录更早日期")
     if previous:
         if previous.get("outcome", "passed") == outcome and (
             outcome != "eliminated"

@@ -293,18 +293,20 @@ class FeishuApprovalClient:
             except (OverflowError, OSError, ValueError):
                 raise ApprovalReadError("approval_creation_time_invalid") from None
         end_time = None
+        raw_end = data.get("end_time")
         if (
             execution_mapping
             and execution_mapping.approval_type == "PERSONAL_INFO_CHANGE"
             and not display
         ):
-            raw_end = data.get("end_time")
             if data["status"] == "APPROVED" and not data["reverted"]:
                 if not isinstance(raw_end, str) or not re.fullmatch(r"\d{13}", raw_end):
                     raise ApprovalReadError("personal_info_approval_time_invalid")
                 end_time = datetime.fromtimestamp(int(raw_end) / 1000, UTC)
                 if start_time is None or end_time < start_time:
                     raise ApprovalReadError("personal_info_approval_time_invalid")
+        elif isinstance(raw_end, str) and re.fullmatch(r"\d{13}", raw_end) and raw_end != "0":
+            end_time = datetime.fromtimestamp(int(raw_end) / 1000, UTC)
         return (
             ApprovalInstanceDetail(
                 instance_code,

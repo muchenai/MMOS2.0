@@ -102,10 +102,20 @@ class MaterialIntakeForm(forms.Form):
     previous_name = forms.CharField(label="曾用名", max_length=128, required=False)
     identity_number = forms.CharField(label="证件号码", max_length=64)
     entered_on = forms.DateField(
-        label="首次入境日期", required=False, widget=forms.DateInput(attrs={"type": "date"})
+        label="首次入境日期",
+        required=False,
+        input_formats=["%Y-%m-%d", "%Y/%m/%d"],
+        widget=forms.TextInput(
+            attrs={"type": "text", "inputmode": "numeric", "placeholder": "例如 2026-01-15"}
+        ),
     )
     leaves_on = forms.DateField(
-        label="预计离境日期", required=False, widget=forms.DateInput(attrs={"type": "date"})
+        label="预计离境日期",
+        required=False,
+        input_formats=["%Y-%m-%d", "%Y/%m/%d"],
+        widget=forms.TextInput(
+            attrs={"type": "text", "inputmode": "numeric", "placeholder": "例如 2026-06-30"}
+        ),
     )
     identity_file = forms.FileField(label="证件附件")
     address = forms.CharField(label="当前联系地址", max_length=300)

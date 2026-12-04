@@ -31,7 +31,7 @@ function deferred() {
 }
 
 it("shows the submitted identity, employee number and account association in the roster", async () => {
-  load.mockResolvedValue({ count: 1, items: [{ ...row(2), name: "合成新人", phone: "13800000000", employee_no: "MCE00003106", enterprise_account_linked: true }] });
+  load.mockResolvedValue({ count: 1, offer_sync_available: true, items: [{ ...row(2), name: "合成新人", phone: "13800000000", employee_no: "MCE00003106", enterprise_account_linked: true }] });
   open();
   const identityRow = (await screen.findByText("合成新人")).closest("tr")!;
   expect(within(identityRow).getByText("13800000000")).toBeVisible();
@@ -39,7 +39,7 @@ it("shows the submitted identity, employee number and account association in the
   expect(within(identityRow).getByText("已关联")).toBeVisible();
 });
 beforeEach(() => {
-  load.mockReset().mockResolvedValue({ count: 2, items: rows });
+  load.mockReset().mockResolvedValue({ count: 2, offer_sync_available: true, items: rows });
   issueManualLink.mockReset();
   retry.mockReset();
 });
@@ -90,7 +90,7 @@ it("deduplicates clicks and a later row keeps its own reply", async () => {
 it("keeps the receipt visible after the record leaves a searched, paged pending view", async () => {
   let matched = false;
   load.mockImplementation(async (status, search, offset) => ({
-    count: matched ? 25 : 26, items: offset === 25 && status === "PENDING" && search === "R" ?
+    count: matched ? 25 : 26, offer_sync_available: true, items: offset === 25 && status === "PENDING" && search === "R" ?
       (matched ? [] : [row(2)]) : [row(1)],
   }));
   retry.mockImplementation(async () => { matched = true; return result(2, "matched", true); });
@@ -107,14 +107,14 @@ it("keeps the receipt visible after the record leaves a searched, paged pending 
   expect(load).toHaveBeenLastCalledWith("PENDING", "R", 25, expect.any(AbortSignal));
 });
 it("keeps the confirmed row result if refreshing its list is temporarily unavailable", async () => {
-  load.mockResolvedValueOnce({ count: 2, items: rows }).mockRejectedValueOnce(new Error("列表暂不可用"));
+  load.mockResolvedValueOnce({ count: 2, offer_sync_available: true, items: rows }).mockRejectedValueOnce(new Error("列表暂不可用"));
   retry.mockResolvedValue(result(2, "matched", true));
   open(); await screen.findByText("测试资料-2"); fireEvent.click(button(2));
   await waitFor(() => expect(screen.queryByText("测试资料-2")).not.toBeInTheDocument());
   expect(screen.getByRole("status")).toHaveTextContent("资料 #2 · 关联已更新");
 });
 it.each([403, 404])("forgets previous feedback after list access is denied (%i)", async status => {
-  load.mockResolvedValueOnce({ count: 2, items: rows })
+  load.mockResolvedValueOnce({ count: 2, offer_sync_available: true, items: rows })
     .mockRejectedValueOnce(new ApiError(status, "资料不可访问"))
     .mockRejectedValueOnce(new Error("列表暂不可用"));
   retry.mockResolvedValue(result(2, "matched", true));
@@ -142,9 +142,26 @@ it("lets a failed request be retried and clears in-flight results on a permissio
 it("formats manual offer source keys in Chinese without raw prefix", async () => {
   load.mockResolvedValue({
     count: 1,
+    offer_sync_available: true,
     items: [{ ...row(1), source_key: "manual:1427" }],
   });
   open();
   expect(await screen.findByText("手动登记 #1427")).toBeInTheDocument();
   expect(screen.queryByText("manual:1427")).not.toBeInTheDocument();
+});
+
+it("disables offer sync with explanation when backend reports offer source unconfigured and wraps long links", async () => {
+  load.mockResolvedValue({ count: 1, offer_sync_available: false, items: [row(1)] });
+  issueManualLink.mockResolvedValue({
+    path: "/api/v1/public/onboarding-materials/#" + "a".repeat(120),
+    expires_at: null,
+  });
+  render(<AppProviders><OfferMaterialsPage canReview canIssue /></AppProviders>);
+  const syncBtn = await screen.findByRole("button", { name: "同步飞书 Offer" });
+  expect(syncBtn).toBeDisabled();
+  expect(screen.getByText("当前环境未配置飞书 Offer 源表")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByText("打开入职资料填写页"));
+  const linkText = await screen.findByText(new RegExp("/api/v1/public/onboarding-materials/"));
+  expect(linkText).toHaveStyle({ wordBreak: "break-all" });
 });

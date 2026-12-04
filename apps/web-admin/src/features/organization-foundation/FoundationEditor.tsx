@@ -85,20 +85,20 @@ export function FoundationEditor({ kind, department, position, selectedDepartmen
       }, onSaved);
     }}>
       <Form.Item label="所属公司"><span>{row?.company_name ?? root?.name ?? '本公司'}</span></Form.Item>
-      <Form.Item label={kind === 'department' ? '部门名称' : '职位名称'} name="name" rules={[{ required: true, whitespace: true }]}><Input maxLength={128} disabled={mutation.pending} /></Form.Item>
+      <Form.Item label={kind === 'department' ? '部门名称' : '职位名称'} name="name" rules={[{ required: true, whitespace: true, message: kind === 'department' ? '请输入部门名称' : '请输入职位名称' }]}><Input maxLength={128} disabled={mutation.pending} /></Form.Item>
       {kind === 'department' ? <>
-        {!department && <Form.Item label="上级部门" name="parent_id" rules={[{ required: true }]}><Select options={(options.data ?? []).map(item => ({ value: item.id, label: item.name }))} disabled={mutation.pending} /></Form.Item>}
+        {!department && <Form.Item label="上级部门" name="parent_id" rules={[{ required: true, message: '请选择上级部门' }]}><Select options={(options.data ?? []).map(item => ({ value: item.id, label: item.name }))} disabled={mutation.pending} /></Form.Item>}
         <Form.Item label="显示排序" name="sort_order"><InputNumber min={0} max={1000000} precision={0} disabled={mutation.pending} /></Form.Item>
         <Form.Item label="备注" name="remarks"><Input.TextArea maxLength={1000} disabled={mutation.pending} /></Form.Item>
         {department ? <Form.Item label="部门经理账号" name="manager_user_id"><Select allowClear showSearch filterOption={false} onSearch={setManagerSearch} loading={managers.loading} disabled={mutation.pending} options={(managers.data ?? []).filter(item => item.user_id !== null).map(item => ({ value: item.user_id!, label: item.employee_no ? `${item.name}（${item.employee_no}）` : item.name }))} /></Form.Item> : <Alert type="info" title="部门建立后，可在编辑中配置部门经理账号。" />}
       </> : <>
-        <Form.Item label="所属部门" name="department_id" rules={[{ required: true }]}><Select aria-label="所属部门" showSearch optionFilterProp="label" disabled={mutation.pending} options={departmentOptions.map(item => ({ value: item.id, label: item.name }))} /></Form.Item>
+        <Form.Item label="所属部门" name="department_id" rules={[{ required: true, message: '请选择所属部门' }]}><Select aria-label="所属部门" showSearch optionFilterProp="label" disabled={mutation.pending} options={departmentOptions.map(item => ({ value: item.id, label: item.name }))} /></Form.Item>
         {!position?.department_id && position && <Alert type="warning" title="请核对岗位部门与有效期；已被人员引用时不可改归属。" />}
         <Form.Item label="岗位默认经理" name="default_manager_id"><Select allowClear showSearch filterOption={false} onSearch={setManagerSearch} loading={managers.loading} disabled={mutation.pending} options={(managers.data ?? []).map(item => ({ value: item.person_id, label: item.employee_no ? `${item.name}（${item.employee_no}）` : item.name }))} /></Form.Item>
-        <Form.Item label="有效性模式" name="validity_mode" rules={[{ required: true }]}><Select aria-label="有效性模式" disabled={mutation.pending} options={[{ value: 'DATE_RANGE', label: '时间段' }, { value: 'ALWAYS_ENABLED', label: '永久启用' }, { value: 'ALWAYS_DISABLED', label: '永久停用' }]} /></Form.Item>
+        <Form.Item label="有效性模式" name="validity_mode" rules={[{ required: true, message: '请选择有效性模式' }]}><Select aria-label="有效性模式" disabled={mutation.pending} options={[{ value: 'DATE_RANGE', label: '时间段' }, { value: 'ALWAYS_ENABLED', label: '永久启用' }, { value: 'ALWAYS_DISABLED', label: '永久停用' }]} /></Form.Item>
         {mode === 'DATE_RANGE' && <>
-          <Form.Item label="启用时间" name="valid_from" rules={[{ required: true }]}><DatePicker disabled={mutation.pending} /></Form.Item>
-          <Form.Item label="截止日期" name="valid_until" dependencies={['valid_from']} rules={[{ required: true }, { validator: (_, value: Dayjs | undefined) => !value || !form.getFieldValue('valid_from') || !value.isBefore(form.getFieldValue('valid_from'), 'day') ? Promise.resolve() : Promise.reject(new Error('截止日期不能早于启用时间')) }]}><DatePicker disabled={mutation.pending} /></Form.Item>
+          <Form.Item label="启用时间" name="valid_from" rules={[{ required: true, message: '请选择启用时间' }]}><DatePicker disabled={mutation.pending} /></Form.Item>
+          <Form.Item label="截止日期" name="valid_until" dependencies={['valid_from']} rules={[{ required: true, message: '请选择截止日期' }, { validator: (_, value: Dayjs | undefined) => !value || !form.getFieldValue('valid_from') || !value.isBefore(form.getFieldValue('valid_from'), 'day') ? Promise.resolve() : Promise.reject(new Error('截止日期不能早于启用时间')) }]}><DatePicker disabled={mutation.pending} /></Form.Item>
         </>}
         {(['key_position_type', 'bonus_level'] as const).map(field => <Form.Item key={field} label={field === 'key_position_type' ? '关键岗位类型' : '奖金级别'} name={field}>
           <Select allowClear showSearch optionFilterProp="label" loading={configuration.loading} disabled={mutation.pending || configuration.loading || !!configuration.error} options={(configuration.data?.[field] ?? []).map(value => ({ value, label: value }))} placeholder="选择已确认来源选项" />

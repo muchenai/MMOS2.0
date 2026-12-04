@@ -54,13 +54,23 @@ function isFieldNotApplicable(label: string, fieldMap: Map<string, unknown>): bo
   return false;
 }
 
+function maskSensitiveMaterialValue(label: string, value: unknown) {
+  if (label !== "证件号码" && label !== "银行卡号") return value;
+  const text = String(value ?? "").trim();
+  if (!text) return value;
+  if (text.length <= 4) return "*".repeat(text.length);
+  if (/^\*{4,}/.test(text)) return text;
+  return `****${text.slice(-4)}`;
+}
+
 function materialFieldValue(label: string, value: unknown, fieldMap: Map<string, unknown>) {
   const hasValue = value !== null && value !== undefined && value !== "";
   if (!hasValue && isFieldNotApplicable(label, fieldMap)) {
     return <Typography.Text type="secondary">无需填写</Typography.Text>;
   }
   const flag = typeof value === "boolean" || booleanFlagLabels.has(label) ? isTruthyFlag(value) : undefined;
-  const display = flag !== undefined ? (flag ? "有" : "没有") : hasValue ? String(value) : "—";
+  const masked = maskSensitiveMaterialValue(label, value);
+  const display = flag !== undefined ? (flag ? "有" : "没有") : hasValue ? String(masked) : "—";
   return <Space size={6} wrap>
     <span>{display}</span>
     <Tag color={hasValue ? "green" : undefined} style={{ marginInlineEnd: 0 }}>

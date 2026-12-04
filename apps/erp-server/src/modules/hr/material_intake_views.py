@@ -15,6 +15,10 @@ from modules.iam.services import current_actor
 from . import services
 from .material_intake_form import MaterialIntakeForm, material_attachment_path_valid
 from .models import OnboardingMaterialIntake, OnboardingMaterialReceipt, Person
+from .use_cases.onboarding_access import (
+    can_view_unbound_material_attachments,
+    permits_material_review,
+)
 from .use_cases.onboarding_material_intake import MaterialIntakeUnavailable
 
 SESSION_KEY = "hr_material_intake"
@@ -152,14 +156,17 @@ def submitted_material_attachment(request, intake_id, field):
             if finance_bank_access
             else services.read_submitted_material(actor, intake_id)
         )
+        if intake is None and finance_bank_access and permits_material_review(actor):
+            intake = services.read_submitted_material(actor, intake_id)
     except PermissionDenied:
         return HttpResponse(status=403)
     if intake is None:
         raise Http404
     person_id = intake.receipt.bound_person_id if intake.receipt else None
     if not person_id:
-        raise Http404
-    if finance_bank_access:
+        if not can_view_unbound_material_attachments(actor):
+            return HttpResponse(status=403)
+    elif finance_bank_access:
         if not services.can_view_onboarding_person(actor, person_id):
             return HttpResponse(status=403)
     else:

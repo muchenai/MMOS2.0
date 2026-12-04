@@ -261,13 +261,28 @@ def _entries(actor, rows, *, read=None):
         person = persons.get(row.person_id)
         linked = grouped.get(row.instance_code, [])
         job = jobs.get(getattr(row, "display_job_id", None))
+        from ..feishu.approval_field_mapping import default_display_mappings
+        from ..feishu.outing import OUTING_CODES
         from .approval_execution_policy import _retryable
 
         kind = next(
-            m.approval_type
-            for m in DISPLAY_MAPPINGS.values()
-            if m.approval_code == row.approval_code
+            (
+                m.approval_type
+                for m in DISPLAY_MAPPINGS.values()
+                if m.approval_code == row.approval_code
+            ),
+            None,
+        ) or next(
+            (
+                m.approval_type
+                for m in default_display_mappings().values()
+                if m.approval_code == row.approval_code
+            ),
+            None,
         )
+        if kind is None and row.approval_code in OUTING_CODES:
+            kind = "OUTING_REQUEST"
+        kind = kind or "UNKNOWN"
         result.append(
             dict(
                 instance_code=row.instance_code,

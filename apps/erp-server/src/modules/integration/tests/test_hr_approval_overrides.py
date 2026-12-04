@@ -170,3 +170,22 @@ def test_business_trip_group_extraction_supports_test_template():
         "departure": "重庆",
         "destination": "成都",
     }
+
+
+def test_resignation_display_form_extracts_reason():
+    from modules.integration.feishu.approval_field_mapping import DISPLAY_MAPPINGS
+    from modules.integration.feishu.hr_approval_forms import extract_hr_display_form
+
+    mapping = DISPLAY_MAPPINGS["RESIGNATION"]
+    extracted = extract_hr_display_form(
+        mapping,
+        [
+            {
+                "id": mapping.fields["last_workday"],
+                "type": "date",
+                "value": "2026-12-10T00:00:00+08:00",
+            },
+            {"id": mapping.fields["reason"], "type": "textarea", "value": "个人职业发展"},
+        ],
+    )
+    assert extracted == {"last_workday": "2026-12-10T00:00:00+08:00", "reason": "个人职业发展"}

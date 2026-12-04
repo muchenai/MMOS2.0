@@ -27,7 +27,9 @@ def _open_id(value):
     return value
 
 
-def resolve_approval_subject(detail: ApprovalInstanceDetail) -> ApprovalSubject:
+def resolve_approval_subject(
+    detail: ApprovalInstanceDetail, *, resolve_user_id=None
+) -> ApprovalSubject:
     if not isinstance(detail, ApprovalInstanceDetail) or not detail.actionable:
         raise ApprovalSubjectError("approval_not_approved")
     mapping = next((m for m in MAPPINGS.values() if m.approval_code == detail.approval_code), None)
@@ -41,18 +43,25 @@ def resolve_approval_subject(detail: ApprovalInstanceDetail) -> ApprovalSubject:
         raise ApprovalSubjectError()
     control = candidates[0]
     open_ids, user_ids = control.get("open_ids"), control.get("value", [])
-    if (
-        not isinstance(open_ids, list)
-        or len(open_ids) != 1
-        or not isinstance(user_ids, list)
-        or len(user_ids) > 1
-    ):
+    if not isinstance(user_ids, list) or len(user_ids) > 1:
         raise ApprovalSubjectError()
     user_id = user_ids[0] if user_ids else None
     if user_id is not None and (
         not isinstance(user_id, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", user_id)
     ):
         raise ApprovalSubjectError()
-    return ApprovalSubject(
-        _open_id(open_ids[0]), user_id, "FORM_CONTACT", mapping.subject_widget_id
-    )
+    if isinstance(open_ids, list) and len(open_ids) == 1:
+        return ApprovalSubject(
+            _open_id(open_ids[0]), user_id, "FORM_CONTACT", mapping.subject_widget_id
+        )
+    if (
+        (open_ids is None or open_ids == [])
+        and user_id is not None
+        and not re.fullmatch(r"\d{17,}", user_id)
+        and resolve_user_id is not None
+    ):
+        resolved_open_id = resolve_user_id(user_id)
+        return ApprovalSubject(
+            _open_id(resolved_open_id), user_id, "FORM_CONTACT", mapping.subject_widget_id
+        )
+    raise ApprovalSubjectError()

@@ -121,11 +121,20 @@ def can_view_person_material_attachments(actor, person_id):
     return Person.objects.filter(scope.people_filter(), pk=person_id).exists()
 
 
+def can_view_unbound_material_attachments(actor):
+    if not permits_material_review(actor):
+        return False
+    return _permits_configured_action(actor, "hr.view_person_material_attachments")
+
+
 def readable_material_attachments(actor, intake):
     """Return attachment fields whose current object is readable by the actor."""
     receipt = getattr(intake, "receipt", None)
     person_id = getattr(receipt, "bound_person_id", None) if receipt else None
-    if not person_id or not can_view_person_material_attachments(actor, person_id):
+    if person_id:
+        if not can_view_person_material_attachments(actor, person_id):
+            return []
+    elif not can_view_unbound_material_attachments(actor):
         return []
     paths = intake.attachment_paths if isinstance(intake.attachment_paths, dict) else {}
     fields = []

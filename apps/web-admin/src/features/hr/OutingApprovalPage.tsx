@@ -260,7 +260,7 @@ export function OutingApprovalPage() {
     window.addEventListener(PERMISSIONS_CHANGED_EVENT, close);
     return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, close);
   }, []);
-  return <EntityListPage title="外出申请">
+  return <EntityListPage title="外出申请" description="可查看审批记录">
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Space orientation="vertical" style={{ width: "100%" }}>
       <Space wrap>
         <Button onClick={state.reload}>刷新记录</Button>

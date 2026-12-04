@@ -109,3 +109,14 @@ def test_subject_repr_does_not_expose_external_identity():
     value = resolve(instance(controls=[employee()]))
     assert "ou_subject" not in repr(value)
     assert "subject-user" not in repr(value)
+
+
+def test_resolve_subject_supports_verified_user_id_lookup_when_open_ids_absent():
+    from modules.integration.feishu.approval_subject import resolve_approval_subject
+
+    subject = resolve_approval_subject(
+        instance(controls=[employee(open_ids=[], value=["2cg1aa1c"])]),
+        resolve_user_id=lambda uid: "ou_resolved_from_uid" if uid == "2cg1aa1c" else "",
+    )
+    assert subject.open_id == "ou_resolved_from_uid"
+    assert subject.user_id == "2cg1aa1c"

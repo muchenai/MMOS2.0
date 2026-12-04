@@ -216,3 +216,27 @@ it("formats numeric 0/1 values for boolean-like material fields such as 是否�
   render(<SubmittedMaterialDialog intakeId={10} close={() => {}} />);
   expect(await screen.findByText("有")).toBeInTheDocument();
 });
+
+it("masks sensitive identity and bank numbers and shows readable attachment links", async () => {
+  vi.mocked(hrApi.submittedOnboardingMaterial).mockResolvedValue({
+    ...detail,
+    fields: [
+      { label: "证件号码", value: "500101199901011234" },
+      { label: "银行卡号", value: "6225880112345678" },
+    ],
+    attachments: ["identity_file", "education_file", "bank_file"],
+  });
+  render(<SubmittedMaterialDialog intakeId={9} close={() => {}} />);
+  expect(await screen.findByText("****1234")).toBeInTheDocument();
+  expect(screen.getByText("****5678")).toBeInTheDocument();
+  expect(screen.queryByText("500101199901011234")).not.toBeInTheDocument();
+  expect(screen.queryByText("6225880112345678")).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "证件附件" })).toHaveAttribute(
+    "href",
+    "/api/v1/hr/onboarding-materials/9/attachments/identity_file/",
+  );
+  expect(screen.getByRole("link", { name: "银行卡附件（正反面）" })).toHaveAttribute(
+    "href",
+    "/api/v1/hr/onboarding-materials/9/attachments/bank_file/",
+  );
+});

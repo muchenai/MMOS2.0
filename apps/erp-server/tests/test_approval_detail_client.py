@@ -310,3 +310,29 @@ def test_approval_contact_distinguishes_transient_errors_from_denied_permissions
         )
     assert failure.value.retryable is retryable
     assert "private upstream detail" not in str(failure.value)
+
+
+def test_unlisted_mutable_group_still_projects_wanted_subject_only():
+    from modules.integration.feishu.approval_controls import project_approval_controls
+    from modules.integration.feishu.approval_field_mapping import DISPLAY_MAPPINGS
+
+    mapping = DISPLAY_MAPPINGS["SALARY_ADJUSTMENT"]
+    controls = [
+        {
+            "id": "widget-copied-mutable-group",
+            "type": "mutableGroup",
+            "value": [
+                {
+                    "id": mapping.subject_widget_id,
+                    "type": "contact",
+                    "value": ["54gg34f3"],
+                    "open_ids": ["ou_salary_emp"],
+                },
+                {"id": "private-salary-note", "type": "input", "value": "secret-pay"},
+            ],
+        }
+    ]
+    projected = project_approval_controls(controls, mapping)
+    assert len(projected) == 1
+    assert projected[0]["id"] == mapping.subject_widget_id
+    assert "secret-pay" not in str(projected)

@@ -124,3 +124,24 @@ it("retains external identifiers for imported requests without delivery jobs", a
   expect(await screen.findByText("HR-IMPORT-9")).toBeInTheDocument();
   expect(screen.getByText("rec-import-9")).toBeInTheDocument();
 });
+
+it("hides raw actor_name inside timeline event details", async () => {
+  detail.mockResolvedValue({
+    ...record,
+    events: [{
+      id: 11,
+      action: "APPROVED",
+      version: 1,
+      actor_name: "刘欣炆",
+      created_at: "2026-12-01T08:00:00Z",
+      details: { actor_name: "刘欣炆", decision: "APPROVED", reason: "同意" },
+    }],
+  });
+  render(<AppProviders><RecruitmentPage path="/recruitment-requests/4" navigate={vi.fn()} /></AppProviders>);
+  await screen.findByRole("tab", { name: "招聘进度" });
+  fireEvent.click(screen.getByRole("tab", { name: "招聘进度" }));
+  const panel = screen.getByRole("tabpanel", { name: "招聘进度" });
+  expect(panel).toHaveTextContent("刘欣炆");
+  expect(panel).toHaveTextContent("审批结果 通过 · 原因 同意");
+  expect(panel).not.toHaveTextContent("actor_name");
+});

@@ -637,6 +637,7 @@ class MaterialMatchResult(Schema):
 class MaterialReviewPage(Schema):
     count: int
     items: list[MaterialReviewRow]
+    offer_sync_available: bool = True
 
 
 class MaterialOfferSource(Schema):

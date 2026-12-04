@@ -687,6 +687,9 @@ def test_formal_preparation_checks_permission_valid_options_and_current_version(
     assert client.get(url).json() == current
     row = client.get(account_list).json()[0]
     assert row["hiring_confirmed"]
+    assert row["department"] == department.organization_name
+    assert row["role"] == position.position_name
+    assert row["work_location"] == location.name
     assert row["material_check"]["state"] == "UNLINKED"
     assert "department" not in row["registration_blockers"]
     assert "account_activation" in row["registration_blockers"]

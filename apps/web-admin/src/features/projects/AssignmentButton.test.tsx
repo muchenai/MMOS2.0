@@ -132,3 +132,14 @@ it("keeps readable history open when assignment options are denied", async () =>
     window.removeEventListener(PERMISSIONS_CHANGED_EVENT, refresh);
   }
 });
+
+it("renders the full change_reason text inside a widened modal without ellipsis truncation", async () => {
+  get.mockImplementation((path: string) => Promise.resolve(path.endsWith("/assignments")
+    ? ok({ items: [{ assignment_id: 10, effective_from: "2026-01-01", department_name_snapshot: "研发部", change_reason: "QA16 脱敏续签样本范围" }] })
+    : ok({ people: [], companies: [], departments: [], positions: [], managers: [] })));
+  render(<AppProviders><AssignmentButton person={{ id: 7, name: "员工" }} canHistory canChange={false} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "任职管理" }));
+  const reason = await screen.findByText("QA16 脱敏续签样本范围");
+  expect(reason).toBeInTheDocument();
+  expect(reason).not.toHaveClass("ant-table-cell-ellipsis");
+});

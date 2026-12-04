@@ -30,7 +30,8 @@ export function PersonnelChangeDetailPage({ id, capabilities, navigate }: { id: 
   const back = sourceApproval
     ? { label: '返回来源审批', onClick: () => navigate(sourceApproval) }
     : { label: row ? '返回人员详情' : '返回人员主库', onClick: () => navigate(row ? `/people/${row.person_id}` : '/people') };
-  const display = (key: keyof Schema['PersonnelChangeSummary'], value: string | number | null) => value === null ? '历史未采集' : key === 'employment_status' ? enumLabel('employment', String(value)) : value;
+  const missingText = row?.status === 'WAITING' ? '待生效时确认' : '历史未采集';
+  const display = (key: keyof Schema['PersonnelChangeSummary'], value: string | number | null) => value === null ? missingText : key === 'employment_status' ? enumLabel('employment', String(value)) : key === 'probation_status' ? enumLabel('probation', String(value)) : value;
   return (
     <div className="hr-detail-page">
       <ObjectDetailPage
@@ -65,7 +66,9 @@ export function PersonnelChangeDetailPage({ id, capabilities, navigate }: { id: 
             ]}
           />
           {!row.result_available && (
-            <Alert type="info" showIcon title="尚无完整执行结果；未采集的历史信息不作推断。" />
+            row.status === 'WAITING'
+              ? <Alert type="info" showIcon title="该异动尚未到生效时间（待生效）" description="下表展示当前在职信息与预计变更结果，最终记录将在生效时间自动确认。" />
+              : <Alert type="info" showIcon title="尚无完整执行结果；未采集的历史信息不作推断。" />
           )}
           {row.unprocessed_reason && (
             <Alert type="warning" showIcon title="未处理原因" description={row.unprocessed_reason} />

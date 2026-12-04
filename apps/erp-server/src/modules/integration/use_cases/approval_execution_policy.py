@@ -474,6 +474,27 @@ def _retryable(job):
     )
 
 
+def _job_approval_type(approval_code: str) -> str:
+    from ..feishu.approval_field_mapping import (
+        DISPLAY_MAPPINGS,
+        default_display_mappings,
+    )
+
+    for source in (MAPPINGS, DISPLAY_MAPPINGS, default_display_mappings()):
+        matched = next(
+            (m.approval_type for m in source.values() if m.approval_code == approval_code),
+            None,
+        )
+        if matched in {
+            "PROBATION_CONVERSION",
+            "POSITION_TRANSFER",
+            "RESIGNATION",
+            "PERSONAL_INFO_CHANGE",
+        }:
+            return matched
+    return "UNKNOWN"
+
+
 def approval_execution_jobs(actor, config_id, *, q="", offset=0, limit=20):
     config = _config(actor, config_id)
     page = validated(SyncPageQuery, dict(q=q, offset=offset, limit=limit))
@@ -487,11 +508,7 @@ def approval_execution_jobs(actor, config_id, *, q="", offset=0, limit=20):
             dict(
                 job_id=job.pk,
                 instance_code=job.instance_code,
-                approval_type=next(
-                    m.approval_type
-                    for m in MAPPINGS.values()
-                    if m.approval_code == job.approval_code
-                ),
+                approval_type=_job_approval_type(job.approval_code),
                 state=job.state,
                 execution_error=(
                     EXECUTION_ERRORS.get(

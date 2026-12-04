@@ -1,5 +1,5 @@
 import type { Schema } from '../projects/api';
-import { formatDateTime } from '../../shared/presentation/dateTime';
+import { formatDate, formatDateTime } from '../../shared/presentation/dateTime';
 
 // 后端 feishu/attendance_forms.py 与 feishu/hr_approval_forms.py 归一出的键；
 // 未知键按原样展示，不丢信息。
@@ -82,9 +82,7 @@ const countUnits: Record<string, string> = {
   bank_card_pdf_count: '个',
 };
 
-const dateLikeKeys = new Set([
-  'start_at',
-  'end_at',
+const dateOnlyKeys = new Set([
   'effective_date',
   'work_location_effective_date',
   'salary_effective_date',
@@ -92,6 +90,12 @@ const dateLikeKeys = new Set([
   'expected_conversion_date',
   'conversion_date',
   'last_workday',
+]);
+
+const dateLikeKeys = new Set([
+  'start_at',
+  'end_at',
+  ...dateOnlyKeys,
   'graduation_month',
 ]);
 
@@ -172,13 +176,15 @@ export function formKind(detail: ApprovalFormDetail): string | null {
     detail.application_type ??
     detail.change_kind ??
     detail.change_types ??
+    detail.conversion_type ??
+    detail.probation_result ??
     null
   );
 }
 
-function formatFieldDate(raw: string): string {
+function formatFieldDate(raw: string, dateOnly = false): string {
   if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
-  const formatted = formatDateTime(raw);
+  const formatted = dateOnly ? formatDate(raw) : formatDateTime(raw);
   return formatted === '—' ? raw : formatted;
 }
 
@@ -187,13 +193,21 @@ export function formSummary(detail: ApprovalFormDetail): { kind: string; span: s
   const target = [detail.target_department_raw, detail.target_position_raw, detail.target_work_location]
     .filter(Boolean)
     .join(' · ');
+  const currentOrg = [detail.organization, detail.position].filter(Boolean).join(' · ');
   const edu = [detail.school, detail.major, detail.education].filter(Boolean).join(' · ');
+  const resignationDay = detail.last_workday ? `最后工作日 ${formatFieldDate(detail.last_workday, true)}` : '';
   const primary = [formKind(detail), formDuration(detail)].filter(Boolean).join(' · ');
-  const kind = primary || route || target || edu || detail.position || detail.reason || '已读取申请内容';
+  const kind = primary || route || target || edu || currentOrg || detail.reason || resignationDay || '已读取申请内容';
   const start = detail.start_at ? formatFieldDate(detail.start_at) : '';
   const end = detail.end_at ? formatFieldDate(detail.end_at) : '';
   const dateSpan = start || end ? `${start || '—'} ~ ${end || '—'}` : (detail.date_interval ?? '');
-  const span = [route && route !== kind ? route : '', target && target !== kind ? target : '', dateSpan]
+  const span = [
+    route && route !== kind ? route : '',
+    target && target !== kind ? target : '',
+    resignationDay && resignationDay !== kind ? resignationDay : '',
+    dateSpan,
+    detail.reason && detail.reason !== kind ? detail.reason : '',
+  ]
     .filter(Boolean)
     .join(' · ');
   return { kind, span };
@@ -207,7 +221,7 @@ export function formDetailRows(detail: ApprovalFormDetail) {
   return keys.map(key => {
     const value = key === 'duration' ? formDuration(detail) ?? detail.duration
       : key === 'duration_unit' ? unitLabels[detail[key]] ?? detail[key]
-      : dateLikeKeys.has(key) ? formatFieldDate(detail[key])
+      : dateLikeKeys.has(key) ? formatFieldDate(detail[key], dateOnlyKeys.has(key))
       : key in countUnits ? `${detail[key]} ${countUnits[key]}`
       : detail[key];
     return { key, label: formDetailLabel(key), value };

@@ -37,4 +37,7 @@ def project_approval_controls(controls, mapping):
             if control.get("type") != "mutableGroup":
                 raise ValueError("approval_controls_invalid")
             visit(control.get("value"))
+        elif control.get("type") == "mutableGroup":
+            # 复制模板或未列举的引用多维表格容器也只投影白名单控件，不泄露兄弟字段。
+            visit(control.get("value"))
     return tuple(selected)

@@ -10,6 +10,7 @@ from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
 from ..feishu.approval_client import ApprovalReadError, FeishuApprovalClient
+from ..feishu.approval_contact_client import FeishuApprovalContactClient
 from ..feishu.approval_field_mapping import DISPLAY_MAPPINGS, MAPPINGS
 from ..feishu.outing import OUTING_CODES
 from ..models import ApprovalDisplayMetadata, ApprovalTargetMapping, FeishuPersonMapping
@@ -30,20 +31,58 @@ SAFE_ERRORS = frozenset(
 )
 
 
+def _find_controls(controls, widget_id, *, container_widget_ids=()):
+    found = [c for c in controls if isinstance(c, dict) and c.get("id") == widget_id]
+    if found:
+        return found
+
+    def scan(node, depth=0):
+        if depth > 12:
+            return
+        if isinstance(node, list):
+            for item in node:
+                scan(item, depth + 1)
+        elif isinstance(node, dict):
+            if node.get("id") == widget_id:
+                found.append(node)
+                return
+            for child in node.values():
+                if isinstance(child, (dict, list)):
+                    scan(child, depth + 1)
+
+    for control in controls:
+        if not isinstance(control, dict):
+            continue
+        if control.get("id") in container_widget_ids or control.get("type") == "mutableGroup":
+            scan(control.get("value"))
+    return found
+
+
 def _contact(mapping, controls):
-    """顶层优先；「加班人」这类控件藏在组控件里，按声明再做一层组内查找。"""
-    top = [c for c in controls if c.get("id") == mapping.subject_widget_id]
+    """顶层优先；「加班人」或引用多维表格组内联系人递归查找。"""
+    top = [c for c in controls if isinstance(c, dict) and c.get("id") == mapping.subject_widget_id]
     if top:
         return top[0] if len(top) == 1 else None
-    if not mapping.subject_nested:
-        return None
-    found = []
-    subject_id = mapping.subject_widget_id
-    for control in controls:
-        value = control.get("value")
-        if control.get("id") in mapping.container_widget_ids and isinstance(value, list):
-            found.extend(c for c in value if isinstance(c, dict) and c.get("id") == subject_id)
+    found = _find_controls(
+        controls,
+        mapping.subject_widget_id,
+        container_widget_ids=mapping.container_widget_ids if mapping.subject_nested else (),
+    )
     return found[0] if len(found) == 1 else None
+
+
+def _single_user_id(users):
+    if not isinstance(users, list) or len(users) != 1:
+        return None
+    user = users[0]
+    if (
+        not isinstance(user, str)
+        or user.startswith("ou_")
+        or re.fullmatch(r"\d{17,}", user)
+        or not re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", user)
+    ):
+        return None
+    return user
 
 
 def _subject(detail, mapping):
@@ -55,11 +94,12 @@ def _subject(detail, mapping):
     if control is not None and control.get("type") != "contact":
         return None, None
     ids = control.get("open_ids") if control is not None else None
+    users = control.get("value", []) if control is not None else []
     if not ids:
-        # 非必填的人员控件为空时按声明回退发起人；多选仍保留未关联状态。
-        initiator = detail.initiator_open_id if mapping.subject_fallback else None
-        return initiator, None
-    users = control.get("value", [])
+        if mapping.subject_fallback:
+            # 非必填的人员控件为空时按声明回退发起人；多选仍保留未关联状态。
+            return detail.initiator_open_id, None
+        return None, _single_user_id(users)
     if not isinstance(ids, list) or len(ids) != 1 or not isinstance(users, list) or len(users) > 1:
         return None, None
     if not isinstance(ids[0], str) or not re.fullmatch(r"ou_[a-zA-Z0-9_-]{1,125}", ids[0]):
@@ -80,23 +120,30 @@ def _effective(detail, mapping):
         "RESIGNATION": "last_workday",
         "PROBATION_CONVERSION": "conversion_date",
         "POSITION_TRANSFER": "effective_date",
+        "SALARY_ADJUSTMENT": "effective_date",
     }.get(mapping.approval_type)
     if key is None:
         return None
-    controls = [c for c in detail.controls if c.get("id") == mapping.fields[key]]
+    controls = _find_controls(
+        detail.controls,
+        mapping.fields[key],
+        container_widget_ids=mapping.container_widget_ids,
+    )
     if not controls:
         return None
     value = controls[0].get("value")
-    if (
-        controls[0].get("type") != "date"
-        or not isinstance(value, str)
-        or not re.fullmatch(
-            r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})", value
-        )
-    ):
+    if controls[0].get("type") != "date" or not isinstance(value, str):
         raise ApprovalReadError("approval_display_invalid")
     try:
-        day = datetime.fromisoformat(value).astimezone(ZoneInfo("Asia/Shanghai")).date()
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+            day = datetime.fromisoformat(value).date()
+        elif re.fullmatch(
+            r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})",
+            value,
+        ):
+            day = datetime.fromisoformat(value).astimezone(ZoneInfo("Asia/Shanghai")).date()
+        else:
+            raise ApprovalReadError("approval_display_invalid")
         if mapping.approval_type == "RESIGNATION":
             day += timedelta(days=1)
         return datetime.combine(day, time.min, ZoneInfo("Asia/Shanghai"))
@@ -206,6 +253,36 @@ def enrich_approval_display(event_id, *, client=None, _payload=None, _expected_r
             or not form_fields
         ):
             raise ApprovalReadError("approval_display_invalid")
+        open_id, user_id = (
+            (detail.initiator_open_id, None) if outing else _subject(detail, mapping)
+        )
+        if not outing and not open_id and user_id:
+            mapped_open = (
+                FeishuPersonMapping.objects.filter(
+                    app_id=event.app_id,
+                    tenant_id=event.tenant_id,
+                    user_id=user_id,
+                    person__company_id=event.config.company_id,
+                    person__person_type="INTERNAL",
+                )
+                .values_list("open_id", flat=True)
+                .first()
+            )
+            if mapped_open:
+                open_id = mapped_open
+            elif event.app_id:
+                try:
+                    fetched = FeishuApprovalContactClient(app_id=event.app_id).fetch_contact(
+                        user_id, user_id_type="user_id"
+                    )
+                    resolved = fetched.get("open_id")
+                    if isinstance(resolved, str) and re.fullmatch(
+                        r"ou_[a-zA-Z0-9_-]{1,125}", resolved
+                    ):
+                        open_id = resolved
+                except ApprovalReadError as exc:
+                    if exc.retryable:
+                        raise
         with transaction.atomic():
             current = current_event(event_id, lock=True, include_outing=_payload is None)
             projection = ApprovalDisplayMetadata.objects.select_for_update().get(pk=projection.pk)
@@ -226,9 +303,6 @@ def enrich_approval_display(event_id, *, client=None, _payload=None, _expected_r
                 or projection.source_event_id != event.pk
             ):
                 return None
-            open_id, user_id = (
-                (detail.initiator_open_id, None) if outing else _subject(detail, mapping)
-            )
             person_mapping = (
                 FeishuPersonMapping.objects.select_related("person")
                 .filter(

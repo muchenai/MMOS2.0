@@ -363,7 +363,34 @@ def list_local_onboarding_accounts(actor, *, person_id=None, onboarding_id=None)
     can_open_person = business_permissions_enabled()
 
     rows = list(
-        rows.select_related("person", "account_request", "signing_receipt", "training_account_exit")
+        rows.select_related(
+            "person",
+            "work_location",
+            "account_request",
+            "signing_receipt",
+            "training_account_exit",
+        )
+    )
+    preparations = {row.pk: _preparation_facts(row) for row in rows}
+    prep_dept_ids = {
+        facts["department_id"] for facts in preparations.values() if facts["department_id"]
+    }
+    prep_pos_ids = {
+        facts["position_id"] for facts in preparations.values() if facts["position_id"]
+    }
+    prep_departments = (
+        dict(
+            Organization.objects.filter(pk__in=prep_dept_ids).values_list(
+                "pk", "organization_name"
+            )
+        )
+        if prep_dept_ids
+        else {}
+    )
+    prep_positions = (
+        dict(Position.objects.filter(pk__in=prep_pos_ids).values_list("pk", "position_name"))
+        if prep_pos_ids
+        else {}
     )
     from django.db.models import Prefetch
 
@@ -471,7 +498,8 @@ def list_local_onboarding_accounts(actor, *, person_id=None, onboarding_id=None)
         formal = bool(row.details.get("formal_candidate_source"))
         row_simulation = simulation_enabled and not formal
         can_manage_row = can_manage and row.status == "ACTIVE" and "local_exit" not in row.details
-        hiring_intent = _preparation_facts(row)["hiring_intent"]
+        hiring_intent = preparations[row.pk]["hiring_intent"]
+        prep = preparations[row.pk]
         can_prepare = (
             settings.HR_ONBOARDING_ENABLED
             and can_manage_row
@@ -538,9 +566,14 @@ def list_local_onboarding_accounts(actor, *, person_id=None, onboarding_id=None)
                 # Candidate snapshots are already filtered by _visible_local_onboarding,
                 # so these recruitment-source fields do not widen the data scope.
                 "recruiter": candidate.get("recruiter"),
-                "role": candidate.get("role"),
-                "work_location": candidate.get("work_location"),
-                "department": candidate.get("department"),
+                "role": prep_positions.get(prep["position_id"]) or candidate.get("role"),
+                "work_location": (
+                    row.work_location.name if row.work_location_id and row.work_location else None
+                )
+                or candidate.get("work_location"),
+                "department": (
+                    prep_departments.get(prep["department_id"]) or candidate.get("department")
+                ),
                 "arrival_date": candidate.get("arrival_date"),
                 "training_schedule": training_schedule,
                 **(

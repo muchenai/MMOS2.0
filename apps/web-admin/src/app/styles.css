@@ -240,7 +240,7 @@
 .requirement-field-list { margin: 0; }
 .requirement-field-list > div, .requirement-profile {
   display: grid;
-  grid-template-columns: 7em minmax(0, 1fr);
+  grid-template-columns: 9.5em minmax(0, 1fr);
   align-items: baseline;
   gap: 12px;
   padding: 9px 0;

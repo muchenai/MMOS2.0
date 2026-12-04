@@ -373,6 +373,7 @@ def extract_hr_display_form(mapping, controls):
     elif kind == "RESIGNATION":
         specs = (
             ("last_workday", "last_workday", _clean_date),
+            ("reason", "reason", _clean_text),
             ("handover_person", "handover_count", _attachment_count),
         )
     elif kind == "PERSONAL_INFO_CHANGE":

@@ -114,3 +114,97 @@ it('HXFP-153/172/175: 展示计算原值、失败保留截至时间与历史批�
   fireEvent.click(expandBtn!);
   expect(await screen.findByRole('table', { name: '批次1每日明细' })).toBeVisible();
 });
+
+it('renders uppercase duration units in Chinese and keeps empty overtime type out of type column', async () => {
+  vi.mocked(hrApi.personAttendance).mockResolvedValue({
+    can_refresh: false,
+    state: 'NOT_CONNECTED',
+    month: '2026-12',
+    total_hours: null,
+    total_days: null,
+    raw_total_hours: null,
+    raw_total_days: null,
+    read_at: null,
+    source: 'FEISHU_PERSONAL_ATTENDANCE',
+    failure_reason: null,
+    last_attempt_at: null,
+    last_success_at: null,
+    daily: [],
+    history: [],
+  });
+  vi.mocked(hrApi.personAttendanceApprovals).mockResolvedValue({
+    items: [
+      {
+        instance_code: 'leave-1',
+        serial_number: '202612040001',
+        approval_type: 'LEAVE',
+        employee_no: 'MCE001',
+        person_id: 7,
+        person_name: '测试',
+        feishu_status: 'APPROVED',
+        erp_status: 'OBSERVED',
+        metadata_status: 'READ',
+        metadata_error_code: '',
+        occurred_at: '2026-12-04T01:00:00Z',
+        received_at: '2026-12-04T01:00:00Z',
+        effective_at: null,
+        applied_at: null,
+        latest_event_id: 1,
+        read_only: true,
+        can_retry_execution: false,
+        personnel_change_ids: [],
+        execution_error: null,
+        form_detail: {
+          leave_type: '事假',
+          duration: '2',
+          duration_unit: 'HOUR',
+          start_at: '2026-12-04T09:00:00+08:00',
+          end_at: '2026-12-04T11:00:00+08:00',
+        },
+      },
+      {
+        instance_code: 'ot-1',
+        serial_number: '202612040002',
+        approval_type: 'OVERTIME',
+        employee_no: 'MCE001',
+        person_id: 7,
+        person_name: '测试',
+        feishu_status: 'APPROVED',
+        erp_status: 'OBSERVED',
+        metadata_status: 'READ',
+        metadata_error_code: '',
+        occurred_at: '2026-12-04T01:00:00Z',
+        received_at: '2026-12-04T01:00:00Z',
+        effective_at: null,
+        applied_at: null,
+        latest_event_id: 2,
+        read_only: true,
+        can_retry_execution: false,
+        personnel_change_ids: [],
+        execution_error: null,
+        form_detail: {
+          duration: '3',
+          duration_unit: 'HOUR',
+          start_at: '2026-12-04T19:00:00+08:00',
+          end_at: '2026-12-04T22:00:00+08:00',
+        },
+      },
+    ],
+    count: 2,
+    summary: {},
+    pending_reads: 0,
+    read_failures: 0,
+    statistics: { pending: 0, approved: 2, waiting: 0, needs_attention: 0, observed: 2 },
+    history_read_state: 'COMPLETED',
+  });
+
+  render(<PersonAttendanceRecords personId={7} />);
+  fireEvent.click(await screen.findByRole('tab', { name: '请假记录' }));
+  expect(await screen.findByText('事假')).toBeVisible();
+  expect(screen.getByText('2 小时')).toBeVisible();
+  expect(screen.queryByText(/2 HOUR/)).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('tab', { name: '加班记录' }));
+  expect(await screen.findByText('3 小时')).toBeVisible();
+  expect(screen.queryByText('3小时')).not.toBeInTheDocument();
+});

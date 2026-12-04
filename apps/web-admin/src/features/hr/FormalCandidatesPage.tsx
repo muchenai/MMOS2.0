@@ -7,8 +7,8 @@ import { CandidateSyncDialog, type CandidateSyncPermissions } from "./CandidateS
 import { CandidateTrainingPanel } from "./LocalCandidateTraining";
 import { SubmittedMaterialDialog } from "./SubmittedMaterialDialog";
 import { TrainingScopeDialog } from "./TrainingScopeDialog";
-import { hrApi, type CandidateDetail, type CandidateQuery } from "./api";
-import { candidateIssue, candidateTrainingPhase, formatSourceTime } from "./candidateSourceLabels";
+import { hrApi, type CandidateQuery } from "./api";
+import { candidateIssue, candidateTrainingPhase, candidateTrainingResult, formatSourceTime } from "./candidateSourceLabels";
 import { readableSourceValue } from "./personnelSourceValues";
 import "./formal-candidates.css";
 
@@ -32,32 +32,6 @@ const sourceFields = [
   ["department", "部门"], ["recruiter", "招聘联络人"], ["first_day_status", "第一天状态"],
   ["training_result", "培训结果评定"], ["legacy_employee_no", "来源旧员工编号"],
 ] as const;
-
-function trainingResult(row: Pick<CandidateDetail,
-  "training_flow" | "project_training" | "day_one_outcome" | "day_two_outcome"
-  | "onboarding_link_issue" | "training_result" | "source_training_result">) {
-  if (row.training_flow === "project_v1") {
-    const state = row.project_training?.state;
-    if (state === "training") return "培训中";
-    if (state === "passed") return "通过";
-    if (state === "eliminated") return "淘汰";
-    return "待项目签退";
-  }
-  if (row.training_result) {
-    return ({
-      通过: "旧版培训通过（历史）",
-      淘汰: "旧版培训淘汰（历史）",
-      培训储备: "培训储备（历史）",
-    } as Record<string, string>)[row.training_result] ?? row.training_result;
-  }
-  if (row.source_training_result) return `${row.source_training_result.includes("培训储备") ? "培训储备（历史来源）" : row.source_training_result} · 来源`;
-  if (row.day_one_outcome === "eliminated" && !row.day_two_outcome) return "旧版首日淘汰（历史）";
-  if (row.day_two_outcome === "passed" && row.onboarding_link_issue) return "旧版通过 · 入职待核对（历史）";
-  if (row.day_two_outcome === "reserve") return "培训储备（历史）";
-  if (row.day_two_outcome === "passed") return "旧版培训通过（历史）";
-  if (row.day_two_outcome === "eliminated") return "旧版培训淘汰（历史）";
-  return "待项目签退";
-}
 
 function textOrDash(value: unknown): string {
   return readableSourceValue(value) ?? "—";
@@ -185,7 +159,7 @@ export function FormalCandidatesPage({ syncPermissions, navigate }: {
         } },
         { title: "招聘联络人", dataIndex: "recruiter", width: 108, render: textOrDash },
         { title: "第一天状态", dataIndex: "first_day_status", width: 112, render: value => value || "待确定" },
-        { title: "培训结果评定", key: "training", width: 126, render: (_, row) => trainingResult(row) },
+        { title: "培训结果评定", key: "training", width: 126, render: (_, row) => candidateTrainingResult(row) },
         { title: "操作", key: "actions", width: 84, fixed: "right", render: (_, row) => {
           const label = rowAction(row);
           return <Button type="link" id={`candidate-action-${row.id}`} aria-label={`${label} ${row.name || "姓名待核对"}`}
@@ -230,7 +204,7 @@ function CandidateDialog({ id, open, onClose, afterClose, refresh }: {
       <Descriptions size="small" column={2} items={[
         { key: "employee", label: "当前员工编号", children: candidate.employee_no ?? "待核验或发号" },
         { key: "effective", label: "当前第一天状态", children: candidate.first_day_status || "待确定" },
-        { key: "result", label: "当前培训结果", children: trainingResult(candidate) },
+        { key: "result", label: "当前培训结果", children: candidateTrainingResult(candidate) },
         ...(candidate.training_project_name || candidate.training_department_name ? [{
           key: "scope",
           label: "当前培训归属",

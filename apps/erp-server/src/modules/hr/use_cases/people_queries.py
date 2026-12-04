@@ -286,6 +286,7 @@ def directory_entries(page, *, cost_month=None):
     statuses = company_assignment_qualifications(
         person_ids,
         expected_versions={person.pk: person.assignment_version for person in page},
+        allow_leaving=True,
     )
     # Legacy JSON and unapplied plans do not establish a conversion date.
     conversions = {}
