@@ -881,6 +881,7 @@ BUSINESS_FIELDS["external_people"] = {
     "member_id",
     "version",
     "identity_status",
+    "subject_type",
     "target_subject_id",
     "target_version",
     "project_ids",
