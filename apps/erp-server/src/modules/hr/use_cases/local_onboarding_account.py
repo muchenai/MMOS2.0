@@ -375,14 +375,10 @@ def list_local_onboarding_accounts(actor, *, person_id=None, onboarding_id=None)
     prep_dept_ids = {
         facts["department_id"] for facts in preparations.values() if facts["department_id"]
     }
-    prep_pos_ids = {
-        facts["position_id"] for facts in preparations.values() if facts["position_id"]
-    }
+    prep_pos_ids = {facts["position_id"] for facts in preparations.values() if facts["position_id"]}
     prep_departments = (
         dict(
-            Organization.objects.filter(pk__in=prep_dept_ids).values_list(
-                "pk", "organization_name"
-            )
+            Organization.objects.filter(pk__in=prep_dept_ids).values_list("pk", "organization_name")
         )
         if prep_dept_ids
         else {}
@@ -1329,6 +1325,9 @@ def register_local_onboarding_person(actor, onboarding_id, payload):
     organization_services.selectable_work_location(
         payload.work_location_id, business_day=timezone.localdate()
     )
+    from .personnel_summary import confirmed_candidate_dates
+
+    training_start = confirmed_candidate_dates(candidate)
     try:
         with transaction.atomic():
             person = Person.objects.create(
@@ -1339,6 +1338,9 @@ def register_local_onboarding_person(actor, onboarding_id, payload):
                 position_id=payload.position_id,
                 manager_id=payload.manager_id,
                 work_location_ref_id=payload.work_location_id,
+                hire_date=training_start,
+                probation_start_date=training_start,
+                first_work_date=training_start,
                 employment_status=(
                     Person.EmploymentStatus.EMPLOYED
                     if row.details.get("local_contract_status") == "signed"

@@ -23,6 +23,28 @@ def test_reminder_dates_and_priority_follow_beijing_calendar():
     assert date(2028, 2, 29) in reminder_dates(2028, 2)
 
 
+def test_env_optional_positive_int_parses_business_owner_user_id(monkeypatch):
+    from django.core.exceptions import ImproperlyConfigured
+
+    from erp_server.settings.base import env_optional_positive_int
+
+    monkeypatch.delenv("HR_ONBOARDING_BUSINESS_OWNER_USER_ID", raising=False)
+    assert env_optional_positive_int("HR_ONBOARDING_BUSINESS_OWNER_USER_ID") is None
+
+    monkeypatch.setenv("HR_ONBOARDING_BUSINESS_OWNER_USER_ID", "  ")
+    assert env_optional_positive_int("HR_ONBOARDING_BUSINESS_OWNER_USER_ID") is None
+
+    monkeypatch.setenv("HR_ONBOARDING_BUSINESS_OWNER_USER_ID", "42")
+    assert env_optional_positive_int("HR_ONBOARDING_BUSINESS_OWNER_USER_ID") == 42
+
+    for bad in ("0", "-1", "abc"):
+        monkeypatch.setenv("HR_ONBOARDING_BUSINESS_OWNER_USER_ID", bad)
+        with pytest.raises(
+            ImproperlyConfigured, match="HR_ONBOARDING_BUSINESS_OWNER_USER_ID_invalid"
+        ):
+            env_optional_positive_int("HR_ONBOARDING_BUSINESS_OWNER_USER_ID")
+
+
 def test_anomaly_schedule_task_skips_without_configured_owner(settings):
     settings.HR_ONBOARDING_BUSINESS_OWNER_USER_ID = None
 

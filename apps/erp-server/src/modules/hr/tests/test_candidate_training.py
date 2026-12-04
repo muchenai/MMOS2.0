@@ -536,13 +536,28 @@ def test_training_pass_creates_one_onboarding_case(settings, django_user_model):
     onboarding = PendingOnboarding.objects.get(pk=onboarding_id)
     onboarding.details = {**onboarding.details, "local_contract_status": "unsigned"}
     onboarding.save(update_fields=["details"])
+    candidate = Candidate.objects.get(pk=onboarding.details["local_training_candidate_id"])
+    candidate.details = {
+        **candidate.details,
+        "local_training": {
+            **candidate.details.get("local_training", {}),
+            "schedule": {"day_one": "2026-11-20"},
+        },
+    }
+    candidate.save(update_fields=["details"])
     result = register(actor, onboarding_id, payload)
     assert register(actor, onboarding_id, payload) == result
     person = Person.objects.get(pk=result["person_id"])
+    onboarding.refresh_from_db()
     assert person.employment_status == Person.EmploymentStatus.PENDING_ONBOARDING
     assert person.work_location_ref_id == location.pk
+    assert (
+        person.hire_date
+        == person.probation_start_date
+        == person.first_work_date
+        == date(2026, 11, 20)
+    )
     assert Person.objects.filter(employee_no=payload.employee_no).count() == 1
-    onboarding.refresh_from_db()
     assert onboarding.person_id == person.pk
     person_cases = services.list_local_onboarding_accounts(actor, person_id=person.pk)
     assert [row["id"] for row in person_cases] == [onboarding_id]
