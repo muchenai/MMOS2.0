@@ -82,15 +82,69 @@ def test_invalid_windows(request_fixture, start, end):
     assert error.value.status_code == 422
 
 
-def test_waiting_start_project_cannot_queue_output_sync(request_fixture):
+@pytest.mark.parametrize(
+    "project_status,work_types,expected_count",
+    [
+        ("TRIAL", ["试标", "标注"], 1),
+        ("WAITING_QUOTE", ["试标", "标注"], 2),
+        ("QUOTING", ["试标", "标注"], 2),
+        ("WAITING_START", ["试标", "标注"], 2),
+        ("RETROSPECTIVE", ["试标", "标注"], 2),
+    ],
+)
+def test_pre_operating_rev7_project_with_configured_source_can_sync_output(
+    request_fixture, monkeypatch, project_status, work_types, expected_count
+):
+    from modules.integration.dto.project_tables import ProjectTableSnapshot
+
+    f = request_fixture
+    f.project.flow_revision = 7
+    f.project.status = project_status
+    f.project.save(update_fields=["flow_revision", "status"])
+
+    rows = tuple(
+        f.row(工作类型=work_type, 日期=f"2026-10-{10 + index:02d}")
+        for index, work_type in enumerate(work_types)
+    )
+    monkeypatch.setattr(
+        output_sources.integration,
+        "read_project_table_source",
+        lambda *a, **kw: ProjectTableSnapshot(tuple(OUTPUT_COLUMNS), rows, True, "SOURCE", ()),
+    )
+
+    queued = services.request_output_sync(f.actor, f.project.pk, f.payload())
+    assert queued["status"] == "QUEUED"
+
+    result = services.execute_output_sync(queued["id"])
+    assert result["status"] == "SUCCEEDED"
+    assert result["processed_count"] == expected_count
+    assert services.output_records(f.actor, f.project.pk, {})["count"] == expected_count
+
+    f.project.refresh_from_db()
+    assert f.project.status == project_status
+
+
+def test_waiting_start_rev7_project_still_enforces_backfill_source_and_permission_guards(
+    request_fixture, settings
+):
+    from tests.granular_helpers import create_ready_actor
+
     f = request_fixture
     f.project.flow_revision = 7
     f.project.status = "WAITING_START"
     f.project.save(update_fields=["flow_revision", "status"])
 
-    with pytest.raises(HttpError) as error:
-        services.request_output_sync(f.actor, f.project.pk, f.payload())
+    outsider, _ = create_ready_actor(settings, suffix="waiting-start-outsider")
+    with pytest.raises(PermissionDenied):
+        services.request_output_sync(outsider, f.project.pk, f.payload())
 
+    backfill_payload = {**f.payload(), "date_from": date(2026, 9, 29)}
+    pending = services.request_output_sync(f.actor, f.project.pk, backfill_payload)
+    assert pending["status"] == "PENDING_APPROVAL"
+
+    services.save_output_source(f.actor, f.project.pk, {"version": 1, "table_url": ""})
+    with pytest.raises(HttpError) as error:
+        services.request_output_sync(f.actor, f.project.pk, {**f.payload(), "version": 2})
     assert error.value.status_code == 409
 
 
