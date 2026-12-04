@@ -12,6 +12,7 @@ from modules.hr.types import InactivityAction
 
 from ..models import ExternalWorkSubject, ProjectMember, ProjectOutputFact, ProjectOutputSyncJob
 from ..project_status import TERMINAL_PROJECT_STATUSES
+from .external_people import current_part_time_subject_q
 
 
 def end_inactive_external_members(project, job):
@@ -56,11 +57,11 @@ def end_inactive_external_members(project, job):
     members = list(
         ProjectMember.objects.select_for_update(of=("self",))
         .filter(
+            current_part_time_subject_q(),
             project=project,
             member_type=ProjectMember.MemberType.EXTERNAL,
             external_subject__is_active=True,
             external_subject__identity_status=ExternalWorkSubject.IdentityStatus.VERIFIED,
-            external_subject__subject_type=ExternalWorkSubject.SubjectType.PART_TIME_PERSON,
             status="ACTIVE",
             exited_at__isnull=True,
             joined_at__lte=now,

@@ -450,12 +450,24 @@ def test_verify_requires_independent_permission_reason_and_version(registry):
     assert invalid.value.status_code == 422
     verified = services.verify_external_person(f.actor, subject.pk, dict(version=1, reason="确认"))
     assert (verified["identity_status"], verified["version"]) == ("VERIFIED", 2)
+    subject.refresh_from_db()
+    assert subject.subject_type == models.ExternalWorkSubject.SubjectType.PART_TIME_PERSON
+    assert services.external_people(f.actor, current_only=True)["count"] == 1
     with pytest.raises(HttpError) as stale:
         services.verify_external_person(f.actor, subject.pk, dict(version=1, reason="确认"))
     assert stale.value.status_code == 409
     audit = BusinessOperation.objects.get(action="external_people.verified")
     assert audit.reason == "确认"
-    assert audit.after == {"version": 2, "identity_status": "VERIFIED"}
+    assert audit.before == {
+        "version": 1,
+        "identity_status": "UNVERIFIED",
+        "subject_type": "UNKNOWN_EXTERNAL_PERSON",
+    }
+    assert audit.after == {
+        "version": 2,
+        "identity_status": "VERIFIED",
+        "subject_type": "PART_TIME_PERSON",
+    }
 
 
 def test_split_changes_only_selected_facts_and_sync_retains_override(registry):
@@ -626,7 +638,8 @@ def test_split_resets_verified_source_boundary(registry):
     manager(f)
     subject = models.ExternalWorkSubject.objects.get()
     subject.identity_status = "VERIFIED"
-    subject.save(update_fields=["identity_status"])
+    subject.subject_type = models.ExternalWorkSubject.SubjectType.PART_TIME_PERSON
+    subject.save(update_fields=["identity_status", "subject_type"])
     result = services.split_external_person(
         f.actor,
         subject.pk,
@@ -639,6 +652,7 @@ def test_split_resets_verified_source_boundary(registry):
     )
     subject.refresh_from_db()
     assert subject.identity_status == result["identity_status"] == "UNVERIFIED"
+    assert subject.subject_type == models.ExternalWorkSubject.SubjectType.UNKNOWN_EXTERNAL_PERSON
 
 
 def test_link_refuses_hidden_target_and_stale_target(registry):
@@ -761,6 +775,8 @@ def test_audit_failure_rolls_back_verify(registry, monkeypatch):
         services.verify_external_person(f.actor, subject.pk, dict(version=1, reason="确认"))
     subject.refresh_from_db()
     assert subject.identity_status == "UNVERIFIED" and subject.version == 1
+    assert subject.subject_type == models.ExternalWorkSubject.SubjectType.UNKNOWN_EXTERNAL_PERSON
+    assert not models.ProjectMember.objects.filter(external_subject=subject).exists()
 
 
 def test_link_cannot_claim_orphan_legacy_subject(registry):
@@ -1073,3 +1089,246 @@ def test_external_read_self_denial_filters_before_count_and_hides_direct_ids(reg
     for command in (services.external_person_detail, services.external_person_facts):
         with pytest.raises(Http404):
             command(f.actor, subject.pk)
+
+
+def test_verify_promotes_output_external_into_current_list_and_roster(registry):
+    f = registry
+    manager(f)
+    subject = models.ExternalWorkSubject.objects.get()
+    assert subject.subject_type == models.ExternalWorkSubject.SubjectType.UNKNOWN_EXTERNAL_PERSON
+    assert services.external_people(f.actor, current_only=True)["count"] == 0
+    assert services.external_people(f.actor, current_only=False)["count"] == 1
+    before_roster = next(
+        row
+        for row in services.project_personnel(f.actor, f.project.pk)
+        if row["external_subject_id"] == subject.pk
+    )
+    assert before_roster["current_member"] is False
+
+    services.verify_external_person(f.actor, subject.pk, dict(version=1, reason="已核实产出人员"))
+
+    subject.refresh_from_db()
+    assert subject.identity_status == models.ExternalWorkSubject.IdentityStatus.VERIFIED
+    assert subject.subject_type == models.ExternalWorkSubject.SubjectType.PART_TIME_PERSON
+    current = services.external_people(f.actor, current_only=True)
+    assert current["count"] == 1
+    assert current["items"][0]["id"] == subject.pk
+    assert [p["project_id"] for p in current["items"][0]["projects"]] == [f.project.pk]
+    assert (
+        services.external_people(f.actor, current_only=True, project_id=f.project.pk)["count"] == 1
+    )
+    after_roster = next(
+        row
+        for row in services.project_personnel(f.actor, f.project.pk)
+        if row["external_subject_id"] == subject.pk
+    )
+    assert after_roster["current_member"] is True
+
+
+def test_verify_on_terminal_project_updates_type_without_entering_current_list(registry):
+    f = registry
+    manager(f)
+    f.project.status = "CLOSED"
+    f.project.save(update_fields=["status"])
+    subject = models.ExternalWorkSubject.objects.get()
+
+    services.verify_external_person(f.actor, subject.pk, dict(version=1, reason="核实历史外部人员"))
+
+    subject.refresh_from_db()
+    assert subject.identity_status == models.ExternalWorkSubject.IdentityStatus.VERIFIED
+    assert subject.subject_type == models.ExternalWorkSubject.SubjectType.PART_TIME_PERSON
+    assert not models.ProjectMember.objects.filter(external_subject=subject).exists()
+    assert services.external_people(f.actor, current_only=True)["count"] == 0
+    assert services.external_people(f.actor, current_only=False)["count"] == 1
+
+
+def test_verify_preserves_supplier_person_and_keeps_it_out_of_current_list(registry):
+    f = registry
+    manager(f)
+    subject = models.ExternalWorkSubject.objects.get()
+    subject.subject_type = models.ExternalWorkSubject.SubjectType.SUPPLIER_PERSON
+    subject.save(update_fields=["subject_type"])
+
+    services.verify_external_person(f.actor, subject.pk, dict(version=1, reason="核实供应商人员"))
+
+    subject.refresh_from_db()
+    assert subject.identity_status == models.ExternalWorkSubject.IdentityStatus.VERIFIED
+    assert subject.subject_type == models.ExternalWorkSubject.SubjectType.SUPPLIER_PERSON
+    assert services.external_people(f.actor, current_only=True)["count"] == 0
+
+
+def test_verify_after_linking_two_operating_projects_detects_and_resolves_conflict(registry):
+    f = registry
+    manager(f)
+    source = models.ExternalWorkSubject.objects.get()
+    other = new_project(f, code="CONFLICT-VERIFY", pm=f.project.pm)
+    other.status = "OPERATING"
+    other.save(update_fields=["status"])
+    today = timezone.localdate()
+    models.ProjectOutputFact.objects.filter(project=f.project).update(work_date=today)
+    target = models.ExternalWorkSubject.objects.create(
+        subject_code="EXT-CONFLICT-2",
+        subject_type=models.ExternalWorkSubject.SubjectType.UNKNOWN_EXTERNAL_PERSON,
+        display_name=source.display_name,
+        source_system="PROJECT_OUTPUT",
+    )
+    job = models.ProjectOutputSyncJob.objects.create(
+        project=other,
+        actor=f.actor,
+        trigger="MANUAL",
+        status="SUCCEEDED",
+        source_version=1,
+        logical_source_id="other-src",
+        frozen_source={},
+        date_from=today,
+        date_to=today,
+    )
+    models.ExternalSourceIdentity.objects.create(
+        project=other,
+        logical_source_id="other-src",
+        source_name=target.display_name,
+        source_identity_key="other-key",
+        external_subject=target,
+    )
+    models.ProjectOutputFact.objects.create(
+        project=other,
+        logical_source_id="other-src",
+        source_version=1,
+        source_record_key="other-fact",
+        business_key="other-biz",
+        work_date=today,
+        person_name=target.display_name,
+        person_type="兼职",
+        work_type="标注",
+        record_kind="DETAIL",
+        external_subject=target,
+        last_job=job,
+    )
+    models.ProjectOutputParticipation.objects.create(
+        project=other,
+        external_subject=target,
+        logical_source_id="other-src",
+        first_work_date=today,
+        last_work_date=today,
+        work_types=["标注"],
+        first_job=job,
+        last_job=job,
+    )
+
+    services.link_external_person(
+        f.actor,
+        source.pk,
+        dict(
+            version=source.version,
+            target_subject_id=target.pk,
+            target_version=target.version,
+            reason="合并跨项目同人",
+        ),
+    )
+    target.refresh_from_db()
+    services.verify_external_person(
+        f.actor, target.pk, dict(version=target.version, reason="核实跨项目外部人员")
+    )
+
+    current = services.external_people(f.actor, current_only=True)
+    assert current["count"] == 1
+    assert current["items"][0]["relation_review_state"] == "PENDING_REVIEW"
+    assert current["items"][0]["can_resolve_project_conflict"] is True
+
+    target.refresh_from_db()
+    resolved = services.resolve_external_project_conflict(
+        f.actor,
+        target.pk,
+        dict(version=target.version, project_id=other.pk, reason="确认在项项目"),
+    )
+    assert resolved["relation_review_state"] == "NORMAL"
+    after = services.external_people(f.actor, current_only=True)
+    assert after["count"] == 1
+    assert [p["project_id"] for p in after["items"][0]["projects"]] == [other.pk]
+
+
+def test_verified_output_external_ends_after_15_days_without_manual_subject_type(registry):
+    f = registry
+    manager(f)
+    now = timezone.now()
+    today = timezone.localdate(now)
+    subject = models.ExternalWorkSubject.objects.get()
+    services.verify_external_person(f.actor, subject.pk, dict(version=1, reason="核实兼职身份"))
+    assert services.external_people(f.actor, current_only=True)["count"] == 1
+
+    member = models.ProjectMember.objects.get(external_subject=subject, status="ACTIVE")
+    member.joined_at = now - timedelta(days=30)
+    member.save(update_fields=["joined_at"])
+    models.ProjectOutputFact.objects.filter(external_subject=subject).update(
+        work_date=today - timedelta(days=16)
+    )
+    job = f.job()
+    job.date_from = today - timedelta(days=15)
+    job.date_to = today
+    job.status = "SUCCEEDED"
+    job.deletion_evidence = {
+        "kind": "BASE",
+        "scope": "SOURCE",
+        "valid": True,
+        "complete": True,
+        "absent_keys": [],
+        "trial_only": False,
+    }
+    job.save(update_fields=["date_from", "date_to", "status", "deletion_evidence"])
+    verify_output_source_deletions(job.pk)
+
+    member.refresh_from_db()
+    assert member.status == "INACTIVE" and member.exited_at is not None
+    assert services.external_people(f.actor, current_only=True)["count"] == 0
+    assert (
+        BusinessOperation.objects.filter(
+            action="project.external_member_inactivity_ended", object_id=member.pk
+        ).count()
+        == 1
+    )
+
+
+def test_legacy_verified_unknown_subject_is_visible_and_inactive_eligible(registry):
+    f = registry
+    now = timezone.now()
+    today = timezone.localdate(now)
+    subject = models.ExternalWorkSubject.objects.get()
+    # Unverified UNKNOWN_EXTERNAL_PERSON with a membership stays excluded from current list.
+    member = models.ProjectMember.objects.create(
+        project=f.project,
+        external_subject=subject,
+        member_type="EXTERNAL",
+        status="ACTIVE",
+        joined_at=now - timedelta(days=30),
+        project_role="MEMBER",
+        work_type="标注",
+        name_snapshot=subject.display_name,
+    )
+    assert services.external_people(f.actor, current_only=True)["count"] == 0
+
+    # Pre-fix verified record still typed UNKNOWN_EXTERNAL_PERSON becomes visible and eligible.
+    subject.identity_status = models.ExternalWorkSubject.IdentityStatus.VERIFIED
+    subject.save(update_fields=["identity_status"])
+    assert services.external_people(f.actor, current_only=True)["count"] == 1
+
+    models.ProjectOutputFact.objects.filter(external_subject=subject).update(
+        work_date=today - timedelta(days=16)
+    )
+    job = f.job()
+    job.date_from = today - timedelta(days=15)
+    job.date_to = today
+    job.status = "SUCCEEDED"
+    job.deletion_evidence = {
+        "kind": "BASE",
+        "scope": "SOURCE",
+        "valid": True,
+        "complete": True,
+        "absent_keys": [],
+        "trial_only": False,
+    }
+    job.save(update_fields=["date_from", "date_to", "status", "deletion_evidence"])
+    verify_output_source_deletions(job.pk)
+
+    member.refresh_from_db()
+    assert member.status == "INACTIVE" and member.exited_at is not None
+    assert services.external_people(f.actor, current_only=True)["count"] == 0
