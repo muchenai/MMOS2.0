@@ -3,7 +3,6 @@
 .routing-settings-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 20px 0; margin-bottom: 24px; border-bottom: 1px solid var(--mmos-border); }
 .routing-settings-toolbar .routing-policy-status { margin: 0; gap: 8px; }
 .routing-settings-toolbar .ant-tag { margin-inline-end: 0; }
-.routing-legacy-notice { margin-bottom: 24px; }
 .routing-settings-body { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 32px; }
 .routing-settings-fields { min-width: 0; }
 .routing-settings-section + .routing-settings-section { margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--mmos-border); }

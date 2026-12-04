@@ -1,42 +1,9 @@
 """Durable, finite and idempotent delivery of immutable group approval facts."""
 
-import logging
-from datetime import timedelta
 from decimal import Decimal
 
-from modules.organization.services import lock_structure_mutation
-
-from ..models import (
-    AcceptanceBatch,
-    AcceptanceBillingRequest,
-    AcceptanceGroupHandoff,
-    Project,
-)
+from ..models import AcceptanceBillingRequest, AcceptanceGroupHandoff
 from .acceptance_v2 import _actor
-
-logger = logging.getLogger(__name__)
-MAX_AUTOMATIC_ATTEMPTS = 5
-RETRY_DELAY = timedelta(minutes=5)
-
-
-def enqueue_group_handoff(group_id):
-    try:
-        from ..tasks import process_acceptance_group_handoff_task
-
-        process_acceptance_group_handoff_task.delay(group_id)
-    except Exception:
-        logger.warning("acceptance_group_enqueue_failed group_id=%s", group_id)
-
-
-def lock_group_projects(group):
-    lock_structure_mutation()
-    ids = sorted(set(group.members.values_list("batch__project_id", flat=True)))
-    list(Project.objects.select_for_update().filter(pk__in=ids).order_by("pk"))
-    list(
-        AcceptanceBatch.objects.select_for_update()
-        .filter(approval_group_member__group=group)
-        .order_by("pk")
-    )
 
 
 def materialize_group_handoff(group, handoff):

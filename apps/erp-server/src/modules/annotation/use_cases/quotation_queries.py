@@ -92,11 +92,6 @@ def signing_permission(actor, project, quote, *, authorization=None):
     )
 
 
-def can_confirm_signing(actor, project, quote, *, authorization=None):
-    # Legacy quote endpoint is read-only; project signing has its own authority.
-    return False
-
-
 def source_for_project(project):
     try:
         trial = project.trial
@@ -236,7 +231,8 @@ def quote_capabilities(actor, project, quote=None, *, authorization=None, source
     )
 
     return dict(
-        can_confirm_signing=can_confirm_signing(actor, project, quote, authorization=authorization),
+        # Legacy quote endpoint is read-only; project signing has its own authority.
+        can_confirm_signing=False,
         submission_policy=policy,
         can_submit_directly=eligible
         and can_submit_directly(actor, project, authorization=authorization),

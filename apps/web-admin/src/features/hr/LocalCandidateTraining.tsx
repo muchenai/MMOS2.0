@@ -2,11 +2,10 @@ import { TrainingSubsidySummary } from "./TrainingSubsidySummary";
 import { ProjectTrainingPanel } from "./ProjectTrainingPanel";
 import { RecruitmentNumberReview } from "./RecruitmentNumberReview";
 import type { TrainingRecord } from "./candidateSourceLabels";
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import { Alert, Button, Input, Modal, Select, Space, Tag, Typography } from "antd";
 import { ApiError } from "../projects/api";
 import { formatDateTime } from "../../shared/presentation/dateTime";
-import { useResource } from "../projects/useResource";
 import { hrApi, type LegacyTrainingHistoryCorrection, type LocalTrainingAction } from "./api";
 
 type CorrectionAction = LegacyTrainingHistoryCorrection["action"];
@@ -55,22 +54,6 @@ function InfoItem({ label, value }: { label: string; value: string }) {
     <div style={{ color: "rgba(0,0,0,.45)", fontSize: 12 }}>{label}</div>
     <Typography.Text style={{ fontSize: 13 }}>{value}</Typography.Text>
   </div>;
-}
-
-export function LocalCandidateTraining({ candidateId, candidateName, close }: {
-  candidateId: number;
-  candidateName: string;
-  close: () => void;
-}) {
-  const load = useCallback((signal: AbortSignal) => hrApi.localTrainingCandidates(signal), []);
-  const state = useResource(load, { preserveDataOnReload: true, refreshOnPermissionsChanged: true });
-  const [busy, setBusy] = useState(false);
-  const row = state.data?.find(item => item.id === candidateId);
-  return <Modal open width={560} title={`培训评定 · ${candidateName}`} onCancel={() => { if (!busy) close(); }} footer={null}>
-    {state.error ? <Alert type="error" title={state.error.message} /> : row ?
-      <CandidateTrainingPanel row={row} busy={busy} setBusy={setBusy} loading={state.loading} saved={state.reload} /> :
-      <Typography.Text>{state.loading ? "正在读取培训记录…" : "当前培训记录不可用"}</Typography.Text>}
-  </Modal>;
 }
 
 export function CandidateTrainingPanel({ row, busy, setBusy, loading = false, saved }: {
