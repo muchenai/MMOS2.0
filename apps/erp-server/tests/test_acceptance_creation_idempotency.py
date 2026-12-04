@@ -68,15 +68,28 @@ def test_failed_creation_does_not_reserve_key_and_replay_checks_current_authorit
     assert AcceptanceBatch.objects.filter(project=project).count() == 2
 
 
-def test_v1_creation_still_works_without_key():
+def test_commercial_v1_project_creation_uses_v2_and_requires_key():
     _, pm, project, _, _ = setup_v2()
     project.commercial_workflow_version = 1
     project.save(update_fields=["commercial_workflow_version"])
-    response = post(
+    missing_key = post(
         pm, BASE, dict(project_id=project.pk, title="V1", delivery_scope="一期", amount="1")
     )
+    assert missing_key.status_code == 422, missing_key.content
+    response = post(
+        pm,
+        BASE,
+        dict(
+            project_id=project.pk,
+            idempotency_key="v1-project-uses-v2",
+            title="V2验收",
+            delivery_scope="一期",
+            amount="1",
+            tax_basis="EXCLUSIVE",
+        ),
+    )
     assert response.status_code == 200, response.content
-    assert response.json()["workflow_version"] == 1
+    assert response.json()["workflow_version"] == 2
 
 
 @pytest.mark.django_db(transaction=True)

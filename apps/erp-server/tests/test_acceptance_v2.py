@@ -164,7 +164,7 @@ def test_acceptance_project_options_match_create_status_and_keep_history(workflo
         "SETTLING",
     ]:
         Project.objects.filter(pk=project.pk).update(status=status)
-        allowed = status == "OPERATING" or (workflow_version == 2 and status == "PAUSED")
+        allowed = status in {"OPERATING", "PAUSED"}
         options = pm.get(BASE + "/project-options", {"search": project.project_code})
         assert options.status_code == 200, options.content
         assert options.json()["count"] == int(allowed)

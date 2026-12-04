@@ -451,7 +451,7 @@ def test_trial_writer_is_independent_from_project_editor(ctx):
     )
     assert result["result"] == "SUCCESS"
     ctx.project.refresh_from_db()
-    assert ctx.project.status == "QUOTING"
+    assert ctx.project.status == "WAITING_QUOTE"
 
 
 def test_project_editor_cannot_read_trial_without_trial_view(ctx):
@@ -1072,7 +1072,7 @@ def test_granular_business_catalog_is_integrated_after_hr_organization_callers(c
         for code in EXPECTED_BUSINESS_CODES | REFINEMENT_CODES | LATER_ANNOTATION_CODES
         if code.startswith("annotation.")
     }
-    assert len(annotation_codes) == 167
+    assert len(annotation_codes) == 157
     assert annotation_codes.intersection(QUOTATION_AMENDMENT_SCOPES) == set(
         QUOTATION_AMENDMENT_SCOPES
     )

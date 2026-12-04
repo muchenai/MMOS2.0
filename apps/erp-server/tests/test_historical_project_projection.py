@@ -253,7 +253,12 @@ def test_historical_pause_resume_uses_current_lifecycle_without_fake_predecessor
         result = services.project_delivery_action(
             ownership.actor,
             historical.pk,
-            {"version": version, "action": action, "reason": "正常维护"},
+            {
+                "version": version,
+                "action": action,
+                "reason": "正常维护",
+                "idempotency_key": f"historical-{action.lower()}-{version}",
+            },
         )
         assert result["project_status"] == target
     assert list(historical.status_history.values_list("to_status", flat=True)) == [

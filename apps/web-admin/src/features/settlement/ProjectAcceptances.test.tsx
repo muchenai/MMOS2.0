@@ -39,7 +39,7 @@ it("loads only project acceptances and keeps finance out of the acceptance tab",
 });
 
 it("refreshes parent and project batches after a command", async () => {
-  get.mockResolvedValue(ok({ count: 1, items: [{ ...batch, can_submit: true }] }));
+  get.mockResolvedValue(ok({ count: 1, items: [{ ...batch, workflow_version: 2, can_submit: true }] }));
   post.mockResolvedValue(ok(batch));
   const changed = vi.fn();
   render(<ProjectAcceptances projectId={3} canCreate navigate={vi.fn()} onChanged={changed} onDenied={vi.fn()} />);
