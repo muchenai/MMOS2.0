@@ -43,7 +43,7 @@ export function AddToRoleDialog({ permission, data, onCancel, onNext }: {
         </section>}
         {prerequisites.readOnly.length > 0 && <Alert type="info" showIcon title={`以下前置权限为历史或待接入项，不能新增授权：${prerequisites.readOnly.map(item => item.name).join("、")}`} />}
         <Alert type={syncable ? "info" : "warning"} showIcon title={syncable
-          ? `该角色已有 ${syncable} 条有效授权。下一步需为新增权限选择数据范围并同步，否则对这些授权对象不生效。`
+          ? `该角色已有 ${syncable} 条有效授权。下一步将默认勾选同步并按「全部」预填数据范围（仅支持本人的项默认「本人」），可按需调整后预览保存。`
           : "该角色暂无有效授权。保存后还需在「授权管理」把角色分配给人员、部门或职位。"} />
       </Space>}
     </Form>

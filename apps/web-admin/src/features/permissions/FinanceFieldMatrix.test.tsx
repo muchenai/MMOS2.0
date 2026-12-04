@@ -22,13 +22,16 @@ it("shows every finance resource present in the catalogue with backend labels", 
   expect(screen.getByText("银行账号")).toBeVisible();
   expect(screen.getByRole("checkbox", { name: "account_number 修改" })).toBeEnabled();
 });
-it("keeps independently configured read scopes when toggling edit", () => {
+it("keeps independently configured read scopes when toggling edit and defaults newly checked edit to all", () => {
   const change = vi.fn();
   const scopes: Scope[] = permissions.slice(0, 2).map((p, i) => ({ permission_code: p.code, scope: i ? "all" : "self", department_ids: [], person_ids: [] }));
   render(<AppProviders><FinanceFieldMatrix permissions={permissions} selectedCodes={scopes.map(s => s.permission_code)} scopes={scopes} onChange={change} /></AppProviders>);
   expect(screen.getByText("各动作范围不同")).toBeVisible();
   fireEvent.click(screen.getByRole("checkbox", { name: "taxpayer_id 修改" }));
-  expect(change.mock.calls[0][1].slice(0, 2)).toEqual(scopes);
+  expect(change.mock.calls[0][1]).toEqual([
+    ...scopes,
+    { permission_code: permissions[2].code, scope: "all", department_ids: [], person_ids: [] },
+  ]);
   expect(change.mock.calls[0][0]).toEqual([...scopes.map(s => s.permission_code), permissions[2].code]);
 });
 
@@ -36,15 +39,15 @@ it("bulk-selects a finance resource without duplicating existing scopes or toggl
   const change = vi.fn();
   const readOnly = { ...permissions[3], integration_status: "pending" };
   const rows = [...permissions.slice(0, 3), readOnly];
-  const existing: Scope[] = [{ permission_code: permissions[0].code, scope: "all", department_ids: [], person_ids: [] }];
+  const existing: Scope[] = [{ permission_code: permissions[0].code, scope: "self", department_ids: [], person_ids: [] }];
   const view = render(<AppProviders><FinanceFieldMatrix permissions={rows} selectedCodes={[permissions[0].code, readOnly.code]} scopes={existing} bulkSelect onChange={change} /></AppProviders>);
   fireEvent.click(screen.getByRole("checkbox", { name: "选择invoice全部字段权限" }));
   expect(change).toHaveBeenCalledTimes(1);
   expect(change.mock.calls[0][0]).toEqual([permissions[0].code, readOnly.code, permissions[1].code, permissions[2].code]);
   expect(change.mock.calls[0][1]).toEqual([
-    { permission_code: permissions[0].code, scope: "all", department_ids: [], person_ids: [] },
-    { permission_code: permissions[1].code, scope: "self", department_ids: [], person_ids: [] },
-    { permission_code: permissions[2].code, scope: "self", department_ids: [], person_ids: [] },
+    { permission_code: permissions[0].code, scope: "self", department_ids: [], person_ids: [] },
+    { permission_code: permissions[1].code, scope: "all", department_ids: [], person_ids: [] },
+    { permission_code: permissions[2].code, scope: "all", department_ids: [], person_ids: [] },
   ]);
   const fullCodes = change.mock.calls[0][0] as string[];
   const fullScopes = change.mock.calls[0][1] as Scope[];
