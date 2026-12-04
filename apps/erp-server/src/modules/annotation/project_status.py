@@ -34,14 +34,11 @@ CURRENT_PROJECT_STATUS_VALUES = (
     ProjectStatus.ENDED,
     ProjectStatus.WAITING_QUOTE,
     ProjectStatus.QUOTING,
-    ProjectStatus.ESTABLISHED,
     ProjectStatus.WAITING_START,
     ProjectStatus.OPERATING,
     ProjectStatus.PAUSED,
     ProjectStatus.STAGE_DELIVERED,
     ProjectStatus.FINAL_DELIVERED,
-    ProjectStatus.ACCEPTING,
-    ProjectStatus.SETTLING,
     ProjectStatus.CLOSED,
 )
 _PROJECT_STATUS_LITERALS = [
@@ -105,14 +102,12 @@ TERMINAL_PROJECT_STATUSES = frozenset(
 PROJECT_STATUS_TRANSITIONS = {
     ProjectStatus.TRIAL: frozenset(
         {
-            ProjectStatus.QUOTING,
             ProjectStatus.WAITING_QUOTE,
             ProjectStatus.RETROSPECTIVE,
         }
     ),
     ProjectStatus.RETROSPECTIVE: frozenset(
         {
-            ProjectStatus.QUOTING,
             ProjectStatus.WAITING_QUOTE,
             ProjectStatus.ENDED,
         }
@@ -120,34 +115,41 @@ PROJECT_STATUS_TRANSITIONS = {
     ProjectStatus.QUOTING: frozenset(
         {
             ProjectStatus.RETROSPECTIVE,
-            ProjectStatus.ESTABLISHED,
             ProjectStatus.WAITING_QUOTE,
+            ProjectStatus.WAITING_START,
+            ProjectStatus.OPERATING,
         }
     ),
     ProjectStatus.WAITING_QUOTE: frozenset(
         {
             ProjectStatus.RETROSPECTIVE,
-            ProjectStatus.ESTABLISHED,
             ProjectStatus.QUOTING,
         }
     ),
-    ProjectStatus.ESTABLISHED: frozenset({ProjectStatus.OPERATING}),
+    ProjectStatus.WAITING_START: frozenset({ProjectStatus.OPERATING}),
     ProjectStatus.OPERATING: frozenset(
         {
-            ProjectStatus.ACCEPTING,
             ProjectStatus.PAUSED,
+            ProjectStatus.STAGE_DELIVERED,
+            ProjectStatus.CLOSED,
         }
     ),
-    ProjectStatus.PAUSED: frozenset({ProjectStatus.OPERATING}),
-    ProjectStatus.DELIVERY_COMPLETED: frozenset({ProjectStatus.CLOSED}),
-    ProjectStatus.ACCEPTING: frozenset(
+    ProjectStatus.STAGE_DELIVERED: frozenset(
         {
             ProjectStatus.OPERATING,
-            ProjectStatus.SETTLING,
+            ProjectStatus.PAUSED,
+            ProjectStatus.CLOSED,
         }
     ),
-    ProjectStatus.SETTLING: frozenset({ProjectStatus.CLOSED}),
-    ProjectStatus.CLOSED: frozenset({ProjectStatus.DELIVERY_COMPLETED}),
+    ProjectStatus.PAUSED: frozenset(
+        {
+            ProjectStatus.OPERATING,
+            ProjectStatus.STAGE_DELIVERED,
+            ProjectStatus.CLOSED,
+        }
+    ),
+    ProjectStatus.DELIVERY_COMPLETED: frozenset({ProjectStatus.CLOSED}),
+    ProjectStatus.CLOSED: frozenset(),
     ProjectStatus.ENDED: frozenset(),
     ProjectStatus.VOIDED: frozenset(),
     ProjectStatus.CANCELLED: frozenset(),

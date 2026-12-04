@@ -122,7 +122,6 @@ def test_attachment_purpose_requires_owning_rights(settings, purpose, read, writ
     [
         ("PAUSE", "pause_project_execution", "OPERATING", "PAUSED"),
         ("RESUME", "resume_project_execution", "PAUSED", "OPERATING"),
-        ("UPDATE_PLAN", "update_project_execution_plan", "ESTABLISHED", "ESTABLISHED"),
     ],
 )
 def test_independent_execution_actions(settings, action, code, status, result):
@@ -133,7 +132,10 @@ def test_independent_execution_actions(settings, action, code, status, result):
     ctx.project.status = status
     ctx.project.save()
     command = dict(
-        version=ctx.project.version, action=action, reason="合成操作", project_plan="合成计划"
+        version=ctx.project.version,
+        action=action,
+        reason="合成操作",
+        idempotency_key=f"retained-{action}-{ctx.project.version}",
     )
     with pytest.raises(PermissionDenied):
         annotation.project_delivery_action(ctx.actor, ctx.project.pk, command)

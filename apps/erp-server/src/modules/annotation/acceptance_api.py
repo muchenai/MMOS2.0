@@ -11,7 +11,6 @@ from modules.iam.types import FinanceFieldAccessMap
 from . import services
 from .acceptance_schemas import (
     AcceptanceAction,
-    AcceptanceConfirm,
     AcceptanceCreate,
     AcceptanceGroupApprove,
     AcceptanceGroupOut,
@@ -22,7 +21,6 @@ from .acceptance_schemas import (
     AcceptanceReview,
     AcceptanceTaxCorrection,
     AcceptanceUpdate,
-    AcceptanceVoid,
     AcceptanceZeroComplete,
 )
 from .models.acceptance import AcceptanceStatus
@@ -88,16 +86,6 @@ def acceptance_review(request, acceptance_id: PositiveId, payload: AcceptanceRev
 @router.post("acceptances/{acceptance_id}/tax-corrections", response={200: AcceptanceOut, **ERRORS})
 def acceptance_tax_correction(request, acceptance_id: PositiveId, payload: AcceptanceTaxCorrection):
     return services.correct_acceptance_tax(request.auth, acceptance_id, payload.model_dump())
-
-
-@router.post("acceptances/{acceptance_id}/confirm", response={200: AcceptanceOut, **ERRORS})
-def acceptance_confirm(request, acceptance_id: PositiveId, payload: AcceptanceConfirm):
-    return services.acceptance_confirm(request.auth, acceptance_id, payload.model_dump())
-
-
-@router.post("acceptances/{acceptance_id}/void", response={200: AcceptanceOut, **ERRORS})
-def acceptance_void(request, acceptance_id: PositiveId, payload: AcceptanceVoid):
-    return services.acceptance_void(request.auth, acceptance_id, payload.model_dump())
 
 
 @router.post("acceptances/{acceptance_id}/withdraw", response={200: AcceptanceOut, **ERRORS})

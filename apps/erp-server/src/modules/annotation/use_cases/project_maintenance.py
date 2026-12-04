@@ -44,7 +44,9 @@ TARGETS = {
 
 
 def maintenance_allowed(actor, project, action, *, authorization=None):
-    if not actor.is_active or project.flow_revision < 7 or action not in PERMISSIONS:
+    if not actor.is_active or project.is_legacy or action not in PERMISSIONS:
+        return False
+    if action == "CONFIRM_OPERATING" and project.flow_revision < 7:
         return False
     person_id = authorization.person_id if authorization else active_person_id(actor)
     own = project.pm_id is not None and person_id == project.pm_id
@@ -70,8 +72,10 @@ def maintenance_allowed(actor, project, action, *, authorization=None):
 
 
 def maintenance_actions(actor, project, *, authorization=None):
+    if project.is_legacy:
+        return []
     states = {
-        "OPERATING": ["PAUSE", "CONFIRM_OPERATING"],
+        "OPERATING": ["PAUSE", "CONFIRM_OPERATING"] if project.flow_revision >= 7 else ["PAUSE"],
         "STAGE_DELIVERED": ["PAUSE"],
         "PAUSED": ["RESUME"],
     }
@@ -143,7 +147,7 @@ def record_project_maintenance(actor, project_id, data):
     now = timezone.now()
     before = project.status
     target = TARGETS[action]
-    if action in {"RESUME", "CONFIRM_OPERATING"}:
+    if project.flow_revision >= 7 and action in {"RESUME", "CONFIRM_OPERATING"}:
         from .stage_invoice_lifecycle import outstanding_stage_acceptances
 
         if outstanding_stage_acceptances(project).exists():
@@ -215,10 +219,7 @@ def _process_event(event_id, *, force=False):
         finish_monthly_maintenance(
             fact.project, {"maintenance_event_id": fact.pk}, now=fact.processed_at
         )
-        if (
-            fact.payload["action"] in {"PAUSE", "STAGE_DELIVER", "FINAL_DELIVER"}
-            and fact.project.status != "OPERATING"
-        ):
+        if fact.payload["action"] == "PAUSE" and fact.project.status != "OPERATING":
             for item in ProjectWorkItem.objects.filter(
                 project=fact.project,
                 kind="OUTPUT_INACTIVITY",

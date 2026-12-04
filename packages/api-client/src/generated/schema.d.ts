@@ -159,23 +159,6 @@ export interface paths {
         patch: operations["modules_annotation_acceptance_api_acceptance_update"];
         trace?: never;
     };
-    "/api/v1/annotation-projects/acceptances/{acceptance_id}/confirm": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Acceptance Confirm */
-        post: operations["modules_annotation_acceptance_api_acceptance_confirm"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/annotation-projects/acceptances/{acceptance_id}/retry-billing": {
         parameters: {
             query?: never;
@@ -238,23 +221,6 @@ export interface paths {
         put?: never;
         /** Acceptance Tax Correction */
         post: operations["modules_annotation_acceptance_api_acceptance_tax_correction"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/annotation-projects/acceptances/{acceptance_id}/void": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Acceptance Void */
-        post: operations["modules_annotation_acceptance_api_acceptance_void"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11002,25 +10968,6 @@ export interface components {
             /** Version */
             version: number;
         };
-        /** AcceptanceConfirm */
-        AcceptanceConfirm: {
-            /** Accepted */
-            accepted: boolean;
-            /** Confirmed On */
-            confirmed_on?: string | null;
-            /**
-             * Evidence Url
-             * @default
-             */
-            evidence_url: string;
-            /**
-             * Reason
-             * @default
-             */
-            reason: string;
-            /** Version */
-            version: number;
-        };
         /** AcceptanceCreate */
         AcceptanceCreate: {
             /** Acceptance File Id */
@@ -11614,13 +11561,6 @@ export interface components {
             tax_basis?: ("INCLUSIVE" | "EXCLUSIVE") | null;
             /** Title */
             title?: string | null;
-            /** Version */
-            version: number;
-        };
-        /** AcceptanceVoid */
-        AcceptanceVoid: {
-            /** Reason */
-            reason: string;
             /** Version */
             version: number;
         };
@@ -19169,42 +19109,17 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "ESTABLISH" | "START" | "FINAL_REVIEW" | "REOPEN" | "SETTLE" | "CLOSE" | "PAUSE" | "RESUME" | "UPDATE_PLAN" | "STAGE_DELIVER" | "FINAL_DELIVER" | "CONFIRM_OPERATING";
-            /**
-             * Archive Url
-             * @default
-             */
-            archive_url: string;
-            /**
-             * Customer Confirmation Url
-             * @default
-             */
-            customer_confirmation_url: string;
+            action: "PAUSE" | "RESUME" | "CONFIRM_OPERATING";
             /**
              * Idempotency Key
              * @default
              */
             idempotency_key: string;
             /**
-             * Internal Approval Url
-             * @default
-             */
-            internal_approval_url: string;
-            /**
-             * Project Plan
-             * @default
-             */
-            project_plan: string;
-            /**
              * Reason
              * @default
              */
             reason: string;
-            /**
-             * Scope Complete
-             * @default false
-             */
-            scope_complete: boolean;
             /** Version */
             version: number;
         };
@@ -36262,77 +36177,6 @@ export interface operations {
             };
         };
     };
-    modules_annotation_acceptance_api_acceptance_confirm: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                acceptance_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AcceptanceConfirm"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AcceptanceOut"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
     modules_annotation_acceptance_api_acceptance_retry_billing: {
         parameters: {
             query?: never;
@@ -36558,77 +36402,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["AcceptanceTaxCorrection"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AcceptanceOut"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    modules_annotation_acceptance_api_acceptance_void: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                acceptance_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AcceptanceVoid"];
             };
         };
         responses: {

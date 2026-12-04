@@ -6,7 +6,6 @@ import type { Schema } from "../projects/api";
 import { ApiError, api } from "../projects/api";
 import { ResourceState } from "../projects/ResourceState";
 import { useResource } from "../projects/useResource";
-import { ProjectLifecycle } from "../projects/ProjectLifecycle";
 import { safeLink } from "../projects/fieldDefinitions";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { enumLabel } from "../../shared/presentation/enumPresentation";
@@ -76,7 +75,6 @@ function Content({ projectId, onChanged, navigate }: { projectId: number; onChan
       ? <section className="stage-detail-section"><h2>报价内容</h2><QuotationForm key={`${quote?.quote_id ?? "new"}-${quote?.version ?? 0}`} context={context} onChanged={changed} onDenied={state.deny} onCancel={quote && quote.status !== "DRAFT" ? () => setEditing(false) : undefined} /></section>
       : quote ? <div className={quote.capabilities.can_review ? "quotation-review-workspace" : undefined}><section className="stage-detail-section">
         <h2>当前报价</h2><QuotationReadOnly quote={quote} compact />
-        {quote.status === "SUCCEEDED" && project.status === "ESTABLISHED" && <ProjectLifecycle projectId={projectId} projectVersion={project.version} executionPlan={project.execution_plan} actions={project.lifecycle_actions as Schema["DeliveryAction"]["action"][]} onChanged={changed} onDenied={state.deny} />}
       </section><QuotationActions key={`${quote.quote_id}-${quote.version}`} quote={quote} onChanged={changed} onDenied={state.deny} /></div> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无报价内容" />}
   </>;
   const history = <section className="stage-detail-section">

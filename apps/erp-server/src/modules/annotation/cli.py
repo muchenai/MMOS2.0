@@ -579,13 +579,6 @@ def with_effective_actions(kind, result):
             candidates = []
         if kind == "quotation" and get("commercial_workflow_version", 2) != 2:
             candidates = []
-        if kind == "acceptance" and get("workflow_version", 1) == 1:
-            for flag, action in (
-                ("can_confirm", "confirm"),
-                ("can_customer_return", "customer-return"),
-            ):
-                if get(flag):
-                    candidates.append("acceptance." + action)
         if (
             kind == "application"
             and get("project_type") == "ORDINARY"

@@ -57,15 +57,50 @@ def test_normal_project_reassignment_hands_off_without_hr_processing_permission(
 
 @pytest.mark.django_db
 def test_normal_project_closure_hands_off_without_hr_processing_permission(settings):
-    from tests.test_granular_project_delivery import payload, setup_action
+    from django.utils import timezone
+    from tests.granular_settlement_helpers import create_settlement_context
 
     from modules.annotation import services as annotation
+    from modules.approval.services import open_business_task
 
     settings.HR_ONBOARDING_ENABLED = True
-    ctx = setup_action(settings, "CLOSE", "SETTLING")
-    grant_operation(ctx.person, "annotation.close_project", "self")
+    ctx = create_settlement_context(settings)
+    ctx.batch.workflow_version = 2
+    ctx.batch.is_final = True
+    ctx.batch.status = "SUBMITTED"
+    ctx.batch.acceptance_no = f"YS{ctx.batch.pk:06d}"
+    ctx.batch.tax_basis = "EXCLUSIVE"
+    ctx.batch.submitted_by = ctx.other
+    ctx.batch.period_start = timezone.localdate()
+    ctx.batch.period_end = timezone.localdate()
+    ctx.batch.save(
+        update_fields=[
+            "workflow_version",
+            "is_final",
+            "status",
+            "acceptance_no",
+            "tax_basis",
+            "submitted_by",
+            "period_start",
+            "period_end",
+        ]
+    )
+    open_business_task(
+        approval_type="PROJECT_ACCEPTANCE",
+        object_type="acceptance_batch",
+        object_id=ctx.batch.pk,
+        initiator_id=ctx.other.pk,
+        round=1,
+        snapshot={},
+    )
+    grant_operation(ctx.person, "annotation.view_acceptance", "self")
+    grant_operation(ctx.person, "annotation.approve_acceptance", "self")
     candidate = Candidate.objects.create(source_key="normal-close", training_project=ctx.project)
-    annotation.project_delivery_action(ctx.actor, ctx.project.pk, payload(ctx, "CLOSE"))
+    annotation.acceptance_review(
+        ctx.actor,
+        ctx.batch.pk,
+        {"version": ctx.batch.version, "approve": True, "tax_basis": "EXCLUSIVE"},
+    )
     row = OnboardingHandoff.objects.get(candidate=candidate)
     assert row.trigger == "PROJECT_ENDED"
     assert row.state == "NEEDS_REVIEW"

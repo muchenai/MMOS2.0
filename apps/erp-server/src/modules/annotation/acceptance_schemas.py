@@ -20,18 +20,12 @@ class AcceptanceTaxInput(StrictSchema):
     tax_amount: Amount | None = None
 
 
-class AcceptanceInput(AcceptanceTaxInput):
-    title: NonEmpty = Field(max_length=200)
-    delivery_scope: NonEmpty
-    amount: Amount
-    material_url: str = Field(default="", max_length=2000)
-    is_final: bool = False
-
-
-class AcceptanceCreate(AcceptanceInput):
+class AcceptanceCreate(AcceptanceTaxInput):
     title: NonEmpty | None = Field(default=None, max_length=200)
     delivery_scope: NonEmpty | None = None
+    amount: V2Amount
     material_url: str | None = Field(default=None, max_length=2000)
+    is_final: bool = False
     project_id: PositiveId
     workflow_version: int | None = None
     idempotency_key: NonEmpty | None = Field(default=None, max_length=64)
@@ -44,10 +38,12 @@ class AcceptanceCreate(AcceptanceInput):
     remarks: str = ""
 
 
-class AcceptanceUpdate(AcceptanceInput):
+class AcceptanceUpdate(AcceptanceTaxInput):
     title: NonEmpty | None = Field(default=None, max_length=200)
     delivery_scope: NonEmpty | None = None
+    amount: V2Amount
     material_url: str | None = Field(default=None, max_length=2000)
+    is_final: bool = False
     version: PositiveId
     period_start: date | None = None
     period_end: date | None = None
@@ -102,17 +98,6 @@ class AcceptanceReview(AcceptanceAction, AcceptanceTaxInput):
 
 
 class AcceptanceZeroComplete(StrictSchema):
-    reason: NonEmpty = Field(max_length=1000)
-
-
-class AcceptanceConfirm(AcceptanceAction):
-    accepted: bool
-    evidence_url: str = Field(default="", max_length=2000)
-    confirmed_on: date | None = None
-    reason: str = Field(default="", max_length=1000)
-
-
-class AcceptanceVoid(AcceptanceAction):
     reason: NonEmpty = Field(max_length=1000)
 
 

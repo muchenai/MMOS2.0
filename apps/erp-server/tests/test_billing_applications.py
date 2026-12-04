@@ -300,39 +300,45 @@ def test_legacy_single_reconciliation_waits_for_pmo_composition():
 
 def test_confirmed_v1_acceptance_can_enter_pmo_application_without_fabricated_approval():
     from django.utils import timezone
-    from tests.test_staged_acceptance import setup_batch
+    from tests.test_staged_acceptance import seed_legacy_v1_batch
 
-    from modules.annotation.models import AcceptanceBillingRequest
+    from modules.annotation.models import AcceptanceBillingRequest, AcceptanceEvent
+    from modules.annotation.use_cases.acceptances import _snapshot
 
-    pmo, pm, _, row, _ = setup_batch()
-    submitted = action(pm, row, "submit").json()
-    reviewed = action(pmo, submitted, "review", approve=True).json()
-    confirmed = action(
-        pmo,
-        reviewed,
-        "confirm",
-        accepted=True,
+    pmo, _, _, batch = seed_legacy_v1_batch(
+        status="ACCEPTED",
+        confirmed_on=timezone.localdate(),
         evidence_url="https://example.com/customer-confirmation",
-        confirmed_on=timezone.localdate().isoformat(),
-    ).json()
+    )
+    pmo_user_id = pmo.session["_auth_user_id"]
+    AcceptanceEvent.objects.create(
+        batch=batch, action="APPROVE", recorded_by_id=pmo_user_id, before={}, after={}
+    )
+    AcceptanceEvent.objects.create(
+        batch=batch,
+        action="CONFIRM",
+        recorded_by_id=pmo_user_id,
+        before={},
+        after=_snapshot(batch),
+    )
     candidates = pmo.get(BASE + "/candidates")
     assert candidates.status_code == 200, candidates.content
     assert candidates.json()["count"] == 1
+    confirmed = {"acceptance_id": batch.pk, "version": batch.version}
     response = post(pmo, BASE, application_payload([confirmed]))
     assert response.status_code == 200, response.content
-    request = AcceptanceBillingRequest.objects.get(batch_id=confirmed["acceptance_id"])
+    request = AcceptanceBillingRequest.objects.get(batch_id=batch.pk)
     assert request.source_event.action == "CONFIRM"
     assert request.batch.events.filter(action="APPROVE").count() == 1
     assert request.batch.approved_at is None
 
 
 def test_unproven_v1_accepted_row_is_reported_for_review():
-    from tests.test_staged_acceptance import setup_batch
+    from tests.test_staged_acceptance import seed_legacy_v1_batch
 
     from modules.annotation.services import reconcile_billing_applications
 
-    pmo, _, _, row, _ = setup_batch()
-    AcceptanceBatch.objects.filter(pk=row["acceptance_id"]).update(status="ACCEPTED")
+    pmo, _, _, batch = seed_legacy_v1_batch(status="ACCEPTED")
     report = reconcile_billing_applications(None)
     assert report["singles"][0]["disposition"] == "REVIEW_REQUIRED"
     assert pmo.get(BASE + "/candidates").json()["count"] == 0

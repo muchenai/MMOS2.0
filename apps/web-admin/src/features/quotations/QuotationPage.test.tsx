@@ -470,11 +470,11 @@ it("allows correcting a draft after a definitive submission validation failure",
   await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
 });
 
-it("offers controlled start after successful quotation with a plan", async () => {
+it("does not expose legacy manual start after successful quotation on an established project", async () => {
   current = { ...context, latest_quote: { ...quote, status: "SUCCEEDED", stage: "SUCCEEDED", project_status: "ESTABLISHED" }, capabilities: quote.capabilities };
-  const baseGet = get.getMockImplementation()!;
-  get.mockImplementation((path: string, ...args: unknown[]) => path.endsWith("projects/{project_id}") ? Promise.resolve(ok({ status: "ESTABLISHED", version: 8, execution_plan: "计划", lifecycle_actions: ["START"] })) : baseGet(path, ...args));
-  await open(); expect(await screen.findByRole("button", { name: "开始执行" })).toBeInTheDocument();
+  await open();
+  await screen.findByText("报价成功");
+  expect(screen.queryByRole("button", { name: "开始执行" })).not.toBeInTheDocument();
 });
 
 it("keeps conflict input and displays refresh guidance", async () => {

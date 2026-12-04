@@ -22,7 +22,6 @@ from modules.organization.services import lock_structure_mutation
 from ..models import (
     ProjectQuote,
     ProjectQuoteEvent,
-    ProjectStatusHistory,
 )
 from ..quotation_schemas import (
     QuotationCreate,
@@ -264,28 +263,6 @@ def quotation_create(actor, data):
     if previous and previous.status != "RETURNED":
         raise HttpError(409, "项目已有活动或已通过报价")
     validate_material(actor, project, payload)
-    if project.commercial_workflow_version == 1:
-        project.commercial_workflow_version = 2
-        project.status = "WAITING_QUOTE"
-        project.version += 1
-        project.save(
-            update_fields=["commercial_workflow_version", "status", "version", "updated_at"]
-        )
-        ProjectStatusHistory.objects.create(
-            project=project,
-            from_status="QUOTING",
-            to_status="WAITING_QUOTE",
-            changed_by_id=actor.pk,
-            reason="首次主动报价接入新流程",
-        )
-        record_business_operation(
-            actor=actor,
-            action="project.quotation_workflow_upgraded",
-            object_type="project",
-            object_id=project.pk,
-            before={"commercial_workflow_version": 1, "status": "QUOTING"},
-            after={"commercial_workflow_version": 2, "status": "WAITING_QUOTE"},
-        )
     fields = {
         field: payload[field]
         for field in (

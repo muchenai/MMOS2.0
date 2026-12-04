@@ -12,7 +12,7 @@ from modules.iam.services import (
 from .access import search_projects, visible_projects
 from .project_read_authorization import ProjectReadAuthorization
 
-CREATION_STATES = {1: {"OPERATING"}, 2: {"OPERATING", "PAUSED"}}
+PRE_REV7_CREATION_STATES = {"OPERATING", "PAUSED"}
 REV7_CREATION_STATES = {"OPERATING", "PAUSED", "STAGE_DELIVERED", "FINAL_DELIVERED"}
 
 MEMBER_ACCEPTANCE_ACTIONS = {
@@ -48,9 +48,7 @@ def allowed_acceptance_quote(actor, project, authorization, *, standing):
 def creation_status_allowed(project):
     if project.flow_revision >= 7:
         return not project.is_legacy and project.status in REV7_CREATION_STATES
-    return not project.is_legacy and project.status in CREATION_STATES.get(
-        project.commercial_workflow_version, set()
-    )
+    return not project.is_legacy and project.status in PRE_REV7_CREATION_STATES
 
 
 def can_create_acceptance(actor, project, *, authorization=None):
@@ -112,10 +110,9 @@ def acceptance_project_options(actor, *, search="", offset=0, limit=20):
         rows = rows.exclude(pm_id=person_id) if person_id else rows
     elif scope != "all":
         rows = rows.filter(pm_id=person_id) if person_id else rows.none()
-    allowed = Q(pk__in=[])
-    for version, states in CREATION_STATES.items():
-        allowed |= Q(flow_revision__lt=7, commercial_workflow_version=version, status__in=states)
-    allowed |= Q(flow_revision__gte=7, status__in=REV7_CREATION_STATES)
+    allowed = Q(flow_revision__lt=7, status__in=PRE_REV7_CREATION_STATES) | Q(
+        flow_revision__gte=7, status__in=REV7_CREATION_STATES
+    )
     rows = rows.filter(Q(flow_revision__lt=7) | Q(pm_id=person_id)) | visible.filter(
         pk__in=member_ids
     )

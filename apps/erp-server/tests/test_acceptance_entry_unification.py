@@ -1,10 +1,10 @@
-"""New full-form batches on pre-V2 projects preserve existing V1 records."""
+"""New full-form batches on pre-V2 projects preserve existing V1 records read-only."""
 
 import pytest
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
 from tests.test_acceptance_v2 import BASE, action, post
-from tests.test_staged_acceptance import setup_batch
+from tests.test_staged_acceptance import seed_legacy_v1_batch
 
 from modules.annotation import services
 from modules.annotation.models import AcceptanceBatch, Project
@@ -26,7 +26,7 @@ def login_settings(settings):
     settings.SESSION_COOKIE_SECURE = False
 
 
-def new_payload(pm, project, *, final=False):
+def new_payload(pm, project, *, final=False, workflow_version=2):
     evidence = FileObject.objects.create(
         project=project,
         uploader_id=pm.session["_auth_user_id"],
@@ -38,9 +38,8 @@ def new_payload(pm, project, *, final=False):
         size=1,
         checksum="0" * 64,
     )
-    return dict(
+    payload = dict(
         project_id=project.pk,
-        workflow_version=2,
         idempotency_key="full-form-legacy",
         amount="0.00",
         tax_basis="EXCLUSIVE",
@@ -51,13 +50,17 @@ def new_payload(pm, project, *, final=False):
         remarks="full form",
         is_final=final,
     )
+    if workflow_version is not None:
+        payload["workflow_version"] = workflow_version
+    return payload
 
 
-def test_v1_project_accepts_explicit_v2_without_rewriting_legacy_batch():
-    pmo, pm, project, old, _ = setup_batch()
+@pytest.mark.parametrize("explicit_version", [2, None])
+def test_v1_project_routes_new_acceptances_to_v2_and_keeps_legacy_batch_read_only(explicit_version):
+    pmo, pm, project, old = seed_legacy_v1_batch(status="ACCEPTED")
     assert project.commercial_workflow_version == 1
-    old_snapshot = AcceptanceBatch.objects.filter(pk=old["acceptance_id"]).values().get()
-    payload = new_payload(pm, project)
+    old_snapshot = AcceptanceBatch.objects.filter(pk=old.pk).values().get()
+    payload = new_payload(pm, project, workflow_version=explicit_version)
     created = post(pm, BASE, payload)
     assert created.status_code == 200, created.content
     row = created.json()
@@ -66,7 +69,7 @@ def test_v1_project_accepts_explicit_v2_without_rewriting_legacy_batch():
     assert row["quantity_description"] == "12.5"
     assert row["evidence_file_id"] == payload["evidence_file_id"]
     assert row["remarks"] == "full form"
-    assert row["sequence"] == old["sequence"] + 1
+    assert row["sequence"] == old.sequence + 1
     replay = post(pm, BASE, payload)
     assert replay.status_code == 200 and replay.json()["acceptance_id"] == row["acceptance_id"]
     submitted = action(pm, row, "submit")
@@ -76,15 +79,17 @@ def test_v1_project_accepts_explicit_v2_without_rewriting_legacy_batch():
     approved = action(pmo, submitted.json(), "review", approve=True)
     assert approved.status_code == 200, approved.content
     assert approved.json()["status"] == "ACCEPTED"
-    assert AcceptanceBatch.objects.filter(pk=old["acceptance_id"]).values().get() == old_snapshot
+    assert AcceptanceBatch.objects.filter(pk=old.pk).values().get() == old_snapshot
     project.refresh_from_db()
     assert project.commercial_workflow_version == 1 and project.status == "OPERATING"
-    assert action(pm, old, "submit").status_code == 200
+    # Historical V1 batches cannot be mutated via submit/review/patch.
+    assert (
+        action(pm, {"acceptance_id": old.pk, "version": old.version}, "submit").status_code == 409
+    )
 
 
 def test_v2_final_on_old_project_keeps_finance_access_and_blocks_new_acceptance():
-    pmo, pm, project, old, _ = setup_batch()
-    AcceptanceBatch.objects.filter(pk=old["acceptance_id"]).update(status="VOIDED")
+    pmo, pm, project, old = seed_legacy_v1_batch(status="VOIDED")
     response = post(pm, BASE, new_payload(pm, project, final=True))
     assert response.status_code == 200, response.content
     submitted = action(pm, response.json(), "submit")
@@ -102,7 +107,7 @@ def test_v2_final_on_old_project_keeps_finance_access_and_blocks_new_acceptance(
 
 @pytest.mark.parametrize("state,legacy", [("CLOSED", False), ("OPERATING", True)])
 def test_unified_form_does_not_bypass_archived_or_closed_projects(state, legacy):
-    _, pm, project, _, _ = setup_batch()
+    _, pm, project, _ = seed_legacy_v1_batch()
     payload = new_payload(pm, project)
     project.status = state
     project.is_legacy = legacy
@@ -114,7 +119,7 @@ def test_unified_form_does_not_bypass_archived_or_closed_projects(state, legacy)
 
 
 def test_full_form_still_requires_evidence_before_submit_and_preserves_idempotency():
-    _, pm, project, _, _ = setup_batch()
+    _, pm, project, _ = seed_legacy_v1_batch()
     payload = new_payload(pm, project)
     payload["evidence_file_id"] = None
     result = post(pm, BASE, payload)
@@ -125,8 +130,7 @@ def test_full_form_still_requires_evidence_before_submit_and_preserves_idempoten
 
 
 def test_v1_final_cannot_be_duplicated_by_new_form():
-    _, pm, project, old, _ = setup_batch()
-    AcceptanceBatch.objects.filter(pk=old["acceptance_id"]).update(is_final=True)
+    _, pm, project, old = seed_legacy_v1_batch(is_final=True, status="ACCEPTED")
     response = post(pm, BASE, new_payload(pm, project, final=True))
     assert response.status_code == 409, response.content
     assert AcceptanceBatch.objects.filter(project=project).count() == 1
@@ -152,59 +156,19 @@ def test_explicit_v2_cannot_bypass_missing_granular_create_permission(settings):
     assert AcceptanceBatch.objects.filter(project=ctx.project).count() == before
 
 
-@pytest.mark.parametrize("legacy_status", ["DRAFT", "SUBMITTED", "INTERNAL_APPROVED"])
-def test_final_approval_waits_for_old_batches_to_finish(legacy_status):
-    from django.utils import timezone
+def test_retired_final_review_delivery_action_is_rejected_and_v2_final_closes_project():
+    from tests.test_project_delivery import delivery
 
-    pmo, pm, project, old, _ = setup_batch()
-    if legacy_status != "DRAFT":
-        old_response = action(pm, old, "submit")
-        assert old_response.status_code == 200
-        old = old_response.json()
-    if legacy_status == "INTERNAL_APPROVED":
-        old_response = action(pmo, old, "review", approve=True)
-        assert old_response.status_code == 200
-        old = old_response.json()
+    pmo, pm, project, _ = seed_legacy_v1_batch(status="VOIDED")
     created = post(pm, BASE, new_payload(pm, project, final=True))
     assert created.status_code == 200, created.content
     submitted = action(pm, created.json(), "submit")
     assert submitted.status_code == 200, submitted.content
-    final = submitted.json()
-    blocked = action(pmo, final, "review", approve=True)
-    assert blocked.status_code == 409, blocked.content
+    response = delivery(pm, project, "FINAL_REVIEW")
+    assert response.status_code == 422, response.content
     project.refresh_from_db()
     assert project.status == "OPERATING"
-    assert AcceptanceBatch.objects.get(pk=final["acceptance_id"]).status == "SUBMITTED"
-    if legacy_status == "DRAFT":
-        old = action(pm, old, "submit").json()
-    if legacy_status != "INTERNAL_APPROVED":
-        old = action(pmo, old, "review", approve=True).json()
-    completed = action(
-        pmo,
-        old,
-        "confirm",
-        accepted=True,
-        evidence_url="https://example.com/legacy-confirmed",
-        confirmed_on=timezone.localdate().isoformat(),
-    )
-    assert completed.status_code == 200, completed.content
-    approved = action(pmo, final, "review", approve=True)
+    approved = action(pmo, submitted.json(), "review", approve=True)
     assert approved.status_code == 200, approved.content
     project.refresh_from_db()
     assert project.status == "CLOSED"
-
-
-def test_old_project_final_review_cannot_capture_new_v2_final():
-    from tests.test_project_delivery import delivery
-
-    pmo, pm, project, old, _ = setup_batch()
-    AcceptanceBatch.objects.filter(pk=old["acceptance_id"]).update(status="VOIDED")
-    created = post(pm, BASE, new_payload(pm, project, final=True))
-    assert created.status_code == 200, created.content
-    submitted = action(pm, created.json(), "submit")
-    assert submitted.status_code == 200, submitted.content
-    response = delivery(pm, project, "FINAL_REVIEW", scope_complete=True)
-    assert response.status_code == 409, response.content
-    project.refresh_from_db()
-    assert project.status == "OPERATING"
-    assert action(pmo, submitted.json(), "review", approve=True).status_code == 200

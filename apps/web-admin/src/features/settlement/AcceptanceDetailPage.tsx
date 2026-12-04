@@ -1,7 +1,7 @@
 import { FilePreviewLink } from "../../shared/files/FilePreviewLink";
 import { AcceptanceHistory } from "./AcceptanceHistory";
 import { useCallback, useEffect } from "react";
-import { Descriptions, Space } from "antd";
+import { Descriptions, Space, Tag } from "antd";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { CommercialDetail } from "@mmos/ui";
 import { ApiError } from "../projects/api";
@@ -14,7 +14,6 @@ import { handoffFailureMessage } from "./handoffMessage";
 import { settlementApi } from "./api";
 import { companyLabel } from "../projects/customerContactDefinitions";
 import { AcceptanceTaxCorrection } from "./AcceptanceTax";
-import { AcceptanceActions } from "./AcceptanceActions";
 import { AcceptanceV2Actions } from "./AcceptanceV2";
 
 const invoiceLabels: Record<string, string> = { NOT_APPLICABLE: "未产生开票申请", PENDING: "待开票", UNINVOICED: "待开票", PARTIAL: "部分开票", COMPLETED: "已处理", INVOICED: "已开票", NO_INVOICE_REQUIRED: "无需开票", HIDDEN: "无权查看" };
@@ -46,7 +45,7 @@ export function AcceptanceDetailPage({ id, capabilities, navigate, onBack, onDen
       ]),
     ]} />
     <AcceptanceTaxCorrection batch={row} onChanged={state.reload} onDenied={state.deny} />
-    {row.workflow_version === 2 ? <AcceptanceV2Actions navigate={navigate} batch={row} onChanged={state.reload} onDenied={state.deny} /> : <AcceptanceActions batch={row} onChanged={state.reload} onDenied={state.deny} />}
+    {row.workflow_version === 2 ? <AcceptanceV2Actions navigate={navigate} batch={row} onChanged={state.reload} onDenied={state.deny} /> : <Tag>历史V1验收（只读）</Tag>}
     {canUseObjectAction(capabilities, "annotation.view_acceptance_history", row.can_view_history) && <section><h2>操作记录</h2><AcceptanceHistory revisions={row.revisions} /></section>}
   </Space>}</CommercialDetail>;
 }

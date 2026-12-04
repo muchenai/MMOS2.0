@@ -21,9 +21,9 @@ type TrialListItem = Schema["TrialListItem"];
 type TrialStatus = Schema["TrialStatus"];
 const trialStatuses: TrialStatus[] = ["IN_PROGRESS", "RETROSPECTIVE", "SUCCEEDED", "FAILED"];
 const projectStatuses: Schema["ProjectStatus"][] = [
-  "TRIAL", "RETROSPECTIVE", "ENDED", "WAITING_QUOTE", "QUOTING", "ESTABLISHED",
+  "TRIAL", "RETROSPECTIVE", "ENDED", "WAITING_QUOTE", "QUOTING",
   "WAITING_START", "OPERATING", "PAUSED", "STAGE_DELIVERED", "FINAL_DELIVERED",
-  "ACCEPTING", "SETTLING", "CLOSED",
+  "CLOSED",
 ];
 
 const shownDate = formatDateTime;

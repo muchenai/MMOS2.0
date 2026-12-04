@@ -151,9 +151,12 @@ def test_maintenance_records_fact_and_finishes_month_item(action, target):
 def test_pm_confirm_keeps_status_and_pmo_cannot_deliver():
     user, manager, project = operating()
     assert maintain(user, project, "CONFIRM_OPERATING")["project_status"] == "OPERATING"
-    for action in ("STAGE_DELIVER", "FINAL_DELIVER", "CONFIRM_OPERATING"):
-        with pytest.raises(PermissionDenied):
+    with pytest.raises(PermissionDenied):
+        maintain(manager, project, "CONFIRM_OPERATING")
+    for action in ("STAGE_DELIVER", "FINAL_DELIVER"):
+        with pytest.raises(HttpError) as error:
             maintain(manager, project, action)
+        assert error.value.status_code == 422
 
 
 def test_pause_survives_notice_failure_and_recovers_once(django_capture_on_commit_callbacks):
@@ -413,7 +416,7 @@ def test_granular_owner_actions_and_pending_acceptance_do_not_lock_maintenance(s
     }
     PermissionScope.objects.filter(pk=grant.pk).update(is_active=False)
     with pytest.raises(PermissionDenied):
-        maintain(ctx.actor, ctx.project, "STAGE_DELIVER")
+        maintain(ctx.actor, ctx.project, "CONFIRM_OPERATING")
     # Transaction-test flushes remove data-migration-only permissions in a reused test DB.
     from django.contrib.auth.models import Permission
     from django.contrib.contenttypes.models import ContentType
