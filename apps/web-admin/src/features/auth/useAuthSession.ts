@@ -66,19 +66,13 @@ export function useAuthSession() {
         if (current !== generation.current) return;
         const currentSession = sessionRef.current;
         if (!currentSession?.authenticated || !currentSession.user) {
-          setError("无法读取登录状态，请检查网络后重试。");
+          setError("当前网络连接异常，请直接点击飞书登录或刷新页面重试。");
         }
       })
       .finally(() => {
         if (current === generation.current) setLoading(false);
       });
   }, []);
-
-  const refresh = useCallback(() => {
-    setLoading(true);
-    setError("");
-    return readSession();
-  }, [readSession]);
 
   useEffect(() => {
     void readSession();
@@ -127,5 +121,5 @@ export function useAuthSession() {
     }
   };
 
-  return { session, loading, error, loggingOut, refresh, login, logout };
+  return { session, loading, error, loggingOut, login, logout };
 }

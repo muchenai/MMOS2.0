@@ -17,7 +17,6 @@ function EmployeeApp() {
         session={auth.session}
         error={auth.error}
         onLogin={auth.login}
-        onRetry={() => void auth.refresh()}
       />
     );
   }
