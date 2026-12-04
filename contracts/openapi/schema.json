@@ -16,50 +16,6 @@
         "title": "AcceptanceAction",
         "type": "object"
       },
-      "AcceptanceConfirm": {
-        "additionalProperties": false,
-        "properties": {
-          "accepted": {
-            "title": "Accepted",
-            "type": "boolean"
-          },
-          "confirmed_on": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Confirmed On"
-          },
-          "evidence_url": {
-            "default": "",
-            "maxLength": 2000,
-            "title": "Evidence Url",
-            "type": "string"
-          },
-          "reason": {
-            "default": "",
-            "maxLength": 1000,
-            "title": "Reason",
-            "type": "string"
-          },
-          "version": {
-            "exclusiveMinimum": 0,
-            "title": "Version",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "version",
-          "accepted"
-        ],
-        "title": "AcceptanceConfirm",
-        "type": "object"
-      },
       "AcceptanceCreate": {
         "additionalProperties": false,
         "properties": {
@@ -1995,28 +1951,6 @@
           "version"
         ],
         "title": "AcceptanceUpdate",
-        "type": "object"
-      },
-      "AcceptanceVoid": {
-        "additionalProperties": false,
-        "properties": {
-          "reason": {
-            "maxLength": 1000,
-            "minLength": 1,
-            "title": "Reason",
-            "type": "string"
-          },
-          "version": {
-            "exclusiveMinimum": 0,
-            "title": "Version",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "version",
-          "reason"
-        ],
-        "title": "AcceptanceVoid",
         "type": "object"
       },
       "AcceptanceZeroComplete": {
@@ -19964,7 +19898,7 @@
             "items": {
               "type": "string"
             },
-            "maxItems": 56,
+            "maxItems": 44,
             "title": "Scopes",
             "type": "array"
           }
@@ -26300,32 +26234,11 @@
         "properties": {
           "action": {
             "enum": [
-              "ESTABLISH",
-              "START",
-              "FINAL_REVIEW",
-              "REOPEN",
-              "SETTLE",
-              "CLOSE",
               "PAUSE",
               "RESUME",
-              "UPDATE_PLAN",
-              "STAGE_DELIVER",
-              "FINAL_DELIVER",
               "CONFIRM_OPERATING"
             ],
             "title": "Action",
-            "type": "string"
-          },
-          "archive_url": {
-            "default": "",
-            "maxLength": 2000,
-            "title": "Archive Url",
-            "type": "string"
-          },
-          "customer_confirmation_url": {
-            "default": "",
-            "maxLength": 2000,
-            "title": "Customer Confirmation Url",
             "type": "string"
           },
           "idempotency_key": {
@@ -26334,28 +26247,11 @@
             "title": "Idempotency Key",
             "type": "string"
           },
-          "internal_approval_url": {
-            "default": "",
-            "maxLength": 2000,
-            "title": "Internal Approval Url",
-            "type": "string"
-          },
-          "project_plan": {
-            "default": "",
-            "maxLength": 4000,
-            "title": "Project Plan",
-            "type": "string"
-          },
           "reason": {
             "default": "",
             "maxLength": 1000,
             "title": "Reason",
             "type": "string"
-          },
-          "scope_complete": {
-            "default": false,
-            "title": "Scope Complete",
-            "type": "boolean"
           },
           "version": {
             "exclusiveMinimum": 0,
@@ -26868,7 +26764,7 @@
             "items": {
               "type": "string"
             },
-            "maxItems": 56,
+            "maxItems": 44,
             "minItems": 1,
             "title": "Scopes",
             "type": "array"
@@ -76654,105 +76550,6 @@
         ]
       }
     },
-    "/api/v1/annotation-projects/acceptances/{acceptance_id}/confirm": {
-      "post": {
-        "operationId": "modules_annotation_acceptance_api_acceptance_confirm",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "acceptance_id",
-            "required": true,
-            "schema": {
-              "exclusiveMinimum": 0,
-              "title": "Acceptance Id",
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AcceptanceConfirm"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AcceptanceOut"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          }
-        },
-        "security": [
-          {
-            "ErpSessionAuth": []
-          }
-        ],
-        "summary": "Acceptance Confirm",
-        "tags": [
-          "annotation-projects",
-          "annotation-acceptances"
-        ]
-      }
-    },
     "/api/v1/annotation-projects/acceptances/{acceptance_id}/retry-billing": {
       "post": {
         "operationId": "modules_annotation_acceptance_api_acceptance_retry_billing",
@@ -77143,105 +76940,6 @@
           }
         ],
         "summary": "Acceptance Tax Correction",
-        "tags": [
-          "annotation-projects",
-          "annotation-acceptances"
-        ]
-      }
-    },
-    "/api/v1/annotation-projects/acceptances/{acceptance_id}/void": {
-      "post": {
-        "operationId": "modules_annotation_acceptance_api_acceptance_void",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "acceptance_id",
-            "required": true,
-            "schema": {
-              "exclusiveMinimum": 0,
-              "title": "Acceptance Id",
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AcceptanceVoid"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AcceptanceOut"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          }
-        },
-        "security": [
-          {
-            "ErpSessionAuth": []
-          }
-        ],
-        "summary": "Acceptance Void",
         "tags": [
           "annotation-projects",
           "annotation-acceptances"

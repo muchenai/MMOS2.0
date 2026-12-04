@@ -178,7 +178,6 @@ def domain_preview(actor, command_id, params, *, lock=False):
     from erp_server.business import validated
 
     from ..models import (
-        AcceptanceBatch,
         ProjectOutputConfiguration,
         ProjectTrial,
     )
@@ -272,33 +271,6 @@ def domain_preview(actor, command_id, params, *, lock=False):
         )
         impact.update(cancel_pending_tasks=True, creates=["project", "trial"])
         return SensitivePreview(canonical_params, bindings, impact)
-    if command_id.startswith("acceptance."):
-        from ..acceptance_schemas import AcceptanceConfirm
-        from . import acceptances
-
-        if AcceptanceBatch.objects.filter(pk=params["id"], workflow_version=2).exists():
-            raise HttpError(409, "此命令仅支持旧版验收")
-        operation = {
-            "acceptance.confirm": "confirm_acceptance",
-            "acceptance.customer-return": "return_customer_acceptance",
-            "acceptance.void": "void_acceptance",
-        }[command_id]
-        batch = acceptances._locked(
-            actor, params["id"], params["version"], operation=operation, lock=lock
-        )
-        project = batch.project
-        if command_id == "acceptance.void":
-            if batch.status not in acceptances.EDITABLE or acceptances._invoiced(batch):
-                raise HttpError(409, "当前验收状态或已开票分摊不允许作废")
-        else:
-            data = validated(AcceptanceConfirm, {k: v for k, v in params.items() if k != "id"})
-            acceptances.validate_customer_confirmation(batch, data)
-        bindings.update(project=_project_facts(project), commercial=_commercial_facts(project))
-        impact.update(
-            is_final=batch.is_final,
-            may_reopen_project=bool(batch.is_final and command_id == "acceptance.customer-return"),
-        )
-        return SensitivePreview(canonical_params, bindings, impact)
     if command_id == "trial.result":
         from ..schemas import TrialResultInput
         from . import trials
@@ -347,11 +319,7 @@ def domain_preview(actor, command_id, params, *, lock=False):
             json.dumps(bindings.pop("outputs"), sort_keys=True).encode()
         ).hexdigest()
         if data["result"] == "SUCCESS":
-            target = (
-                "WAITING_QUOTE"
-                if project.flow_revision == 7 or project.commercial_workflow_version == 2
-                else "QUOTING"
-            )
+            target = "WAITING_QUOTE"
         elif project.flow_revision < 7:
             target = "ENDED"
         else:
@@ -380,31 +348,26 @@ def domain_preview(actor, command_id, params, *, lock=False):
             bindings["target_pm"] = _people_facts([pm.pk])
             impact.update(pm_id=pm.pk, sync_revision7_work_items=project.flow_revision == 7)
     elif command_id.startswith("project.delivery."):
-        from .delivery import execution_plan, validate_delivery_action
+        from .delivery import execution_plan
         from .project_maintenance import maintenance_actions, maintenance_allowed
 
         action = params["action"]
-        if action in {"STAGE_DELIVER", "FINAL_DELIVER"}:
-            from erp_server.cli import CliError
-
-            raise CliError("COMMAND_NOT_ENABLED", 409)
+        if not maintenance_allowed(actor, project, action):
+            raise PermissionDenied
+        check_version(project, params["version"])
+        if action not in maintenance_actions(actor, project):
+            raise HttpError(409, "当前项目状态不允许此操作")
+        if action == "PAUSE" and not params["reason"].strip():
+            raise HttpError(422, "请填写暂停原因")
+        outstanding = []
         if project.flow_revision >= 7:
-            if not maintenance_allowed(actor, project, action):
-                raise PermissionDenied
-            check_version(project, params["version"])
-            if action not in maintenance_actions(actor, project):
-                raise HttpError(409, "当前项目状态不允许此操作")
-            if action == "PAUSE" and not params["reason"].strip():
-                raise HttpError(422, "请填写暂停原因")
             from .stage_invoice_lifecycle import outstanding_stage_acceptances
 
             outstanding = _facts(outstanding_stage_acceptances(project), "id", "version", "status")
             bindings["outstanding_stage_acceptances"] = outstanding
-            target = (
-                "PAUSED" if action == "PAUSE" else "STAGE_DELIVERED" if outstanding else "OPERATING"
-            )
-        else:
-            target = validate_delivery_action(actor, project, dict(params))
+        target = (
+            "PAUSED" if action == "PAUSE" else "STAGE_DELIVERED" if outstanding else "OPERATING"
+        )
         bindings.update(
             commercial=_commercial_facts(project), execution_plan=execution_plan(project)
         )

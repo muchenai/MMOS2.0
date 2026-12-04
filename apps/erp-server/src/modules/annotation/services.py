@@ -19,14 +19,12 @@ from .use_cases.acceptance_v2 import (
     acceptance_withdraw_v2,
 )
 from .use_cases.acceptances import (
-    acceptance_confirm,
     acceptance_create,
     acceptance_detail,
     acceptance_list,
     acceptance_review,
     acceptance_submit,
     acceptance_update,
-    acceptance_void,
 )
 from .use_cases.access import capabilities
 from .use_cases.application_candidates import application_candidates
@@ -392,8 +390,6 @@ __all__ = [
     "acceptance_update",
     "acceptance_submit",
     "acceptance_review",
-    "acceptance_confirm",
-    "acceptance_void",
     "permission_conversion_blockers",
     "capabilities",
     "create_pmo_application",
@@ -1004,15 +1000,6 @@ __all__ += [
     "recover_acceptance_group_handoffs",
     "retry_acceptance_group_handoff",
 ]
-
-
-def reconcile_final_acceptance_closure(actor, project_id, *, version):
-    from .use_cases.billing_closure import reconcile_final_acceptance_closure as execute
-
-    return execute(actor, project_id, version=version)
-
-
-__all__ += ["reconcile_final_acceptance_closure"]
 
 
 # Operating calculation facade: task and source modules call only this public boundary.

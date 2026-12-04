@@ -148,7 +148,6 @@ def test_pm_mapping_preserves_exact_operations_and_self_scope(admin, ready):
         "annotation.withdraw_acceptance",
         "annotation.pause_project_execution",
         "annotation.resume_project_execution",
-        "annotation.update_project_execution_plan",
         "annotation.manage_project_output_configuration",
         "annotation.view_project",
         "annotation.view_project_history",
@@ -170,10 +169,6 @@ def test_pm_mapping_preserves_exact_operations_and_self_scope(admin, ready):
         "annotation.create_acceptance",
         "annotation.edit_acceptance",
         "annotation.submit_acceptance",
-        "annotation.void_acceptance",
-        "annotation.start_project_execution",
-        "annotation.request_final_acceptance",
-        "annotation.reopen_project_execution",
     }
     assert not services.business_has_permission(
         actor, "annotation.update_project_progress", owner_person_id=person.pk + 1
@@ -439,7 +434,6 @@ def test_pmo_keeps_management_actions_but_review_still_requires_policy(admin, re
         "annotation.retry_acceptance_billing",
         "annotation.pause_project_execution",
         "annotation.resume_project_execution",
-        "annotation.update_project_execution_plan",
         "annotation.manage_project_output_configuration",
         "annotation.view_project_notifications",
         "annotation.view_available_requirements",
@@ -473,16 +467,7 @@ def test_pmo_keeps_management_actions_but_review_still_requires_policy(admin, re
         "annotation.create_acceptance",
         "annotation.edit_acceptance",
         "annotation.submit_acceptance",
-        "annotation.void_acceptance",
-        # 验收审核/退回需要 PMO 审核策略资格，不随管理来源复制。
-        "annotation.confirm_acceptance",
-        "annotation.return_customer_acceptance",
-        "annotation.establish_project",
-        "annotation.start_project_execution",
-        "annotation.request_final_acceptance",
-        "annotation.reopen_project_execution",
-        "annotation.start_project_settlement",
-        "annotation.close_project",
+        # 验收审核/退回需要 PMO 审核策略资格，不随管理来源复制；旧 V1 流转权限已退役。
     }
     assert not services.project_reviewer_eligible(actor)
     assert not services.business_has_permission(actor, "annotation.direct_create_project")

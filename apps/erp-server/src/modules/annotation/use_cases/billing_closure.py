@@ -75,20 +75,3 @@ def sync_project_billing_closure(actor, project_id):
             "final_acceptance_id": finals[0].pk,
         },
     )
-
-
-@transaction.atomic
-def reconcile_final_acceptance_closure(actor, project_id, *, version):
-    """Explicit, permission-checked repair for approved historical V2 projects."""
-    from ninja.errors import HttpError
-
-    from .access import project_for_actor
-    from .settlement_access import require_operation
-
-    project = project_for_actor(actor, project_id, lock=True)
-    require_operation(actor, project, "annotation.close_project")
-    if project.version != version:
-        raise HttpError(409, "项目已更新，请重新核对")
-    sync_project_billing_closure(actor, project.pk)
-    project.refresh_from_db()
-    return {"project_id": project.pk, "status": project.status, "version": project.version}

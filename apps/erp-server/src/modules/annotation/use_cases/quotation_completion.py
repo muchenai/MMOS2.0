@@ -30,8 +30,4 @@ def establish_quoted_project(actor, project, quote, reason):
         return
     from .delivery import _transition
 
-    _transition(actor, project, "ESTABLISHED", reason, {"quote_id": quote.pk})
-    if not quote.project_plan.strip():
-        _transition(
-            actor, project, "OPERATING", "无项目计划，报价通过后开始执行", {"quote_id": quote.pk}
-        )
+    _transition(actor, project, "OPERATING", reason or "报价通过后开始执行", {"quote_id": quote.pk})

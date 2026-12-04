@@ -12,38 +12,16 @@ from .acceptance_schemas import AcceptanceOut
 class DeliveryAction(StrictSchema):
     version: PositiveId
     action: Literal[
-        "ESTABLISH",
-        "START",
-        "FINAL_REVIEW",
-        "REOPEN",
-        "SETTLE",
-        "CLOSE",
         "PAUSE",
         "RESUME",
-        "UPDATE_PLAN",
-        "STAGE_DELIVER",
-        "FINAL_DELIVER",
         "CONFIRM_OPERATING",
     ]
     reason: str = Field(default="", max_length=1000)
     idempotency_key: str = Field(default="", max_length=128)
-    internal_approval_url: str = Field(default="", max_length=2000)
-    customer_confirmation_url: str = Field(default="", max_length=2000)
-    archive_url: str = Field(default="", max_length=2000)
-    scope_complete: bool = False
-    project_plan: str = Field(default="", max_length=4000)
 
     @model_validator(mode="after")
     def validate_reason(self):
         if not self.reason.strip():
-            if self.action not in {
-                "PAUSE",
-                "RESUME",
-                "STAGE_DELIVER",
-                "FINAL_DELIVER",
-                "CONFIRM_OPERATING",
-            }:
-                raise ValueError("请填写操作说明")
             self.reason = ""
         return self
 

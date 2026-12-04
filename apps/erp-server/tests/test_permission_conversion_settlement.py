@@ -42,11 +42,8 @@ RECEIPT = {
 MANAGER = {
     "annotation.approve_acceptance",
     "annotation.return_acceptance",
-    "annotation.confirm_acceptance",
-    "annotation.return_customer_acceptance",
-    "annotation.establish_project",
-    "annotation.start_project_settlement",
-    "annotation.close_project",
+    "annotation.pause_project_execution",
+    "annotation.resume_project_execution",
 }
 REVIEW = {"annotation.approve_acceptance", "annotation.return_acceptance"}
 OLD_MANAGER = {
@@ -64,6 +61,8 @@ def admin():
 @pytest.fixture
 def ctx(settings):
     result = create_settlement_context(settings)
+    result.batch.workflow_version = 2
+    result.batch.save(update_fields=["workflow_version"])
     BusinessPermissionCutover.objects.filter(pk=1).update(mode="LEGACY")
     PermissionScope.objects.all().delete()
     return result
@@ -142,17 +141,43 @@ def test_pm_public_acceptance_edit_survives_without_manager_or_finance(admin, ct
     assert annotation.acceptance_detail(ctx.actor, ctx.batch.pk)["can_edit"] is True
     assert all(
         not services.business_has_permission(ctx.actor, code)
-        for code in MANAGER | READS | INVOICE | RECEIPT
+        for code in REVIEW | READS | INVOICE | RECEIPT
     )
     assert (
-        services.business_permission_scope(ctx.actor, "annotation.start_project_execution")
+        services.business_permission_scope(ctx.actor, "annotation.pause_project_execution")
         == "self"
     )
 
 
 def _submit(ctx):
+    from modules.approval.services import open_business_task
+
+    ctx.batch.workflow_version = 2
     ctx.batch.status = "SUBMITTED"
-    ctx.batch.save(update_fields=["status"])
+    ctx.batch.acceptance_no = ctx.batch.acceptance_no or f"YSC{ctx.batch.pk:06d}"
+    ctx.batch.tax_basis = "EXCLUSIVE"
+    ctx.batch.submitted_by = ctx.other
+    ctx.batch.period_start = timezone.localdate()
+    ctx.batch.period_end = timezone.localdate()
+    ctx.batch.save(
+        update_fields=[
+            "workflow_version",
+            "status",
+            "acceptance_no",
+            "tax_basis",
+            "submitted_by",
+            "period_start",
+            "period_end",
+        ]
+    )
+    open_business_task(
+        approval_type="PROJECT_ACCEPTANCE",
+        object_type="acceptance_batch",
+        object_id=ctx.batch.pk,
+        initiator_id=ctx.other.pk,
+        round=1,
+        snapshot={},
+    )
 
 
 def _review_phases(report, actor):
@@ -216,7 +241,7 @@ def test_pmo_policy_reviewer_keeps_acceptance_review(admin, ctx, layout):
     apply(admin, report)
     assert services.project_reviewer_eligible(ctx.actor)
     assert annotation.acceptance_detail(ctx.actor, ctx.batch.pk)["can_approve"] is True
-    assert _approve(ctx, "PMO 审核人")["status"] == "INTERNAL_APPROVED"
+    assert _approve(ctx, "PMO 审核人")["status"] == "ACCEPTED"
 
 
 def test_policy_role_holder_without_management_blocks_conversion(admin, ctx):

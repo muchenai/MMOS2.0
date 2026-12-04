@@ -66,24 +66,14 @@ NEW_CHANGE_ACTIONS = (
     "annotation.withdraw_acceptance",
     "annotation.pause_project_execution",
     "annotation.resume_project_execution",
-    "annotation.update_project_execution_plan",
     "annotation.create_acceptance",
     "annotation.edit_acceptance",
     "annotation.submit_acceptance",
-    "annotation.void_acceptance",
-    "annotation.start_project_execution",
-    "annotation.request_final_acceptance",
-    "annotation.reopen_project_execution",
 )
 NEW_MANAGER_ACTIONS = (
     "annotation.retry_acceptance_billing",
     "annotation.approve_acceptance",
     "annotation.return_acceptance",
-    "annotation.confirm_acceptance",
-    "annotation.return_customer_acceptance",
-    "annotation.establish_project",
-    "annotation.start_project_settlement",
-    "annotation.close_project",
 )
 FINANCIAL_MAPPINGS = {
     "annotation.view_settlement": (

@@ -153,8 +153,8 @@ def test_trial_success_enters_quoting_list():
     _pmo, pm, project, trial = _approved_trial()
     succeeded = _record_result(pm, trial)
     assert succeeded.status_code == 200, succeeded.content
-    assert succeeded.json()["project_status"] == "QUOTING"
-    quoting = pm.get("/api/v1/annotation-projects/projects?status=QUOTING")
+    assert succeeded.json()["project_status"] == "WAITING_QUOTE"
+    quoting = pm.get("/api/v1/annotation-projects/projects?status=WAITING_QUOTE")
     assert quoting.status_code == 200
     assert [row["project_id"] for row in quoting.json()["items"]] == [project.pk]
 
@@ -263,7 +263,7 @@ def test_success_result_uses_server_time_and_enters_quoting():
     result_at = datetime.fromisoformat(body["first_result_at"])
     assert before <= result_at <= after
     project.refresh_from_db()
-    assert project.status == "QUOTING"
+    assert project.status == "WAITING_QUOTE"
     assert ProjectStatusHistory.objects.filter(project=project).count() == 2
     from modules.annotation.models import ProjectTrialResultRevision
 
@@ -340,9 +340,9 @@ def test_pmo_can_correct_failure_to_success_before_review_finishes():
         content_type="application/json",
     )
     assert corrected.status_code == 200, corrected.content
-    assert corrected.json()["project_status"] == "QUOTING"
+    assert corrected.json()["project_status"] == "WAITING_QUOTE"
     project.refresh_from_db()
-    assert project.status == "QUOTING"
+    assert project.status == "WAITING_QUOTE"
 
 
 def test_pmo_can_correct_result_before_completion_without_overwriting_first_time():

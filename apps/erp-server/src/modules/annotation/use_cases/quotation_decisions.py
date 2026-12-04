@@ -12,7 +12,6 @@ from modules.iam.services import (
 )
 
 from ..decisions import ActionDecision
-from ..models import ProjectQuote
 from ..project_status import ProjectStatus
 
 ELIGIBILITY_MESSAGES = {
@@ -112,35 +111,7 @@ def quotation_eligibility_decision(project, source, *, review=False):
             if project.status == (ProjectStatus.QUOTING if review else ProjectStatus.WAITING_QUOTE)
             else _denied("business.quotation_project_state")
         )
-    if project.status != ProjectStatus.QUOTING:
-        return _denied("business.quotation_legacy_state")
-    if hasattr(project, "_legacy_quotation_eligible"):
-        return (
-            ActionDecision(True)
-            if project._legacy_quotation_eligible
-            else _denied("business.quotation_legacy_history")
-        )
-    # Historical JSON has no trustworthy project relation. Keep the conservative
-    # global check and the list's preloaded history result without guessing links.
-    if ProjectQuote.objects.filter(is_legacy=True).exists():
-        return _denied("business.quotation_unattributed_history")
-    if (
-        ProjectQuote.objects.filter(project=project).exists()
-        or project.status_history.filter(to_status="ESTABLISHED").exists()
-        or any(
-            getattr(project, relation).exists()
-            for relation in ("receivables", "invoices", "payment_plans", "acceptance_batches")
-        )
-    ):
-        return _denied("business.quotation_project_history")
-    from ..models.settlement import SettlementInvoice, SettlementReceipt
-
-    if (
-        SettlementInvoice.objects.filter(project=project).exists()
-        or SettlementReceipt.objects.filter(project=project).exists()
-    ):
-        return _denied("business.quotation_financial_history")
-    return ActionDecision(True)
+    return _denied("business.quotation_legacy_state")
 
 
 def quotation_eligibility_reason(decision):

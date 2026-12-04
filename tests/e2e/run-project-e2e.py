@@ -401,10 +401,10 @@ def seed(fixtures):
         "name": output_project.project_name,
         "code": output_project.project_code,
     }
-    # Historical V1 scenarios keep their original domain flow. They never
-    # downgrade a project created by today's V2 approval/quotation workflow.
+    # Historical V1 project fixtures start in OPERATING so unified V2 acceptance
+    # and maintenance flows exercise them without retired V1 manual transitions.
     output["legacy_granular_projects"] = []
-    for index, status in enumerate(("OPERATING", "OPERATING", "QUOTING", "QUOTING")):
+    for index, status in enumerate(("OPERATING", "OPERATING", "OPERATING", "OPERATING")):
         requirement = ProjectRequirement.objects.create(
             name=f"合成历史细权需求-{index}",
             customer=legacy_customer,

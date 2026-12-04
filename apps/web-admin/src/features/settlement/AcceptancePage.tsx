@@ -1,6 +1,6 @@
 import { FilePreviewLink } from "../../shared/files/FilePreviewLink";
 import { useCallback, useState } from "react";
-import { Alert, Button, Descriptions, Input, Modal, Pagination, Select, Space, Table } from "antd";
+import { Alert, Button, Descriptions, Input, Modal, Pagination, Select, Space, Table, Tag } from "antd";
 import { CommercialListPage, ProjectNameCell, clickableRow } from "@mmos/ui";
 import { usePilotFilters } from "../../shared/navigation/pilotNavigation";
 import { FileTextOutlined, PlusOutlined } from "@ant-design/icons";
@@ -8,7 +8,6 @@ import { useResource } from "../projects/useResource";
 import { useProjectTableDrag } from "../projects/useProjectTableDrag";
 import { ResourceState } from "../projects/ResourceState";
 import { settlementApi, type Acceptance } from "./api";
-import { AcceptanceActions } from "./AcceptanceActions";
 import { AcceptanceV2Actions, AcceptanceV2Editor } from "./AcceptanceV2";
 import { api } from "../projects/api";
 import { safeLink } from "../projects/fieldDefinitions";
@@ -37,7 +36,7 @@ export function AcceptanceTable({ items, capabilities, navigate, onChanged, onDe
     { title: "申报金额（元）", width: 160, dataIndex: "amount" }, { title: "验收状态", width: 130, render: (_, row) => <EnumTag domain="acceptance" value={row.status} label={row.workflow_version === 1 && row.status === "SUBMITTED" ? "待内部审核" : row.workflow_version === 1 && row.status === "ACCEPTED" ? "客户已确认" : labels[row.status] ?? row.status} /> },
     { title: "项目状态", width: 120, dataIndex: "project_status", render: (value: string) => <EnumTag domain="project" value={value} /> },
     { title: "开票结果", width: 130, render: (_, row) => row.workflow_version === 2 ? invoiceLabels[row.invoice_status] ?? row.invoice_status ?? "—" : "历史流程" },
-    { title: "操作", width: 260, render: (_, row) => <Space wrap><Button type="link" onClick={() => onSelect ? onSelect(row.acceptance_id) : setSelectedId(row.acceptance_id)}>查看详情</Button>{row.workflow_version === 2 ? <AcceptanceV2Actions navigate={navigate} batch={row} onChanged={onChanged} onDenied={onDenied} /> : <AcceptanceActions capabilities={capabilities} batch={row} onChanged={onChanged} onDenied={onDenied} />}</Space> },
+    { title: "操作", width: 260, render: (_, row) => <Space wrap><Button type="link" onClick={() => onSelect ? onSelect(row.acceptance_id) : setSelectedId(row.acceptance_id)}>查看详情</Button>{row.workflow_version === 2 ? <AcceptanceV2Actions navigate={navigate} batch={row} onChanged={onChanged} onDenied={onDenied} /> : <Tag>历史V1验收（只读）</Tag>}</Space> },
   ]} />
     <Modal
       title={selected ? `第 ${selected.sequence} 批 · ${selected.title}` : "验收详情"}

@@ -235,7 +235,7 @@ def test_all_runtime_operations_integrated_still_blocks_real_apply(monkeypatch, 
     monkeypatch.setattr(
         conversion,
         "IMPLEMENTED_CONVERSION_OPERATIONS",
-        conversion.IMPLEMENTED_CONVERSION_OPERATIONS - {"annotation.close_project"},
+        conversion.IMPLEMENTED_CONVERSION_OPERATIONS - {"annotation.pause_project_execution"},
     )
     for code, definition in list(BUSINESS_CATALOG.items()):
         monkeypatch.setitem(
@@ -257,11 +257,15 @@ def test_all_runtime_operations_integrated_still_blocks_real_apply(monkeypatch, 
     )
     assert set(report["converter_coverage"]["implemented_operations"]) == set(
         BUSINESS_CATALOG
-    ) - conversion.MANUAL_ONLY_OPERATIONS - {"annotation.close_project"}
+    ) - conversion.MANUAL_ONLY_OPERATIONS - {"annotation.pause_project_execution"}
     assert set(report["converter_coverage"]["implemented_operations"]) == set(
         BUSINESS_CATALOG
-    ) - set(report["converter_coverage"]["manual_only_operations"]) - {"annotation.close_project"}
-    assert report["converter_coverage"]["missing_operations"] == ["annotation.close_project"]
+    ) - set(report["converter_coverage"]["manual_only_operations"]) - {
+        "annotation.pause_project_execution"
+    }
+    assert report["converter_coverage"]["missing_operations"] == [
+        "annotation.pause_project_execution"
+    ]
     with pytest.raises(HttpError) as refused:
         services.apply_permission_conversion(
             actor, preview_token=report["preview_token"], reason="must remain blocked"
@@ -286,7 +290,7 @@ def test_converter_version_and_coverage_are_fingerprint_inputs(monkeypatch):
     monkeypatch.setattr(
         conversion,
         "IMPLEMENTED_CONVERSION_OPERATIONS",
-        conversion.IMPLEMENTED_CONVERSION_OPERATIONS - {"annotation.close_project"},
+        conversion.IMPLEMENTED_CONVERSION_OPERATIONS - {"annotation.pause_project_execution"},
     )
     assert conversion.configuration_fingerprint(now) != changed
 
@@ -301,7 +305,7 @@ def test_existing_preview_invalidates_on_converter_change(monkeypatch, change):
         monkeypatch.setattr(
             conversion,
             "IMPLEMENTED_CONVERSION_OPERATIONS",
-            conversion.IMPLEMENTED_CONVERSION_OPERATIONS - {"annotation.close_project"},
+            conversion.IMPLEMENTED_CONVERSION_OPERATIONS - {"annotation.pause_project_execution"},
         )
     with pytest.raises(HttpError) as stale:
         services.apply_permission_conversion(

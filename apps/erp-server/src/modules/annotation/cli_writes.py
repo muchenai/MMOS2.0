@@ -237,7 +237,6 @@ def write(actor, command_id, params):
 
     from . import services
     from .models import (
-        AcceptanceBatch,
         Customer,
         ProjectRequirement,
     )
@@ -331,13 +330,9 @@ def write(actor, command_id, params):
             if action == "update":
                 from .use_cases import acceptance_v2, acceptances
 
-                workflow = (
-                    acceptance_v2
-                    if AcceptanceBatch.objects.filter(pk=object_id, workflow_version=2).exists()
-                    else acceptances
-                )
-                actor = workflow._actor(actor)
-                row = workflow._locked(
+                acceptances._reject_legacy_v1_batch(actor, object_id)
+                actor = acceptance_v2._actor(actor)
+                row = acceptance_v2._locked(
                     actor, object_id, data["version"], operation="edit_acceptance"
                 )
                 if data.get("tax_basis") == "EXCLUSIVE":

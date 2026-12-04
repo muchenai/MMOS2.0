@@ -70,17 +70,6 @@ INPUTS = {
             "material_url",
         ),
     ),
-    "acceptance.confirm": _input(
-        "CliAcceptanceConfirm",
-        acceptance.AcceptanceConfirm,
-        ("version", "evidence_url", "confirmed_on", "reason"),
-    ),
-    "acceptance.customer-return": _input(
-        "CliAcceptanceCustomerReturn", acceptance.AcceptanceConfirm, ("version", "reason")
-    ),
-    "acceptance.void": _input(
-        "CliAcceptanceVoid", acceptance.AcceptanceVoid, ("version", "reason")
-    ),
     "settlement.billing-request.complete-zero": _input(
         "CliZeroComplete", acceptance.AcceptanceZeroComplete, ("reason",)
     ),
@@ -94,18 +83,9 @@ INPUTS["trial.result"] = create_model(
     **{name: (field.annotation, field) for name, field in _trial_fields.items() if name != "id"},
 )
 DELIVERY_FIELDS = {
-    "establish": ("internal_approval_url", "customer_confirmation_url"),
-    "start": (),
-    "final-review": ("scope_complete",),
-    "reopen": (),
-    "settle": (),
-    "close": ("archive_url",),
-    "update-plan": ("project_plan",),
     "pause": (),
     "resume": (),
     "confirm-operating": (),
-    "stage-deliver": (),
-    "final-deliver": (),
 }
 for action, fields in DELIVERY_FIELDS.items():
     INPUTS["project.delivery." + action] = _input(
@@ -138,10 +118,6 @@ def operations():
     for command, schema in INPUTS.items():
         delivery = command.startswith("project.delivery.")
         retired = command == "settlement.billing-request.complete-zero"
-        disabled = retired or command in {
-            "project.delivery.stage-deliver",
-            "project.delivery.final-deliver",
-        }
         mapped = delivery or command == "trial.result"
         specs.append(
             OperationSpec(
@@ -157,9 +133,6 @@ def operations():
                     "application.direct-initiate": "applications/{application_id}/direct-initiate",
                     "project.reassign": "projects/{project_id}/reassign",
                     "trial.result": "trials/{trial_id}/result",
-                    "acceptance.confirm": "acceptances/{acceptance_id}/confirm",
-                    "acceptance.customer-return": "acceptances/{acceptance_id}/confirm",
-                    "acceptance.void": "acceptances/{acceptance_id}/void",
                     "settlement.billing-request.complete-zero": (
                         "billing-requests/{request_id}/complete-zero"
                     ),
@@ -168,13 +141,9 @@ def operations():
                 idempotency_mode="required",
                 confirmation_mode="session",
                 idempotency_key_schema=specs[0].idempotency_key_schema,
-                availability="not_enabled" if disabled else "available",
-                reason_code="BILLING_APPLICATION_REQUIRED"
-                if retired
-                else ("DELIVERY_APPROVAL_REQUIRED" if disabled else None),
-                reason="请通过 PMO 开票申请办理"
-                if retired
-                else ("阶段和最终交付请使用ERP审批流程" if disabled else None),
+                availability="not_enabled" if retired else "available",
+                reason_code="BILLING_APPLICATION_REQUIRED" if retired else None,
+                reason="请通过 PMO 开票申请办理" if retired else None,
                 domain_idempotency_parameter="idempotency_key" if mapped else None,
                 domain_idempotency_mapping="sha256(command_id + ':' + outer_key)"
                 if mapped
@@ -192,12 +161,6 @@ def canonical(command_id, params):
             {k: v for k, v in data.items() if k not in {"id", "trial_id"}}
         )
         data.update(normalized.model_dump(mode="json", exclude={"idempotency_key"}))
-    elif command_id in {"acceptance.confirm", "acceptance.customer-return"}:
-        data["accepted"] = command_id == "acceptance.confirm"
-        normalized = acceptance.AcceptanceConfirm.model_validate(
-            {k: v for k, v in data.items() if k not in {"id", "trial_id"}}
-        )
-        data.update(normalized.model_dump(mode="json"))
     elif command_id == "trial.result":
         normalized = schemas.TrialResultInput.model_validate(
             {k: v for k, v in data.items() if k not in {"id", "trial_id"}}
@@ -244,12 +207,7 @@ def execute(actor, command_id, params, *, key, prepared):
         from .cli_finance import execute_prepared
 
         return execute_prepared(actor, command_id, params, key=key, prepared=prepared)
-    from erp_server.cli import CliError
-
     from . import services
-
-    if command_id in {"project.delivery.stage-deliver", "project.delivery.final-deliver"}:
-        raise CliError("COMMAND_NOT_ENABLED", 409)
 
     data = dict(params)
     object_id = data.pop("trial_id" if command_id == "trial.result" else "id")
@@ -265,9 +223,6 @@ def execute(actor, command_id, params, *, key, prepared):
                 "application.direct-initiate": "direct_initiate_application",
                 "project.reassign": "reassign_project",
                 "trial.result": "record_trial_result",
-                "acceptance.confirm": "acceptance_confirm",
-                "acceptance.customer-return": "acceptance_confirm",
-                "acceptance.void": "acceptance_void",
                 "settlement.billing-request.complete-zero": "complete_zero_request",
             }[command_id]
         )

@@ -7,14 +7,6 @@ const base = "/api/v1/annotation-projects/";
 const origin = `http://127.0.0.1:${process.env.PROJECT_E2E_FRONTEND_PORT}`;
 const captures = resolve(`test-results/project-${process.env.PROJECT_E2E_MODE}/quotation-ui`);
 test.use({ actionTimeout: 15_000 });
-async function completedRead(page: Page, path: string) {
-  const request = await page.waitForRequest(request => request.method() === "GET" && new URL(request.url()).pathname === path);
-  const response = await request.response();
-  expect(response).not.toBeNull();
-  expect(await response!.finished()).toBeNull();
-  expect(response!.status()).toBe(200);
-  return response!.json();
-}
 async function session(browser: Browser, role: string) {
   const context = await browser.newContext({ storageState: identities[role].storage });
   await context.route("**/*", route => new URL(route.request().url()).hostname === "127.0.0.1" ? route.continue() : route.abort());
@@ -203,14 +195,7 @@ test("quotation drafts, immutable returns, independent review and planned start 
     const approved = reviewPage.waitForResponse(response => /\/todos\/\d+\/review$/.test(new URL(response.url()).pathname));
     await reviewPage.getByRole("button", { name: "通过报价", exact: true }).click(); expect((await approved).status()).toBe(200);
     await writerPage.reload();
-    await drawer.getByRole("button", { name: "开始执行", exact: true }).click();
-    await writerPage.getByLabel("操作说明", { exact: true }).fill("计划确认后执行");
-    const startedReads = Promise.all([
-      completedRead(writerPage, `${base}projects/${id}/quotation-context`),
-      completedRead(writerPage, `${base}projects/${id}`),
-    ]);
-    await writerPage.locator(".ant-modal").getByRole("button", { name: /^确\s*定$/ }).click();
-    expect((await startedReads)[1].status).toBe("OPERATING");
+    await expect(drawer.getByRole("button", { name: "开始执行", exact: true })).toHaveCount(0);
     await expect(drawer.getByText("进行中", { exact: true })).toBeVisible();
     // Browser reload remounts the list with its default filter.
     await writerPage.getByRole("button", { name: "返回列表", exact: true }).click(); await expect(writerPage.getByRole("tab", { name: "全部", exact: true })).toHaveAttribute("aria-selected", "true");
