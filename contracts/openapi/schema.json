@@ -46523,7 +46523,8 @@
               "APPROVAL",
               "PERSONNEL_CONFIRM",
               "PERSONNEL_BACKFILL",
-              "PERSONNEL_RETURN"
+              "PERSONNEL_RETURN",
+              "PROJECT_QUOTATION"
             ],
             "title": "Kind",
             "type": "string"
@@ -72574,6 +72575,11 @@
           "project_work": {
             "default": 0,
             "title": "Project Work",
+            "type": "integer"
+          },
+          "quotation": {
+            "default": 0,
+            "title": "Quotation",
             "type": "integer"
           },
           "signing": {

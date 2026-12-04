@@ -217,6 +217,9 @@ def submit_locked(actor, project, quote, *, signing=None, key=None, request_hash
         )
         record_quote_event(actor, quote, "APPROVE", before=before, reason=reason)
         establish_quoted_project(actor, project, quote, reason)
+        from ..services import sync_project_quotation_work
+
+        sync_project_quotation_work(project)
     else:
         task = open_business_task(
             approval_type="PROJECT_QUOTATION",

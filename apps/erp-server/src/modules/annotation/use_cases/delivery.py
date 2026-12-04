@@ -349,9 +349,10 @@ def _transition(actor, project, target, reason, evidence):
             None if project.commercial_workflow_version == 2 else timezone.localdate()
         )
     project.save(update_fields=["status", "version", "started_on", "ended_on", "updated_at"])
-    from ..services import sync_project_signing_work
+    from ..services import sync_project_quotation_work, sync_project_signing_work
 
     sync_project_signing_work(project)
+    sync_project_quotation_work(project)
     history = ProjectStatusHistory.objects.create(
         project=project,
         from_status=previous,

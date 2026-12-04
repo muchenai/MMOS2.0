@@ -25843,7 +25843,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "APPROVAL" | "PERSONNEL_CONFIRM" | "PERSONNEL_BACKFILL" | "PERSONNEL_RETURN";
+            kind: "APPROVAL" | "PERSONNEL_CONFIRM" | "PERSONNEL_BACKFILL" | "PERSONNEL_RETURN" | "PROJECT_QUOTATION";
             /** Period Summary */
             period_summary?: string | null;
             /** Person Name */
@@ -34348,6 +34348,11 @@ export interface components {
              * @default 0
              */
             project_work: number;
+            /**
+             * Quotation
+             * @default 0
+             */
+            quotation: number;
             /**
              * Signing
              * @default 0

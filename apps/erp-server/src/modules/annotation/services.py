@@ -1218,6 +1218,30 @@ def sync_project_signing_work(project):
     return execute(project)
 
 
+def sync_project_quotation_work(project):
+    from .use_cases.project_quotation_work import sync_project_quotation_work as execute
+
+    return execute(project)
+
+
+def quotation_pending_inbox_items(actor, *, authorization=None):
+    from .use_cases.project_quotation_work import quotation_pending_inbox_items as execute
+
+    return execute(actor, authorization=authorization)
+
+
+def quotation_todo_count(actor, *, authorization=None):
+    from .use_cases.project_quotation_work import quotation_todo_count as execute
+
+    return execute(actor, authorization=authorization)
+
+
+def reconcile_quotation_work_items(*, apply=False):
+    from .use_cases.project_quotation_work import reconcile_quotation_work_items as execute
+
+    return execute(apply=apply)
+
+
 def signing_todos(actor, **query):
     from .use_cases.project_signing_management import signing_todos as execute
 
@@ -1248,6 +1272,10 @@ __all__ += [
     "update_project_signing",
     "ensure_project_signing",
     "sync_project_signing_work",
+    "sync_project_quotation_work",
+    "quotation_pending_inbox_items",
+    "quotation_todo_count",
+    "reconcile_quotation_work_items",
     "signing_todos",
     "signing_todo_count",
     "reconcile_project_signing",

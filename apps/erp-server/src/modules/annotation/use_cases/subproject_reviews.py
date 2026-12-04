@@ -401,6 +401,10 @@ def review_subproject_application(actor, application_id, data, *, task_id=None):
     row.status = decision
     row.version += 1
     row.save(update_fields=["project", "status", "version", "details", "updated_at"])
+    if decision == "APPROVED":
+        from ..services import sync_project_quotation_work
+
+        sync_project_quotation_work(project)
     _receipt(actor, row, payload, "REVIEW", fingerprint)
     record_business_operation(
         actor=actor,
@@ -490,6 +494,9 @@ def _direct_locked(actor, row, payload, policy, fingerprint, *, action):
         "confirmed_quote_id": quote.pk if quote and quote.status == "SUCCEEDED" else None,
     }
     row.save(update_fields=["project", "quotation", "status", "version", "details", "updated_at"])
+    from ..services import sync_project_quotation_work
+
+    sync_project_quotation_work(project)
     _receipt(actor, row, payload, action, fingerprint)
     record_business_operation(
         actor=actor,

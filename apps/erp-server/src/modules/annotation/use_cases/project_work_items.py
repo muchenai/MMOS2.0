@@ -41,9 +41,25 @@ def reconcile_startup_work_items(*, apply=False):
 
 
 def ensure_startup_work_items(project):
+    from .output_binding import effective_output, output_work_evidence
     from .trial_output import ensure_output_repair_work
 
     ensure_output_repair_work(project)
+    config = effective_output(project)
+    if config:
+        ProjectWorkItem.objects.filter(
+            project=project, kind="STARTUP_OUTPUT", status="OPEN"
+        ).update(status="RETIRED")
+        now = timezone.now()
+        evidence = output_work_evidence(config)
+        for item in ProjectWorkItem.objects.filter(
+            project=project, kind="TRIAL_OUTPUT", status="OPEN"
+        ):
+            item.assignee_id = project.pm_id
+            item.status = "DONE"
+            item.completed_at = item.completed_at or now
+            item.evidence = evidence
+            item.save(update_fields=["assignee", "status", "completed_at", "evidence"])
     for kind, label in [("MANAGEMENT", "项目管理表")]:
         link = ProjectStartupLink.objects.filter(project=project, kind=kind).first()
         complete = bool(link)
@@ -105,13 +121,13 @@ def pending_startup_rows(actor, *, authorization=None):
     # Canonical validated binding wins even if asynchronous reconciliation lags.
     from .output_binding import validated_output_configurations
 
-    for kind in ("MANAGEMENT",):
-        rows = rows.exclude(
-            kind=f"STARTUP_{kind}",
-            project_id__in=validated_output_configurations().values("project_id")
-            if kind == "OUTPUT"
-            else ProjectStartupLink.objects.filter(kind=kind).values("project_id"),
-        )
+    rows = rows.exclude(
+        kind="STARTUP_MANAGEMENT",
+        project_id__in=ProjectStartupLink.objects.filter(kind="MANAGEMENT").values("project_id"),
+    ).exclude(
+        kind__in=["OUTPUT_REPAIR", "TRIAL_OUTPUT"],
+        project_id__in=validated_output_configurations().values("project_id"),
+    )
     return rows
 
 
@@ -203,7 +219,7 @@ def project_work_items(
     rows = (
         ProjectWorkItem.objects.filter(project__in=projects)
         .filter(allowed)
-        .exclude(kind="PROJECT_SIGNING")
+        .exclude(kind__in=["PROJECT_SIGNING", "PROJECT_QUOTATION"])
         .select_related("project")
         .annotate(
             handoff_error=Subquery(
@@ -213,16 +229,16 @@ def project_work_items(
             )
         )
     )
+    operating_kinds = {"OPERATING_RECONCILE", "OPERATING_STAFFING"}
     # Classify before any existence checks so PROJECT never evaluates finance work.
     if category == "PROJECT":
-        rows = rows.exclude(kind__in=INVOICE_WORK_KINDS)
+        rows = rows.exclude(kind__in=INVOICE_WORK_KINDS | operating_kinds)
     elif category == "INVOICE_PENDING":
         if rows.filter(kind__in=INVOICE_WORK_KINDS).exists():
             from .finance_projection import require_search
 
             require_search(actor, "invoice", ("status",))
         rows = rows.filter(kind__in=INVOICE_WORK_KINDS, audience="FINANCE", status="OPEN")
-    operating_kinds = {"OPERATING_RECONCILE", "OPERATING_STAFFING"}
     if rows.filter(kind__in=operating_kinds).exists():
         from .operations.work_items import operating_issue_projects
 

@@ -27,9 +27,15 @@ from ...models import (
     ProjectOutputConfiguration,
     ProjectOutputFact,
     ProjectOutputSyncJob,
+    ProjectStatusHistory,
     ProjectWorkItem,
 )
-from .week_scope import current_source_detail_filter, project_week_scope, project_week_scopes
+from .week_scope import (
+    ACTIVE,
+    current_source_detail_filter,
+    project_week_scope,
+    project_week_scopes,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -310,6 +316,26 @@ def reconcile_operating_source_state(project_id=None, *, limit=50):
     projects = list(projects.order_by("pk"))
     by_id = {project.pk: project for project in projects}
     keys = {(project.pk, current) for project in projects}
+    active_project_ids = set(
+        ProjectStatusHistory.objects.filter(project_id__in=by_id)
+        .filter(Q(from_status__in=ACTIVE) | Q(to_status__in=ACTIVE))
+        .values_list("project_id", flat=True)
+    ) | {project.pk for project in projects if project.status in ACTIVE}
+    pre_start_ids = set(by_id) - active_project_ids
+    if pre_start_ids:
+        for pk, week_text in ProjectWorkItem.objects.filter(
+            project_id__in=pre_start_ids,
+            kind="OPERATING_RECONCILE",
+            status="OPEN",
+            evidence__source="OUTPUT_SYNC",
+        ).values_list("project_id", "evidence__week_start"):
+            if isinstance(week_text, str):
+                try:
+                    week = date.fromisoformat(week_text)
+                except ValueError:
+                    continue
+                if week <= today:
+                    keys.add((pk, week))
     for pk, start, end in ProjectOutputSyncJob.objects.filter(
         project_id__in=by_id,
         logical_source_id=F("project__projectoutputconfiguration__logical_source_id"),
@@ -371,8 +397,11 @@ def reconcile_operating_source_state(project_id=None, *, limit=50):
                     item.save(update_fields=["status", "completed_at", "evidence", "assignee"])
                     changed += 1
             elif item and item.evidence.get("source") == "OUTPUT_SYNC" and item.status == "OPEN":
+                resolution = (
+                    "NO_LONGER_APPLICABLE" if project.pk in pre_start_ids else "SOURCE_VERIFIED"
+                )
                 item.status, item.completed_at = "DONE", timezone.now()
-                item.evidence = {**item.evidence, "issues": [], "resolution": "SOURCE_VERIFIED"}
+                item.evidence = {**item.evidence, "issues": [], "resolution": resolution}
                 item.save(update_fields=["status", "completed_at", "evidence"])
                 changed += 1
         if changed >= limit:
