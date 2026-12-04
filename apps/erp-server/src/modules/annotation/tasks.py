@@ -87,11 +87,6 @@ def process_acceptance_group_handoff_task(group_id):
 
 
 @shared_task(autoretry_for=(OperationalError, InterfaceError), retry_backoff=True, max_retries=3)
-def recover_acceptance_group_handoffs_task():
-    return {"recovered": services.recover_acceptance_group_handoffs()}
-
-
-@shared_task(autoretry_for=(OperationalError, InterfaceError), retry_backoff=True, max_retries=3)
 def recalculate_december_preview_task(target_id):
     return services.recalculate_december_preview(target_id)
 

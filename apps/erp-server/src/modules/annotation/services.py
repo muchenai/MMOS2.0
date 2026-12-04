@@ -978,12 +978,6 @@ def process_group_handoff(group_id):
     return execute(group_id)
 
 
-def recover_acceptance_group_handoffs():
-    from .use_cases.acceptance_group_handoff import recover_acceptance_group_handoffs as execute
-
-    return execute()
-
-
 def retry_acceptance_group_handoff(actor, group_id, data):
     from .use_cases.acceptance_group_handoff import retry_acceptance_group_handoff as execute
 
@@ -997,7 +991,6 @@ __all__ += [
     "approve_acceptance_group",
     "complete_zero_acceptance_group",
     "process_group_handoff",
-    "recover_acceptance_group_handoffs",
     "retry_acceptance_group_handoff",
 ]
 

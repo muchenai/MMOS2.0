@@ -179,7 +179,6 @@ def test_delayed_handoff_cannot_recreate_retired_finance_work(settings, tmp_path
     ProjectWorkItem.objects.filter(pk=work.pk).update(status="RETIRED")
     AcceptanceGroupHandoff.objects.filter(group=group).update(status="FAILED")
     assert services.process_group_handoff(group.pk) is False
-    assert services.recover_acceptance_group_handoffs() == 0
     assert (
         post(pmo, GROUPS + f"/{group.pk}/retry", {"idempotency_key": "retired"}).status_code == 409
     )

@@ -438,11 +438,6 @@ CELERY_BEAT_SCHEDULE.update(
     }
 )
 
-CELERY_BEAT_SCHEDULE["recover-acceptance-group-handoffs"] = {
-    "task": "modules.annotation.tasks.recover_acceptance_group_handoffs_task",
-    "schedule": 60.0,
-}
-
 CELERY_BEAT_SCHEDULE["recover-operating-calculations"] = {
     "task": "modules.annotation.tasks.recover_operating_calculations_task",
     "schedule": 60.0,

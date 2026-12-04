@@ -105,10 +105,6 @@ def retry_acceptance_group_handoff(actor, group_id, data):
     raise HttpError(409, "历史审批交接已停用，请由 PMO 提交开票申请")
 
 
-def recover_acceptance_group_handoffs():
-    return 0
-
-
 def complete_zero_acceptance_group(actor, group_id, data):
     from ninja.errors import HttpError
 
