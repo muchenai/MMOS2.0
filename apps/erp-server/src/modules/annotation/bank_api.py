@@ -12,7 +12,6 @@ from .bank_schemas import (
     BankAccountOut,
     BankAccountPage,
     BankAccountPatch,
-    BankActivateInput,
     BankAttributionInput,
     BankBalancesOut,
     BankCancelInput,
@@ -97,11 +96,6 @@ def opening_history(request, account_id: PositiveId, offset: Offset = 0, limit: 
 @router.get("bank-balances", response={200: BankBalancesOut, **ERRORS})
 def balances(request, date_from: date | None = None, date_to: date | None = None):
     return services.bank_balances(request.auth, date_from=date_from, date_to=date_to)
-
-
-@router.post("bank-balances/activate", deprecated=True, response={200: BankBalancesOut, **ERRORS})
-def activate(request, payload: BankActivateInput):
-    return services.bank_balances_activate(request.auth, payload.model_dump())
 
 
 @router.get(

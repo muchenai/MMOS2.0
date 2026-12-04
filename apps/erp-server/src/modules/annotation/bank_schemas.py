@@ -110,14 +110,6 @@ class BankOpeningInput(StrictSchema):
     idempotency_key: str = Field(min_length=1, max_length=128)
 
 
-class BankActivateInput(StrictSchema):
-    opening_date: date
-    version: int = Field(ge=0)
-    reason: str = Field(min_length=1, max_length=1000)
-    evidence_reference: str = Field(min_length=1, max_length=1000)
-    idempotency_key: str = Field(min_length=1, max_length=128)
-
-
 class BankSummaryOut(Schema):
     id: int
     bank_id: int | None = None

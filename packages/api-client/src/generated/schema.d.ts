@@ -1050,26 +1050,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/annotation-projects/bank-balances/activate": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Activate
-         * @deprecated
-         */
-        post: operations["modules_annotation_bank_api_activate"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/annotation-projects/bank-imports": {
         parameters: {
             query?: never;
@@ -13999,22 +13979,6 @@ export interface components {
             name?: string | null;
             /** Status */
             status?: ("ACTIVE" | "DISABLED" | "CLOSED") | null;
-            /** Version */
-            version: number;
-        };
-        /** BankActivateInput */
-        BankActivateInput: {
-            /** Evidence Reference */
-            evidence_reference: string;
-            /** Idempotency Key */
-            idempotency_key: string;
-            /**
-             * Opening Date
-             * Format: date
-             */
-            opening_date: string;
-            /** Reason */
-            reason: string;
             /** Version */
             version: number;
         };
@@ -40233,75 +40197,6 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BankBalancesOut"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    modules_annotation_bank_api_activate: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BankActivateInput"];
-            };
-        };
         responses: {
             /** @description OK */
             200: {

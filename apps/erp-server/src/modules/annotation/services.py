@@ -59,7 +59,6 @@ from .use_cases.banking.accounts import (
 )
 from .use_cases.banking.balances import (
     bank_balances,
-    bank_balances_activate,
     bank_reconcile,
     bank_reconciliations,
 )
@@ -2234,7 +2233,6 @@ __all__ += [
     "assign_cash_bank_account",
     "classify_legacy_cash",
     "bank_balances",
-    "bank_balances_activate",
     "bank_reconcile",
     "bank_reconciliations",
     "bank_transfer_candidates",

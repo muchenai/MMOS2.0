@@ -56,17 +56,6 @@ def prepare(client):
             "idempotency_key": "opening-http",
         },
     )
-    post(
-        client,
-        "/bank-balances/activate",
-        {
-            "opening_date": "2026-01-01",
-            "version": 0,
-            "reason": "启用",
-            "evidence_reference": "合成切换凭证",
-            "idempotency_key": "activate-http",
-        },
-    )
     return account
 
 
@@ -175,3 +164,19 @@ def test_http_matches_existing_manual_cash_without_double_posting(client):
     assert result["rows"][0]["status"] == "MATCHED"
     assert CashJournalEntry.objects.count() == 1
     assert client.get(BASE + "/bank-balances").json()["total_balance"] == "110.00"
+
+
+def test_retired_bank_balances_activate_endpoint_returns_404(client):
+    prepare(client)
+    response = client.post(
+        BASE + "/bank-balances/activate",
+        data={
+            "opening_date": "2026-01-01",
+            "version": 0,
+            "reason": "启用",
+            "evidence_reference": "合成切换凭证",
+            "idempotency_key": "activate-http",
+        },
+        content_type="application/json",
+    )
+    assert response.status_code == 404
