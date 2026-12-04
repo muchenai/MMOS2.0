@@ -33,3 +33,31 @@ it("shows an empty state without fabricating workflow steps", () => {
   render(<AppProviders><AcceptanceHistory revisions={[]} /></AppProviders>);
   expect(screen.getByText("暂无数据", { selector: ".ant-empty-description" })).toBeVisible();
 });
+
+it("formats tax confirm and correction snapshots including optional exclusive tax amount", () => {
+  render(<AppProviders><AcceptanceHistory revisions={[
+    {
+      id: 1,
+      action: "TAX_CONFIRM",
+      reason: "",
+      recorded_by_id: 8,
+      recorded_by_name: "审核员",
+      recorded_at: "2026-10-26T08:00:00Z",
+      before: { tax_basis: null, tax_amount: null },
+      after: { tax_basis: "EXCLUSIVE", tax_amount: "6000.00" },
+    },
+    {
+      id: 2,
+      action: "TAX_CORRECT",
+      reason: "核对原单调整",
+      recorded_by_id: 9,
+      recorded_by_name: "复核员",
+      recorded_at: "2026-10-26T09:00:00Z",
+      before: { tax_basis: "EXCLUSIVE", tax_amount: null },
+      after: { tax_basis: "INCLUSIVE", tax_amount: "6000.00" },
+    },
+  ]} /></AppProviders>);
+  expect(screen.getByText("待确认 → 原单不含税，税额 6000.00 元")).toBeVisible();
+  expect(screen.getByText("原单不含税 → 原单含税，税额 6000.00 元")).toBeVisible();
+  expect(screen.getByText("核对原单调整")).toBeVisible();
+});

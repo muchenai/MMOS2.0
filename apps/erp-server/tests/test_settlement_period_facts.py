@@ -105,3 +105,46 @@ def test_income_dates_include_shanghai_midnight_and_reverse_original_period(tree
     data = read()
     assert data[tree.child.pk, december].output == data[tree.child.pk, january].received == 0
     assert data[tree.child.pk, november].acceptance == 100000
+
+
+@pytest.mark.django_db
+def test_income_facts_keeps_exclusive_net_equal_amount_and_supports_zero_inclusive(tree):
+    november = date(2026, 11, 1)
+    at = datetime(2026, 11, 5, 10, 0, tzinfo=UTC)
+    AcceptanceBatch.objects.create(
+        project=tree.child,
+        sequence=1,
+        title="不含税手填税额批次",
+        workflow_version=2,
+        status="ACCEPTED",
+        approved_at=at,
+        amount=Decimal("100000.00"),
+        tax_basis="EXCLUSIVE",
+        tax_amount=Decimal("6000.00"),
+        tax_confirmed_at=at,
+        tax_confirmed_by=tree.actor,
+        recorded_by=tree.actor,
+    )
+    AcceptanceBatch.objects.create(
+        project=tree.child,
+        sequence=2,
+        title="零元含税批次",
+        workflow_version=2,
+        status="ACCEPTED",
+        approved_at=at,
+        amount=Decimal("0.00"),
+        tax_basis="INCLUSIVE",
+        tax_amount=Decimal("0.00"),
+        tax_confirmed_at=at,
+        tax_confirmed_by=tree.actor,
+        recorded_by=tree.actor,
+    )
+
+    data = income_facts([tree.child.pk], DateRange(november, date(2026, 11, 30)))
+    facts = data[tree.child.pk, november]
+    assert facts.acceptance == Decimal("100000.00")
+    assert "missing:acceptance_tax" not in facts.issues["acceptance"]
+    assert [(b["tax_basis"], b["tax_amount"], b["net_amount"]) for b in facts.batches] == [
+        ("EXCLUSIVE", "6000.00", "100000.00"),
+        ("INCLUSIVE", "0.00", "0.00"),
+    ]

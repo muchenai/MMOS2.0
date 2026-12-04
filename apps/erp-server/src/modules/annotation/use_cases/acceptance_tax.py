@@ -16,13 +16,25 @@ from .settlement_access import operation_allowed
 
 
 def validate_tax(basis, tax, amount, *, required=False):
-    if basis is None and required:
-        raise HttpError(422, "请确认原单是否含税，并填写含税批次的实际税额")
+    if basis is None:
+        if required:
+            raise HttpError(422, "请确认原单是否含税，并填写含税批次的实际税额")
+        if tax is not None:
+            raise HttpError(422, "请先选择原单是否含税，再填写本批实际税额")
+        return
     if basis == "INCLUSIVE":
+        if amount == 0:
+            if tax is None or tax != 0:
+                raise HttpError(422, "零元含税验收的实际税额须为 0")
+            return
         if tax is None or not 0 <= tax < amount:
             raise HttpError(422, "本批实际税额须大于等于零且小于原单金额")
-    elif tax is not None:
-        raise HttpError(422, "仅含税原单可填写本批实际税额")
+        return
+    if basis == "EXCLUSIVE":
+        if tax is not None and tax < 0:
+            raise HttpError(422, "本批实际税额不能为负数")
+        return
+    raise HttpError(422, "原单是否含税选项不合法")
 
 
 def review_tax(batch, data):
