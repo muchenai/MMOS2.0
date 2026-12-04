@@ -50,20 +50,40 @@ it("selects multiple people for one preview and save", async () => {
   await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/iam/authorization/preview", expect.objectContaining({ body: expect.objectContaining({ person_ids: [1, 2] }) })));
 });
 
-it("requires ranges for new role permissions before syncing existing grants", async () => {
+it("defaults synced role permission scopes to all with self fallback and preserves manual overrides", async () => {
+  const selfOnly = catalogPermission({ code: "annotation.delegate_project_member_quote", name: "可授权项目成员 · 报价", object: "project_member_delegation", action: "delegate_project_member_quote", supported_scopes: ["self"], page_key: "projects" });
+  const roleCatalog = [...catalog, selfOnly];
   const role = { id: 3, name: "原角色", description: "", is_active: true, permission_codes: [catalog[0].code], version: 1 };
-  render(<AppProviders><PermissionEditor initial={{ kind: "role", ...role, reason: "加权限", effect: "allow", include_descendants: false, target_type: "person" }} data={{ ...base, roles: [role], catalog }} onClose={vi.fn()} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  render(<AppProviders><PermissionEditor initial={{ kind: "role", ...role, reason: "加权限", effect: "allow", include_descendants: false, target_type: "person" }} data={{ ...base, roles: [role], catalog: roleCatalog }} onClose={vi.fn()} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
   expect(screen.getByRole("checkbox", { name: "同步新增权限到已有授权" })).not.toBeChecked();
   fireEvent.click(screen.getByRole("checkbox", { name: "同步新增权限到已有授权" }));
   fireEvent.click(screen.getByRole("button", { name: "添加权限" }));
   fireEvent.click(screen.getByRole("checkbox", { name: "编辑本人项目" }));
   fireEvent.click(screen.getByRole("button", { name: "加入待保存配置" }));
   fireEvent.click(screen.getByRole("button", { name: "预览影响" }));
-  expect(screen.getByText("请为每项新增权限选择同步数据范围。")).toBeInTheDocument();
-  expect(post).not.toHaveBeenCalled();
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/iam/authorization/preview", expect.objectContaining({
+    body: expect.objectContaining({
+      sync_existing_bindings: true,
+      sync_scopes: [{ permission_code: "annotation.change_project", scope: "all", department_ids: [], person_ids: [] }],
+    }),
+  })));
+  await pick("编辑本人项目同步数据范围", "本人 / 本人负责");
+  fireEvent.click(screen.getByRole("button", { name: "添加权限" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "可授权项目成员 · 报价" }));
+  fireEvent.click(screen.getByRole("button", { name: "加入待保存配置" }));
+  fireEvent.click(screen.getByRole("button", { name: "预览影响" }));
+  await waitFor(() => expect(post).toHaveBeenLastCalledWith("/api/v1/iam/authorization/preview", expect.objectContaining({
+    body: expect.objectContaining({
+      sync_existing_bindings: true,
+      sync_scopes: [
+        { permission_code: "annotation.change_project", scope: "self", department_ids: [], person_ids: [] },
+        { permission_code: "annotation.delegate_project_member_quote", scope: "self", department_ids: [], person_ids: [] },
+      ],
+    }),
+  })));
   fireEvent.click(screen.getByRole("checkbox", { name: "同步新增权限到已有授权" }));
   fireEvent.click(screen.getByRole("button", { name: "预览影响" }));
-  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/iam/authorization/preview", expect.objectContaining({ body: expect.objectContaining({ sync_existing_bindings: false, sync_scopes: [] }) })));
+  await waitFor(() => expect(post).toHaveBeenLastCalledWith("/api/v1/iam/authorization/preview", expect.objectContaining({ body: expect.objectContaining({ sync_existing_bindings: false, sync_scopes: [] }) })));
 });
 it("saves an edited role with its preview token and only writable fields", async () => {
   get.mockResolvedValue(ok({ ...base, roles: [{ id: 3, name: "旧角色", description: "说明", is_active: true, permission_codes: [], version: 8 }] }));
@@ -372,17 +392,15 @@ it("adds a located permission to a role with opt-in prerequisites and syncs exis
   const editor = within(await screen.findByRole("dialog", { name: "角色配置" }));
   expect(editor.getByRole("checkbox", { name: "同步新增权限到已有授权" })).toBeChecked();
   expect(editor.getByText(/将为该角色已有的 1 条有效授权补充/)).toBeInTheDocument();
-  fireEvent.click(editor.getByRole("button", { name: "预览影响" }));
-  expect(editor.getByText("请为每项新增权限选择同步数据范围。")).toBeInTheDocument();
-  await pick("编辑本人项目同步数据范围", "全部");
+  // Both newly added permissions default to "全部"; narrowing one to "本人 / 本人负责" keeps the other as "全部".
   await pick("查看本人项目同步数据范围", "本人 / 本人负责");
   fireEvent.click(editor.getByRole("button", { name: "预览影响" }));
   await waitFor(() => expect(editor.getByRole("button", { name: "确认保存配置" })).toBeEnabled());
   const body = post.mock.calls.at(-1)?.[1].body;
   expect(body).toMatchObject({ kind: "role", id: 2, permission_codes: ["annotation.change_project", "annotation.view_project"], sync_existing_bindings: true, reason: "加入权限：编辑本人项目" });
   expect(body.sync_scopes).toEqual([
-    { permission_code: "annotation.change_project", scope: "all", department_ids: [], person_ids: [] },
     { permission_code: "annotation.view_project", scope: "self", department_ids: [], person_ids: [] },
+    { permission_code: "annotation.change_project", scope: "all", department_ids: [], person_ids: [] },
   ]);
   fireEvent.click(editor.getByRole("button", { name: "确认保存配置" }));
   await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/iam/authorization/save", expect.objectContaining({ body: expect.objectContaining({ preview_token: "token", id: 2 }) })));
@@ -397,6 +415,7 @@ it("fills a missing scope on an existing grant and opens prefilled person except
   const binding = await modalTitled("授权配置");
   expect(binding.getByRole("checkbox", { name: "编辑本人项目" })).toBeChecked();
   expect(binding.getByRole("checkbox", { name: "查看本人项目" })).toBeChecked();
+  expect(binding.getByRole("combobox", { name: "编辑本人项目数据范围" }).closest(".ant-select")).toHaveTextContent("全部");
   expect(binding.getByRole("textbox", { name: "变更原因" })).toHaveValue("补充权限范围：编辑本人项目");
   fireEvent.click(binding.getByRole("button", { name: /^取\s*消$/ }));
   fireEvent.click(await screen.findByRole("button", { name: "放弃修改" }));
@@ -404,6 +423,7 @@ it("fills a missing scope on an existing grant and opens prefilled person except
   fireEvent.click(screen.getByRole("button", { name: "明确禁止某人" }));
   const exception = await modalTitled("人员例外配置");
   expect(exception.getByRole("radio", { name: "编辑本人项目" })).toBeChecked();
+  expect(exception.getByRole("combobox", { name: "编辑本人项目数据范围" }).closest(".ant-select")).toHaveTextContent("全部");
   expect(exception.getByText("明确禁止（优先扣除）")).toBeInTheDocument();
   expect(exception.getByRole("textbox", { name: "变更原因" })).toHaveValue("明确禁止：编辑本人项目");
 }, 30000);
@@ -425,15 +445,15 @@ it("deep-links a permission, keeps the old catalog tab link working and lists pe
 it("bulk-selects role bindings without expanding existing scopes or adding permissions outside the role", async () => {
   get.mockResolvedValue(ok([]));
   render(<AppProviders><MenuPagesContext.Provider value={menuPagesFixture}><PermissionEditor initial={{ kind: "binding", name: "", description: "", effect: "allow", include_descendants: false, is_active: true, reason: "分配职责", role_id: 1, target_type: "person", person_id: 7, scopes: [
-    { permission_code: "annotation.change_project", scope: "all", department_ids: [], person_ids: [] },
+    { permission_code: "annotation.change_project", scope: "self", department_ids: [], person_ids: [] },
   ] }} data={{ ...base, catalog, roles: [{ id: 1, name: "项目角色", description: "", version: 1, is_active: true, permission_codes: ["annotation.view_project", "annotation.change_project"] }] } as State} onClose={vi.fn()} onSaved={vi.fn()} onDenied={vi.fn()} /></MenuPagesContext.Provider></AppProviders>);
   expect(screen.queryByRole("checkbox", { name: "维护人员" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("checkbox", { name: "选择项目中心 › 项目主库全部权限" }));
   fireEvent.click(screen.getByRole("button", { name: "预览影响" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "确认保存配置" })).toBeEnabled());
   expect(post.mock.calls.at(-1)?.[1].body.scopes).toEqual([
-    { permission_code: "annotation.change_project", scope: "all", department_ids: [], person_ids: [] },
-    { permission_code: "annotation.view_project", scope: "self", department_ids: [], person_ids: [] },
+    { permission_code: "annotation.change_project", scope: "self", department_ids: [], person_ids: [] },
+    { permission_code: "annotation.view_project", scope: "all", department_ids: [], person_ids: [] },
   ]);
 }, 30000);
 
@@ -448,7 +468,7 @@ it("does not replace a selected person exception with an unavailable permission"
   fireEvent.click(screen.getByRole("button", { name: "预览影响" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "确认保存配置" })).toBeEnabled());
   expect(post.mock.calls.at(-1)?.[1].body.scopes).toEqual([
-    { permission_code: "annotation.view_project", scope: "self", department_ids: [], person_ids: [] },
+    { permission_code: "annotation.view_project", scope: "all", department_ids: [], person_ids: [] },
   ]);
 }, 30000);
 
@@ -595,14 +615,15 @@ it("one-click selects and clears all permissions of a role during person binding
   get.mockResolvedValue(ok([]));
   const roleCatalog: State["catalog"] = [
     catalogPermission({ code: "annotation.view_project", name: "查看本人项目", object: "project", action: "view", supported_scopes: ["self", "all"], page_key: "projects" }),
+    catalogPermission({ code: "annotation.delegate_project_member_quote", name: "可授权项目成员 · 报价", object: "project_member_delegation", action: "delegate_project_member_quote", supported_scopes: ["self"], page_key: "projects" }),
     catalogPermission({ code: "annotation.view_bank_accounts", name: "查看银行账户", object: "bank_accounts", action: "view", supported_scopes: ["all"], page_key: "banking" }),
     catalogPermission({ code: "iam.fin_bank_account_view", name: "银行账户 · 账号 · 完整查看", module: "iam", object: "bank", action: "view", supported_scopes: ["self", "all"], page_key: "banking", finance_resource: "bank", finance_resource_label: "银行账户", finance_field: "account", finance_field_name: "账号", finance_action: "view", finance_action_label: "完整查看" }),
     catalogPermission({ code: "hr.manage_people", name: "维护人员", object: "person", action: "manage", integration_status: "pending", supported_scopes: ["all"], page_key: "people" }),
     catalogPermission({ code: "annotation.outside_role", name: "角色外权限", object: "other", action: "view", supported_scopes: ["all"], page_key: "projects" }),
   ];
-  const role = { id: 8, name: "全能角色", description: "", version: 1, is_active: true, permission_codes: ["annotation.view_project", "annotation.view_bank_accounts", "iam.fin_bank_account_view", "hr.manage_people"] };
+  const role = { id: 8, name: "全能角色", description: "", version: 1, is_active: true, permission_codes: ["annotation.view_project", "annotation.delegate_project_member_quote", "annotation.view_bank_accounts", "iam.fin_bank_account_view", "hr.manage_people"] };
   render(<AppProviders><MenuPagesContext.Provider value={menuPagesFixture}><PermissionEditor initial={{ kind: "binding", name: "", description: "", effect: "allow", include_descendants: false, is_active: true, reason: "整角授权", role_id: 8, target_type: "person", person_ids: [7], scopes: [
-    { permission_code: "annotation.view_project", scope: "all", department_ids: [], person_ids: [] },
+    { permission_code: "annotation.view_project", scope: "self", department_ids: [], person_ids: [] },
   ] }} data={{ ...base, catalog: roleCatalog, people: [{ id: 7, name: "张三", status: "ACTIVE" }], roles: [role] } as State} onClose={vi.fn()} onSaved={vi.fn()} onDenied={vi.fn()} /></MenuPagesContext.Provider></AppProviders>);
   const toggleAll = screen.getByRole("checkbox", { name: "一键全选该角色权限" });
   expect(toggleAll).not.toBeChecked();
@@ -611,9 +632,10 @@ it("one-click selects and clears all permissions of a role during person binding
   fireEvent.click(screen.getByRole("button", { name: "预览影响" }));
   await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
   expect(post.mock.calls[0][1].body.scopes).toEqual([
-    { permission_code: "annotation.view_project", scope: "all", department_ids: [], person_ids: [] },
+    { permission_code: "annotation.view_project", scope: "self", department_ids: [], person_ids: [] },
     { permission_code: "annotation.view_bank_accounts", scope: "all", department_ids: [], person_ids: [] },
-    { permission_code: "iam.fin_bank_account_view", scope: "self", department_ids: [], person_ids: [] },
+    { permission_code: "annotation.delegate_project_member_quote", scope: "self", department_ids: [], person_ids: [] },
+    { permission_code: "iam.fin_bank_account_view", scope: "all", department_ids: [], person_ids: [] },
   ]);
   fireEvent.click(toggleAll);
   expect(toggleAll).not.toBeChecked();

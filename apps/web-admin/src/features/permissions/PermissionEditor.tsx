@@ -7,6 +7,7 @@ import { DatePicker } from "@mmos/ui";
 import type { Schema } from "../projects/api";
 import { useMutation } from "../projects/useResource";
 import { type Change, type Scope, type State, changeInput, permissionApi, scopeLabels } from "./api";
+import { defaultPermissionScope, defaultScopeInput, reconcileSyncScopes } from "./permissionCatalog";
 import { OperationTable } from "./PermissionManagementPage";
 import { PersonSelect } from "./PersonSelect";
 import { RolePermissionSync } from "./RolePermissionSync";
@@ -25,7 +26,10 @@ function EditorFrame({ role, title, close, children }: { role: boolean; title: s
 // `preset` pre-fills a draft opened from the permission locator; `initial` stays the saved record so
 // newly added permissions (and their sync scopes) are computed against what is actually stored.
 export function PermissionEditor({ initial, preset, data, onClose, onSaved, onDenied }: { initial: Change; preset?: Partial<Change>; data: State; onClose: () => void; onSaved: () => void; onDenied: (error: Error) => void }) {
-  const [draft, setDraft] = useState<Change>(() => ({ ...changeInput(initial), sync_existing_bindings: false, sync_scopes: [], ...(!initial.id && initial.kind === "binding" && initial.target_type === "person" ? { person_ids: initial.person_ids ?? (initial.person_id ? [initial.person_id] : []), person_id: null } : {}), ...preset }));
+  const [draft, setDraft] = useState<Change>(() => {
+    const base: Change = { ...changeInput(initial), sync_existing_bindings: false, sync_scopes: [], ...(!initial.id && initial.kind === "binding" && initial.target_type === "person" ? { person_ids: initial.person_ids ?? (initial.person_id ? [initial.person_id] : []), person_id: null } : {}), ...preset };
+    return base.kind === "role" ? { ...base, sync_scopes: reconcileSyncScopes(data.catalog, initial.permission_codes, base.permission_codes, base.sync_scopes, base.sync_existing_bindings) } : base;
+  });
   const [basic, setBasic] = useState(initial.kind === "role" && !initial.id);
   const [discard, setDiscard] = useState(false);
   const [preview, setPreview] = useState<Schema["AuthorizationPreview"]>();
@@ -41,7 +45,18 @@ export function PermissionEditor({ initial, preset, data, onClose, onSaved, onDe
     window.addEventListener(BEFORE_NAVIGATE, beforeNavigate);
     return () => { window.removeEventListener("beforeunload", beforeUnload); window.removeEventListener(BEFORE_NAVIGATE, beforeNavigate); };
   }, [mutation.pending]);
-  const update = (patch: Partial<Change>) => { generation.current++; setDraft((value) => ({ ...value, ...patch, ...(patch.permission_codes ? { sync_scopes: value.sync_scopes?.filter(scope => patch.permission_codes?.includes(scope.permission_code)) } : {}) })); setPreview(undefined); setValidation(""); };
+  const update = (patch: Partial<Change>) => {
+    generation.current++;
+    setDraft((value) => {
+      const next = { ...value, ...patch };
+      if (next.kind === "role" && (patch.permission_codes !== undefined || patch.sync_existing_bindings !== undefined)) {
+        next.sync_scopes = reconcileSyncScopes(data.catalog, initial.permission_codes, next.permission_codes, next.sync_scopes, next.sync_existing_bindings);
+      }
+      return next;
+    });
+    setPreview(undefined);
+    setValidation("");
+  };
   const added = data.catalog.filter(item => draft.permission_codes?.includes(item.code) && !initial.permission_codes?.includes(item.code));
   const batch = draft.kind === "binding" && !draft.id && draft.target_type === "person";
   const role = data.roles.find((item) => item.id === draft.role_id);
@@ -55,7 +70,9 @@ export function PermissionEditor({ initial, preset, data, onClose, onSaved, onDe
   const setScope = (code: string, patch?: Partial<Scope>) => {
     const rest = draft.kind === "exception" ? [] : draft.scopes?.filter((item) => item.permission_code !== code) ?? [];
     const current = draft.scopes?.find((item) => item.permission_code === code);
-    update({ scopes: patch ? [...rest, { permission_code: code, scope: "self", department_ids: [], person_ids: [], ...current, ...patch }] : rest });
+    const permission = permissions.find((item) => item.code === code);
+    const fallback = permission ? defaultPermissionScope(permission) : "all";
+    update({ scopes: patch ? [...rest, { permission_code: code, scope: fallback, department_ids: [], person_ids: [], ...current, ...patch }] : rest });
   };
   const selectGroup = (codes: string[], checked: boolean) => {
     codes = codes.filter((code) => permissions.some((item) => item.code === code && !permissionIsReadOnly(item)));
@@ -63,7 +80,7 @@ export function PermissionEditor({ initial, preset, data, onClose, onSaved, onDe
       update({ permission_codes: checked ? [...new Set([...(draft.permission_codes ?? []), ...codes])] : draft.permission_codes?.filter((code) => !codes.includes(code)) });
     } else if (draft.kind === "binding") {
       const scopes = draft.scopes ?? [];
-      update({ scopes: checked ? [...scopes, ...permissions.filter((item) => codes.includes(item.code) && !scopes.some((scope) => scope.permission_code === item.code)).map((item): Scope => ({ permission_code: item.code, scope: item.supported_scopes[0] as Scope["scope"], department_ids: [], person_ids: [] }))] : scopes.filter((item) => !codes.includes(item.permission_code)) });
+      update({ scopes: checked ? [...scopes, ...permissions.filter((item) => codes.includes(item.code) && !scopes.some((scope) => scope.permission_code === item.code)).map((item): Scope => defaultScopeInput(item))] : scopes.filter((item) => !codes.includes(item.permission_code)) });
     }
   };
   const previewDraft = () => {
@@ -116,7 +133,7 @@ export function PermissionEditor({ initial, preset, data, onClose, onSaved, onDe
           </div>}
           {(draft.kind === "binding" || !draft.id) && <FinanceFieldMatrix permissions={permissions} selectedCodes={draft.scopes?.map(s => s.permission_code) ?? []} scopes={draft.scopes ?? []} deny={draft.kind === "exception" && draft.effect === "deny"} bulkSelect={draft.kind === "binding"} onChange={(_, scopes) => update({ scopes: draft.kind === "exception" ? scopes?.filter(s => data.catalog.some(p => p.code === s.permission_code && p.finance_field)) : scopes })} />}
           <PermissionGroups permissions={permissions.filter(p => !p.finance_field || draft.kind === "exception" && !!draft.id)} selectedCodes={draft.scopes?.map((item) => item.permission_code) ?? []} onSelectGroup={draft.kind === "binding" ? selectGroup : undefined}>{(rows) => <Table rowKey="code" pagination={false} size="small" scroll={{ x: 850 }} dataSource={rows} columns={[
-            { title: "操作", render: (_, row) => <>{draft.kind === "exception" ? <Radio disabled={permissionIsReadOnly(row)} checked={draft.scopes?.some((item) => item.permission_code === row.code)} onChange={() => setScope(row.code, { scope: row.supported_scopes[0] as Scope["scope"] })}>{row.name}</Radio> : <Checkbox disabled={permissionIsReadOnly(row)} checked={draft.scopes?.some((item) => item.permission_code === row.code)} onChange={(e) => setScope(row.code, e.target.checked ? { scope: row.supported_scopes[0] as Scope["scope"] } : undefined)}>{row.name}</Checkbox>}<PermissionDescription permission={row} /><PermissionStatus permission={row} /></> },
+            { title: "操作", render: (_, row) => <>{draft.kind === "exception" ? <Radio disabled={permissionIsReadOnly(row)} checked={draft.scopes?.some((item) => item.permission_code === row.code)} onChange={() => setScope(row.code, { scope: defaultPermissionScope(row) })}>{row.name}</Radio> : <Checkbox disabled={permissionIsReadOnly(row)} checked={draft.scopes?.some((item) => item.permission_code === row.code)} onChange={(e) => setScope(row.code, e.target.checked ? { scope: defaultPermissionScope(row) } : undefined)}>{row.name}</Checkbox>}<PermissionDescription permission={row} /><PermissionStatus permission={row} /></> },
             { title: "数据范围", render: (_, row) => { const value = draft.scopes?.find((item) => item.permission_code === row.code); return <Select aria-label={`${row.name}数据范围`} style={{ minWidth: 190 }} disabled={permissionIsReadOnly(row) || !value} value={value?.scope} options={Object.entries(scopeLabels).map(([scope, label]) => ({ value: scope, label: row.supported_scopes.includes(scope) ? label : `${label}（业务不支持）`, disabled: !row.supported_scopes.includes(scope) }))} onChange={(scope: Scope["scope"]) => setScope(row.code, { scope, department_ids: [], person_ids: [] })} />; } },
             { title: "指定目标", render: (_, row) => { const value = draft.scopes?.find((item) => item.permission_code === row.code); return value?.scope === "departments" ? <TreeSelect aria-label={`${row.name}指定部门`} disabled={permissionIsReadOnly(row)} style={{ minWidth: 200 }} multiple treeData={departmentTree(data.departments)} value={value.department_ids} onChange={(department_ids: number[]) => setScope(row.code, { department_ids })} /> : value?.scope === "people" && !permissionIsReadOnly(row) ? <PersonSelect label={`${row.name}指定人员`} multiple known={data.people} value={value.person_ids} onChange={(person_ids) => setScope(row.code, { person_ids: person_ids as number[] })} /> : "无需指定"; } },
           ]} />}</PermissionGroups>

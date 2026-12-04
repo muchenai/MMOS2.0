@@ -19,7 +19,7 @@ import { permissionIsReadOnly } from "./permissionAvailability";
 import { OperationDiagnosis } from "./OperationDiagnosis";
 import { authorizationChangeRows } from "./authorizationChangeRows";
 import { MenuPagesContext, syncableBindings } from "./permissionLocator";
-import type { CatalogPermission, MenuPage } from "./permissionCatalog";
+import { defaultScopeInput, type CatalogPermission, type MenuPage } from "./permissionCatalog";
 import { useSearchParam, writeSearchParams } from "./urlState";
 
 const NO_PAGES: MenuPage[] = [];
@@ -125,7 +125,7 @@ export function PermissionManagementPage({ canManage, canDiagnose = false, permi
   const roleDraft = (row: State["roles"][number]): Change => ({ ...create("role"), id: row.id, name: row.name, description: row.description, is_active: row.is_active, permission_codes: row.permission_codes });
   const openPreset = (initial: Change, next: Partial<Change>) => { setPreset(next); setEditor(initial); };
   // Same default the editors already use for a newly ticked permission; reviewed in the editor and preview.
-  const scopeFor = (permission: CatalogPermission): Scope => ({ permission_code: permission.code, scope: permission.supported_scopes[0] as Scope["scope"], department_ids: [], person_ids: [] });
+  const scopeFor = (permission: CatalogPermission): Scope => defaultScopeInput(permission);
   const locatorActions: LocatorActions | undefined = canManage ? {
     addToRole: setAdding,
     grantException: (permission, effect) => openPreset(create("exception"), { effect, scopes: [scopeFor(permission)], reason: `${effect === "deny" ? "明确禁止" : "额外授予"}：${permission.name}` }),
