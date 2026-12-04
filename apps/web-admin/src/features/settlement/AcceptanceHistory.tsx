@@ -12,7 +12,12 @@ const actionLabels: Record<string, string> = {
 };
 
 function formatTax(snapshot: Record<string, unknown>) {
-  if (snapshot.tax_basis === "EXCLUSIVE") return "原单不含税";
+  if (snapshot.tax_basis === "EXCLUSIVE") {
+    const tax = snapshot.tax_amount;
+    return tax != null && String(tax).trim() !== ""
+      ? `原单不含税，税额 ${String(tax)} 元`
+      : "原单不含税";
+  }
   return snapshot.tax_basis === "INCLUSIVE" ? `原单含税，税额 ${String(snapshot.tax_amount)} 元` : "待确认";
 }
 
