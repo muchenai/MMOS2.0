@@ -15874,6 +15874,10 @@ export interface components {
         };
         /** CandidatePageQuery */
         CandidatePageQuery: {
+            /** Arrival From */
+            arrival_from?: string | null;
+            /** Arrival To */
+            arrival_to?: string | null;
             /** First Day */
             first_day?: ("pending" | "training" | "passed" | "eliminated") | null;
             /**
@@ -65088,6 +65092,8 @@ export interface operations {
                 recruiter?: string;
                 first_day?: ("pending" | "training" | "passed" | "eliminated") | null;
                 result?: ("pending" | "passed" | "eliminated" | "reserve") | null;
+                arrival_from?: string | null;
+                arrival_to?: string | null;
             };
             header?: never;
             path?: never;

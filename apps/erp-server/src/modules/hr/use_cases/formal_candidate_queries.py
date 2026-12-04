@@ -6,6 +6,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
 from django.db.models import Exists, OuterRef, Q
+from django.db.models.fields.json import KeyTextTransform
 from ninja.errors import HttpError
 
 from modules.integration import services as integration_services
@@ -273,6 +274,8 @@ def _row(
 
 def candidate_page(actor, *, query):
     rows, scope = _candidate_query(actor)
+    if query.arrival_from and query.arrival_to and query.arrival_from > query.arrival_to:
+        raise HttpError(422, "到岗日期起点不能晚于终点")
     if query.q:
         rows = rows.filter(
             Q(details__name__icontains=query.q)
@@ -283,6 +286,14 @@ def candidate_page(actor, *, query):
         value = getattr(query, field)
         if value:
             rows = rows.filter(**{f"details__{field}": value})
+    if query.arrival_from or query.arrival_to:
+        rows = rows.alias(arrival_date_text=KeyTextTransform("arrival_date", "details")).filter(
+            arrival_date_text__regex=r"^\d{4}-\d{2}-\d{2}$"
+        )
+        if query.arrival_from:
+            rows = rows.filter(arrival_date_text__gte=query.arrival_from.isoformat())
+        if query.arrival_to:
+            rows = rows.filter(arrival_date_text__lte=query.arrival_to.isoformat())
     if query.first_day:
         first_missing = Q(**{f"details__{DAY_ONE}__isnull": True})
         outcomes = {

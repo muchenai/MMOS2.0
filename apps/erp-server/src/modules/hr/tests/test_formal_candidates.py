@@ -762,3 +762,50 @@ def test_formal_preparation_concurrent_edits_have_one_winner(django_user_model, 
         results = list(pool.map(save_intent, ("CONFIRMED", "DECLINED")))
     assert sorted(results) == [200, 409]
     assert BusinessOperation.objects.filter(action="onboarding.preparation_saved").count() == 1
+
+
+@pytest.mark.django_db
+def test_candidate_page_filters_by_arrival_date_range(django_user_model):
+    initialize()
+    hr = user_with(
+        django_user_model,
+        "arrival-filter-hr",
+        "view_candidate",
+        "change_candidate",
+        "manage_candidate_training_scope",
+    )
+    for rid, name, arrival in (
+        ("rec-arrival-1201", "到岗早", "2026-12-01"),
+        ("rec-arrival-1203", "到岗中", "2026-12-03"),
+        ("rec-arrival-1206", "到岗晚", "2026-12-06"),
+        ("rec-arrival-invalid", "到岗异常", "待定"),
+        ("rec-arrival-empty", "无到岗", None),
+    ):
+        submit(rid, name=name)
+        cand = CandidateSourceRecord.objects.get(record_id=rid).candidate
+        assert cand is not None
+        if arrival is None:
+            cand.details.pop("arrival_date", None)
+        else:
+            cand.details["arrival_date"] = arrival
+        cand.save(update_fields=["details"])
+    in_range_id = CandidateSourceRecord.objects.get(record_id="rec-arrival-1203").candidate_id
+
+    page = services.candidate_page(
+        hr,
+        query=CandidatePageQuery(
+            arrival_from=date(2026, 12, 2),
+            arrival_to=date(2026, 12, 5),
+        ),
+    )
+    assert [row["id"] for row in page["items"]] == [in_range_id]
+    assert page["items"][0]["arrival_date"] == "2026-12-03"
+
+    with pytest.raises(HttpError, match="到岗日期起点不能晚于终点"):
+        services.candidate_page(
+            hr,
+            query=CandidatePageQuery(
+                arrival_from=date(2026, 12, 5),
+                arrival_to=date(2026, 12, 2),
+            ),
+        )

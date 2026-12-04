@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { EntityListPage } from "@mmos/ui";
-import { Alert, Button, Collapse, Descriptions, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Typography } from "antd";
+import { Alert, Button, Collapse, DatePicker, Descriptions, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Typography } from "antd";
+import type { Dayjs } from "dayjs";
 import { CandidateArrivals, CandidateCheckouts, TrainingCheckoutCode } from "./CandidateActivities";
 import { useMutation, useResource } from "../projects/useResource";
 import { CandidateSyncDialog, type CandidateSyncPermissions } from "./CandidateSyncDialog";
@@ -48,12 +49,14 @@ function rowAction(row: CandidateRow) {
   return canAssess || canCorrectHistory || row.can_assign_scope || row.can_retry_training_link || canVerify || canIssueLink ? "办理" : "查看";
 }
 
+type CandidateFilterValues = CandidateQuery & { arrival_range?: [Dayjs | null, Dayjs | null] | null };
+
 export function FormalCandidatesPage({ syncPermissions, navigate }: {
   syncPermissions: CandidateSyncPermissions;
   navigate?: (path: string) => void;
 }) {
   const initialSearch = new URLSearchParams(window.location.search).get("recruitment_number")?.trim();
-  const [form] = Form.useForm<CandidateQuery>();
+  const [form] = Form.useForm<CandidateFilterValues>();
   const [query, setQuery] = useState<CandidateQuery>({ q: initialSearch, page: 1, page_size: 20 });
   const [detailId, setDetailId] = useState<number>();
   const [detailOpen, setDetailOpen] = useState(false);
@@ -81,6 +84,9 @@ export function FormalCandidatesPage({ syncPermissions, navigate }: {
       recruiter: undefined,
       first_day: undefined,
       result: undefined,
+      arrival_range: undefined,
+      arrival_from: undefined,
+      arrival_to: undefined,
     });
     setQuery({ page: 1, page_size: query.page_size });
   }
@@ -99,14 +105,23 @@ export function FormalCandidatesPage({ syncPermissions, navigate }: {
       { key: "unsigned", label: "未签退跟进" }, { key: "checkouts", label: "已签退人员" },
     ]} />
     {tab === "candidates" && <>
-    <Form<CandidateQuery>
+    <Form<CandidateFilterValues>
       form={form}
       className="formal-candidates-filter-form"
       layout="vertical"
       initialValues={{ q: initialSearch }}
       onFinish={values => {
-        const fields = Object.fromEntries(queryFields.map(([key]) => [key, values[key]?.trim()]));
-        setQuery({ ...values, ...fields, q: values.q?.trim(), page: 1, page_size: query.page_size });
+        const { arrival_range, ...rest } = values;
+        const fields = Object.fromEntries(queryFields.map(([key]) => [key, rest[key]?.trim()]));
+        setQuery({
+          ...rest,
+          ...fields,
+          q: rest.q?.trim(),
+          arrival_from: arrival_range?.[0]?.format("YYYY-MM-DD"),
+          arrival_to: arrival_range?.[1]?.format("YYYY-MM-DD"),
+          page: 1,
+          page_size: query.page_size,
+        });
       }}
     >
       <section className="formal-candidates-filter-card" aria-label="筛选条件">
@@ -117,6 +132,9 @@ export function FormalCandidatesPage({ syncPermissions, navigate }: {
           {queryFields.map(([key, label]) => <Form.Item key={key} name={key} label={label}>
             <Input placeholder={label} maxLength={240} allowClear />
           </Form.Item>)}
+          <Form.Item name="arrival_range" label="到岗日期">
+            <DatePicker.RangePicker allowEmpty={[true, true]} placeholder={["到岗日期起", "到岗日期止"]} />
+          </Form.Item>
           <Form.Item name="first_day" label="第一天状态">
             <Select allowClear placeholder="全部状态" options={firstDayOptions} />
           </Form.Item>
@@ -132,7 +150,7 @@ export function FormalCandidatesPage({ syncPermissions, navigate }: {
       </section>
     </Form>
     {records.error && <Alert type="error" title={records.error.message} style={{ marginBottom: 12 }} />}
-    <Table rowKey="id" sticky loading={records.loading} dataSource={records.data?.items ?? []} scroll={{ x: 1360 }}
+    <Table rowKey="id" sticky loading={records.loading} dataSource={records.data?.items ?? []} scroll={{ x: 1472 }}
       pagination={{
         current: query.page, pageSize: query.page_size, total: records.data?.total ?? 0,
         showSizeChanger: true, onChange: (page, page_size) => setQuery({ ...query, page, page_size }),
@@ -158,6 +176,7 @@ export function FormalCandidatesPage({ syncPermissions, navigate }: {
           return textOrDash(confirmed ?? value);
         } },
         { title: "招聘联络人", dataIndex: "recruiter", width: 108, render: textOrDash },
+        { title: "到岗日期", dataIndex: "arrival_date", width: 112, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: textOrDash },
         { title: "第一天状态", dataIndex: "first_day_status", width: 112, render: value => value || "待确定" },
         { title: "培训结果评定", key: "training", width: 126, render: (_, row) => candidateTrainingResult(row) },
         { title: "操作", key: "actions", width: 84, fixed: "right", render: (_, row) => {

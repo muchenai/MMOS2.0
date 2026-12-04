@@ -70,7 +70,7 @@ it("sends combined filters and paging to the API and shows source values separat
   await screen.findByRole("button", { name: "查看 候选甲" });
   expect(screen.queryByRole("button", { name: candidate.name })).not.toBeInTheDocument();
   expect(screen.getAllByRole("columnheader").map(column => column.textContent)).toEqual([
-    "员工编号", "招聘编号", "姓名", "应聘岗位", "工作地点", "需求项目", "招聘联络人", "第一天状态", "培训结果评定", "操作",
+    "员工编号", "招聘编号", "姓名", "应聘岗位", "工作地点", "需求项目", "招聘联络人", "到岗日期", "第一天状态", "培训结果评定", "操作",
   ]);
   expect(screen.getByText(candidate.employee_no)).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "同步任务" })).not.toBeInTheDocument();
@@ -352,4 +352,27 @@ it.each([
   fireEvent.click(screen.getByRole("button", { name: "查看 候选甲" }));
   const dialog = await dialogForTitle("候选甲");
   expect(within(dialog).getAllByText(expectedLabel).length).toBeGreaterThanOrEqual(1);
+});
+
+it("displays arrival_date column and submits/resets arrival_from and arrival_to filters", async () => {
+  useRow({ arrival_date: "2026-12-03" });
+  render(<FormalCandidatesPage syncPermissions={closedActions} />);
+  expect(await screen.findByRole("cell", { name: "2026-12-03" })).toBeVisible();
+  const startInput = screen.getByPlaceholderText("到岗日期起");
+  const endInput = screen.getByPlaceholderText("到岗日期止");
+  fireEvent.mouseDown(startInput);
+  fireEvent.change(startInput, { target: { value: "2026-12-02" } });
+  fireEvent.keyDown(startInput, { key: "Enter", code: "Enter" });
+  fireEvent.change(endInput, { target: { value: "2026-12-05" } });
+  fireEvent.keyDown(endInput, { key: "Enter", code: "Enter" });
+  fireEvent.click(screen.getByRole("button", { name: "查询候选人" }));
+  await waitFor(() => expect(api.candidatePage).toHaveBeenLastCalledWith(
+    expect.objectContaining({ arrival_from: "2026-12-02", arrival_to: "2026-12-05", page: 1 }),
+    expect.any(AbortSignal),
+  ));
+  fireEvent.click(screen.getByRole("button", { name: /重\s*置/ }));
+  await waitFor(() => expect(api.candidatePage).toHaveBeenLastCalledWith(
+    { page: 1, page_size: 20 },
+    expect.any(AbortSignal),
+  ));
 });

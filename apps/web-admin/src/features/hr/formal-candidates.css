@@ -39,14 +39,16 @@
   height: auto;
 }
 
-.formal-candidates-filter-grid .ant-select {
+.formal-candidates-filter-grid .ant-select,
+.formal-candidates-filter-grid .ant-picker {
   width: 100%;
 }
 
 .formal-candidates-filter-actions {
+  grid-column: 1 / -1;
   display: flex;
   align-items: center;
-  justify-content: flex-start;
+  justify-content: flex-end;
   gap: 8px;
   flex-wrap: wrap;
 }

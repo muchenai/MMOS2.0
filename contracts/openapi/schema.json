@@ -14957,6 +14957,30 @@
       },
       "CandidatePageQuery": {
         "properties": {
+          "arrival_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Arrival From"
+          },
+          "arrival_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Arrival To"
+          },
           "first_day": {
             "anyOf": [
               {
@@ -121194,6 +121218,40 @@
                 }
               ],
               "title": "Result"
+            }
+          },
+          {
+            "in": "query",
+            "name": "arrival_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Arrival From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "arrival_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Arrival To"
             }
           }
         ],

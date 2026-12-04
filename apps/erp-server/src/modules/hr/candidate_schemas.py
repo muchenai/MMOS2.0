@@ -1,6 +1,6 @@
 """Contract for the candidate register and training details."""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Literal
 
 from ninja import Schema
@@ -20,6 +20,8 @@ class CandidatePageQuery(Schema):
     recruiter: str = Field(default="", max_length=240)
     first_day: Literal["pending", "training", "passed", "eliminated"] | None = None
     result: Literal["pending", "passed", "eliminated", "reserve"] | None = None
+    arrival_from: date | None = None
+    arrival_to: date | None = None
 
 
 class CandidateRow(LocalTrainingRow):
