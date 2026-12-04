@@ -6,7 +6,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("annotation", "0166_output_config_sync_effective_from"),
+        ("annotation", "0163_merge_cost_preview_histories"),
         ("hr", "0074_merge_monthly_cost_label_histories"),
     ]
 
