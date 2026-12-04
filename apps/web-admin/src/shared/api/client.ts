@@ -1,4 +1,5 @@
 import { createErpApiClient } from "@mmos/api-client";
+import { isUserRecentlyActive } from "./userActivity";
 
 export const AUTH_EXPIRED_EVENT = "erp:auth-expired";
 
@@ -15,5 +16,6 @@ export function csrfCookie() {
 
 export const erpApi = createErpApiClient({
   getCsrfToken: csrfCookie,
+  isUserActive: isUserRecentlyActive,
   onUnauthorized: () => window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT)),
 });

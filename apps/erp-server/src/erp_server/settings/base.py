@@ -15,6 +15,16 @@ def env_bool(name: str, default: bool = False) -> bool:
     return os.getenv(name, str(default)).lower() in {"1", "true", "yes", "on"}
 
 
+def env_int(name: str, default: int) -> int:
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        return int(raw.strip())
+    except ValueError:
+        raise ImproperlyConfigured(f"{name}_invalid") from None
+
+
 def env_list(name: str, default: str = "") -> list[str]:
     return [item.strip() for item in os.getenv(name, default).split(",") if item.strip()]
 
@@ -169,7 +179,9 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_NAME = "erp_sessionid"
-SESSION_COOKIE_AGE = 8 * 60 * 60
+SESSION_COOKIE_AGE = env_int("DJANGO_SESSION_COOKIE_AGE", 24 * 60 * 60)
+SESSION_ABSOLUTE_MAX_AGE = env_int("DJANGO_SESSION_ABSOLUTE_MAX_AGE", 7 * 24 * 60 * 60)
+SESSION_RENEW_INTERVAL = env_int("DJANGO_SESSION_RENEW_INTERVAL", 15 * 60)
 CSRF_COOKIE_NAME = "erp_csrftoken"
 SESSION_COOKIE_SECURE = env_bool("DJANGO_SESSION_COOKIE_SECURE")
 SESSION_COOKIE_SAMESITE = "Lax"

@@ -29,3 +29,33 @@ def check_request_middlewares(app_configs, **kwargs):
     if getattr(settings, "QUERY_OBSERVATION_ENABLED", False) and QUERY_OBSERVATION not in chain:
         errors.append(Error("请求耗时观测已启用，但其观测中间件未装载。", id="iam.E002"))
     return errors
+
+
+def _valid_int(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+@register("mmos_runtime")
+def check_session_lifetime_settings(app_configs, **kwargs):
+    idle_age = getattr(settings, "SESSION_COOKIE_AGE", None)
+    absolute_max_age = getattr(settings, "SESSION_ABSOLUTE_MAX_AGE", None)
+    renew_interval = getattr(settings, "SESSION_RENEW_INTERVAL", None)
+    if (
+        not (_valid_int(idle_age) and _valid_int(absolute_max_age) and _valid_int(renew_interval))
+        or idle_age <= 0
+        or absolute_max_age < idle_age
+        or renew_interval < 0
+        or renew_interval >= idle_age
+    ):
+        return [
+            Error(
+                "会话有效期配置非法：需满足 "
+                "0 <= SESSION_RENEW_INTERVAL < SESSION_COOKIE_AGE <= SESSION_ABSOLUTE_MAX_AGE。",
+                hint=(
+                    "检查 DJANGO_SESSION_COOKIE_AGE、"
+                    "DJANGO_SESSION_ABSOLUTE_MAX_AGE 与 DJANGO_SESSION_RENEW_INTERVAL。"
+                ),
+                id="iam.E003",
+            )
+        ]
+    return []
