@@ -68,7 +68,7 @@ export function RecruitmentRequestDetail({ id, projectId, onChanged, onBack, inD
   </>;
   const items = [
       { key: "form", label: "招聘内容", children: <RecruitmentContent request={request} /> },
-      { key: "history", label: "招聘进度", children: request.events.length ? <Timeline items={request.events.map(event => ({ key: event.id, content: <><strong>{actions[event.action] ?? event.action}</strong> · 第 {event.version} 版 · {event.actor_name || "系统"} · {formatDateTime(event.created_at)}<div>{displayValue(event.details)}</div></> }))} /> : <Empty description="暂无进度" /> },
+      { key: "history", label: "招聘进度", children: request.events.length ? <Timeline items={request.events.map(event => { const detailText = displayValue(event.details); return { key: event.id, content: <><strong>{actions[event.action] ?? event.action}</strong> · 第 {event.version} 版 · {event.actor_name || "系统"} · {formatDateTime(event.created_at)}{detailText && <div>{detailText}</div>}</> }; })} /> : <Empty description="暂无进度" /> },
       { key: "operations", label: "操作记录", children: <Collapse items={[{ key: "versions", label: "历次提交", children: request.revisions?.length ? <Collapse items={request.revisions.map(revision => ({
         key: revision.version,
         label: `第 ${revision.version} 版 · ${formatDateTime(revision.submitted_at)}`,
@@ -134,14 +134,14 @@ function recordValue(value: unknown, key: string): unknown {
   return value !== null && typeof value === "object" ? Reflect.get(value, key) : undefined;
 }
 
-const detailLabels: Record<string, string> = { decision: "审批结果", reason: "原因", before: "原HR", after: "新HR", delivery_id: "同步任务", previous_status: "结束前状态", name: "名称", id: "编号" };
+const detailLabels: Record<string, string> = { decision: "审批结果", reason: "原因", before: "原HR", after: "新HR", delivery_id: "同步任务", previous_status: "结束前状态", name: "名称", id: "编号", record_id: "记录编号", source_status: "原记录状态", migration_note: "迁移说明" };
 const valueLabels: Record<string, string> = { APPROVED: "通过", REJECTED: "驳回", DEADLINE: "截止日期到期", FINAL_ACCEPTANCE_INVOICED: "最终验收通过且开票完成", LEGACY_SOURCE_COMPLETED: "原记录已完成", LEGACY_REVIEWED_ENDED: "历史迁移已确认结束" };
 
 function displayValue(value: unknown): string {
   if (value === undefined || value === null || value === "") return "—";
   if (Array.isArray(value)) return value.map(displayValue).join("、") || "—";
   if (typeof value === "object" && "name" in value && typeof value.name === "string") return value.name;
-  if (typeof value === "object") return Object.entries(value).filter(([key]) => !["request_hash", "employee_no", "user_id"].includes(key)).map(([key, detail]) => `${detailLabels[key] ?? key} ${displayValue(detail)}`).join(" · ");
+  if (typeof value === "object") return Object.entries(value).filter(([key]) => !["request_hash", "employee_no", "user_id", "actor_name"].includes(key)).map(([key, detail]) => `${detailLabels[key] ?? key} ${displayValue(detail)}`).join(" · ");
   return typeof value === "string" ? valueLabels[value] ?? statuses[value] ?? value : String(value);
 }
 function displaySnapshot(snapshot: { [key: string]: unknown }, key: string, fallback: unknown) { return displayValue(snapshot[key] ?? fallback); }

@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
-import { Alert, Button, DatePicker, Descriptions, Drawer, Empty, Input, Modal, Select, Space, Table, Tabs, Tag, Typography } from 'antd';
+import { Alert, Button, DatePicker, Descriptions, Drawer, Empty, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Typography } from 'antd';
 import type { Dayjs } from 'dayjs';
 import { EntityListPage, FilterPanel } from '@mmos/ui';
 import { formatDateTime } from '../../shared/presentation/dateTime';
@@ -380,7 +380,6 @@ function RenewalDetailDrawer({ renewalId, onClose, onChanged, canManage, canView
         </Space>}
         style={{ marginTop: 16 }}
       />}
-      {employeeDecision.error && <Alert type="error" showIcon title={employeeDecision.error.message} style={{ marginTop: 16 }} />}
       {row.can_record_pm_decision && <Alert
         type="info"
         showIcon
@@ -392,7 +391,6 @@ function RenewalDetailDrawer({ renewalId, onClose, onChanged, canManage, canView
         </Space>}
         style={{ marginTop: 16 }}
       />}
-      {pmDecision.error && <Alert type="error" showIcon title={pmDecision.error.message} style={{ marginTop: 16 }} />}
       {!canManage && <Alert type="info" showIcon title="当前仅支持查看" description="当前账号没有续签办理权限。" style={{ marginTop: 16 }} />}
       {canManage && <RenewalExecutionActions row={row} reload={refreshBoth} />}
       {(row.notifications?.length ?? 0) > 0 && <Table size="small" title={() => '处理记录 · 通知'} rowKey="id" dataSource={row.notifications} pagination={{ pageSize: 5 }} columns={[
@@ -431,18 +429,19 @@ function RenewalDetailDrawer({ renewalId, onClose, onChanged, canManage, canView
           )}
         </Space>
       )}
-      {transfer.error && <Alert type="error" showIcon title={transfer.error.message} style={{ marginTop: 16 }} />}
-      {manualResult.error && <Alert type="error" showIcon title={manualResult.error.message} style={{ marginTop: 16 }} />}
-      {manualComplete.error && <Alert type="error" showIcon title={manualComplete.error.message} style={{ marginTop: 16 }} />}
-      {restart.error && <Alert type="error" showIcon title={restart.error.message} style={{ marginTop: 16 }} />}
       <Modal open={transferOpen} title="转人事办理" okText="确认转交" confirmLoading={transfer.pending}
         okButtonProps={{ disabled: !transferReason.trim() }} onCancel={() => { if (!transfer.pending) setTransferOpen(false); }}
         onOk={() => void transfer.run(
           () => hrApi.transferContractRenewalToHr(renewalId, { reason: transferReason.trim() }),
           () => { setTransferReason(''); setTransferOpen(false); refreshBoth(); },
         )}>
-        <Input.TextArea aria-label="转人事办理原因" maxLength={200} value={transferReason}
-          onChange={event => setTransferReason(event.target.value)} placeholder="请填写转人事办理原因" />
+        <Form layout="vertical" disabled={transfer.pending}>
+          <Form.Item label="转人事办理原因" required>
+            <Input.TextArea aria-label="转人事办理原因" maxLength={200} value={transferReason}
+              onChange={event => setTransferReason(event.target.value)} placeholder="请填写转人事办理原因" />
+          </Form.Item>
+        </Form>
+        {transfer.error && <Alert type="error" showIcon title={transfer.error.message} />}
       </Modal>
       <Modal open={restartOpen} title="重新发起续签确认" okText="确认发起" confirmLoading={restart.pending}
         okButtonProps={{ disabled: !restartReason.trim() }} onCancel={() => { if (!restart.pending) setRestartOpen(false); }}
@@ -450,8 +449,13 @@ function RenewalDetailDrawer({ renewalId, onClose, onChanged, canManage, canView
           () => hrApi.restartContractRenewal(renewalId, { reason: restartReason.trim() }),
           () => { setRestartReason(''); setRestartOpen(false); refreshBoth(); },
         )}>
-        <Input.TextArea aria-label="重新发起原因" maxLength={200} value={restartReason}
-          onChange={event => setRestartReason(event.target.value)} placeholder="请填写重新发起原因" />
+        <Form layout="vertical" disabled={restart.pending}>
+          <Form.Item label="重新发起原因" required>
+            <Input.TextArea aria-label="重新发起原因" maxLength={200} value={restartReason}
+              onChange={event => setRestartReason(event.target.value)} placeholder="请填写重新发起原因" />
+          </Form.Item>
+        </Form>
+        {restart.error && <Alert type="error" showIcon title={restart.error.message} />}
       </Modal>
       <Modal open={manualResultOpen} title="登记不续签" okText="确认登记" confirmLoading={manualResult.pending}
         okButtonProps={{ disabled: !manualResultReason.trim() }} onCancel={() => { if (!manualResult.pending) setManualResultOpen(false); }}
@@ -459,8 +463,13 @@ function RenewalDetailDrawer({ renewalId, onClose, onChanged, canManage, canView
           () => hrApi.recordContractRenewalManualResult(renewalId, { result: 'not_renewed', reason: manualResultReason.trim() }),
           () => { setManualResultReason(''); setManualResultOpen(false); refreshBoth(); },
         )}>
-        <Input.TextArea aria-label="不续签原因" maxLength={200} value={manualResultReason}
-          onChange={event => setManualResultReason(event.target.value)} placeholder="请填写不续签原因" />
+        <Form layout="vertical" disabled={manualResult.pending}>
+          <Form.Item label="不续签原因" required>
+            <Input.TextArea aria-label="不续签原因" maxLength={200} value={manualResultReason}
+              onChange={event => setManualResultReason(event.target.value)} placeholder="请填写不续签原因" />
+          </Form.Item>
+        </Form>
+        {manualResult.error && <Alert type="error" showIcon title={manualResult.error.message} />}
       </Modal>
       <Modal open={manualCompleteOpen} title="登记已完成" okText="确认登记" confirmLoading={manualComplete.pending}
         okButtonProps={{ disabled: !manualCompleteContractId.trim() || !manualCompleteReason.trim() }}
@@ -479,20 +488,31 @@ function RenewalDetailDrawer({ renewalId, onClose, onChanged, canManage, canView
             setManualCompleteOpen(false); refreshBoth();
           },
         )}>
-        <Space orientation="vertical" style={{ width: '100%' }}>
-          <Input aria-label="人员合同记录编号" type="number" min={1} value={manualCompleteContractId}
-            onChange={event => setManualCompleteContractId(event.target.value)} placeholder="请输入人员合同记录编号" />
+        <Form layout="vertical" disabled={manualComplete.pending}>
+          <Form.Item label="人员合同记录编号" required>
+            <Input aria-label="人员合同记录编号" type="number" min={1} value={manualCompleteContractId}
+              onChange={event => setManualCompleteContractId(event.target.value)} placeholder="请输入人员合同记录编号" />
+          </Form.Item>
           {row.can_record_manual_salary && <>
-            <Input aria-label="实际续签薪资" type="number" min={0} step="0.01" value={manualSalaryAmount}
-              onChange={event => setManualSalaryAmount(event.target.value)} placeholder="按已签合同填写实际薪资" />
-            <Input aria-label="实际计薪单位" maxLength={32} value={manualSalaryUnit}
-              onChange={event => setManualSalaryUnit(event.target.value)} placeholder="计薪单位，例如元/天或元/月" />
+            <Form.Item label="实际续签薪资">
+              <Input aria-label="实际续签薪资" type="number" min={0} step="0.01" value={manualSalaryAmount}
+                onChange={event => setManualSalaryAmount(event.target.value)} placeholder="按已签合同填写实际薪资" />
+            </Form.Item>
+            <Form.Item label="实际计薪单位">
+              <Input aria-label="实际计薪单位" maxLength={32} value={manualSalaryUnit}
+                onChange={event => setManualSalaryUnit(event.target.value)} placeholder="计薪单位，例如元/天或元/月" />
+            </Form.Item>
           </>}
-          <Input aria-label="实际签署单位" maxLength={200} value={manualSigningCompany}
-            onChange={event => setManualSigningCompany(event.target.value)} placeholder="按已签合同填写实际签署单位" />
-          <Input.TextArea aria-label="完成登记依据" maxLength={200} value={manualCompleteReason}
-            onChange={event => setManualCompleteReason(event.target.value)} placeholder="请填写完成登记依据" />
-        </Space>
+          <Form.Item label="实际签署单位">
+            <Input aria-label="实际签署单位" maxLength={200} value={manualSigningCompany}
+              onChange={event => setManualSigningCompany(event.target.value)} placeholder="按已签合同填写实际签署单位" />
+          </Form.Item>
+          <Form.Item label="完成登记依据" required>
+            <Input.TextArea aria-label="完成登记依据" maxLength={200} value={manualCompleteReason}
+              onChange={event => setManualCompleteReason(event.target.value)} placeholder="请填写完成登记依据" />
+          </Form.Item>
+        </Form>
+        {manualComplete.error && <Alert type="error" showIcon title={manualComplete.error.message} />}
       </Modal>
       <Modal open={employeeDecisionOpen} title={employeeDecisionValue === 'renew' ? '确认同意续签' : '确认不续签'}
         okText="确认提交" confirmLoading={employeeDecision.pending}
@@ -508,6 +528,7 @@ function RenewalDetailDrawer({ renewalId, onClose, onChanged, canManage, canView
         <Typography.Paragraph>
           {employeeDecisionValue === 'renew' ? '提交后续签记录将进入归属 PM 确认。' : '提交后本轮续签将记录为不续签。'}
         </Typography.Paragraph>
+        {employeeDecision.error && <Alert type="error" showIcon title={employeeDecision.error.message} />}
       </Modal>
       <Modal open={pmDecisionOpen} title={pmDecisionValue === 'approve' ? '确认同意续签' : '确认不续签'}
         okText="确认提交" confirmLoading={pmDecision.pending}
@@ -523,6 +544,7 @@ function RenewalDetailDrawer({ renewalId, onClose, onChanged, canManage, canView
         <Typography.Paragraph>
           {pmDecisionValue === 'approve' ? '提交后续签记录将进入合同发放处理。' : '提交后本轮续签将记录为不续签。'}
         </Typography.Paragraph>
+        {pmDecision.error && <Alert type="error" showIcon title={pmDecision.error.message} />}
       </Modal>
     </>}
   </Drawer>;

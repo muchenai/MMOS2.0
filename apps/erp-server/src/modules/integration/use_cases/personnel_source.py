@@ -477,12 +477,42 @@ def _verified_personnel_source(person_id, *, require_bound_source=False):
     }
 
 
+def _fallback_bank_personnel_source(person_id):
+    """Retain last verified snapshot for read-only bank projection when source mapping changes."""
+    row = (
+        FeishuPersonnelSourceSnapshot.objects.select_related("person")
+        .filter(
+            person_id=person_id,
+            source=SOURCE,
+            last_success_at__isnull=False,
+        )
+        .first()
+    )
+    if (
+        row is None
+        or not row.source_record_id
+        or row.employee_no_snapshot != row.person.employee_no
+        or not isinstance(row.snapshot, dict)
+        or not row.mapping_digest
+    ):
+        return None
+    return {
+        "fields": row.snapshot,
+        "state": "STALE",
+        "source_record_id": row.source_record_id,
+        "mapping_digest": row.mapping_digest,
+        "read_at": row.last_success_at.isoformat(),
+    }
+
+
 @sensitive_variables()
 def personnel_bank_source(actor, person_id):
     if not _all_permission(actor, "annotation.view_bank_accounts"):
         raise PermissionDenied
     _person(actor, person_id)
-    source = _verified_personnel_source(person_id, require_bound_source=True)
+    source = _verified_personnel_source(
+        person_id, require_bound_source=True
+    ) or _fallback_bank_personnel_source(person_id)
     can_attach = _object_permission(actor, "hr.view_person_material_attachments", person_id)
     archives = (
         list(_master_archive_rows(person_id).filter(field_name__in=BANK_ATTACHMENT_NUMBER_FIELDS))
@@ -493,6 +523,7 @@ def personnel_bank_source(actor, person_id):
         return None
     fields = source["fields"] if source else {}
     record = source["source_record_id"] if source else ""
+    mapping_verified = bool(source and source["mapping_digest"] == _mapping_digest())
     links, linked = {}, set()
     if can_attach:
         for field, number_field in BANK_ATTACHMENT_NUMBER_FIELDS.items():
@@ -503,11 +534,11 @@ def personnel_bank_source(actor, person_id):
                 if account and row.account_fingerprint == account and row.field_name == field
             ]
             linked.update(row.pk for row in versions)
-            field_id = settings.FEISHU_PERSONNEL_SOURCE["fields"].get(field)
+            field_id = (settings.FEISHU_PERSONNEL_SOURCE.get("fields") or {}).get(field)
             links[field] = _master_attachment_versions(
                 person_id,
                 field_id,
-                fields.get(field) if _valid_id(field_id) else None,
+                fields.get(field) if mapping_verified and _valid_id(field_id) else None,
                 versions,
                 record,
             )

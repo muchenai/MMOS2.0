@@ -5,8 +5,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>填写入职资料</title>
-  <link rel="stylesheet" href="{% static 'hr/material_intake.css' %}">
-  <script defer src="{% static 'hr/material_intake.js' %}?v=2"></script>
+  <link rel="stylesheet" href="{% static 'hr/material_intake.css' %}?v=3">
+  <script defer src="{% static 'hr/material_intake.js' %}?v=3"></script>
 </head>
 <body>
 <main>
@@ -48,10 +48,19 @@
           {% include "hr/material_intake_field.html" with field=form.ethnicity help="选填，未列出的民族可选其他。" %}
           {% include "hr/material_intake_field.html" with field=form.native_place help="选填，按本人资料填写籍贯。" %}
           {% include "hr/material_intake_field.html" with field=form.has_previous_name help="有曾用名时须填写曾用名。" %}
-          {% include "hr/material_intake_field.html" with field=form.previous_name help="没有曾用名时无需填写。" %}
+          {% if form.has_previous_name.value == "1" %}
+            {% include "hr/material_intake_field.html" with field=form.previous_name help="没有曾用名时无需填写。" %}
+          {% else %}
+            {% include "hr/material_intake_field.html" with field=form.previous_name help="没有曾用名时无需填写。" hidden=True %}
+          {% endif %}
           {% include "hr/material_intake_field.html" with field=form.identity_number help="按证件原件填写。" %}
-          {% include "hr/material_intake_field.html" with field=form.entered_on help="外籍或港澳台证件按实际情况填写。" %}
-          {% include "hr/material_intake_field.html" with field=form.leaves_on help="外籍或港澳台证件按实际情况填写。" %}
+          {% if form.identity_type.value and form.identity_type.value != "中国大陆居民" %}
+            {% include "hr/material_intake_field.html" with field=form.entered_on help="外籍或港澳台证件按实际情况填写。" %}
+            {% include "hr/material_intake_field.html" with field=form.leaves_on help="外籍或港澳台证件按实际情况填写。" %}
+          {% else %}
+            {% include "hr/material_intake_field.html" with field=form.entered_on help="外籍或港澳台证件按实际情况填写。" hidden=True %}
+            {% include "hr/material_intake_field.html" with field=form.leaves_on help="外籍或港澳台证件按实际情况填写。" hidden=True %}
+          {% endif %}
           {% include "hr/material_intake_field.html" with field=form.identity_file help="提供当前证件对应的 PDF、PNG 或 JPG 附件。" %}
         </div>
       </section>

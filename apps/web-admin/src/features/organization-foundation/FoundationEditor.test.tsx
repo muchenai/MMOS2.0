@@ -118,3 +118,19 @@ it('saves confirmed key position and bonus choices with the existing position ve
     params: { path: { object_id: 9 } }, body: expect.objectContaining({ expected_version: 4, key_position_type: '来源关键岗', bonus_level: '来源奖金级别' }),
   })));
 });
+
+it('shows 请选择 validation messages for select fields when creating a position with empty inputs', async () => {
+  get.mockImplementation((path: string) => Promise.resolve(ok(
+    path.endsWith('/department-options') ? [
+      { id: 1, name: '测试公司', company_id: 1, kind: 'COMPANY', version: 0 },
+      { id: 2, name: '开发部', company_id: 1, kind: 'DEPARTMENT', version: 0 },
+    ] : [],
+  )));
+  render(<AppProviders><FoundationEditor {...callbacks} kind="position" canSetStatus={false} /></AppProviders>);
+  fireEvent.click(await screen.findByRole('button', { name: /^保\s*存$/ }));
+  expect(await screen.findByText('请输入职位名称')).toBeInTheDocument();
+  expect(screen.getByText('请选择所属部门')).toBeInTheDocument();
+  expect(screen.getByText('请选择有效性模式')).toBeInTheDocument();
+  expect(screen.queryByText('请输入所属部门')).not.toBeInTheDocument();
+  expect(screen.queryByText('请输入有效性模式')).not.toBeInTheDocument();
+});

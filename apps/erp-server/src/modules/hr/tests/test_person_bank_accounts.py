@@ -198,3 +198,77 @@ def test_feishu_accounts_merge_only_complete_card_numbers_and_retain_conflicts(
     person.save(update_fields=["employee_no"])
     assert personnel_source._verified_personnel_source(person.pk) is None
     assert services.person_bank_accounts(actor, person.pk) is None
+
+
+def test_bank_source_survives_feishu_mapping_change_and_matches_nested_archive(settings):
+    from django.utils import timezone
+
+    from modules.integration import services as integration_services
+    from modules.integration.models import FeishuPersonnelSourceSnapshot, PersonnelAttachmentArchive
+    from modules.integration.use_cases.personnel_attachment_archive import account_fingerprint
+
+    activate_granular_permissions()
+    actor, person = create_ready_actor(settings, suffix="bank-stale-source")
+    actor.is_superuser = True
+    actor.save(update_fields=["is_superuser"])
+    grant_bank_access(person)
+
+    settings.FEISHU_PERSONNEL_SOURCE = {
+        "enabled": True,
+        "app_token": "app_token",
+        "table_id": "tbl_new_100",
+        "employee_no_field_id": "fld_emp",
+        "fields": {},
+        "tenant_key": "tenant-copy",
+    }
+    full_card = "6222000188887777"
+    FeishuPersonnelSourceSnapshot.objects.create(
+        person=person,
+        employee_no_snapshot=person.employee_no,
+        source_record_id="rec-stale-1",
+        snapshot={
+            "招商银行卡号": full_card,
+            "招商银行开户行信息": "深圳南山支行",
+            "招商银行卡正反面pdf文件": [{"name": "bank.pdf", "file_token": "tok-old"}],
+        },
+        mapped_field_count=3,
+        mapping_digest="0" * 64,
+        state=FeishuPersonnelSourceSnapshot.State.AVAILABLE,
+        last_attempt_at=timezone.now(),
+        last_success_at=timezone.now(),
+    )
+    archive = PersonnelAttachmentArchive.objects.create(
+        person=person,
+        employee_no=person.employee_no,
+        tenant_key="tenant-copy",
+        source_digest="0" * 64,
+        source_record_id="rec-stale-1",
+        field_name="招商银行卡正反面pdf文件",
+        field_id="fld_old_bank",
+        version_key="ver-1",
+        fingerprint="fp-1",
+        account_fingerprint=account_fingerprint({"value": [{"text": full_card}]}),
+        name="bank.pdf",
+        observed_at=timezone.now(),
+        state=PersonnelAttachmentArchive.State.ARCHIVED,
+        storage_path="hr/archive/bank.pdf",
+    )
+
+    feishu = integration_services.personnel_bank_source(actor, person.pk)
+    assert feishu is not None
+    assert feishu["state"] == "STALE"
+    assert feishu["fields"]["招商银行卡正反面pdf文件"][0]["download_url"].endswith(
+        f"/{archive.field_id}/{archive.version_key}"
+    )
+
+    accounts = services.person_bank_accounts(actor, person.pk)
+    assert accounts is not None and len(accounts) == 1
+    assert accounts[0]["account_number"] == "****7777"
+    assert accounts[0]["bank_name"] == "招商银行"
+    assert accounts[0]["branch_name"] == "深圳南山支行"
+    assert accounts[0]["source_details"][0]["has_attachment"] is True
+
+    person.employee_no = f"{person.employee_no}-MOVED"
+    person.save(update_fields=["employee_no"])
+    assert integration_services.personnel_bank_source(actor, person.pk) is None
+    assert services.person_bank_accounts(actor, person.pk) == []

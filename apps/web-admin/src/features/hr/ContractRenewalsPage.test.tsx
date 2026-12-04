@@ -279,3 +279,23 @@ it('uses the linked onboarding original for a directly signed contract', async (
   fireEvent.click(await screen.findByRole('button', { name: '查看详情' }));
   expect(await screen.findByRole('link', { name: '查看原合同' })).toHaveAttribute('href', '/api/v1/hr/onboarding-contract-samples/45/pdf');
 });
+
+it('renders manual complete field labels and HTTP 409 errors inside the modal instead of the background drawer', async () => {
+  get.mockImplementation((path: string) => Promise.resolve(path.endsWith('/{renewal_id}')
+    ? ok({ ...row, stage: '待人事办理', can_record_manual_salary: true, missing_items: [], history: [] })
+    : ok({ items: [{ ...row, stage: '待人事办理' }], count: 1, source_state: 'AVAILABLE' })));
+  post.mockRejectedValue(new Error('所选合同不存在或不属于当前人员'));
+  render(<AppProviders><ContractRenewalsPage /></AppProviders>);
+  fireEvent.click(await screen.findByRole('button', { name: '查看详情' }));
+  fireEvent.click(await screen.findByRole('button', { name: '登记已完成' }));
+  const dialog = (await screen.findAllByRole('dialog')).at(-1)!;
+  expect(within(dialog).getByText('人员合同记录编号')).toBeInTheDocument();
+  expect(within(dialog).getByText('实际续签薪资')).toBeInTheDocument();
+  expect(within(dialog).getByText('实际计薪单位')).toBeInTheDocument();
+  expect(within(dialog).getByText('实际签署单位')).toBeInTheDocument();
+  expect(within(dialog).getByText('完成登记依据')).toBeInTheDocument();
+  fireEvent.change(within(dialog).getByRole('spinbutton', { name: '人员合同记录编号' }), { target: { value: '999999' } });
+  fireEvent.change(within(dialog).getByRole('textbox', { name: '完成登记依据' }), { target: { value: '核验测试' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: '确认登记' }));
+  expect(await within(dialog).findByText('所选合同不存在或不属于当前人员')).toBeInTheDocument();
+});

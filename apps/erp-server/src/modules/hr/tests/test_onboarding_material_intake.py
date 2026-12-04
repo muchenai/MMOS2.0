@@ -579,3 +579,109 @@ def test_registered_material_cannot_be_rebound_after_duplicate_receipt(settings,
     assert intake.recruitment_number == number
     assert intake.receipt.bound_person_id == person.pk
     assert intake.receipt.onboarding_id == case_id
+
+
+@pytest.mark.django_db
+def test_submitted_material_masks_numbers_allows_unbound_attachments_and_avoids_native_date_input(
+    settings,
+):
+    from tests.granular_helpers import (
+        activate_granular_permissions,
+        create_ready_actor,
+        grant_operation,
+    )
+
+    settings.CANDIDATE_SAMPLE_SUPPLEMENT_ENABLED = True
+    settings.STORAGES = {
+        **settings.STORAGES,
+        "default": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
+    }
+    activate_granular_permissions()
+
+    issuer, issuer_person = create_ready_actor(settings, suffix="unbound-material-issuer")
+    grant_operation(issuer_person, "hr.assess_onboarding_candidates", "all")
+    grant_operation(issuer_person, "hr.manage_onboarding_candidate_scope", "all")
+
+    hr, hr_person = create_ready_actor(settings, suffix="unbound-material-hr")
+    grant_operation(hr_person, "hr.review_onboarding_materials", "all")
+    grant_operation(hr_person, "hr.view_person_material_attachments", "all")
+
+    restricted_hr, restricted_person = create_ready_actor(
+        settings, suffix="unbound-material-restricted"
+    )
+    grant_operation(restricted_person, "hr.review_onboarding_materials", "all")
+
+    candidate = Candidate.objects.create(
+        source_key=f"{COPY_SOURCE_PREFIX}unbound-detail",
+        details={"recruitment_number": "UNBOUND-DETAIL", "recruitment_link": "ready"},
+    )
+    link = services.issue_material_link(issuer, candidate.pk)
+    path, token = link["path"].split("#")
+    browser = Client(enforce_csrf_checks=True)
+    browser.get(path, {"token": token})
+    browser.get(path)
+    csrf = browser.cookies[settings.CSRF_COOKIE_NAME].value
+    browser.post(path, {"intent": "exchange", "token": token}, HTTP_X_CSRFTOKEN=csrf)
+    html = browser.get(path).content.decode("utf-8")
+    assert 'type="date"' not in html
+    assert 'name="entered_on"' in html and 'type="text"' in html
+    entered_block = html.split('name="entered_on"')[0].rsplit("<div", 1)[1]
+    leaves_block = html.split('name="leaves_on"')[0].rsplit("<div", 1)[1]
+    assert "hidden" in entered_block and "hidden" in leaves_block
+
+    writer = PdfWriter()
+    writer.add_blank_page(width=100, height=100)
+    pdf_bytes = BytesIO()
+    writer.write(pdf_bytes)
+    payload = pdf_bytes.getvalue()
+    intake_id = OnboardingMaterialIntake.objects.get(expires_at=link["expires_at"]).pk
+    services.submit_material_intake(
+        intake_id,
+        {
+            "name": "郑初四",
+            "phone": "13800138000",
+            "identity_type": "中国大陆居民",
+            "gender": "男",
+            "has_previous_name": "0",
+            "identity_number": "500101199901011234",
+            "bank_account": "6225880112345678",
+        },
+        {
+            "identity_file": SimpleUploadedFile("id.pdf", payload, content_type="application/pdf"),
+            "education_file": SimpleUploadedFile(
+                "edu.pdf", payload, content_type="application/pdf"
+            ),
+            "bank_file": SimpleUploadedFile("bank.pdf", payload, content_type="application/pdf"),
+        },
+    )
+
+    detail = services.submitted_material_detail(hr, intake_id)
+    field_values = {item["label"]: item["value"] for item in detail["fields"]}
+    assert field_values["证件号码"] == "****1234"
+    assert field_values["银行卡号"] == "****5678"
+    assert detail["attachments"] == ["identity_file", "education_file", "bank_file"]
+
+    restricted_detail = services.submitted_material_detail(restricted_hr, intake_id)
+    assert restricted_detail["attachments"] == []
+
+    def login_client(user):
+        http_client = Client()
+        http_client.force_login(user)
+        session = http_client.session
+        session["iam_identity_id"] = FeishuIdentity.objects.get(user=user).pk
+        session["iam_auth_version"] = user.auth_version
+        session.save()
+        return http_client
+
+    client = login_client(hr)
+    for field in ("identity_file", "education_file", "bank_file"):
+        resp = client.get(reverse("onboarding-material-attachment", args=[intake_id, field]))
+        assert resp.status_code == 200
+
+    restricted_client = login_client(restricted_hr)
+    assert (
+        restricted_client.get(
+            reverse("onboarding-material-attachment", args=[intake_id, "bank_file"])
+        ).status_code
+        == 403
+    )

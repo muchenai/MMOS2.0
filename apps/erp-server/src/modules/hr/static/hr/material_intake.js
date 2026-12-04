@@ -18,7 +18,7 @@ if (materials) {
   const identity = materials.elements.identity_type;
   const previous = materials.elements.has_previous_name;
   function updateFields() {
-    const foreign = identity.value !== "中国大陆居民";
+    const foreign = Boolean(identity.value) && identity.value !== "中国大陆居民";
     for (const name of ["entered_on", "leaves_on"]) {
       const field = materials.elements[name];
       field.closest(".field").hidden = !foreign;

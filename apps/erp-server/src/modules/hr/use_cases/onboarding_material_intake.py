@@ -381,6 +381,17 @@ def read_submitted_material(actor, intake_id):
 
 
 @sensitive_variables()
+def _mask_sensitive_material_value(key, value):
+    if key not in {"identity_number", "bank_account"}:
+        return value
+    text = str(value or "").strip()
+    if not text:
+        return value
+    if len(text) <= 4:
+        return "*" * len(text)
+    return f"****{text[-4:]}"
+
+
 def submitted_material_detail(actor, intake_id):
     intake = read_submitted_material(actor, intake_id)
     if intake is None:
@@ -399,7 +410,10 @@ def submitted_material_detail(actor, intake_id):
         "material_check": saved_material_check(intake),
         "submitted_at": intake.submitted_at,
         "fields": [
-            {"label": item.label, "value": fields[key]}
+            {
+                "label": item.label,
+                "value": _mask_sensitive_material_value(key, fields[key]),
+            }
             for key, item in MaterialIntakeForm.base_fields.items()
             if key in fields
         ],
