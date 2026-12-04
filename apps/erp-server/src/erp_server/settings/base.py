@@ -68,6 +68,10 @@ ATTENDANCE_BUSINESS_CLOCK_ENABLED = env_bool("ATTENDANCE_BUSINESS_CLOCK_ENABLED"
 ATTENDANCE_BUSINESS_CLOCK_DATABASE = os.getenv("ATTENDANCE_BUSINESS_CLOCK_DATABASE", "").strip()
 # Compatibility reads remain guarded by completeness checks; explicitly disable for emergencies.
 FEISHU_CALCULATED_SHEET_READ_ENABLED = env_bool("FEISHU_CALCULATED_SHEET_READ_ENABLED", True)
+FEISHU_TABLE_READ_TIMEOUT_SECONDS = max(
+    5.0,
+    min(120.0, float((os.getenv("FEISHU_TABLE_READ_TIMEOUT_SECONDS") or "").strip() or "30")),
+)
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
 
@@ -392,6 +396,11 @@ LOGGING = {
         "modules.integration.feishu.approval_websocket": {
             "handlers": ["safe_console"],
             "level": "INFO",
+            "propagate": False,
+        },
+        "modules.integration.feishu.table_client": {
+            "handlers": ["safe_console"],
+            "level": "WARNING",
             "propagate": False,
         },
     },
