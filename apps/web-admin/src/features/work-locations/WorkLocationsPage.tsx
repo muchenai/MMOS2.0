@@ -73,20 +73,20 @@ function WorkLocationsContent({ capabilities }: { capabilities: Capabilities }) 
     </Space>
     {state.error && state.data && <Alert type="error" title="地点更新失败，保留上次读取结果" action={<Button onClick={state.reload}>重试</Button>} />}
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<Location>
-      rowKey="id" dataSource={items} scroll={{ x: 1320 }} pagination={{ pageSize: 10 }} columns={[
-        { title: '编号', dataIndex: 'code', width: 120 },
-        { title: '工作地点', dataIndex: 'name', width: 140 },
-        { title: '地址', dataIndex: 'address', width: 200 },
-        { title: '状态', dataIndex: 'status', width: 88, render: statusLabel },
-        { title: '有效性', dataIndex: 'validity_mode', width: 100, render: modeLabel },
-        { title: '启用时间', dataIndex: 'valid_from', width: 112, render: value => value ?? '—' },
-        { title: '截止日期', dataIndex: 'valid_until', width: 112, render: value => value ?? '—' },
-        { title: '来源编号', dataIndex: 'source_code', width: 120, render: value => value || '—' },
-        { title: '变更后工作地点', dataIndex: 'source_changed_location', width: 140, render: value => value || '—' },
-        { title: '当前可选', dataIndex: 'selectable', width: 92, render: value => <Tag color={value ? 'green' : 'default'}>{value ? '可选' : '不可选'}</Tag> },
-        { title: '操作', width: 140, render: (_, row) => <Space>
-          {canEdit && <Button disabled={state.loading || !!state.error} onClick={() => setEditor({ row })}>编辑</Button>}
-          {canDelete && <Button danger disabled={state.loading || !!state.error} onClick={() => { setDeleting(row); }}>删除</Button>}
+      rowKey="id" dataSource={items} scroll={{ x: 1118 }} pagination={{ pageSize: 10 }} columns={[
+        { title: '编号', dataIndex: 'code', width: 100, ellipsis: true },
+        { title: '工作地点', dataIndex: 'name', width: 116, ellipsis: true },
+        { title: '地址', dataIndex: 'address', width: 140, ellipsis: true },
+        { title: '状态', dataIndex: 'status', width: 72, render: statusLabel },
+        { title: '有效性', dataIndex: 'validity_mode', width: 84, render: modeLabel },
+        { title: '启用时间', dataIndex: 'valid_from', width: 102, render: value => value ?? '—' },
+        { title: '截止日期', dataIndex: 'valid_until', width: 102, render: value => value ?? '—' },
+        { title: '来源编号', dataIndex: 'source_code', width: 96, ellipsis: true, render: value => value || '—' },
+        { title: '变更后工作地点', dataIndex: 'source_changed_location', width: 112, ellipsis: true, render: value => value || '—' },
+        { title: '当前可选', dataIndex: 'selectable', width: 78, render: value => <Tag color={value ? 'green' : 'default'}>{value ? '可选' : '不可选'}</Tag> },
+        { title: '操作', width: 116, fixed: 'right', render: (_, row) => <Space size={4}>
+          {canEdit && <Button size="small" disabled={state.loading || !!state.error} onClick={() => setEditor({ row })}>编辑</Button>}
+          {canDelete && <Button size="small" danger disabled={state.loading || !!state.error} onClick={() => { setDeleting(row); }}>删除</Button>}
         </Space> },
       ]}
     />}
@@ -168,12 +168,12 @@ function LocationEditor({ row, onClose, onSaved, onDenied }: {
       {row && <Alert type="info" title={`来源编号：${row.source_code || '无'}；变更后工作地点：${row.source_changed_location || '无'}`} description="来源字段仅供核对，不会自动搬迁人员或修改历史。" />}
       <Form.Item name="name" label="工作地点名称" rules={[{ required: true, whitespace: true }]}><Input maxLength={128} disabled={busy} /></Form.Item>
       <Form.Item name="address" label="地址"><Input.TextArea maxLength={1000} disabled={busy} /></Form.Item>
-      <Form.Item name="status" label="状态" rules={[{ required: true }]}><Select aria-label="状态" options={statuses} disabled={busy} /></Form.Item>
-      <Form.Item name="validity_mode" label="有效性模式" rules={[{ required: true }]}><Select aria-label="有效性模式" options={modes} disabled={busy} /></Form.Item>
+      <Form.Item name="status" label="状态" rules={[{ required: true, message: '请选择状态' }]}><Select aria-label="状态" options={statuses} disabled={busy} /></Form.Item>
+      <Form.Item name="validity_mode" label="有效性模式" rules={[{ required: true, message: '请选择有效性模式' }]}><Select aria-label="有效性模式" options={modes} disabled={busy} /></Form.Item>
       {mode === 'DATE_RANGE' && <>
-        <Form.Item name="valid_from" label="启用时间" rules={[{ required: true }]}><DatePicker disabled={busy} /></Form.Item>
+        <Form.Item name="valid_from" label="启用时间" rules={[{ required: true, message: '请选择启用时间' }]}><DatePicker disabled={busy} /></Form.Item>
         <Form.Item name="valid_until" label="截止日期" dependencies={['valid_from']} rules={[
-          { required: true },
+          { required: true, message: '请选择截止日期' },
           { validator: (_, value: Dayjs | undefined) => !value || !form.getFieldValue('valid_from') || !value.isBefore(form.getFieldValue('valid_from'), 'day') ? Promise.resolve() : Promise.reject(new Error('截止日期不能早于启用时间')) },
         ]}><DatePicker disabled={busy} /></Form.Item>
       </>}

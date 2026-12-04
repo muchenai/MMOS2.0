@@ -12263,11 +12263,8 @@ export interface components {
         };
         /** ApprovalExecutionJobEntry */
         ApprovalExecutionJobEntry: {
-            /**
-             * Approval Type
-             * @enum {string}
-             */
-            approval_type: "PROBATION_CONVERSION" | "POSITION_TRANSFER" | "RESIGNATION" | "PERSONAL_INFO_CHANGE";
+            /** Approval Type */
+            approval_type: ("PROBATION_CONVERSION" | "POSITION_TRANSFER" | "RESIGNATION" | "PERSONAL_INFO_CHANGE") | "UNKNOWN";
             /** Can Retry */
             can_retry: boolean;
             /** Effective At */
@@ -22481,6 +22478,11 @@ export interface components {
             count: number;
             /** Items */
             items: components["schemas"]["MaterialReviewRow"][];
+            /**
+             * Offer Sync Available
+             * @default true
+             */
+            offer_sync_available: boolean;
         };
         /** MaterialReviewRow */
         MaterialReviewRow: {

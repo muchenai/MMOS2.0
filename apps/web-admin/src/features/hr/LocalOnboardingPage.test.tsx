@@ -417,3 +417,42 @@ it("shows a terminated checklist, pending account exit and the separate payroll 
   expect(dialog.getByText("144 元")).toBeInTheDocument();
   expect(dialog.queryByRole("button", { name: "办理企业账号" })).not.toBeInTheDocument();
 });
+
+it("keeps verified recruitment link and complete materials in 已完成 when number_owner/identity block registration", async () => {
+  const row: LocalOnboardingRow = {
+    id: 80,
+    candidate_id: 223,
+    recruitment_number: "ZPL20261204001",
+    person_name: "蛋小黄",
+    employee_no: null,
+    project: null,
+    training_passed_date: "2026-12-04",
+    hiring_confirmed: true,
+    hiring_intent: "CONFIRMED",
+    registration_completed: false,
+    account: { status: "pending" },
+    account_request: { state: "review", reference: "ref-80", reason: "候选人、工号或企业账号的归属待核对" },
+    contract_status: "unknown",
+    contract_launch: { status: "pending", task_id: null, missing: ["尚未取得真实签署任务"] },
+    recruitment_link_verified: true,
+    material_check: { state: "COMPLETE", missing_fields: [] },
+    registration_blockers: ["number_owner", "identity", "account_activation"],
+    training_account_followup_required: false,
+    can_manage: true,
+    can_simulate: false,
+  };
+  vi.mocked(hrApi.localOnboardingAccounts).mockReset().mockResolvedValue([row]);
+  render(<LocalOnboardingPage initialId={80} />);
+  const dialog = within(await screen.findByRole("dialog"));
+  const panel = within(dialog.getByRole("region", { name: "建档条件" }));
+  const pendingHeading = panel.getByText("待处理", { exact: true });
+  const doneRecruitment = panel.getByText("招聘编号关联").closest<HTMLElement>(".onboarding-dialog__check")!;
+  const doneMaterials = panel.getByText("入职材料").closest<HTMLElement>(".onboarding-dialog__check")!;
+  expect(within(doneRecruitment).getByText("已核对")).toBeInTheDocument();
+  expect(within(doneMaterials).getByText("齐全")).toBeInTheDocument();
+  expect(doneRecruitment.compareDocumentPosition(pendingHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(doneMaterials.compareDocumentPosition(pendingHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(panel.getByText("其他前置条件")).toBeInTheDocument();
+  expect(panel.getByText(/原员工编号的预留归属待核对/)).toBeInTheDocument();
+  expect(panel.getByText(/正式候选身份或归属待核对/)).toBeInTheDocument();
+});

@@ -485,3 +485,40 @@ def test_material_intake_form_excludes_duplicate_and_dirty_options():
     assert "硕士研究生" in education_values
     assert "研究生" not in education_values
     assert "英语四、六级 TOPIK5级 朝鲜语专四、专八" not in english_values
+
+
+def test_material_submissions_exposes_offer_sync_availability(settings):
+    from django.test import Client
+    from tests.granular_helpers import (
+        activate_granular_permissions,
+        create_ready_actor,
+        grant_operation,
+    )
+
+    from modules.iam.models import FeishuIdentity
+
+    activate_granular_permissions()
+    settings.ONBOARDING_MATERIALS_ENABLED = True
+    actor, person = create_ready_actor(settings, suffix="offer-avail")
+    grant_operation(person, "hr.review_onboarding_materials")
+    identity = FeishuIdentity.objects.get(user=actor)
+    client = Client()
+    client.force_login(actor)
+    session = client.session
+    session["iam_identity_id"] = identity.pk
+    session["iam_auth_version"] = actor.auth_version
+    session.save()
+
+    settings.FEISHU_ONBOARDING_OFFER_SOURCE = {}
+    empty = client.get("/api/v1/hr/onboarding-materials/submissions", {"status": "all"})
+    assert empty.status_code == 200
+    assert empty.json()["offer_sync_available"] is False
+
+    settings.FEISHU_ONBOARDING_OFFER_SOURCE = {
+        "tenant_key": "t1",
+        "app_token": "app",
+        "table_id": "tbl",
+    }
+    configured = client.get("/api/v1/hr/onboarding-materials/submissions", {"status": "all"})
+    assert configured.status_code == 200
+    assert configured.json()["offer_sync_available"] is True

@@ -341,6 +341,8 @@ def list_submitted_materials(actor, *, status, search, offset):
             | Q(receipt__candidate__details__employee_no__icontains=search)
         )
     selected = list(rows.order_by("-submitted_at", "-pk")[offset : offset + 25])
+    from django.conf import settings
+
     from modules.integration.services import verified_hr_account_person_ids
 
     linked_people = verified_hr_account_person_ids(
@@ -348,6 +350,7 @@ def list_submitted_materials(actor, *, status, search, offset):
     )
     return {
         "count": rows.count(),
+        "offer_sync_available": bool(settings.FEISHU_ONBOARDING_OFFER_SOURCE),
         "items": [
             {
                 "id": intake.pk,

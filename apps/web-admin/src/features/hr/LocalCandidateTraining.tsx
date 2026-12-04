@@ -201,7 +201,7 @@ function LegacyCandidateTrainingPanel({ row, busy, setBusy, loading = false, sav
           <Typography.Text type="secondary">按每天的实际结果选择通过或不通过</Typography.Text>
           <div style={{ marginTop: 2 }}>
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              任一天通过即可提前办理入职；选不通过需核定补贴天数（80 元/天，最多 3 天）。
+              第一天通过后进入次日评定，第二天或第三天通过后生成入职清单；选不通过需核定补贴天数（80 元/天，最多 3 天）。
             </Typography.Text>
           </div>
         </div>

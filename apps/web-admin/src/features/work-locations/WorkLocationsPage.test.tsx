@@ -142,3 +142,20 @@ it('does not offer deletion to an editor without delete permission', async () =>
   await screen.findByText('线上');
   expect(screen.queryByRole('button', { name: /^删\s*除$/ })).not.toBeInTheDocument();
 });
+
+it('uses 请选择 validation prompts for status, mode, and validity dates when adding a location', async () => {
+  render(<AppProviders><WorkLocationsPage capabilities={capabilities} /></AppProviders>);
+  fireEvent.click(await screen.findByRole('button', { name: '新增地点' }));
+  const dialog = screen.getByRole('dialog');
+  fireEvent.click(within(dialog).getByRole('button', { name: /^保\s*存$/ }));
+  expect(await within(dialog).findByText('请选择状态')).toBeInTheDocument();
+  expect(within(dialog).getByText('请选择有效性模式')).toBeInTheDocument();
+
+  fireEvent.mouseDown(within(dialog).getByRole('combobox', { name: '有效性模式' }));
+  fireEvent.click(await screen.findByText('时间段', { selector: '.ant-select-item-option-content' }));
+  expect(await within(dialog).findByText('启用时间')).toBeInTheDocument();
+  fireEvent.click(within(dialog).getByRole('button', { name: /^保\s*存$/ }));
+  expect(await within(dialog).findByText('请选择启用时间')).toBeInTheDocument();
+  expect(within(dialog).getByText('请选择截止日期')).toBeInTheDocument();
+  expect(within(dialog).queryByText(/请输入状态|请输入有效性模式|请输入启用时间|请输入截止日期/)).not.toBeInTheDocument();
+});
