@@ -368,7 +368,7 @@ def test_unarranged_zero_billing_creates_no_finance_todo_or_cash(ctx, mode):
 
     grants(ctx, mode)
     request, _, _, _ = records(ctx, 1, zero=True)
-    assert billing.ensure_single_billing_work(request) is None
+    assert not ProjectWorkItem.objects.filter(kind="ACCEPTANCE_BILLING_FINANCE").exists()
     before = (
         SettlementInvoice.objects.count(),
         SettlementReceipt.objects.count(),

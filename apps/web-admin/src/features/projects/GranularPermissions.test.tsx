@@ -1,7 +1,9 @@
+import { Suspense } from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { App } from "../../app/App";
+import { AppRoutes } from "../../app/AppRoutes";
 import BusinessPages from "./BusinessPages";
 import { ProjectDetail } from "./ProjectDetail";
 import { ProjectHistory } from "./ProjectHistory";
@@ -55,8 +57,12 @@ const person: Schema["PersonOut"] = {
 const department: Schema["OrganizationOut"] = { sort_order: 0, remarks: "", organization_id: 1, organization_code: "D1", organization_name: "部门甲", organization_type: "DEPARTMENT", parent_id: 10, status: "ACTIVE", company_id: 10, company_name: "重庆沐晨人工智能科技有限公司", version: 0 };
 const position: Schema["PositionOut"] = { bonus_level: "", key_position_type: "", validity_mode: "", position_id: 1, position_code: "P1", position_name: "职位甲", position_type: "STAFF", organization_id: null, status: "ACTIVE", company_id: 10, company_name: "重庆沐晨人工智能科技有限公司", version: 0 };
 const baseState: Schema["AuthorizationState"] = { revision: 1, notice: "目录接入", catalog: [], roles: [], bindings: [], exceptions: [], people: [], departments: [], positions: [], legacy: [], events: [] };
+const routeUser: Schema["SessionUser"] = { id: 1, display_name: "测试员工", employee_no: "E1", permissions: [] };
 function mount(node: React.ReactNode) { return render(<AppProviders>{node}</AppProviders>); }
 function page(path: string, operations: Record<string, boolean>) { return <BusinessPages path={path} capabilities={{ ...caps, operations }} navigate={vi.fn()} userId={1} />; }
+function appRoute(path: string, operations: Record<string, boolean>) {
+  return <Suspense fallback={<div>loading</div>}><AppRoutes path={path} user={routeUser} capabilities={{ ...caps, operations }} capabilitiesFailed={false} canReadAudit={false} navigate={vi.fn()} /></Suspense>;
+}
 beforeEach(() => {
   vi.resetAllMocks();
   get.mockImplementation(async (path: string) => {
@@ -78,12 +84,20 @@ it("keeps project detail readable when history is forbidden", async () => {
   expect(screen.queryByRole("button", { name: "改派 PM" })).not.toBeInTheDocument();
 });
 
-it('allows a configure-only operator to open the HR execution page by direct URL', async () => {
-  mount(page('/directory-sync', { 'integration.configure_hr_approvals': true }));
+it('allows a configure-only operator to open the HR execution page by direct URL via AppRoutes', async () => {
+  mount(appRoute('/directory-sync', { 'integration.configure_hr_approvals': true }));
   expect(await screen.findByRole('heading', { name: '人事审批自动生效' })).toBeInTheDocument();
   expect(screen.queryByRole('tab')).not.toBeInTheDocument();
   expect(await screen.findByText('暂无可配置的 HR 审批公司')).toBeInTheDocument();
   expect(get.mock.calls.some(([path]) => path.endsWith('/configs') || path.includes('/directory/'))).toBe(false);
+});
+it('blocks /directory-sync and /quotations in AppRoutes without their explicit permissions', async () => {
+  const view = mount(appRoute('/directory-sync', { 'annotation.view_project': true }));
+  expect(await screen.findByText('对象不存在或当前账号无权访问')).toBeInTheDocument();
+  view.rerender(<AppProviders>{appRoute('/quotations', { 'annotation.view_project': true })}</AppProviders>);
+  expect(await screen.findByText('对象不存在或当前账号无权访问')).toBeInTheDocument();
+  view.rerender(<AppProviders>{appRoute('/quotations', { 'annotation.view_quotation': true })}</AppProviders>);
+  expect(await screen.findByText('暂无报价项目')).toBeInTheDocument();
 });
 it("renders allowed history without an application snapshot", () => {
   mount(<ProjectHistory history={{ project_origin: "NATIVE", application: null, statuses: [], operations: [] }} />);

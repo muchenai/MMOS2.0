@@ -176,11 +176,6 @@ def single_billing_work_evidence(request, *, allocation=_UNFETCHED_ALLOCATION):
     }
 
 
-def ensure_single_billing_work(request):
-    # Kept for legacy callers; only a submitted BillingApplication creates finance work.
-    return None
-
-
 def sync_single_billing_work(request):
     """Synchronize a completed invoice or confirmed zero-amount disposition."""
     if request.batch.billing_application_members.exists():

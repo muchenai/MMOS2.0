@@ -68,14 +68,13 @@ const masterStickyLayers = [
   ":scope > .erp-table-region > .project-list-summary",
 ];
 
-export function ProjectList({ manageAll, navigate, quoting = false, userId, canViewFinance = false }: {
+export function ProjectList({ manageAll, navigate, userId, canViewFinance = false }: {
   canViewFinance?: boolean;
   manageAll: boolean;
   navigate: (path: string) => void;
-  quoting?: boolean;
   userId: number;
 }) {
-  const [search, setSearch] = usePilotFilters("projectSearch", !quoting);
+  const [search, setSearch] = usePilotFilters("projectSearch", true);
   const dragHandlers = useProjectTableDrag();
   const [typedSearch, setTypedSearch] = useState(search);
   const [page, setPage] = useState(1);
@@ -129,30 +128,26 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
   };
   const loader = useCallback((signal: AbortSignal) => {
     const query: ProjectQuery = { search, offset: (page - 1) * 20, limit: 20 };
-    if (quoting) {
-      query.status = "QUOTING";
-    } else {
-      query.pending_acceptance = filters.pending_acceptance;
-      query.overdue_only = filters.overdue_only;
-      if (filters.status?.length === 1) query.status = filters.status[0];
-      else if (filters.status?.length) query.statuses = filters.status;
-      if (canViewFinance && filters.invoice_status?.length === 1) query.invoice_status = filters.invoice_status[0];
-      else if (canViewFinance && filters.invoice_status?.length) query.invoice_statuses = filters.invoice_status;
-      if (canViewFinance && filters.receipt_status?.length === 1) query.receipt_status = filters.receipt_status[0];
-      else if (canViewFinance && filters.receipt_status?.length) query.receipt_statuses = filters.receipt_status;
-      if (filters.customer?.length === 1) query.customer_id = Number(filters.customer[0]);
-      else if (filters.customer?.length) query.customer_ids = filters.customer.map(Number);
-      if (filters.pm?.length === 1) query.pm_id = Number(filters.pm[0]);
-      else if (filters.pm?.length) query.pm_ids = filters.pm.map(Number);
-      if (filters.risk?.length === 1) query.risk_level = filters.risk[0];
-      else if (filters.risk?.length) query.risk_levels = filters.risk;
-      if (filters.security?.length === 1) query.confidentiality_level = filters.security[0];
-      else if (filters.security?.length) query.confidentiality_levels = filters.security;
-      query.date_from = dates?.[0]?.format("YYYY-MM-DD");
-      query.date_to = dates?.[1]?.format("YYYY-MM-DD");
-    }
+    query.pending_acceptance = filters.pending_acceptance;
+    query.overdue_only = filters.overdue_only;
+    if (filters.status?.length === 1) query.status = filters.status[0];
+    else if (filters.status?.length) query.statuses = filters.status;
+    if (canViewFinance && filters.invoice_status?.length === 1) query.invoice_status = filters.invoice_status[0];
+    else if (canViewFinance && filters.invoice_status?.length) query.invoice_statuses = filters.invoice_status;
+    if (canViewFinance && filters.receipt_status?.length === 1) query.receipt_status = filters.receipt_status[0];
+    else if (canViewFinance && filters.receipt_status?.length) query.receipt_statuses = filters.receipt_status;
+    if (filters.customer?.length === 1) query.customer_id = Number(filters.customer[0]);
+    else if (filters.customer?.length) query.customer_ids = filters.customer.map(Number);
+    if (filters.pm?.length === 1) query.pm_id = Number(filters.pm[0]);
+    else if (filters.pm?.length) query.pm_ids = filters.pm.map(Number);
+    if (filters.risk?.length === 1) query.risk_level = filters.risk[0];
+    else if (filters.risk?.length) query.risk_levels = filters.risk;
+    if (filters.security?.length === 1) query.confidentiality_level = filters.security[0];
+    else if (filters.security?.length) query.confidentiality_levels = filters.security;
+    query.date_from = dates?.[0]?.format("YYYY-MM-DD");
+    query.date_to = dates?.[1]?.format("YYYY-MM-DD");
     return api.projects(query, signal);
-  }, [search, page, quoting, filters, dates, canViewFinance]);
+  }, [search, page, filters, dates, canViewFinance]);
   const state = useResource(loader, { refreshOnPermissionsChanged: true });
 
   const projectNameColumn = {
@@ -181,45 +176,32 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
     { key: "ended_on", title: "结束日期", dataIndex: "ended_on", render: (value: string | null) => value || "—" },
     { key: "phase", title: "项目阶段", width: 200, render: (_: unknown, row: Project) => <StageProgress items={projectStageItems(row, row.stage_history)} onNavigate={navigate} label={`${row.project_name}的项目阶段`} /> },
   ];
-  const quoteColumns: NonNullable<TableProps<Project>["columns"]> = [
-    { key: "project_code", title: "项目编号", dataIndex: "project_code", render: (value: string) => <CodeValue value={value} /> },
-    { ...projectNameColumn, fixed: undefined },
-    { key: "customer_name", title: "客户", dataIndex: "customer_name" },
-    { key: "pm_name", title: "PM", dataIndex: "pm_name" },
-    { key: "business_type", title: "业务类型", dataIndex: "business_type", render: (value: string) => <EnumTag domain="businessType" value={value} /> },
-    { key: "confidentiality_level", title: "密级标记", dataIndex: "confidentiality_level", render: (value: string) => <EnumTag domain="security" value={value} /> },
-    { key: "status", title: "状态", dataIndex: "status", render: (value: string) => <EnumTag domain="project" value={value} /> },
-  ];
   const activeFilter = Boolean(search || Object.values(filters).some(value => Array.isArray(value) ? value.length > 0 : Boolean(value)) || dates?.[0] || dates?.[1]);
   const filterCount = Object.values(filters).filter(value => Array.isArray(value) ? value.length > 0 : Boolean(value)).length + (dates?.[0] || dates?.[1] ? 1 : 0);
 
-  return <div {...(quoting ? {} : dragHandlers)} className={quoting ? "project-master-page" : "project-master-page project-master-sticky"}><EntityListPage
+  return <div {...dragHandlers} className="project-master-page project-master-sticky"><EntityListPage
     variant="commercial"
-    title={quoting ? "报价管理" : "项目主库"}
-    description={quoting ? "查看已通过试标、进入报价阶段的项目。" : undefined}
-    showHeader={quoting}
+    title="项目主库"
+    showHeader={false}
     className="erp-split-list erp-sticky-list"
-    stickyLayers={quoting ? undefined : masterStickyLayers}
+    stickyLayers={masterStickyLayers}
     filters={<FilterPanel>
       <Input.Search
         aria-label="搜索项目"
-        placeholder={quoting ? "搜索项目编号或名称" : "搜索编号、名称、客户或 PM"}
+        placeholder="搜索编号、名称、客户或 PM"
         allowClear
         value={typedSearch}
         onChange={(event) => setTypedSearch(event.target.value)}
         onSearch={(value) => { setSearch(value.trim()); setPage(1); }}
       />
-      {!quoting && <>
-        <Button icon={<FilterOutlined aria-hidden />} aria-label="筛选" aria-expanded={showFilters} onClick={openFilters}>{filterCount ? `筛选（${filterCount}）` : "筛选"}</Button>
-        {(filterCount > 0 || search) && <Button onClick={clear}>清除筛选</Button>}
-        <Button icon={<SlidersOutlined rotate={90} aria-hidden />} onClick={() => { setDraftKeys(visibleKeys); setColumnsOpen(true); }}>列配置</Button>
-        {manageAll && <Button type="primary" onClick={() => navigate("/projects/new")}>创建项目</Button>}
-      </>}
-
+      <Button icon={<FilterOutlined aria-hidden />} aria-label="筛选" aria-expanded={showFilters} onClick={openFilters}>{filterCount ? `筛选（${filterCount}）` : "筛选"}</Button>
+      {(filterCount > 0 || search) && <Button onClick={clear}>清除筛选</Button>}
+      <Button icon={<SlidersOutlined rotate={90} aria-hidden />} onClick={() => { setDraftKeys(visibleKeys); setColumnsOpen(true); }}>列配置</Button>
+      {manageAll && <Button type="primary" onClick={() => navigate("/projects/new")}>创建项目</Button>}
     </FilterPanel>}
   >
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <>
-      {!quoting && <div className="project-list-summary">
+      <div className="project-list-summary">
         <Typography.Text type="secondary">共 {state.data.count} 个项目</Typography.Text>
         <StageProgressLegend items={[
           { tone: "complete", label: "已完成" }, { tone: "active", label: "进行中" },
@@ -227,21 +209,21 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
           { tone: "waiting-start", label: "待启动" }, { tone: "paused", label: "已暂停" },
           { tone: "inapplicable", label: "不适用" },
         ]} />
-      </div>}
+      </div>
       <Table<Project>
-        sticky={!quoting}
+        sticky
         onRow={(row) => clickableRow(() => navigate(`/projects/${row.project_id}`))}
         size="small"
         className="project-master-table"
         rowKey="project_id"
         dataSource={state.data.items}
-        locale={{ emptyText: activeFilter && !quoting ? "没有符合条件的项目" : "暂无项目" }}
-        scroll={{ x: quoting ? 850 : "max-content" }}
+        locale={{ emptyText: activeFilter ? "没有符合条件的项目" : "暂无项目" }}
+        scroll={{ x: "max-content" }}
         pagination={{ current: page, pageSize: 20, total: state.data.count, showSizeChanger: false, onChange: setPage }}
-        columns={quoting ? quoteColumns : masterColumns.filter((column) => visibleKeys.includes(column.key as ProjectColumnKey)).sort((a, b) => visibleKeys.indexOf(a.key as ProjectColumnKey) - visibleKeys.indexOf(b.key as ProjectColumnKey))}
+        columns={masterColumns.filter((column) => visibleKeys.includes(column.key as ProjectColumnKey)).sort((a, b) => visibleKeys.indexOf(a.key as ProjectColumnKey) - visibleKeys.indexOf(b.key as ProjectColumnKey))}
       />
     </>}
-    {!quoting && <Modal
+    <Modal
       title="筛选项目"
       className="project-filter-dialog"
       open={showFilters}
@@ -291,8 +273,8 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
           </div>
         </section>
       </div>
-    </Modal>}
-    {!quoting && <Modal
+    </Modal>
+    <Modal
       title="配置列表字段"
       open={columnsOpen}
       okText="应用配置"
@@ -306,7 +288,7 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
         {allProjectColumnKeys.map((key) => <Checkbox key={key} value={key} disabled={key === "project_code" || key === "project_name"}>{columnLabels[key]}</Checkbox>)}
       </Checkbox.Group>
       <Button type="link" onClick={() => setDraftKeys([...defaultProjectColumnKeys])}>恢复默认</Button>
-    </Modal>}
+    </Modal>
   </EntityListPage></div>;
 }
 import { clickableRow } from "@mmos/ui";

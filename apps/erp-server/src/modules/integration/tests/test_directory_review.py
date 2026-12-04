@@ -16,7 +16,7 @@ from modules.integration.services import (
     request_directory_sync,
     resolve_directory_item,
 )
-from modules.integration.use_cases.directory_review import _review_rows
+from modules.integration.tests.legacy_directory_review import _review_rows
 from modules.organization.models import FeishuDepartmentMapping, Organization, Position
 
 

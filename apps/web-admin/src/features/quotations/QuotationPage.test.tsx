@@ -522,3 +522,12 @@ it("returns explicitly to the project section that opened the full quotation", a
   fireEvent.click(screen.getByRole("button", { name: "返回项目详情" }));
   expect(screen.getByRole("status")).toHaveTextContent("/projects/12/stages");
 });
+
+it("renders the dedicated quotation list columns and empty state", async () => {
+  get.mockResolvedValue(ok({ count: 0, summary: {}, items: [] }));
+  mount("/quotations");
+  await screen.findByText("暂无报价项目");
+  expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
+    "项目编号", "项目名称", "PM", "计价方式", "单价（CNY）", "报价次数", "项目状态", "报价状态", "更新时间", "操作",
+  ]);
+});

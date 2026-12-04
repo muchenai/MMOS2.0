@@ -150,7 +150,6 @@ def billing_fact(ctx):
 
     from modules.annotation.models import AcceptanceBillingRequest
     from modules.annotation.models.acceptance import AcceptanceEvent
-    from modules.annotation.use_cases.acceptance_billing import ensure_single_billing_work
 
     event = AcceptanceEvent.objects.create(batch=ctx.batch, action="APPROVE", recorded_by=ctx.actor)
     customer = ctx.project.customer
@@ -171,7 +170,6 @@ def billing_fact(ctx):
         source_event=event,
         created_by=ctx.actor,
     )
-    ensure_single_billing_work(row)
     return row
 
 
