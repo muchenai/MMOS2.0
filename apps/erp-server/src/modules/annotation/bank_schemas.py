@@ -254,10 +254,3 @@ class BankTransferPage(Schema):
     entries_count: int = 0
     intents_count: int = 0
     field_access: FinanceFieldAccessMap = Field(default_factory=dict)
-
-
-class LegacyCashChannelInput(StrictSchema):
-    kind: Literal["UNASSIGNED", "CASH", "PLATFORM"]
-    version: int = Field(gt=0)
-    reason: str = Field(min_length=1, max_length=1000)
-    idempotency_key: str = Field(min_length=1, max_length=128)

@@ -55,7 +55,6 @@ from .use_cases.banking.accounts import (
     bank_opening_history,
     bank_update,
     banks,
-    classify_legacy_cash,
 )
 from .use_cases.banking.balances import (
     bank_balances,
@@ -2231,7 +2230,6 @@ __all__ += [
     "bank_opening_history",
     "bank_account_for_cash",
     "assign_cash_bank_account",
-    "classify_legacy_cash",
     "bank_balances",
     "bank_reconcile",
     "bank_reconciliations",

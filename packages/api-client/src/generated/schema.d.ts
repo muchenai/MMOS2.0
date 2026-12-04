@@ -1650,23 +1650,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/annotation-projects/cash-journal/{entry_id}/legacy-channel": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Legacy Channel */
-        post: operations["modules_annotation_bank_api_legacy_channel"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/annotation-projects/cash-journal/{entry_id}/refund": {
         parameters: {
             query?: never;
@@ -21716,20 +21699,6 @@ export interface components {
             position_id?: number | null;
             /** Position Name */
             position_name?: string | null;
-        };
-        /** LegacyCashChannelInput */
-        LegacyCashChannelInput: {
-            /** Idempotency Key */
-            idempotency_key: string;
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "UNASSIGNED" | "CASH" | "PLATFORM";
-            /** Reason */
-            reason: string;
-            /** Version */
-            version: number;
         };
         /** LocalContractExecution */
         LocalContractExecution: {
@@ -42990,77 +42959,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CashCorrectionInput"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CashEntryOut"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    modules_annotation_bank_api_legacy_channel: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                entry_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LegacyCashChannelInput"];
             };
         };
         responses: {

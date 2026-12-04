@@ -180,3 +180,18 @@ def test_retired_bank_balances_activate_endpoint_returns_404(client):
         content_type="application/json",
     )
     assert response.status_code == 404
+
+
+def test_retired_legacy_cash_channel_endpoint_returns_404(client):
+    prepare(client)
+    response = client.post(
+        BASE + "/cash-journal/1/legacy-channel",
+        data={
+            "kind": "CASH",
+            "version": 1,
+            "reason": "核对原凭证",
+            "idempotency_key": "legacy-channel-http",
+        },
+        content_type="application/json",
+    )
+    assert response.status_code == 404
