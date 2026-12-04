@@ -388,8 +388,7 @@ def test_ordinary_hr_candidate_page_avoids_correlated_subquery_and_resolves_inta
         page = services.candidate_page(actor, query=CandidatePageQuery(page=1, page_size=20))
     sql_statements = [entry["sql"] for entry in captured]
     assert not any(
-        "COUNT(*)" in sql and "onboardingmaterialintake" in sql.lower()
-        for sql in sql_statements
+        "COUNT(*)" in sql and "onboardingmaterialintake" in sql.lower() for sql in sql_statements
     )
     assert len(sql_statements) == len(first_capture)
     assert page["total"] >= 6
