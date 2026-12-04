@@ -130,7 +130,11 @@ export function OutputSyncForm({
         <Alert
           type="error"
           showIcon
-          title="同步未完成，请检查日期、来源状态和网络后重试。"
+          title={
+            mutation.error instanceof ApiError && mutation.error.message
+              ? mutation.error.message
+              : "同步未完成，请检查日期、来源状态和网络后重试。"
+          }
           action={
             mutation.error instanceof ApiError &&
             mutation.error.status === 409 ? (

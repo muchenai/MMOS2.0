@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { AppProviders } from '../../app/AppProviders';
 import { outputJobFixture } from '../../test/outputFixtures';
 import { OutputSyncForm } from './OutputSyncForm';
-import type { Schema } from '../projects/api';
+import { ApiError, type Schema } from '../projects/api';
 const { sync } = vi.hoisted(() => ({ sync: vi.fn() }));
 vi.mock('./api', async original => ({ ...await original<object>(), outputApi: { sync } }));
 const project: Schema['OutputProjectDetail'] = { project_id: 12, project_code: 'P12', project_name: '测试产出', can_view_output: true, can_sync: true, can_bypass_backfill: false, source_status: 'CONFIGURED', source_version: 2, logical_source_id: 'source1', today: '2026-10-14', recent_date_from: '2026-09-30', active_job: null };
@@ -32,4 +32,17 @@ it('regenerates intent when a failed request is changed', async () => {
   fireEvent.click(screen.getByRole('button', { name: '开始同步' }));
   await waitFor(() => expect(sync).toHaveBeenCalledTimes(2));
   expect(sync.mock.calls[0][1].idempotency_key).not.toEqual(sync.mock.calls[1][1].idempotency_key);
+});
+it('surfaces server business error messages and shows refresh action on 409', async () => {
+  const refresh = vi.fn();
+  sync.mockRejectedValueOnce(new ApiError(409, '产出配置已更新，请刷新重试'))
+    .mockRejectedValueOnce(new ApiError(422, '同步开始日期不能早于映射配置生效日期'));
+  render(<AppProviders><OutputSyncForm project={project} onAccepted={vi.fn()} onDenied={vi.fn()} onRefresh={refresh} /></AppProviders>);
+  fireEvent.click(screen.getByRole('button', { name: '开始同步' }));
+  await screen.findByText('产出配置已更新，请刷新重试');
+  fireEvent.click(screen.getByRole('button', { name: '刷新状态' }));
+  expect(refresh).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button', { name: '开始同步' }));
+  await screen.findByText('同步开始日期不能早于映射配置生效日期');
+  expect(screen.queryByRole('button', { name: '刷新状态' })).not.toBeInTheDocument();
 });
