@@ -74,45 +74,16 @@ def test_public_approval_routing_type_preserves_shared_schema_identity():
     assert RoutingAssignmentOut.model_fields.keys() <= ApplicationOut.model_fields.keys()
 
 
-@pytest.mark.django_db
-def test_public_approval_failure_rolls_back_hr_transaction():
-    from modules.approval import services
-    from modules.approval.types import NormalizedApproval
-    from modules.hr.models import Person, PersonnelChange
+def test_retired_legacy_approval_entrypoints_are_removed():
+    from modules.approval import services as approval_services
+    from modules.hr import services as hr_services
+    from modules.integration import services as integration_services
+    from modules.integration import tasks as integration_tasks
 
-    person = Person.objects.create(employee_no="ARCH-1", name="合成员工", status="RESIGNED")
-    approval = NormalizedApproval(
-        instance_code="arch-probation",
-        approval_type="PROBATION_CONVERSION",
-        status="APPROVED",
-        employee_no="ARCH-1",
-        payload={
-            "employee_no": "ARCH-1",
-            "instance_code": "arch-probation",
-            "effective_date": "2026-09-17",
-        },
-    )
-    assert hasattr(services, "process_approval"), "缺少审批模块公开处理入口"
-    from ninja.errors import HttpError
-
-    with pytest.raises(HttpError) as error:
-        services.process_approval(approval)
-    assert error.value.status_code == 503
-    person.refresh_from_db()
-    assert person.status == "RESIGNED"
-    assert not PersonnelChange.objects.exists()
-
-
-@pytest.mark.django_db
-def test_event_task_rejects_unverified_placeholder_processing():
-    from modules.integration.models import IntegrationInboxEvent
-    from modules.integration.tasks import sync_feishu_approval_event
-
-    event = IntegrationInboxEvent.objects.create(event_id="arch-event", status="RECEIVED")
-    from ninja.errors import HttpError
-
-    with pytest.raises(HttpError) as error:
-        sync_feishu_approval_event.run(event.pk)
-    event.refresh_from_db()
-    assert error.value.status_code == 503
-    assert event.status == "RECEIVED"
+    assert not hasattr(approval_services, "process_approval")
+    assert not hasattr(integration_tasks, "sync_feishu_approval_event")
+    assert not hasattr(integration_services, "ingest_feishu_approval_event")
+    assert not hasattr(integration_services, "mark_approval_event_processing")
+    assert not hasattr(hr_services, "apply_lifecycle_approval")
+    assert not hasattr(hr_services, "apply_probation_approval")
+    assert not hasattr(hr_services, "apply_assignment_approval")

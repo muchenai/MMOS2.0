@@ -122,11 +122,10 @@ def test_utf8_schema_byte_cap():
 def test_serialization_ignores_decimal_context():
     from datetime import date
     from decimal import Decimal, localcontext
-    from types import SimpleNamespace
 
     from modules.payroll.use_cases.position_cost_maintenance import _row
 
-    item = SimpleNamespace(
+    item = PositionCostVersion(
         pk=1,
         daily_cost=Decimal("9999999999999999.99"),
         position_name="A",
@@ -135,7 +134,12 @@ def test_serialization_ignores_decimal_context():
     )
     with localcontext() as context:
         context.prec = 2
-        assert _row(item)["hourly_cost_display"] == "1250000000000000.00"
+        row = _row(item)
+        assert row["hourly_cost_display"] == "1250000000000000.00"
+        assert row["position_id"] is None
+        assert row["version"] == 1
+        assert row["change_kind"] == "LEGACY"
+        assert row["restores_id"] is None
 
 
 CSV_HEADER = "生效月份,岗位名称,日成本（元/人天）,小时成本展示值（元/小时）\n"

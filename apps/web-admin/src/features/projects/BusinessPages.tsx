@@ -48,7 +48,6 @@ const AcceptancePage = lazy(() => import("../settlement/AcceptancePage").then((m
 const InvoiceLedger = lazy(() => import("../settlement/FinanceLedgers").then((module) => ({ default: module.InvoiceLedger })));
 const ReceiptLedger = lazy(() => import("../settlement/FinanceLedgers").then((module) => ({ default: module.ReceiptLedger })));
 const OrganizationPage = lazy(() => import("./OrganizationPage").then((module) => ({ default: module.OrganizationPage })));
-const SyncCenterPage = lazy(() => import("../organization-sync/SyncCenterPage").then((module) => ({ default: module.SyncCenterPage })));
 
 type BusinessPagesProps = {
   path: string;
@@ -130,7 +129,6 @@ function BusinessRoute({
     if (change) return <PersonnelChangeDetailPage key={path} id={Number(change[1])} capabilities={capabilities} navigate={navigate} />;
   }
   if (path === "/organization" && (can("organization.view_departments") || can("organization.view_positions") || can("organization.view_work_locations"))) return <OrganizationPage capabilities={capabilities} />;
-  if (path === "/directory-sync" && (can('integration.view_sync') || can('integration.configure_hr_approvals'))) return <SyncCenterPage capabilities={capabilities} navigate={navigate} />;
   if ((path === "/finance/customers" || path === "/customers") && finance && (can("annotation.view_customers") || can("annotation.create_customer")))
     return <MasterDataPage key="customers" kind="customers" capabilities={capabilities} navigate={navigate} />;
   if ((path === "/customers" || path === "/finance/customers") && canViewCustomerSummary(capabilities)) return <CustomerSummaryPage />;
@@ -199,7 +197,6 @@ function BusinessRoute({
     const receiptRecord = /^\/receipts\/([1-9]\d*)$/.exec(path);
     if (invoiceRecord && finance && can("annotation.view_settlement_invoice")) return <InvoiceRecordPage id={Number(invoiceRecord[1])} capabilities={capabilities} navigate={navigate} />;
     if (receiptRecord && finance && can("annotation.view_settlement_receipt")) return <ReceiptRecordPage id={Number(receiptRecord[1])} capabilities={capabilities} navigate={navigate} />;
-    if (path === "/quotations") return <ProjectList canViewFinance={can("annotation.view_settlement_summary")} manageAll={false} quoting navigate={navigate} userId={userId} />;
     if (path === "/acceptances" && (can("annotation.view_acceptance") || can("annotation.create_acceptance"))) return <AcceptancePage capabilities={capabilities} navigate={navigate} canView={can("annotation.view_acceptance")} canCreate={can("annotation.create_acceptance")} />;
     if (path === "/invoices" && finance && can("annotation.view_settlement_invoice")) return <InvoiceLedger navigate={navigate} capabilities={capabilities} canManage={can("annotation.create_settlement_invoice")} />;
     if (path === "/receipts" && finance && (can("annotation.view_settlement_receipt") || can("annotation.view_settlement_receivable"))) return <ReceiptLedger navigate={navigate} capabilities={capabilities} canRecord={can("annotation.create_settlement_receipt")} canAllocate={can("annotation.allocate_settlement_receipt")} canViewReceipts={can("annotation.view_settlement_receipt")} canViewReceivables={can("annotation.view_settlement_receivable")} />;

@@ -141,15 +141,14 @@ def test_account_maintenance_does_not_grant_opening(actor):
         services.bank_account_opening(user, row["id"], {})
 
 
-def test_legacy_nonbank_channel_is_explicit_audited_and_never_summed(actor):
+def test_legacy_nonbank_channel_is_read_only_and_never_summed(actor):
     from tests.test_cash_journal import legacy
+
+    from modules.annotation.models.cash_journal import CashJournalEntry
 
     account = opened(actor)
     old = legacy(actor, key="cash-old", income="25", expense="0")
-    result = services.classify_legacy_cash(
-        actor, old.pk, dict(kind="CASH", version=1, reason="核对原凭证", idempotency_key="channel")
-    )
-    assert result["legacy_funds_kind"] == "CASH"
+    CashJournalEntry.objects.filter(pk=old.pk).update(legacy_funds_kind="CASH", version=2)
     assert services.cash_entries(actor, unassigned=True, legacy_funds_kind="CASH")["total"] == 1
     assert (
         services.cash_entries(actor, unassigned=True, legacy_funds_kind="UNASSIGNED")["total"] == 0

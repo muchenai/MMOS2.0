@@ -269,49 +269,35 @@ def _hourly(daily_cost: Decimal) -> Decimal:
 def resolve_position_cost(
     *,
     business_month: date,
-    position_id: int | None = None,
+    position_id: int,
     company_id: int | None = None,
-    position_name: str | None = None,
 ) -> PositionCostResult:
     """Internal calculation source; position identity never falls back to a name.
 
-    Name-only reads are a temporary, isolated legacy interface during mapping.
-    Callers enforce authorization; ID callers supply the person's company.
+    Callers enforce authorization and supply the person's company.
     """
+    if position_id is None:
+        raise ValueError("Position identity is required")
     month = business_month.replace(day=1)
     active = PositionCostVersion.objects.filter(deleted_at__isnull=True)
-    if position_id is not None:
-        if position_name is not None:
-            raise ValueError("Choose position identity or legacy name")
-        position = Position.objects.select_related("company").filter(pk=position_id).first()
-        if position is None:
-            return PositionCostResult("missing", "mapping_required", None, None, None)
-        if position.company_id is None:
-            return PositionCostResult("missing", "position_company_missing", None, None, None)
-        if position.company_id != company_id or position.company.organization_type != "COMPANY":
-            return PositionCostResult("missing", "position_company_mismatch", None, None, None)
-        mapped = active.filter(position_id=position_id)
-        version = mapped.filter(effective_month__lte=month).order_by("-effective_month").first()
-        # Imported snapshot names remain aliases when a real position is renamed.
-        aliases = set(mapped.values_list("position_name", flat=True)) | {position.position_name}
-        unresolved = active.filter(
-            position__isnull=True, position_name__in=aliases, effective_month__lte=month
-        )
-        if version is not None:
-            unresolved = unresolved.filter(effective_month__gte=version.effective_month)
-        if unresolved.exists():
-            return PositionCostResult("missing", "mapping_required", None, None, None)
-    else:
-        if position_name is None:
-            raise ValueError("Position identity or legacy name is required")
-        # Transitional name-only path cannot choose among company identities.
-        legacy = active.filter(position_name=position_name)
-        identities = set(
-            legacy.exclude(position__isnull=True).values_list("position_id", flat=True)
-        )
-        if len(identities) > 1:
-            return PositionCostResult("missing", "mapping_required", None, None, None)
-        version = legacy.filter(effective_month__lte=month).order_by("-effective_month").first()
+    position = Position.objects.select_related("company").filter(pk=position_id).first()
+    if position is None:
+        return PositionCostResult("missing", "mapping_required", None, None, None)
+    if position.company_id is None:
+        return PositionCostResult("missing", "position_company_missing", None, None, None)
+    if position.company_id != company_id or position.company.organization_type != "COMPANY":
+        return PositionCostResult("missing", "position_company_mismatch", None, None, None)
+    mapped = active.filter(position_id=position_id)
+    version = mapped.filter(effective_month__lte=month).order_by("-effective_month").first()
+    # Imported snapshot names remain aliases when a real position is renamed.
+    aliases = set(mapped.values_list("position_name", flat=True)) | {position.position_name}
+    unresolved = active.filter(
+        position__isnull=True, position_name__in=aliases, effective_month__lte=month
+    )
+    if version is not None:
+        unresolved = unresolved.filter(effective_month__gte=version.effective_month)
+    if unresolved.exists():
+        return PositionCostResult("missing", "mapping_required", None, None, None)
     if version is None:
         return PositionCostResult("missing", "no_standard", None, None, None)
     if version.daily_cost is None:

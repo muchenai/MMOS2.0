@@ -11,7 +11,6 @@ const bankInstitution = <T,>(promise: Promise<T>) => financialResponse(promise, 
 const bankImport = <T,>(promise: Promise<T>) => financialResponse(promise, 'bank_import');
 const bankTransfer = <T,>(promise: Promise<T>) => financialResponse(promise, 'bank_transfer');
 export const bankingApi = {
-  classifyLegacy: (entry_id: number, body: Schema["LegacyCashChannelInput"]) => result(erpApi.POST(`${base}/cash-journal/{entry_id}/legacy-channel`, { params: { path: { entry_id } }, body })),
   banks: async (signal?: AbortSignal) => {
     const first = await bankInstitution(result(erpApi.GET(`${base}/banks`, { params: { query: { offset: 0, limit: 100 } }, signal })));
     const items = [...first.items];

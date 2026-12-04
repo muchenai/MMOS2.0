@@ -17,18 +17,7 @@ pytestmark = pytest.mark.django_db
 
 
 def active_account(actor):
-    row = opened(actor, amount="1000.00")
-    services.bank_balances_activate(
-        actor,
-        dict(
-            opening_date="2026-01-01",
-            version=0,
-            reason="启用",
-            evidence_reference="test",
-            idempotency_key="activate",
-        ),
-    )
-    return row
+    return opened(actor, amount="1000.00")
 
 
 def test_manual_and_actual_refund_require_account_and_preserve_it(finance):

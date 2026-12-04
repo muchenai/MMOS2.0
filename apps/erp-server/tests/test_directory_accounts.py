@@ -32,47 +32,17 @@ def row(employee_no, open_id, *, status="ACTIVE"):
     return {"employee_no": employee_no, "open_id": open_id, "name": employee_no, "status": status}
 
 
-def test_unique_directory_identity_creates_account_and_person_link(administrator):
+def test_raw_records_directory_account_sync_is_retired_in_legacy_mode(administrator):
     actor, _ = administrator
     person = Person.objects.create(employee_no="E1", name="Employee")
-    result = sync_directory_accounts(
-        actor, tenant_key="tenant", app_id="test-app", records=[row("E1", "ou-e1")]
-    )
-    assert result == {"accounts_created": 1, "identities_bound": 1, "people_linked": 1, "ready": 1}
-    grant = LoginGrant.objects.get(employee_no="E1")
-    assert not grant.user.has_usable_password()
-    assert not grant.user.is_superuser
-    assert FeishuIdentity.objects.get(open_id="ou-e1").user_id == grant.user_id
-    assert UserPersonLink.objects.get(person=person).user_id == grant.user_id
-    repeated = sync_directory_accounts(
-        actor, tenant_key="tenant", app_id="test-app", records=[row("E1", "ou-e1")]
-    )
-    assert repeated == {"ready": 1}
-
-
-def test_ambiguous_and_disabled_records_never_take_over(administrator):
-    actor, _ = administrator
-    Person.objects.create(employee_no="DUP", name="Duplicate")
-    Person.objects.create(employee_no="OFF", name="Disabled")
-    Person.objects.create(employee_no="E1", name="Employee")
-    disabled_user = User.objects.create_user(username="disabled", is_active=False)
-    LoginGrant.objects.create(
-        user=disabled_user,
-        tenant_key="tenant",
-        employee_no="OFF",
-        display_name="Disabled",
-        is_active=False,
-    )
-    result = sync_directory_accounts(
-        actor,
-        tenant_key="tenant",
-        app_id="test-app",
-        records=[row("DUP", "ou-a"), row("DUP", "ou-b"), row("OFF", "ou-off"), row("E1", "ou-e1")],
-    )
-    assert result["conflict"] == 2
-    assert result["disabled"] == 1
-    assert not LoginGrant.objects.filter(employee_no="DUP").exists()
-    assert not UserPersonLink.objects.filter(user=disabled_user).exists()
+    with pytest.raises(HttpError) as retired:
+        sync_directory_accounts(
+            actor, tenant_key="tenant", app_id="test-app", records=[row("E1", "ou-e1")]
+        )
+    assert retired.value.status_code == 503
+    assert not LoginGrant.objects.filter(employee_no="E1").exists()
+    assert not FeishuIdentity.objects.filter(open_id="ou-e1").exists()
+    assert not UserPersonLink.objects.filter(person=person).exists()
 
 
 def test_ordinary_user_cannot_provision_directory_accounts(administrator):

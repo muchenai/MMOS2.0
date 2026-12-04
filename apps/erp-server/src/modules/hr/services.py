@@ -11,10 +11,7 @@ from .use_cases.approval_changes import (
     resume_approval_change,
     stage_approval_change,
 )
-from .use_cases.assignment import (
-    apply_assignment_approval,
-    change_primary_assignment,
-)
+from .use_cases.assignment import change_primary_assignment
 from .use_cases.assignment_preview import preview_assignment
 from .use_cases.assignment_submission import submit_assignment
 from .use_cases.company_assignment_queries import (
@@ -56,7 +53,6 @@ from .use_cases.historical_person import (
     historical_person_options,
     preview_historical_person,
 )
-from .use_cases.lifecycle import apply_lifecycle_approval
 from .use_cases.monthly_cost_labels import (
     import_monthly_cost_label,
     monthly_cost_label_import_batch,
@@ -79,7 +75,6 @@ from .use_cases.personnel_queries import (
     personnel_change_status_projection,
     personnel_changes_page,
 )
-from .use_cases.probation import apply_probation_approval
 from .use_cases.project_training_periods import (
     save_training_policy,
     training_policies,
@@ -467,7 +462,6 @@ __all__ = [
     "lock_company_backfill",
     "person_display_names",
     "scheduling_employment_category",
-    "apply_assignment_approval",
     "assignment_history",
     "historical_assignments",
     "historical_assignment_options",
@@ -488,8 +482,6 @@ __all__ = [
     "discover_contract_renewals",
     "scan_contract_renewals",
     "change_primary_assignment",
-    "apply_lifecycle_approval",
-    "apply_probation_approval",
     "import_directory_people",
     "apply_historical_person",
     "historical_person_check",

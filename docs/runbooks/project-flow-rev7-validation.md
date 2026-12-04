@@ -28,7 +28,7 @@ T00—T05、T07—T09 已实现并经过独立代码复核，T10 本地开发验
 | 23 | 单一发票头、多项目分项、零额成员、回款/冲销及后续价格更正 | apps/erp-server/tests/test_rev7_group_invoices.py |
 | 24 | 实际权限/范围、撤销权限、重放/并发、精确文件授权 | 上述测试及既有权限、受控文件、报价和财务回归文件 |
 
-前端长期回归包括 ProjectStartup、ProjectMaintenance、TrialOverview、SubprojectRevision7、AcceptanceGroups、AcceptanceGroupDetail、GroupInvoiceEditor、ProjectWorkItems、ProjectList 等测试；真实 HTTP/Chromium 场景入口为 `tests/e2e/project-specs/revision7-flow.spec.ts`。
+前端长期回归包括 ProjectStartup、ProjectMaintenance、TrialOverview、SubprojectRevision7、AcceptanceGroups、AcceptanceGroupDetail、ProjectWorkItems、ProjectList 等测试；真实 HTTP/Chromium 场景入口为 `tests/e2e/project-specs/revision7-flow.spec.ts`。
 
 ## 集成审查
 

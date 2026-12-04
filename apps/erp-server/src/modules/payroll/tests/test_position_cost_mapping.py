@@ -53,9 +53,13 @@ def cost(name="标注", month=1, amount="80", **kwargs):
 def test_mapping_preview_preserves_values_and_apply_is_idempotent(admin):
     selected = position()
     row = cost()
-    old_result = services.resolve_position_cost(
-        position_name="标注", business_month=date(2026, 2, 1)
+    before_mapping = services.resolve_position_cost(
+        position_id=selected.pk, company_id=selected.company_id, business_month=date(2026, 2, 1)
     )
+    assert before_mapping.status == "missing"
+    assert before_mapping.reason == "mapping_required"
+    with pytest.raises(TypeError):
+        services.resolve_position_cost(position_name="标注", business_month=date(2026, 2, 1))
     preview = services.preview_position_cost_mapping(actor=admin)
     row.refresh_from_db()
     assert row.position_id is None
@@ -72,12 +76,13 @@ def test_mapping_preview_preserves_values_and_apply_is_idempotent(admin):
         row.source_reference,
         row.version,
     ) == (selected.pk, "标注", Decimal("80"), "original.csv", 2)
-    assert (
-        services.resolve_position_cost(
-            position_id=selected.pk, company_id=selected.company_id, business_month=date(2026, 2, 1)
-        )
-        == old_result
+    resolved = services.resolve_position_cost(
+        position_id=selected.pk, company_id=selected.company_id, business_month=date(2026, 2, 1)
     )
+    assert resolved.status == "available"
+    assert resolved.effective_month == date(2026, 1, 1)
+    assert resolved.daily_cost == Decimal("80")
+    assert resolved.hourly_cost == Decimal("10")
     audit = BusinessOperation.objects.get(action="position_cost_mapping.applied")
     assert audit.actor_id == admin.pk
     assert set(audit.after) == {"mapped_count", "anomaly_count", "digest"}

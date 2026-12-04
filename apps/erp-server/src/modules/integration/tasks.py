@@ -122,12 +122,6 @@ def recover_directory_imports_task():
     return services.recover_directory_imports()
 
 
-@shared_task(bind=True, max_retries=0)
-def sync_feishu_approval_event(self, event_id: int) -> None:
-    """旧占位入口拒绝未核验来源；不对永久 503 无差别自动重试。"""
-    services.mark_approval_event_processing(event_id)
-
-
 @shared_task(bind=True, max_retries=3)
 def dispatch_trial_resource_request_task(self, kind: str, object_id: int):
     try:

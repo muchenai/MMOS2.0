@@ -55,11 +55,9 @@ from .use_cases.banking.accounts import (
     bank_opening_history,
     bank_update,
     banks,
-    classify_legacy_cash,
 )
 from .use_cases.banking.balances import (
     bank_balances,
-    bank_balances_activate,
     bank_reconcile,
     bank_reconciliations,
 )
@@ -978,12 +976,6 @@ def process_group_handoff(group_id):
     return execute(group_id)
 
 
-def recover_acceptance_group_handoffs():
-    from .use_cases.acceptance_group_handoff import recover_acceptance_group_handoffs as execute
-
-    return execute()
-
-
 def retry_acceptance_group_handoff(actor, group_id, data):
     from .use_cases.acceptance_group_handoff import retry_acceptance_group_handoff as execute
 
@@ -997,7 +989,6 @@ __all__ += [
     "approve_acceptance_group",
     "complete_zero_acceptance_group",
     "process_group_handoff",
-    "recover_acceptance_group_handoffs",
     "retry_acceptance_group_handoff",
 ]
 
@@ -2239,9 +2230,7 @@ __all__ += [
     "bank_opening_history",
     "bank_account_for_cash",
     "assign_cash_bank_account",
-    "classify_legacy_cash",
     "bank_balances",
-    "bank_balances_activate",
     "bank_reconcile",
     "bank_reconciliations",
     "bank_transfer_candidates",

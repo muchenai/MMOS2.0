@@ -71,7 +71,6 @@ from .use_cases.directory_snapshot import (
     request_directory_preview,
 )
 from .use_cases.employment_sync import sync_feishu_employment
-from .use_cases.events import ingest_feishu_approval_event, mark_approval_event_processing
 from .use_cases.fadada_callback import receive_callback as receive_fadada_callback
 from .use_cases.finance_approval_history import (
     process_part_time_history_sync,
@@ -262,8 +261,6 @@ __all__ = [
     "FeishuOAuthClient",
     "apply_feishu_approval_instance",
     "normalize_approval_instance",
-    "ingest_feishu_approval_event",
-    "mark_approval_event_processing",
     "trial_resource_capabilities",
     "dispatch_trial_resource_request",
     "schedule_trial_resource_dispatch",

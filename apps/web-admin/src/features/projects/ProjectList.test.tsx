@@ -158,16 +158,6 @@ it("shows the requested project master columns, current phase and sticky identif
   expect(within(quotingRow).getAllByText("—").length).toBeGreaterThan(0);
 });
 
-it("keeps the separate quotation list focused on its existing columns", async () => {
-  get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
-  render(<ProjectList manageAll={false} navigate={vi.fn()} quoting userId={7} />);
-  await screen.findByText("暂无项目");
-
-  expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
-    "项目编号", "项目名称", "客户", "PM", "业务类型", "密级标记", "状态",
-  ]);
-});
-
 it("applies a status filter to the server result and clears all conditions", async () => {
   get.mockImplementation(async (url: string, options?: { params?: { query?: { status?: string } } }) => {
     if (url.includes("filter-options")) return { data: { count: 0, items: [] }, response: new Response() };
