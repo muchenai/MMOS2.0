@@ -18,3 +18,8 @@ it("hides the entry when the server denies submit capability", async () => {
   await vi.waitFor(() => expect(options).toHaveBeenCalled());
   expect(screen.queryByRole("button", { name: "招聘提报" })).not.toBeInTheDocument();
 });
+it("passes trialId when gating a TRIAL entry", async () => {
+  options.mockResolvedValue({ capabilities: { can_submit: false } });
+  render(<AppProviders><RecruitmentEntry source="TRIAL" projectId={12} trialId={88} /></AppProviders>);
+  await vi.waitFor(() => expect(options).toHaveBeenCalledWith(expect.any(AbortSignal), undefined, false, 88));
+});

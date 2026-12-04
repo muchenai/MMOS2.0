@@ -32,6 +32,13 @@ class RecruitmentRequest(models.Model):
     project = models.ForeignKey(
         "annotation.Project", on_delete=models.PROTECT, null=True, blank=True
     )
+    trial = models.ForeignKey(
+        "annotation.ProjectTrial",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="recruitment_requests",
+    )
     ownership_type = models.CharField(max_length=16)
     ownership_id = models.PositiveBigIntegerField()
     source = models.CharField(max_length=16, default="RECRUITMENT")
@@ -170,13 +177,16 @@ class RecruitmentDelivery(models.Model):
         RecruitmentRequest, on_delete=models.PROTECT, related_name="deliveries"
     )
     version = models.PositiveIntegerField()
+    round = models.PositiveIntegerField(default=1)
     assignment_version = models.PositiveIntegerField()
-    operation = models.CharField(max_length=16)
+    event_seq = models.PositiveBigIntegerField(default=0)
+    operation = models.CharField(max_length=32)
     status = models.CharField(max_length=16, default="PENDING")
     client_token = models.UUIDField(default=uuid.uuid4, unique=True)
     payload = models.JSONField(default=dict)
     hr_snapshot = models.JSONField(default=dict)
     record_id = models.CharField(max_length=128, blank=True)
+    external_comment_id = models.CharField(max_length=128, blank=True)
     error_code = models.CharField(max_length=128, blank=True)
     error_message = models.TextField(blank=True)
     attempt_count = models.PositiveIntegerField(default=0)
@@ -193,7 +203,7 @@ class RecruitmentDelivery(models.Model):
     class Meta:
         constraints = [
             models.UniqueConstraint(
-                fields=["request", "assignment_version", "operation"],
+                fields=["request", "version", "assignment_version", "operation"],
                 name="recruitment_delivery_intent_uq",
             )
         ]

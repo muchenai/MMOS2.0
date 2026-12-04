@@ -2,8 +2,8 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import RecruitmentPage from "./RecruitmentPage";
-const { detail, options, review, assign, reassign, list } = vi.hoisted(() => ({ detail: vi.fn(), options: vi.fn(), review: vi.fn(), assign: vi.fn(), reassign: vi.fn(), list: vi.fn() }));
-vi.mock("./api", () => ({ recruitmentApi: { detail, options, review, assign, reassign, list } }));
+const { detail, options, review, assign, reassign, list, retry } = vi.hoisted(() => ({ detail: vi.fn(), options: vi.fn(), review: vi.fn(), assign: vi.fn(), reassign: vi.fn(), list: vi.fn(), retry: vi.fn() }));
+vi.mock("./api", () => ({ recruitmentApi: { detail, options, review, assign, reassign, list, retry } }));
 const record = { id: 4, version: 2, assignment_version: 1, status: "PENDING_REVIEW", applicant_name: "张经理", department_name: "开发部", ownership_name: "项目甲", position_name: "标注员", headcount: 3, deadline: "2026-12-31", form: {}, snapshot: {}, events: [], deliveries: [], capabilities: { can_review: true } };
 beforeEach(() => { vi.clearAllMocks(); detail.mockResolvedValue(record); options.mockResolvedValue({ hr_people: [{ id: 9, name: "招聘HR" }], capabilities: {} }); review.mockResolvedValue(record); });
 it("requires a rejection reason and reviews the current version", async () => {
@@ -21,7 +21,7 @@ it("hides mutation controls when the backend denies capabilities", async () => {
   render(<AppProviders><RecruitmentPage path="/recruitment-requests/4" navigate={vi.fn()} /></AppProviders>);
   await screen.findByText("项目甲");
   expect(screen.queryByRole("button", { name: "审批通过" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "更换HR" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "改派HR" })).not.toBeInTheDocument();
 });
 
 
@@ -33,27 +33,30 @@ it("retains a failed approval and displays the server error", async () => {
   expect(screen.getByText("项目甲")).toBeInTheDocument();
 });
 
-it("requires a reassignment reason and submits the chosen HR against the current version", async () => {
+it("allows HR reassignment with or without reason against the current version", async () => {
   detail.mockResolvedValue({ ...record, status: "ACTIVE", hr_name: "原HR", capabilities: { can_reassign: true } });
   reassign.mockResolvedValue(record);
   render(<AppProviders><RecruitmentPage path="/recruitment-requests/4" navigate={vi.fn()} /></AppProviders>);
-  fireEvent.click(await screen.findByRole("button", { name: "更换HR" }));
+  fireEvent.click(await screen.findByRole("button", { name: "改派HR" }));
   const select = await screen.findByRole("combobox");
   fireEvent.mouseDown(select);
   fireEvent.click(await screen.findByText("招聘HR"));
-  fireEvent.click(screen.getByRole("button", { name: "保存分配" }));
-  expect(await screen.findByText("请填写更换原因")).toBeInTheDocument();
-  expect(reassign).not.toHaveBeenCalled();
-  fireEvent.change(screen.getByLabelText("更换原因"), { target: { value: "工作交接" } });
+  fireEvent.change(screen.getByLabelText("改派原因（选填）"), { target: { value: "工作交接" } });
   fireEvent.click(screen.getByRole("button", { name: "保存分配" }));
   await waitFor(() => expect(reassign).toHaveBeenCalledWith(4, expect.objectContaining({ version: 2, hr_person_id: 9, reason: "工作交接" })));
 });
 
-it("shows each result when batch assignment partially succeeds", async () => {
+it("shows each result and summary counts when batch assignment partially succeeds", async () => {
   const rows = [{ ...record, id: 4, capabilities: { can_assign: true } }, { ...record, id: 5, capabilities: { can_assign: true } }];
   list.mockResolvedValue({ items: rows, total: 2 });
   options.mockResolvedValue({ hr_people: [{ id: 9, name: "招聘HR" }], capabilities: { can_assign: true } });
-  assign.mockResolvedValue({ batch_id: 8, results: [{ id: 4, success: true }, { id: 5, success: false, error: "该需求已结束" }] });
+  assign.mockResolvedValue({
+    batch_id: 8,
+    results: [
+      { id: 4, success: true, request: { ...record, id: 4, status: "ACTIVE", hr_name: "招聘HR" } },
+      { id: 5, success: false, error: "该需求已结束" },
+    ],
+  });
   render(<AppProviders><RecruitmentPage path="/recruitment-requests" navigate={vi.fn()} /></AppProviders>);
   const checkboxes = await screen.findAllByRole("checkbox");
   fireEvent.click(checkboxes[0]);
@@ -63,7 +66,8 @@ it("shows each result when batch assignment partially succeeds", async () => {
   fireEvent.mouseDown(select);
   fireEvent.click(await screen.findByText("招聘HR"));
   fireEvent.click(screen.getByRole("button", { name: "保存分配" }));
-  expect(await screen.findByText("分配成功")).toBeInTheDocument();
+  expect(await screen.findByText("分配完成：成功 1 条，失败 1 条")).toBeInTheDocument();
+  expect(screen.getByText("分配成功")).toBeInTheDocument();
   expect(screen.getByText("该需求已结束")).toBeInTheDocument();
   expect(assign).toHaveBeenCalledWith(expect.objectContaining({ hr_person_id: 9, items: [{ id: 4, version: 2 }, { id: 5, version: 2 }] }));
 });
@@ -120,7 +124,7 @@ it("retains external identifiers for imported requests without delivery jobs", a
   fireEvent.click(screen.getByRole("tab", { name: "招聘进度" }));
   expect(screen.getByRole("tabpanel", { name: "招聘进度" })).toHaveTextContent("暂无进度");
   fireEvent.click(screen.getByRole("tab", { name: "操作记录" }));
-  fireEvent.click(screen.getByText("飞书同步记录"));
+  fireEvent.click(screen.getByText("飞书回写记录"));
   expect(await screen.findByText("HR-IMPORT-9")).toBeInTheDocument();
   expect(screen.getByText("rec-import-9")).toBeInTheDocument();
 });
@@ -144,4 +148,48 @@ it("hides raw actor_name inside timeline event details", async () => {
   expect(panel).toHaveTextContent("刘欣炆");
   expect(panel).toHaveTextContent("审批结果 通过 · 原因 同意");
   expect(panel).not.toHaveTextContent("actor_name");
+});
+
+it("displays 2.9.1 active/writeback labels, latest_submitted_at, inline reject error, and per-task retry", async () => {
+  detail.mockResolvedValue({
+    ...record,
+    status: "ACTIVE",
+    submitted_at: "2026-12-01T01:00:00Z",
+    latest_submitted_at: "2026-12-02T03:00:00Z",
+    deliveries: [
+      { id: 31, operation: "REJECT_FIELD", status: "SUCCEEDED", version: 1, round: 1, assignment_version: 0, error_code: "", error_message: "", record_id: "rec-1", external_comment_id: "" },
+      { id: 32, operation: "REJECT_COMMENT", status: "FAILED", version: 1, round: 1, assignment_version: 0, error_code: "comment_failed", error_message: "批注写入超时", record_id: "rec-1", external_comment_id: "" },
+    ],
+    capabilities: { can_review: true, can_retry: true },
+  });
+  retry.mockResolvedValue({ ...record, deliveries: [] });
+  render(<AppProviders><RecruitmentPage path="/recruitment-requests/4" navigate={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText("进行中")).toBeInTheDocument();
+  expect(screen.getByText("最近提交时间")).toBeInTheDocument();
+  expect(screen.getByText(/存在 1 项飞书回写失败/)).toBeInTheDocument();
+  expect(screen.getByText(/飞书驳回批注：批注写入超时/)).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("tab", { name: "操作记录" }));
+  fireEvent.click(await screen.findByRole("button", { name: /^重\s*试$/ }));
+  await waitFor(() => expect(retry).toHaveBeenCalledWith(4, 32));
+
+  review.mockRejectedValueOnce(new Error("驳回版本冲突"));
+  fireEvent.click(screen.getByRole("button", { name: /驳\s*回/ }));
+  const modal = await screen.findByRole("dialog");
+  fireEvent.change(within(modal).getByLabelText("驳回原因"), { target: { value: "需补充说明" } });
+  fireEvent.click(within(modal).getByRole("button", { name: "确认驳回" }));
+  expect(await within(modal).findByText("驳回版本冲突")).toBeInTheDocument();
+});
+
+it("filters list directly by 申请时间范围 using submitted_from and submitted_to", async () => {
+  list.mockResolvedValue({ items: [{ ...record, status: "ACTIVE" }], total: 1 });
+  options.mockResolvedValue({ hr_people: [], capabilities: {} });
+  render(<AppProviders><RecruitmentPage path="/recruitment-requests" navigate={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText("进行中")).toBeInTheDocument();
+  const [from, to] = screen.getAllByRole("textbox", { name: "申请时间范围" });
+  fireEvent.change(from, { target: { value: "2026-12-01" } });
+  fireEvent.keyDown(from, { key: "Enter" });
+  fireEvent.change(to, { target: { value: "2026-12-04" } });
+  fireEvent.keyDown(to, { key: "Enter" });
+  await waitFor(() => expect(list.mock.lastCall?.[0]).toEqual(expect.objectContaining({ submitted_from: "2026-12-01", submitted_to: "2026-12-04" })));
 });

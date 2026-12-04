@@ -1,5 +1,5 @@
 import { AcceptanceReview, AcceptanceReviewContext } from "../settlement/AcceptanceReview";
-import RecruitmentPage from "../recruitment/RecruitmentPage";
+import { RecruitmentRequestDetail } from "../recruitment/RecruitmentRequestDetail";
 import { AttendanceMonthTodo } from "../attendance-month/AttendanceMonthTodo";
 import { RoutingAssignment } from "../approval-routing/RoutingAssignment";
 import { personName } from "../../shared/presentation/personName";
@@ -118,7 +118,10 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
     <Alert type="info" showIcon title="请在入职清单核对办理结果" />
   </ReviewWorkspace>;
   if ("training" in task) return <ProjectTrainingTodo task={task} navigate={navigate} reload={state.reload} />;
-  if (task.type === "RECRUITMENT_REQUEST" && task.recruitment_request_id) return <RecruitmentPage path={`/recruitment-requests/${task.recruitment_request_id}`} navigate={navigate} />;
+  if (task.type === "RECRUITMENT_REQUEST" && task.recruitment_request_id) {
+    return <RecruitmentRequestDetail key={`${id}-${task.recruitment_request_id}`} id={task.recruitment_request_id} onBack={() => navigate("/todos")} onChanged={state.reload}
+      todoTask={{ round: task.round, status: task.status, canReview: task.can_review, review: (version, decision, reason, idempotencyKey) => todoApi.review(id, version, decision === "APPROVED" ? "APPROVE" : "RETURN", reason, { idempotency_key: idempotencyKey }) }} />;
+  }
   if ("renewal" in task) return <ContractRenewalTodo task={task} navigate={navigate} reload={state.reload} deny={state.deny} />;
   if ("attendance_month_change" in task) return <AttendanceMonthTodo task={task} navigate={navigate} reload={state.reload} />;
   if ("output_request" in task) return <OutputBackfillTodo task={task} navigate={navigate} reload={state.reload} deny={state.deny} />;

@@ -63309,6 +63309,17 @@
       },
       "RecruitmentChoice": {
         "properties": {
+          "department_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department Id"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -63339,6 +63350,11 @@
             "title": "Error Message",
             "type": "string"
           },
+          "external_comment_id": {
+            "default": "",
+            "title": "External Comment Id",
+            "type": "string"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -63350,6 +63366,11 @@
           "record_id": {
             "title": "Record Id",
             "type": "string"
+          },
+          "round": {
+            "default": 1,
+            "title": "Round",
+            "type": "integer"
           },
           "status": {
             "title": "Status",
@@ -63733,6 +63754,17 @@
       },
       "RecruitmentOwnershipChoice": {
         "properties": {
+          "department_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department Id"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -63775,8 +63807,8 @@
             "type": "string"
           },
           "reason": {
+            "default": "",
             "maxLength": 1000,
-            "minLength": 1,
             "title": "Reason",
             "type": "string"
           },
@@ -63789,8 +63821,7 @@
           "version",
           "assignment_version",
           "idempotency_key",
-          "hr_person_id",
-          "reason"
+          "hr_person_id"
         ],
         "title": "RecruitmentReassign",
         "type": "object"
@@ -63927,6 +63958,17 @@
             "title": "Submitted At",
             "type": "string"
           },
+          "trial_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trial Id"
+          },
           "version": {
             "title": "Version",
             "type": "integer"
@@ -63998,6 +64040,18 @@
               }
             ],
             "title": "Context Project Id"
+          },
+          "context_trial_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context Trial Id"
           },
           "form": {
             "$ref": "#/components/schemas/RecruitmentForm"
@@ -64108,6 +64162,18 @@
               }
             ],
             "title": "Context Project Id"
+          },
+          "context_trial_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context Trial Id"
           },
           "form": {
             "$ref": "#/components/schemas/RecruitmentForm"
@@ -132637,6 +132703,22 @@
               ],
               "title": "Project Id"
             }
+          },
+          {
+            "in": "query",
+            "name": "trial_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Trial Id"
+            }
           }
         ],
         "responses": {
@@ -133024,6 +133106,22 @@
             "schema": {
               "title": "Request Id",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "delivery_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Delivery Id"
             }
           }
         ],

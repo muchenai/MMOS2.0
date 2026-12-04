@@ -25,8 +25,10 @@ router = Router(tags=["recruitment"])
     response={200: RecruitmentOptions, **ERRORS},
     operation_id="recruitmentRequestOptions",
 )
-def options(request, project_id: int | None = None):
-    return services.recruitment_request_options(request.auth, project_id=project_id)
+def options(request, project_id: int | None = None, trial_id: int | None = None):
+    return services.recruitment_request_options(
+        request.auth, project_id=project_id, trial_id=trial_id
+    )
 
 
 @router.get(
@@ -115,5 +117,5 @@ def reassign(request, request_id: int, payload: RecruitmentReassign):
     response={200: RecruitmentRequestOut, **ERRORS},
     operation_id="recruitmentRequestRetry",
 )
-def retry(request, request_id: int):
-    return services.retry_recruitment_request(request.auth, request_id)
+def retry(request, request_id: int, delivery_id: int | None = None):
+    return services.retry_recruitment_request(request.auth, request_id, delivery_id=delivery_id)

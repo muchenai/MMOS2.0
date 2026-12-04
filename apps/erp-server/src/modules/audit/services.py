@@ -144,6 +144,9 @@ BUSINESS_FIELDS = {
         "before",
         "after",
         "delivery_id",
+        "delivery_ids",
+        "assignment_version",
+        "operation",
     },
     "cash_book": {"version", "opening_version"},
     "billing_application": {

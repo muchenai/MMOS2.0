@@ -1211,6 +1211,12 @@ def read_recruitment_delivery(*args, **kwargs):
     return execute(*args, **kwargs)
 
 
+def send_recruitment_comment(*args, **kwargs):
+    from .use_cases.recruitment_delivery import send_recruitment_comment as execute
+
+    return execute(*args, **kwargs)
+
+
 def send_recruitment_failure_notification(*args, **kwargs):
     from .use_cases.recruitment_delivery import send_recruitment_failure_notification as execute
 
@@ -1222,6 +1228,7 @@ __all__ += [
     "prepare_recruitment_delivery",
     "send_recruitment_delivery",
     "read_recruitment_delivery",
+    "send_recruitment_comment",
     "send_recruitment_failure_notification",
 ]
 

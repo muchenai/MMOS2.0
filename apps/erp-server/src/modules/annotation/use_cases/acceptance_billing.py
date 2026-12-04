@@ -99,6 +99,10 @@ def sync_billing_completion(batch):
         request.save(update_fields=["status", "completed_by", "completed_at"])
     _sync_group_finance_work(batch)
     sync_single_billing_work(request)
+    if request.status == "COMPLETED":
+        from modules.hr import services as hr_services
+
+        hr_services.terminate_project_recruitment_requests(project_id=batch.project_id)
     return request
 
 
@@ -466,6 +470,9 @@ def _complete_zero_request(actor, row, *, project, reason):
     )
     sync_single_billing_work(row)
     sync_project_billing_closure(actor, project.pk)
+    from modules.hr import services as hr_services
+
+    hr_services.terminate_project_recruitment_requests(project_id=project.pk)
     return row
 
 

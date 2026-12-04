@@ -121,7 +121,7 @@ export function buildNavigation({
       ? [{ key: "project-center", label: "项目中心", children: projectItems }]
       : []),
     ...(customerItem ? [customerItem] : []),
-    ...((can("hr.view_recruitment_requests") || can("hr.submit_recruitment_request") || can("hr.review_recruitment_request")) ? [{ key: "recruitment", label: "招聘", children: [{ key: "/recruitment-requests", label: "招聘提报" }] }] : []),
+    ...((can("hr.view_recruitment_requests") || can("hr.submit_recruitment_request") || can("hr.review_recruitment_request") || can("hr.assign_recruitment_request") || can("hr.retry_recruitment_request")) ? [{ key: "recruitment", label: "招聘", children: [{ key: "/recruitment-requests", label: "招聘提报" }] }] : []),
     ...(hrItems.length
       ? [{ key: "hr-management", label: "人事管理", children: hrItems }]
       : []),

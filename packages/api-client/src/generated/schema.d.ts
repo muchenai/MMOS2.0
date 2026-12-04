@@ -31381,6 +31381,8 @@ export interface components {
         };
         /** RecruitmentChoice */
         RecruitmentChoice: {
+            /** Department Id */
+            department_id?: number | null;
             /** Id */
             id: number;
             /** Name */
@@ -31394,12 +31396,22 @@ export interface components {
             error_code: string;
             /** Error Message */
             error_message: string;
+            /**
+             * External Comment Id
+             * @default
+             */
+            external_comment_id: string;
             /** Id */
             id: number;
             /** Operation */
             operation: string;
             /** Record Id */
             record_id: string;
+            /**
+             * Round
+             * @default 1
+             */
+            round: number;
             /** Status */
             status: string;
             /** Version */
@@ -31563,6 +31575,8 @@ export interface components {
         };
         /** RecruitmentOwnershipChoice */
         RecruitmentOwnershipChoice: {
+            /** Department Id */
+            department_id?: number | null;
             /** Id */
             id: number;
             /** Name */
@@ -31581,7 +31595,10 @@ export interface components {
             hr_person_id: number;
             /** Idempotency Key */
             idempotency_key: string;
-            /** Reason */
+            /**
+             * Reason
+             * @default
+             */
             reason: string;
             /** Version */
             version: number;
@@ -31649,6 +31666,8 @@ export interface components {
              * Format: date-time
              */
             submitted_at: string;
+            /** Trial Id */
+            trial_id?: number | null;
             /** Version */
             version: number;
         };
@@ -31663,6 +31682,8 @@ export interface components {
         RecruitmentResubmit: {
             /** Context Project Id */
             context_project_id?: number | null;
+            /** Context Trial Id */
+            context_trial_id?: number | null;
             form: components["schemas"]["RecruitmentForm"];
             /** Idempotency Key */
             idempotency_key: string;
@@ -31712,6 +31733,8 @@ export interface components {
         RecruitmentSubmit: {
             /** Context Project Id */
             context_project_id?: number | null;
+            /** Context Trial Id */
+            context_trial_id?: number | null;
             form: components["schemas"]["RecruitmentForm"];
             /** Idempotency Key */
             idempotency_key: string;
@@ -72804,6 +72827,7 @@ export interface operations {
         parameters: {
             query?: {
                 project_id?: number | null;
+                trial_id?: number | null;
             };
             header?: never;
             path?: never;
@@ -73080,7 +73104,9 @@ export interface operations {
     };
     recruitmentRequestRetry: {
         parameters: {
-            query?: never;
+            query?: {
+                delivery_id?: number | null;
+            };
             header?: never;
             path: {
                 request_id: number;

@@ -240,7 +240,9 @@ export function TrialDetail({
       description={`项目 #${trial.project_id} · 试标 #${trial.trial_id}`}
       actions={
         <Space wrap>
-          <RecruitmentEntry source="TRIAL" projectId={trial.project_id} />
+          {trial.status !== "FAILED" && trial.status !== "RETROSPECTIVE" && trial.result !== "FAILURE" && (
+            <RecruitmentEntry source="TRIAL" projectId={trial.project_id} trialId={trial.trial_id} />
+          )}
           <TrialActions trial={trial} onChanged={result => { state.reload(); afterResult(result); }} mutation={mutation} />
         </Space>
       }

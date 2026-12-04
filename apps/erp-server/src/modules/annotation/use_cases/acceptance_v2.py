@@ -541,11 +541,14 @@ def acceptance_review_v2(actor, acceptance_id, data, *, task_id=None):
             at=timezone.now(),
         )
         if payload["approve"]:
+            from modules.hr import services as hr_services
+
             from .billing_applications import ensure_billing_snapshot
             from .stage_invoice_lifecycle import sync_stage_invoice_status
 
             ensure_billing_snapshot(actor, batch)
             sync_stage_invoice_status(actor, batch.project_id)
+            hr_services.terminate_project_recruitment_requests(project_id=batch.project_id)
             result = _write_result(actor, batch)
     return result
 

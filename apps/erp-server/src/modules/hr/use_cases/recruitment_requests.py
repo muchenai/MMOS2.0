@@ -8,7 +8,7 @@ from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.validators import URLValidator
 from django.db import connection, transaction
-from django.db.models import Count, F, Q
+from django.db.models import OuterRef, Q, Subquery
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -18,12 +18,14 @@ from modules.approval import services as approval
 from modules.audit.services import record_business_operation
 from modules.iam.services import (
     active_person_id,
+    business_authorization_summary,
     business_permission_scope,
     business_permissions_enabled,
     existing_rights_employment,
 )
-from modules.organization.models import Organization, Position
+from modules.organization.models import Organization, Position, WorkLocation
 from modules.organization.services import position_is_selectable
+from modules.organization.use_cases.resource_validity import ValidityMode, resource_is_selectable
 
 from ..models import (
     EmploymentAssignment,
@@ -122,6 +124,26 @@ FIXED_OPTIONS = {
     "byte_account": ["是", "否", "马甲"],
     "confidentiality": ["L1", "L2", "L3", "L4"],
 }
+EXPERIENCE_OPTION_SOURCES = [
+    "不限",
+    "在校应届",
+    "25 年毕业",
+    "26 年毕业",
+    "28 年后毕业",
+    "1 年以内",
+    "1-3 年",
+    "3-5 年",
+    "3-5 年",
+    "5-10 年",
+    "10 年以上",
+]
+DEPARTMENT_NAME_ALIASES = {"智能产品方案部": "AI产品与应用部"}
+
+
+def _recruitment_department_name(name):
+    return DEPARTMENT_NAME_ALIASES.get(name, name)
+
+
 CONDITIONAL = [
     "project_overview",
     "written_test",
@@ -162,11 +184,30 @@ def _scope_allows_applicant(scope, actor_id, applicant_id):
     return scope == "all" or scope == "self" and own or scope == "all_except_self" and not own
 
 
-def _can_submit(actor):
-    return all(
-        _scope_allows_applicant(_scope(actor, action), actor.pk, actor.pk)
-        for action in ("view_recruitment_requests", "submit_recruitment_request")
+def _managed_department_ids(actor, *, company_id=None):
+    query = Organization.objects.filter(
+        manager_user=actor, status="ACTIVE", organization_type="DEPARTMENT", deleted_at__isnull=True
     )
+    if company_id is not None:
+        query = query.filter(company_id=company_id)
+    return set(query.values_list("pk", flat=True))
+
+
+def _submit_explicitly_denied(actor):
+    if not business_permissions_enabled():
+        return False
+    denied = business_authorization_summary(actor, granular=True)["denied_scopes"].get(
+        "hr.submit_recruitment_request", ()
+    )
+    return "self" in denied or "all" in denied
+
+
+def _can_submit(actor):
+    if not _scope_allows_applicant(_scope(actor, "view_recruitment_requests"), actor.pk, actor.pk):
+        return False
+    if _scope_allows_applicant(_scope(actor, "submit_recruitment_request"), actor.pk, actor.pk):
+        return True
+    return bool(_managed_department_ids(actor)) and not _submit_explicitly_denied(actor)
 
 
 def _visible_scope(rows, actor, scope, manager):
@@ -210,33 +251,39 @@ def _assignment(actor):
     return person, rows[0]
 
 
-def _configured_id(setting, model, name_field, name):
+def _configured_id(setting, model, name_field, name, *, company_id=None):
     configured = getattr(settings, setting, None)
     if configured:
         return configured
-    ids = list(
-        model.objects.filter(**{name_field: name, "status": "ACTIVE"}).values_list("pk", flat=True)[
-            :2
-        ]
-    )
+    filters = {name_field: name, "status": "ACTIVE"}
+    if hasattr(model, "deleted_at"):
+        filters["deleted_at__isnull"] = True
+    if company_id is not None and hasattr(model, "company_id"):
+        filters["company_id"] = company_id
+    ids = list(model.objects.filter(**filters).values_list("pk", flat=True)[:2])
     return ids[0] if len(ids) == 1 else None
 
 
 def recruitment_manager_eligible(actor):
+    person_id = active_person_id(actor)
+    person = Person.objects.filter(
+        existing_rights_employment(timezone.now()), pk=person_id, status="ACTIVE"
+    ).first()
+    if not person:
+        return False
+    assignments = list(_current_assignments(person_id))
+    if len(assignments) != 1:
+        return False
     position_id = _configured_id(
-        "RECRUITMENT_MANAGER_POSITION_ID", Position, "position_name", "招聘经理"
+        "RECRUITMENT_MANAGER_POSITION_ID",
+        Position,
+        "position_name",
+        "招聘经理",
+        company_id=assignments[0].company_id,
     )
     if not position_id or not Position.objects.filter(pk=position_id, status="ACTIVE").exists():
         return False
-    person_id = active_person_id(actor)
-    # A position-based existing right: kept by a LEAVING manager until the access cutoff.
-    return (
-        Person.objects.filter(
-            existing_rights_employment(timezone.now()), pk=person_id, status="ACTIVE"
-        ).exists()
-        and _current_assignments(person_id).filter(position_id=position_id).count() == 1
-        and _current_assignments(person_id).count() == 1
-    )
+    return assignments[0].position_id == position_id
 
 
 def recruitment_manager_eligibilities(actors):
@@ -247,23 +294,42 @@ def recruitment_manager_eligibilities(actors):
     result = dict.fromkeys((actor.pk for actor in actors), False)
     if not actors:
         return result
-    position_id = _configured_id(
-        "RECRUITMENT_MANAGER_POSITION_ID", Position, "position_name", "招聘经理"
-    )
-    if not position_id or not Position.objects.filter(pk=position_id, status="ACTIVE").exists():
-        return result
     links = active_person_ids(actors)
-    people = Person.objects.filter(
-        existing_rights_employment(timezone.now()), pk__in=links.values(), status="ACTIVE"
-    ).values_list("pk", flat=True)
-    counts = (
-        _current_assignments_for_people(people)
-        .values("person_id")
-        .annotate(total=Count("pk"), matching=Count("pk", filter=Q(position_id=position_id)))
+    people = list(
+        Person.objects.filter(
+            existing_rights_employment(timezone.now()), pk__in=links.values(), status="ACTIVE"
+        ).values_list("pk", flat=True)
     )
-    eligible = {row["person_id"] for row in counts if row["total"] == row["matching"] == 1}
+    assignments = list(_current_assignments_for_people(people))
+    by_person = {}
+    for assignment in assignments:
+        by_person.setdefault(assignment.person_id, []).append(assignment)
+    configured = getattr(settings, "RECRUITMENT_MANAGER_POSITION_ID", None)
+    position_by_company = {}
     for actor_id, person_id in links.items():
-        result[actor_id] = person_id in eligible
+        rows = by_person.get(person_id, [])
+        if len(rows) != 1:
+            continue
+        assignment = rows[0]
+        if configured:
+            target_id = configured
+        else:
+            cid = assignment.company_id
+            if cid not in position_by_company:
+                position_by_company[cid] = _configured_id(
+                    "RECRUITMENT_MANAGER_POSITION_ID",
+                    Position,
+                    "position_name",
+                    "招聘经理",
+                    company_id=cid,
+                )
+            target_id = position_by_company[cid]
+        if (
+            target_id
+            and assignment.position_id == target_id
+            and Position.objects.filter(pk=target_id, status="ACTIVE").exists()
+        ):
+            result[actor_id] = True
     return result
 
 
@@ -295,7 +361,11 @@ def _conditional(department_id):
 
     def department(name):
         return ids.get(name) or _configured_id(
-            "_UNUSED_RECRUITMENT_DEPARTMENT", Organization, "organization_name", name
+            "_UNUSED_RECRUITMENT_DEPARTMENT",
+            Organization,
+            "organization_name",
+            name,
+            company_id=current.company_id if current else None,
         )
 
     technical = bool(ancestors & {department("开发部"), department("AI数据交付中心")})
@@ -387,22 +457,84 @@ def _project_established(project, *, approved_ids=None):
     )
 
 
-def recruitment_project_completed(project_id):
-    from modules.annotation.models import AcceptanceBatch
+def _trial_failed_project_ids(project_ids):
+    from modules.annotation.models import Project, ProjectTrial
 
-    return AcceptanceBatch.objects.filter(
-        project_id=project_id,
-        is_final=True,
-        status="ACCEPTED",
-        effective_at__isnull=False,
-        billing_request__status="COMPLETED",
-    ).exists()
+    if not project_ids:
+        return set()
+    failed = set(
+        ProjectTrial.objects.filter(project_id__in=project_ids)
+        .filter(Q(result="FAILURE") | Q(status__in=["FAILED", "RETROSPECTIVE"]))
+        .values_list("project_id", flat=True)
+    )
+    failed |= set(
+        Project.objects.filter(
+            pk__in=project_ids, status__in=["TRIAL_FAILED", "RETROSPECTIVE"]
+        ).values_list("pk", flat=True)
+    )
+    return failed
+
+
+def _completed_project_ids(project_ids):
+    from modules.annotation.models import AcceptanceBatch, QuotationAdjustment
+
+    if not project_ids:
+        return set()
+    final_ok = set(
+        AcceptanceBatch.objects.filter(
+            project_id__in=project_ids,
+            is_final=True,
+            status="ACCEPTED",
+            billing_request__status="COMPLETED",
+        )
+        .filter(Q(workflow_version=1) | Q(effective_at__isnull=False))
+        .values_list("project_id", flat=True)
+    )
+    if not final_ok:
+        return set()
+    incomplete_batches = set(
+        AcceptanceBatch.objects.filter(project_id__in=final_ok, status="ACCEPTED")
+        .filter(Q(billing_request__isnull=True) | ~Q(billing_request__status="COMPLETED"))
+        .values_list("project_id", flat=True)
+    )
+    open_adjustments = set(
+        QuotationAdjustment.objects.filter(project_id__in=final_ok, status="OPEN").values_list(
+            "project_id", flat=True
+        )
+    )
+    return final_ok - incomplete_batches - open_adjustments
+
+
+def recruitment_project_completed(project_id):
+    return project_id in _completed_project_ids({project_id})
+
+
+def recruitment_trial_failed(*, project_id=None, trial_id=None):
+    from modules.annotation.models import ProjectTrial
+
+    if trial_id is not None and (
+        ProjectTrial.objects.filter(pk=trial_id)
+        .filter(
+            Q(result="FAILURE")
+            | Q(status__in=["FAILED", "RETROSPECTIVE"])
+            | Q(project__status__in=["TRIAL_FAILED", "RETROSPECTIVE"])
+        )
+        .exists()
+    ):
+        return True
+    if project_id is not None:
+        return project_id in _trial_failed_project_ids({project_id})
+    return False
 
 
 def recruitment_end_reason(row, now=None):
     now = now or timezone.now()
     if now.astimezone(SHANGHAI).date() > row.deadline:
         return "DEADLINE"
+    if (row.trial_id or row.project_id) and recruitment_trial_failed(
+        project_id=row.project_id, trial_id=row.trial_id
+    ):
+        return "TRIAL_FAILED"
     if row.project_id and recruitment_project_completed(row.project_id):
         return "FINAL_ACCEPTANCE_INVOICED"
     return ""
@@ -453,16 +585,49 @@ def end_recruitment_request(row, now=None):
     )
     row.deliveries.filter(
         operation="CREATE", status__in=["PENDING", "FAILED"], started_at__isnull=True, record_id=""
-    ).update(status="STOPPED", error_code=reason)
+    ).update(status="STOPPED", error_code=reason, responded_at=row.ended_at)
+    if (
+        not row.external_record_id
+        and not row.deliveries.filter(
+            operation="CREATE", status__in=["PENDING", "RUNNING", "UNKNOWN"]
+        ).exists()
+    ):
+        row.deliveries.filter(
+            status__in=["PENDING", "FAILED"], started_at__isnull=True, record_id=""
+        ).update(status="STOPPED", error_code=reason, responded_at=row.ended_at)
     _event(row, "ENDED", reason=reason, previous_status=row.previous_status)
     return row
 
 
-def _hr_people():
+def terminate_project_recruitment_requests(project_id=None, *, trial_id=None):
+    filters = Q()
+    if project_id is not None:
+        filters |= Q(project_id=project_id)
+    if trial_id is not None:
+        filters |= Q(trial_id=trial_id)
+    if not filters:
+        return 0
+    count = 0
+    for row in RecruitmentRequest.objects.filter(filters).exclude(status="ENDED").iterator():
+        ended = end_recruitment_request(row)
+        count += int(ended.status == "ENDED")
+    return count
+
+
+def _hr_people(*, company_id=None):
+    from django.db.models import F
+
+    from modules.iam.use_cases.lifecycle_access import access_ended_person_ids
+
     department_id = _configured_id(
-        "RECRUITMENT_HR_DEPARTMENT_ID", Organization, "organization_name", "人才开发部"
+        "RECRUITMENT_HR_DEPARTMENT_ID",
+        Organization,
+        "organization_name",
+        "人才开发部",
+        company_id=company_id,
     )
-    today = timezone.now().astimezone(SHANGHAI).date()
+    now = timezone.now()
+    today = now.astimezone(SHANGHAI).date()
     if not department_id:
         return Person.objects.none()
     assignments = EmploymentAssignment.objects.filter(
@@ -474,9 +639,22 @@ def _hr_people():
         status="ACTIVE",
         effective_from__lte=today,
     )
-    return Person.objects.filter(
-        status="ACTIVE", employment_status="EMPLOYED", pk__in=assignments.values("person_id")
-    )
+    query = Person.objects.filter(
+        status="ACTIVE",
+        employment_status="EMPLOYED",
+        person_type="INTERNAL",
+        pk__in=assignments.values("person_id"),
+        userpersonlink__user__is_active=True,
+        userpersonlink__user__is_integration_principal=False,
+        userpersonlink__user__integration_authorities__isnull=True,
+    ).exclude(pk__in=access_ended_person_ids(now))
+    if business_permissions_enabled():
+        query = query.filter(
+            userpersonlink__user__logingrant__is_active=True,
+            userpersonlink__user__logingrant__tenant_key__in=settings.FEISHU_ALLOWED_TENANT_KEYS,
+            userpersonlink__user__logingrant__employee_no=F("employee_no"),
+        )
+    return query.distinct()
 
 
 def _require_project_context(actor, project_id):
@@ -565,9 +743,42 @@ def _lock_submission_projects(actor, command, *, request_id=None):
             lock_recruitment_projects(projects)
 
 
-def recruitment_request_options(actor, *, project_id=None):
-    from modules.annotation.models import AcceptanceBatch, ProjectInitiationRequest
+def _work_locations(today):
+    items = [
+        {"id": row.pk, "name": row.name}
+        for row in WorkLocation.objects.filter(deleted_at__isnull=True, status="IN_USE").order_by(
+            "name", "pk"
+        )
+        if resource_is_selectable(
+            business_enabled=True,
+            mode=ValidityMode(row.validity_mode),
+            business_day=today,
+            valid_from=row.valid_from,
+            valid_until=row.valid_until,
+        )
+    ]
+    return items or getattr(settings, "RECRUITMENT_WORK_LOCATIONS", [])
 
+
+def _trial_context_project(trial_id):
+    from modules.annotation.models import ProjectTrial
+
+    trial = ProjectTrial.objects.select_related("project").filter(pk=trial_id).first()
+    if not trial or not trial.project_id or trial.project.is_legacy:
+        raise HttpError(404, "试标记录不存在")
+    return trial
+
+
+def recruitment_request_options(actor, *, project_id=None, trial_id=None):
+    from modules.annotation.models import ProjectInitiationRequest
+
+    if trial_id is not None:
+        trial = _trial_context_project(trial_id)
+        if project_id is not None and trial.project_id != project_id:
+            raise HttpError(422, "试标记录与当前项目不匹配")
+        project_id = trial.project_id
+    else:
+        trial = None
     delegated = _project_delegated(actor, project_id)
     if not delegated and _scope(actor, "view_recruitment_requests") == "none":
         raise PermissionDenied
@@ -607,27 +818,29 @@ def recruitment_request_options(actor, *, project_id=None):
             project_id__in=project_ids, status="APPROVED"
         ).values_list("project_id", flat=True)
     )
-    completed_ids = set(
-        AcceptanceBatch.objects.filter(
-            project_id__in=project_ids,
-            is_final=True,
-            status="ACCEPTED",
-            effective_at__isnull=False,
-            billing_request__status="COMPLETED",
-        ).values_list("project_id", flat=True)
-    )
+    failed_trial_ids = _trial_failed_project_ids(project_ids)
+    completed_ids = _completed_project_ids(project_ids)
     ownerships = [
         {"type": "PROJECT", "id": p.pk, "name": p.project_name}
         for p in projects
-        if _project_established(p, approved_ids=approved_ids) and p.pk not in completed_ids
+        if _project_established(p, approved_ids=approved_ids)
+        and p.pk not in failed_trial_ids
+        and p.pk not in completed_ids
     ]
     departments = Organization.objects.filter(
         organization_type="DEPARTMENT", status="ACTIVE", company_id=company_id
     )
     if _scope(actor, "submit_recruitment_request") != "all":
-        departments = departments.filter(pk=assignment.organization_id)
+        allowed_depts = {assignment.organization_id} | _managed_department_ids(
+            actor, company_id=company_id
+        )
+        departments = departments.filter(pk__in=allowed_depts)
     ownerships.extend(
-        {"type": "DEPARTMENT", "id": department.pk, "name": department.organization_name}
+        {
+            "type": "DEPARTMENT",
+            "id": department.pk,
+            "name": _recruitment_department_name(department.organization_name),
+        }
         for department in departments
     )
     capabilities = _capabilities(actor)
@@ -635,37 +848,44 @@ def recruitment_request_options(actor, *, project_id=None):
         ownerships = [
             item for item in ownerships if item["type"] == "PROJECT" and item["id"] == project_id
         ]
-        capabilities["can_submit"] = (capabilities["can_submit"] or delegated) and bool(ownerships)
+        trial_blocked = trial is not None and recruitment_trial_failed(trial_id=trial.pk)
+        capabilities["can_submit"] = (
+            (capabilities["can_submit"] or delegated) and bool(ownerships) and not trial_blocked
+        )
+    today = timezone.localdate(timezone=SHANGHAI)
     return dict(
         applicant_id=person.pk,
         applicant_name=person.name,
         department_id=assignment.organization_id,
-        department_name=assignment.organization.organization_name,
+        department_name=_recruitment_department_name(assignment.organization.organization_name),
         conditional_fields=visible,
         required_conditional_fields=required,
         fixed_options=FIXED_OPTIONS,
         positions=[
-            {"id": p.pk, "name": p.position_name}
+            {"id": p.pk, "name": p.position_name, "department_id": p.department_id}
             for p in positions
-            if position_is_selectable(
-                p, timezone.localdate(timezone=SHANGHAI), context=position_context
-            )
+            if position_is_selectable(p, today, context=position_context)
         ],
-        work_locations=getattr(settings, "RECRUITMENT_WORK_LOCATIONS", []),
+        work_locations=_work_locations(today),
         ownerships=ownerships,
         reviewers=[
             {"id": p.pk, "name": p.name}
-            for p in Person.objects.filter(status="ACTIVE", employment_status="EMPLOYED")
+            for p in Person.objects.filter(
+                status="ACTIVE",
+                employment_status="EMPLOYED",
+                person_type="INTERNAL",
+                company_id=company_id,
+            )
         ],
-        hr_people=[{"id": p.pk, "name": p.name} for p in _hr_people()]
+        hr_people=[{"id": p.pk, "name": p.name} for p in _hr_people(company_id=company_id)]
         if _manager(actor, "assign_recruitment_request")
         else [],
         capabilities=capabilities,
     )
 
 
-def _snapshot(actor, form, at, *, project_id=None):
-    options = recruitment_request_options(actor, project_id=project_id)
+def _snapshot(actor, form, at, *, project_id=None, trial_id=None):
+    options = recruitment_request_options(actor, project_id=project_id, trial_id=trial_id)
     if not options["capabilities"]["can_submit"]:
         raise PermissionDenied
     if form.department_id != options["department_id"]:
@@ -686,6 +906,12 @@ def _snapshot(actor, form, at, *, project_id=None):
     )
     if not position or not owner:
         raise HttpError(422, "岗位或需求归属无权访问、未立项或已结束")
+    if (
+        form.ownership_type == "DEPARTMENT"
+        and position.get("department_id") is not None
+        and position["department_id"] != form.ownership_id
+    ):
+        raise HttpError(422, "职能部门招聘须选择所属部门的已建立岗位")
     locations = {p["id"]: p for p in options["work_locations"]}
     reviewers = {p["id"]: p for p in options["reviewers"]}
     if any(pk not in locations for pk in form.work_location_ids) or any(
@@ -705,7 +931,7 @@ def _snapshot(actor, form, at, *, project_id=None):
             "employee_no": person.employee_no or "",
         },
         department={"id": options["department_id"], "name": options["department_name"]},
-        position=position,
+        position={"id": position["id"], "name": position["name"]},
         ownership=owner,
         work_locations=[locations[pk] for pk in dict.fromkeys(form.work_location_ids)],
         test_reviewers=[
@@ -714,7 +940,7 @@ def _snapshot(actor, form, at, *, project_id=None):
         ],
         experience_sources=[
             {"index": index, "text": text}
-            for index, text in enumerate(FIXED_OPTIONS["experience"])
+            for index, text in enumerate(EXPERIENCE_OPTION_SOURCES)
             if text in data["experience"]
         ],
         submitted_at=at.isoformat(),
@@ -753,7 +979,8 @@ def _capabilities(actor, row=None, *, base=None):
             row
             and (_scope_allows_applicant(base["retry_scope"], actor.pk, row.applicant_id))
             and any(
-                job.status == "FAILED" and job.assignment_version == row.assignment_version
+                job.status == "FAILED"
+                and (row.status != "ENDED" or bool(job.record_id or row.external_record_id))
                 for job in row.deliveries.all()
             )
         ),
@@ -791,6 +1018,7 @@ def _result(actor, row, *, capabilities=None):
         version=row.version,
         status=row.status,
         source=row.source,
+        trial_id=row.trial_id,
         applicant_id=row.applicant_id,
         applicant_name=snapshot.get("applicant", {}).get("name", ""),
         department_name=snapshot.get("department", {}).get("name", ""),
@@ -833,13 +1061,15 @@ def _result(actor, row, *, capabilities=None):
                     "operation",
                     "status",
                     "version",
+                    "round",
                     "assignment_version",
                     "error_code",
                     "error_message",
                     "record_id",
+                    "external_comment_id",
                 )
             }
-            for job in sorted(row.deliveries.all(), key=lambda job: job.pk)
+            for job in sorted(row.deliveries.all(), key=lambda job: (job.event_seq, job.pk))
         ],
         revisions=[
             {
@@ -887,30 +1117,36 @@ def recruitment_requests_page(
         _require_project_context(actor, project_id)
         rows = rows.filter(project_id=project_id)
     today = timezone.now().astimezone(SHANGHAI).date()
-    for row in (
-        rows.exclude(status="ENDED")
-        .filter(
-            Q(deadline__lt=today)
-            | Q(
-                project__acceptance_batches__is_final=True,
-                project__acceptance_batches__status="ACCEPTED",
-                project__acceptance_batches__effective_at__isnull=False,
-                project__acceptance_batches__billing_request__status="COMPLETED",
-            )
-        )
-        .distinct()
-    ):
+    non_ended = rows.exclude(status="ENDED")
+    candidate_project_ids = set(
+        non_ended.filter(project_id__isnull=False).values_list("project_id", flat=True)
+    )
+    end_project_ids = _trial_failed_project_ids(candidate_project_ids) | _completed_project_ids(
+        candidate_project_ids
+    )
+    for row in non_ended.filter(
+        Q(deadline__lt=today)
+        | Q(project_id__in=end_project_ids)
+        | Q(trial__result="FAILURE")
+        | Q(trial__status__in=["FAILED", "RETROSPECTIVE"])
+    ).distinct():
         end_recruitment_request(row)
     if status:
         rows = rows.filter(status=status)
     if delivery_status:
         if delivery_status == "WAITING":
             rows = rows.filter(deliveries__isnull=True)
+        elif delivery_status == "FAILED":
+            rows = rows.filter(deliveries__status="FAILED").distinct()
         else:
-            rows = rows.filter(
-                deliveries__status=delivery_status,
-                deliveries__assignment_version=F("assignment_version"),
-            ).distinct()
+            latest_status = Subquery(
+                RecruitmentDelivery.objects.filter(request_id=OuterRef("pk"))
+                .order_by("-event_seq", "-pk")
+                .values("status")[:1]
+            )
+            rows = rows.annotate(_latest_delivery_status=latest_status).filter(
+                _latest_delivery_status=delivery_status
+            )
     if hr_person_id is not None:
         rows = rows.filter(hr_person_id=hr_person_id)
     if submitted_from:
@@ -974,6 +1210,27 @@ def _revision(row, actor, key, fingerprint):
     )
 
 
+def _next_event_seq(row):
+    last = row.deliveries.order_by("-event_seq").values_list("event_seq", flat=True).first()
+    return (last or 0) + 1
+
+
+def _create_delivery(row, *, operation, payload=None, hr_snapshot=None):
+    job = RecruitmentDelivery.objects.create(
+        request=row,
+        version=row.version,
+        round=row.version,
+        assignment_version=row.assignment_version,
+        event_seq=_next_event_seq(row),
+        operation=operation,
+        payload=payload or {},
+        hr_snapshot=hr_snapshot or {},
+        record_id=row.external_record_id or "",
+    )
+    transaction.on_commit(lambda job_id=job.pk: _schedule(job_id))
+    return job
+
+
 @transaction.atomic
 def submit_recruitment_request(actor, command):
     command = RecruitmentSubmit.model_validate(command)
@@ -982,8 +1239,25 @@ def submit_recruitment_request(actor, command):
         _can_submit(actor) or _project_delegated(actor, command.context_project_id)
     ):
         raise PermissionDenied
-    _validate_project_context(actor, command)
-    fingerprint = _hash(command.model_dump(exclude={"idempotency_key", "context_project_id"}))
+    trial = (
+        _trial_context_project(command.context_trial_id)
+        if command.context_trial_id is not None
+        else None
+    )
+    if (
+        trial
+        and command.context_project_id is not None
+        and trial.project_id != command.context_project_id
+    ):
+        raise HttpError(422, "试标记录与当前项目不匹配")
+    effective_project_id = command.context_project_id or (trial.project_id if trial else None)
+    _validate_project_context(
+        actor,
+        command.model_copy(update={"context_project_id": effective_project_id}),
+    )
+    fingerprint = _hash(
+        command.model_dump(exclude={"idempotency_key", "context_project_id", "context_trial_id"})
+    )
     _lock(f"recruitment-submit:{actor.pk}:{command.idempotency_key}")
     previous = RecruitmentRequest.objects.filter(
         applicant=actor, idempotency_key=command.idempotency_key
@@ -993,13 +1267,33 @@ def submit_recruitment_request(actor, command):
             raise HttpError(409, "提交请求标识已用于其他内容")
         return _result(actor, end_recruitment_request(previous))
     now = timezone.now()
-    snapshot = _snapshot(actor, command.form, now, project_id=command.context_project_id)
+    snapshot = _snapshot(
+        actor,
+        command.form,
+        now,
+        project_id=command.context_project_id,
+        trial_id=command.context_trial_id,
+    )
+    resolved_trial_id = trial.pk if trial else None
+    if (
+        resolved_trial_id is None
+        and command.source == "TRIAL"
+        and command.form.ownership_type == "PROJECT"
+    ):
+        from modules.annotation.models import ProjectTrial
+
+        resolved_trial_id = (
+            ProjectTrial.objects.filter(project_id=command.form.ownership_id)
+            .values_list("pk", flat=True)
+            .first()
+        )
     row = RecruitmentRequest.objects.create(
         applicant=actor,
         applicant_person_id=snapshot["applicant"]["id"],
         department_id=command.form.department_id,
         position_id=command.form.position_id,
         project_id=command.form.ownership_id if command.form.ownership_type == "PROJECT" else None,
+        trial_id=resolved_trial_id,
         ownership_type=command.form.ownership_type,
         ownership_id=command.form.ownership_id,
         source=command.source,
@@ -1013,7 +1307,8 @@ def submit_recruitment_request(actor, command):
     )
     _revision(row, actor, command.idempotency_key, fingerprint)
     _open_task(row)
-    _event(row, "SUBMITTED", actor, command.idempotency_key)
+    job = _create_delivery(row, operation="CREATE")
+    _event(row, "SUBMITTED", actor, command.idempotency_key, delivery_id=job.pk)
     return _result(actor, row)
 
 
@@ -1021,13 +1316,18 @@ def submit_recruitment_request(actor, command):
 def resubmit_recruitment_request(actor, request_id, command):
     command = RecruitmentResubmit.model_validate(command)
     _lock_submission_projects(actor, command, request_id=request_id)
-    if not (_can_submit(actor) or _project_delegated(actor, command.context_project_id)):
-        raise PermissionDenied
     row = _get(actor, request_id, lock=True)
+    if not (
+        _can_submit(actor)
+        or _project_delegated(actor, command.context_project_id or row.project_id)
+    ):
+        raise PermissionDenied
     _validate_project_context(actor, command, row)
     if row.applicant_id != actor.pk:
         raise PermissionDenied
-    fingerprint = _hash(command.model_dump(exclude={"idempotency_key", "context_project_id"}))
+    fingerprint = _hash(
+        command.model_dump(exclude={"idempotency_key", "context_project_id", "context_trial_id"})
+    )
     previous = row.revisions.filter(idempotency_key=command.idempotency_key).first()
     if previous:
         if previous.request_hash != fingerprint:
@@ -1039,7 +1339,13 @@ def resubmit_recruitment_request(actor, request_id, command):
     if row.status != "REJECTED" or row.version != command.version:
         raise HttpError(409, "提报状态或版本已变化，请刷新")
     now = timezone.now()
-    row.snapshot = _snapshot(actor, command.form, now, project_id=command.context_project_id)
+    row.snapshot = _snapshot(
+        actor,
+        command.form,
+        now,
+        project_id=command.context_project_id,
+        trial_id=command.context_trial_id,
+    )
     row.snapshot["submitted_at"] = row.submitted_at.isoformat()
     row.version += 1
     row.status = "PENDING_REVIEW"
@@ -1055,7 +1361,12 @@ def resubmit_recruitment_request(actor, request_id, command):
     row.save()
     _revision(row, actor, command.idempotency_key, fingerprint)
     _open_task(row)
-    _event(row, "RESUBMITTED", actor, command.idempotency_key)
+    has_create = bool(
+        row.external_record_id
+        or row.deliveries.filter(operation="CREATE").exclude(status="STOPPED").exists()
+    )
+    job = _create_delivery(row, operation="RESUBMIT" if has_create else "CREATE")
+    _event(row, "RESUBMITTED", actor, command.idempotency_key, delivery_id=job.pk)
     return _result(actor, row)
 
 
@@ -1111,6 +1422,22 @@ def review_recruitment_request(actor, request_id, command, *, task_id=None):
         status=command.decision,
         at=now,
     )
+    delivery_ids = []
+    if (
+        row.external_record_id
+        or row.deliveries.filter(operation="CREATE").exclude(status="STOPPED").exists()
+    ):
+        if command.decision == "APPROVED":
+            delivery_ids.append(_create_delivery(row, operation="APPROVE").pk)
+        else:
+            delivery_ids.append(_create_delivery(row, operation="REJECT_FIELD").pk)
+            delivery_ids.append(
+                _create_delivery(
+                    row,
+                    operation="REJECT_COMMENT",
+                    payload={"reason": reason, "round": row.version},
+                ).pk
+            )
     _event(
         row,
         "REVIEWED",
@@ -1119,6 +1446,7 @@ def review_recruitment_request(actor, request_id, command, *, task_id=None):
         decision=command.decision,
         reason=reason,
         request_hash=fingerprint,
+        delivery_ids=delivery_ids,
     )
     return _result(actor, row)
 
@@ -1146,15 +1474,16 @@ def _assign(row, actor, hr, *, reason="", key=None, fingerprint=None):
             "updated_at",
         ]
     )
-    job = RecruitmentDelivery.objects.create(
-        request=row,
-        version=row.version,
-        assignment_version=row.assignment_version,
-        operation="UPDATE_HR" if row.external_record_id else "CREATE",
-        payload={},
-        hr_snapshot=row.hr_snapshot,
-        record_id=row.external_record_id or "",
-    )
+    if before:
+        operation = "REASSIGN"
+    elif (
+        row.external_record_id
+        or row.deliveries.filter(operation="CREATE").exclude(status="STOPPED").exists()
+    ):
+        operation = "ASSIGN"
+    else:
+        operation = "CREATE"
+    job = _create_delivery(row, operation=operation, hr_snapshot=row.hr_snapshot)
     _event(
         row,
         "REASSIGNED" if before else "ASSIGNED",
@@ -1163,10 +1492,17 @@ def _assign(row, actor, hr, *, reason="", key=None, fingerprint=None):
         before=before,
         after=row.hr_snapshot,
         reason=reason,
+        assignment_version=row.assignment_version,
         request_hash=fingerprint or "",
         delivery_id=job.pk,
     )
-    transaction.on_commit(lambda: _schedule(job.pk))
+
+
+def _actor_company_id(actor):
+    person_id = active_person_id(actor)
+    if not person_id:
+        return None
+    return _current_assignments(person_id).values_list("company_id", flat=True).first()
 
 
 @transaction.atomic
@@ -1182,7 +1518,9 @@ def assign_recruitment_requests(actor, command):
         if batch.request_hash != fingerprint:
             raise HttpError(409, "分配批次标识已用于其他内容")
         return {"batch_id": batch.pk, "results": batch.results}
-    hr = get_object_or_404(_hr_people(), pk=command.hr_person_id)
+    hr = _hr_people(company_id=_actor_company_id(actor)).filter(pk=command.hr_person_id).first()
+    if not hr:
+        raise HttpError(422, "所选对接HR须属于人才开发部且在职并已启用MMOS账号")
     results = []
     # All overlapping batches acquire request locks in the same global order.
     for item in sorted(command.items, key=lambda item: item.id):
@@ -1242,9 +1580,9 @@ def reassign_recruitment_request(actor, request_id, command):
         or row.status != "ACTIVE"
     ):
         raise HttpError(409, "仅可调整有效进行中需求的对接HR")
-    if not command.reason.strip():
-        raise HttpError(422, "调整原因不能为空")
-    hr = get_object_or_404(_hr_people(), pk=command.hr_person_id)
+    hr = _hr_people(company_id=_actor_company_id(actor)).filter(pk=command.hr_person_id).first()
+    if not hr:
+        raise HttpError(422, "所选对接HR须属于人才开发部且在职并已启用MMOS账号")
     _assign(
         row,
         actor,
@@ -1257,18 +1595,18 @@ def reassign_recruitment_request(actor, request_id, command):
 
 
 @transaction.atomic
-def retry_recruitment_request(actor, request_id):
+def retry_recruitment_request(actor, request_id, *, delivery_id=None):
     row = end_recruitment_request(_get(actor, request_id, lock=True))
     scope = _scope(actor, "retry_recruitment_request")
     if not _scope_allows_applicant(scope, actor.pk, row.applicant_id):
         raise PermissionDenied
     if row.status == "ENDED" and not row.external_record_id:
         return _result(actor, row)
-    job = (
-        row.deliveries.filter(assignment_version=row.assignment_version, status="FAILED")
-        .order_by("-pk")
-        .first()
-    )
+    failed = row.deliveries.filter(status="FAILED")
+    if delivery_id is not None:
+        job = failed.filter(pk=delivery_id).first()
+    else:
+        job = failed.order_by("event_seq", "pk").first()
     if not job:
         raise HttpError(409, "当前没有允许重试的失败回写，同步结果未确认时已暂停重试")
     if row.status == "ENDED" and not (job.record_id or row.external_record_id):
@@ -1277,8 +1615,8 @@ def retry_recruitment_request(actor, request_id):
     job.error_code = ""
     job.error_message = ""
     job.save(update_fields=["status", "error_code", "error_message", "updated_at"])
-    _event(row, "RETRY", actor, delivery_id=job.pk)
-    transaction.on_commit(lambda: _schedule(job.pk))
+    _event(row, "RETRY", actor, delivery_id=job.pk, operation=job.operation)
+    transaction.on_commit(lambda job_id=job.pk: _schedule(job_id))
     return _result(actor, row)
 
 

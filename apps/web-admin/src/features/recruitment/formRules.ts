@@ -1,4 +1,5 @@
-export function exclusiveSelection(values: string[]): string[] {
+export function exclusiveSelection(values?: string[]): string[] {
+  if (!Array.isArray(values)) return [];
   if (!values.includes("不限")) return values;
   return values.at(-1) === "不限" ? ["不限"] : values.filter(value => value !== "不限");
 }

@@ -90,5 +90,8 @@ def reconcile_final_acceptance_closure(actor, project_id, *, version):
     if project.version != version:
         raise HttpError(409, "项目已更新，请重新核对")
     sync_project_billing_closure(actor, project.pk)
+    from modules.hr import services as hr_services
+
+    hr_services.terminate_project_recruitment_requests(project_id=project.pk)
     project.refresh_from_db()
     return {"project_id": project.pk, "status": project.status, "version": project.version}

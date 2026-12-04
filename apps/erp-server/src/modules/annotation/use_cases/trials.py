@@ -717,6 +717,9 @@ def _finish_failed_trial(actor, project, trial, payload, *, completed_at=None):
         ended_at=completed_at,
     )
     _audit_trial(actor, trial, action="trial.retrospective_completed", before=before)
+    from modules.hr import services as hr_services
+
+    hr_services.terminate_project_recruitment_requests(project_id=project.pk, trial_id=trial.pk)
 
 
 @transaction.atomic

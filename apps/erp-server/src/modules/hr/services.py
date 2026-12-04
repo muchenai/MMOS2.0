@@ -528,6 +528,7 @@ __all__ += [
     "retry_recruitment_request",
     "review_recruitment_request",
     "submit_recruitment_request",
+    "terminate_project_recruitment_requests",
     "dispatch_recruitment_delivery",
     "recover_recruitment_deliveries",
     "schedule_recruitment_delivery",
@@ -658,6 +659,12 @@ def review_recruitment_request(*args, **kwargs):
 
 def submit_recruitment_request(*args, **kwargs):
     from .use_cases.recruitment_requests import submit_recruitment_request as execute
+
+    return execute(*args, **kwargs)
+
+
+def terminate_project_recruitment_requests(*args, **kwargs):
+    from .use_cases.recruitment_requests import terminate_project_recruitment_requests as execute
 
     return execute(*args, **kwargs)
 

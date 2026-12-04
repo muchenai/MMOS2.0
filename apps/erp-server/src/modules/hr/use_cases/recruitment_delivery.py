@@ -26,6 +26,12 @@ def send_recruitment_delivery(*args, **kwargs):
     return execute(*args, **kwargs)
 
 
+def send_recruitment_comment(*args, **kwargs):
+    from modules.integration.services import send_recruitment_comment as execute
+
+    return execute(*args, **kwargs)
+
+
 def schedule_recruitment_delivery(job_id):
     def enqueue():
         from ..tasks import dispatch_recruitment_delivery_task
@@ -45,6 +51,29 @@ def _locked_request(row):
         return cursor.fetchone()[0]
 
 
+HR_ONLY_OPERATIONS = {"ASSIGN", "REASSIGN", "UPDATE_HR"}
+
+
+def _has_prior_pending_or_failed(job, request):
+    return (
+        RecruitmentDelivery.objects.filter(request=request)
+        .filter(Q(event_seq__lt=job.event_seq) | Q(event_seq=job.event_seq, pk__lt=job.pk))
+        .exclude(status__in=["SUCCEEDED", "STOPPED"])
+        .exists()
+    )
+
+
+def _schedule_next_pending(request_id):
+    next_job = (
+        RecruitmentDelivery.objects.filter(request_id=request_id, status="PENDING")
+        .order_by("event_seq", "pk")
+        .values_list("pk", flat=True)
+        .first()
+    )
+    if next_job is not None:
+        schedule_recruitment_delivery(next_job)
+
+
 def _stop(job, message):
     job.status = "STOPPED"
     job.error_message = message
@@ -58,34 +87,73 @@ def _eligible(job, request):
     if recruitment_end_reason(request) and request.status != "ENDED":
         end_recruitment_request(request)
         request.refresh_from_db()
-    if job.assignment_version != request.assignment_version or job.version != request.version:
+    record_id = job.record_id or request.external_record_id
+    is_hr_bound = job.operation in HR_ONLY_OPERATIONS or (
+        job.operation == "CREATE" and job.assignment_version > 0
+    )
+    if is_hr_bound and job.assignment_version != request.assignment_version:
         _stop(job, "已由新的分配结果替代")
         return False
-    record_id = job.record_id or request.external_record_id
-    if request.status == "ENDED" and not record_id:
-        _stop(job, "招聘需求已结束，停止新增飞书记录")
-        return False
-    if request.status not in {"ACTIVE", "ENDED"} or not request.hr_person_id:
-        _stop(job, "招聘需求尚未完成审批和HR分配")
-        return False
-    if request.status == "ENDED" and (
-        not request.assigned_at or not request.ended_at or request.assigned_at > request.ended_at
-    ):
-        _stop(job, "需求结束后不能新增HR分配")
-        return False
-    # Never create a second record after an older create may have reached Feishu.
-    if (
-        not record_id
-        and RecruitmentDelivery.objects.filter(
-            request=request, operation="CREATE", status__in=["UNKNOWN", "RUNNING"]
-        )
-        .exclude(pk=job.pk)
-        .exists()
-    ):
-        job.status = "UNKNOWN"
-        job.error_code = "previous_create_unknown"
-        job.error_message = "此前同步结果未确认，已暂停重试以避免重复提报"
-        job.save(update_fields=["status", "error_code", "error_message", "updated_at"])
+    if job.operation == "CREATE":
+        if request.status == "ENDED" and not record_id:
+            _stop(job, "招聘需求已结束，停止新增飞书记录")
+            return False
+        if job.assignment_version > 0 and (
+            request.status not in {"ACTIVE", "ENDED"} or not request.hr_person_id
+        ):
+            _stop(job, "招聘需求尚未完成审批和HR分配")
+            return False
+        if (
+            job.assignment_version > 0
+            and request.status == "ENDED"
+            and (
+                not request.assigned_at
+                or not request.ended_at
+                or request.assigned_at > request.ended_at
+            )
+        ):
+            _stop(job, "需求结束后不能新增HR分配")
+            return False
+        # Never create a second record after an older create may have reached Feishu.
+        if (
+            not record_id
+            and RecruitmentDelivery.objects.filter(
+                request=request, operation="CREATE", status__in=["UNKNOWN", "RUNNING"]
+            )
+            .exclude(pk=job.pk)
+            .exists()
+        ):
+            job.status = "UNKNOWN"
+            job.error_code = "previous_create_unknown"
+            job.error_message = "此前同步结果未确认，已暂停重试以避免重复提报"
+            job.save(update_fields=["status", "error_code", "error_message", "updated_at"])
+            return False
+        if record_id:
+            _stop(job, "已关联飞书记录，无需重复建档")
+            return False
+        return True
+    if job.operation in HR_ONLY_OPERATIONS:
+        if request.status not in {"ACTIVE", "ENDED"} or not request.hr_person_id:
+            _stop(job, "招聘需求尚未完成审批和HR分配")
+            return False
+        if request.status == "ENDED" and (
+            not request.assigned_at
+            or not request.ended_at
+            or request.assigned_at > request.ended_at
+        ):
+            _stop(job, "需求结束后不能新增HR分配")
+            return False
+    if not record_id:
+        prior_create_stopped = RecruitmentDelivery.objects.filter(
+            request=request, operation="CREATE", status="STOPPED"
+        ).exists()
+        has_active_create = RecruitmentDelivery.objects.filter(
+            request=request,
+            operation="CREATE",
+            status__in=["PENDING", "RUNNING", "FAILED", "UNKNOWN"],
+        ).exists()
+        if prior_create_stopped or (request.status == "ENDED" and not has_active_create):
+            _stop(job, "需求已结束且未创建飞书记录，停止后续回写")
         return False
     return True
 
@@ -110,10 +178,14 @@ def _dispatch_locked(job_id):
     with transaction.atomic():
         job = RecruitmentDelivery.objects.select_for_update().get(pk=job_id)
         request = RecruitmentRequest.objects.select_for_update().get(pk=job.request_id)
-        if job.status != "PENDING" or not _eligible(job, request):
+        if (
+            job.status != "PENDING"
+            or _has_prior_pending_or_failed(job, request)
+            or not _eligible(job, request)
+        ):
             return
-        # The current immutable request revision, with the assignment frozen in the job.
-        snapshot = request.snapshot
+        revision = request.revisions.filter(version=job.version).first()
+        snapshot = revision.snapshot if revision else request.snapshot
         record_id = job.record_id or request.external_record_id or ""
         job.status = "RUNNING"
         job.authorized_at = timezone.now()
@@ -121,13 +193,93 @@ def _dispatch_locked(job_id):
         job.save(update_fields=["status", "authorized_at", "attempt_count", "updated_at"])
     outcome = {}
     try:
+
+        def before_send():
+            with transaction.atomic():
+                current = RecruitmentRequest.objects.select_for_update().get(pk=job.request_id)
+                job.refresh_from_db()
+                if not _eligible(job, current):
+                    return False
+                job.started_at = timezone.now()
+                job.save(update_fields=["started_at", "updated_at"])
+                return True
+
+        def on_written(returned_record_id):
+            with transaction.atomic():
+                current = RecruitmentRequest.objects.select_for_update().get(pk=job.request_id)
+                if current.external_record_id and current.external_record_id != returned_record_id:
+                    raise RecruitmentDeliveryError(
+                        "record_conflict",
+                        "飞书记录关联不一致",
+                        unknown=True,
+                        record_id=returned_record_id,
+                    )
+                current.external_record_id = returned_record_id
+                current.save(update_fields=["external_record_id", "updated_at"])
+                RecruitmentDelivery.objects.filter(pk=job.pk).update(record_id=returned_record_id)
+
+        def on_comment_written(comment_id):
+            RecruitmentDelivery.objects.filter(pk=job.pk).update(
+                record_id=record_id, external_comment_id=comment_id
+            )
+
+        if job.operation == "REJECT_COMMENT":
+            comment_text = (job.payload or {}).get("reason") or request.rejection_reason
+            with transaction.atomic():
+                request = RecruitmentRequest.objects.select_for_update().get(pk=job.request_id)
+                job.refresh_from_db()
+                if not _eligible(job, request):
+                    return
+                retrying_unknown = job.started_at is not None and not job.external_comment_id
+                job.payload = {"reason": comment_text, "round": job.round}
+                job.record_id = record_id
+                job.started_at = None
+                job.save(update_fields=["payload", "record_id", "started_at", "updated_at"])
+            outcome = send_recruitment_comment(
+                record_id=record_id,
+                comment_text=comment_text,
+                existing_comment_id=job.external_comment_id,
+                check_existing=retrying_unknown,
+                before_send=before_send,
+                on_written=on_comment_written,
+            )
+            with transaction.atomic():
+                request = RecruitmentRequest.objects.select_for_update().get(pk=job.request_id)
+                job.refresh_from_db()
+                job.record_id = record_id
+                job.external_comment_id = outcome.get("comment_id", job.external_comment_id)
+                job.status = "SUCCEEDED"
+                job.error_code = ""
+                job.error_message = ""
+                job.responded_at = timezone.now()
+                job.save(
+                    update_fields=[
+                        "record_id",
+                        "external_comment_id",
+                        "status",
+                        "error_code",
+                        "error_message",
+                        "responded_at",
+                        "updated_at",
+                    ]
+                )
+                _schedule_next_pending(request.pk)
+            return
+
         # Read and validate current metadata before each attempt; persist exact outgoing fields.
+        prepare_kwargs = {
+            "hr_snapshot": job.hr_snapshot or None,
+            "recruitment_request_id": request.pk,
+        }
+        if job.operation == "UPDATE_HR":
+            prepare_kwargs["update_only"] = bool(record_id)
+        else:
+            prepare_kwargs["operation"] = job.operation
+            prepare_kwargs["sync_options"] = True
         fields = prepare_recruitment_delivery(
             snapshot,
-            job.hr_snapshot["id"],
-            update_only=bool(record_id),
-            hr_snapshot=job.hr_snapshot,
-            recruitment_request_id=request.pk,
+            job.hr_snapshot.get("id"),
+            **prepare_kwargs,
         )
         with transaction.atomic():
             request = RecruitmentRequest.objects.select_for_update().get(pk=job.request_id)
@@ -146,34 +298,15 @@ def _dispatch_locked(job_id):
                 update_fields=["payload", "record_id", "started_at", "client_token", "updated_at"]
             )
 
-        def before_send():
-            with transaction.atomic():
-                current = RecruitmentRequest.objects.select_for_update().get(pk=job.request_id)
-                job.refresh_from_db()
-                if not _eligible(job, current):
-                    return False
-                job.started_at = timezone.now()
-                job.save(update_fields=["started_at", "updated_at"])
-                return True
-
-        def on_written(record_id):
-            with transaction.atomic():
-                current = RecruitmentRequest.objects.select_for_update().get(pk=job.request_id)
-                if current.external_record_id and current.external_record_id != record_id:
-                    raise RecruitmentDeliveryError(
-                        "record_conflict", "飞书记录关联不一致", unknown=True, record_id=record_id
-                    )
-                current.external_record_id = record_id
-                current.save(update_fields=["external_record_id", "updated_at"])
-                RecruitmentDelivery.objects.filter(pk=job.pk).update(record_id=record_id)
-
-        outcome = send_recruitment_delivery(
-            fields,
-            client_token=str(job.client_token),
-            record_id=record_id,
-            before_send=before_send,
-            on_written=on_written,
-        )
+        send_kwargs = {
+            "client_token": str(job.client_token),
+            "record_id": record_id,
+            "before_send": before_send,
+            "on_written": on_written,
+        }
+        if job.operation == "RESUBMIT":
+            send_kwargs["allow_form_update"] = True
+        outcome = send_recruitment_delivery(fields, **send_kwargs)
         with transaction.atomic():
             request = RecruitmentRequest.objects.select_for_update().get(pk=job.request_id)
             job.refresh_from_db()
@@ -201,6 +334,7 @@ def _dispatch_locked(job_id):
                     "updated_at",
                 ]
             )
+            _schedule_next_pending(request.pk)
     except RecruitmentDeliveryError as exc:
         if exc.code == "delivery_stopped":
             return
@@ -332,7 +466,7 @@ def recover_recruitment_deliveries(*, limit=100):
         _recover_known_delivery(job_id)
     ids = list(
         RecruitmentDelivery.objects.filter(status="PENDING")
-        .order_by("pk")
+        .order_by("event_seq", "pk")
         .values_list("pk", flat=True)[:limit]
     )
     for job_id in ids:
@@ -360,20 +494,79 @@ def _recover_known_delivery(job_id):
         if job.status != "UNKNOWN" or not job.record_id:
             return
         request = RecruitmentRequest.objects.get(pk=job.request_id)
-        if request.assignment_version != job.assignment_version:
+        if (
+            job.operation in HR_ONLY_OPERATIONS
+            and request.assignment_version != job.assignment_version
+        ):
             return
         job.recovery_attempts += 1
         job.next_attempt_at = timezone.now() + timedelta(minutes=5)
         job.save(update_fields=["recovery_attempts", "next_attempt_at", "updated_at"])
+        if job.operation == "REJECT_COMMENT":
+            comment_text = (job.payload or {}).get("reason") or request.rejection_reason
+            try:
+                outcome = send_recruitment_comment(
+                    record_id=job.record_id,
+                    comment_text=comment_text,
+                    existing_comment_id=job.external_comment_id,
+                    check_existing=True,
+                    on_written=lambda cid: RecruitmentDelivery.objects.filter(pk=job.pk).update(
+                        external_comment_id=cid
+                    ),
+                )
+            except RecruitmentDeliveryError as exc:
+                if not exc.unknown:
+                    job.status = "FAILED"
+                    job.error_code = exc.code
+                    job.error_message = exc.message[:1000]
+                    job.save(update_fields=["status", "error_code", "error_message", "updated_at"])
+                return
+            except Exception:
+                return
+            job.external_comment_id = outcome.get("comment_id", job.external_comment_id)
+            job.status = "SUCCEEDED"
+            job.responded_at = timezone.now()
+            job.error_code = ""
+            job.error_message = ""
+            job.save(
+                update_fields=[
+                    "external_comment_id",
+                    "status",
+                    "responded_at",
+                    "error_code",
+                    "error_message",
+                    "updated_at",
+                ]
+            )
+            _schedule_next_pending(request.pk)
+            return
         try:
-            outcome = read_recruitment_delivery(job.payload, record_id=job.record_id)
+            read_kwargs = {"record_id": job.record_id}
+            if job.operation == "RESUBMIT":
+                read_kwargs["allow_form_update"] = True
+            outcome = read_recruitment_delivery(job.payload, **read_kwargs)
         except RecruitmentDeliveryError as exc:
-            # A successful GET proved this known-record HR update is not yet applied.
+            # A successful GET proved this known-record update is not yet applied.
             # Make ONLY that same-record update retryable, never create a second record.
-            if exc.code == "readback_mismatch" and job.operation == "UPDATE_HR":
+            if exc.code == "readback_mismatch" and job.operation in {
+                "APPROVE",
+                "REJECT_FIELD",
+                "RESUBMIT",
+                "ASSIGN",
+                "REASSIGN",
+                "UPDATE_HR",
+            }:
                 job.status = "FAILED"
-                job.error_code = "hr_update_not_applied"
-                job.error_message = "已确认原飞书记录的HR尚未更新，可重试补写"
+                job.error_code = (
+                    "hr_update_not_applied"
+                    if job.operation in HR_ONLY_OPERATIONS
+                    else "update_not_applied"
+                )
+                job.error_message = (
+                    "已确认原飞书记录的HR尚未更新，可重试补写"
+                    if job.operation in HR_ONLY_OPERATIONS
+                    else "已确认原飞书记录尚未更新到目标值，可重试补写"
+                )
                 job.save(update_fields=["status", "error_code", "error_message", "updated_at"])
             return
         except Exception:
@@ -398,6 +591,7 @@ def _recover_known_delivery(job_id):
                     "updated_at",
                 ]
             )
+            _schedule_next_pending(request.pk)
     finally:
         with connection.cursor() as cursor:
             cursor.execute("SELECT pg_advisory_unlock(%s, %s)", [LOCK_NAMESPACE, job.request_id])

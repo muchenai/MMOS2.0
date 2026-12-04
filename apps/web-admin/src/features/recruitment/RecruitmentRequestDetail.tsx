@@ -11,8 +11,18 @@ import { refreshTodos } from "../todos/api";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 
 import { DetailPageHeader } from "@mmos/ui";
-import { statuses, statusColors, deliveries, actions } from "./recruitmentLabels";
-export function RecruitmentRequestDetail({ id, projectId, onChanged, onBack, inDialog = false }: { id: number; projectId?: number; onChanged?: () => void; onBack?: () => void; inDialog?: boolean }) {
+import { statuses, statusColors, deliveries, deliveryOperations, actions } from "./recruitmentLabels";
+
+type TodoTaskOverride = {
+  round: number;
+  status: string;
+  canReview: boolean;
+  review: (version: number, decision: "APPROVED" | "REJECTED", reason: string, idempotencyKey: string) => Promise<unknown>;
+};
+
+export function RecruitmentRequestDetail({ id, projectId, onChanged, onBack, inDialog = false, todoTask }: {
+  id: number; projectId?: number; onChanged?: () => void; onBack?: () => void; inDialog?: boolean; todoTask?: TodoTaskOverride;
+}) {
   const state = useResource(useCallback((signal: AbortSignal) => recruitmentApi.detail(id, signal, projectId), [id, projectId]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true, preserveDataOnError: true });
   const mutation = useMutation(state.deny);
   const [reject, setReject] = useState(false);
@@ -23,45 +33,55 @@ export function RecruitmentRequestDetail({ id, projectId, onChanged, onBack, inD
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const request = state.data;
   const changed = () => { refreshTodos(); state.reload(); onChanged?.(); };
+  const canReview = Boolean(request.capabilities.can_review && (!todoTask || (todoTask.canReview && request.version === todoTask.round)));
   const review = (decision: "APPROVED" | "REJECTED", reason = "") => {
-    if (!request.capabilities.can_review) return;
+    if (!canReview) return;
     const content = JSON.stringify({ decision, reason, version: request.version });
     if (!command.current || command.current.content !== content) command.current = { content, key: createIdempotencyKey() };
-    void mutation.run(() => recruitmentApi.review(id, { version: request.version, decision, reason, idempotency_key: command.current!.key }), () => { setReject(false); changed(); });
+    const submitReview = () => todoTask
+      ? todoTask.review(request.version, decision, reason, command.current!.key)
+      : recruitmentApi.review(id, { version: request.version, decision, reason, idempotency_key: command.current!.key });
+    void mutation.run(submitReview, () => { setReject(false); changed(); });
   };
+  const failedDeliveries = request.deliveries.filter(d => d.status === "FAILED");
+  const latestDelivery = request.deliveries.at(-1);
   const status = <Tag color={statusColors[request.status]}>{statuses[request.status] ?? request.status}</Tag>;
   const controls = <Space wrap>
-      {request.capabilities.can_review && <><Button type="primary" loading={mutation.pending} onClick={() => review("APPROVED")}>审批通过</Button><Button danger disabled={mutation.pending} onClick={() => setReject(true)}>驳回</Button></>}
+      {canReview && <><Button type="primary" loading={mutation.pending} onClick={() => review("APPROVED")}>审批通过</Button><Button danger disabled={mutation.pending} onClick={() => setReject(true)}>驳回</Button></>}
       {request.capabilities.can_resubmit && <Button onClick={() => setEditing(true)}>修改并重提</Button>}
-      {(request.capabilities.can_assign || request.capabilities.can_reassign) && <Button onClick={() => setAssignment(true)}>{request.capabilities.can_reassign ? "更换HR" : "分配HR"}</Button>}
-      {request.capabilities.can_retry && <Button loading={mutation.pending} onClick={() => void mutation.run(() => recruitmentApi.retry(id), changed)}>重新同步飞书</Button>}
+      {(request.capabilities.can_assign || request.capabilities.can_reassign) && <Button onClick={() => setAssignment(true)}>{request.capabilities.can_reassign ? "改派HR" : "分配HR"}</Button>}
+      {request.capabilities.can_retry && <Button loading={mutation.pending} onClick={() => void mutation.run(() => recruitmentApi.retry(id), changed)}>重试回写</Button>}
     </Space>;
   const summary = <>
     {state.error && <Alert type="error" title={state.error.message} action={<Button onClick={state.reload}>重新加载</Button>} />}
-    {mutation.error && <Alert type="error" showIcon title={mutation.error.message} action={<Button onClick={state.reload}>刷新状态</Button>} />}
+    {!reject && mutation.error && <Alert type="error" showIcon title={mutation.error.message} action={<Button onClick={state.reload}>刷新状态</Button>} />}
+    {todoTask && (!todoTask.canReview || request.version !== todoTask.round) && <Alert type="info" showIcon title={`当前待办对应第 ${todoTask.round} 版审批，仅展示历史核对结果`} />}
     {request.rejection_reason && <Alert type="warning" showIcon title="驳回原因" description={request.rejection_reason} />}
     {request.end_reason && <Alert type="info" title="结束原因" description={`${valueLabels[request.end_reason] ?? request.end_reason} · ${formatDateTime(request.ended_at)}`} />}
+    {failedDeliveries.length > 0 && <Alert type="error" showIcon title={`存在 ${failedDeliveries.length} 项飞书回写失败`} description={failedDeliveries.map(d => `${deliveryOperations[d.operation] ?? d.operation}：${d.error_message || d.error_code}`).join("；")} />}
     <section aria-label="招聘概况" className="requirement-focus">
       <div className="requirement-focus-heading">
         <Space wrap>
           {inDialog && <><strong>{request.position_name}</strong>{status}<span>第 {request.version} 版</span></>}
           {request.form.capability_direction && <Tag title="能力方向">{request.form.capability_direction}</Tag>}
           {request.form.priority && <Tag color="blue" title="申请优先级">{request.form.priority}</Tag>}
+          {latestDelivery && <Tag>{`回写：${deliveries[latestDelivery.status] ?? latestDelivery.status}`}</Tag>}
         </Space>
         {inDialog && controls}
       </div>
       <dl className="requirement-focus-facts">
         <div><dt>需求人数</dt><dd className="requirement-focus-headcount">{request.headcount} 人</dd></div>
         <div><dt>截止入项日期</dt><dd>{request.deadline || "—"}</dd></div>
-        <div><dt>对接招聘HR</dt><dd>{request.hr_name || "待分配"}</dd></div>
+        <div><dt>对接招聘HR</dt><dd>{request.hr_name || (request.status === "PENDING_ASSIGNMENT" ? "待分配" : "—")}</dd></div>
       </dl>
       <section className="requirement-claim-strip" aria-label="申请信息">
         <h2>申请信息</h2>
-        <Descriptions size="small" colon={false} column={{ xs: 1, sm: 2, xl: 4 }} items={[
+        <Descriptions size="small" colon={false} column={{ xs: 1, sm: 2, xl: 5 }} items={[
           { key: "ownership", label: "需求归属", children: request.ownership_name },
           { key: "applicant", label: "申请人", children: request.applicant_name },
           { key: "department", label: "申请部门", children: request.department_name },
-          { key: "submitted", label: "申请时间", children: formatDateTime(request.submitted_at) },
+          { key: "submitted", label: "首次申请时间", children: formatDateTime(request.submitted_at) },
+          { key: "latest_submitted", label: "最近提交时间", children: formatDateTime(request.latest_submitted_at) },
         ]} />
       </section>
     </section>
@@ -69,7 +89,7 @@ export function RecruitmentRequestDetail({ id, projectId, onChanged, onBack, inD
   const items = [
       { key: "form", label: "招聘内容", children: <RecruitmentContent request={request} /> },
       { key: "history", label: "招聘进度", children: request.events.length ? <Timeline items={request.events.map(event => { const detailText = displayValue(event.details); return { key: event.id, content: <><strong>{actions[event.action] ?? event.action}</strong> · 第 {event.version} 版 · {event.actor_name || "系统"} · {formatDateTime(event.created_at)}{detailText && <div>{detailText}</div>}</> }; })} /> : <Empty description="暂无进度" /> },
-      { key: "operations", label: "操作记录", children: <Collapse items={[{ key: "versions", label: "历次提交", children: request.revisions?.length ? <Collapse items={request.revisions.map(revision => ({
+      { key: "operations", label: "操作记录", children: <Collapse defaultActiveKey={failedDeliveries.length ? ["delivery"] : undefined} items={[{ key: "versions", label: "历次提交", children: request.revisions?.length ? <Collapse items={request.revisions.map(revision => ({
         key: revision.version,
         label: `第 ${revision.version} 版 · ${formatDateTime(revision.submitted_at)}`,
         children: <Descriptions bordered size="small" column={{ xs: 1, md: 2 }} items={[
@@ -77,9 +97,14 @@ export function RecruitmentRequestDetail({ id, projectId, onChanged, onBack, inD
           ...formFields.filter(([name]) => name !== "test_reviewer_ids").map(([name, label]) => ({ key: name, label, children: displayValue(recordValue(revision.snapshot.form, name)) })),
         ]} />,
       }))} /> : <Empty description="暂无提交记录" /> },
-      { key: "delivery", label: "飞书同步记录", children: <><Descriptions items={[{ key: "external", label: "飞书需求编号", children: request.external_number || "—" }, { key: "record", label: "飞书记录ID", children: request.external_record_id || "—" }]} /><Table rowKey="id" pagination={false} dataSource={request.deliveries} columns={[
-        { title: "操作", dataIndex: "operation" }, { title: "版本", dataIndex: "version" }, { title: "进度", dataIndex: "status", render: value => deliveries[value] ?? value },
-        { title: "说明", dataIndex: "error_message" }, { title: "外部记录", dataIndex: "record_id" },
+      { key: "delivery", label: "飞书回写记录", children: <><Descriptions items={[{ key: "external", label: "飞书需求编号", children: request.external_number || "—" }, { key: "record", label: "飞书记录ID", children: request.external_record_id || "—" }]} /><Table rowKey="id" pagination={false} dataSource={request.deliveries} columns={[
+        { title: "任务ID", dataIndex: "id", width: 80 },
+        { title: "回写动作", dataIndex: "operation", render: value => deliveryOperations[value] ?? value },
+        { title: "版本/轮次", render: (_, d) => `v${d.version}（第 ${d.round ?? d.version} 轮）` },
+        { title: "进度", dataIndex: "status", render: value => deliveries[value] ?? value },
+        { title: "说明", dataIndex: "error_message", render: (value, d) => value || d.error_code || "—" },
+        { title: "外部记录/批注", render: (_, d) => d.external_comment_id ? `${d.record_id || "—"}（批注 ${d.external_comment_id}）` : (d.record_id || "—") },
+        { title: "操作", render: (_, d) => d.status === "FAILED" && request.capabilities.can_retry ? <Button size="small" loading={mutation.pending} onClick={() => void mutation.run(() => recruitmentApi.retry(id, d.id), changed)}>重试</Button> : "—" },
       ]} /></> },
     ]} /> },
   ];
@@ -92,11 +117,12 @@ export function RecruitmentRequestDetail({ id, projectId, onChanged, onBack, inD
     {inDialog ? tabs : <>
       <DetailPageHeader headingLevel={onBack ? 1 : 2} title={request.position_name || "招聘提报"} status={status}
         description={`招聘提报 #${id} · 第 ${request.version} 版`} actions={controls}
-        back={onBack ? { label: "返回列表", onClick: onBack } : undefined} />
+        back={onBack ? { label: todoTask ? "返回待办" : "返回列表", onClick: onBack } : undefined} />
       {summary}
       <section className="requirement-detail-content" aria-label="招聘资料">{tabs}</section>
     </>}
     <Modal title="驳回招聘提报" open={reject} okText="确认驳回" cancelText="取消" confirmLoading={mutation.pending} onCancel={() => setReject(false)} onOk={() => { void form.validateFields().then(values => review("REJECTED", values.reason.trim())).catch(() => undefined); }}>
+      {reject && mutation.error && <Alert type="error" showIcon title={mutation.error.message} style={{ marginBottom: 12 }} />}
       <Form form={form} layout="vertical"><Form.Item name="reason" label="驳回原因" rules={[{ required: true, whitespace: true, message: "请填写驳回原因" }]}><Input.TextArea maxLength={1000} rows={4} /></Form.Item></Form>
     </Modal>
     <Modal title="修改并重提" open={editing} width={960} footer={null} destroyOnHidden onCancel={() => setEditing(false)}>{editing && <RecruitmentEditor projectId={projectId} request={request} onSaved={() => { setEditing(false); changed(); }} />}</Modal>
@@ -134,46 +160,66 @@ function recordValue(value: unknown, key: string): unknown {
   return value !== null && typeof value === "object" ? Reflect.get(value, key) : undefined;
 }
 
-const detailLabels: Record<string, string> = { decision: "审批结果", reason: "原因", before: "原HR", after: "新HR", delivery_id: "同步任务", previous_status: "结束前状态", name: "名称", id: "编号", record_id: "记录编号", source_status: "原记录状态", migration_note: "迁移说明" };
-const valueLabels: Record<string, string> = { APPROVED: "通过", REJECTED: "驳回", DEADLINE: "截止日期到期", FINAL_ACCEPTANCE_INVOICED: "最终验收通过且开票完成", LEGACY_SOURCE_COMPLETED: "原记录已完成", LEGACY_REVIEWED_ENDED: "历史迁移已确认结束" };
+const detailLabels: Record<string, string> = { decision: "审批结果", reason: "原因", before: "原HR", after: "新HR", delivery_id: "回写任务", delivery_ids: "回写任务", assignment_version: "分配版本", operation: "动作", previous_status: "结束前状态", name: "名称", id: "编号", record_id: "记录编号", source_status: "原记录状态", migration_note: "迁移说明" };
+const valueLabels: Record<string, string> = { APPROVED: "通过", REJECTED: "驳回", DEADLINE: "截止日期到期", TRIAL_FAILED: "试标失败", FINAL_ACCEPTANCE_INVOICED: "最终验收通过且开票完成", LEGACY_SOURCE_COMPLETED: "原记录已完成", LEGACY_REVIEWED_ENDED: "历史迁移已确认结束" };
+
+function isEmptyRecord(value: unknown): boolean {
+  return value !== null && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 0;
+}
 
 function displayValue(value: unknown): string {
-  if (value === undefined || value === null || value === "") return "—";
+  if (value === undefined || value === null || value === "" || isEmptyRecord(value)) return "—";
   if (Array.isArray(value)) return value.map(displayValue).join("、") || "—";
   if (typeof value === "object" && "name" in value && typeof value.name === "string") return value.name;
-  if (typeof value === "object") return Object.entries(value).filter(([key]) => !["request_hash", "employee_no", "user_id", "actor_name"].includes(key)).map(([key, detail]) => `${detailLabels[key] ?? key} ${displayValue(detail)}`).join(" · ");
-  return typeof value === "string" ? valueLabels[value] ?? statuses[value] ?? value : String(value);
+  if (typeof value === "object") {
+    return Object.entries(value)
+      .filter(([key, detail]) => !["request_hash", "employee_no", "user_id", "actor_name"].includes(key) && !isEmptyRecord(detail))
+      .map(([key, detail]) => `${detailLabels[key] ?? key} ${displayValue(detail)}`)
+      .join(" · ");
+  }
+  return typeof value === "string" ? valueLabels[value] ?? statuses[value] ?? deliveryOperations[value] ?? value : String(value);
 }
 function displaySnapshot(snapshot: { [key: string]: unknown }, key: string, fallback: unknown) { return displayValue(snapshot[key] ?? fallback); }
 
 export function AssignmentDialog({ requests, reassign: initialReassign = false, onClose, onChanged }: { requests: RecruitmentRequest[]; reassign?: boolean; onClose: () => void; onChanged: () => void }) {
   const options = useResource(useCallback((signal: AbortSignal) => recruitmentApi.options(signal), []), { refreshOnPermissionsChanged: true });
   const mutation = useMutation(options.deny);
-  const [form] = Form.useForm<{ hr_person_id: number; reason: string }>();
+  const [form] = Form.useForm<{ hr_person_id: number; reason?: string }>();
   const [reassign] = useState(initialReassign);
   const [batch, setBatch] = useState<RecruitmentBatch>();
   const attempt = useRef<{ content: string; key: string } | null>(null);
-  return <Modal title={reassign ? "更换对接招聘HR" : "分配对接招聘HR"} open onCancel={onClose} footer={batch ? <Button onClick={onClose}>完成</Button> : undefined} okText="保存分配" cancelText="取消" confirmLoading={mutation.pending} onOk={() => {
+  const succeededCount = batch?.results.filter(r => r.success).length ?? 0;
+  const failedCount = batch ? batch.results.length - succeededCount : 0;
+  return <Modal title={reassign ? "改派对接招聘HR" : "分配对接招聘HR"} open onCancel={onClose} footer={batch ? <Button onClick={onClose}>完成</Button> : undefined} okText="保存分配" cancelText="取消" confirmLoading={mutation.pending} onOk={() => {
     void form.validateFields().then(values => {
-      const content = JSON.stringify({ ...values, items: requests.map(({ id, version }) => ({ id, version })) });
+      const cleanValues = { ...values, reason: (values.reason ?? "").trim() };
+      const content = JSON.stringify({ ...cleanValues, items: requests.map(({ id, version }) => ({ id, version })) });
       if (!attempt.current || attempt.current.content !== content) attempt.current = { content, key: createIdempotencyKey() };
       const idempotency_key = attempt.current.key;
       void mutation.run(async () => reassign
-        ? recruitmentApi.reassign(requests[0].id, { ...values, version: requests[0].version, assignment_version: requests[0].assignment_version, idempotency_key }).then(() => undefined)
-        : recruitmentApi.assign({ hr_person_id: values.hr_person_id, items: requests.map(({ id, version }) => ({ id, version })), idempotency_key }), result => {
+        ? recruitmentApi.reassign(requests[0].id, { ...cleanValues, version: requests[0].version, assignment_version: requests[0].assignment_version, idempotency_key }).then(() => undefined)
+        : recruitmentApi.assign({ hr_person_id: cleanValues.hr_person_id, items: requests.map(({ id, version }) => ({ id, version })), idempotency_key }), result => {
         onChanged();
         if (result) setBatch(result);
         else onClose();
       });
     }).catch(() => undefined);
   }}>
-    {mutation.error && <Alert type="error" title={mutation.error.message} />}
-    {batch ? <Table rowKey="id" pagination={false} dataSource={batch.results} columns={[{ title: "提报", dataIndex: "id" }, { title: "结果", render: (_, row) => row.success ? "分配成功" : row.error }]} /> : !options.data ? <ResourceState error={options.error} reload={options.reload} /> : <Form form={form} layout="vertical" disabled={mutation.pending}>
+    {mutation.error && <Alert type="error" title={mutation.error.message} style={{ marginBottom: 12 }} />}
+    {batch ? <>
+      <Alert type={failedCount ? "warning" : "success"} showIcon style={{ marginBottom: 12 }} title={`分配完成：成功 ${succeededCount} 条，失败 ${failedCount} 条`} />
+      <Table rowKey="id" pagination={false} dataSource={batch.results} columns={[
+        { title: "需求ID", dataIndex: "id", width: 88, render: value => `#${value}` },
+        { title: "对接HR", render: (_, row) => row.request?.hr_name || "—" },
+        { title: "当前状态", render: (_, row) => row.request ? (statuses[row.request.status] ?? row.request.status) : "—" },
+        { title: "结果", render: (_, row) => row.success ? "分配成功" : row.error },
+      ]} />
+    </> : !options.data ? <ResourceState error={options.error} reload={options.reload} /> : <Form form={form} layout="vertical" disabled={mutation.pending}>
       <Form.Item name="hr_person_id" label="对接招聘HR" rules={[{ required: true, message: "请选择HR" }]}>
         <Select showSearch optionFilterProp="label" getPopupContainer={trigger => trigger.parentElement ?? document.body}
           options={options.data.hr_people.map(person => ({ value: person.id, label: person.name }))} />
       </Form.Item>
-      {reassign && <Form.Item name="reason" label="更换原因" rules={[{ required: true, whitespace: true, message: "请填写更换原因" }]}><Input.TextArea maxLength={1000} /></Form.Item>}
+      {reassign && <Form.Item name="reason" label="改派原因（选填）"><Input.TextArea maxLength={1000} /></Form.Item>}
     </Form>}
   </Modal>;
 }

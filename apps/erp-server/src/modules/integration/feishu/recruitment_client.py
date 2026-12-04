@@ -17,11 +17,15 @@ from .recruitment_fields import FIELDS, LEGACY_TEXT_FIELD_IDS
 
 BASE_ID = "UvQjbxGtSaTvf9sNUppcunlEnyg"
 TABLE_ID = "tblA0i6k1AJQ6YpX"
+VIEW_ID = "vewXrkjtFH"
 BASE_ID = getattr(settings, "FEISHU_RECRUITMENT_BASE_ID", BASE_ID)
 TABLE_ID = getattr(settings, "FEISHU_RECRUITMENT_TABLE_ID", TABLE_ID)
+VIEW_ID = getattr(settings, "FEISHU_RECRUITMENT_VIEW_ID", VIEW_ID)
 TABLE_URL = f"https://open.feishu.cn/open-apis/bitable/v1/apps/{BASE_ID}/tables/{TABLE_ID}"
+COMMENTS_URL = f"https://open.feishu.cn/open-apis/drive/v1/files/{BASE_ID}/comments"
 NUMBER_FIELD_ID = "fldU4ZpYnR"
 HTTP_TIMEOUT_SECONDS = 30
+EMPTY_VALUES = (None, "", [])
 
 
 class RecruitmentDeliveryError(Exception):
@@ -50,6 +54,8 @@ class RecruitmentDeliveryError(Exception):
             "number_field_missing": "招聘飞书自动编号字段缺失",
             "number_unavailable": "招聘飞书自动编号尚未生成",
             "delivery_stopped": "招聘需求已结束，停止新增回写",
+            "option_sync_failed": "招聘目标字段缺少选项且自动补齐失败",
+            "comment_failed": "飞书记录驳回批注写入失败",
         }.get(code, "招聘飞书回写异常")
         self.unknown = unknown
         self.record_id = record_id
@@ -182,7 +188,7 @@ class FeishuRecruitmentClient:
             raise RecruitmentDeliveryError("readback_invalid", unknown=True, record_id=record_id)
         return record
 
-    def verify(self, fields, *, record_id):
+    def verify(self, fields, *, record_id, allow_form_update=False):
         if not identifier(record_id):
             raise RecruitmentDeliveryError("record_id_invalid")
         try:
@@ -192,14 +198,184 @@ class FeishuRecruitmentClient:
                 timeout=HTTP_TIMEOUT_SECONDS, follow_redirects=False, transport=self.transport
             ) as client:
                 record = self._record(client, self._headers(client), record_id)
-            return verify_record(fields, record, number_name=number_name, metadata=metadata)
+            return verify_record(
+                fields,
+                record,
+                number_name=number_name,
+                metadata=metadata,
+                allow_empty=allow_form_update,
+            )
         except RecruitmentDeliveryError as error:
             raise RecruitmentDeliveryError(
                 error.code, error.message, unknown=True, record_id=record_id
             ) from None
 
     @sensitive_variables()
-    def send(self, fields, *, client_token, record_id="", before_send=None, on_written=None):
+    def ensure_field_options(self, field_meta, missing_names):
+        if not getattr(settings, "FEISHU_RECRUITMENT_WRITE_ENABLED", False):
+            raise RecruitmentDeliveryError(
+                "option_mapping_missing",
+                f"字段 {field_meta.get('field_id', '')} 缺少既有选项 {'、'.join(missing_names)}",
+            )
+        field_id = field_meta.get("field_id")
+        field_name = field_meta.get("field_name")
+        field_type = field_meta.get("type")
+        prop = field_meta.get("property") if isinstance(field_meta.get("property"), dict) else {}
+        existing = prop.get("options") if isinstance(prop.get("options"), list) else []
+        if not identifier(field_id) or not isinstance(field_name, str) or field_type not in (3, 4):
+            raise RecruitmentDeliveryError("metadata_invalid")
+        seen = {item.get("name") for item in existing if isinstance(item, dict)}
+        options = list(existing)
+        for name in missing_names:
+            if name and name not in seen:
+                options.append({"name": name})
+                seen.add(name)
+        with httpx.Client(
+            timeout=HTTP_TIMEOUT_SECONDS, follow_redirects=False, transport=self.transport
+        ) as client:
+            headers = self._headers(client)
+            try:
+                data = self._json(
+                    client,
+                    "PUT",
+                    TABLE_URL + "/fields/" + quote(field_id, safe=""),
+                    headers=headers,
+                    json={
+                        "field_name": field_name,
+                        "type": field_type,
+                        "property": {**prop, "options": options},
+                    },
+                ).get("data")
+            except RecruitmentDeliveryError as exc:
+                raise RecruitmentDeliveryError(
+                    "option_sync_failed",
+                    f"字段 {field_id} 补齐选项 {'、'.join(missing_names)} 失败：{exc.message}",
+                ) from None
+        updated = data.get("field") if isinstance(data, dict) else None
+        if isinstance(updated, dict) and isinstance(updated.get("property"), dict):
+            return updated
+        return {**field_meta, "property": {**prop, "options": options}}
+
+    def _list_comments(self, client, headers):
+        items, seen, token = [], set(), ""
+        for _ in range(10):
+            params = {"file_type": "bitable", "page_size": 50}
+            if token:
+                params["page_token"] = token
+            data = self._json(client, "GET", COMMENTS_URL, headers=headers, params=params).get(
+                "data"
+            )
+            if not isinstance(data, dict) or not isinstance(data.get("items"), list):
+                raise RecruitmentDeliveryError("response_invalid", unknown=True)
+            items.extend(data["items"])
+            if not data.get("has_more"):
+                return items
+            token = data.get("page_token")
+            if not isinstance(token, str) or not token or token in seen:
+                raise RecruitmentDeliveryError("response_invalid", unknown=True)
+            seen.add(token)
+        return items
+
+    @staticmethod
+    def _comment_text(comment):
+        replies = ((comment.get("reply_list") or {}).get("replies")) or []
+        parts = []
+        for reply in replies:
+            for element in ((reply.get("content") or {}).get("elements")) or []:
+                if element.get("type") == "text_run":
+                    parts.append(((element.get("text_run") or {}).get("text")) or "")
+        return "".join(parts)
+
+    @sensitive_variables()
+    def send_comment(
+        self,
+        *,
+        record_id,
+        comment_text,
+        existing_comment_id="",
+        check_existing=False,
+        before_send=None,
+        on_written=None,
+    ):
+        if not getattr(settings, "FEISHU_RECRUITMENT_WRITE_ENABLED", False):
+            raise RecruitmentDeliveryError("write_disabled")
+        if not identifier(record_id):
+            raise RecruitmentDeliveryError("record_id_invalid")
+        text = (comment_text or "").strip()
+        if not text:
+            raise RecruitmentDeliveryError("payload_invalid", "驳回批注内容不能为空")
+        with httpx.Client(
+            timeout=HTTP_TIMEOUT_SECONDS, follow_redirects=False, transport=self.transport
+        ) as client:
+            headers = self._headers(client)
+            if existing_comment_id or check_existing:
+                comments = self._list_comments(client, headers)
+                for item in comments:
+                    if not isinstance(item, dict):
+                        continue
+                    cid = str(item.get("comment_id") or "")
+                    if existing_comment_id and cid == existing_comment_id:
+                        return {"record_id": record_id, "comment_id": cid}
+                    if (
+                        not existing_comment_id
+                        and check_existing
+                        and self._comment_text(item) == text
+                    ):
+                        if cid and on_written is not None:
+                            on_written(cid)
+                        return {"record_id": record_id, "comment_id": cid}
+            if before_send is not None and before_send() is False:
+                raise RecruitmentDeliveryError("delivery_stopped", record_id=record_id)
+            body = {
+                "is_whole": False,
+                "quote": text[:100],
+                "anchor": f"{TABLE_ID}!{record_id}!{VIEW_ID}",
+                "reply_list": {
+                    "replies": [
+                        {
+                            "content": {
+                                "elements": [{"type": "text_run", "text_run": {"text": text}}]
+                            }
+                        }
+                    ]
+                },
+            }
+            data = self._json(
+                client,
+                "POST",
+                COMMENTS_URL,
+                writing=True,
+                headers=headers,
+                params={"file_type": "bitable", "user_id_type": "user_id"},
+                json=body,
+            ).get("data")
+            comment_id = ""
+            if isinstance(data, dict):
+                comment_id = str(
+                    data.get("comment_id") or (data.get("comment") or {}).get("comment_id") or ""
+                )
+            if not comment_id:
+                raise RecruitmentDeliveryError(
+                    "comment_failed",
+                    "飞书记录驳回批注未返回批注标识",
+                    unknown=True,
+                    record_id=record_id,
+                )
+            if on_written is not None:
+                on_written(comment_id)
+            return {"record_id": record_id, "comment_id": comment_id}
+
+    @sensitive_variables()
+    def send(
+        self,
+        fields,
+        *,
+        client_token,
+        record_id="",
+        allow_form_update=False,
+        before_send=None,
+        on_written=None,
+    ):
         if not getattr(settings, "FEISHU_RECRUITMENT_WRITE_ENABLED", False):
             raise RecruitmentDeliveryError("write_disabled")
         try:
@@ -213,7 +389,12 @@ class FeishuRecruitmentClient:
         if not isinstance(fields, dict) or not fields or len(json.dumps(fields).encode()) > 262144:
             raise RecruitmentDeliveryError("payload_invalid")
         metadata = self.fields()
-        fields = validated_fields(fields, metadata, update_only=bool(record_id))
+        fields = validated_fields(
+            fields,
+            metadata,
+            update_only=bool(record_id) and not allow_form_update,
+            allow_empty=allow_form_update,
+        )
         number_name = _number_name(metadata)
         with httpx.Client(
             timeout=HTTP_TIMEOUT_SECONDS, follow_redirects=False, transport=self.transport
@@ -257,7 +438,13 @@ class FeishuRecruitmentClient:
                             record_id=record_id,
                         ) from None
                 record = self._record(client, headers, record_id)
-                return verify_record(fields, record, number_name=number_name, metadata=metadata)
+                return verify_record(
+                    fields,
+                    record,
+                    number_name=number_name,
+                    metadata=metadata,
+                    allow_empty=allow_form_update,
+                )
             except RecruitmentDeliveryError as error:
                 raise RecruitmentDeliveryError(
                     error.code,
@@ -310,11 +497,14 @@ def _field_bindings(names, metadata, *, update_only=False):
     return bindings
 
 
-def validated_fields(fields, metadata, *, update_only=False):
+def validated_fields(fields, metadata, *, update_only=False, allow_empty=False):
     bindings = _field_bindings(fields.keys(), metadata, update_only=update_only)
     encoded = fields.copy()
     for name, value in fields.items():
         field = bindings[name]
+        if allow_empty and value in EMPTY_VALUES:
+            encoded[name] = [] if field["type"] in (4, 11) else ("" if field["type"] == 1 else None)
+            continue
         if field["type"] in (3, 4):
             values = [value] if field["type"] == 3 else value
             prop = field.get("property")
@@ -363,7 +553,7 @@ def _number_name(metadata):
     return name
 
 
-def verify_record(fields, record, *, number_name, metadata):
+def verify_record(fields, record, *, number_name, metadata, allow_empty=False):
     actual = record.get("fields")
     record_id = record["record_id"]
     try:
@@ -373,7 +563,12 @@ def verify_record(fields, record, *, number_name, metadata):
             "readback_mismatch", unknown=True, record_id=record_id
         ) from None
     if not isinstance(actual, dict) or any(
-        not _values_equal(actual.get(key), value, url_field=bindings[key]["type"] == 15)
+        not _values_equal(
+            actual.get(key),
+            value,
+            url_field=bindings[key]["type"] == 15,
+            allow_empty=allow_empty,
+        )
         for key, value in fields.items()
     ):
         raise RecruitmentDeliveryError("readback_mismatch", unknown=True, record_id=record_id)
@@ -383,7 +578,9 @@ def verify_record(fields, record, *, number_name, metadata):
     return {"record_id": record_id, "external_number": str(number)}
 
 
-def _values_equal(actual, expected, *, url_field):
+def _values_equal(actual, expected, *, url_field, allow_empty=False):
+    if allow_empty and expected in EMPTY_VALUES:
+        return actual in EMPTY_VALUES
     if url_field:
         # Older receipts stored the outgoing URL as a string; both forms attest the target.
         expected = encode_recruitment_url(expected)

@@ -5,6 +5,7 @@ describe("recruitment request validation", () => {
   it("makes unlimited mutually exclusive with the most recently selected option", () => {
     expect(exclusiveSelection(["本科", "不限"])).toEqual(["不限"]);
     expect(exclusiveSelection(["不限", "本科"])).toEqual(["本科"]);
+    expect(exclusiveSelection(undefined)).toEqual([]);
   });
   it("accepts only HTTP(S) document links", () => {
     expect(validHttpUrl("https://example.com/doc")).toBe(true);

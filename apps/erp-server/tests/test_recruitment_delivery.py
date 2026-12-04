@@ -227,3 +227,92 @@ def test_known_hr_update_timeout_can_retry_same_record_after_mismatch(
     assert job.status == "FAILED"
     assert job.record_id == "recEXISTING"
     send.assert_not_called()
+
+
+def test_post_create_deliveries_wait_for_record_id_and_run_in_event_order(
+    delivery_fixture, monkeypatch
+):
+    from modules.integration import services
+
+    request, create_job, prepare, send = delivery_fixture
+    request.external_record_id = ""
+    request.status = "REJECTED"
+    request.assignment_version = 0
+    request.hr_person = None
+    request.hr_snapshot = {}
+    request.rejection_reason = "原因为空"
+    request.save()
+    create_job.assignment_version = 0
+    create_job.event_seq = 1
+    create_job.hr_snapshot = {}
+    create_job.save()
+    reject_field = RecruitmentDelivery.objects.create(
+        request=request,
+        version=1,
+        round=1,
+        assignment_version=0,
+        event_seq=2,
+        operation="REJECT_FIELD",
+    )
+    reject_comment = RecruitmentDelivery.objects.create(
+        request=request,
+        version=1,
+        round=1,
+        assignment_version=0,
+        event_seq=3,
+        operation="REJECT_COMMENT",
+        payload={"reason": "原因为空", "round": 1},
+    )
+    comment_mock = Mock(return_value={"record_id": "recORDER", "comment_id": "cmtORDER"})
+    monkeypatch.setattr(services, "send_recruitment_comment", comment_mock)
+    scheduled = []
+    monkeypatch.setattr(recruitment_delivery, "schedule_recruitment_delivery", scheduled.append)
+
+    # Downstream jobs wait cleanly without failing or stopping while CREATE has not finished
+    recruitment_delivery.dispatch_recruitment_delivery(reject_field.pk)
+    recruitment_delivery.dispatch_recruitment_delivery(reject_comment.pk)
+    reject_field.refresh_from_db()
+    reject_comment.refresh_from_db()
+    assert reject_field.status == "PENDING"
+    assert reject_comment.status == "PENDING"
+
+    # Once CREATE completes, it schedules REJECT_FIELD -> REJECT_COMMENT in strict order
+    send.return_value = {"record_id": "recORDER", "external_number": "HC-291"}
+    recruitment_delivery.dispatch_recruitment_delivery(create_job.pk)
+    create_job.refresh_from_db()
+    assert create_job.status == "SUCCEEDED"
+    assert reject_field.pk in scheduled
+
+    recruitment_delivery.dispatch_recruitment_delivery(reject_field.pk)
+    reject_field.refresh_from_db()
+    assert reject_field.status == "SUCCEEDED"
+    assert reject_comment.pk in scheduled
+
+    recruitment_delivery.dispatch_recruitment_delivery(reject_comment.pk)
+    reject_comment.refresh_from_db()
+    assert reject_comment.status == "SUCCEEDED"
+    assert reject_comment.external_comment_id == "cmtORDER"
+
+
+def test_ended_request_delivers_pre_end_approval_when_record_exists(delivery_fixture):
+    request, create_job, _, send = delivery_fixture
+    create_job.status = "SUCCEEDED"
+    create_job.record_id = "recENDED"
+    create_job.save()
+    request.external_record_id = "recENDED"
+    request.status = "ENDED"
+    request.ended_at = timezone.now()
+    request.save()
+    approve_job = RecruitmentDelivery.objects.create(
+        request=request,
+        version=1,
+        round=1,
+        assignment_version=0,
+        event_seq=2,
+        operation="APPROVE",
+        record_id="recENDED",
+    )
+    send.return_value = {"record_id": "recENDED", "external_number": ""}
+    recruitment_delivery.dispatch_recruitment_delivery(approve_job.pk)
+    approve_job.refresh_from_db()
+    assert approve_job.status == "SUCCEEDED"
