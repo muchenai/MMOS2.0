@@ -13,7 +13,7 @@ export function ReconciliationEvidence({ row, navigate }: { row: Row; navigate?:
           title="人员身份或工号未匹配人员主库：系统已保留原始来源记录，不凭姓名猜测也不派发给任意 PM。"
           action={
             navigate && row.project_id ? (
-              <Button size="small" onClick={() => navigate(`/projects/${row.project_id}/output`)}>
+              <Button size="small" onClick={() => navigate(`/outputs/projects/${row.project_id}`)}>
                 查看产出同步诊断
               </Button>
             ) : undefined

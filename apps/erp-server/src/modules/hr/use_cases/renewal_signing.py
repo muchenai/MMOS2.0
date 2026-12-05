@@ -8,6 +8,7 @@ from django.conf import settings
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 from ninja.errors import HttpError
@@ -17,6 +18,7 @@ from modules.integration import services as integration
 from modules.integration.types import DirectContractResult
 
 from ..models import ContractRenewal, EmploymentContract, Person, RenewalSigningAttempt
+from .contract_exit import apply_late_signature_exit
 from .renewal_policy import (
     confirmation_source_ready,
     lock_renewal_updates,
@@ -27,7 +29,7 @@ from .renewal_policy import (
 from .renewal_signing_basis import signing_context
 
 SOURCE = "fadada_renewal"
-FINAL_VENDOR_FAILURE = {"revoked", "task_terminated"}
+FINAL_VENDOR_FAILURE = {"revoked", "task_terminated", "expired"}
 
 
 def schedule_renewal_signing(renewal_id, *, attempt_id=None, followup_only=False):
@@ -163,9 +165,10 @@ def _claim(renewal_id, provider, *, attempt_id=None, followup_only=False):
         attempt.state == "COMPLETED"
         and attempt.contract
         and attempt.contract.details.get("pdf_path")
-        and default_storage.exists(attempt.contract.details["pdf_path"])
-        and not followup_only
     ):
+        if attempt.next_check_at is not None:
+            attempt.next_check_at = None
+            attempt.save(update_fields=["next_check_at", "updated_at"])
         return None
     if not attempt.task_id:
         try:
@@ -393,6 +396,13 @@ def _apply_result(pk, lease, result):
     record.save(update_fields=["details", "updated_at"])
     contract.save(update_fields=["details", "updated_at"])
     attempt.save()
+    if signed and person is not None and person.employment_status == Person.EmploymentStatus.LEFT:
+        # 2.10.0 §4.7：离职生效后收到续签迟到签署结果，按离职生效日结束合同执行。
+        apply_late_signature_exit(
+            contract,
+            person_id=person.pk,
+            reason="离职生效后收到续签迟到签署结果，按离职生效日结束合同执行",
+        )
     after = (
         attempt.state,
         attempt.issue,
@@ -480,28 +490,80 @@ def process_renewal_signing(renewal_id, *, provider=None, attempt_id=None, follo
         _failure(pk, lease, launching=launching)
         return {"state": "NEEDS_REVIEW" if launching else "RETRY_PENDING"}
     with transaction.atomic():
-        attempt = RenewalSigningAttempt.objects.select_for_update().get(pk=pk)
+        attempt = (
+            RenewalSigningAttempt.objects.select_for_update(of=("self",))
+            .select_related("contract")
+            .get(pk=pk)
+        )
         if attempt.lease == lease:
             attempt.lease, attempt.lease_until = None, None
             attempt.attempt_count = 0
-            attempt.next_check_at = timezone.now() + timedelta(minutes=5)
+            archived = bool(
+                attempt.state == "COMPLETED"
+                and attempt.contract
+                and attempt.contract.details.get("pdf_path")
+            )
+            terminal = attempt.state in {"UNKNOWN", "REVOKED", "TERMINATED"}
+            attempt.next_check_at = (
+                None if archived or terminal else timezone.now() + timedelta(minutes=5)
+            )
             attempt.save()
     return {"state": "PROCESSED"}
 
 
 def maintain_renewal_signing():
-    for record_id in ContractRenewal.objects.filter(
+    now = timezone.now()
+    scheduled_attempt_ids = set()
+    records = ContractRenewal.objects.filter(
         status="ACTIVE", details__stage__in=["待发放合同", "签署中", "已完成"]
-    ).values_list("pk", flat=True):
+    ).exclude(details__stage="已完成", details__file_state="已归档")
+    for record_id, details in records.values_list("pk", "details"):
+        round_no = renewal_round(details)
         attempt = (
-            RenewalSigningAttempt.objects.filter(renewal_id=record_id).order_by("-round_no").first()
+            RenewalSigningAttempt.objects.select_related("contract")
+            .filter(renewal_id=record_id, round_no=round_no)
+            .first()
+        )
+        if attempt is None:
+            schedule_renewal_signing(record_id)
+            continue
+        non_renewal_pending = bool(
+            details.get("stage") == "签署中" and details.get("non_renewal_request")
         )
         if (
-            attempt is None
-            or attempt.next_check_at is None
-            or attempt.next_check_at <= timezone.now()
+            attempt.state == "UNKNOWN"
+            or (attempt.state in {"REVOKED", "TERMINATED"} and not non_renewal_pending)
+            or attempt.attempt_count >= 3
+            or (
+                attempt.state == "COMPLETED"
+                and attempt.contract
+                and attempt.contract.details.get("pdf_path")
+            )
         ):
+            continue
+        if attempt.next_check_at is None or attempt.next_check_at <= now:
             schedule_renewal_signing(record_id)
+            scheduled_attempt_ids.add(attempt.pk)
+    # 离职停用或多轮重启等场景下，已发出的续签签署任务仍需继续跟进迟到签署结果与 PDF 归档。
+    late_attempts = (
+        RenewalSigningAttempt.objects.exclude(pk__in=scheduled_attempt_ids)
+        .exclude(task_id="")
+        .filter(attempt_count__lt=3)
+        .filter(Q(next_check_at__isnull=True) | Q(next_check_at__lte=now))
+        .filter(
+            Q(state="LAUNCHED")
+            | (
+                Q(state="COMPLETED", contract__isnull=False)
+                & (
+                    ~Q(contract__details__has_key="pdf_path")
+                    | Q(contract__details__pdf_path__in=[None, ""])
+                )
+            )
+        )
+        .values_list("renewal_id", "pk")
+    )
+    for renewal_id, attempt_id in late_attempts:
+        schedule_renewal_signing(renewal_id, attempt_id=attempt_id, followup_only=True)
 
 
 def _managed(actor, renewal_id, expected_round, expected_version):

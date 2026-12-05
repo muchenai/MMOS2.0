@@ -4,10 +4,9 @@ import pytest
 from pydantic import ValidationError
 
 from modules.annotation.acceptance_schemas import (
-    AcceptanceConfirm,
     AcceptanceEventOut,
     AcceptanceReview,
-    AcceptanceVoid,
+    AcceptanceTaxCorrection,
     AcceptanceZeroComplete,
 )
 from modules.annotation.delivery_schemas import DeliveryAction
@@ -35,8 +34,11 @@ from modules.annotation.settlement_schemas import SettlementReverse
         (ApplicationReview, {"version": 1, "decision": "RETURN"}, "reason"),
         (QuotationReview, {"version": 1, "decision": "RETURN"}, "reason"),
         (AcceptanceReview, {"version": 1, "approve": False}, "reason"),
-        (AcceptanceConfirm, {"version": 1, "accepted": False}, "reason"),
-        (AcceptanceVoid, {"version": 1}, "reason"),
+        (
+            AcceptanceTaxCorrection,
+            {"version": 1, "tax_basis": "EXCLUSIVE", "idempotency_key": "tax-reason"},
+            "reason",
+        ),
         (AcceptanceZeroComplete, {}, "reason"),
         (DeliveryAction, {"version": 1, "action": "PAUSE"}, "reason"),
         (

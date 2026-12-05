@@ -81,3 +81,45 @@ def test_authorization_stamp_does_not_query_each_role_or_scope(roster):
     with CaptureQueriesContext(connection) as large:
         iam.assignment_authorization_stamp()
     assert len(large) <= len(small) + 2
+
+
+def test_non_superuser_cannot_expand_person_relative_scope_or_lift_deny_via_transfer(
+    roster, settings
+):
+    from django.contrib.auth.models import Permission
+
+    r = roster
+    actor, op_person = create_ready_actor(settings, suffix="rel-ceil-op")
+    grant_operation(op_person, "hr.change_primary_assignment")
+    target_user, target = create_ready_actor(settings, suffix="rel-ceil-target")
+    target.company = r.company
+    target.organization = r.first
+    target.position = r.position
+    target.save(update_fields=["company", "organization", "position"])
+    target.assignments.update(company=r.company, organization=r.first, position=r.position)
+
+    # 1) Person-targeted binding with relative department scope must respect ceiling.
+    perm = Permission.objects.get(
+        content_type__app_label="hr", codename="view_person_sensitive_profile"
+    )
+    role = RoleProfile.objects.create(group=Group.objects.create(name="个人相对范围敏感角色"))
+    role.permissions.add(perm)
+    binding = AuthorizationBinding.objects.create(
+        role=role, target_type="person", person=target, reason="个人绑定相对部门范围"
+    )
+    PermissionScope.objects.create(binding=binding, permission=perm, scope="department")
+    move = assignment_tests.command(r, department_id=r.second.pk, position_id=r.position.pk)
+    with pytest.raises(PermissionDenied):
+        services.preview_assignment(actor, target.pk, move)
+    binding.delete()
+
+    # 2) Personal exception with relative department_tree scope must respect ceiling.
+    exc = grant_operation(target, "hr.view_person_sensitive_profile", scope="department_tree")
+    with pytest.raises(PermissionDenied):
+        services.preview_assignment(actor, target.pk, move)
+    exc.delete()
+
+    # 3) Unrelated static personal allow:all should not falsely block normal transfers.
+    grant_operation(target, "hr.view_people", scope="all")
+    result = services.preview_assignment(actor, target.pk, move)
+    assert result["after"]["department_id"] == r.second.pk

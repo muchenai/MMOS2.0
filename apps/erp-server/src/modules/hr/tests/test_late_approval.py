@@ -130,8 +130,11 @@ def release_setup(db):
         employee_no_snapshot=person.employee_no,
         version=1,
     )
+    authority_principal = get_user_model().objects.create_user(
+        username="hr-release-authority", password=None, is_integration_principal=True
+    )
     grant = IntegrationAuthorityGrant.objects.create(
-        principal=actor,
+        principal=authority_principal,
         app_id="cli-release",
         tenant_key="t-release",
         company=company,
@@ -293,3 +296,73 @@ def test_release_rejects_future_effective_date(release_setup):
             reason="提前放行",
         )
     assert error.value.status_code == 422
+
+
+@pytest.mark.django_db
+def test_release_enforces_granular_rbac_scope_and_evidence_validity(release_setup, settings):
+    from django.contrib.auth.models import Permission
+    from django.core.exceptions import PermissionDenied
+    from tests.granular_helpers import create_ready_actor, grant_operation
+
+    from modules.iam.models import BusinessPermissionCutover
+
+    BusinessPermissionCutover.objects.update_or_create(pk=1, defaults={"mode": "GRANULAR"})
+    other_dept = Organization.objects.create(
+        organization_code="RD-OTHER",
+        organization_name="其他部门",
+        organization_type="DEPARTMENT",
+        company=release_setup.company,
+        parent=release_setup.company,
+    )
+    # 1) Legacy Django permission alone cannot bypass GRANULAR RBAC.
+    legacy_actor, legacy_person = create_ready_actor(settings, suffix="rel-legacy")
+    legacy_actor.user_permissions.add(
+        Permission.objects.get(content_type__app_label="hr", codename="change_primary_assignment")
+    )
+    with pytest.raises(PermissionDenied):
+        changes.release_past_change(legacy_actor, release_setup.change.pk, reason="旧权限尝试")
+
+    # 2) Granular HR scoped only to another department cannot release out-of-scope person.
+    scoped_actor, scoped_person = create_ready_actor(settings, suffix="rel-scoped")
+    scoped_person.company = release_setup.company
+    scoped_person.organization = other_dept
+    scoped_person.save(update_fields=["company", "organization"])
+    scoped_person.assignments.update(company=release_setup.company, organization=other_dept)
+    grant = grant_operation(scoped_person, "hr.change_primary_assignment", "departments")
+    grant.departments.add(other_dept)
+    with pytest.raises(PermissionDenied):
+        changes.release_past_change(scoped_actor, release_setup.change.pk, reason="跨部门尝试")
+
+    # 3) Reverted or rejected evidence cannot be released even by an interactive superuser.
+    superuser = get_user_model().objects.create_superuser(
+        username="hr-release-granular-su", password="unused"
+    )
+    release_setup.evidence.reverted = True
+    release_setup.evidence.save(update_fields=["reverted"])
+    with pytest.raises(HttpError) as error:
+        changes.release_past_change(superuser, release_setup.change.pk, reason="撤销证据")
+    assert error.value.status_code == 409
+    release_setup.evidence.reverted = False
+    release_setup.evidence.approval_status = "REJECTED"
+    release_setup.evidence.save(update_fields=["reverted", "approval_status"])
+    with pytest.raises(HttpError) as error:
+        changes.release_past_change(superuser, release_setup.change.pk, reason="驳回证据")
+    assert error.value.status_code == 409
+    release_setup.evidence.approval_status = "APPROVED"
+    release_setup.evidence.save(update_fields=["approval_status"])
+
+    # 4) Missing target mappings for POSITION_TRANSFER fail cleanly with 409 instead of 500.
+    release_setup.change.change_type = "POSITION_TRANSFER"
+    release_setup.change.save(update_fields=["change_type"])
+    with pytest.raises(HttpError) as error:
+        changes.release_past_change(superuser, release_setup.change.pk, reason="缺映射")
+    assert error.value.status_code == 409
+
+    # 5) Authorized in-scope granular HR succeeds on valid evidence.
+    release_setup.change.change_type = "PROBATION_CONVERSION"
+    release_setup.change.save(update_fields=["change_type"])
+    grant.departments.add(release_setup.department)
+    released = changes.release_past_change(
+        scoped_actor, release_setup.change.pk, reason="本部门合规放行"
+    )
+    assert released.status == "APPLIED"

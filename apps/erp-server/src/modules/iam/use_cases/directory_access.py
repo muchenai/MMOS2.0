@@ -17,15 +17,20 @@ from ..models import LoginGrant, User, UserPersonLink
 @transaction.atomic
 def revoke_directory_person_access(actor, *, person_id, tenant_key, employee_no):
     from .assignment_authorization import advance_authorization_revision
-    from .business_authorization import business_permissions_enabled, require_business_permission
+    from .business_authorization import (
+        business_permissions_enabled,
+        interactive_user,
+        require_business_permission,
+    )
 
     lock_structure_mutation()
-    if not User.objects.filter(
-        pk=actor.pk, is_active=True, is_superuser=True, is_integration_principal=False
-    ).exists():
+    if not isinstance(actor, User) or actor._state.adding:
+        raise PermissionDenied
+    user = interactive_user(actor)
+    if not user or not user.is_superuser:
         raise PermissionDenied
     if business_permissions_enabled():
-        require_business_permission(actor, "hr.set_person_status")
+        require_business_permission(user, "hr.set_person_status")
     if (
         tenant_key not in settings.FEISHU_ALLOWED_TENANT_KEYS
         or not Person.objects.filter(

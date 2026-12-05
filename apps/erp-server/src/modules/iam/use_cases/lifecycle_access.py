@@ -78,10 +78,29 @@ def access_ended_user_ids(now):
     ).values_list("pk", flat=True)
 
 
+def linked_person_blocked_user_ids(now):
+    """Linked users whose Person is inactive, external, pending onboarding, left, or leaving."""
+    return UserPersonLink.objects.filter(
+        ~Q(person__status="ACTIVE")
+        | ~Q(person__person_type="INTERNAL")
+        | Q(person__employment_status__in=("LEFT", "PENDING_ONBOARDING"))
+        | (
+            Q(person__employment_status="LEAVING")
+            & ~Q(person_id__in=resignation_pending_person_ids(now))
+        )
+    ).values_list("user_id", flat=True)
+
+
 def person_access_ended(user_id):
     from .active_users import user_access_ended
 
     return user_access_ended(user_id)
+
+
+def linked_person_access_blocked(user_id):
+    from .active_users import user_person_blocked
+
+    return user_person_blocked(user_id)
 
 
 @transaction.atomic

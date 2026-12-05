@@ -51,7 +51,11 @@ from .authorization import (
     legacy_permissions_by_user,
     revision,
 )
-from .business_authorization import business_explanation, business_permissions_enabled
+from .business_authorization import (
+    business_explanation,
+    business_permissions_enabled,
+    interactive_user,
+)
 
 SALT = "iam.permission-conversion.v1"
 VIEW = "annotation.view_project"
@@ -357,10 +361,10 @@ def converter_coverage():
 
 
 def require_admin(actor):
-    user = User.objects.filter(
-        pk=getattr(actor, "pk", None), is_active=True, is_superuser=True
-    ).first()
-    if not user:
+    if not isinstance(actor, User) or actor._state.adding:
+        raise PermissionDenied
+    user = interactive_user(actor)
+    if not user or not user.is_superuser:
         raise PermissionDenied
     return user
 
@@ -1043,8 +1047,21 @@ def _compare_at(candidates, now):
         for user in users:
             link = links.get(user.pk)
             info = business_explanation(people[link.person_id], now, context) if link else None
+            from .application_authorization import APPLICATION_OPERATIONS
+            from .business_authorization import effective_scope
+
             scopes = (
-                {item["permission_code"]: item["effective_scope"] for item in info["operations"]}
+                {
+                    item["permission_code"]: (
+                        effective_scope(
+                            {row["scope"] for row in item["allows"] if row["scope"] != "assigned"},
+                            {row["scope"] for row in item["denies"] if row["scope"] != "assigned"},
+                        )
+                        if item["permission_code"] in APPLICATION_OPERATIONS
+                        else item["effective_scope"]
+                    )
+                    for item in info["operations"]
+                }
                 if info and info["login_ready"]
                 else {}
             )

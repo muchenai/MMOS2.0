@@ -577,6 +577,27 @@ def test_invoice_price_derivation_requires_known_inclusive_basis(
     assert result["unit_price_source"] == source
 
 
+@pytest.mark.parametrize(
+    "inclusive,expected_net,expected_tax",
+    [
+        (True, "94.34", "5.66"),
+        (False, None, None),
+        (None, None, None),
+    ],
+)
+def test_invoice_tax_split_requires_confirmed_inclusive_basis(
+    inclusive, expected_net, expected_tax
+):
+    pmo, _, project, batch, group, request, work, body = one_acceptance_project()
+    body = arranged_invoice_payload(pmo, body)
+    body.update(tax_rate="6", is_tax_inclusive=inclusive)
+    response = post(pmo, INVOICE_URL, body)
+    assert response.status_code == 200, response.content
+    result = response.json()
+    assert result["net_amount"] == expected_net
+    assert result["tax_amount"] == expected_tax
+
+
 def test_invoice_file_is_finance_only_in_legacy_permissions():
     pmo, pm, project, batch, group, request, work, body = one_acceptance_project()
     file_url = f"/api/v1/integrations/files/{body['invoice_file_id']}/download"

@@ -32,6 +32,7 @@ from ..models import (
     User,
 )
 from ..permission_catalog import BUSINESS_CATALOG
+from .business_authorization import interactive_user
 from .finance_authorization import FinanceAuthorization, finance_field_access
 from .lifecycle_access import person_access_ended
 
@@ -60,14 +61,8 @@ def _digest(value):
 def _actor(actor):
     if not isinstance(actor, User) or actor.pk is None or actor._state.adding:
         raise PermissionDenied
-    user = User.objects.filter(
-        pk=actor.pk,
-        is_active=True,
-        is_superuser=True,
-        is_integration_principal=False,
-        integration_authorities__isnull=True,
-    ).first()
-    if user is None or person_access_ended(user.pk):
+    user = interactive_user(actor)
+    if user is None or not user.is_superuser or person_access_ended(user.pk):
         raise PermissionDenied
     state = BusinessPermissionCutover.objects.filter(pk=1, mode="GRANULAR").first()
     if state is None:

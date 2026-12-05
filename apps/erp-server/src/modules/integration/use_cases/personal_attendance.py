@@ -20,7 +20,12 @@ from ..models import FeishuPersonalAttendanceRead, FeishuPersonMapping
 
 BEIJING = ZoneInfo("Asia/Shanghai")
 SOURCE = "FEISHU_PERSONAL_ATTENDANCE"
-_NUMBER = re.compile(r"(?<!\d)(\d+(?:\.\d+)?)(?!\d)")
+_UNSIGNED_NUMBER = re.compile(r"^\d+(?:\.\d+)?$")
+_HOURS_AND_MINUTES = re.compile(
+    r"^(?:(?P<hours>\d+(?:\.\d+)?)\s*(?:小时|时|hours?|hrs?|h))?"
+    r"(?:\s*(?P<minutes>\d+(?:\.\d+)?)\s*(?:分钟|分|minutes?|mins?|m))?$",
+    re.IGNORECASE,
+)
 
 
 def enabled():
@@ -78,14 +83,25 @@ def _date(value):
 
 def _duration(value):
     if isinstance(value, str):
-        match = _NUMBER.search(value.replace(",", ""))
-        if not match:
+        cleaned = value.replace(",", "").strip()
+        if not cleaned or cleaned.startswith("-"):
             return None
-        number = _decimal(match.group(1))
-        minute = re.search(r"(\d+)\s*分", value)
-        if minute:
-            number = (number or Decimal("0")) + Decimal(minute.group(1)) / Decimal("60")
-        return number
+        match = _HOURS_AND_MINUTES.fullmatch(cleaned)
+        if match and (match.group("hours") is not None or match.group("minutes") is not None):
+            total = (
+                _decimal(match.group("hours")) if match.group("hours") is not None else Decimal("0")
+            )
+            if total is None:
+                return None
+            if match.group("minutes") is not None:
+                minutes = _decimal(match.group("minutes"))
+                if minutes is None:
+                    return None
+                total += minutes / Decimal("60")
+            return total
+        if _UNSIGNED_NUMBER.fullmatch(cleaned):
+            return _decimal(cleaned)
+        return None
     return _decimal(value)
 
 

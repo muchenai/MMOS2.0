@@ -1,7 +1,9 @@
 """Authorization snapshot owned by one read call; never attached to a user or cache."""
 
 from modules.iam.services import (
+    APPLICATION_OPERATIONS,
     active_person_id,
+    application_scope_allows,
     business_permissions_enabled,
     project_authorization_summary,
 )
@@ -63,6 +65,10 @@ class ProjectReadAuthorization:
         return self._member_permissions
 
     def has_permission(self, actor, code, *, owner_person_id=None):
+        if self.granular and code in APPLICATION_OPERATIONS and owner_person_id is not None:
+            return application_scope_allows(
+                self.application_context, code, owner_person_id=owner_person_id, assigned=False
+            )
         scope = self.scopes.get(code, "none")
         if owner_person_id is None:
             return scope != "none"

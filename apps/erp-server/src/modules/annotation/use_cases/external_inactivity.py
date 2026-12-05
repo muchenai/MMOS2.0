@@ -10,7 +10,13 @@ from modules.audit.services import record_business_operation
 from modules.hr.services import evaluate_external_inactivity
 from modules.hr.types import InactivityAction
 
-from ..models import ExternalWorkSubject, ProjectMember, ProjectOutputFact, ProjectOutputSyncJob
+from ..models import (
+    ExternalWorkSubject,
+    ProjectMember,
+    ProjectOutputFact,
+    ProjectOutputParticipation,
+    ProjectOutputSyncJob,
+)
 from ..project_status import TERMINAL_PROJECT_STATUSES
 from .external_people import current_part_time_subject_q
 
@@ -83,18 +89,26 @@ def end_inactive_external_members(project, job):
     }
     for member in members:
         day = latest.get(member.external_subject_id)
-        # 以前一段项目成员关系的产出结束新入项，会误移出刚重新加入的人员。
-        if day is None or day < timezone.localdate(
-            member.joined_at, timezone=ZoneInfo("Asia/Shanghai")
-        ):
-            continue
+        joined_date = timezone.localdate(member.joined_at, timezone=ZoneInfo("Asia/Shanghai"))
+        # 以前一段项目成员关系的产出结束新入项，会误移出刚重新加入的人员；
+        # 若冲突核对或建项后满 15 天仍无新产出，以 joined_at 作为无产出起算基准。
+        anchor = joined_date if day is None or day < joined_date else day
         decision = evaluate_external_inactivity(
-            latest_business_date=day, observed_at=now, source_read_complete=True
+            latest_business_date=anchor, observed_at=now, source_read_complete=True
         )
         if decision.action != InactivityAction.END_CURRENT_RELATION:
             continue
         member.status, member.exited_at = "INACTIVE", now
         member.save(update_fields=["status", "exited_at", "updated_at"])
+        ProjectOutputParticipation.objects.filter(
+            project=project,
+            external_subject_id=member.external_subject_id,
+        ).exclude(
+            relation_review_state=ProjectOutputParticipation.RelationReviewState.PENDING_REVIEW
+        ).update(
+            relation_review_state=ProjectOutputParticipation.RelationReviewState.HISTORICAL,
+            updated_at=now,
+        )
         record_business_operation(
             actor=job.actor,
             action="project.external_member_inactivity_ended",

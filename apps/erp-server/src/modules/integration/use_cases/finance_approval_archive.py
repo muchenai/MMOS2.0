@@ -10,7 +10,9 @@ from django.conf import settings
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Count, Exists, F, IntegerField, OuterRef, Q, Subquery, Value
+from django.db.models.expressions import RawSQL
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
@@ -22,7 +24,7 @@ from ..feishu.finance_approval_attachments import (
 from ..feishu.finance_approval_client import FeishuFinanceApprovalClient
 from ..models import FinanceApprovalRecord, PartTimeAttachmentArchive
 from .finance_approval_source import _attachment_controls, _unique
-from .finance_part_time_snapshot import part_time_source_snapshot
+from .finance_part_time_snapshot import part_time_source_snapshot, source_config_hash
 
 
 def _manifest(record_id, generation):
@@ -62,6 +64,20 @@ def _enqueue(record_id, attachment_id, generation, *, verify_source=False):
     )
 
 
+_PARSED_IMPORT_STATES = ("PARSED", "PARTIAL", "FORMAT_ERROR")
+
+
+def _attachment_needs_import(archive_id, generation):
+    from modules.annotation.models import PartTimeSettlementImport
+
+    return not PartTimeSettlementImport.objects.filter(
+        attachment_id=archive_id,
+        state__in=_PARSED_IMPORT_STATES,
+        match_state="SUCCEEDED",
+        generation=generation,
+    ).exists()
+
+
 def _import(record_id, attachment_id, generation):
     from modules.annotation import services as annotation_services
 
@@ -70,7 +86,10 @@ def _import(record_id, attachment_id, generation):
     )
 
 
-def queue_part_time_attachments(record_id, *, generation, verify_source=False):
+def queue_part_time_attachments(
+    record_id, *, generation, verify_source=False, skip_completed=False
+):
+    queued = 0
     with transaction.atomic():
         snapshot = _manifest(record_id, generation)
         for item in snapshot["attachments"]:
@@ -80,13 +99,23 @@ def queue_part_time_attachments(record_id, *, generation, verify_source=False):
                 defaults={"source_reference": item["source_reference"], "generation": generation},
             )
             should_verify = verify_source or archive.source_reference != item["source_reference"]
+            if skip_completed and (
+                (
+                    archive.state == "ARCHIVED"
+                    and not should_verify
+                    and not _attachment_needs_import(archive.pk, generation)
+                )
+                or archive.error_code == "part_time_attachment_changed"
+            ):
+                continue
+            queued += 1
             transaction.on_commit(
                 lambda key=item["occurrence_key"], check=should_verify: _enqueue(
                     record_id, key, generation, verify_source=check
                 ),
                 robust=True,
             )
-    return len(snapshot["attachments"])
+    return queued
 
 
 @sensitive_variables()
@@ -168,14 +197,21 @@ def archive_part_time_attachment(record_id, attachment_id, *, generation, verify
         )
         was_archived = archive.state == "ARCHIVED"
         source_changed = archive.source_reference != saved["source_reference"]
-        source_check_required = verify_source or source_changed
+        source_check_required = (
+            verify_source or source_changed or (not was_archived and bool(archive.content_digest))
+        )
         if archive.state == "ARCHIVED" and not source_check_required:
-            transaction.on_commit(
-                lambda: _import(record_id, attachment_id, generation), robust=True
-            )
+            if _attachment_needs_import(archive.pk, generation):
+                transaction.on_commit(
+                    lambda: _import(record_id, attachment_id, generation), robust=True
+                )
             return
         now = timezone.now()
-        if archive.attempts >= 4 or archive.lease_until and archive.lease_until > now:
+        if archive.lease_until and archive.lease_until > now:
+            return
+        if was_archived:
+            archive.attempts = 0
+        if archive.attempts >= 4:
             return
         archive.state, archive.lease, archive.lease_until = (
             "DOWNLOADING",
@@ -257,21 +293,107 @@ def read_part_time_attachment(record_id, attachment_id, *, generation):
 
 
 def recover_part_time_attachments(*, limit=100):
+    from modules.annotation.models import PartTimeSettlementImport
+
+    from .finance_approval_access import finance_configs
+
     if not 1 <= limit <= 100:
         raise ValueError("invalid_limit")
-    records = FinanceApprovalRecord.objects.filter(
-        approval_type="PROJECT_PAYMENT", conclusion="APPROVED", approved_generation__gt=0
-    ).order_by("updated_at", "pk")
+    definition_code = getattr(settings, "FEISHU_FINANCE_APPROVAL_DEFINITIONS", {}).get(
+        "PROJECT_PAYMENT"
+    )
+    if not definition_code:
+        return 0
+    now = timezone.now()
+    archive_count = Coalesce(
+        Subquery(
+            PartTimeAttachmentArchive.objects.filter(record_id=OuterRef("pk"))
+            .values("record_id")
+            .annotate(total=Count("pk"))
+            .values("total")[:1],
+            output_field=IntegerField(),
+        ),
+        Value(0),
+    )
+    manifest_count = RawSQL(
+        "CASE WHEN jsonb_typeof(approved_snapshot->'attachments') = 'array' "
+        "THEN jsonb_array_length(approved_snapshot->'attachments') ELSE 0 END",
+        [],
+        output_field=IntegerField(),
+    )
+    needs_missing_archive = Q(manifest_count__gt=F("archive_count"))
+    needs_archive = Exists(
+        PartTimeAttachmentArchive.objects.filter(
+            record_id=OuterRef("pk"),
+            attempts__lt=4,
+        )
+        .exclude(state="ARCHIVED")
+        .exclude(error_code="part_time_attachment_changed")
+        .filter(Q(lease_until__isnull=True) | Q(lease_until__lte=now))
+    )
+    needs_missing_import = Exists(
+        PartTimeAttachmentArchive.objects.filter(
+            record_id=OuterRef("pk"),
+            state="ARCHIVED",
+            parttimesettlementimport__isnull=True,
+        )
+    )
+    parse_retryable = (
+        ~Q(state__in=_PARSED_IMPORT_STATES)
+        & Q(attempts__lt=4)
+        & (Q(parse_lease_until__isnull=True) | Q(parse_lease_until__lte=now))
+    )
+    match_retryable = (
+        Q(state__in=_PARSED_IMPORT_STATES)
+        & Q(match_attempts__lt=4)
+        & (Q(match_lease_until__isnull=True) | Q(match_lease_until__lte=now))
+    )
+    needs_import_or_match = Exists(
+        PartTimeSettlementImport.objects.filter(
+            attachment__record_id=OuterRef("pk"),
+            attachment__state="ARCHIVED",
+        ).filter(
+            parse_retryable
+            | (match_retryable & ~Q(match_state="SUCCEEDED"))
+            | ((parse_retryable | match_retryable) & ~Q(generation=OuterRef("approved_generation")))
+        )
+    )
+    records = (
+        FinanceApprovalRecord.objects.filter(
+            approval_type="PROJECT_PAYMENT",
+            conclusion="APPROVED",
+            approved_generation__gt=0,
+            config__in=finance_configs(),
+            app_id=F("config__app_id"),
+            tenant_key=F("config__tenant__tenant_key"),
+            source_approval_code=definition_code,
+            approved_config_version=F("config__version"),
+            approved_config_hash=source_config_hash(),
+            approved_snapshot__completeness__attachments=True,
+        )
+        .exclude(source_instance_code="")
+        .annotate(archive_count=archive_count, manifest_count=manifest_count)
+        .filter(
+            needs_missing_archive | needs_archive | needs_missing_import | needs_import_or_match
+        )
+        .order_by("updated_at", "pk")
+    )
     count = 0
-    for record in records.iterator():
-        if count >= limit:
+    scanned = 0
+    max_scan = limit * 5
+    for record in records.iterator(chunk_size=limit):
+        if count >= limit or scanned >= max_scan:
             break
+        scanned += 1
         try:
-            queue_part_time_attachments(record.pk, generation=record.approved_generation)
+            queued = queue_part_time_attachments(
+                record.pk, generation=record.approved_generation, skip_completed=True
+            )
         except FinanceApprovalSourceError:
             continue
-        FinanceApprovalRecord.objects.filter(pk=record.pk).update(updated_at=timezone.now())
-        count += 1
+        if queued:
+            FinanceApprovalRecord.objects.filter(pk=record.pk).update(updated_at=timezone.now())
+            count += 1
     return count
 
 

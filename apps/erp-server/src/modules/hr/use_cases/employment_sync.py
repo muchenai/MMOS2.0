@@ -13,13 +13,10 @@ from ..models import Person
 
 
 def require_employment_sync_admin(actor):
-    fresh = User.objects.filter(
-        pk=getattr(actor, "pk", None),
-        is_active=True,
-        is_superuser=True,
-        is_integration_principal=False,
-    ).first()
-    if fresh is None:
+    if not isinstance(actor, User) or actor._state.adding:
+        raise PermissionDenied
+    fresh = iam.active_user(actor, exclude_authorities=True, exclude_access_ended=True)
+    if fresh is None or not fresh.is_superuser:
         raise PermissionDenied
     if iam.business_permissions_enabled():
         for code in ("hr.view_people", "hr.edit_person", "hr.set_person_status"):

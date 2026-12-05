@@ -166,13 +166,41 @@ def sync_onboarding_offer_sources_action(actor):
     return result
 
 
+def _require_global_hr_backfill(actor, *, kind="person"):
+    from django.core.exceptions import PermissionDenied
+    from ninja.errors import HttpError
+
+    from modules.iam import services as iam
+
+    from .use_cases.onboarding_access import onboarding_enabled
+    from .use_cases.people import require_people_admin
+
+    if kind == "person":
+        if iam.business_permissions_enabled():
+            if iam.business_permission_scope(actor, "hr.edit_person") != "all":
+                raise PermissionDenied
+        else:
+            require_people_admin(actor, "edit_person")
+        return
+    if not onboarding_enabled():
+        raise HttpError(404, "候选人和入职办理尚未启用")
+    if not actor or not actor.is_active:
+        raise PermissionDenied
+    if iam.business_permissions_enabled():
+        if iam.business_permission_scope(actor, "hr.assess_onboarding_candidates") != "all":
+            raise PermissionDenied
+    elif not (actor.has_perm("hr.change_candidate") or actor.has_perm("hr.manage_people")):
+        raise PermissionDenied
+
+
 def sync_feishu_employment_action(
     actor, *, batch_key, app_profile="directory", expected_digest=None
 ):
+    import logging
+
     from ninja.errors import HttpError
 
     from modules.integration import services as integration_services
-    from modules.integration.feishu.oauth_client import FeishuError
 
     try:
         return integration_services.sync_feishu_employment(
@@ -181,8 +209,11 @@ def sync_feishu_employment_action(
             expected_digest=expected_digest,
             app_profile=app_profile,
         )
-    except FeishuError as exc:
-        raise HttpError(503, f"飞书通讯录读取失败：{exc}") from None
+    except integration_services.FeishuError as exc:
+        logging.getLogger(__name__).warning(
+            "feishu_employment_sync failed error_type=%s", type(exc).__name__
+        )
+        raise HttpError(503, "飞书通讯录读取失败，请稍后重试") from None
 
 
 def backfill_work_experience_action(actor, *, kind, after_id=0, page_size=200, max_pages=5):
@@ -190,13 +221,7 @@ def backfill_work_experience_action(actor, *, kind, after_id=0, page_size=200, m
 
     from modules.audit.services import record_business_operation
 
-    from .use_cases.onboarding_access import authorize_onboarding_action
-    from .use_cases.people import require_people_admin
-
-    if kind == "person":
-        require_people_admin(actor, "edit_person")
-    else:
-        authorize_onboarding_action(actor, "hr.change_candidate")
+    _require_global_hr_backfill(actor, kind=kind)
     pages = 0
     scanned = 0
     scheduled = 0
@@ -241,9 +266,7 @@ def backfill_personnel_attachment_archives_action(actor, *, apply=False, after_i
     from modules.audit.services import record_business_operation
     from modules.integration import services as integration_services
 
-    from .use_cases.people import require_people_admin
-
-    require_people_admin(actor, "edit_person")
+    _require_global_hr_backfill(actor, kind="person")
     try:
         result = integration_services.backfill_personnel_attachment_archives(
             after_id=after_id, limit=limit, apply=apply

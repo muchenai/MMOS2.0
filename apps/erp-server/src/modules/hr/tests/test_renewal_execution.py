@@ -643,3 +643,32 @@ def test_vendor_termination_seen_before_hr_request_can_be_reconciled(execution):
     record.refresh_from_db()
     assert record.details["stage"] == "不续签"
     assert record.signing_attempts.get().issue == ""
+
+
+def test_completed_archived_renewal_stops_beat_requeue_and_avoids_storage_check_under_lock(
+    execution, monkeypatch
+):
+    from modules.hr.use_cases import renewal_signing
+
+    _, _, record, provider = execution
+    provider.completed = True
+    services.process_renewal_signing(record.pk, provider=provider)
+    record.refresh_from_db()
+    attempt = record.signing_attempts.get()
+    assert record.details["stage"] == "已完成"
+    assert record.details["file_state"] == "已归档"
+    assert attempt.next_check_at is None
+
+    scheduled = []
+    monkeypatch.setattr(
+        renewal_signing, "schedule_renewal_signing", lambda pk, **kw: scheduled.append(pk)
+    )
+    renewal_signing.maintain_renewal_signing()
+    assert scheduled == []
+
+    monkeypatch.setattr(
+        renewal_signing.default_storage,
+        "exists",
+        lambda *args, **kwargs: pytest.fail("default_storage.exists called inside _claim lock"),
+    )
+    assert services.process_renewal_signing(record.pk, provider=provider) == {"state": "NO_WORK"}

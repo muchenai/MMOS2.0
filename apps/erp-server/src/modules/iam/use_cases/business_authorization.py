@@ -3,11 +3,11 @@
 from django.core.exceptions import PermissionDenied
 from django.utils import timezone
 
-from ..models import BusinessPermissionCutover, User, UserPersonLink
+from ..models import BusinessPermissionCutover, UserPersonLink
 from ..permission_catalog import BUSINESS_CATALOG
 from ..read_scope import memoized_read, read_scope_active
 from .authorization import active, code, current_assignment, evaluation_context, matches, scope_data
-from .lifecycle_access import access_ended_user_ids
+from .company_qualification import employee_valid
 
 
 def business_permission_catalog():
@@ -67,6 +67,7 @@ def effective_scope(allows, denies) -> str:
 
 def business_explanation(person, now=None, context=None):
     """Explain configured granular sources without Django permission expansion."""
+    from .application_authorization import APPLICATION_OPERATIONS, application_scope_summary
     from .organization_scope import OBJECT_OPERATIONS, read_scope_label
 
     now = now or timezone.now()
@@ -76,10 +77,12 @@ def business_explanation(person, now=None, context=None):
     access_ended = person.pk in context["access_ended"] or bool(
         link and link.user_id in context["access_ended_users"]
     )
+    person_ok = employee_valid(person, resigning=context.get("resignation_pending", frozenset()))
     from django.conf import settings
 
     ready = bool(
         not access_ended
+        and person_ok
         and link
         and link.user.is_active
         and not link.user.is_integration_principal
@@ -87,11 +90,9 @@ def business_explanation(person, now=None, context=None):
         and grant.is_active
         and grant.tenant_key in settings.FEISHU_ALLOWED_TENANT_KEYS
         and grant.employee_no == person.employee_no
-        and person.status == "ACTIVE"
-        and person.person_type == "INTERNAL"
         and (link.user_id, grant.tenant_key, person.employee_no) in context["identities"]
     )
-    if not access_ended and link and link.user.is_active and link.user.is_superuser:
+    if not access_ended and person_ok and link and link.user.is_active and link.user.is_superuser:
         return dict(
             login_ready=ready,
             operations=[
@@ -154,6 +155,8 @@ def business_explanation(person, now=None, context=None):
     for item in operations.values():
         if item["permission_code"] in OBJECT_OPERATIONS:
             item["effective_scope"] = read_scope_label(person, item, context)
+        elif item["permission_code"] in APPLICATION_OPERATIONS:
+            item["effective_scope"] = application_scope_summary(item)
         else:
             item["effective_scope"] = effective_scope(
                 {row["scope"] for row in item["allows"]}, {row["scope"] for row in item["denies"]}
@@ -164,16 +167,7 @@ def business_explanation(person, now=None, context=None):
 def _decision(actor, permission_code):
     if permission_code not in BUSINESS_CATALOG or not business_permissions_enabled():
         return "none", None
-    user = (
-        User.objects.filter(
-            pk=getattr(actor, "pk", None),
-            is_active=True,
-            is_integration_principal=False,
-            integration_authorities__isnull=True,
-        )
-        .exclude(pk__in=access_ended_user_ids(timezone.now()))
-        .first()
-    )
+    user = interactive_user(actor)
     if not user:
         return "none", None
     if user.is_superuser:
@@ -280,17 +274,10 @@ def _summary_for_context(person, info, context):
 
 def audit_permission_scope(actor):
     """Union all audit allows, then subtract every deny, across both view codes."""
-    user = (
-        User.objects.filter(
-            pk=getattr(actor, "pk", None),
-            is_active=True,
-            is_integration_principal=False,
-            integration_authorities__isnull=True,
-        )
-        .exclude(pk__in=access_ended_user_ids(timezone.now()))
-        .first()
-    )
-    if not user or not business_permissions_enabled():
+    if not business_permissions_enabled():
+        return "none"
+    user = interactive_user(actor)
+    if not user:
         return "none"
     if user.is_superuser:
         return "all"
@@ -317,6 +304,7 @@ def business_has_permission(
     Without an owner this asks for functional capability, not object access.
     Business state and required view intersections remain the caller's responsibility.
     """
+    from .application_authorization import APPLICATION_OPERATIONS, application_has_permission
     from .organization_scope import OBJECT_OPERATIONS, business_object_scope
 
     if permission_code in OBJECT_OPERATIONS and owner_person_id is not None:
@@ -327,6 +315,10 @@ def business_has_permission(
         except PermissionDenied:
             return False
         return Person.objects.filter(scope.people_filter(), pk=owner_person_id).exists()
+    if permission_code in APPLICATION_OPERATIONS and owner_person_id is not None:
+        return application_has_permission(
+            actor, permission_code, owner_person_id=owner_person_id, assigned=False
+        )
     scope, person_id = _decision(actor, permission_code)
     if owner_person_id is None:
         return scope != "none"
@@ -354,9 +346,7 @@ def business_all_scope_person_ids(permission_codes) -> set[int]:
         person = context["people"].get(person_id)
         grant = context["grants"].get(user.pk)
         if not (
-            person
-            and person.status == "ACTIVE"
-            and person.person_type == "INTERNAL"
+            employee_valid(person, resigning=context.get("resignation_pending", frozenset()))
             and grant
             and grant.is_active
             and grant.tenant_key in allowed_tenants

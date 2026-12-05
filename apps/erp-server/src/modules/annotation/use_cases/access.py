@@ -352,9 +352,35 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
         # 这里只决定功能入口可见性；局部 HR/组织对象由所属域的结构化范围过滤。
         "restricted": {"self", "other"},
     }
+    from modules.iam.services import (
+        APPLICATION_OPERATIONS,
+        application_entry_allowed,
+        application_scope_allows,
+    )
+
+    application_context = authorization.get(
+        "application_context", {"person_id": None, "operations": {}}
+    )
+
+    def _code_owners(permission_code):
+        if permission_code not in APPLICATION_OPERATIONS:
+            return owners[scopes[permission_code]]
+        ctx_person = application_context.get("person_id")
+        resolved = set()
+        if ctx_person is not None and application_scope_allows(
+            application_context, permission_code, owner_person_id=ctx_person, assigned=False
+        ):
+            resolved.add("self")
+        other_owner = -1 if ctx_person != -1 else -2
+        if application_scope_allows(
+            application_context, permission_code, owner_person_id=other_owner, assigned=False
+        ):
+            resolved.add("other")
+        return resolved
+
     operations = {}
     for code, definition in catalog.items():
-        allowed = owners[scopes[code]].copy()
+        allowed = _code_owners(code).copy()
         dependencies = list(business_permission_dependencies(code))
         if definition.object == "project" and code != "annotation.view_project":
             dependencies = ["annotation.view_project"]
@@ -377,17 +403,12 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
         elif code in {"organization.edit_position", "organization.set_position_status"}:
             dependencies = ["organization.view_positions"]
         for dependency in dependencies:
-            allowed &= owners[scopes[dependency]]
+            allowed &= _code_owners(dependency)
         operations[code] = bool(allowed)
     for code in ("annotation.approve_application", "annotation.return_application"):
         operations[code] &= authorization["reviewer_eligible"]
     # Assignment scopes cannot be flattened into owner-only scopes. This only
     # enables an entry; application_operation rechecks the concrete pending task.
-    from modules.iam.services import application_entry_allowed
-
-    application_context = authorization.get(
-        "application_context", {"person_id": None, "operations": {}}
-    )
     for code in (
         "annotation.view_application",
         "annotation.approve_application",
@@ -413,21 +434,22 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
             )
     operations["annotation.direct_create_project"] &= bool(authorization["direct_eligibility"])
     person_id = person_id if person_id is not None else active_person_id(actor)
+    own_view_application = bool(person_id) and application_scope_allows(
+        application_context,
+        "annotation.view_application",
+        owner_person_id=person_id,
+        assigned=False,
+    )
 
     for code in ("audit.view_auditevent", "audit.view_all_audit_events"):
         operations[code] = authorization["audit_scope"] != "none"
-    operations["annotation.claim_requirement"] &= (
-        bool(person_id)
-        and scopes["annotation.view_application"] in {"all", "self"}
-        and (
-            operations["annotation.view_available_requirements"]
-            or operations["annotation.view_all_requirements"]
-        )
+    operations["annotation.claim_requirement"] &= own_view_application and (
+        operations["annotation.view_available_requirements"]
+        or operations["annotation.view_all_requirements"]
     )
     operations["annotation.create_subproject"] &= (
-        bool(person_id)
+        own_view_application
         and scopes["annotation.create_subproject"] in {"self", "all", "all_except_self"}
-        and scopes["annotation.view_application"] in {"self", "all"}
         and scopes["annotation.edit_application"] in {"self", "all"}
     )
     operations.update(cash_operation_capabilities(scopes, granular=True))

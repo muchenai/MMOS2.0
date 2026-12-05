@@ -253,9 +253,7 @@ def enrich_approval_display(event_id, *, client=None, _payload=None, _expected_r
             or not form_fields
         ):
             raise ApprovalReadError("approval_display_invalid")
-        open_id, user_id = (
-            (detail.initiator_open_id, None) if outing else _subject(detail, mapping)
-        )
+        open_id, user_id = (detail.initiator_open_id, None) if outing else _subject(detail, mapping)
         if not outing and not open_id and user_id:
             mapped_open = (
                 FeishuPersonMapping.objects.filter(

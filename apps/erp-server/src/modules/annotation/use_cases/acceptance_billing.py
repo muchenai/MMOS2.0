@@ -464,6 +464,32 @@ def _complete_zero_request(actor, row, *, project, reason):
     return row
 
 
+def _reopen_zero_request(actor, row, *, project, reason):
+    """Reopen a ¥0 billing request when its mixed application's invoice is reversed."""
+    locked = AcceptanceBillingRequest.objects.select_for_update().get(pk=row.pk)
+    target_amount = (
+        locked.current_target_amount if locked.current_target_amount is not None else locked.amount
+    )
+    if target_amount != 0 or locked.status != "COMPLETED" or _allocated(locked.batch_id) != 0:
+        return locked
+    locked.status = "PENDING"
+    locked.completed_by = None
+    locked.completed_at = None
+    locked.save(update_fields=["status", "completed_by", "completed_at"])
+    record_business_operation(
+        actor=actor,
+        action="acceptance.billing_zero_reopened",
+        object_type="acceptance_billing_request",
+        object_id=locked.pk,
+        before={"status": "COMPLETED"},
+        after={"status": "PENDING"},
+        reason=reason,
+    )
+    sync_single_billing_work(locked)
+    sync_project_billing_closure(actor, project.pk)
+    return locked
+
+
 @transaction.atomic
 def complete_zero_request(actor, request_id, data):
     raise HttpError(409, "请通过 PMO 开票申请确认无需开票")

@@ -1,27 +1,16 @@
 """First-release diagnosis capability: fresh interactive superusers only."""
 
 from django.core.exceptions import PermissionDenied
-from django.utils import timezone
 
 from ..models import User
-from .lifecycle_access import access_ended_user_ids
+from .business_authorization import interactive_user
 
 
 def require_permission_diagnosis(evaluator):
     if not isinstance(evaluator, User) or not evaluator.pk or evaluator._state.adding:
         raise PermissionDenied
-    user = (
-        User.objects.filter(
-            pk=evaluator.pk,
-            is_active=True,
-            is_superuser=True,
-            is_integration_principal=False,
-            integration_authorities__isnull=True,
-        )
-        .exclude(pk__in=access_ended_user_ids(timezone.now()))
-        .first()
-    )
-    if user is None:
+    user = interactive_user(evaluator)
+    if user is None or not user.is_superuser:
         raise PermissionDenied
     return user
 

@@ -375,14 +375,10 @@ def list_local_onboarding_accounts(actor, *, person_id=None, onboarding_id=None)
     prep_dept_ids = {
         facts["department_id"] for facts in preparations.values() if facts["department_id"]
     }
-    prep_pos_ids = {
-        facts["position_id"] for facts in preparations.values() if facts["position_id"]
-    }
+    prep_pos_ids = {facts["position_id"] for facts in preparations.values() if facts["position_id"]}
     prep_departments = (
         dict(
-            Organization.objects.filter(pk__in=prep_dept_ids).values_list(
-                "pk", "organization_name"
-            )
+            Organization.objects.filter(pk__in=prep_dept_ids).values_list("pk", "organization_name")
         )
         if prep_dept_ids
         else {}
@@ -1418,7 +1414,12 @@ def request_local_onboarding_exit(actor, onboarding_id, *, reason):
         if evidence
         else account["status"] == "activated"
     )
-    has_account = bool(evidence) or account["status"] == "created"
+    account_followup = False
+    if not activated:
+        from .training_account_exit import stop_training_account_work
+
+        account_followup = stop_training_account_work(row, actor)
+    has_account = bool(evidence) or account["status"] == "created" or account_followup
     result = {
         "state": "requires_approval" if activated else "terminated",
         "account_cleanup": (
@@ -1430,7 +1431,11 @@ def request_local_onboarding_exit(actor, onboarding_id, *, reason):
         "requested_at": timezone.now().isoformat(),
     }
     row.status = row.status if activated else "TERMINATED"
-    row.details = {**row.details, "local_exit": result}
+    row.details = {
+        **row.details,
+        "local_exit": result,
+        **({"training_account_followup_required": account_followup} if not activated else {}),
+    }
     fact = confirmed_exit_subsidy(row, candidates[row.training_candidate])
     if fact:
         publish_subsidy(actor, int(row.training_candidate), fact)

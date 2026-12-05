@@ -220,7 +220,8 @@ def _issue_material_link(actor, *, number, reusable=False, **binding):
     previous = OnboardingMaterialIntake.objects.filter(**binding)
     if not reusable and previous.filter(submitted_at__isnull=False).exists():
         raise HttpError(409, "该办理已提交资料，请由人事核对")
-    previous.filter(submitted_at__isnull=True).filter(_unexpired()).update(expires_at=now)
+    if not reusable:
+        previous.filter(submitted_at__isnull=True).filter(_unexpired()).update(expires_at=now)
     token = token_urlsafe(32)
     intake = OnboardingMaterialIntake.objects.create(
         **binding,

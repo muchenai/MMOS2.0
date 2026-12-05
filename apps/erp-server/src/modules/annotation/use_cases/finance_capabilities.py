@@ -75,7 +75,7 @@ def finance_capabilities(actor, result, *, scopes=None):
     edits = {
         "annotation.create_customer": (
             "customer",
-            ("customer_name", "customer_full_name", "taxpayer_id"),
+            ("customer_name",),
         ),
         "annotation.set_customer_status": ("customer", ("status",)),
         "annotation.allocate_cash_entry": ("cash", ("allocation_amount",)),
@@ -134,11 +134,23 @@ def finance_capabilities(actor, result, *, scopes=None):
             operations[code] = False
         else:
             operations[code] = True
+    reveal_code = "annotation.reveal_part_time_identity"
     link_code = "annotation.link_part_time_settlement_person"
-    if operations[link_code]:
+    if operations[link_code] or operations[reveal_code]:
         from modules.integration.services import part_time_settlement_is_finance
 
-        operations[link_code] &= part_time_settlement_is_finance(actor)
+        is_finance = part_time_settlement_is_finance(actor)
+        operations[link_code] &= is_finance
+        operations[reveal_code] &= (
+            is_finance or operations["annotation.view_part_time_settlements_all"]
+        )
+        if is_finance and not operations["annotation.view_part_time_settlements_all"]:
+            attachment_ok = (
+                fields["finance_approval"]["approval_type"]["read"] == "full"
+                and fields["finance_approval"]["attachments"]["read"] == "full"
+            )
+            operations[reveal_code] &= attachment_ok
+            operations[link_code] &= attachment_ok
     if allowed:
         from .operations.cash_balance import balance_capabilities
 
@@ -184,11 +196,16 @@ def _settlement_actions(actor, operations, context):
     actions = {
         "annotation.create_settlement_invoice": (
             "invoice",
-            ("invoice_no", "issued_on", "amount", "invoice_file"),
+            ("invoice_no", "issued_on", "invoice_file"),
+            ("amount",),
         ),
-        "annotation.reverse_settlement_invoice": ("invoice", ("reason", "reversal_evidence_url")),
-        "annotation.create_settlement_receipt": ("receipt", ("amount", "received_on")),
-        "annotation.allocate_settlement_receipt": ("receipt", ("amount",)),
+        "annotation.reverse_settlement_invoice": (
+            "invoice",
+            ("reason", "reversal_evidence_url"),
+            (),
+        ),
+        "annotation.create_settlement_receipt": ("receipt", ("amount", "received_on"), ()),
+        "annotation.allocate_settlement_receipt": ("receipt", ("amount",), ()),
     }
     if not any(operations.get(code) for code in actions):
         return
@@ -199,7 +216,7 @@ def _settlement_actions(actor, operations, context):
         .distinct()
     )
     access = {}
-    for code, (resource, required) in actions.items():
+    for code, (resource, required, readable) in actions.items():
         if not operations.get(code):
             continue
         possible = False
@@ -214,7 +231,9 @@ def _settlement_actions(actor, operations, context):
                 access[key] = finance_field_access(
                     actor, resource, owner_person_id=owner, context=context
                 )
-            if all(access[key][field]["editable"] for field in required):
+            if all(access[key][field]["editable"] for field in required) and all(
+                access[key][field]["read"] == "full" for field in readable
+            ):
                 possible = True
                 break
         operations[code] = possible

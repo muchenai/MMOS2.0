@@ -276,7 +276,8 @@ def test_hr_direct_entry_link_creates_unbound_real_intake(settings, django_user_
 
     old_link = services.issue_manual_material_link(hr)
     link = services.issue_manual_material_link(hr)
-    assert services.exchange_material_link(old_link["path"].split("#")[1]) is None
+    old_intake_id = services.exchange_material_link(old_link["path"].split("#")[1])
+    assert old_intake_id is not None
     path, token = link["path"].split("#")
     browser = Client()
     response = browser.get(path, {"token": token})
@@ -284,6 +285,7 @@ def test_hr_direct_entry_link_creates_unbound_real_intake(settings, django_user_
     intake_id = services.exchange_material_link(token)
 
     assert intake_id is not None
+    assert intake_id != old_intake_id
     intake = OnboardingMaterialIntake.objects.select_related("offer_source").get(pk=intake_id)
     assert intake.recruitment_number == ""
     assert intake.candidate_id is None
