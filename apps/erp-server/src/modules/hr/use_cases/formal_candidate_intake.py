@@ -51,14 +51,16 @@ def formal_candidate_refresh_limit(source):
 
 
 def formal_candidate_refresh_page(
-    source, *, after, through, limit, arrival_from=None, arrival_through=None
+    source, *, after, through, limit, arrival_from=None, arrival_through=None, name=None
 ):
     rows = CandidateSourceRecord.objects.filter(source=source, pk__gt=after, pk__lte=through)
     if arrival_from and arrival_through:
         rows = rows.filter(
             candidate__details__arrival_date__gte=arrival_from,
             candidate__details__arrival_date__lte=arrival_through,
-        ).exclude(candidate__training_checkouts__match_state="matched")
+        )
+    if name:
+        rows = rows.filter(candidate__details__name__icontains=name.strip())
     return list(rows.order_by("pk").values_list("pk", "record_id")[:limit])
 
 

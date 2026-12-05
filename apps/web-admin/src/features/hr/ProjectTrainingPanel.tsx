@@ -250,7 +250,7 @@ export function ProjectTrainingPanel({
         column={2}
         items={[
           { key: "days", label: "本次培训周期", children: `${training.locked_days} 个工作日` },
-          { key: "start", label: "开始日期", children: training.started_on },
+          { key: "start", label: "培训开始日期", children: training.started_on },
           {
             key: "deadline",
             label: "评定截止",

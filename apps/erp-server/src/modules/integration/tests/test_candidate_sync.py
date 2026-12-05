@@ -724,3 +724,88 @@ def test_preview_candidate_sync_returns_live_matches_and_sync_status(
     assert [item["sync_status"] for item in preview["items"]] == ["existing", "new_internal"]
     assert preview["items"][1]["name"] == "蛋小黄"
     assert candidate_sync._part_time({"role": "工程师"}, config, {"工程师", "兼职"}) is False
+
+
+@pytest.mark.django_db
+def test_supplement_interval_refreshes_rescheduled_checked_out_known_record(
+    verified_configuration, monkeypatch
+):
+    from datetime import date
+
+    from modules.hr.models import TrainingCheckout
+
+    config = current_candidate_sync_config()
+    candidate_sync.hr.apply_formal_candidate_observation(
+        source=config.source,
+        record_id="recSuppMoved",
+        batch_id=1,
+        mapping_version=1,
+        observed_at=MIDNIGHT,
+        source_modified_ms=STAMP,
+        snapshot={
+            "name": "新人",
+            "role": "工程师",
+            "arrival_date": "2026-11-17",
+            "first_day_status": "培训中",
+        },
+        is_part_time=False,
+        kind="supplement",
+        business_date=MIDNIGHT.date(),
+        conditions={"name": "新人", "arrival_from": "2026-11-01", "arrival_through": "2026-11-30"},
+        scope_map={"projects": {}, "departments": {}},
+        number_status="missing",
+    )
+    candidate = Candidate.objects.get()
+    TrainingCheckout.objects.create(
+        identity_key="checked-out-supp-moved",
+        identity_app_id="app",
+        identity_tenant="tenant",
+        identity_open_id="open-supp-moved",
+        name="新人",
+        phone="13800000001",
+        training_location="金山大厦4108",
+        intention="participate",
+        business_date=MIDNIGHT.date(),
+        match_state="matched",
+        candidate=candidate,
+    )
+    actor, _ = create_ready_actor(verified_configuration, suffix="supplement-reschedule")
+    actor.user_permissions.add(
+        Permission.objects.get(
+            content_type__app_label="integration", codename="supplement_candidates"
+        )
+    )
+    looked_up = []
+
+    class Reader:
+        def __init__(self, source):
+            pass
+
+        def verify_candidate_schema(self, mapping):
+            return {key: key for key in mapping}, {"工程师", "兼职"}
+
+        def search_page(self, names, conditions, *, cursor=""):
+            return [], "", 0
+
+        def known_records(self, ids):
+            looked_up.extend(ids)
+            result = raw_record("recSuppMoved", modified=STAMP + 1)
+            result["fields"]["arrival_date"] = int(
+                datetime(2026, 12, 10, tzinfo=candidate_sync.BUSINESS_TZ).timestamp() * 1000
+            )
+            return [result]
+
+    monkeypatch.setattr(candidate_sync, "CandidateReader", Reader)
+    result = candidate_sync.request_candidate_sync(
+        actor,
+        kind="supplement",
+        request_key="supplement-old-range",
+        name="新人",
+        arrival_from=date(2026, 11, 1),
+        arrival_through=date(2026, 11, 30),
+    )
+    job = CandidateSyncJob.objects.get(public_id=result["id"])
+    assert candidate_sync.run_candidate_sync(job.pk) == "PARTIAL"
+    assert looked_up == ["recSuppMoved"]
+    assert Candidate.objects.get().details["arrival_date"] == "2026-12-10"
+    assert job.items.get().from_known_refresh
