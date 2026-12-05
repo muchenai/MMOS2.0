@@ -2,11 +2,14 @@
 
 from dataclasses import dataclass
 
-from modules.payroll.services import can_manage_position_costs
-
 from ...decisions import ActionDecision
 from .access import authorization
-from .amount_access import amount_permissions, permits_metric, standing_amount_permissions
+from .amount_access import (
+    amount_permissions,
+    permits_metric,
+    standing_amount_permissions,
+    standing_cost_detail_permission,
+)
 
 
 @dataclass(frozen=True)
@@ -38,8 +41,13 @@ def cost_visibility_decision(actor, project, *, auth=None):
         )
         for key, allowed in permissions.items()
     }
-    detail_eligible = can_manage_position_costs(actor)
+    detail_eligible = standing_cost_detail_permission(actor, project, auth)
     standing_cost = standing_amount_permissions(project, auth)["cost"]
+    detail_reason = (
+        "permission.project_cost_details_not_allowed"
+        if auth["granular"]
+        else "permission.position_cost_management_required"
+    )
     return CostVisibilityDecision(
         **fields,
         margin=ActionDecision(
@@ -49,6 +57,6 @@ def cost_visibility_decision(actor, project, *, auth=None):
         details=ActionDecision(
             standing_cost and detail_eligible,
             reason_codes=(() if standing_cost else ("permission.operating_cost_not_allowed",))
-            + (() if detail_eligible else ("permission.position_cost_management_required",)),
+            + (() if detail_eligible else (detail_reason,)),
         ),
     )

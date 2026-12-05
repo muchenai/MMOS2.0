@@ -7,6 +7,7 @@ AMOUNT_CODES = {
     "cost": "view_operating_cost",
     "profit": "view_operating_profit",
 }
+DETAIL_CODE = "view_project_cost_details"
 
 
 def standing_amount_permissions(project, auth):
@@ -21,6 +22,21 @@ def standing_amount_permissions(project, auth):
         )
         for key, code in AMOUNT_CODES.items()
     }
+
+
+def standing_cost_detail_permission(actor, project, auth):
+    person_id = auth["routing_subject"]["person_id"]
+    if not standing_read(auth, project):
+        return False
+    if not auth["granular"]:
+        from modules.payroll.services import can_manage_position_costs
+
+        return can_manage_position_costs(actor)
+    return not _denied(auth, DETAIL_CODE, project.pm_id) and _matches(
+        auth["scopes"].get("annotation." + DETAIL_CODE, "none"),
+        project.pm_id,
+        person_id,
+    )
 
 
 def amount_permissions(actor, project, *, auth=None):

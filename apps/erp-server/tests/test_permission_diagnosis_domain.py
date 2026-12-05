@@ -251,6 +251,7 @@ def test_cost_aggregate_and_details_are_independent_without_cost_queries(
     with CaptureQueriesContext(connection) as queries:
         result = facts(evaluator, c.actor, c.project, "project_cost.view", "project")
     fields = {row["key"]: row for row in result["field_access"]}
+    assert "annotation.view_project_cost_details" in result["permission_codes"]
     assert result["qualified"] is True
     assert fields["cost"]["allowed"] is True
     assert fields["details"]["allowed"] is False
@@ -266,6 +267,9 @@ def test_cost_aggregate_and_details_are_independent_without_cost_queries(
         )
     )
     assert all(row["sql"].lstrip().upper().startswith("SELECT") for row in queries)
+    grant_operation(c.person, "annotation.view_project_cost_details", "self")
+    granted = facts(evaluator, c.actor, c.project, "project_cost.view", "project")
+    assert {row["key"]: row["allowed"] for row in granted["field_access"]}["details"] is True
     denied = facts(evaluator, c.actor, c.other, "project_cost.view", "project")
     assert not denied["qualified"]
     assert all(not row["allowed"] for row in denied["field_access"])
@@ -295,6 +299,7 @@ def test_legacy_allows_existing_coarse_authority_without_false_granular_dependen
     assert cost["qualified"] is True
     assert all(row["allowed"] for row in cost["field_access"])
     assert "annotation.view_operating_cost" not in cost["permission_codes"]
+    assert "annotation.view_project_cost_details" not in cost["permission_codes"]
 
 
 def test_options_are_bounded_metadata_not_subject_scope(ctx, evaluator):

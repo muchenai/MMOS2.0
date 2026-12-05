@@ -367,6 +367,45 @@ def test_scoped_reader_cannot_see_person_costs_or_other_project(costs, settings)
         query(costs)
 
 
+def test_scoped_reader_with_standalone_detail_permission_sees_own_person_costs_only(
+    costs, settings
+):
+    from modules.annotation.services import project_cost_profit
+
+    actor, person, project, _, _ = costs
+    activate_granular_permissions()
+    actor.is_superuser = False
+    actor.save()
+    grant_operation(person, "annotation.view_project", "self")
+    grant_operation(person, "annotation.view_operating_reports", "self")
+    grant_operation(person, "annotation.view_operating_cost", "self")
+    grant_operation(person, "annotation.view_project_cost_details", "self")
+    own = query(costs)
+    assert own["can_view_details"] is True
+    assert own["row_count"] == 2
+    assert len(own["rows"]) == 2
+    assert own["totals"]["cost"]["value"] == "262"
+
+    reader, reader_person = create_ready_actor(settings, suffix="cost-detail-other")
+    grant_operation(reader_person, "annotation.view_project", "all")
+    grant_operation(reader_person, "annotation.view_operating_reports", "all")
+    grant_operation(reader_person, "annotation.view_operating_cost", "all")
+    grant_operation(reader_person, "annotation.view_project_cost_details", "self")
+    foreign = project_cost_profit(reader, project.pk)
+    assert foreign["can_view_details"] is False
+    assert foreign["rows"] == []
+    assert foreign["row_count"] == 0
+    assert foreign["totals"]["cost"]["permitted"] is True
+    assert foreign["totals"]["cost"]["value"] == "262"
+
+    grant_operation(reader_person, "annotation.view_project_cost_details", "all")
+    granted_all = project_cost_profit(reader, project.pk)
+    assert granted_all["can_view_details"] is True
+    assert granted_all["row_count"] == 2
+    assert len(granted_all["rows"]) == 2
+    assert granted_all["totals"]["cost"]["value"] == "262"
+
+
 def test_new_cost_version_uses_business_month_and_explicit_missing_is_not_old_price(costs):
     PositionCostVersion.objects.create(
         position=costs[1].position,

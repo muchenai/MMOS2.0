@@ -707,6 +707,8 @@ def business_permission_dependencies(permission_code: str) -> tuple[str, ...]:
         return ("hr.view_people",)
     if permission_code == "payroll.maintain_cost_grade_rates":
         return ("payroll.view_position_costs",)
+    if permission_code == "annotation.view_project_cost_details":
+        return ("annotation.view_operating_cost",)
     if permission_code in REFINED_DEPENDENCIES:
         return REFINED_DEPENDENCIES[permission_code]
     if permission_code == "annotation.view_project_incentive_plans":
@@ -957,6 +959,13 @@ BUSINESS_CATALOG.update(
         code: PermissionDefinition(name, obj, action, scopes, "integrated")
         for code, name, obj, action, scopes in REFINED_DEFINITIONS
     }
+)
+BUSINESS_CATALOG["annotation.view_project_cost_details"] = PermissionDefinition(
+    "查看项目人员成本明细",
+    "operating_amount",
+    "view_project_cost_details",
+    ("self", "all"),
+    "integrated",
 )
 
 BUSINESS_CATALOG[FINANCE_WORKSPACE] = PermissionDefinition(

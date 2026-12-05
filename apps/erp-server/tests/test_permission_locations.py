@@ -108,6 +108,12 @@ def test_known_misfiled_permissions_land_on_their_menu_pages():
     }
     assert {code: items[code]["page_key"] for code in expected} == expected
     assert items["annotation.view_cash_balance"]["page_area"] == "收支分析"
+    detail = items["annotation.view_project_cost_details"]
+    assert (detail["page_key"], detail["page_area"], detail["kind"]) == (
+        "projects",
+        "项目详情 · 成本与利润",
+        "operation",
+    )
     # The finance home is the workbench's first tab, not a finance menu item.
     assert PAGES["finance_home"].path == ("工作台", "财务首页")
     assert not PAGES["finance_home"].in_navigation
@@ -151,7 +157,7 @@ def test_finance_fields_carry_backend_labels_for_every_resource():
 
 def test_descriptions_moved_from_frontend_overlay_are_served():
     items = items_by_code()
-    assert len(DESCRIPTIONS) == 47
+    assert len(DESCRIPTIONS) == 48
     for code in DESCRIPTIONS:
         assert items[code]["description"] == DESCRIPTIONS[code]
     assert items["annotation.view_acceptance_history"]["description"].startswith("独立查看")

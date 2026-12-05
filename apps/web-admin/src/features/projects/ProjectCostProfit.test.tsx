@@ -162,8 +162,10 @@ it('does not render personnel rates for summary-only access', async () => {
   get.mockResolvedValue(ok({ ...data, rows: [], can_view_details: false, row_count: 0 }));
   render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
   await screen.findByText('1,000.00');
+  expect(screen.queryByRole('tab', { name: '人员成本明细' })).not.toBeInTheDocument();
   expect(screen.queryByText('岗位小时成本')).not.toBeInTheDocument();
   expect(screen.queryByText('测试甲')).not.toBeInTheDocument();
+  expect(screen.getByText('人员成本明细需「查看项目人员成本明细」权限。')).toBeVisible();
 });
 
 it.each([
@@ -239,6 +241,7 @@ it('renders restricted cost and profit as permissions, not unknown or zero monet
   expect(screen.queryByText('数据不完整')).not.toBeInTheDocument();
   expect(screen.queryByText('含未确认数据')).not.toBeInTheDocument();
   expect(screen.queryByText('测试甲')).not.toBeInTheDocument();
+  expect(screen.getByText('无人员成本明细查看权限。')).toBeVisible();
 });
 
 it('separates pending financial settlement from operating cost and masks unauthorized settlement data', async () => {
