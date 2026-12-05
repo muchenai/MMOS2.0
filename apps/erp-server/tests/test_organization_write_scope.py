@@ -335,3 +335,28 @@ def test_local_assignment_cannot_get_global_organization_options(roster, kind):
         deny.departments.add(r.other)
     assert r.client.get("/api/v1/organization/department-options").status_code == 403
     assert hr.assignment_options(r.actor, r.peer.pk)["company_id"] == r.company.pk
+
+
+def test_completely_denied_object_scope_has_no_grant(roster):
+    from modules.iam import services as iam
+    from modules.iam.types import OrganizationObjectScope
+    from modules.iam.use_cases.organization_scope import business_object_scope
+
+    assert not OrganizationObjectScope(
+        company_id=1, allow_people=frozenset({5}), deny_people=frozenset({5})
+    ).has_grant
+    assert not OrganizationObjectScope(
+        company_id=1, allow_departments=frozenset({10}), deny_departments=frozenset({10})
+    ).has_grant
+
+    r = roster
+    allow = grant_operation(r.person, "hr.edit_person", "people")
+    allow.people.add(r.outsider)
+    deny = grant_operation(r.person, "hr.edit_person", "departments", effect="deny")
+    deny.departments.add(r.other)
+    assert iam.business_permission_scope(r.actor, "hr.edit_person") == "none"
+    assert not iam.business_has_permission(r.actor, "hr.edit_person")
+    with pytest.raises(PermissionDenied):
+        business_object_scope(r.actor, "hr.edit_person")
+    with pytest.raises(PermissionDenied):
+        iam.require_business_permission(r.actor, "hr.edit_person")

@@ -7,6 +7,7 @@ from datetime import timedelta
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 from ninja.errors import HttpError
@@ -324,9 +325,9 @@ def _save_create_receipt(job, identity, open_id, created_at):
     current.receipt_created_at = current.receipt_created_at or created_at
     current.save(update_fields=["receipt_open_id", "receipt_created_at", "updated_at"])
     if PendingOnboarding.objects.filter(
+        Q(details__has_key="training_terminated_at") | Q(details__has_key="local_exit"),
         pk=current.onboarding_id,
         status="TERMINATED",
-        details__has_key="training_terminated_at",
     ).exists():
         observe_late_account_receipt(current)
         return

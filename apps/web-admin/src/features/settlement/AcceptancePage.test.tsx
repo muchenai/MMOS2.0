@@ -179,3 +179,35 @@ it.each([1, 2])("uses the full editor for workflow %s from acceptance management
   expect(form.getByRole("button", { name: "提交验收" })).toBeInTheDocument();
   expect(form.queryByLabelText("批次名称")).not.toBeInTheDocument();
 });
+
+it("exposes tax details and tax correction inside the detail modal in GRANULAR mode", async () => {
+  const granularBatch: Acceptance = {
+    ...batch,
+    workflow_version: 2,
+    status: "ACCEPTED",
+    tax_basis: "INCLUSIVE",
+    tax_amount: "6.79",
+    net_amount: "113.21",
+    tax_confirmed_at: "2026-11-06T00:00:00Z",
+    can_correct_tax: true,
+  };
+  get.mockImplementation((path: string) =>
+    Promise.resolve(ok(path.endsWith("/acceptances") ? { count: 1, items: [granularBatch], summary: {} } : { count: 0, items: [] })),
+  );
+  render(
+    <AppProviders>
+      <AcceptancePage
+        canCreate={false}
+        capabilities={{ permissions_mode: "GRANULAR", operations: {} } as never}
+        navigate={vi.fn()}
+      />
+    </AppProviders>,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "查看详情" }));
+  const modal = screen.getByRole("dialog");
+  expect(within(modal).getByText("原单是否含税")).toBeInTheDocument();
+  expect(within(modal).getByText("含税")).toBeInTheDocument();
+  expect(within(modal).getByText("6.79")).toBeInTheDocument();
+  expect(within(modal).getByText("113.21")).toBeInTheDocument();
+  expect(within(modal).getByRole("button", { name: "更正验收税额" })).toBeInTheDocument();
+});

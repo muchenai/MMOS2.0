@@ -1,6 +1,7 @@
 """Explicit financial grants for tests exercising existing domain prerequisites."""
 
-from granular_helpers import grant_operation
+from tests.granular_helpers import grant_operation
+
 from modules.iam.finance_field_catalog import FINANCE_FIELDS
 
 

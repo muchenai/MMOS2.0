@@ -18,6 +18,7 @@ from modules.audit.services import record_business_operation
 from modules.hr.models import Person
 from modules.iam.services import (
     active_person_id,
+    application_scope_allows,
     business_has_permission,
     business_permissions_enabled,
     finance_field_access,
@@ -516,17 +517,41 @@ def _visible_requirements(actor, *, authorization):
         ).order_by("-id")
         rows = rows.alias(_claim_pm=Subquery(current.values("responsible_pm_id")[:1]))
         claimed = Q(status__in=("CLAIMING", "CLAIMED"), _claim_pm__isnull=False)
-        code = "annotation.view_application" if granular else "annotation.view_project"
-        scope = authorization.scopes.get(code, "none")
-        if scope == "self":
-            claimed &= (
-                Q(_claim_pm=authorization.person_id) if authorization.person_id else Q(pk__in=[])
+        if granular:
+            own_ok = authorization.person_id is not None and application_scope_allows(
+                authorization.application_context,
+                "annotation.view_application",
+                owner_person_id=authorization.person_id,
+                assigned=False,
             )
-        elif scope == "all_except_self":
-            if authorization.person_id:
-                claimed &= ~Q(_claim_pm=authorization.person_id)
-        elif scope != "all":
-            claimed &= Q(pk__in=[])
+            other_ok = application_scope_allows(
+                authorization.application_context,
+                "annotation.view_application",
+                owner_person_id=None,
+                assigned=False,
+            )
+            if own_ok and other_ok:
+                pass
+            elif own_ok:
+                claimed &= Q(_claim_pm=authorization.person_id)
+            elif other_ok:
+                if authorization.person_id is not None:
+                    claimed &= ~Q(_claim_pm=authorization.person_id)
+            else:
+                claimed &= Q(pk__in=[])
+        else:
+            scope = authorization.scopes.get("annotation.view_project", "none")
+            if scope == "self":
+                claimed &= (
+                    Q(_claim_pm=authorization.person_id)
+                    if authorization.person_id
+                    else Q(pk__in=[])
+                )
+            elif scope == "all_except_self":
+                if authorization.person_id:
+                    claimed &= ~Q(_claim_pm=authorization.person_id)
+            elif scope != "all":
+                claimed &= Q(pk__in=[])
         rows = rows.filter(available | claimed)
     return rows
 

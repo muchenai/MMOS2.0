@@ -55,6 +55,7 @@ from .use_cases.business_authorization import (  # noqa: F401
     business_permission_catalog,
     business_permission_scope,
     business_permissions_enabled,
+    interactive_user,
     project_member_iam_subjects,
     require_business_permission,
 )
@@ -116,7 +117,10 @@ from .use_cases.integration_authorization import (
 from .use_cases.lifecycle_access import (
     existing_rights_employment as existing_rights_employment,
 )
-from .use_cases.lifecycle_access import person_access_ended
+from .use_cases.lifecycle_access import (
+    linked_person_access_blocked,
+    person_access_ended,
+)
 from .use_cases.lifecycle_access import (
     revoke_resigned_person_access as revoke_resigned_person_access,
 )
@@ -326,7 +330,12 @@ def resolve_identity(profile):
     if not grant:
         raise LoginRejected("employee_not_provisioned")
     user = User.objects.select_for_update().get(pk=grant.user_id)
-    if not user.is_active or interactive_login_forbidden(user.pk) or person_access_ended(user.pk):
+    if (
+        not user.is_active
+        or interactive_login_forbidden(user.pk)
+        or person_access_ended(user.pk)
+        or linked_person_access_blocked(user.pk)
+    ):
         raise LoginRejected("account_inactive")
     identity = FeishuIdentity.objects.filter(
         app_id=settings.FEISHU_CLIENT_ID,
@@ -398,6 +407,7 @@ def validate_interactive_identity(user, identity_id, auth_version):
         or grant.employee_no != identity.employee_no
         or grant.tenant_key != identity.tenant_key
         or person_access_ended(user.pk)
+        or linked_person_access_blocked(user.pk)
     )
 
 
@@ -471,9 +481,12 @@ def provision_access(*, tenant_key, employee_no, display_name, administrator=Fal
 
 @transaction.atomic
 def disable_access(*, user_id, actor):
-    if not actor.is_active or not actor.is_superuser:
+    if not isinstance(actor, User) or actor._state.adding:
         raise PermissionDenied
     lock_structure_mutation()
+    actor = interactive_user(actor)
+    if not actor or not actor.is_superuser:
+        raise PermissionDenied
     # 与登录一致：先锁授权记录，再锁用户，避免反向加锁死锁。
     grant = LoginGrant.objects.select_for_update().get(user_id=user_id)
     user = User.objects.select_for_update().get(pk=user_id)
@@ -484,6 +497,7 @@ def disable_access(*, user_id, actor):
 
 from .finance_field_catalog import mask_finance_value  # noqa: E402, F401
 from .use_cases.application_authorization import (  # noqa: E402, F401
+    APPLICATION_OPERATIONS,
     application_authorization,
     application_entry_allowed,
     application_has_permission,

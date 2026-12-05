@@ -17,6 +17,7 @@ import type { Capabilities } from "../projects/api";
 import { canUseObjectAction } from "../projects/permissions";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { AcceptanceDetailPage } from "./AcceptanceDetailPage";
+import { AcceptanceTaxCorrection } from "./AcceptanceTax";
 import { handoffFailureMessage } from "./handoffMessage";
 const materialLink = (value: string) => value && safeLink(value) ? <a href={value} target="_blank" rel="noreferrer">打开资料</a> : "—";
 const labels: Record<string, string> = { DRAFT: "草稿", SUBMITTED: "待审核", INTERNAL_APPROVED: "待客户确认", NEEDS_CHANGES: "已退回", WITHDRAWN: "已撤回", PROCESSING: "财务交接中", ACCEPTED: "已生效", VOIDED: "已作废" };
@@ -64,10 +65,14 @@ export function AcceptanceTable({ items, capabilities, navigate, onChanged, onDe
           { key: "evidence", label: "客户确认凭证", children: materialLink(selected.evidence_url) },
           { key: "date", label: "客户确认日期", children: selected.confirmed_on || "—" },
         ]),
+        { key: "taxBasis", label: "原单是否含税", children: selected.tax_basis === "INCLUSIVE" ? "含税" : selected.tax_basis === "EXCLUSIVE" ? "不含税" : "待确认" },
+        { key: "taxAmount", label: "本批实际税额（元）", children: selected.tax_amount ?? (selected.tax_basis === "EXCLUSIVE" ? "未填写" : "待确认") },
+        { key: "taxNet", label: "已确认不含税金额（元）", children: selected.net_amount ?? "原单金额（税额待确认）" },
         { key: "scope", label: "交付范围", span: "filled", children: selected.delivery_scope },
         { key: "material", label: "交付材料", children: materialLink(selected.material_url) },
         { key: "final", label: "最终批次", children: selected.is_final ? "是" : "否" },
       ]} />
+        {selected.can_correct_tax && <div style={{ marginTop: 12 }}><AcceptanceTaxCorrection batch={selected} onChanged={onChanged} onDenied={onDenied} /></div>}
         {canUseObjectAction(capabilities, "annotation.view_acceptance_history", selected.can_view_history) && <section>
           <h3>操作记录</h3>
           <AcceptanceHistory revisions={selected.revisions} />

@@ -1238,3 +1238,27 @@ def test_batched_approvers_keep_each_applications_owner_intersection(ctx):
     result = services.applications(ctx.actor)
     flags = {row["id"]: row["can_submit"] for row in result["items"]}
     assert flags == {ctx.application.pk: True, same_owner_as_reviewer.pk: False}
+
+
+def test_assigned_application_scope_preserved_in_business_explanation_and_deny(ctx):
+    from modules.iam import services as iam
+    from modules.iam.use_cases.business_authorization import business_explanation
+
+    grant_operation(ctx.other_person, "annotation.view_application", "assigned")
+    grant_operation(ctx.other_person, "annotation.approve_application", "assigned")
+    info = business_explanation(ctx.other_person)
+    scopes = {row["permission_code"]: row["effective_scope"] for row in info["operations"]}
+    assert scopes["annotation.view_application"] == "restricted"
+    assert scopes["annotation.approve_application"] == "restricted"
+    assert iam.business_has_permission(ctx.other, "annotation.approve_application") is True
+    # Assigned-only reviewer must not qualify as an unrouted fallback reviewer.
+    assert all(uid != ctx.other.pk for uid, *_ in iam.project_reviewer_candidates())
+
+    # allow: all + deny: assigned must report restricted (not all).
+    grant_operation(ctx.person, "annotation.approve_application", "all")
+    grant_operation(ctx.person, "annotation.approve_application", "assigned", effect="deny")
+    info_denied = business_explanation(ctx.person)
+    denied_scopes = {
+        row["permission_code"]: row["effective_scope"] for row in info_denied["operations"]
+    }
+    assert denied_scopes["annotation.approve_application"] == "restricted"

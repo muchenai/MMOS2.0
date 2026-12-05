@@ -4,7 +4,12 @@ from django.core.exceptions import PermissionDenied
 from django.utils import timezone
 
 from .finance_approval_access import actor_for_finance, finance_record_rows
-from .finance_payment_targets import PAYMENT_TYPES, ZERO, finance_payment_totals
+from .finance_payment_targets import (
+    PAYMENT_TYPES,
+    REFUNDABLE_PAYMENT_TYPES,
+    ZERO,
+    finance_payment_totals,
+)
 
 # Cash totals are read per batch so the query count does not grow with the ledger.
 _BATCH = 1000
@@ -40,17 +45,21 @@ def finance_approval_payment_summary(actor, *, approval_type=None):
     for start in range(0, len(facts), _BATCH):
         batch = facts[start : start + _BATCH]
         paid = finance_payment_totals([pk for pk, *_ in batch])
+        refundable = [pk for pk, kind, *_ in batch if kind in REFUNDABLE_PAYMENT_TYPES]
         claims = [pk for pk, kind, *_ in batch if kind == "EXPENSE_CLAIM"]
-        net = finance_approval_net_cash_totals(claims) if claims else {}
+        net = finance_approval_net_cash_totals(refundable) if refundable else {}
         offsets = expense_loan_offset_totals(claims) if claims else {}
         for pk, kind, amount, conclusion in batch:
             gross = paid.get(pk, ZERO)
             paid_total += gross
             if conclusion != "APPROVED" or amount is None:
                 continue
-            # A claim is settled by its net cash plus the loans offset against it.
+            # Refundable payments settle by net cash (plus loan offsets for expense claims);
+            # loan repayments do not reopen a loan approval for re-disbursement.
             settled = (
-                net.get(pk, ZERO) + offsets.get(pk, ZERO) if kind == "EXPENSE_CLAIM" else gross
+                net.get(pk, ZERO) + (offsets.get(pk, ZERO) if kind == "EXPENSE_CLAIM" else ZERO)
+                if kind in REFUNDABLE_PAYMENT_TYPES
+                else gross
             )
             unpaid = max(amount - settled, ZERO)
             if unpaid > ZERO:

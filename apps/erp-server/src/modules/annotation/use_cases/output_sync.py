@@ -488,6 +488,9 @@ def execute_output_sync(job_id):
                     column_missing="有效产出量" in snapshot.missing_columns,
                 )
                 before = fact.normalized_fields if fact else {}
+                incoming_person_id = (
+                    fields["person"].pk if fields.get("person") is not None else None
+                )
                 changed = (
                     not fact
                     or before != fields["normalized_fields"]
@@ -495,6 +498,9 @@ def execute_output_sync(job_id):
                     or fact.record_kind != fields["record_kind"]
                     or fact.person_type_snapshot != fields.get("person_type_snapshot", {})
                     or fact.effective_quantity != fields["effective_quantity"]
+                    or fact.person_id != incoming_person_id
+                    or fact.person_key != fields["person_key"]
+                    or fact.business_key != fields["business_key"]
                 )
                 if not changed:
                     fact.last_job = current

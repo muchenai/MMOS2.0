@@ -95,7 +95,7 @@ function ManualIntakePanel({ link, pending, error, generate }: {
           <Button loading={pending} onClick={() => void generate()}>生成填写链接</Button>
         </Space>
         <Typography.Text type="secondary">
-          {link.expires ? `有效至 ${formatDateTime(link.expires)}。` : "长期有效。"}重新生成后，上一条链接将失效。
+          {link.expires ? `有效至 ${formatDateTime(link.expires)}。` : "长期有效。"}每次生成独立链接，不会使已发放的未提交链接失效。
         </Typography.Text>
       </Space>} />}
     {!link && <Button loading={pending} onClick={() => void generate()}>生成填写链接</Button>}

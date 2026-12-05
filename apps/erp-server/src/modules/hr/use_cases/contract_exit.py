@@ -246,6 +246,9 @@ def terminate_main_contracts_for_exit(
 
 def apply_late_signature_exit(contract, *, person_id, reason: str) -> str | None:
     """签署或合同记录迟到时，重新应用该人员已生效的离职事实。"""
+    person = Person.objects.filter(pk=person_id).only("employment_status").first()
+    if person is None or person.employment_status != Person.EmploymentStatus.LEFT:
+        return None
     resignation = (
         Resignation.objects.filter(person_id=person_id, status="APPLIED")
         .order_by("-last_working_date", "-pk")

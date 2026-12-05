@@ -49,28 +49,22 @@ NOTICE = (
 
 
 def require(actor, write=False):
-    from .business_authorization import business_has_permission, business_permissions_enabled
-    from .lifecycle_access import person_access_ended
+    from .business_authorization import (
+        business_has_permission,
+        business_permissions_enabled,
+        interactive_user,
+    )
 
-    if not actor or person_access_ended(actor.pk):
+    user = interactive_user(actor)
+    if not user:
         raise PermissionDenied
-
     if business_permissions_enabled():
-        user = User.objects.filter(pk=getattr(actor, "pk", None), is_active=True).first()
-        if user and (
-            user.is_superuser
-            or not write
-            and business_has_permission(user, "iam.view_permission_management")
+        if user.is_superuser or (
+            not write and business_has_permission(user, "iam.view_permission_management")
         ):
             return
         raise PermissionDenied
-    if (
-        not actor
-        or not actor.is_active
-        or not (
-            actor.is_superuser or (not write and actor.has_perm("iam.view_permission_management"))
-        )
-    ):
+    if not (user.is_superuser or (not write and user.has_perm("iam.view_permission_management"))):
         raise PermissionDenied
 
 
@@ -431,6 +425,7 @@ def matches(binding, person, assignment, context):
 
 def explanation(person, now, context=None):
     from .business_authorization import business_explanation, business_permissions_enabled
+    from .company_qualification import employee_valid
 
     context = context or evaluation_context(now)
     granular = context["granular"] if "granular" in context else business_permissions_enabled()
@@ -439,24 +434,19 @@ def explanation(person, now, context=None):
     access_ended = person.pk in context["access_ended"] or bool(
         link and link.user_id in context["access_ended_users"]
     )
+    person_ok = employee_valid(person, resigning=context.get("resignation_pending", frozenset()))
     ready = bool(
         not access_ended
+        and person_ok
         and link
         and link.user.is_active
         and grant
         and grant.is_active
         and grant.tenant_key in settings.FEISHU_ALLOWED_TENANT_KEYS
         and grant.employee_no == person.employee_no
-        and person.status == "ACTIVE"
-        and person.person_type == "INTERNAL"
         and (link.user_id, grant.tenant_key, person.employee_no) in context["identities"]
     )
-    eligible = (
-        not access_ended
-        and person.status == "ACTIVE"
-        and person.person_type == "INTERNAL"
-        and (not link or link.user.is_active)
-    )
+    eligible = not access_ended and person_ok and (not link or link.user.is_active)
     assignment = current_assignment(person, context) if eligible else None
     operations = {}
     scopes = []
@@ -521,7 +511,7 @@ def explanation(person, now, context=None):
                     valid_until=None,
                 )
             )
-    if not access_ended and link and link.user.is_active and link.user.is_superuser:
+    if not access_ended and person_ok and link and link.user.is_active and link.user.is_superuser:
         operations = {
             key: dict(
                 permission_code=key,

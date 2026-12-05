@@ -13,7 +13,83 @@ from ..output_person_types import source_field_value
 from .access import authorization, can_edit, current_week
 from .amount_access import aggregate_amount_permissions, amount_permissions, permits_metric
 from .dashboard import KEYS, _period, _period_reports, _projects, confirmation_counts, scoped_entry
+from .monthly_pricing import MONTHLY_COST_ISSUES
 from .recalculation import issue_message
+
+COST_ONLY_SUBJECTS = frozenset(
+    {
+        "hourly_cost",
+        "position_cost_mapping",
+        "position_cost_company",
+        "approval_cost_date",
+        "approval_cost_currency",
+        "approval_cost_processing",
+        "external_rate",
+        "external_person_type",
+        "external_trial_cost",
+        "external_settlement",
+        "cost_pricing_method",
+        "external_pricing_method",
+        "internal_cost",
+        "external_cost",
+        "company_borne_cost",
+        "role_cost",
+        "approved_pay",
+        "cost",
+        "subsidy",
+        "extra_cost",
+        "trial_cost",
+        "daily_cost",
+        "monthly_cost_label",
+        "monthly_cost_rate",
+        "online_intern_empty_or_operand",
+    }
+)
+COST_ONLY_CODES = frozenset(MONTHLY_COST_ISSUES) | {
+    "unmapped:scheme_two",
+    "incomplete:daily_cost",
+    "trial:failure_reason_missing",
+    "trial:start_missing",
+}
+PROFIT_ONLY_CODES = frozenset(
+    {
+        "incomplete:daily_profit",
+        "missing:profit",
+        "incomplete:profit",
+    }
+)
+MARGIN_ONLY_CODES = frozenset(
+    {
+        "missing:margin",
+        "incomplete:margin",
+    }
+)
+VALUE_ONLY_SUBJECTS = frozenset(
+    {
+        "daily_value",
+        "value",
+        "approved_quote",
+        "formula_unit_price",
+        "unit_price",
+        "pricing_method",
+        "monthly_days",
+        "first_submission_month",
+        "manager_value_allocation",
+        "checked_quantity",
+    }
+)
+
+
+def _reason_permitted(code, perms):
+    subject = code.split(":", 1)[1] if ":" in code else code
+    if not perms["cost"] and (code in COST_ONLY_CODES or subject in COST_ONLY_SUBJECTS):
+        return False
+    if not permits_metric(perms, "margin") and code in MARGIN_ONLY_CODES:
+        return False
+    if not permits_metric(perms, "profit") and code in PROFIT_ONLY_CODES:
+        return False
+    return perms["value"] or subject not in VALUE_ONLY_SUBJECTS
+
 
 MESSAGES = {
     "output_after_pause_or_end": "暂停或结束后仍有产出记录，已保留数据，请核对业务日期。",
@@ -174,6 +250,12 @@ def explanations(
         item["amount_permissions"] = amount_scope[project.pk]
         item["affected_metrics"] = [
             key for key in item["affected_metrics"] if permits_metric(amount_scope[project.pk], key)
+        ]
+        item["reasons"] = [
+            reason
+            for reason in item["reasons"]
+            if _reason_permitted(reason["code"], amount_scope[project.pk])
+            and not (reason["code"] == "detail:unavailable" and not item["affected_metrics"])
         ]
         ids = {pk for reason in item["reasons"] for pk in reason["source_ids"][:20]}
         records = (

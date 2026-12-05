@@ -121,8 +121,28 @@ def resolve_read_scope(person, operation, context):
                     )
                 )
         partitions.append((everything, frozenset(departments), frozenset(people)))
-    allow, deny = partitions
-    return OrganizationObjectScope(company_id, *allow, *deny)
+    allow_all, allow_departments, allow_people = partitions[0]
+    deny_all, deny_departments, deny_people = partitions[1]
+    effective_departments = allow_departments - deny_departments
+    effective_people = frozenset(
+        pk
+        for pk in allow_people - deny_people
+        if not (
+            company_id is not None
+            and (row := context["people"].get(pk)) is not None
+            and row.company_id == company_id
+            and row.organization_id in deny_departments
+        )
+    )
+    return OrganizationObjectScope(
+        company_id,
+        allow_all,
+        effective_departments,
+        effective_people,
+        deny_all,
+        deny_departments,
+        deny_people,
+    )
 
 
 def read_scope_label(person, operation, context):

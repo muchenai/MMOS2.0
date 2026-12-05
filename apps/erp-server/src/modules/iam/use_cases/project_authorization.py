@@ -82,7 +82,7 @@ PROJECT_PERMISSIONS = LEGACY_PMO_PERMISSIONS + (
 def runtime_context(actor, *, now=None):
     """Read-only: the result is shared across one read scope, never mutate it."""
     from .business_authorization import interactive_user
-    from .lifecycle_access import access_ended_user_ids
+    from .lifecycle_access import access_ended_user_ids, linked_person_blocked_user_ids
 
     if not actor:
         user = None
@@ -98,6 +98,7 @@ def runtime_context(actor, *, now=None):
                 integration_authorities__isnull=True,
             )
             .exclude(pk__in=access_ended_user_ids(now))
+            .exclude(pk__in=linked_person_blocked_user_ids(now))
             .first()
         )
     now = now or timezone.now()
@@ -314,7 +315,7 @@ def _project_summary(
 
 def project_authorization_summaries(actors, *, granular=False, permission_codes=()):
     """One fresh authorization graph for a finite set of actors; never cached on users."""
-    from .lifecycle_access import access_ended_user_ids
+    from .lifecycle_access import access_ended_user_ids, linked_person_blocked_user_ids
 
     ids = {actor.pk for actor in actors}
     if not ids:
@@ -327,7 +328,9 @@ def project_authorization_summaries(actors, *, granular=False, permission_codes=
             is_active=True,
             is_integration_principal=False,
             integration_authorities__isnull=True,
-        ).exclude(pk__in=access_ended_user_ids(now))
+        )
+        .exclude(pk__in=access_ended_user_ids(now))
+        .exclude(pk__in=linked_person_blocked_user_ids(now))
     }
     context = evaluation_context(now)
     context["granular"] = granular
@@ -373,15 +376,36 @@ def project_reviewer_eligible(actor):
     return reviewer_qualified(actor, granular=business_permissions_enabled())
 
 
+def _unrouted_application_scope(row):
+    from .application_authorization import _row_allows
+
+    if not row:
+        return "none"
+    other = _row_allows(row, own=False, assigned=False)
+    own = _row_allows(row, own=True, assigned=False)
+    if other and own:
+        return "all"
+    if own:
+        return "self"
+    if other:
+        return "all_except_self"
+    return "none"
+
+
 def project_reviewer_candidates(*, granular=None):
     """Batch current approval qualification and scopes without per-user SQL."""
     from django.conf import settings
 
     from .business_authorization import business_explanation, business_permissions_enabled
+    from .company_qualification import employee_valid
 
     granular = business_permissions_enabled() if granular is None else granular
     now = timezone.now()
-    users = list(User.objects.filter(is_active=True).order_by("pk"))
+    users = list(
+        User.objects.filter(
+            is_active=True, is_integration_principal=False, integration_authorities__isnull=True
+        ).order_by("pk")
+    )
     context = evaluation_context(now)
     context["granular"] = granular
     legacy = legacy_permissions_by_user(u.pk for u in users) if not granular else {}
@@ -389,12 +413,15 @@ def project_reviewer_candidates(*, granular=None):
     people = {person.pk: person for person in Person.objects.all()}
     links = {link.user_id: link for link in context["links"].values()}
     policy = ProjectAuthorizationPolicy.objects.filter(pk=1).first()
+    resigning = context.get("resignation_pending", frozenset())
     candidates = []
     for user in users:
         if user.pk in context["access_ended_users"]:
             continue
         link = links.get(user.pk)
         person = people.get(link.person_id) if link else None
+        if person is not None and not employee_valid(person, resigning=resigning):
+            continue
         info = (
             (business_explanation if granular else explanation)(person, now, context)
             if person
@@ -417,21 +444,25 @@ def project_reviewer_candidates(*, granular=None):
             candidates.append((user.pk, None, "all", "all"))
             continue
         operations = {
-            row["permission_code"]: row["effective_scope"]
+            row["permission_code"]: row
             for row in (info["operations"] if info and info["login_ready"] else [])
         }
-        view = "all" if user.is_superuser else operations.get("annotation.view_application", "none")
+        view = (
+            "all"
+            if user.is_superuser
+            else _unrouted_application_scope(operations.get("annotation.view_application"))
+        )
         approve = (
-            "all" if user.is_superuser else operations.get("annotation.approve_application", "none")
+            "all"
+            if user.is_superuser
+            else _unrouted_application_scope(operations.get("annotation.approve_application"))
         )
         if view == "none" or approve == "none":
             continue
         grant = context["grants"].get(user.pk)
         person_id = (
             person.pk
-            if person
-            and person.status == "ACTIVE"
-            and person.person_type == "INTERNAL"
+            if employee_valid(person, resigning=resigning)
             and grant
             and grant.is_active
             and grant.tenant_key in settings.FEISHU_ALLOWED_TENANT_KEYS
@@ -520,15 +551,19 @@ def direct_eligibility_from_context(user, person, assignment, info, policy, allo
 
 @transaction.atomic
 def initialize_pmo_policy(*, department_id, role_id, actor):
+    from .business_authorization import business_permissions_enabled, interactive_user
+
     lock_structure_mutation()
-    if not User.objects.filter(pk=actor.pk, is_active=True, is_superuser=True).exists():
+    if not isinstance(actor, User) or actor._state.adding:
+        raise PermissionDenied
+    user = interactive_user(actor)
+    if not user or not user.is_superuser:
         raise PermissionDenied
     department = Organization.objects.get(pk=department_id, status="ACTIVE")
     role = RoleProfile.objects.get(pk=role_id, is_active=True)
     policy = ProjectAuthorizationPolicy.objects.filter(pk=1).first()
     if policy and (policy.department_id != department_id or policy.role_id != role_id):
         raise ValueError("PMO policy already configured with different IDs")
-    from .business_authorization import business_permissions_enabled
 
     if business_permissions_enabled():
         if not policy:

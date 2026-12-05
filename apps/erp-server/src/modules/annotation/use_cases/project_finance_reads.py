@@ -51,6 +51,7 @@ def project_settlement_receipts(actor, project_id, *, search="", offset=0, limit
         settlements._read_settlement_receipts(
             actor, project_id=project_id, search=search, offset=offset, limit=limit
         ),
+        resource="receipt",
     )
 
 
@@ -59,7 +60,9 @@ def project_settlement_receipt_detail(actor, project_id, receipt_id):
     row = get_object_or_404(
         settlements._receipt_read_rows(actor, authorization, project_id=project_id), pk=receipt_id
     )
-    return _project_output(actor, settlements._receipt_read_out(actor, row, authorization))
+    return _project_output(
+        actor, settlements._receipt_read_out(actor, row, authorization), resource="receipt"
+    )
 
 
 def project_settlement_receivables(
@@ -129,5 +132,5 @@ def project_finance_group_detail(actor, project_id, group_id):
     return _project_output(actor, group_out(actor, group, finance=True, include_invoice_facts=True))
 
 
-def _project_output(actor, value):
-    return project_projection(value, actor=actor)
+def _project_output(actor, value, *, resource="invoice"):
+    return project_projection(value, actor=actor, resource=resource)

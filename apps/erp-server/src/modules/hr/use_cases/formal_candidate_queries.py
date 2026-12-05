@@ -225,7 +225,10 @@ def _row(
         }.get(second_outcome or ("eliminated" if first_outcome == "eliminated" else None)),
         "subsidy_days": money["days"] if money else None,
         "subsidy_amount": money["amount"] if money else None,
-        "training_subsidy": {**subsidy, "can_retry": subsidy["can_retry"] and can_assess}
+        "training_subsidy": {
+            **subsidy,
+            "can_retry": subsidy["can_retry"] and can_manage_candidate,
+        }
         if subsidy
         else None,
         "reserve_requirement": latest.get("reserve_requirement"),

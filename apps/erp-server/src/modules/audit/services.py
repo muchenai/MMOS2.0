@@ -750,6 +750,7 @@ BUSINESS_ACTIONS = {
     "acceptance.return",
     "acceptance.withdraw",
     "acceptance.billing_zero_completed",
+    "acceptance.billing_zero_reopened",
     "project.delivery",
     "project.output_recovery",
     "project.startup_link",

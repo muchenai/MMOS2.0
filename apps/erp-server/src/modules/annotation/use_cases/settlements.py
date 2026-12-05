@@ -32,6 +32,7 @@ from ..models.settlement import (
 )
 from ..project_status import ProjectStatus
 from ..settlement_schemas import (
+    SettlementAllocate,
     SettlementReverse,
 )
 from .access import check_url, project_for_actor, visible_projects
@@ -253,6 +254,7 @@ def _receipt_out(actor, row, *, authorization=None, lines=None, unallocated=None
                 "receivable__batch", "receivable__invoice_allocation__invoice"
             ).order_by("pk")
         )
+    remaining = (_unallocated(row) if posted else ZERO) if unallocated is None else unallocated
     return _document(row) | {
         "cash_entry_id": row.cash_entry_id,
         "cash_amount": str(row.cash_entry.income)
@@ -261,10 +263,22 @@ def _receipt_out(actor, row, *, authorization=None, lines=None, unallocated=None
         "reference": row.reference,
         "source_kind": row.source_kind,
         "received_on": row.received_on,
-        "unallocated_amount": str(
-            (_unallocated(row) if posted else ZERO) if unallocated is None else unallocated
+        "unallocated_amount": str(remaining),
+        "can_allocate": (
+            posted
+            and row.source_kind == "INTERNAL_TRANSFER"
+            and row.cash_entry_id is None
+            and remaining > ZERO
+            and _editable(
+                actor, row, "annotation.allocate_settlement_receipt", authorization=authorization
+            )
+            and operation_allowed(
+                actor,
+                row.project,
+                "annotation.view_settlement_receivable",
+                authorization=authorization,
+            )
         ),
-        "can_allocate": False,
         "can_reverse": False,
         "allocations": [
             {
@@ -681,10 +695,88 @@ def settlement_create_receipt(actor, data):
 
 @transaction.atomic
 def settlement_allocate_receipt(actor, receipt_id, data):
-    from .operations.cash_queries import _authorize
+    actor = _actor(actor)
+    require_finance_workspace(actor)
+    lock_structure_mutation()
+    actor = _actor(actor)
+    context = require_finance_workspace(actor)
+    scoped = SettlementReceipt.objects.all()
+    try:
+        scoped = operation_rows(
+            actor, scoped, "annotation.view_settlement_receipt", "project__pm_id"
+        ).filter(project__is_legacy=False)
+    except PermissionDenied:
+        scoped = scoped.none()
+    reference = scoped.filter(pk=receipt_id).first()
+    if (
+        reference is None
+        or reference.source_kind != "INTERNAL_TRANSFER"
+        or reference.cash_entry_id is not None
+    ):
+        from .operations.cash_queries import _authorize
 
-    _authorize(actor, write=True, operation="allocate")
-    raise HttpError(409, "请在来源日记账详情追加业务关联；历史独立收款须先核对来源")
+        _authorize(actor, write=True, operation="allocate")
+        raise HttpError(409, "请在来源日记账详情追加业务关联；历史独立收款须先核对来源")
+    supplied = data
+    project = _project(actor, reference.project_id, "annotation.allocate_settlement_receipt")
+    require_operation(actor, project, "annotation.view_settlement_receivable")
+    data = validated(SettlementAllocate, supplied)
+    require_payload(
+        actor,
+        "receipt",
+        supplied,
+        owners=(project.pm_id,),
+        protocol=("receivable_id",),
+        context=context,
+    )
+    row = SettlementReceipt.objects.select_for_update().get(pk=receipt_id)
+    if row.source_kind != "INTERNAL_TRANSFER" or row.cash_entry_id is not None:
+        raise HttpError(409, "请在来源日记账详情追加业务关联；历史独立收款须先核对来源")
+    _version(row, data["version"])
+    lines = data["allocations"]
+    if len({line["receivable_id"] for line in lines}) != len(lines):
+        raise HttpError(422, "一次分配不能重复指定应收")
+    if sum((line["amount"] for line in lines), ZERO) > _unallocated(row):
+        raise HttpError(409, "分配金额超过未分配到账金额")
+    batches = {}
+    invoice_ids = set()
+    for line in sorted(lines, key=lambda item: item["receivable_id"]):
+        receivable = get_object_or_404(
+            SettlementReceivable.objects.select_for_update(of=("self",)).select_related(
+                "batch", "invoice_allocation__invoice"
+            ),
+            pk=line["receivable_id"],
+            project=project,
+        )
+        if receivable.invoice_allocation.invoice.status != "ISSUED":
+            raise HttpError(409, "对应发票已冲销，不能分配回款")
+        if line["amount"] > receivable.amount - _received(receivable):
+            raise HttpError(409, "分配金额超过应收未收余额")
+        ReceiptAllocation.objects.create(
+            receipt=row,
+            receivable=receivable,
+            amount=line["amount"],
+            actor=actor,
+            status="POSTED",
+        )
+        batches[receivable.batch_id] = receivable.batch
+        invoice_ids.add(receivable.invoice_allocation.invoice_id)
+    for invoice in (
+        SettlementInvoice.objects.select_for_update().filter(pk__in=invoice_ids).order_by("pk")
+    ):
+        invoice.version += 1
+        invoice.save(update_fields=["version"])
+    row.version += 1
+    row.save(update_fields=["version"])
+    from .acceptance_billing import sync_billing_completion
+
+    for batch in batches.values():
+        if batch.workflow_version == 2:
+            sync_billing_completion(batch)
+    sync_project_billing_closure(actor, project.pk)
+    _audit(actor, row, "settlement.receipt_allocated")
+    value = _receipt_write_result(actor, row)
+    return FinanceProjection(actor, context=context, value=value).result("receipt", value)
 
 
 def _write_reference(actor, model, pk, read_code):

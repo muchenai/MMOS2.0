@@ -308,31 +308,99 @@ def _apply_change(change, evidence, actor):
     return change
 
 
-@transaction.atomic
-def release_past_change(actor, change_id, *, effective_from=None, reason=""):
-    """人工放行启用前存量计划：确认后按当前时点应用，生效日可指定但不晚于今天。"""
-    from .onboarding_access import permits_onboarding_action
+def _authorize_past_release(actor, change):
+    from modules.iam.models import UserPersonLink
+    from modules.iam.services import (
+        active_user,
+        business_authorization_summary,
+        business_permissions_enabled,
+    )
 
-    lock_structure_mutation()
-    change = PersonnelChange.objects.select_for_update().filter(pk=change_id).first()
-    if change is None:
-        raise HttpError(404, "人事计划不存在")
-    if change.status != "REVIEW_REQUIRED" or change.error_code != PAST_EFFECTIVE_ERROR:
-        raise HttpError(409, "当前人事计划不需要人工放行")
-    evidence = change.approval_evidence
-    if evidence is None:
-        raise HttpError(409, "缺少可核验的审批证据，请重新核验审批结果")
+    user = active_user(actor, exclude_authorities=True, exclude_access_ended=True)
+    if user is None:
+        raise PermissionDenied
     permission = (
         "hr.set_person_status"
         if change.change_type == "RESIGNATION"
         else "hr.change_primary_assignment"
     )
-    if not permits_onboarding_action(actor, permission):
+    if business_permissions_enabled():
+        summary = business_authorization_summary(user, granular=True)
+        if summary["scopes"].get(permission, "none") == "none":
+            raise PermissionDenied
+        scope = summary["object_scopes"].get(permission)
+        if (
+            scope is None
+            or not Person.objects.filter(scope.people_filter(), pk=change.person_id).exists()
+        ):
+            raise PermissionDenied
+        if not user.is_superuser:
+            if summary["person_id"] is None or summary["person_id"] == change.person_id:
+                raise PermissionDenied
+            if UserPersonLink.objects.filter(
+                person_id=change.person_id, user__is_superuser=True
+            ).exists():
+                raise PermissionDenied
+        return user, scope
+    if not (user.has_perm(permission) or user.has_perm("hr.manage_people")):
         raise PermissionDenied
+    return user, None
+
+
+@transaction.atomic
+def release_past_change(actor, change_id, *, effective_from=None, reason=""):
+    """人工放行启用前存量计划：确认后按当前时点应用，生效日可指定但不晚于今天。"""
+    lock_structure_mutation()
+    change = PersonnelChange.objects.select_for_update().filter(pk=change_id).first()
+    if change is None:
+        raise HttpError(404, "人事计划不存在")
+    user, scope = _authorize_past_release(actor, change)
+    if change.status != "REVIEW_REQUIRED" or change.error_code != PAST_EFFECTIVE_ERROR:
+        raise HttpError(409, "当前人事计划不需要人工放行")
+    evidence = change.approval_evidence
+    if evidence is None:
+        raise HttpError(409, "缺少可核验的审批证据，请重新核验审批结果")
+    if (
+        change.source_key != evidence.event.correlation_key
+        or change.person_id != evidence.person_id
+        or change.request_digest != evidence.detail_digest
+        or evidence.approval_status != "APPROVED"
+        or evidence.reverted
+    ):
+        raise HttpError(409, "审批生效证据与原计划不一致")
+    if change.change_type not in {
+        "RESIGNATION",
+        "POSITION_TRANSFER",
+        "WORK_LOCATION_CHANGE",
+        "PROBATION_CONVERSION",
+    }:
+        raise HttpError(409, "异动类型尚未完成映射")
+    person = Person.objects.select_for_update().get(pk=change.person_id)
+    if change.change_type == "POSITION_TRANSFER":
+        if not evidence.department_mapping_id or not evidence.position_mapping_id:
+            raise HttpError(409, "审批目标部门或职位映射缺失，请先核对映射")
+        if scope is not None:
+            if not scope.assignment_department_allowed(
+                person, evidence.department_mapping.department_id
+            ):
+                raise PermissionDenied
+            if not user.is_superuser:
+                from modules.iam.services import assignment_authorization_impact
+
+                assignment_authorization_impact(
+                    user,
+                    person.pk,
+                    company_id=person.company_id,
+                    department_id=evidence.department_mapping.department_id,
+                    position_id=evidence.position_mapping.position_id,
+                    manager_id=person.manager_id,
+                    check_manager=False,
+                )
+    elif change.change_type == "WORK_LOCATION_CHANGE" and not evidence.work_location_mapping_id:
+        raise HttpError(409, "审批目标工作地点映射缺失，请先核对映射")
     reason = (reason or "").strip()
     if not reason:
         raise HttpError(422, "请填写放行依据")
-    person = Person.objects.select_for_update().get(pk=change.person_id)
     now = timezone.now()
     previous_effective = change.effective_at
     if effective_from is not None and (

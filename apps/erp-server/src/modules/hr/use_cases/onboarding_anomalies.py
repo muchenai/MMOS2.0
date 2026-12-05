@@ -431,7 +431,7 @@ def refresh_onboarding_anomalies(actor, *, run_date: date | None = None) -> list
                 continue
             if not regular_day and kind == OnboardingAnomaly.Kind.ACCOUNT_UNACTIVATED:
                 continue
-            state, reason = _fact(kind, row)
+            state, reason = _evaluate_fact(kind, row, onboarding, candidate)
             for recipient in _recipients(candidate):
                 if not regular_day and recipient[0] != OnboardingAnomaly.RecipientRole.HR:
                     continue
@@ -490,6 +490,35 @@ def _lock_visible_anomaly(actor, anomaly_id: int):
     return anomaly
 
 
+def _unredacted_material_check(onboarding, candidate) -> dict:
+    from ..models import OnboardingMaterialIntake
+    from .local_onboarding_account import _linked_material_check
+
+    submissions = list(
+        OnboardingMaterialIntake.objects.filter(
+            submitted_at__isnull=False,
+            receipt__onboarding_id=onboarding.pk,
+        ).select_related("receipt")
+    )
+    # 仅在服务端核对入职资料完整性状态，绝不向调用方暴露个人资料正文。
+    onboarding.training_candidate = str(candidate.pk)
+    material_check, _ = _linked_material_check(onboarding, submissions, can_review=True)
+    return material_check
+
+
+def _evaluate_fact(kind, row, onboarding, candidate):
+    evaluated_row = row
+    if (
+        kind == OnboardingAnomaly.Kind.MATERIAL_INCOMPLETE
+        and (row.get("material_check") or {}).get("state") == "SUBMITTED"
+    ):
+        evaluated_row = {
+            **row,
+            "material_check": _unredacted_material_check(onboarding, candidate),
+        }
+    return _fact(kind, evaluated_row)
+
+
 @transaction.atomic
 def recheck_onboarding_anomaly(actor, anomaly_id: int, *, require_resolved: bool = False) -> dict:
     """Re-read local onboarding facts before changing an anomaly state.
@@ -513,22 +542,17 @@ def recheck_onboarding_anomaly(actor, anomaly_id: int, *, require_resolved: bool
     if row is None or candidate is None:
         state, reason = OnboardingAnomaly.State.NEEDS_REVIEW, "入职清单事实读取失败，待核对"
     else:
-        state, reason = _fact(anomaly.kind, row)
+        state, reason = _evaluate_fact(anomaly.kind, row, anomaly.onboarding, candidate)
 
-    recipient_user, recipient_reason = _target_user(anomaly.recipient_user)
-    if recipient_reason and state == OnboardingAnomaly.State.RESOLVED:
-        state = OnboardingAnomaly.State.NEEDS_REVIEW
-        reason = recipient_reason
-    elif recipient_reason and not reason:
-        reason = recipient_reason
+    recipient_user, _ = _target_user(anomaly.recipient_user)
     if require_resolved and state != OnboardingAnomaly.State.RESOLVED:
         raise HttpError(409, "当前事实尚未满足解决条件，请先完成核对")
 
     anomaly.state = state
     anomaly.reason = reason
-    anomaly.recipient_user = recipient_user
+    # 保留原归属接收人以便留痕与后续核对；仅在同步待办时过滤停用/失权账号。
     anomaly.resolved_at = timezone.now() if state == OnboardingAnomaly.State.RESOLVED else None
-    anomaly.save(update_fields=["state", "reason", "recipient_user", "resolved_at", "evaluated_at"])
+    anomaly.save(update_fields=["state", "reason", "resolved_at", "evaluated_at"])
     _sync_dispatch(
         anomaly,
         recipient_key=anomaly.recipient_key,

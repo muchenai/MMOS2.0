@@ -7,7 +7,7 @@ def part_time_settlement_actor(actor, *, capability=None):
     from ..services import business_permission_scope, business_permissions_enabled
     from .active_users import active_user
 
-    fresh = active_user(actor, exclude_authorities=False)
+    fresh = active_user(actor, exclude_authorities=True, exclude_access_ended=True)
     if fresh is None:
         raise PermissionDenied
     if capability:

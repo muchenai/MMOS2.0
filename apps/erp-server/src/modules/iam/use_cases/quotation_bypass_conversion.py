@@ -20,13 +20,14 @@ from modules.audit.services import record_business_operation
 from modules.organization.services import lock_structure_mutation
 
 from ..models import AuthorizationBinding, AuthorizationRevision, PermissionScope, RoleProfile, User
-from .business_authorization import business_permissions_enabled
+from .business_authorization import business_permissions_enabled, interactive_user
 
 
 def _preview(actor):
-    if not User.objects.filter(
-        pk=actor.pk, is_active=True, is_superuser=True, is_integration_principal=False
-    ).exists():
+    if not isinstance(actor, User) or actor._state.adding:
+        raise PermissionDenied
+    user = interactive_user(actor)
+    if user is None or not user.is_superuser:
         raise PermissionDenied
     if not business_permissions_enabled():
         raise HttpError(

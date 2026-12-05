@@ -13,6 +13,8 @@ from .application_authorization import (
 )
 from .authorization import active, code, current_assignment, matches
 from .business_authorization import business_has_permission
+from .company_qualification import employee_valid
+from .integration_authorization import interactive_login_forbidden
 from .project_authorization import (
     permission_scope_from_context,
     project_authorization_summary,
@@ -55,8 +57,15 @@ def _configured_sources(person, subject, codes, *, context, info, now, granular,
     result = {key: [] for key in codes}
     assignment = current_assignment(person, context)
     anchor = SimpleNamespace(organization_id=person.organization_id, position_id=person.position_id)
+    person_ok = employee_valid(person, resigning=context.get("resignation_pending", frozenset()))
     special = bool(
-        subject and subject.is_active and subject.is_superuser and not info["access_ended"]
+        subject
+        and subject.is_active
+        and not interactive_login_forbidden(subject.pk)
+        and subject.is_superuser
+        and not info["access_ended"]
+        and subject.pk not in context["access_ended_users"]
+        and person_ok
     )
     rows = [(scope, None, True) for scope in context["exceptions"] if scope.person_id == person.pk]
     for binding in context["bindings"]:
@@ -121,10 +130,11 @@ def _configured_sources(person, subject, codes, *, context, info, now, granular,
     return result
 
 
-def _django_sources(subject, codes, *, person, info, granular, owner, assigned):
+def _django_sources(subject, codes, *, person, context, info, granular, owner, assigned):
     result = {key: [] for key in codes}
     if not subject:
         return result
+    forbidden = interactive_login_forbidden(subject.pk)
     direct = list(subject.user_permissions.select_related("content_type"))
     groups = Group.objects.filter(user=subject).prefetch_related("permissions__content_type")
     rows = [
@@ -176,9 +186,12 @@ def _django_sources(subject, codes, *, person, info, granular, owner, assigned):
                     if granular
                     else "effective"
                     if subject.is_active
+                    and not forbidden
                     and not info["access_ended"]
-                    and person.status == "ACTIVE"
-                    and person.person_type == "INTERNAL"
+                    and subject.pk not in context["access_ended_users"]
+                    and employee_valid(
+                        person, resigning=context.get("resignation_pending", frozenset())
+                    )
                     else "unavailable",
                     "matches_object": _object_match(scope, person.pk, owner, assigned),
                     "valid_from": None,
@@ -202,7 +215,14 @@ def permission_sources(subject, person, codes, *, context, info, now, granular, 
         assigned=assigned,
     )
     django_sources = _django_sources(
-        subject, codes, person=person, info=info, granular=granular, owner=owner, assigned=assigned
+        subject,
+        codes,
+        person=person,
+        context=context,
+        info=info,
+        granular=granular,
+        owner=owner,
+        assigned=assigned,
     )
     application = (
         application_authorization(subject)

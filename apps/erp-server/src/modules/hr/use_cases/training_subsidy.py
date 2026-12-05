@@ -1,6 +1,6 @@
 """Bridge authorized HR training facts to payroll's single payable."""
 
-from django.db import DatabaseError
+from django.db import DatabaseError, transaction
 from django.db.models.fields.json import KeyTextTransform
 from ninja.errors import HttpError
 
@@ -61,14 +61,15 @@ def publish_subsidy(actor, candidate_id, fact):
     if days is None:
         raise HttpError(409, "请先按实际培训天数核对补贴依据")
     try:
-        applied = payroll.record_training_subsidy(
-            candidate_id,
-            basis=basis,
-            days=days,
-            actor_id=actor.pk,
-            reason=evidence.get("subsidy_correction_reason", ""),
-            maximum=evidence.get("locked_days", 2),
-        )
+        with transaction.atomic():
+            applied = payroll.record_training_subsidy(
+                candidate_id,
+                basis=basis,
+                days=days,
+                actor_id=actor.pk,
+                reason=evidence.get("subsidy_correction_reason", ""),
+                maximum=evidence.get("locked_days", 2),
+            )
     except DatabaseError:
         evidence["subsidy_generation"] = "failed"
     else:

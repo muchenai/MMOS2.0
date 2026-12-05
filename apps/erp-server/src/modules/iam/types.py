@@ -37,7 +37,9 @@ class OrganizationObjectScope:
     @property
     def has_grant(self):
         return not self.deny_all and bool(
-            self.allow_all or self.allow_departments or self.allow_people
+            self.allow_all
+            or (self.allow_departments - self.deny_departments)
+            or (self.allow_people - self.deny_people)
         )
 
     def people_filter(self):

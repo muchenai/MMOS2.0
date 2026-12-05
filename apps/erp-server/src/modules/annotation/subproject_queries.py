@@ -14,7 +14,9 @@ from ninja.errors import HttpError
 from erp_server.business import validated
 from modules.hr.models import Person
 from modules.iam.services import (
+    APPLICATION_OPERATIONS,
     active_person_id,
+    application_scope_allows,
     business_permissions_enabled,
     project_authorization_summary,
 )
@@ -69,12 +71,20 @@ def subproject_creator(actor, *, flow_revision=None):
         raise PermissionDenied
     if revision >= 7 and not pmo_initiation_allowed(actor) and not own_scope(scopes.get(CREATE)):
         raise PermissionDenied
+    application_context = summary.get("application_context", {"person_id": None, "operations": {}})
     required = (
         ("annotation.view_application", "annotation.edit_application")
         if granular
         else ("annotation.view_project",)
     )
-    if not all(own_scope(scopes.get(code)) for code in required):
+    if not all(
+        application_scope_allows(
+            application_context, code, owner_person_id=person.pk, assigned=False
+        )
+        if granular and code in APPLICATION_OPERATIONS
+        else own_scope(scopes.get(code))
+        for code in required
+    ):
         raise PermissionDenied
     return person
 

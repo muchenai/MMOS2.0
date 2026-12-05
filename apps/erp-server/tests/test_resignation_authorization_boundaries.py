@@ -402,3 +402,41 @@ def test_deadline_denies_superuser_position_cost_identity_retry(
         payroll.retry_position_cost_identity_job(
             actor=pipeline["user"], kind=kind, identity=identity
         )
+
+
+@pytest.mark.parametrize(
+    "updates",
+    [
+        {"status": "INACTIVE"},
+        {"employment_status": "LEFT"},
+        {"employment_status": "PENDING_ONBOARDING"},
+        {"employment_status": "LEAVING"},
+    ],
+)
+def test_inactive_or_non_employed_linked_person_blocked_from_session_sso_and_granular_perms(
+    pipeline, client, settings, updates
+):
+    from modules.iam.models import BusinessPermissionCutover
+
+    BusinessPermissionCutover.objects.update_or_create(pk=1, defaults={"mode": "GRANULAR"})
+    settings.FEISHU_SSO_ENABLED = True
+    grant_operation(pipeline["person"], "hr.view_people", "all")
+    login_session(client, pipeline)
+    assert client.get("/api/v1/iam/session").json()["authenticated"] is True
+    assert iam.business_permission_scope(pipeline["user"], "hr.view_people") == "all"
+
+    Person.objects.filter(pk=pipeline["person"].pk).update(**updates)
+    assert client.get("/api/v1/iam/session").json()["authenticated"] is False
+    with pytest.raises(iam.LoginRejected):
+        iam.resolve_identity(
+            SimpleNamespace(
+                tenant_key=pipeline["grant"].tenant_key,
+                employee_no=pipeline["person"].employee_no,
+                open_id=pipeline["identity"].open_id,
+            )
+        )
+    assert iam.business_permission_scope(pipeline["user"], "hr.view_people") == "none"
+
+    # Linked superuser also loses access when its Person is deactivated / left.
+    User.objects.filter(pk=pipeline["user"].pk).update(is_superuser=True)
+    assert iam.business_permission_scope(pipeline["user"], "hr.view_people") == "none"
