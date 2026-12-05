@@ -118,12 +118,16 @@ class Project(models.Model):
             ),
             models.CheckConstraint(
                 condition=~models.Q(project_origin=ProjectOrigin.HISTORICAL_IMPORT)
-                | models.Q(
-                    project_type=ProjectType.ORDINARY,
-                    is_legacy=False,
-                    requirement__isnull=True,
-                    parent__isnull=True,
-                    pm__isnull=False,
+                | (
+                    models.Q(
+                        is_legacy=False,
+                        requirement__isnull=True,
+                        pm__isnull=False,
+                    )
+                    & (
+                        models.Q(project_type=ProjectType.ORDINARY, parent__isnull=True)
+                        | models.Q(project_type=ProjectType.SUBPROJECT, parent__isnull=False)
+                    )
                 ),
                 name="project_historical_import_links",
             ),

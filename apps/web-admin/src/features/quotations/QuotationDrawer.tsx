@@ -32,6 +32,7 @@ export function QuotationReadOnly({ quote, compact = false }: { quote: Quote; co
   return <div className="quotation-readonly">
     <QuotationPolicyNotice policy={quote.quotation_policy} frozen />
     {quote.source_type === "SUBPROJECT" && <Alert type="info" title={(quote.flow_revision ?? 1) >= 7 ? "报价关联子项目立项" : "初始报价已随子项目立项确认"} description={`来源立项申请 #${quote.source_application_id}；后续修改按报价修订流程处理，原立项记录保留。`} />}
+    {quote.source_type === "HISTORICAL_IMPORT" && <Alert type="info" title="历史导入生效报价" description="来源于历史项目主库导入，无历史审批流程；后续单价或计价方式调整按报价修订流程处理。" />}
     {!compact && <Descriptions size="small" colon={false} column={{ xs: 1, sm: 2 }} items={[
       { key: "round", label: "报价轮次", children: `第 ${quote.round} 轮` },
       { key: "status", label: "报价状态", children: <EnumTag domain="quotation" value={quote.status} /> },

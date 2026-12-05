@@ -30862,7 +30862,7 @@ export interface components {
              * Source Type
              * @enum {string}
              */
-            source_type: "ORDINARY" | "SUBPROJECT";
+            source_type: "ORDINARY" | "SUBPROJECT" | "HISTORICAL_IMPORT";
             /**
              * Stage
              * @enum {string}

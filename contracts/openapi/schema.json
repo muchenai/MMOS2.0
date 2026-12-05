@@ -61881,7 +61881,8 @@
           "source_type": {
             "enum": [
               "ORDINARY",
-              "SUBPROJECT"
+              "SUBPROJECT",
+              "HISTORICAL_IMPORT"
             ],
             "title": "Source Type",
             "type": "string"

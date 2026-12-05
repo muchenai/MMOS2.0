@@ -16,9 +16,13 @@ class ProjectQuote(models.Model):
         "annotation.Project", null=True, blank=True, on_delete=models.PROTECT
     )
     source = models.CharField(
-        max_length=16,
+        max_length=32,
         default="ORDINARY",
-        choices=[("ORDINARY", "普通报价"), ("SUBPROJECT", "子项目立项报价")],
+        choices=[
+            ("ORDINARY", "普通报价"),
+            ("SUBPROJECT", "子项目立项报价"),
+            ("HISTORICAL_IMPORT", "历史导入报价"),
+        ],
     )
     source_application = models.OneToOneField(
         "annotation.ProjectInitiationRequest",
@@ -111,6 +115,13 @@ class ProjectQuote(models.Model):
                     source_application__isnull=False,
                     trial_result_revision__isnull=True,
                     status__in=["DRAFT", "SUCCEEDED"],
+                )
+                | models.Q(
+                    source="HISTORICAL_IMPORT",
+                    is_legacy=False,
+                    source_application__isnull=True,
+                    trial_result_revision__isnull=True,
+                    status="SUCCEEDED",
                 ),
                 name="quote_source_required_links",
             ),

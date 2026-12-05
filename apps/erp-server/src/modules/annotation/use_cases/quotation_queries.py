@@ -162,6 +162,13 @@ def quote_history(project):
 
 def amendment_source_valid(project, quote):
     """Revisions keep the original ordinary/child source and approval identity."""
+    if (
+        project.project_origin == "HISTORICAL_IMPORT"
+        and quote is not None
+        and quote.project_id == project.pk
+        and quote.source == "HISTORICAL_IMPORT"
+    ):
+        return True
     if project.project_type == "ORDINARY":
         return quote is None or quote.project_id == project.pk and quote.source == "ORDINARY"
     if (

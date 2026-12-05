@@ -154,7 +154,7 @@ class QuotationEventOut(Schema):
 
 class QuotationOut(QuotationListItem):
     quotation_policy: QuotationDecisionOut | None = None
-    source_type: Literal["ORDINARY", "SUBPROJECT"]
+    source_type: Literal["ORDINARY", "SUBPROJECT", "HISTORICAL_IMPORT"]
     source_application_id: int | None
     requires_signing_confirmation: bool = False
     signing_required_at_review: bool | None = None

@@ -115,7 +115,12 @@ def sync_project_signing_work(project):
 
 def _sync_work(project, row):
     terminal = project.status in TERMINAL_PROJECT_STATUSES
-    pending = row.required and row.state != "CONFIRMED" and not terminal
+    historical_import_exempt = (
+        project.project_origin == "HISTORICAL_IMPORT" and row.state == "HISTORICAL"
+    )
+    pending = (
+        row.required and row.state != "CONFIRMED" and not terminal and not historical_import_exempt
+    )
     source_key = f"project-signing:{project.pk}"
     item = ProjectWorkItem.objects.filter(source_key=source_key).first()
     if item is None and not pending:
