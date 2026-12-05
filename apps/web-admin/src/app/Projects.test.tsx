@@ -404,8 +404,8 @@ it("lifecycle permission loss clears the entire parent project detail", async ()
   expect(screen.queryByRole("button", { name: "更多操作" })).not.toBeInTheDocument();
   expect(screen.queryByRole("menuitem", { name: "项目暂停" })).not.toBeInTheDocument();
   expect(post).toHaveBeenCalledWith(expect.stringContaining("/delivery-action"), expect.objectContaining({ body: {
-    action: "PAUSE", version: 7, reason: "等待客户确认", internal_approval_url: "", customer_confirmation_url: "",
-    archive_url: "", scope_complete: false, project_plan: "", idempotency_key: expect.stringMatching(/^[0-9a-f]{32}$/),
+    action: "PAUSE", version: 7, reason: "等待客户确认",
+    idempotency_key: expect.stringMatching(/^[0-9a-f]{32}$/),
   } }));
 }, PROJECT_PAGE_TEST_TIMEOUT);
 

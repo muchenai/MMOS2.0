@@ -86,3 +86,53 @@ def test_archive_failure_is_finite_and_observable(config, monkeypatch):
     assert response["version"] == old_version + 1
     with pytest.raises(HttpError):
         services.retry_part_time_processing(actor, record.pk, version=old_version)
+
+
+def test_recover_part_time_attachments_skips_completed_records_without_mutating_updated_at(
+    config, monkeypatch, django_capture_on_commit_callbacks
+):
+    from modules.annotation.models import PartTimeSettlementImport
+    from modules.integration import services
+    from modules.integration.models import FinanceApprovalRecord, PartTimeAttachmentArchive
+    from modules.integration.use_cases import finance_approval_archive as archive
+
+    source(monkeypatch, facts())
+    job = observe(kind="PROJECT_PAYMENT")
+    services.process_finance_approval_read_job(job.pk)
+    record = FinanceApprovalRecord.objects.get(pk=job.record_id)
+    attachment = services.part_time_source_snapshot(
+        record.pk, generation=record.approved_generation
+    )["attachments"][0]
+    stored = PartTimeAttachmentArchive.objects.create(
+        record=record,
+        occurrence_key=attachment["occurrence_key"],
+        source_reference=attachment["source_reference"],
+        generation=record.approved_generation,
+        state="ARCHIVED",
+        storage_name="part-time-approvals/done.bin",
+        content_digest="a" * 64,
+        byte_count=12,
+    )
+    PartTimeSettlementImport.objects.create(
+        attachment=stored,
+        generation=record.approved_generation,
+        state="PARSED",
+        match_state="SUCCEEDED",
+    )
+    original_updated_at = record.updated_at
+    enqueued = []
+    monkeypatch.setattr(archive, "_enqueue", lambda *args, **kwargs: enqueued.append(args))
+    assert services.recover_part_time_attachments(limit=100) == 0
+    assert enqueued == []
+    record.refresh_from_db()
+    assert record.updated_at == original_updated_at
+    # Already-archived & matched record must not re-dispatch import/matching from archive task.
+    monkeypatch.setattr(
+        archive,
+        "_import",
+        lambda *args, **kwargs: pytest.fail("completed attachment re-dispatched import"),
+    )
+    with django_capture_on_commit_callbacks(execute=True):
+        services.archive_part_time_attachment(
+            record.pk, attachment["occurrence_key"], generation=record.approved_generation
+        )

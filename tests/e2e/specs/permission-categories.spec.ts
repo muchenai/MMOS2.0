@@ -188,9 +188,9 @@ test("role editor toolbar stays pinned without covering steps and supports one-c
   await bindingModal.getByRole("button", { name: "预览影响" }).click();
   await expect(bindingModal.getByRole("button", { name: "确认保存配置" })).toBeEnabled();
   const scopes = previews[1].scopes as { permission_code: string; scope: string }[];
-  expect(scopes.map(s => s.permission_code).sort()).toEqual([
-    "annotation.manage_customers",
-    "annotation.view_project",
-    "iam.fin_invoice_taxpayer_id_view",
+  expect(scopes.map(s => ({ code: s.permission_code, scope: s.scope })).sort((a, b) => a.code.localeCompare(b.code))).toEqual([
+    { code: "annotation.manage_customers", scope: "all" },
+    { code: "annotation.view_project", scope: "all" },
+    { code: "iam.fin_invoice_taxpayer_id_view", scope: "all" },
   ]);
 });

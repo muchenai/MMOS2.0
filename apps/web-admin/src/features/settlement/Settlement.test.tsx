@@ -1,8 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ConfigProvider } from "antd";
-import { fillDateInput } from "../../test/dateInput";
 import { beforeEach, expect, it, vi } from "vitest";
-import { AcceptanceActions } from "./AcceptanceActions";
 import { AcceptancePage, AcceptanceTable } from "./AcceptancePage";
 import { InvoiceLedger } from "./FinanceLedgers";
 import { ReverseButton } from "./ReverseButton";
@@ -64,21 +62,8 @@ it("explains an inactive customer on acceptance detail", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "查看详情" }));
   expect(await within(screen.getByRole("region", { name: "验收详情" })).findByText("客户已停用，请启用后重试财务交接")).toBeInTheDocument();
 });
-it("requires customer evidence and confirmation date before posting", async () => {
-  const changed = vi.fn(); post.mockResolvedValue(ok(batch));
-  render(<AcceptanceActions batch={batch} onChanged={changed} onDenied={vi.fn()} />);
-  fireEvent.click(screen.getByText("登记客户确认"));
-  fireEvent.click(screen.getByRole("button", { name: "确 认" }));
-  await waitFor(() => expect(screen.getByLabelText("客户确认凭证链接")).toHaveAttribute("aria-invalid", "true"));
-  expect(post).not.toHaveBeenCalled();
-  fireEvent.change(screen.getByLabelText("客户确认凭证链接"), { target: { value: "https://example.com/acceptance" } });
-  fillDateInput(screen.getByLabelText("客户确认日期"), "2026-09-30");
-  fireEvent.click(screen.getByRole("button", { name: "确 认" }));
-  await waitFor(() => expect(changed).toHaveBeenCalledOnce());
-  expect(post).toHaveBeenCalledWith(expect.stringContaining("/confirm"), expect.objectContaining({ body: { version: 4, accepted: true, evidence_url: "https://example.com/acceptance", confirmed_on: "2026-09-30", reason: "" } }));
-});
 it("clears loaded acceptance records when submit loses permission", async () => {
-  get.mockImplementation((path: string) => Promise.resolve(ok({ count: 1, items: path.endsWith("/acceptances") ? [{ ...batch, can_confirm: false, can_submit: true }] : [] })));
+  get.mockImplementation((path: string) => Promise.resolve(ok({ count: 1, items: path.endsWith("/acceptances") ? [{ ...batch, workflow_version: 2, status: "DRAFT", can_confirm: false, can_submit: true }] : [] })));
   post.mockResolvedValue({ error: { detail: "无权限" }, response: new Response(null, { status: 403 }) });
   render(<AcceptancePage navigate={vi.fn()} canCreate={false} />);
   await screen.findByText("音频第二批"); fireEvent.click(screen.getByText("提交验收"));
@@ -86,8 +71,8 @@ it("clears loaded acceptance records when submit loses permission", async () => 
   expect(screen.queryByText("音频第二批")).not.toBeInTheDocument();
 });
 it("reloads acceptance records after submit", async () => {
-  get.mockImplementation((path: string) => Promise.resolve(ok({ count: 1, items: path.endsWith("/acceptances") ? [{ ...batch, can_confirm: false, can_submit: true }] : [] })));
-  post.mockResolvedValue(ok(batch)); render(<AcceptancePage navigate={vi.fn()} canCreate={false} />);
+  get.mockImplementation((path: string) => Promise.resolve(ok({ count: 1, items: path.endsWith("/acceptances") ? [{ ...batch, workflow_version: 2, status: "DRAFT", can_confirm: false, can_submit: true }] : [] })));
+  post.mockResolvedValue(ok({ ...batch, workflow_version: 2 })); render(<AcceptancePage navigate={vi.fn()} canCreate={false} />);
   fireEvent.click(await screen.findByText("提交验收"));
   await waitFor(() => expect(get.mock.calls.filter(([path]) => path.endsWith("/acceptances"))).toHaveLength(2));
 });

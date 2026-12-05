@@ -11,7 +11,11 @@ from django.db.models import Q
 
 from modules.hr.models import Person
 from modules.iam.models import User
-from modules.iam.services import active_person_id, business_has_permission
+from modules.iam.services import (
+    active_person_id,
+    business_all_scope_person_ids,
+    business_has_permission,
+)
 from modules.integration import services as integration
 
 from ..models import (
@@ -30,7 +34,7 @@ from .personnel_reconciliation import (
 )
 from .personnel_scheduling import SchedulingVerificationRequired
 from .personnel_scheduling_access import active_schedule_actor, personnel_schedule_project
-from .personnel_todos import coordination_allowed, schedule_target
+from .personnel_todos import COORDINATION_PERMISSIONS, coordination_allowed, schedule_target
 
 CROSS_PROJECT_HOURS_ACTION = "cross_project_hours"
 
@@ -98,8 +102,7 @@ def _notice_users():
 
 
 def coordinator_ids():
-    users = _notice_users()
-    return {active_person_id(user) for user in users if coordination_allowed(user)} - {None}
+    return business_all_scope_person_ids(COORDINATION_PERMISSIONS)
 
 
 def _hours_notice_case(event):
@@ -206,12 +209,18 @@ def visible_personnel_schedule_notices(actor, *, unread_only=False):
     return rows.filter(~Q(event__action=CROSS_PROJECT_HOURS_ACTION) | Q(pk__in=visible_hours_ids))
 
 
-def prepare_schedule_notices(event, *, system=False):
+def prepare_schedule_notices(event, *, system=False, coordinators=None):
     data, action = event.payload, event.action
     worker = data.get("person_id")
     original = data.get("handling_pm_id") or data.get("original_pm_id") or event.represented_pm_id
     receiver = data.get("manager_id")
     project = data.get("target_project_id") or data.get("project_id")
+
+    def resolve_coordinators():
+        if callable(coordinators):
+            return set(coordinators())
+        return set(coordinator_ids() if coordinators is None else coordinators)
+
     if action in {
         "transfer_requested",
         "loan_requested",
@@ -255,7 +264,7 @@ def prepare_schedule_notices(event, *, system=False):
                 )
             )
         if not (recipients - {None}):
-            recipients = coordinator_ids()
+            recipients = resolve_coordinators()
     elif action == CROSS_PROJECT_HOURS_ACTION:
         case = _hours_notice_case(event)
         if case is None:
@@ -265,10 +274,10 @@ def prepare_schedule_notices(event, *, system=False):
         receiver = case.using_pm_id
         user = _notice_users().filter(userpersonlink__person_id=receiver).first()
         recipients = (
-            {receiver} if _hours_recipient_allowed(user, receiver, case) else coordinator_ids()
+            {receiver} if _hours_recipient_allowed(user, receiver, case) else resolve_coordinators()
         )
     elif action == "coordination":
-        recipients = coordinator_ids() | {original}
+        recipients = resolve_coordinators() | {original}
     elif action in {"transfer_activated", "loan_started", "rest_corrected"}:
         recipients = {original, receiver, worker}
     elif action == "rest_started":
@@ -281,7 +290,7 @@ def prepare_schedule_notices(event, *, system=False):
         recipients.update(data.get("observed_pm_ids", []))
         recipients.add(data.get("planned_receiver_id"))
         if data.get("ownership_uncertain"):
-            recipients.update(coordinator_ids())
+            recipients.update(resolve_coordinators())
     if action == "rest_resumed" and project:
         recipients.update(
             ProjectRoleAssignment.objects.filter(project_id=project).values_list(
@@ -343,7 +352,7 @@ def prepare_schedule_notices(event, *, system=False):
     event.save(update_fields=["delivery_status"])
 
 
-def system_event(key, action, data, represented=None):
+def system_event(key, action, data, represented=None, *, coordinators=None):
     event, created = PersonnelScheduleEvent.objects.get_or_create(
         event_key=key,
         defaults={
@@ -353,7 +362,7 @@ def system_event(key, action, data, represented=None):
         },
     )
     if created:
-        prepare_schedule_notices(event, system=True)
+        prepare_schedule_notices(event, system=True, coordinators=coordinators)
     return event
 
 

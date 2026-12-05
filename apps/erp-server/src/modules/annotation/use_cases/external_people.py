@@ -3,6 +3,7 @@
 import hashlib
 import json
 from datetime import timedelta
+from zoneinfo import ZoneInfo
 
 from django.core import signing
 from django.core.exceptions import PermissionDenied
@@ -209,13 +210,23 @@ def _summaries(subjects, visible, *, permissions):
     ]
 
 
+def current_part_time_subject_q(prefix="external_subject__"):
+    """Match part-time externals and legacy verified unknown records; exclude suppliers."""
+    return Q(**{f"{prefix}subject_type": ExternalWorkSubject.SubjectType.PART_TIME_PERSON}) | Q(
+        **{
+            f"{prefix}subject_type": ExternalWorkSubject.SubjectType.UNKNOWN_EXTERNAL_PERSON,
+            f"{prefix}identity_status": ExternalWorkSubject.IdentityStatus.VERIFIED,
+        }
+    )
+
+
 def _current_external_members():
     now = timezone.now()
     members = (
         ProjectMember.objects.filter(
+            current_part_time_subject_q(),
             member_type=ProjectMember.MemberType.EXTERNAL,
             external_subject__is_active=True,
-            external_subject__subject_type=ExternalWorkSubject.SubjectType.PART_TIME_PERSON,
             status="ACTIVE",
             joined_at__lte=now,
             project__isnull=False,
@@ -277,7 +288,8 @@ def resolve_external_project_conflict(actor, subject_id, data):
             raise HttpError(409, "所选项目不在本次冲突核对范围")
         from .external_output_identity import external_candidate_facts
 
-        today = timezone.localdate(timezone=timezone.get_fixed_timezone(480))
+        bj = ZoneInfo("Asia/Shanghai")
+        today = timezone.localdate(timezone=bj)
         facts = external_candidate_facts(project).filter(
             external_subject=subject,
             work_date__gte=today - timedelta(days=15),
@@ -286,12 +298,17 @@ def resolve_external_project_conflict(actor, subject_id, data):
         last_exit = (
             ProjectMember.objects.filter(project=project, external_subject=subject)
             .exclude(exited_at__isnull=True)
-            .order_by("-exited_at")
-            .values_list("exited_at", flat=True)
+            .order_by("-exited_at", "-pk")
+            .values_list("exited_at", "status")
             .first()
         )
         if last_exit:
-            facts = facts.filter(work_date__gt=timezone.localdate(last_exit))
+            exited_at, exit_status = last_exit
+            exit_date = timezone.localdate(exited_at, timezone=bj)
+            if exit_status == "INACTIVE":
+                facts = facts.filter(work_date__gte=exit_date)
+            else:
+                facts = facts.filter(work_date__gt=exit_date)
         if not facts.exists():
             raise HttpError(409, "所选项目缺少近期有效产出依据，请先核对来源及已结束关系")
     for member in members:
@@ -488,16 +505,26 @@ def verify_external_person(actor, subject_id, data):
     actor, subjects, _ = _locked_subjects(actor, [subject_id], "verify_external_person")
     subject = subjects[subject_id]
     reason = _validate(data, subject)
-    before = dict(version=subject.version, identity_status=subject.identity_status)
-    subject.identity_status = "VERIFIED"
+    before = dict(
+        version=subject.version,
+        identity_status=subject.identity_status,
+        subject_type=subject.subject_type,
+    )
+    subject.identity_status = ExternalWorkSubject.IdentityStatus.VERIFIED
+    if subject.subject_type == ExternalWorkSubject.SubjectType.UNKNOWN_EXTERNAL_PERSON:
+        subject.subject_type = ExternalWorkSubject.SubjectType.PART_TIME_PERSON
     subject.version += 1
-    subject.save(update_fields=["identity_status", "version", "updated_at"])
+    subject.save(update_fields=["identity_status", "subject_type", "version", "updated_at"])
     _audit(
         actor,
         "verified",
         subject,
         before=before,
-        after=dict(version=subject.version, identity_status=subject.identity_status),
+        after=dict(
+            version=subject.version,
+            identity_status=subject.identity_status,
+            subject_type=subject.subject_type,
+        ),
         reason=reason,
     )
     # A verified external identity can now be projected into the current project
@@ -505,7 +532,7 @@ def verify_external_person(actor, subject_id, data):
     # only and never become current members.
     from .external_output_identity import refresh_external_participation
 
-    for project_id in _subject_projects([subject.pk]):
+    for project_id in sorted(_subject_projects([subject.pk])):
         project = Project.objects.get(pk=project_id)
         refresh_external_participation(project)
     return external_person_detail(actor, subject.pk)
@@ -598,10 +625,16 @@ def split_external_person(actor, subject_id, data):
     ProjectOutputFact.objects.filter(pk__in=ids).update(external_subject=target)
     for project in Project.objects.filter(pk__in={f.project_id for f in facts}).order_by("pk"):
         refresh_external_participation(project)
-    before = {"version": source.version, "identity_status": source.identity_status}
+    before = {
+        "version": source.version,
+        "identity_status": source.identity_status,
+        "subject_type": source.subject_type,
+    }
     source.version += 1
-    source.identity_status = "UNVERIFIED"
-    source.save(update_fields=["version", "identity_status", "updated_at"])
+    source.identity_status = ExternalWorkSubject.IdentityStatus.UNVERIFIED
+    if source.subject_type == ExternalWorkSubject.SubjectType.PART_TIME_PERSON:
+        source.subject_type = ExternalWorkSubject.SubjectType.UNKNOWN_EXTERNAL_PERSON
+    source.save(update_fields=["version", "identity_status", "subject_type", "updated_at"])
     _audit(
         actor,
         "split",
@@ -610,6 +643,7 @@ def split_external_person(actor, subject_id, data):
         after={
             "version": source.version,
             "identity_status": source.identity_status,
+            "subject_type": source.subject_type,
             "target_subject_id": target.pk,
             "fact_ids": sorted(ids),
         },

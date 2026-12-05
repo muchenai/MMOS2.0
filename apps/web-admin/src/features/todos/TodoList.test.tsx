@@ -153,3 +153,49 @@ it("shows category count distribution and personnel scheduling summary details",
   expect(screen.getByRole("button", { name: "项目事项 1" })).toBeVisible();
   expect(screen.getByText(/含人员调配：待确认 1 · 待补办 1 · 待归还 0/)).toBeVisible();
 });
+
+it("renders quotation todos in pending inbox and navigates to quotation page", async () => {
+  const quotationItem = {
+    key: "PROJECT_QUOTATION:42",
+    kind: "PROJECT_QUOTATION",
+    title: "试标通过待报价项目",
+    target_url: "/quotations/42",
+    project_name: "PRJ-042 · 示例客户",
+    person_name: "林清",
+    period_summary: "",
+    hours_summary: "",
+    reason_label: "试标通过待报价",
+    created_at: row.created_at,
+    approval: null,
+  };
+  get.mockImplementation(async (path: string) => {
+    if (path.endsWith("/count-summary")) {
+      return ok({
+        count: 2,
+        approval: 2,
+        operating: 0,
+        project_work: 0,
+        signing: 0,
+        quotation: 1,
+        personnel_confirm: 0,
+        personnel_backfill: 0,
+        personnel_return: 0,
+        personnel_coordination: 0,
+      });
+    }
+    if (path.endsWith("/pending-inbox")) {
+      return ok({ count: 2, items: [pendingApproval(row), quotationItem] });
+    }
+    return ok({ count: 0, items: [] });
+  });
+  const navigate = vi.fn();
+  render(<TodoList navigate={navigate} />);
+  expect(await screen.findByText("试标通过待报价项目")).toBeVisible();
+  const quoteRow = within(screen.getByRole("row", { name: /试标通过待报价项目/ }));
+  expect(quoteRow.getByText("PRJ-042 · 示例客户")).toBeVisible();
+  expect(quoteRow.getByText("试标通过待报价")).toBeVisible();
+  expect(quoteRow.getByText("林清")).toBeVisible();
+  expect(await screen.findByText(/含待报价 1/)).toBeVisible();
+  fireEvent.click(quoteRow.getByRole("button", { name: "去报价" }));
+  expect(navigate).toHaveBeenLastCalledWith("/quotations/42");
+});

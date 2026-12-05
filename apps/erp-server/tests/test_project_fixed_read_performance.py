@@ -213,21 +213,21 @@ def test_project_filtered_reads_share_admission_authorization(fixed_read, filter
 def test_delivery_response_uses_fresh_read_authorization(settings):
     from tests.test_granular_project_delivery import payload, setup_action
 
-    ctx = setup_action(settings, "START", "ESTABLISHED")
+    ctx = setup_action(settings, "PAUSE", "OPERATING")
     ctx.project.commercial_workflow_version = 2
     ctx.project.save(update_fields=["commercial_workflow_version"])
-    grant_operation(ctx.person, "annotation.update_project_execution_plan", "self")
-    grant_operation(ctx.person, "annotation.start_project_execution", "self")
+    grant_operation(ctx.person, "annotation.pause_project_execution", "self")
+    grant_operation(ctx.person, "annotation.resume_project_execution", "self")
     with CaptureQueriesContext(connection) as queries:
         result = services.project_delivery_action(
-            ctx.actor, ctx.project.pk, payload(ctx, "UPDATE_PLAN", project_plan="新的执行计划")
+            ctx.actor, ctx.project.pk, payload(ctx, "PAUSE", reason="等待客户确认")
         )
-    print(f"Delivery UPDATE_PLAN: {len(queries)} SQL")
+    print(f"Delivery PAUSE: {len(queries)} SQL")
     assert result == {
         "project_id": ctx.project.pk,
-        "project_status": "ESTABLISHED",
+        "project_status": "PAUSED",
         "project_version": 2,
-        "lifecycle_actions": ["START", "UPDATE_PLAN"],
+        "lifecycle_actions": ["RESUME"],
     }
     assert len(queries) <= 140
 

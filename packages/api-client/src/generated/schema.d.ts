@@ -159,23 +159,6 @@ export interface paths {
         patch: operations["modules_annotation_acceptance_api_acceptance_update"];
         trace?: never;
     };
-    "/api/v1/annotation-projects/acceptances/{acceptance_id}/confirm": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Acceptance Confirm */
-        post: operations["modules_annotation_acceptance_api_acceptance_confirm"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/annotation-projects/acceptances/{acceptance_id}/retry-billing": {
         parameters: {
             query?: never;
@@ -238,23 +221,6 @@ export interface paths {
         put?: never;
         /** Acceptance Tax Correction */
         post: operations["modules_annotation_acceptance_api_acceptance_tax_correction"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/annotation-projects/acceptances/{acceptance_id}/void": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Acceptance Void */
-        post: operations["modules_annotation_acceptance_api_acceptance_void"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1084,26 +1050,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/annotation-projects/bank-balances/activate": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Activate
-         * @deprecated
-         */
-        post: operations["modules_annotation_bank_api_activate"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/annotation-projects/bank-imports": {
         parameters: {
             query?: never;
@@ -1698,23 +1644,6 @@ export interface paths {
         put?: never;
         /** Correct */
         post: operations["modules_annotation_cash_api_correct"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/annotation-projects/cash-journal/{entry_id}/legacy-channel": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Legacy Channel */
-        post: operations["modules_annotation_bank_api_legacy_channel"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11002,25 +10931,6 @@ export interface components {
             /** Version */
             version: number;
         };
-        /** AcceptanceConfirm */
-        AcceptanceConfirm: {
-            /** Accepted */
-            accepted: boolean;
-            /** Confirmed On */
-            confirmed_on?: string | null;
-            /**
-             * Evidence Url
-             * @default
-             */
-            evidence_url: string;
-            /**
-             * Reason
-             * @default
-             */
-            reason: string;
-            /** Version */
-            version: number;
-        };
         /** AcceptanceCreate */
         AcceptanceCreate: {
             /** Acceptance File Id */
@@ -11614,13 +11524,6 @@ export interface components {
             tax_basis?: ("INCLUSIVE" | "EXCLUSIVE") | null;
             /** Title */
             title?: string | null;
-            /** Version */
-            version: number;
-        };
-        /** AcceptanceVoid */
-        AcceptanceVoid: {
-            /** Reason */
-            reason: string;
             /** Version */
             version: number;
         };
@@ -14056,22 +13959,6 @@ export interface components {
             name?: string | null;
             /** Status */
             status?: ("ACTIVE" | "DISABLED" | "CLOSED") | null;
-            /** Version */
-            version: number;
-        };
-        /** BankActivateInput */
-        BankActivateInput: {
-            /** Evidence Reference */
-            evidence_reference: string;
-            /** Idempotency Key */
-            idempotency_key: string;
-            /**
-             * Opening Date
-             * Format: date
-             */
-            opening_date: string;
-            /** Reason */
-            reason: string;
             /** Version */
             version: number;
         };
@@ -19170,42 +19057,17 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "ESTABLISH" | "START" | "FINAL_REVIEW" | "REOPEN" | "SETTLE" | "CLOSE" | "PAUSE" | "RESUME" | "UPDATE_PLAN" | "STAGE_DELIVER" | "FINAL_DELIVER" | "CONFIRM_OPERATING";
-            /**
-             * Archive Url
-             * @default
-             */
-            archive_url: string;
-            /**
-             * Customer Confirmation Url
-             * @default
-             */
-            customer_confirmation_url: string;
+            action: "PAUSE" | "RESUME" | "CONFIRM_OPERATING";
             /**
              * Idempotency Key
              * @default
              */
             idempotency_key: string;
             /**
-             * Internal Approval Url
-             * @default
-             */
-            internal_approval_url: string;
-            /**
-             * Project Plan
-             * @default
-             */
-            project_plan: string;
-            /**
              * Reason
              * @default
              */
             reason: string;
-            /**
-             * Scope Complete
-             * @default false
-             */
-            scope_complete: boolean;
             /** Version */
             version: number;
         };
@@ -21838,20 +21700,6 @@ export interface components {
             position_id?: number | null;
             /** Position Name */
             position_name?: string | null;
-        };
-        /** LegacyCashChannelInput */
-        LegacyCashChannelInput: {
-            /** Idempotency Key */
-            idempotency_key: string;
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "UNASSIGNED" | "CASH" | "PLATFORM";
-            /** Reason */
-            reason: string;
-            /** Version */
-            version: number;
         };
         /** LocalContractExecution */
         LocalContractExecution: {
@@ -26001,7 +25849,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "APPROVAL" | "PERSONNEL_CONFIRM" | "PERSONNEL_BACKFILL" | "PERSONNEL_RETURN";
+            kind: "APPROVAL" | "PERSONNEL_CONFIRM" | "PERSONNEL_BACKFILL" | "PERSONNEL_RETURN" | "PROJECT_QUOTATION";
             /** Period Summary */
             period_summary?: string | null;
             /** Person Name */
@@ -34530,6 +34378,11 @@ export interface components {
              */
             project_work: number;
             /**
+             * Quotation
+             * @default 0
+             */
+            quotation: number;
+            /**
              * Signing
              * @default 0
              */
@@ -36291,77 +36144,6 @@ export interface operations {
             };
         };
     };
-    modules_annotation_acceptance_api_acceptance_confirm: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                acceptance_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AcceptanceConfirm"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AcceptanceOut"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
     modules_annotation_acceptance_api_acceptance_retry_billing: {
         parameters: {
             query?: never;
@@ -36587,77 +36369,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["AcceptanceTaxCorrection"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AcceptanceOut"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    modules_annotation_acceptance_api_acceptance_void: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                acceptance_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AcceptanceVoid"];
             };
         };
         responses: {
@@ -40546,75 +40257,6 @@ export interface operations {
             };
         };
     };
-    modules_annotation_bank_api_activate: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BankActivateInput"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BankBalancesOut"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
     modules_annotation_bank_import_api_batches: {
         parameters: {
             query?: {
@@ -43351,77 +42993,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CashCorrectionInput"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CashEntryOut"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    modules_annotation_bank_api_legacy_channel: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                entry_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LegacyCashChannelInput"];
             };
         };
         responses: {

@@ -11,6 +11,7 @@ from .authorization import (
     legacy_permissions_by_user,
 )
 from .business_authorization import business_explanation, business_permissions_enabled
+from .company_qualification import employee_valid
 from .project_authorization import permission_scope_from_context, reviewer_from_context
 
 OUTPUT_CODES = (
@@ -39,6 +40,14 @@ def output_notification_candidates():
     for user in users:
         link = links.get(user.pk)
         person = context["people"].get(link.person_id) if link else None
+        access_ended = user.pk in context["access_ended_users"] or bool(
+            person and person.pk in context["access_ended"]
+        )
+        person_ok = person is None or employee_valid(
+            person, resigning=context.get("resignation_pending", frozenset())
+        )
+        if access_ended or not person_ok:
+            continue
         info = (
             (business_explanation if granular else explanation)(person, now, context)
             if person

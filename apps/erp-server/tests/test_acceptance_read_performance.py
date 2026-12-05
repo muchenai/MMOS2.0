@@ -76,7 +76,7 @@ def test_acceptance_list_queries_do_not_grow_per_batch(
         grant_operation(ctx.person, "annotation.view_acceptance")
         grant_operation(ctx.person, "annotation.view_acceptance_history")
         grant_operation(ctx.person, "annotation.edit_acceptance")
-        grant_operation(ctx.person, "annotation.void_acceptance")
+        grant_operation(ctx.person, "annotation.withdraw_acceptance")
     else:
         _, pm, _, row, _ = setup_v2()
         actor = User.objects.get(pk=pm.session["_auth_user_id"])
@@ -232,9 +232,6 @@ def test_optimized_reads_preserve_status_action_and_history_projection(
         "submit_acceptance",
         "approve_acceptance",
         "return_acceptance",
-        "confirm_acceptance",
-        "return_customer_acceptance",
-        "void_acceptance",
         "withdraw_acceptance",
         "retry_acceptance_billing",
     ):

@@ -90,24 +90,35 @@ def test_preview_apply_and_idempotency(admin):
 
 @pytest.mark.django_db
 def test_effective_month_missing_and_hourly(admin):
+    from modules.organization.models import Position
+
     services.import_position_cost_csv(
         actor=admin,
         content=csv("2025-07,A,182.73,22.84", "2025-09,A,200,25", "2025-11,A,,0", "2025-12,B,0,0"),
         apply=True,
     )
-    resolve = services.resolve_position_cost
-    assert resolve(position_name="A", business_month=date(2025, 6, 30)).reason == "no_standard"
+    positions = {
+        pos.position_name: pos for pos in Position.objects.filter(position_name__in=("A", "B", "C"))
+    }
+
+    def resolve(name, business_month):
+        pos = positions[name]
+        return services.resolve_position_cost(
+            position_id=pos.pk, company_id=pos.company_id, business_month=business_month
+        )
+
+    assert resolve("A", date(2025, 6, 30)).reason == "no_standard"
     for month in (7, 8):
-        result = resolve(position_name="A", business_month=date(2025, month, 25))
+        result = resolve("A", date(2025, month, 25))
         assert result.daily_cost == Decimal("182.73")
         assert result.hourly_cost == Decimal("22.84125")
         assert result.effective_month == date(2025, 7, 1)
     for month in (9, 10):
-        assert resolve(position_name="A", business_month=date(2025, month, 1)).daily_cost == 200
-    assert resolve(position_name="A", business_month=date(2026, 1, 1)).reason == "missing_standard"
-    assert resolve(position_name="B", business_month=date(2026, 1, 1)).status == "available"
-    assert resolve(position_name="B", business_month=date(2026, 1, 1)).daily_cost == 0
-    assert resolve(position_name=" A", business_month=date(2026, 1, 1)).reason == "no_standard"
+        assert resolve("A", date(2025, month, 1)).daily_cost == 200
+    assert resolve("A", date(2026, 1, 1)).reason == "missing_standard"
+    assert resolve("B", date(2026, 1, 1)).status == "available"
+    assert resolve("B", date(2026, 1, 1)).daily_cost == 0
+    assert resolve("C", date(2026, 1, 1)).reason == "no_standard"
 
 
 @pytest.mark.django_db
@@ -214,6 +225,9 @@ def test_audit_failure_rolls_back_import(admin, monkeypatch):
 def test_full_precision_ignores_ambient_decimal_context(admin):
     from decimal import Inexact, Rounded, localcontext
 
+    from modules.organization.models import Position
+
+    pos_a = Position.objects.get(position_name="A")
     with localcontext() as context:
         context.prec = 3
         context.traps[Inexact] = True
@@ -223,7 +237,9 @@ def test_full_precision_ignores_ambient_decimal_context(admin):
             content=csv("2026-07,A,9999999999999999.99,1250000000000000.00"),
             apply=True,
         )
-        result = services.resolve_position_cost(position_name="A", business_month=date(2026, 8, 1))
+        result = services.resolve_position_cost(
+            position_id=pos_a.pk, company_id=pos_a.company_id, business_month=date(2026, 8, 1)
+        )
         assert result.hourly_cost == Decimal("1249999999999999.99875")
         services.parse_position_cost_csv(csv("2026-07,B,182.73,22.84"))
 
@@ -236,14 +252,16 @@ def test_malformed_csv_header_is_validation_error():
 @pytest.mark.django_db
 def test_omitted_positions_continue_and_invalid_payload_never_partially_writes(admin):
     from modules.audit.models import BusinessOperation
+    from modules.organization.models import Position
     from modules.payroll.models import PositionCostVersion
 
+    pos_a = Position.objects.get(position_name="A")
     services.import_position_cost_csv(
         actor=admin, content=csv("2025-12,A,182.73,22.84"), apply=True
     )
     services.import_position_cost_csv(actor=admin, content=csv("2026-01,B,10,1.25"), apply=True)
     assert services.resolve_position_cost(
-        position_name="A", business_month=date(2026, 2, 28)
+        position_id=pos_a.pk, company_id=pos_a.company_id, business_month=date(2026, 2, 28)
     ).daily_cost == Decimal("182.73")
     baseline = BusinessOperation.objects.count()
     with pytest.raises(ValueError):

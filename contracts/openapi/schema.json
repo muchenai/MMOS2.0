@@ -16,50 +16,6 @@
         "title": "AcceptanceAction",
         "type": "object"
       },
-      "AcceptanceConfirm": {
-        "additionalProperties": false,
-        "properties": {
-          "accepted": {
-            "title": "Accepted",
-            "type": "boolean"
-          },
-          "confirmed_on": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Confirmed On"
-          },
-          "evidence_url": {
-            "default": "",
-            "maxLength": 2000,
-            "title": "Evidence Url",
-            "type": "string"
-          },
-          "reason": {
-            "default": "",
-            "maxLength": 1000,
-            "title": "Reason",
-            "type": "string"
-          },
-          "version": {
-            "exclusiveMinimum": 0,
-            "title": "Version",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "version",
-          "accepted"
-        ],
-        "title": "AcceptanceConfirm",
-        "type": "object"
-      },
       "AcceptanceCreate": {
         "additionalProperties": false,
         "properties": {
@@ -1995,28 +1951,6 @@
           "version"
         ],
         "title": "AcceptanceUpdate",
-        "type": "object"
-      },
-      "AcceptanceVoid": {
-        "additionalProperties": false,
-        "properties": {
-          "reason": {
-            "maxLength": 1000,
-            "minLength": 1,
-            "title": "Reason",
-            "type": "string"
-          },
-          "version": {
-            "exclusiveMinimum": 0,
-            "title": "Version",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "version",
-          "reason"
-        ],
-        "title": "AcceptanceVoid",
         "type": "object"
       },
       "AcceptanceZeroComplete": {
@@ -9314,48 +9248,6 @@
           "version"
         ],
         "title": "BankAccountPatch",
-        "type": "object"
-      },
-      "BankActivateInput": {
-        "additionalProperties": false,
-        "properties": {
-          "evidence_reference": {
-            "maxLength": 1000,
-            "minLength": 1,
-            "title": "Evidence Reference",
-            "type": "string"
-          },
-          "idempotency_key": {
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Idempotency Key",
-            "type": "string"
-          },
-          "opening_date": {
-            "format": "date",
-            "title": "Opening Date",
-            "type": "string"
-          },
-          "reason": {
-            "maxLength": 1000,
-            "minLength": 1,
-            "title": "Reason",
-            "type": "string"
-          },
-          "version": {
-            "minimum": 0,
-            "title": "Version",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "opening_date",
-          "version",
-          "reason",
-          "evidence_reference",
-          "idempotency_key"
-        ],
-        "title": "BankActivateInput",
         "type": "object"
       },
       "BankAttributionInput": {
@@ -19996,7 +19888,7 @@
             "items": {
               "type": "string"
             },
-            "maxItems": 56,
+            "maxItems": 44,
             "title": "Scopes",
             "type": "array"
           }
@@ -26332,32 +26224,11 @@
         "properties": {
           "action": {
             "enum": [
-              "ESTABLISH",
-              "START",
-              "FINAL_REVIEW",
-              "REOPEN",
-              "SETTLE",
-              "CLOSE",
               "PAUSE",
               "RESUME",
-              "UPDATE_PLAN",
-              "STAGE_DELIVER",
-              "FINAL_DELIVER",
               "CONFIRM_OPERATING"
             ],
             "title": "Action",
-            "type": "string"
-          },
-          "archive_url": {
-            "default": "",
-            "maxLength": 2000,
-            "title": "Archive Url",
-            "type": "string"
-          },
-          "customer_confirmation_url": {
-            "default": "",
-            "maxLength": 2000,
-            "title": "Customer Confirmation Url",
             "type": "string"
           },
           "idempotency_key": {
@@ -26366,28 +26237,11 @@
             "title": "Idempotency Key",
             "type": "string"
           },
-          "internal_approval_url": {
-            "default": "",
-            "maxLength": 2000,
-            "title": "Internal Approval Url",
-            "type": "string"
-          },
-          "project_plan": {
-            "default": "",
-            "maxLength": 4000,
-            "title": "Project Plan",
-            "type": "string"
-          },
           "reason": {
             "default": "",
             "maxLength": 1000,
             "title": "Reason",
             "type": "string"
-          },
-          "scope_complete": {
-            "default": false,
-            "title": "Scope Complete",
-            "type": "boolean"
           },
           "version": {
             "exclusiveMinimum": 0,
@@ -26900,7 +26754,7 @@
             "items": {
               "type": "string"
             },
-            "maxItems": 56,
+            "maxItems": 44,
             "minItems": 1,
             "title": "Scopes",
             "type": "array"
@@ -34327,45 +34181,6 @@
           "action"
         ],
         "title": "ItemResolution",
-        "type": "object"
-      },
-      "LegacyCashChannelInput": {
-        "additionalProperties": false,
-        "properties": {
-          "idempotency_key": {
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Idempotency Key",
-            "type": "string"
-          },
-          "kind": {
-            "enum": [
-              "UNASSIGNED",
-              "CASH",
-              "PLATFORM"
-            ],
-            "title": "Kind",
-            "type": "string"
-          },
-          "reason": {
-            "maxLength": 1000,
-            "minLength": 1,
-            "title": "Reason",
-            "type": "string"
-          },
-          "version": {
-            "exclusiveMinimum": 0,
-            "title": "Version",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "kind",
-          "version",
-          "reason",
-          "idempotency_key"
-        ],
-        "title": "LegacyCashChannelInput",
         "type": "object"
       },
       "LocalContractExecution": {
@@ -46745,7 +46560,8 @@
               "APPROVAL",
               "PERSONNEL_CONFIRM",
               "PERSONNEL_BACKFILL",
-              "PERSONNEL_RETURN"
+              "PERSONNEL_RETURN",
+              "PROJECT_QUOTATION"
             ],
             "title": "Kind",
             "type": "string"
@@ -72864,6 +72680,11 @@
             "title": "Project Work",
             "type": "integer"
           },
+          "quotation": {
+            "default": 0,
+            "title": "Quotation",
+            "type": "integer"
+          },
           "signing": {
             "default": 0,
             "title": "Signing",
@@ -76757,105 +76578,6 @@
         ]
       }
     },
-    "/api/v1/annotation-projects/acceptances/{acceptance_id}/confirm": {
-      "post": {
-        "operationId": "modules_annotation_acceptance_api_acceptance_confirm",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "acceptance_id",
-            "required": true,
-            "schema": {
-              "exclusiveMinimum": 0,
-              "title": "Acceptance Id",
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AcceptanceConfirm"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AcceptanceOut"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          }
-        },
-        "security": [
-          {
-            "ErpSessionAuth": []
-          }
-        ],
-        "summary": "Acceptance Confirm",
-        "tags": [
-          "annotation-projects",
-          "annotation-acceptances"
-        ]
-      }
-    },
     "/api/v1/annotation-projects/acceptances/{acceptance_id}/retry-billing": {
       "post": {
         "operationId": "modules_annotation_acceptance_api_acceptance_retry_billing",
@@ -77246,105 +76968,6 @@
           }
         ],
         "summary": "Acceptance Tax Correction",
-        "tags": [
-          "annotation-projects",
-          "annotation-acceptances"
-        ]
-      }
-    },
-    "/api/v1/annotation-projects/acceptances/{acceptance_id}/void": {
-      "post": {
-        "operationId": "modules_annotation_acceptance_api_acceptance_void",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "acceptance_id",
-            "required": true,
-            "schema": {
-              "exclusiveMinimum": 0,
-              "title": "Acceptance Id",
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AcceptanceVoid"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AcceptanceOut"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          }
-        },
-        "security": [
-          {
-            "ErpSessionAuth": []
-          }
-        ],
-        "summary": "Acceptance Void",
         "tags": [
           "annotation-projects",
           "annotation-acceptances"
@@ -82996,95 +82619,6 @@
         ]
       }
     },
-    "/api/v1/annotation-projects/bank-balances/activate": {
-      "post": {
-        "deprecated": true,
-        "operationId": "modules_annotation_bank_api_activate",
-        "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BankActivateInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BankBalancesOut"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          }
-        },
-        "security": [
-          {
-            "ErpSessionAuth": []
-          }
-        ],
-        "summary": "Activate",
-        "tags": [
-          "annotation-projects",
-          "annotation-banking"
-        ]
-      }
-    },
     "/api/v1/annotation-projects/bank-imports": {
       "get": {
         "operationId": "modules_annotation_bank_import_api_batches",
@@ -87332,105 +86866,6 @@
         "tags": [
           "annotation-projects",
           "annotation-cash"
-        ]
-      }
-    },
-    "/api/v1/annotation-projects/cash-journal/{entry_id}/legacy-channel": {
-      "post": {
-        "operationId": "modules_annotation_bank_api_legacy_channel",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "entry_id",
-            "required": true,
-            "schema": {
-              "exclusiveMinimum": 0,
-              "title": "Entry Id",
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LegacyCashChannelInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CashEntryOut"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          }
-        },
-        "security": [
-          {
-            "ErpSessionAuth": []
-          }
-        ],
-        "summary": "Legacy Channel",
-        "tags": [
-          "annotation-projects",
-          "annotation-banking"
         ]
       }
     },

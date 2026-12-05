@@ -87,19 +87,24 @@ test("final acceptance closes the project while a submitted stage continues and 
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.screenshot({ path: resolve(captures, "project-summary-mobile.png"), fullPage: true });
     await page.setViewportSize({ width: 1440, height: 1000 });
-    async function executionAction(label: string, status: string, text: string) {
+    async function executionAction(label: string, status: string, text: string, pauseReason?: string) {
       const updated = page.waitForResponse(response => response.request().method() === "GET" && new URL(response.url()).pathname === `${base}projects/${id}`);
       const mutation = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === `${base}projects/${id}/delivery-action`);
       await page.getByRole("button", { name: "更多操作", exact: true }).click();
       await page.getByRole("menuitem", { name: label, exact: true }).click();
+      if (pauseReason) {
+        const pauseDialog = page.getByRole("dialog");
+        await pauseDialog.getByLabel("暂停原因", { exact: true }).fill(pauseReason);
+        await pauseDialog.getByRole("button", { name: /^确\s*定$/ }).click();
+      }
       expect((await mutation).status()).toBe(200);
       expect((await (await updated).json()).status).toBe(status);
       await expect(summary.getByText(text, { exact: true }).first()).toBeVisible();
     }
-    await executionAction("项目暂停", "PAUSED", "已暂停");
+    await executionAction("项目暂停", "PAUSED", "已暂停", "项目暂停");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await executionAction("项目恢复", "OPERATING", "进行中");
-    await executionAction("项目暂停", "PAUSED", "已暂停");
+    await executionAction("项目暂停", "PAUSED", "已暂停", "项目暂停");
     await page.getByRole("button", { name: "更多操作", exact: true }).click();
     await expect(page.getByRole("menuitem", { name: "项目恢复", exact: true })).toBeVisible();
     await page.keyboard.press("Escape");

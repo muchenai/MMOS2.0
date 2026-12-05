@@ -174,10 +174,10 @@ def _row(item):
         else None,
         status="available" if daily is not None else "missing",
         source_reference=item.source_reference,
-        position_id=getattr(item, "position_id", None),
-        version=getattr(item, "version", 1),
-        change_kind=getattr(item, "change_kind", "LEGACY"),
-        restores_id=getattr(item, "restores_id", None),
+        position_id=item.position_id,
+        version=item.version,
+        change_kind=item.change_kind,
+        restores_id=item.restores_id,
     )
 
 

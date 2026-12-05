@@ -529,9 +529,26 @@ def _publish_current_subsidy(actor, candidate):
         _authorize(actor, CORRECT_TRAINING)
     before = fact[1].get("subsidy_generation")
     publish_subsidy(actor, candidate.pk, fact)
-    if before != fact[1].get("subsidy_generation"):
+    after = fact[1].get("subsidy_generation")
+    if before != after:
         candidate.save(update_fields=["details", "updated_at"])
-    return fact[1].get("subsidy_generation") is None
+    if fact[0] == "project_elimination":
+        from ..models import ProjectTrainingEnrollment
+
+        enrollment = (
+            ProjectTrainingEnrollment.objects.select_for_update()
+            .filter(candidate=candidate)
+            .first()
+        )
+        if enrollment is not None and enrollment.assessment.get("subsidy_generation") != after:
+            assessment = dict(enrollment.assessment)
+            if after is None:
+                assessment.pop("subsidy_generation", None)
+            else:
+                assessment["subsidy_generation"] = after
+            enrollment.assessment = assessment
+            enrollment.save(update_fields=["assessment"])
+    return after is None
 
 
 @transaction.atomic

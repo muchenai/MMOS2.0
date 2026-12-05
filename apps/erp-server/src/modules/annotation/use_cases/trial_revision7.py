@@ -138,6 +138,10 @@ def save_trial_result(actor, project, trial, payload, *, completing=False):
     if command:
         if command.payload_hash != digest:
             raise HttpError(409, "请求标识已用于其他试标内容")
+        if trial.result == "SUCCESS":
+            from ..services import sync_project_quotation_work
+
+            sync_project_quotation_work(project)
         advance_trial_review(trial.pk)
         trial.project = project
         return _trial_result(trial, actor)

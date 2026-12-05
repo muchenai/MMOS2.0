@@ -10,6 +10,10 @@ from .finance_approval_access import actor_for_finance, finance_configs, finance
 from .finance_approval_projection import application_out, original_allowed, record_out
 from .finance_payment_targets import (
     PAYMENT_TARGET_FIELDS,
+    REFUNDABLE_PAYMENT_TYPES,
+    ZERO,
+    finance_payment_net_totals,
+    finance_payment_offset_totals,
     finance_payment_projection,
     finance_payment_target_error,
     finance_payment_totals,
@@ -74,7 +78,9 @@ def _can_retry(actor):
         return False
 
 
-def finance_record_out(record, *, can_retry=False, paid=None, actor=None, cost=None):
+def finance_record_out(
+    record, *, can_retry=False, paid=None, net_paid=None, offset=None, actor=None, cost=None
+):
     if cost is None and record.approval_type == "PROJECT_PAYMENT":
         from modules.annotation.services import part_time_cost_projection
 
@@ -101,7 +107,7 @@ def finance_record_out(record, *, can_retry=False, paid=None, actor=None, cost=N
         "approved_amount": str(record.approved_amount)
         if record.approved_amount is not None
         else None,
-        **finance_payment_projection(record, paid),
+        **finance_payment_projection(record, paid, net_paid=net_paid, offset=offset),
         **finance_settlement_projection(record, paid, actor=actor),
         "cost_status": cost["status"] if cost else None,
     }
@@ -175,6 +181,16 @@ def finance_approval_records(
     definitions = settings.FEISHU_FINANCE_APPROVAL_DEFINITIONS
     selected = list(rows.order_by("-pk")[offset : offset + limit])
     totals = finance_payment_totals([row.pk for row in selected])
+    net_totals = finance_payment_net_totals(
+        [row.pk for row in selected if row.approval_type in REFUNDABLE_PAYMENT_TYPES]
+    )
+    offset_totals = finance_payment_offset_totals(
+        [
+            row.pk
+            for row in selected
+            if row.approval_type == FinanceApprovalRecord.ApprovalType.EXPENSE_CLAIM
+        ]
+    )
     from modules.annotation.services import part_time_cost_projection
 
     costs = part_time_cost_projection(
@@ -190,6 +206,12 @@ def finance_approval_records(
                     row,
                     actor=actor,
                     paid=totals.get(row.pk, 0),
+                    net_paid=net_totals.get(row.pk, ZERO)
+                    if row.approval_type in REFUNDABLE_PAYMENT_TYPES
+                    else None,
+                    offset=offset_totals.get(row.pk, ZERO)
+                    if row.approval_type == FinanceApprovalRecord.ApprovalType.EXPENSE_CLAIM
+                    else None,
                     cost=costs.get(row.pk),
                     can_retry=can_retry
                     and row.config_id in readable_configs
@@ -272,6 +294,9 @@ def part_time_source_projection(actor, records, *, include_jobs=False):
             for key in access
         }
     totals = finance_payment_totals([row.pk for row in records])
+    net_totals = finance_payment_net_totals(
+        [row.pk for row in records if row.approval_type in REFUNDABLE_PAYMENT_TYPES]
+    )
     costs = part_time_cost_projection([row.pk for row in records])
     retry = finance and _can_retry(actor)
     readable_configs = set(finance_configs(actor).values_list("pk", flat=True)) if retry else set()
@@ -291,6 +316,9 @@ def part_time_source_projection(actor, records, *, include_jobs=False):
                 row,
                 actor=actor,
                 paid=totals.get(row.pk, 0),
+                net_paid=net_totals.get(row.pk, ZERO)
+                if row.approval_type in REFUNDABLE_PAYMENT_TYPES
+                else None,
                 cost=costs.get(row.pk),
                 can_retry=retry and row.config_id in readable_configs,
             ),

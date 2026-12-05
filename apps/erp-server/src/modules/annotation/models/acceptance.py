@@ -115,15 +115,21 @@ class AcceptanceBatch(models.Model):
             models.CheckConstraint(
                 condition=(
                     models.Q(tax_basis__isnull=True, tax_amount__isnull=True)
-                    | models.Q(
-                        tax_basis__isnull=False, tax_basis="EXCLUSIVE", tax_amount__isnull=True
+                    | (
+                        models.Q(tax_basis__isnull=False, tax_basis="EXCLUSIVE")
+                        & (models.Q(tax_amount__isnull=True) | models.Q(tax_amount__gte=0))
                     )
-                    | models.Q(
-                        tax_basis__isnull=False,
-                        tax_basis="INCLUSIVE",
-                        tax_amount__isnull=False,
-                        tax_amount__gte=0,
-                        tax_amount__lt=models.F("amount"),
+                    | (
+                        models.Q(
+                            tax_basis__isnull=False,
+                            tax_basis="INCLUSIVE",
+                            tax_amount__isnull=False,
+                            tax_amount__gte=0,
+                        )
+                        & (
+                            models.Q(tax_amount__lt=models.F("amount"))
+                            | models.Q(amount=0, tax_amount=0)
+                        )
                     )
                 ),
                 name="acceptance_tax_basis_valid",

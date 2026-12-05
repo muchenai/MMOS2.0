@@ -495,9 +495,6 @@ SETTLEMENT_DEFINITIONS = (
     ("manage_billing_applications", "安排和提交开票申请", "acceptance", "manage_billing"),
     ("approve_acceptance", "内部审核通过", "acceptance", "approve"),
     ("return_acceptance", "内部审核退回", "acceptance", "return"),
-    ("confirm_acceptance", "登记客户通过", "acceptance", "confirm"),
-    ("return_customer_acceptance", "登记客户退回", "acceptance", "customer_return"),
-    ("void_acceptance", "作废验收", "acceptance", "void"),
     ("view_acceptance_history", "查看验收历史", "acceptance", "view_history"),
     ("view_settlement_summary", "查看财务汇总", "settlement_summary", "view"),
     ("view_settlement_invoice", "查看发票台账", "settlement_invoice", "view"),
@@ -509,12 +506,6 @@ SETTLEMENT_DEFINITIONS = (
     ("allocate_settlement_receipt", "分配回款", "settlement_receipt", "allocate"),
     ("reverse_settlement_receipt", "冲销回款", "settlement_receipt", "reverse"),
     ("reverse_settlement_allocation", "冲销回款分配", "settlement_allocation", "reverse"),
-    ("establish_project", "确认立项", "project", "establish"),
-    ("start_project_execution", "开始执行", "project", "start_execution"),
-    ("request_final_acceptance", "发起最终验收", "project", "request_final_acceptance"),
-    ("reopen_project_execution", "退回执行", "project", "reopen_execution"),
-    ("start_project_settlement", "进入结算", "project", "start_settlement"),
-    ("close_project", "结项", "project", "close"),
 )
 
 
@@ -644,7 +635,6 @@ EXECUTION_DEFINITIONS = (
     ("retry_acceptance_billing", "重试验收财务交接", "acceptance", "retry_billing"),
     ("pause_project_execution", "暂停执行", "project", "pause_execution"),
     ("resume_project_execution", "恢复执行", "project", "resume_execution"),
-    ("update_project_execution_plan", "更新执行计划", "project", "update_execution_plan"),
 )
 BUSINESS_CATALOG.update(
     {
@@ -772,9 +762,6 @@ INTEGRATED_ANNOTATION_OPERATIONS = frozenset(
         "annotation.manage_billing_applications",
         "annotation.approve_acceptance",
         "annotation.return_acceptance",
-        "annotation.confirm_acceptance",
-        "annotation.return_customer_acceptance",
-        "annotation.void_acceptance",
         "annotation.view_acceptance_history",
         "annotation.view_settlement_summary",
         "annotation.view_settlement_invoice",
@@ -786,12 +773,6 @@ INTEGRATED_ANNOTATION_OPERATIONS = frozenset(
         "annotation.allocate_settlement_receipt",
         "annotation.reverse_settlement_receipt",
         "annotation.reverse_settlement_allocation",
-        "annotation.establish_project",
-        "annotation.start_project_execution",
-        "annotation.request_final_acceptance",
-        "annotation.reopen_project_execution",
-        "annotation.start_project_settlement",
-        "annotation.close_project",
     }
 )
 INTEGRATED_HR_ORGANIZATION_OPERATIONS = frozenset(
@@ -1052,6 +1033,35 @@ PERMISSION_CATALOG = {
     "annotation.manage_customers": PermissionDefinition(
         "管理客户", "customer", "manage", ("all",), "integrated"
     ),
+    # Retired V1 manual project lifecycle & V1 acceptance permissions: retained only
+    # for historical audit display and auth.Permission ID stability.
+    **{
+        "annotation." + key: PermissionDefinition(
+            name, obj, action, ("self", "all"), "historical", True
+        )
+        for key, name, obj, action in (
+            ("confirm_acceptance", "登记客户通过（历史）", "acceptance", "confirm"),
+            ("return_customer_acceptance", "登记客户退回（历史）", "acceptance", "customer_return"),
+            ("void_acceptance", "作废验收（历史）", "acceptance", "void"),
+            ("establish_project", "确认立项（历史）", "project", "establish"),
+            ("start_project_execution", "开始执行（历史）", "project", "start_execution"),
+            (
+                "request_final_acceptance",
+                "发起最终验收（历史）",
+                "project",
+                "request_final_acceptance",
+            ),
+            ("reopen_project_execution", "退回执行（历史）", "project", "reopen_execution"),
+            ("start_project_settlement", "进入结算（历史）", "project", "start_settlement"),
+            ("close_project", "结项（历史）", "project", "close"),
+            (
+                "update_project_execution_plan",
+                "更新执行计划（历史）",
+                "project",
+                "update_execution_plan",
+            ),
+        )
+    },
     "hr.manage_people": PermissionDefinition(
         "维护人员（历史）", "person", "legacy_manage", ("all",), deprecated=True
     ),

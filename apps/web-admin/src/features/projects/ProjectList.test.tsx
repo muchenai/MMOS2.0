@@ -48,9 +48,9 @@ it("keeps legacy project statuses out of the master filter", async () => {
   fireEvent.click(screen.getByRole("button", { name: "筛选" }));
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "项目状态" }));
   expect(screen.getAllByText("试标中").some(item => item.classList.contains("ant-select-item-option-content"))).toBe(true);
-  // Exactly the 14 lifecycle statuses the list query accepts.
-  expect(document.querySelectorAll(".ant-select-dropdown .ant-select-item-option")).toHaveLength(14);
-  for (const label of ["待试标", "试标成功", "试标失败", "业务交付完成", "已作废", "已取消"])
+  // Exactly the 11 current lifecycle statuses the list query accepts.
+  expect(document.querySelectorAll(".ant-select-dropdown .ant-select-item-option")).toHaveLength(11);
+  for (const label of ["待试标", "试标成功", "试标失败", "已立项", "验收中", "结算中", "业务交付完成", "已作废", "已取消"])
     expect(screen.queryByText(label, { selector: ".ant-select-item-option-content" })).not.toBeInTheDocument();
 });
 
@@ -156,16 +156,6 @@ it("shows the requested project master columns, current phase and sticky identif
   expect(within(quotingRow).getByRole("link", { name: "报价：进行中" })).toHaveAttribute("href", "/quotations/2");
   expect(within(quotingRow).getAllByText("未报价")).toHaveLength(2);
   expect(within(quotingRow).getAllByText("—").length).toBeGreaterThan(0);
-});
-
-it("keeps the separate quotation list focused on its existing columns", async () => {
-  get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
-  render(<ProjectList manageAll={false} navigate={vi.fn()} quoting userId={7} />);
-  await screen.findByText("暂无项目");
-
-  expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
-    "项目编号", "项目名称", "客户", "PM", "业务类型", "密级标记", "状态",
-  ]);
 });
 
 it("applies a status filter to the server result and clears all conditions", async () => {

@@ -345,3 +345,104 @@ def test_manual_binding_rejects_inconsistent_persisted_line_digest(
             },
         )
     assert not PartTimeIdentity.objects.exists()
+
+
+def test_part_time_reveal_and_link_require_finance_attachment_field_permission(
+    config, configure, monkeypatch, identity_keys, settings
+):
+    from django.contrib.auth.models import Permission
+    from django.core.exceptions import PermissionDenied
+    from tests.granular_helpers import create_ready_actor, grant_operation
+
+    from finance_test_helpers import grant_finance
+    from modules.annotation import services
+    from modules.annotation.models import PartTimeIdentityLink, PartTimeSettlementLine
+    from modules.iam.models import BusinessPermissionCutover
+
+    BusinessPermissionCutover.objects.update_or_create(pk=1, defaults={"mode": "GRANULAR"})
+    first = services.create_external_subject("合成")
+    services.create_external_subject("合成")
+    record = prepare(config, monkeypatch, copies=1)
+    services.import_part_time_attachment(
+        record.pk,
+        record.part_time_archives.get().occurrence_key,
+        generation=record.approved_generation,
+    )
+    line = PartTimeSettlementLine.objects.get()
+    superuser = get_user_model().objects.create_superuser(
+        username="pt-link-seed", password="synthetic"
+    )
+    link_result = services.link_part_time_settlement_person(
+        superuser,
+        line.pk,
+        {
+            "subject_id": first.pk,
+            "confirmed": True,
+            "confirmation_result": "PMO核对",
+            "version": line.version,
+            "idempotency_key": "pt-field-seed",
+        },
+    )
+    link = PartTimeIdentityLink.objects.get(line=line, subject_id=link_result["subject_id"])
+    actor, person = create_ready_actor(settings, suffix="pt-attach-denied")
+    person.company = config.company
+    person.save(update_fields=["company"])
+    person.organization.company = config.company
+    person.organization.parent = config.company
+    person.organization.save(update_fields=["company", "parent"])
+    person.assignments.update(company=config.company)
+    grant_finance(person, "finance_approval")
+    grant_operation(person, "integration.view_finance_approval", "all")
+    grant_operation(person, "annotation.reveal_part_time_identity", "all")
+    grant_operation(person, "annotation.link_part_time_settlement_person", "all")
+    grant_operation(person, "iam.fin_finance_approval_attachments_view", effect="deny")
+    with pytest.raises(PermissionDenied):
+        services.reveal_part_time_identity(actor, line.pk)
+    with pytest.raises(PermissionDenied):
+        services.reveal_part_time_remark(actor, line.pk)
+    with pytest.raises(PermissionDenied):
+        services.reveal_part_time_confirmation(actor, link.pk)
+    with pytest.raises(PermissionDenied):
+        services.part_time_settlement_candidates(actor, line.pk)
+    with pytest.raises(PermissionDenied):
+        services.link_part_time_settlement_person(
+            actor,
+            line.pk,
+            {
+                "subject_id": first.pk,
+                "confirmed": True,
+                "confirmation_result": "越权尝试",
+                "version": line.version + 1,
+                "idempotency_key": "pt-field-denied",
+            },
+        )
+    # Authority accounts and deactivated persons are also denied by part_time_settlement_actor.
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from modules.iam.models import IntegrationAuthorityGrant
+    from modules.iam.services import part_time_settlement_actor
+
+    authority_user = get_user_model().objects.create_user(username="pt-authority-user")
+    authority_user.user_permissions.add(
+        Permission.objects.get(
+            content_type__app_label="annotation", codename="reveal_part_time_identity"
+        )
+    )
+    IntegrationAuthorityGrant.objects.create(
+        principal=authority_user,
+        app_id="cli_pt_test",
+        tenant_key="tenant_pt_test",
+        company=config.company,
+        operation="RESIGNATION",
+        is_active=True,
+        valid_until=timezone.now() + timedelta(days=30),
+        version=1,
+    )
+    with pytest.raises(PermissionDenied):
+        part_time_settlement_actor(authority_user, capability="reveal_part_time_identity")
+    person.status = "INACTIVE"
+    person.save(update_fields=["status"])
+    with pytest.raises(PermissionDenied):
+        part_time_settlement_actor(actor, capability="reveal_part_time_identity")

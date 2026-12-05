@@ -5,13 +5,13 @@ import { legacyCapabilities, projectFixture } from "../../../apps/web-admin/src/
 const hrBase = "/api/v1/integrations/feishu/approvals";
 const base = "/api/v1/annotation-projects/";
 const sections = [
-  ["probation", "PROBATION_CONVERSION", "转正"],
-  ["transfer", "POSITION_TRANSFER", "调岗"],
-  ["resignation", "RESIGNATION", "离职"],
+  ["probation", "PROBATION_CONVERSION", "转正", "转正详情"],
+  ["transfer", "POSITION_TRANSFER", "调岗", "岗位变动详情"],
+  ["resignation", "RESIGNATION", "离职", "离职详情"],
 ] as const;
 
 for (const width of [1440, 390]) {
-  for (const [slug, type, label] of sections) {
+  for (const [slug, type, label, detailTitle] of sections) {
     test(`${label} retains private filters and supports row navigation at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 960 });
       const guard = await pearlBlueApi(page);
@@ -55,7 +55,7 @@ for (const width of [1440, 390]) {
       await tableRow.focus();
       await tableRow.press("Enter");
       await expect(page).toHaveURL(new RegExp(`/hr-approvals/SYNTH-${slug}$`));
-      await expect(page.getByRole("heading", { name: "人事审批详情" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: detailTitle })).toBeVisible();
       await expect(page.getByText(row.person_name, { exact: true })).toBeVisible();
       await expect(page.getByText(row.execution_error, { exact: true })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);

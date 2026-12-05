@@ -164,6 +164,7 @@ it("disables offer sync with explanation when backend reports offer source uncon
   fireEvent.click(screen.getByText("打开入职资料填写页"));
   const linkText = await screen.findByText(new RegExp("/api/v1/public/onboarding-materials/"));
   expect(linkText).toHaveStyle({ wordBreak: "break-all" });
+  expect(screen.getByText(/不会使已发放的未提交链接失效/)).toBeInTheDocument();
 });
 
 it("clips multi-item missing fields cell within its column without overflowing into match status", async () => {

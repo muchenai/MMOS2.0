@@ -62,14 +62,33 @@ def test_missing_company_allows_every_creation(version, final):
     assert response.status_code == 200, response.content
 
 
-@pytest.mark.parametrize("version", [1, 2])
-def test_missing_company_allows_submit(version):
-    from tests.test_staged_acceptance import setup_batch
+def test_missing_company_allows_v2_submit_and_rejects_historical_v1_submit():
+    from decimal import Decimal
 
-    _, pm, project, row, _ = setup_batch() if version == 1 else setup_v2()
+    from modules.annotation.models import AcceptanceBatch
+
+    _, pm, project, row, _ = setup_v2()
     Project.objects.filter(pk=project.pk).update(company=None)
     response = action(pm, row, "submit")
     assert response.status_code == 200, response.content
+
+    legacy_batch = AcceptanceBatch.objects.create(
+        project=project,
+        workflow_version=1,
+        sequence=2,
+        title="历史V1批次",
+        delivery_scope="历史样本 1 至 100",
+        amount=Decimal("1000.00"),
+        tax_basis="EXCLUSIVE",
+        status="DRAFT",
+        recorded_by_id=pm.session["_auth_user_id"],
+    )
+    legacy_response = action(
+        pm,
+        {"acceptance_id": legacy_batch.pk, "version": legacy_batch.version},
+        "submit",
+    )
+    assert legacy_response.status_code == 409, legacy_response.content
 
 
 def test_application_accepts_different_companies_for_same_customer():

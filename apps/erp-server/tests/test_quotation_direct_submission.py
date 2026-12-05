@@ -10,7 +10,7 @@ from modules.approval.models import ApprovalTask
 pytestmark = pytest.mark.django_db
 
 
-@pytest.mark.parametrize("plan, status", [("", "OPERATING"), ("交付计划", "ESTABLISHED")])
+@pytest.mark.parametrize("plan, status", [("", "OPERATING"), ("交付计划", "OPERATING")])
 @pytest.mark.parametrize("draft", [False, True])
 def test_pmo_submission_succeeds_once_without_pending_task(plan, status, draft):
     pmo, pm, project, _, payload = setup_quote()

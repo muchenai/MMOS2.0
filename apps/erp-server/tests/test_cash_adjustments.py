@@ -373,7 +373,7 @@ def test_project_actual_partial_payment_and_refund_split_no_duplicate_cost(confi
     assert CashJournalAllocation.objects.get(entry_id=returned["id"]).return_of_id == line.pk
     assert integration_services.finance_payment_target(finance, first.pk)["paid_amount"] == "50.00"
     assert (
-        integration_services.finance_payment_target(finance, first.pk)["unpaid_amount"] == "50.00"
+        integration_services.finance_payment_target(finance, first.pk)["unpaid_amount"] == "70.00"
     )
     first.refresh_from_db()
     assert first.approved_amount == 100

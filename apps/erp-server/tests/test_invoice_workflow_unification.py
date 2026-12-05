@@ -76,11 +76,10 @@ def test_finance_global_project_grants_cannot_approve_or_receive_review_todo():
     assert pmo.get(f"{ACCEPTANCES}/{row['acceptance_id']}").json()["review_todo_id"] is None
 
 
-def test_finance_only_cannot_approve_historical_v1_acceptance():
-    from tests.test_staged_acceptance import setup_batch
+def test_historical_v1_acceptance_is_read_only_for_finance_and_pmo():
+    from tests.test_staged_acceptance import seed_legacy_v1_batch
 
-    pmo, pm, _, row, _ = setup_batch()
-    submitted = action(pm, row, "submit").json()
+    pmo, _, _, batch = seed_legacy_v1_batch(status="SUBMITTED")
     finance = _actor(
         "OLD-INVOICE-ONLY",
         permissions=(
@@ -91,10 +90,12 @@ def test_finance_only_cannot_approve_historical_v1_acceptance():
             "annotation.manage_settlement",
         ),
     )
-    detail = finance.get(f"{ACCEPTANCES}/{row['acceptance_id']}").json()
+    row = {"acceptance_id": batch.pk, "version": batch.version}
+    detail = finance.get(f"{ACCEPTANCES}/{batch.pk}").json()
     assert detail["can_review"] is False
-    assert action(finance, submitted, "review", approve=True).status_code == 403
-    assert action(pmo, submitted, "review", approve=True).status_code == 200
+    assert pmo.get(f"{ACCEPTANCES}/{batch.pk}").json()["can_review"] is False
+    assert action(finance, row, "review", approve=True).status_code == 409
+    assert action(pmo, row, "review", approve=True).status_code == 409
 
 
 def test_mixed_sources_are_filtered_and_paginated_after_reservation_deduplication():

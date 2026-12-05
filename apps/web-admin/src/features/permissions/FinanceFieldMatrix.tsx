@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { Scope } from "./api";
 import { scopeLabels } from "./api";
 import { permissionIsReadOnly } from "./permissionAvailability";
-import type { CatalogPermission } from "./permissionCatalog";
+import { defaultScopeInput, type CatalogPermission } from "./permissionCatalog";
 import { PermissionDescription } from "./PermissionGroups";
 
 // Fixed matrix columns; resource and field labels come from the backend catalogue.
@@ -27,7 +27,7 @@ export function FinanceFieldMatrix({ permissions, selectedCodes, scopes, deny = 
       ...keptScopes!,
       ...uniqueAdded
         .filter(code => !keptCodes.has(code))
-        .map(code => scopes.find(s => s.permission_code === code) ?? { permission_code: code, scope: permissions.find(p => p.code === code)!.supported_scopes[0] as Scope["scope"], department_ids: [], person_ids: [] }),
+        .map(code => scopes.find(s => s.permission_code === code) ?? defaultScopeInput(permissions.find(p => p.code === code)!)),
     ];
     onChange([...new Set(codes)], nextScopes);
   };

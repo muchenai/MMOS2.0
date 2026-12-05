@@ -64,16 +64,8 @@ def test_account_identity_and_opening_replay(actor):
         )
 
 
-def test_deprecated_activation_does_not_replace_account_opening(actor):
+def test_account_opening_drives_cash_account_selection_without_global_mode(actor):
     row = account(actor)
-    command = dict(
-        opening_date="2026-01-01",
-        version=0,
-        reason="启用",
-        evidence_reference="test",
-        idempotency_key="activate",
-    )
-    services.bank_balances_activate(actor, command)
     assert not __import__(
         "modules.annotation.models.banking", fromlist=["BankAccountMode"]
     ).BankAccountMode.objects.exists()
@@ -89,7 +81,6 @@ def test_deprecated_activation_does_not_replace_account_opening(actor):
             idempotency_key="opening",
         ),
     )
-    services.bank_balances_activate(actor, command)
     with pytest.raises(HttpError):
         services.bank_account_for_cash(actor, None, date(2026, 1, 2))
     assert services.bank_account_for_cash(actor, row["id"], date(2026, 1, 2)).pk == row["id"]
@@ -107,16 +98,6 @@ def test_import_cash_is_unallocated_and_counted_once(actor):
             evidence_reference="test",
             version=1,
             idempotency_key="opening",
-        ),
-    )
-    services.bank_balances_activate(
-        actor,
-        dict(
-            opening_date="2026-01-01",
-            version=0,
-            reason="启用",
-            evidence_reference="test",
-            idempotency_key="activate",
         ),
     )
     from modules.annotation.models.banking import BankAccount
@@ -195,14 +176,6 @@ def test_legacy_attribution_required_before_cutover_and_no_double_opening(actor)
         inclusion_state="POSTED",
         source_kind="MANUAL",
     )
-    command = dict(
-        opening_date="2026-01-01",
-        version=0,
-        reason="启用",
-        evidence_reference="test",
-        idempotency_key="activate",
-    )
-    services.bank_balances_activate(actor, command)
     assert not __import__(
         "modules.annotation.models.banking", fromlist=["BankAccountMode"]
     ).BankAccountMode.objects.exists()
@@ -213,7 +186,6 @@ def test_legacy_attribution_required_before_cutover_and_no_double_opening(actor)
             account_id=row["id"], version=entry.version, reason="人工归属", idempotency_key="assign"
         ),
     )
-    services.bank_balances_activate(actor, command)
     assert services.cash_balance(actor)["current_balance"] == "120.00"
 
 
@@ -243,16 +215,6 @@ def test_transfer_pair_excludes_external_cash_and_cancel_restores_totals(actor):
             evidence_reference="test",
             version=1,
             idempotency_key="open-b",
-        ),
-    )
-    services.bank_balances_activate(
-        actor,
-        dict(
-            opening_date="2026-01-01",
-            version=0,
-            reason="启用",
-            evidence_reference="test",
-            idempotency_key="activate",
         ),
     )
     common = dict(

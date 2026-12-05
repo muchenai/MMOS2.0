@@ -7,8 +7,14 @@ test("loads the MMOS shell", async ({ page }, testInfo) => {
     page.getByRole("heading", { name: "MMOS" }),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "重新检查登录状态" }),
+    page
+      .getByRole("button", { name: "使用飞书登录" })
+      .or(page.getByText("飞书登录暂未开放")),
   ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "重新检查登录状态" }),
+  ).toHaveCount(0);
+  await expect(page.getByText("正在检查登录状态")).toHaveCount(0);
   await expect(page.getByText("登录服务暂时不可用")).not.toBeVisible();
   await page.screenshot({
     path: testInfo.outputPath("login.png"),

@@ -81,8 +81,8 @@ def test_v2_return_does_not_require_approve_or_legacy_project_edit(settings):
     assert not result["revisions"]
 
 
-@pytest.mark.parametrize("action", ["PAUSE", "RESUME", "UPDATE_PLAN"])
-def test_unmapped_v2_actions_fail_closed_until_task2(settings, action):
+@pytest.mark.parametrize("action", ["PAUSE", "RESUME"])
+def test_retired_start_permission_cannot_authorize_maintenance_actions(settings, action):
     ctx = context(settings)
     grant_operation(ctx.person, "annotation.start_project_execution")
     before = ctx.project.version

@@ -38,7 +38,7 @@ uv run --locked python manage.py import_position_costs ../../docs/superpowers/sp
 
 ## 核对
 
-通过`payroll.services.resolve_position_cost`读取，查询服务调用方必须先验证自身项目/用户数据范围；这个内部查询不是对外HTTP权限接口。
+通过`payroll.services.resolve_position_cost(position_id=..., company_id=..., business_month=...)`按组织岗位 ID 与公司归属读取，查询服务调用方必须先验证自身项目/用户数据范围；这个内部查询不是对外HTTP权限接口（早期只传`position_name=`的过渡接口已退役）。
 
 期望：项目经理7/8月为404.11元/天、9/10月为531.27元/天；线上实习专员10月小时成本为22.84125；6月无标准；德阳实习生9月及后续缺失，不回退到190.73元/天。更晚月份延用最近版本，不凭月份缺行推定停用。
 

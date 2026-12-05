@@ -18,9 +18,9 @@ async function write(context: BrowserContext, path: string, data: unknown, expec
   expect(response.status(), await response.text()).toBe(expected);
   return response.json();
 }
-async function invoiceFile(context: BrowserContext, projectId: number) {
+async function uploadFile(context: BrowserContext, projectId: number, purpose = "INVOICE") {
   const csrf = (await context.cookies()).find(cookie => cookie.name === "erp_csrftoken")!;
-  const response = await context.request.post("/api/v1/integrations/files", { multipart: { project_id: String(projectId), purpose: "INVOICE", file: { name: "invoice.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP8//8/AwMDEwMYAAAkBgMBXaJOiAAAAABJRU5ErkJggg==", "base64") } }, headers: { "X-CSRFToken": csrf.value, Origin: `http://127.0.0.1:${process.env.PROJECT_E2E_FRONTEND_PORT}` } });
+  const response = await context.request.post("/api/v1/integrations/files", { multipart: { project_id: String(projectId), purpose, file: { name: `${purpose.toLowerCase()}.png`, mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP8//8/AwMDEwMYAAAkBgMBXaJOiAAAAABJRU5ErkJggg==", "base64") } }, headers: { "X-CSRFToken": csrf.value, Origin: `http://127.0.0.1:${process.env.PROJECT_E2E_FRONTEND_PORT}` } });
   expect(response.status(), await response.text()).toBe(200);
   return (await response.json()).file_id;
 }
@@ -71,16 +71,9 @@ async function grant(admin: BrowserContext, actor: string, codes: string[], suff
 async function project(admin: BrowserContext, id: number) {
   const response = await admin.request.get(`${base}projects/${id}`); expect(response.status()).toBe(200); return response.json();
 }
-async function delivery(admin: BrowserContext, id: number, action: string, extra = {}) {
-  return write(admin, `${base}projects/${id}/delivery-action`, { version: (await project(admin, id)).version, action, reason: "隔离场景合法推进", ...extra });
-}
-async function start(admin: BrowserContext, id: number) {
-  if ((await project(admin, id)).status === "OPERATING") return;
-  await delivery(admin, id, "ESTABLISH", { internal_approval_url: "https://example.com/approved", customer_confirmation_url: "https://example.com/confirmed" });
-  await delivery(admin, id, "START");
-}
 async function batch(admin: BrowserContext, id: number, suffix: string, isFinal = false) {
-  return write(admin, `${base}acceptances`, { project_id: id, title: `独立批次-${suffix}`, delivery_scope: "合成交付范围", amount: "100.00", material_url: "https://example.com/material", is_final: isFinal });
+  const evidenceFileId = await uploadFile(admin, id, "EVIDENCE");
+  return write(admin, `${base}acceptances`, { project_id: id, idempotency_key: `granular-${suffix}`, amount: "100.00", tax_basis: "EXCLUSIVE", period_start: "2026-10-01", period_end: "2026-10-02", quantity_description: "100", evidence_file_id: evidenceFileId, remarks: `独立批次-${suffix}`, is_final: isFinal });
 }
 // Instrument only latency of the actual mounted @rc-component/form validator.
 // Both fulfilled and rejected results are preserved; no rule or result is replaced.
@@ -219,40 +212,29 @@ test("real form validation finishing after authority unmount cannot post a revok
   }
 });
 
-test("return-only and customer-return-only preserve final batch side effects, history withdrawal and late real responses", async ({ browser }, info) => {
+test("return-only enforces V2 return scope, history withdrawal and revocation", async ({ browser }, info) => {
   test.setTimeout(180_000);
   const admin = await session(browser, "permission_admin"); const pm = await session(browser, "pm1"); const pm2 = await session(browser, "pm2"); const pmo = await session(browser, "pmo");
-  const internal = await session(browser, "return_operator"); const customer = await session(browser, "customer_return_operator");
+  const internal = await session(browser, "return_operator");
   const suffix = `${Date.now()}`;
-  let releaseHeldResponse: (() => void) | undefined;
   try {
-    const id = await createProject(admin, pm, pmo, suffix); await start(admin, id);
+    const id = await createProject(admin, pm, pmo, suffix);
     expect((await pm2.request.get(`${base}projects/${id}`)).status()).toBe(404);
     expect((await pmo.request.get(`${base}projects/${id}`)).status()).toBe(200);
     let binding = await grant(admin, "return_operator", ["view_project", "view_acceptance", "view_acceptance_history", "return_acceptance"], suffix);
-    await grant(admin, "customer_return_operator", ["view_project", "view_acceptance", "return_customer_acceptance"], suffix);
     let current = await batch(admin, id, suffix, true);
     current = await write(admin, `${base}acceptances/${current.acceptance_id}/submit`, { version: current.version });
-    await delivery(admin, id, "FINAL_REVIEW", { scope_complete: true });
     const before = await project(admin, id);
-    await write(internal, `${base}acceptances/${current.acceptance_id}/review`, { version: current.version, approve: true }, 403);
+    await write(internal, `${base}acceptances/${current.acceptance_id}/review`, { version: current.version, approve: true, tax_basis: "EXCLUSIVE" }, 403);
     expect((await project(admin, id)).version).toBe(before.version);
+    const returned = await write(internal, `${base}acceptances/${current.acceptance_id}/review`, { version: current.version, approve: false, reason: "只允许退回的合法操作" });
+    expect(returned.status).toBe("NEEDS_CHANGES");
+    expect((await project(admin, id)).status).toBe("OPERATING");
     const page = await internal.newPage();
-    const acceptancesLoaded = page.waitForResponse(response => {
-      const url = new URL(response.url());
-      return url.pathname === `${base}acceptances` && url.searchParams.get("offset") === "0" && url.searchParams.get("limit") === "20" && response.request().method() === "GET";
-    });
     await page.goto("/acceptances");
-    const acceptancesResponse = await acceptancesLoaded; expect(acceptancesResponse.status()).toBe(200); await acceptancesResponse.finished();
     await expect(page.getByRole("searchbox", { name: "搜索验收" })).toBeVisible();
-    const row = page.getByRole("row", { name: new RegExp(`独立批次-${suffix}`) });
-    await expect(row.getByText("待内部审核", { exact: true })).toBeVisible();
-    await expect(row.getByRole("button", { name: "内部审核通过", exact: true })).toHaveCount(0);
-    await row.getByRole("button", { name: "内部审核退回", exact: true }).click();
-    await page.getByRole("dialog").getByLabel("说明 / 退回原因", { exact: true }).fill("只允许退回的合法操作");
-    const returned = page.waitForResponse(response => response.url().endsWith(`/acceptances/${current.acceptance_id}/review`) && response.request().method() === "POST");
-    await page.getByRole("dialog").getByRole("button", { name: /^确\s*认$/ }).click(); expect((await returned).status()).toBe(200);
-    await expect(row.getByText("已退回", { exact: true })).toBeVisible(); expect((await project(admin, id)).status).toBe("OPERATING");
+    const row = page.getByRole("row", { name: new RegExp(`第 ${current.sequence} 批`) });
+    await expect(row.getByText("已退回", { exact: true })).toBeVisible();
     await row.getByRole("button", { name: "查看详情", exact: true }).click();
     await expect(page.getByRole("dialog").getByRole("table", { name: "验收修订记录", exact: true })).toBeVisible();
     binding = { ...binding, scopes: binding.scopes.filter(scope => scope.permission_code !== "annotation.view_acceptance_history"), reason: "撤回独立历史查看" };
@@ -262,50 +244,11 @@ test("return-only and customer-return-only preserve final batch side effects, hi
     await expect(page.getByRole("table", { name: "验收修订记录", exact: true })).toHaveCount(0);
     const afterHistory = await (await internal.request.get(`${base}acceptances?project_id=${id}`)).json();
     expect(afterHistory.items[0].revisions).toEqual([]);
-    current = (await (await admin.request.get(`${base}acceptances?project_id=${id}`)).json()).items[0];
-    current = await write(admin, `${base}acceptances/${current.acceptance_id}`, { version: current.version, title: current.title, delivery_scope: current.delivery_scope, amount: current.amount, material_url: current.material_url, is_final: true }, 200, "PATCH");
-    current = await write(admin, `${base}acceptances/${current.acceptance_id}/submit`, { version: current.version });
-    current = await write(admin, `${base}acceptances/${current.acceptance_id}/review`, { version: current.version, approve: true });
-    await delivery(admin, id, "FINAL_REVIEW", { scope_complete: true });
-    await write(customer, `${base}acceptances/${current.acceptance_id}/confirm`, { version: current.version, accepted: true, confirmed_on: today(), evidence_url: "https://example.com/confirm" }, 403);
-    const client = await customer.newPage(); await client.goto("/acceptances");
-    await expect(client.getByRole("searchbox", { name: "搜索验收" })).toBeVisible();
-    const customerRow = client.getByRole("row", { name: new RegExp(`独立批次-${suffix}`) });
-    await expect(customerRow.getByText("待客户确认", { exact: true })).toBeVisible();
-    await expect(customerRow.getByRole("button", { name: "登记客户确认", exact: true })).toHaveCount(0);
-    await customerRow.getByRole("button", { name: "登记客户退回", exact: true }).click();
-    await client.getByRole("dialog").getByLabel("说明 / 退回原因", { exact: true }).fill("客户退回独立权限");
-    const customerReturned = client.waitForResponse(response => response.url().endsWith(`/acceptances/${current.acceptance_id}/confirm`) && response.request().method() === "POST");
-    await client.getByRole("dialog").getByRole("button", { name: /^确\s*认$/ }).click(); expect((await customerReturned).status()).toBe(200);
-    await expect(customerRow.getByText("已退回", { exact: true })).toBeVisible(); expect((await project(admin, id)).status).toBe("OPERATING");
-    current = (await (await admin.request.get(`${base}acceptances?project_id=${id}`)).json()).items[0];
-    current = await write(admin, `${base}acceptances/${current.acceptance_id}`, { version: current.version, title: current.title, delivery_scope: current.delivery_scope, amount: current.amount, material_url: current.material_url, is_final: true }, 200, "PATCH");
-    current = await write(admin, `${base}acceptances/${current.acceptance_id}/submit`, { version: current.version });
-    const reloaded = page.waitForResponse(response => response.url().includes(`${base}acceptances?`) && response.request().method() === "GET");
-    await page.reload(); expect((await reloaded).status()).toBe(200);
-    await expect(row.getByText("待内部审核", { exact: true })).toBeVisible();
-    await row.getByRole("button", { name: "内部审核退回", exact: true }).click();
-    let release!: () => void; let fetched!: () => void; let delivered!: () => void;
-    const held = new Promise<void>(resolve => { release = resolve; }); const received = new Promise<void>(resolve => { fetched = resolve; });
-    releaseHeldResponse = release;
-    const completed = new Promise<void>(resolve => { delivered = resolve; });
-    let intercepted = false;
-    await page.route(`**${base}acceptances?**`, async route => {
-      if (intercepted) return route.continue(); intercepted = true;
-      const response = await route.fetch(); expect(response.status()).toBe(200); fetched();
-      await held; await route.fulfill({ response }); delivered();
-    });
-    await page.evaluate(() => window.dispatchEvent(new Event("erp:permissions-changed"))); await received;
-    await configure(admin, { ...binding, scopes: binding.scopes.filter(scope => scope.permission_code !== "annotation.return_acceptance"), reason: "加载期间撤回确认权" });
-    const newCapabilities = page.waitForResponse(response => response.url().endsWith(`${base}capabilities`) && response.request().method() === "GET");
-    await page.evaluate(() => window.dispatchEvent(new Event("erp:permissions-changed"))); expect((await newCapabilities).status()).toBe(200);
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-    release(); await completed;
-    await expect(row).toBeVisible(); await expect(row.getByRole("button", { name: "内部审核退回", exact: true })).toHaveCount(0);
+    current = await write(admin, `${base}acceptances/${returned.acceptance_id}/submit`, { version: returned.version });
+    await configure(admin, { ...binding, scopes: binding.scopes.filter(scope => scope.permission_code !== "annotation.return_acceptance"), reason: "撤回退回权" });
     await write(internal, `${base}acceptances/${current.acceptance_id}/review`, { version: current.version, approve: false, reason: "撤权后的尝试" }, 403);
     await page.screenshot({ path: info.outputPath("return-and-history-revoked.png"), fullPage: true });
-    console.log("Held real acceptance GET200; protected save200; capabilities GET200; confirmation removed before unchanged GET release; direct review POST403.");
-  } finally { releaseHeldResponse?.(); await Promise.allSettled([admin, pm, pm2, pmo, internal, customer].map(context => context.close())); }
+  } finally { await Promise.allSettled([admin, pm, pm2, pmo, internal].map(context => context.close())); }
 });
 
 test("independent lifecycle and ledgers work without summary and minimum options exclude fully invoiced or paid sources", async ({ browser }, info) => {
@@ -315,8 +258,7 @@ test("independent lifecycle and ledgers work without summary and minimum options
   const suffix = `${Date.now()}`;
   try {
     const id = await createProject(admin, pm, pmo, suffix);
-    await grant(admin, "lifecycle_operator", ["view_project", "start_project_execution"], suffix);
-    await delivery(admin, id, "ESTABLISH", { internal_approval_url: "https://example.com/approved", customer_confirmation_url: "https://example.com/confirmed" });
+    await grant(admin, "lifecycle_operator", ["view_project", "view_project_notifications", "pause_project_execution"], suffix);
     const page = await lifecycle.newPage(); const reads: string[] = [];
     page.on("request", request => reads.push(new URL(request.url()).pathname));
     const lifecycleLoaded = page.waitForResponse(response => new URL(response.url()).pathname === `${base}projects/${id}` && response.request().method() === "GET");
@@ -325,26 +267,27 @@ test("independent lifecycle and ledgers work without summary and minimum options
     await expect(page.getByRole("heading", { name: `细粒度结算项目-${suffix}`, exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "维护基础资料", exact: true })).toHaveCount(0);
     await expect(page.getByRole("tab", { name: "开票与回款", exact: true })).toHaveCount(0);
-    await page.getByRole("tab", { name: "生命周期与风险", exact: true }).click();
-    await page.getByRole("button", { name: "开始执行", exact: true }).click();
-    await page.getByRole("dialog").getByLabel("操作说明", { exact: true }).fill("独立生命周期不需要汇总");
-    const started = page.waitForResponse(response => response.url().endsWith(`/projects/${id}/delivery-action`) && response.request().method() === "POST");
-    await page.getByRole("dialog").getByRole("button", { name: /^确\s*定$/ }).click(); expect((await started).status()).toBe(200);
-    await expect(page.getByRole("dialog")).toHaveCount(0); expect((await project(admin, id)).status).toBe("OPERATING");
+    await page.getByRole("button", { name: "更多操作", exact: true }).click();
+    await page.getByRole("menuitem", { name: "项目暂停", exact: true }).click();
+    await page.getByRole("dialog").getByLabel("暂停原因", { exact: true }).fill("独立生命周期不需要汇总");
+    const paused = page.waitForResponse(response => response.url().endsWith(`/projects/${id}/delivery-action`) && response.request().method() === "POST");
+    await page.getByRole("dialog").getByRole("button", { name: /^确\s*定$/ }).click();
+    expect((await paused).status()).toBe(200);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect((await project(admin, id)).status).toBe("PAUSED");
     expect(reads.some(path => path.endsWith("/settlement-summary"))).toBe(false);
     await grant(admin, "ledger_operator", ["view_project", "view_settlement_invoice", "create_settlement_invoice", "view_settlement_receipt", "create_settlement_receipt", "allocate_settlement_receipt"], suffix);
     const first = await batch(admin, id, `${suffix}-1`); const second = await batch(admin, id, `${suffix}-2`);
     for (const item of [first, second]) {
       const submitted = await write(admin, `${base}acceptances/${item.acceptance_id}/submit`, { version: item.version });
-      const reviewed = await write(admin, `${base}acceptances/${item.acceptance_id}/review`, { version: submitted.version, approve: true });
-      await write(admin, `${base}acceptances/${item.acceptance_id}/confirm`, { version: reviewed.version, accepted: true, confirmed_on: today(), evidence_url: "https://example.com/confirm" });
+      await write(pmo, `${base}acceptances/${item.acceptance_id}/review`, { version: submitted.version, approve: true, tax_basis: "EXCLUSIVE" });
     }
     expect((await ledger.request.get(`${base}acceptances?project_id=${id}`)).status()).toBe(403);
     expect((await ledger.request.get(`${base}settlement/receivables?project_id=${id}`)).status()).toBe(403);
     expect((await ledger.request.get(`${base}projects/${id}/settlement-summary`)).status()).toBe(403);
     let options = await (await ledger.request.get(`${base}settlement/invoice-options?project_id=${id}&offset=0&limit=1`)).json();
     expect(options.count).toBe(2); expect(options.items).toHaveLength(1); expect(Object.keys(options.items[0]).sort()).toEqual(["available_amount", "id", "sequence", "title"]);
-    const fileId = await invoiceFile(ledger, id);
+    const fileId = await uploadFile(ledger, id, "INVOICE");
     const invoice = await write(ledger, `${base}settlement/invoices`, { project_id: id, invoice_no: `MIN-${suffix}`, issued_on: today(), amount: "100.00", invoice_file_id: fileId, idempotency_key: `min-${suffix}`, allocations: [{ batch_id: first.acceptance_id, amount: "100.00" }] });
     options = await (await ledger.request.get(`${base}settlement/invoice-options?project_id=${id}&offset=0&limit=1`)).json();
     expect(options.count).toBe(1); expect(options.items.map((row: { id: number }) => row.id)).toEqual([second.acceptance_id]);
@@ -364,8 +307,8 @@ test("independent lifecycle and ledgers work without summary and minimum options
     await finance.getByRole("dialog").getByRole("button", { name: "添加分配", exact: true }).click();
     expect((await minimumLoaded).status()).toBe(200);
     await finance.getByRole("dialog").getByLabel("验收批次", { exact: true }).click();
-    await expect(finance.locator(".ant-select-dropdown:visible")).toContainText(`独立批次-${suffix}-2`);
-    await expect(finance.locator(".ant-select-dropdown:visible")).not.toContainText(`独立批次-${suffix}-1`);
+    await expect(finance.locator(".ant-select-dropdown:visible")).toContainText(`第 ${second.sequence} 批`);
+    await expect(finance.locator(".ant-select-dropdown:visible")).not.toContainText(`第 ${first.sequence} 批`);
     await finance.keyboard.press("Escape"); await finance.getByRole("dialog").getByRole("button", { name: /^取\s*消$/ }).click();
     await expect(finance.getByRole("tab", { name: "分批进度", exact: true })).toHaveCount(0);
     await expect(finance.getByRole("tab", { name: "应收明细", exact: true })).toHaveCount(0);

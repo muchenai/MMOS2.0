@@ -4,7 +4,7 @@ import dayjs from "dayjs";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import type { Project } from "../projects/api";
 import { useMutation } from "../projects/useResource";
-import { taxValues } from "./validation";
+import { initialTaxFields, syncTaxFormOnChange, taxValues } from "./validation";
 import { AcceptanceFormFields, type AcceptanceFields } from "./AcceptanceFormFields";
 import { settlementApi, type Acceptance } from "./api";
 
@@ -64,15 +64,16 @@ export function AcceptanceV2Editor({ autoOpen = false, onCancel, canViewSummary 
       return settlementApi.submit(saved.current.acceptance_id, { version: saved.current.version });
     }, (result) => { setOpen(false); if (!batch) { saved.current = undefined; creationIntent.current = null; form.resetFields(); setEvidenceId(null); setAttachmentId(null); } onChanged(result); });
   };
+  const editorValues = (target?: Acceptance): AcceptanceFields => target ? {
+    ...initialTaxFields(target), acceptance_type: target.is_final ? "FINAL" : "STAGE", amount: String(target.amount),
+    period: [target.period_start ? dayjs(target.period_start) : null, target.period_end ? dayjs(target.period_end) : null],
+    quantity_description: target.quantity_description, acceptance_url: target.acceptance_url, remarks: target.remarks,
+  } : { amount: "0", ...initialTaxFields(undefined, "0") };
   const openEditor = () => {
     saved.current = batch; requireSubmit.current = false; setMissingEvidence(false);
     setEvidenceId(batch?.evidence_file_id ?? null); setAttachmentId(batch?.acceptance_file_id ?? null);
     form.resetFields();
-    form.setFieldsValue(batch ? {
-      ...taxValues(batch), acceptance_type: batch.is_final ? "FINAL" : "STAGE", amount: String(batch.amount),
-      period: [batch.period_start ? dayjs(batch.period_start) : null, batch.period_end ? dayjs(batch.period_end) : null],
-      quantity_description: batch.quantity_description, acceptance_url: batch.acceptance_url, remarks: batch.remarks,
-    } : { amount: "0" });
+    form.setFieldsValue(editorValues(batch));
     setOpen(true);
   };
   if (open && !saveAllowed) setOpen(false);
@@ -83,7 +84,7 @@ export function AcceptanceV2Editor({ autoOpen = false, onCancel, canViewSummary 
       {contextError && <Alert type="warning" showIcon title="项目计价信息加载失败" description={contextError.message} />}
       {(projectSource || contextSource) && <Descriptions size="small" column={{ xs: 1, sm: 2 }} items={[{ key: "project", label: "项目", children: `${String(contextSource?.project_code ?? projectSource?.project_code ?? "") } · ${String(contextSource?.project_name ?? projectSource?.project_name ?? "")}` }, { key: "customer", label: "客户", children: String(contextSource?.customer_name ?? projectSource?.customer_name ?? "—") }, { key: "pm", label: "PM", children: String(contextSource?.pm_name ?? projectSource?.pm_name ?? "—") }, { key: "pricing", label: "计价方式", children: String(contextSource?.pricing_method || "暂无可用计价信息") }, { key: "unit-price", label: "报价单价", children: contextSource?.unit_price == null ? "暂无可用报价单价" : `${String(contextSource.unit_price)} ${String(contextSource.currency || "CNY")}` }]} />}
       <Typography.Title level={5}>{submitAllowed ? "填写后提交" : "填写后保存草稿"}</Typography.Title>
-      <Form form={form} layout="vertical" initialValues={{ amount: "0" }} disabled={mutation.pending}>
+      <Form form={form} layout="vertical" initialValues={editorValues(batch)} onValuesChange={(changed, all) => syncTaxFormOnChange(form, changed, all)} disabled={mutation.pending}>
         <AcceptanceFormFields projectId={projectId} pending={mutation.pending} requireSubmit={requireSubmit}
           evidenceId={evidenceId} attachmentId={attachmentId} evidenceName={batch?.evidence_file_name} attachmentName={batch?.acceptance_file_name}
           missingEvidence={missingEvidence} onEvidenceChange={(id) => { setEvidenceId(id); if (id != null) setMissingEvidence(false); }}

@@ -8,10 +8,21 @@ COMMANDS = {
     "application.direct-initiate",
     "project.reassign",
     "trial.result",
+    "settlement.billing-request.complete-zero",
+    *(
+        "project.delivery." + action
+        for action in (
+            "pause",
+            "resume",
+            "confirm-operating",
+        )
+    ),
+}
+
+RETIRED_COMMANDS = {
     "acceptance.confirm",
     "acceptance.customer-return",
     "acceptance.void",
-    "settlement.billing-request.complete-zero",
     *(
         "project.delivery." + action
         for action in (
@@ -22,9 +33,6 @@ COMMANDS = {
             "settle",
             "close",
             "update-plan",
-            "pause",
-            "resume",
-            "confirm-operating",
             "stage-deliver",
             "final-deliver",
         )
@@ -72,19 +80,11 @@ def test_fixed_sensitive_contract(command):
         ]
 
 
-def test_delivery_disabled_operations():
+def test_retired_v1_cli_commands_and_scopes_are_removed():
     specs = {spec.command_id: spec for spec in operations()}
-    for action in ("stage-deliver", "final-deliver"):
-        spec = specs["project.delivery." + action]
-        assert spec.availability == "not_enabled"
-        assert spec.reason_code
-        assert spec.reason
-        from erp_server.cli import CliError
-        from modules.annotation.cli_sensitive import execute
-
-        with pytest.raises(CliError) as error:
-            execute(None, spec.command_id, {}, key="disabled", prepared=None)
-        assert error.value.code == "COMMAND_NOT_ENABLED"
+    for command in RETIRED_COMMANDS:
+        assert command not in specs
+        assert command.replace(".", ":") not in SCOPES
 
 
 @pytest.fixture
@@ -126,51 +126,6 @@ def test_trial_preview_and_execute(domain, result, django_capture_on_commit_call
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize(
-    "command", ["acceptance.confirm", "acceptance.customer-return", "acceptance.void"]
-)
-def test_acceptance_preview_and_execute(domain, command):
-    from django.utils import timezone
-
-    from modules.annotation import services
-    from modules.annotation.models import AcceptanceBatch
-
-    actor, _, _, project, _ = domain
-    project.status = "ACCEPTING"
-    project.save(update_fields=["status"])
-    batch = AcceptanceBatch.objects.create(
-        project=project,
-        title="验收",
-        delivery_scope="范围",
-        amount="10",
-        sequence=1,
-        status="DRAFT" if command == "acceptance.void" else "INTERNAL_APPROVED",
-        recorded_by=actor,
-        is_final=True,
-    )
-    params = {"id": batch.pk, "version": batch.version, "reason": "确认退回"}
-    if command == "acceptance.confirm":
-        params.update(
-            evidence_url="https://example.com/proof", confirmed_on=str(timezone.localdate())
-        )
-    preview = services.cli_sensitive_preview(actor, command, params)
-    _, output = services.cli_sensitive_execute(
-        actor, command, preview.canonical_params, key="acceptance", prepared=None
-    )
-    assert (
-        output["status"]
-        == {
-            "acceptance.confirm": "ACCEPTED",
-            "acceptance.customer-return": "NEEDS_CHANGES",
-            "acceptance.void": "VOIDED",
-        }[command]
-    )
-    project.refresh_from_db()
-    if command == "acceptance.customer-return":
-        assert project.status == "OPERATING"
-
-
-@pytest.mark.django_db
 @pytest.mark.parametrize("mutation", ["none", "batch", "permission"])
 def test_delivery_plan_revalidates_facts_and_authorization(domain, client, settings, mutation):
     from django.core.cache import cache
@@ -181,17 +136,17 @@ def test_delivery_plan_revalidates_facts_and_authorization(domain, client, setti
     actor, browser, _, project, _ = domain
     settings.MMOS_CLI_INSTANCE_ID = "task2"
     cache.clear()
-    project.status = "ESTABLISHED"
+    project.status = "OPERATING"
     project.save(update_fields=["status"])
-    _, tokens = pair(client, browser, ["project:delivery:start"])
+    _, tokens = pair(client, browser, ["project:delivery:pause"])
     headers = {"HTTP_AUTHORIZATION": "Bearer " + tokens["access_token"]}
     response = post(
         client,
         "/api/v1/assistant/plans",
         {
-            "command_id": "project.delivery.start",
+            "command_id": "project.delivery.pause",
             "operation_revision": "1",
-            "params": {"id": project.pk, "version": project.version, "reason": "开工"},
+            "params": {"id": project.pk, "version": project.version, "reason": "暂停"},
         },
         **headers,
     )
@@ -215,7 +170,7 @@ def test_delivery_plan_revalidates_facts_and_authorization(domain, client, setti
     result = post(
         client,
         f"/api/v1/assistant/plans/{plan['id']}/execute",
-        {"idempotency_key": "start"},
+        {"idempotency_key": "pause"},
         **headers,
     )
     if mutation == "none":
@@ -223,7 +178,7 @@ def test_delivery_plan_revalidates_facts_and_authorization(domain, client, setti
         replay = post(
             client,
             f"/api/v1/assistant/plans/{plan['id']}/execute",
-            {"idempotency_key": "start"},
+            {"idempotency_key": "pause"},
             **headers,
         )
         assert replay.json()["data"] == result.json()["data"]
@@ -321,17 +276,17 @@ def test_delivery_execution_real_postgres_contention(domain, client, settings, s
     _, browser, _, project, _ = domain
     settings.MMOS_CLI_INSTANCE_ID = "task2-concurrency"
     cache.clear()
-    project.status = "ESTABLISHED"
+    project.status = "OPERATING"
     project.save(update_fields=["status"])
-    _, tokens = pair(client, browser, ["project:delivery:start"])
+    _, tokens = pair(client, browser, ["project:delivery:pause"])
     headers = {"HTTP_AUTHORIZATION": "Bearer " + tokens["access_token"]}
     response = post(
         client,
         "/api/v1/assistant/plans",
         {
-            "command_id": "project.delivery.start",
+            "command_id": "project.delivery.pause",
             "operation_revision": "1",
-            "params": {"id": project.pk, "version": project.version, "reason": "开工"},
+            "params": {"id": project.pk, "version": project.version, "reason": "暂停"},
         },
         **headers,
     )
@@ -364,7 +319,7 @@ def test_delivery_execution_real_postgres_contention(domain, client, settings, s
     assert sum(isinstance(result, dict) for result in results) == (2 if same_key else 1), results
     assert CommandExecution.objects.count() == 1
     project.refresh_from_db()
-    assert project.status == "OPERATING"
+    assert project.status == "PAUSED"
 
 
 @pytest.mark.parametrize(

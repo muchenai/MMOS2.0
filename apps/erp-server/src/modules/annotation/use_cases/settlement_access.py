@@ -32,24 +32,14 @@ _PROJECT_WRITES = {
     "withdraw_acceptance",
     "pause_project_execution",
     "resume_project_execution",
-    "update_project_execution_plan",
     "create_acceptance",
     "edit_acceptance",
     "submit_acceptance",
-    "void_acceptance",
-    "start_project_execution",
-    "request_final_acceptance",
-    "reopen_project_execution",
 }
 _MANAGEMENT_WRITES = {
     "retry_acceptance_billing",
     "approve_acceptance",
     "return_acceptance",
-    "confirm_acceptance",
-    "return_customer_acceptance",
-    "establish_project",
-    "start_project_settlement",
-    "close_project",
 }
 _INVOICE_WRITES = {"create_settlement_invoice", "reverse_settlement_invoice"}
 _RECEIPT_WRITES = {

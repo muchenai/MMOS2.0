@@ -1,10 +1,14 @@
 import { projectFinancialResponse } from "../../shared/finance/fieldAccess";
 import { createErpApiClient } from '@mmos/api-client';
 import { AUTH_EXPIRED_EVENT, csrfCookie, erpApi } from '../../shared/api/client';
+import { isUserRecentlyActive } from '../../shared/api/userActivity';
 import { ApiError, result, type Schema } from '../projects/api';
 import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
 
-const contractReader = createErpApiClient({ getCsrfToken: csrfCookie });
+const contractReader = createErpApiClient({
+  getCsrfToken: csrfCookie,
+  isUserActive: isUserRecentlyActive,
+});
 
 export type ContractFilterKind = 'contract_type' | 'status';
 

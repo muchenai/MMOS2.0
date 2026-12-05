@@ -149,6 +149,25 @@ def _ensure_internal_project_members(project, candidates, *, actor=None):
     return created
 
 
+def _inactivity_reentry(project, subject, last_work_date):
+    """True when the latest exit was inactivity and new work arrived on/after exit day."""
+    last_member = (
+        ProjectMember.objects.filter(
+            project=project,
+            external_subject=subject,
+            member_type=ProjectMember.MemberType.EXTERNAL,
+        )
+        .exclude(exited_at__isnull=True)
+        .order_by("-exited_at", "-pk")
+        .first()
+    )
+    return bool(
+        last_member is not None
+        and last_member.status == "INACTIVE"
+        and last_work_date >= timezone.localdate(last_member.exited_at, timezone=BJ)
+    )
+
+
 def _ensure_external_project_members(project, candidates):
     """Create an external current relation only when the identity is unambiguous."""
     if project.status in TERMINAL_PROJECT_STATUSES:
@@ -175,20 +194,36 @@ def _ensure_external_project_members(project, candidates):
         )
         if active.exists():
             if active.exclude(project=project).exists():
-                ProjectOutputParticipation.objects.filter(
+                participations = ProjectOutputParticipation.objects.filter(
                     project=project, external_subject=subject
-                ).exclude(relation_review_state="HISTORICAL").update(
+                )
+                participations.exclude(relation_review_state="HISTORICAL").update(
                     relation_review_state="PENDING_REVIEW"
                 )
+                if participations.filter(
+                    relation_review_state="HISTORICAL"
+                ).exists() and _inactivity_reentry(project, subject, item["last"]):
+                    participations.filter(relation_review_state="HISTORICAL").update(
+                        relation_review_state="PENDING_REVIEW",
+                        updated_at=now,
+                    )
             continue
-        if ProjectOutputParticipation.objects.filter(
-            project=project,
-            external_subject=subject,
-            relation_review_state__in=["PENDING_REVIEW", "HISTORICAL"],
-        ).exists():
+        participations = ProjectOutputParticipation.objects.filter(
+            project=project, external_subject=subject
+        )
+        if participations.filter(relation_review_state="PENDING_REVIEW").exists():
             continue
+        joined_day = item["first"]
+        if participations.filter(relation_review_state="HISTORICAL").exists():
+            if not _inactivity_reentry(project, subject, item["last"]):
+                continue
+            participations.filter(relation_review_state="HISTORICAL").update(
+                relation_review_state=ProjectOutputParticipation.RelationReviewState.NORMAL,
+                updated_at=now,
+            )
+            joined_day = item["last"]
         joined_at = timezone.make_aware(
-            datetime.combine(item["first"], time.min), timezone.get_current_timezone()
+            datetime.combine(joined_day, time.min), timezone.get_current_timezone()
         )
         created.append(
             ProjectMember.objects.create(

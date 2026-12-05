@@ -783,6 +783,7 @@ class RunnerSafetyTests(unittest.TestCase):
             patch.object(smoke_runner.subprocess, "run", return_value=completed) as run,
         ):
             result = smoke_runner.main(["--grep", "shell"])
+            self.assertEqual(os.environ["NO_COLOR"], "1")
 
         self.assertEqual(result, 23)
         run.assert_called_once()
@@ -797,7 +798,6 @@ class RunnerSafetyTests(unittest.TestCase):
         self.assertNotEqual(frontend, backend)
         self.assertNotIn("NO_COLOR", call.kwargs["env"])
         self.assertEqual(call.kwargs["env"]["FORCE_COLOR"], "1")
-        self.assertEqual(os.environ["NO_COLOR"], "1")
 
     def test_private_directory_is_created_with_restrictive_initial_mode(self):
         creator = getattr(runner, "create_private_directory", None)

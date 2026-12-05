@@ -5,7 +5,6 @@ import { AppProviders } from "../../app/AppProviders";
 import { EMPTY_CAPABILITIES } from "../projects/permissions";
 import { projectFixture } from "../../test/fixtures";
 import { AcceptancePage, AcceptanceTable } from "./AcceptancePage";
-import { AcceptanceActions } from "./AcceptanceActions";
 import { AcceptanceReview } from "./AcceptanceReview";
 import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
@@ -114,6 +113,7 @@ it("restores search, status and page after the list really unmounts", async () =
 });
 
 it.each(["查看详情", "编辑批次"])("clears %s and list data on permission refresh denial without retry loops", async action => {
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/acceptances") ? { count: 45, items: [{ ...batch, workflow_version: 2, status: "DRAFT", can_edit: true }], summary: {} } : { count: 1, items: [{ project_id: 12, project_code: "P12", project_name: "筛选项目" }] })));
   render(<AcceptancePage canCreate={false} capabilities={{ permissions_mode: "GRANULAR", operations: { "annotation.edit_acceptance": true } } as never} navigate={vi.fn()} />);
   fireEvent.click(await screen.findByRole("button", { name: action }));
   expect(screen.getByRole("dialog")).toBeInTheDocument();
@@ -127,10 +127,10 @@ it.each(["查看详情", "编辑批次"])("clears %s and list data on permission
   expect(get).toHaveBeenCalledTimes(count);
 });
 
-it.each([false, true])("counts acceptance reasons in Unicode code points (review=%s)", review => {
-  render(review ? <AcceptanceReview submitReview={async () => undefined} batch={{ ...batch, can_review: true }} onChanged={vi.fn()} onDenied={vi.fn()} /> : <AcceptanceActions batch={batch} onChanged={vi.fn()} onDenied={vi.fn()} />);
-  fireEvent.click(screen.getByRole("button", { name: review ? "审核验收" : "内部审核退回" }));
-  const reason = screen.getByLabelText(review ? "审核意见" : "说明 / 退回原因");
+it("counts acceptance review reasons in Unicode code points", () => {
+  render(<AcceptanceReview submitReview={async () => undefined} batch={{ ...batch, workflow_version: 2, can_review: true }} onChanged={vi.fn()} onDenied={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "审核验收" }));
+  const reason = screen.getByLabelText("审核意见");
   fireEvent.change(reason, { target: { value: "中😀e\u0301" } });
   expect(screen.getByText("4 / 1000")).toBeInTheDocument();
   fireEvent.change(reason, { target: { value: "😀".repeat(1001) } });
@@ -178,4 +178,36 @@ it.each([1, 2])("uses the full editor for workflow %s from acceptance management
   expect(form.getByRole("button", { name: "保存草稿" })).toBeInTheDocument();
   expect(form.getByRole("button", { name: "提交验收" })).toBeInTheDocument();
   expect(form.queryByLabelText("批次名称")).not.toBeInTheDocument();
+});
+
+it("exposes tax details and tax correction inside the detail modal in GRANULAR mode", async () => {
+  const granularBatch: Acceptance = {
+    ...batch,
+    workflow_version: 2,
+    status: "ACCEPTED",
+    tax_basis: "INCLUSIVE",
+    tax_amount: "6.79",
+    net_amount: "113.21",
+    tax_confirmed_at: "2026-11-06T00:00:00Z",
+    can_correct_tax: true,
+  };
+  get.mockImplementation((path: string) =>
+    Promise.resolve(ok(path.endsWith("/acceptances") ? { count: 1, items: [granularBatch], summary: {} } : { count: 0, items: [] })),
+  );
+  render(
+    <AppProviders>
+      <AcceptancePage
+        canCreate={false}
+        capabilities={{ permissions_mode: "GRANULAR", operations: {} } as never}
+        navigate={vi.fn()}
+      />
+    </AppProviders>,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "查看详情" }));
+  const modal = screen.getByRole("dialog");
+  expect(within(modal).getByText("原单是否含税")).toBeInTheDocument();
+  expect(within(modal).getByText("含税")).toBeInTheDocument();
+  expect(within(modal).getByText("6.79")).toBeInTheDocument();
+  expect(within(modal).getByText("113.21")).toBeInTheDocument();
+  expect(within(modal).getByRole("button", { name: "更正验收税额" })).toBeInTheDocument();
 });

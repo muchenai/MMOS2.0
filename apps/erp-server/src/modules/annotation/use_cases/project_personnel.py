@@ -3,6 +3,7 @@
 from collections import defaultdict
 from datetime import date
 
+from django.core.exceptions import PermissionDenied
 from django.db.models import Exists, OuterRef, Q
 from django.db.models.fields.json import KeyTextTransform
 from django.shortcuts import get_object_or_404
@@ -30,17 +31,16 @@ def authorize_personnel_handoff(actor, project_id, trigger):
     if trigger == "RESPONSIBLE_CHANGED":
         require_project_operation(actor, project, "reassign_project")
     elif trigger == "PROJECT_ENDED":
-        from .settlement_access import operation_allowed, require_operation
+        from .settlement_access import operation_allowed
 
         if not any(
             operation_allowed(actor, project, code)
             for code in (
                 "annotation.approve_acceptance",
-                "annotation.confirm_acceptance",
                 "annotation.retry_acceptance_billing",
             )
         ):
-            require_operation(actor, project, "annotation.close_project")
+            raise PermissionDenied
     else:
         from ninja.errors import HttpError
 

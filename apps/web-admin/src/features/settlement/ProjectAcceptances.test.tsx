@@ -39,7 +39,7 @@ it("loads only project acceptances and keeps finance out of the acceptance tab",
 });
 
 it("refreshes parent and project batches after a command", async () => {
-  get.mockResolvedValue(ok({ count: 1, items: [{ ...batch, can_submit: true }] }));
+  get.mockResolvedValue(ok({ count: 1, items: [{ ...batch, workflow_version: 2, can_submit: true }] }));
   post.mockResolvedValue(ok(batch));
   const changed = vi.fn();
   render(<ProjectAcceptances projectId={3} canCreate navigate={vi.fn()} onChanged={changed} onDenied={vi.fn()} />);
@@ -86,4 +86,29 @@ it.each([false, true])("loads the same pricing context only with summary authori
     expect(screen.getByText("暂无可用报价单价")).toBeInTheDocument();
     expect(get).not.toHaveBeenCalled();
   }
+});
+
+it("shows tax fields and tax correction inside the project acceptance detail modal", async () => {
+  get.mockResolvedValue(
+    ok({
+      count: 1,
+      items: [
+        {
+          ...batch,
+          workflow_version: 2,
+          tax_basis: null,
+          tax_amount: null,
+          net_amount: null,
+          tax_confirmed_at: null,
+          can_correct_tax: true,
+        },
+      ],
+    }),
+  );
+  render(<ProjectAcceptances projectId={3} navigate={vi.fn()} onChanged={vi.fn()} onDenied={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "查看详情" }));
+  const modal = screen.getByRole("dialog");
+  expect(within(modal).getByText("原单是否含税")).toBeInTheDocument();
+  expect(within(modal).getByText("原单金额（税额待确认）")).toBeInTheDocument();
+  expect(within(modal).getByRole("button", { name: "补录验收税额" })).toBeInTheDocument();
 });

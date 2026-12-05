@@ -143,11 +143,16 @@ def test_no_raw_dict_or_self_reported_verified_input(approval_config):
 
 def test_no_hr_writes_on_ingestion(approval_config, monkeypatch):
     from modules.hr import services as hr
+    from modules.hr.models import EmploymentAssignment, Person, PersonnelChange, ProbationConversion
 
     write = Mock(side_effect=AssertionError("接收事件不能直接修改 HR"))
-    monkeypatch.setattr(hr, "apply_lifecycle_approval", write)
+    monkeypatch.setattr(hr, "apply_approval_change", write)
     ingest(*request())
     write.assert_not_called()
+    assert not Person.objects.exists()
+    assert not PersonnelChange.objects.exists()
+    assert not EmploymentAssignment.objects.exists()
+    assert not ProbationConversion.objects.exists()
 
 
 def test_queue_failure_preserves_received_event_and_safe_failure_receipt(

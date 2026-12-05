@@ -5,9 +5,8 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.utils import timezone
 from tests.test_quotations import create, review, setup_quote
-from tests.test_staged_acceptance import action, setup_batch
+from tests.test_staged_acceptance import action, seed_legacy_v1_batch, setup_batch
 
-from modules.annotation.models import ProjectStatusHistory
 from modules.annotation.services import project_settlement_summary, projects
 
 pytestmark = pytest.mark.django_db
@@ -28,40 +27,46 @@ def delivery(client, project, command, **extra):
     project.refresh_from_db()
     return client.post(
         f"{ROOT}/projects/{project.pk}/delivery-action",
-        {"version": project.version, "action": command, "reason": "测试业务证据", **extra},
+        {
+            "version": project.version,
+            "action": command,
+            "reason": "测试业务证据",
+            "idempotency_key": f"delivery-{project.pk}-{command}-{project.version}",
+            **extra,
+        },
         content_type="application/json",
     )
 
 
-@pytest.mark.parametrize(
-    ("status", "pm_actions", "pmo_actions"),
-    [("ACCEPTING", ["REOPEN"], ["REOPEN", "SETTLE"]), ("SETTLING", [], ["CLOSE"])],
-)
-def test_legacy_lifecycle_projection_requires_manager_for_settle_and_close(
-    status, pm_actions, pmo_actions
-):
-    pmo, pm, project, _, _ = setup_batch()
+@pytest.mark.parametrize("status", ["QUOTING", "ESTABLISHED", "ACCEPTING", "SETTLING"])
+def test_retired_v1_statuses_expose_no_lifecycle_actions(status):
+    pmo, pm, project, _ = seed_legacy_v1_batch()
     project.status = status
     project.save(update_fields=["status"])
-    for client, expected in [(pm, pm_actions), (pmo, pmo_actions)]:
+    for client in (pm, pmo):
         response = client.get(f"{ROOT}/projects/{project.pk}")
         assert response.status_code == 200, response.content
-        assert response.json()["lifecycle_actions"] == expected
+        assert response.json()["lifecycle_actions"] == []
 
 
-def approve(pmo, pm, row):
-    row = action(pm, row, "submit").json()
-    row = action(pmo, row, "review", approve=True).json()
-    response = action(
-        pmo,
-        row,
-        "confirm",
-        accepted=True,
-        evidence_url="https://example.com/acceptance",
-        confirmed_on=str(timezone.localdate()),
-    )
-    assert response.status_code == 200, response.content
-    return response.json()
+@pytest.mark.parametrize(
+    "command",
+    [
+        "ESTABLISH",
+        "START",
+        "FINAL_REVIEW",
+        "REOPEN",
+        "SETTLE",
+        "CLOSE",
+        "UPDATE_PLAN",
+        "STAGE_DELIVER",
+        "FINAL_DELIVER",
+    ],
+)
+def test_retired_v1_delivery_actions_return_422(command):
+    pmo, pm, project, _ = seed_legacy_v1_batch()
+    assert delivery(pm, project, command).status_code == 422
+    assert delivery(pmo, project, command).status_code == 422
 
 
 def invoice(client, project, row):
@@ -100,93 +105,14 @@ def invoice(client, project, row):
     )
 
 
-def test_final_delivery_requires_full_scope_customer_acceptance_finance_and_archive():
-    pmo, pm, project, row, data = setup_batch()
-    updated = pm.patch(
-        f"{ROOT}/acceptances/{row['acceptance_id']}",
-        {
-            k: v
-            for k, v in (data | {"is_final": True, "version": row["version"]}).items()
-            if k != "project_id"
-        },
-        content_type="application/json",
-    )
-    assert updated.status_code == 200, updated.content
-    row = action(pm, updated.json(), "submit").json()
-    assert delivery(pm, project, "FINAL_REVIEW").status_code == 422
-    assert delivery(pm, project, "FINAL_REVIEW", scope_complete=True).status_code == 200
-    project.refresh_from_db()
-    assert project.status == "ACCEPTING"
-    assert delivery(pm, project, "SETTLE").status_code == 403
-    assert delivery(pmo, project, "SETTLE").status_code == 409
-    row = action(pmo, row, "review", approve=True).json()
-    row = action(
-        pmo,
-        row,
-        "confirm",
-        accepted=True,
-        evidence_url="https://example.com/acceptance",
-        confirmed_on=str(timezone.localdate()),
-    ).json()
-    assert delivery(pmo, project, "SETTLE").status_code == 200
-    assert (
-        delivery(pmo, project, "CLOSE", archive_url="https://example.com/archive").status_code
-        == 409
-    )
-    bill = invoice(pmo, project, row)
-    assert (
-        delivery(pmo, project, "CLOSE", archive_url="https://example.com/archive").status_code
-        == 409
-    )
-    from tests.legacy_cash_helpers import seed_receipt
-
-    seed_receipt(
-        get_user_model().objects.get(pk=pmo.session["_auth_user_id"]),
-        {
-            "project_id": project.pk,
-            "received_on": str(timezone.localdate()),
-            "amount": "1000.00",
-            "reference": "BANK-DELIVERY",
-            "evidence_url": "https://example.com/bank",
-            "idempotency_key": "receipt-delivery",
-            "allocations": [
-                {"receivable_id": bill["allocations"][0]["receivable_id"], "amount": "1000.00"}
-            ],
-        },
-    )
-    assert delivery(pmo, project, "CLOSE").status_code == 422
-    closed = delivery(pmo, project, "CLOSE", archive_url="https://example.com/archive")
-    assert closed.status_code == 200, closed.content
-    assert closed.json()["project_status"] == "CLOSED"
-    # LEGACY retains main's summary response; GRANULAR has its separate minimal contract.
-    assert closed.json()["outstanding_amount"] == "0.00"
-    summary = pmo.get(f"{ROOT}/projects/{project.pk}/settlement-summary")
-    assert summary.status_code == 200, summary.content
-    assert summary.json()["outstanding_amount"] == "0.00"
-    assert (
-        delivery(pmo, project, "CLOSE", archive_url="https://example.com/archive").status_code
-        == 409
-    )
-    assert ProjectStatusHistory.objects.filter(project=project, to_status="CLOSED").count() == 1
-
-
 def test_stage_acceptance_and_finance_filters_do_not_change_overall_status_or_leak_amounts():
     pmo, pm, project, row, _ = setup_batch()
     actor = get_user_model().objects.get(pk=pmo.session["_auth_user_id"])
     pending = action(pm, row, "submit").json()
     summary = project_settlement_summary(actor, project.pk)
     assert summary["project_status"] == "OPERATING"
-    assert "第1期待内部审核" in summary["acceptance_summary"]
     assert summary["accepted_amount"] == 0
-    approved = action(pmo, pending, "review", approve=True).json()
-    accepted = action(
-        pmo,
-        approved,
-        "confirm",
-        accepted=True,
-        evidence_url="https://example.com/acceptance",
-        confirmed_on=str(timezone.localdate()),
-    )
+    accepted = action(pmo, pending, "review", approve=True)
     assert accepted.status_code == 200, accepted.content
     # Receivable due dates follow the billing company's terms, not the customer row.
     project.company.payment_terms_days = 0
@@ -197,7 +123,7 @@ def test_stage_acceptance_and_finance_filters_do_not_change_overall_status_or_le
     assert summary["accepted_amount"] == 1000
     assert summary["invoiced_amount"] == 1000
     assert summary["overdue_amount"] == 1000
-    assert summary["invoice_status"] == "INVOICED"
+    assert summary["invoice_status"] == "COMPLETED"
     assert (
         projects(
             actor,
@@ -223,76 +149,38 @@ def test_stage_acceptance_and_finance_filters_do_not_change_overall_status_or_le
     assert bill["allocations"][0]["batch_id"] == row["acceptance_id"]
 
 
-def test_quotation_confirmation_needs_pmo_evidence_and_versions():
-    pmo, pm, project, _, _ = setup_batch()
-    project.status = "QUOTING"
-    project.save(update_fields=["status"])
-    assert delivery(pm, project, "ESTABLISH").status_code == 403
-    assert delivery(pmo, project, "ESTABLISH").status_code == 422
-    response = delivery(
-        pmo,
-        project,
-        "ESTABLISH",
-        internal_approval_url="https://example.com/internal",
-        customer_confirmation_url="https://example.com/customer",
-    )
-    assert response.status_code == 200, response.content
-    stale = pmo.post(
-        f"{ROOT}/projects/{project.pk}/delivery-action",
-        {"version": project.version, "action": "START", "reason": "旧版本"},
-        content_type="application/json",
-    )
-    assert stale.status_code == 409
-    assert delivery(pm, project, "START").status_code == 200
-    project.refresh_from_db()
-    assert project.status == "OPERATING"
-
-
-def test_no_automatic_completion_of_all_current_batches_without_final_marker():
-    pmo, pm, project, row, _ = setup_batch()
-    approve(pmo, pm, row)
-    assert delivery(pm, project, "FINAL_REVIEW", scope_complete=True).status_code == 409
-    project.refresh_from_db()
-    assert project.status == "OPERATING"
-
-
-def test_v2_plan_can_change_before_start_without_changing_approved_quote():
-    pmo, pm, project, _, payload = setup_quote()
-    row = create(pm, {**payload, "project_plan": "初始计划"})
-    assert review(pmo, row).status_code == 200
-    project.refresh_from_db()
-    assert project.status == "ESTABLISHED"
-    changed = delivery(pm, project, "UPDATE_PLAN", project_plan="调整后的执行计划")
-    assert changed.status_code == 200, changed.content
-    assert changed.json()["execution_plan"] == "调整后的执行计划"
-    # A PM without finance permission must not receive financial statuses.
-    assert changed.json()["invoice_status"] == "HIDDEN"
-    assert changed.json()["receipt_status"] == "HIDDEN"
-    project.refresh_from_db()
-    assert project.execution_plan == "调整后的执行计划"
-    from modules.annotation.models import ProjectQuote
-
-    assert ProjectQuote.objects.get(pk=row["quote_id"]).project_plan == "初始计划"
-    assert delivery(pm, project, "START").status_code == 200
-    assert delivery(pm, project, "UPDATE_PLAN", project_plan="迟到计划").status_code == 409
-
-
-def test_v2_pause_resume_without_reason_preserve_history_and_version():
+def test_v2_pause_and_resume_preserve_history_version_and_reason_guards():
     pmo, pm, project, _, payload = setup_quote()
     row = create(pm, payload)
     assert review(pmo, row).status_code == 200
     project.refresh_from_db()
     assert project.status == "OPERATING"
+    blank_pause = pm.post(
+        f"{ROOT}/projects/{project.pk}/delivery-action",
+        {"version": project.version, "action": "PAUSE", "idempotency_key": "blank-pause"},
+        content_type="application/json",
+    )
+    assert blank_pause.status_code == 422
     paused = pm.post(
         f"{ROOT}/projects/{project.pk}/delivery-action",
-        {"version": project.version, "action": "PAUSE"},
+        {
+            "version": project.version,
+            "action": "PAUSE",
+            "reason": "等待客户确认",
+            "idempotency_key": "pause-1",
+        },
         content_type="application/json",
     )
     assert paused.status_code == 200, paused.content
     assert paused.json()["project_status"] == "PAUSED"
     stale = pm.post(
         f"{ROOT}/projects/{project.pk}/delivery-action",
-        {"version": project.version, "action": "RESUME", "reason": "继续"},
+        {
+            "version": project.version,
+            "action": "RESUME",
+            "reason": "继续",
+            "idempotency_key": "stale-resume",
+        },
         content_type="application/json",
     )
     assert stale.status_code == 409
@@ -301,10 +189,27 @@ def test_v2_pause_resume_without_reason_preserve_history_and_version():
     assert resumed.status_code == 200, resumed.content
     assert resumed.json()["project_status"] == "OPERATING"
     assert list(project.status_history.order_by("pk").values_list("reason", flat=True))[-2:] == [
-        "项目暂停",
+        "等待客户确认",
         "项目恢复",
     ]
     assert list(project.status_history.order_by("pk").values_list("to_status", flat=True))[-2:] == [
         "PAUSED",
         "OPERATING",
     ]
+
+
+def test_flow_revision1_active_project_supports_unified_pause_and_resume():
+    _, pm, project, _ = seed_legacy_v1_batch()
+    assert project.flow_revision == 1
+    assert project.status == "OPERATING"
+    detail = pm.get(f"{ROOT}/projects/{project.pk}")
+    assert detail.status_code == 200
+    assert detail.json()["lifecycle_actions"] == ["PAUSE"]
+    paused = delivery(pm, project, "PAUSE", reason="客户暂停")
+    assert paused.status_code == 200, paused.content
+    assert paused.json()["project_status"] == "PAUSED"
+    assert paused.json()["lifecycle_actions"] == ["RESUME"]
+    resumed = delivery(pm, project, "RESUME", reason="客户恢复")
+    assert resumed.status_code == 200, resumed.content
+    assert resumed.json()["project_status"] == "OPERATING"
+    assert resumed.json()["lifecycle_actions"] == ["PAUSE"]

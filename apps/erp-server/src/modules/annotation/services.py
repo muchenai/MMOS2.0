@@ -19,14 +19,12 @@ from .use_cases.acceptance_v2 import (
     acceptance_withdraw_v2,
 )
 from .use_cases.acceptances import (
-    acceptance_confirm,
     acceptance_create,
     acceptance_detail,
     acceptance_list,
     acceptance_review,
     acceptance_submit,
     acceptance_update,
-    acceptance_void,
 )
 from .use_cases.access import capabilities
 from .use_cases.application_candidates import application_candidates
@@ -57,11 +55,9 @@ from .use_cases.banking.accounts import (
     bank_opening_history,
     bank_update,
     banks,
-    classify_legacy_cash,
 )
 from .use_cases.banking.balances import (
     bank_balances,
-    bank_balances_activate,
     bank_reconcile,
     bank_reconciliations,
 )
@@ -392,8 +388,6 @@ __all__ = [
     "acceptance_update",
     "acceptance_submit",
     "acceptance_review",
-    "acceptance_confirm",
-    "acceptance_void",
     "permission_conversion_blockers",
     "capabilities",
     "create_pmo_application",
@@ -982,12 +976,6 @@ def process_group_handoff(group_id):
     return execute(group_id)
 
 
-def recover_acceptance_group_handoffs():
-    from .use_cases.acceptance_group_handoff import recover_acceptance_group_handoffs as execute
-
-    return execute()
-
-
 def retry_acceptance_group_handoff(actor, group_id, data):
     from .use_cases.acceptance_group_handoff import retry_acceptance_group_handoff as execute
 
@@ -1001,18 +989,8 @@ __all__ += [
     "approve_acceptance_group",
     "complete_zero_acceptance_group",
     "process_group_handoff",
-    "recover_acceptance_group_handoffs",
     "retry_acceptance_group_handoff",
 ]
-
-
-def reconcile_final_acceptance_closure(actor, project_id, *, version):
-    from .use_cases.billing_closure import reconcile_final_acceptance_closure as execute
-
-    return execute(actor, project_id, version=version)
-
-
-__all__ += ["reconcile_final_acceptance_closure"]
 
 
 # Operating calculation facade: task and source modules call only this public boundary.
@@ -1240,6 +1218,30 @@ def sync_project_signing_work(project):
     return execute(project)
 
 
+def sync_project_quotation_work(project):
+    from .use_cases.project_quotation_work import sync_project_quotation_work as execute
+
+    return execute(project)
+
+
+def quotation_pending_inbox_items(actor, *, authorization=None):
+    from .use_cases.project_quotation_work import quotation_pending_inbox_items as execute
+
+    return execute(actor, authorization=authorization)
+
+
+def quotation_todo_count(actor, *, authorization=None):
+    from .use_cases.project_quotation_work import quotation_todo_count as execute
+
+    return execute(actor, authorization=authorization)
+
+
+def reconcile_quotation_work_items(*, apply=False):
+    from .use_cases.project_quotation_work import reconcile_quotation_work_items as execute
+
+    return execute(apply=apply)
+
+
 def signing_todos(actor, **query):
     from .use_cases.project_signing_management import signing_todos as execute
 
@@ -1270,6 +1272,10 @@ __all__ += [
     "update_project_signing",
     "ensure_project_signing",
     "sync_project_signing_work",
+    "sync_project_quotation_work",
+    "quotation_pending_inbox_items",
+    "quotation_todo_count",
+    "reconcile_quotation_work_items",
     "signing_todos",
     "signing_todo_count",
     "reconcile_project_signing",
@@ -2252,9 +2258,7 @@ __all__ += [
     "bank_opening_history",
     "bank_account_for_cash",
     "assign_cash_bank_account",
-    "classify_legacy_cash",
     "bank_balances",
-    "bank_balances_activate",
     "bank_reconcile",
     "bank_reconciliations",
     "bank_transfer_candidates",

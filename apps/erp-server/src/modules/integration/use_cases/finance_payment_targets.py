@@ -26,10 +26,17 @@ PAYMENT_TYPES = (
     FinanceApprovalRecord.ApprovalType.CORPORATE_PAYMENT,
     FinanceApprovalRecord.ApprovalType.LOAN_REQUEST,
 )
+REFUNDABLE_PAYMENT_TYPES = frozenset(
+    {
+        FinanceApprovalRecord.ApprovalType.PROJECT_PAYMENT,
+        FinanceApprovalRecord.ApprovalType.EXPENSE_CLAIM,
+        FinanceApprovalRecord.ApprovalType.CORPORATE_PAYMENT,
+    }
+)
 ZERO = Decimal("0.00")
 
 
-def finance_payment_projection(record, paid):
+def finance_payment_projection(record, paid, *, net_paid=None, offset=None):
     """Keep unknown and foreign-currency facts distinct from a verified zero."""
     if record.approval_type not in PAYMENT_TYPES or record.last_success_at is None:
         return {
@@ -46,19 +53,28 @@ def finance_payment_projection(record, paid):
             "payment_status": None,
         }
     amount = record.approved_amount
-    offset = ZERO
-    net_paid = paid
-    if record.approval_type == "EXPENSE_CLAIM":
+    effective_offset = ZERO
+    effective_net_paid = paid
+    if record.approval_type in REFUNDABLE_PAYMENT_TYPES:
         from modules.annotation.services import (
             expense_loan_offset_totals,
             finance_approval_net_cash_totals,
         )
 
-        offset = expense_loan_offset_totals([record.pk]).get(record.pk, ZERO)
-        net_paid = finance_approval_net_cash_totals([record.pk]).get(record.pk, ZERO)
-    unpaid = max(amount - net_paid - offset, ZERO) if amount is not None else None
-    difference = paid - amount if amount is not None else None
-    settled = net_paid + offset
+        effective_net_paid = (
+            net_paid
+            if net_paid is not None
+            else finance_approval_net_cash_totals([record.pk]).get(record.pk, ZERO)
+        )
+        if record.approval_type == FinanceApprovalRecord.ApprovalType.EXPENSE_CLAIM:
+            effective_offset = (
+                offset
+                if offset is not None
+                else expense_loan_offset_totals([record.pk]).get(record.pk, ZERO)
+            )
+    settled = effective_net_paid + effective_offset
+    unpaid = max(amount - settled, ZERO) if amount is not None else None
+    difference = settled - amount if amount is not None else None
     status = (
         "UNKNOWN"
         if amount is None
@@ -84,7 +100,23 @@ def finance_payment_totals(record_ids):
     return finance_approval_cash_totals(record_ids)
 
 
-def _target_out(row, paid):
+def finance_payment_net_totals(record_ids):
+    if not record_ids:
+        return {}
+    from modules.annotation.services import finance_approval_net_cash_totals
+
+    return finance_approval_net_cash_totals(record_ids)
+
+
+def finance_payment_offset_totals(record_ids):
+    if not record_ids:
+        return {}
+    from modules.annotation.services import expense_loan_offset_totals
+
+    return expense_loan_offset_totals(record_ids)
+
+
+def _target_out(row, paid, *, net_paid=None, offset=None):
     return {
         "id": row.pk,
         "version": row.version,
@@ -96,7 +128,7 @@ def _target_out(row, paid):
         else None,
         "conclusion": row.conclusion,
         "source_instance_code": row.source_instance_code,
-        **finance_payment_projection(row, paid),
+        **finance_payment_projection(row, paid, net_paid=net_paid, offset=offset),
     }
 
 
@@ -127,10 +159,8 @@ def finance_payment_target_error(row, *, config_validity=None):
         or row.project_match != "MATCHED"
     ):
         return (409, "项目付款必须已有明确人民币批准金额、唯一项目和通过结论")
-    if row.approval_type == "EXPENSE_CLAIM" and (
-        row.conclusion != "APPROVED" or row.approved_amount is None
-    ):
-        return (409, "报销付款须有明确批准金额和通过结论")
+    if row.conclusion != "APPROVED" or row.approved_amount is None or row.approved_amount <= ZERO:
+        return (409, "付款审批须有明确批准金额和通过结论")
     return None
 
 
@@ -201,18 +231,15 @@ def list_finance_payment_targets(actor, *, search="", offset=0, limit=50):
         config_id__in=valid_config_ids,
         approval_type__in=PAYMENT_TYPES,
         currency="CNY",
+        conclusion="APPROVED",
+        approved_amount__isnull=False,
+        approved_amount__gt=ZERO,
         last_success_at__isnull=False,
         read_at__isnull=False,
     )
     rows = rows.exclude(
         Q(approval_type="PROJECT_PAYMENT")
-        & (
-            ~Q(conclusion="APPROVED")
-            | Q(approved_amount__isnull=True)
-            | Q(approved_amount__lte=0)
-            | Q(project_id__isnull=True)
-            | ~Q(project_match="MATCHED")
-        )
+        & (Q(project_id__isnull=True) | ~Q(project_match="MATCHED"))
     )
     from modules.iam.services import (
         finance_field_access,
@@ -238,10 +265,33 @@ def list_finance_payment_targets(actor, *, search="", offset=0, limit=50):
     # fetching every approval and issuing validation queries for each row.
     selected = list(rows.order_by("-pk")[offset : offset + limit])
     totals = finance_payment_totals([row.pk for row in selected])
+    net_totals = finance_payment_net_totals(
+        [row.pk for row in selected if row.approval_type in REFUNDABLE_PAYMENT_TYPES]
+    )
+    offset_totals = finance_payment_offset_totals(
+        [
+            row.pk
+            for row in selected
+            if row.approval_type == FinanceApprovalRecord.ApprovalType.EXPENSE_CLAIM
+        ]
+    )
     access = finance_field_access(actor, "finance_approval", context=context)
     return {
         "items": [
-            _project_target(_target_out(row, totals.get(row.pk, ZERO)), access) for row in selected
+            _project_target(
+                _target_out(
+                    row,
+                    totals.get(row.pk, ZERO),
+                    net_paid=net_totals.get(row.pk, ZERO)
+                    if row.approval_type in REFUNDABLE_PAYMENT_TYPES
+                    else None,
+                    offset=offset_totals.get(row.pk, ZERO)
+                    if row.approval_type == FinanceApprovalRecord.ApprovalType.EXPENSE_CLAIM
+                    else None,
+                ),
+                access,
+            )
+            for row in selected
         ],
         "total": rows.count(),
     }

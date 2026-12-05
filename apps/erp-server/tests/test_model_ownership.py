@@ -9,6 +9,15 @@ from django.db.migrations.state import ModelState
 from django.db.migrations.writer import MigrationWriter
 from tests.architecture.ownership_manifest import BASELINE, OWNERSHIP
 
+# Approved explicit model retirements executed via forward DeleteModel migrations.
+# ownership_baseline.json and all historical migrations stay immutable.
+RETIRED_MODELS = {
+    "AuditLog",
+    "SensitiveAccessLog",
+    "ExportLog",
+}
+ACTIVE_OWNERSHIP = {name: item for name, item in OWNERSHIP.items() if name not in RETIRED_MODELS}
+
 # Approved project/organization-sync/routing/renewal work authorizes these additive fields only.
 # Every frozen original field and migration still must match; unrelated changes fail.
 V1_ADDITIONS = {
@@ -362,9 +371,9 @@ def _freeze_original_status_choices(model_name, fields):
     return fields
 
 
-@pytest.mark.parametrize("old_name", OWNERSHIP)
+@pytest.mark.parametrize("old_name", ACTIVE_OWNERSHIP)
 def test_owned_model_preserves_storage_contract(old_name):
-    expected = OWNERSHIP[old_name]
+    expected = ACTIVE_OWNERSHIP[old_name]
     registered = list(apps.get_app_config(expected["app"]).get_models())
     model = next((m for m in registered if m.__name__ == expected["name"]), None)
     assert model is not None, f"{old_name} must be owned by {expected['app']}"
@@ -642,10 +651,32 @@ def test_active_login_identity_remains_separate():
 
 
 @pytest.mark.parametrize(
-    "old_name", [name for name, item in OWNERSHIP.items() if "details" in item["state"]]
+    "old_name", [name for name, item in ACTIVE_OWNERSHIP.items() if "details" in item["state"]]
 )
 def test_legacy_model_display_does_not_expose_json(old_name):
-    expected = OWNERSHIP[old_name]
+    expected = ACTIVE_OWNERSHIP[old_name]
     model = apps.get_model(expected["app"], expected["name"])
     row = model(pk=123, details={"secret": "never-display"})
     assert str(row) == f"{expected['name']}:123"
+
+
+def test_retired_audit_legacy_models_are_deleted_via_migration():
+    from importlib import import_module
+
+    from django.db import migrations
+
+    audit_model_names = {model.__name__ for model in apps.get_app_config("audit").get_models()}
+    assert RETIRED_MODELS.isdisjoint(audit_model_names)
+    for model in apps.get_models():
+        assert model._meta.db_table not in {"audit_log", "sensitive_access_log", "export_log"}
+
+    migration = import_module("modules.audit.migrations.0009_delete_legacy_audit_models").Migration
+    assert migration.dependencies == [
+        ("audit", "0008_auditevent_client_source_auditevent_command_id_and_more"),
+    ]
+    deleted = {
+        operation.name
+        for operation in migration.operations
+        if isinstance(operation, migrations.DeleteModel)
+    }
+    assert deleted == RETIRED_MODELS

@@ -1,5 +1,6 @@
 import { Checkbox, Select, Space, Table, TreeSelect, Typography } from "antd";
 import { type Change, type Scope, type State, scopeLabels } from "./api";
+import { defaultPermissionScope } from "./permissionCatalog";
 import { PersonSelect } from "./PersonSelect";
 import { syncableBindings } from "./permissionLocator";
 
@@ -7,12 +8,14 @@ export function RolePermissionSync({ draft, data, added, update }: { draft: Chan
   const scopes = draft.sync_scopes ?? [];
   const setScope = (code: string, patch: Partial<Scope>) => {
     const current = scopes.find(item => item.permission_code === code);
-    update({ sync_scopes: [...scopes.filter(item => item.permission_code !== code), { permission_code: code, scope: "self", department_ids: [], person_ids: [], ...current, ...patch }] });
+    const permission = added.find(item => item.code === code);
+    const next: Scope = { permission_code: code, scope: permission ? defaultPermissionScope(permission) : "all", department_ids: [], person_ids: [], ...current, ...patch };
+    update({ sync_scopes: current ? scopes.map(item => item.permission_code === code ? next : item) : [...scopes, next] });
   };
   // Scope lives on each grant, so a permission added to a role reaches existing grants only when synced.
   const syncable = draft.id ? syncableBindings(draft.id, data).length : 0;
   return <Space orientation="vertical" style={{ width: "100%" }}>
-    <Checkbox checked={draft.sync_existing_bindings} onChange={event => update({ sync_existing_bindings: event.target.checked, sync_scopes: [] })}>同步新增权限到已有授权</Checkbox>
+    <Checkbox checked={draft.sync_existing_bindings} onChange={event => update({ sync_existing_bindings: event.target.checked })}>同步新增权限到已有授权</Checkbox>
     {added.length > 0 && syncable > 0 && <Typography.Text type={draft.sync_existing_bindings ? "secondary" : "warning"}>
       {draft.sync_existing_bindings
         ? `将为该角色已有的 ${syncable} 条有效授权补充所选数据范围；停用、已过期和历史来源的授权不会补充。`

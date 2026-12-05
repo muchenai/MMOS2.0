@@ -612,3 +612,11 @@ it('日志详情显示零次本人投递', async () => {
   const field = await screen.findByText('本人投递次数');
   expect(field.closest('.ant-descriptions-item')).toHaveTextContent('本人投递次数0');
 });
+
+it('身份未匹配异常跳转到产出同步诊断路由', () => {
+  const [base] = publishedRows();
+  const navigate = vi.fn();
+  render(<ReconciliationEvidence row={{ ...base, project_id: 7, reason: 'IDENTITY_UNVERIFIED', details: [] }} navigate={navigate} />);
+  fireEvent.click(screen.getByRole('button', { name: '查看产出同步诊断' }));
+  expect(navigate).toHaveBeenCalledExactlyOnceWith('/outputs/projects/7');
+});

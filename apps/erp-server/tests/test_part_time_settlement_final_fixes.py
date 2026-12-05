@@ -47,6 +47,12 @@ def test_actual_session_capabilities_use_explicit_current_module_grants(
         grant("integration.read_finance_approval")
         if mode == "GRANULAR":
             grant("iam.access_finance")
+            if kind == "finance":
+                before = services.capabilities(actor)["operations"]
+                assert before["annotation." + CODES[1]] is False
+                assert before["annotation." + CODES[2]] is False
+                grant("iam.fin_finance_approval_approval_type_view")
+                grant("iam.fin_finance_approval_attachments_view")
     client.force_login(actor)
     session = client.session
     session["iam_identity_id"] = FeishuIdentity.objects.get(user=actor).pk

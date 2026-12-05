@@ -199,21 +199,30 @@ def test_financial_history_is_exact_read_and_trusted_type_only(settings):
 
 
 def test_final_rejection_history_exposes_state_but_not_acceptance_reason(settings):
+    from modules.annotation.models import ProjectStatusHistory
+    from modules.audit.models import BusinessOperation
+
     ctx = history_context(settings)
-    ctx.project.status = "ACCEPTING"
-    ctx.project.save(update_fields=["status"])
-    ctx.batch.is_final = True
-    ctx.batch.status = "SUBMITTED"
-    ctx.batch.save(update_fields=["is_final", "status"])
-    grant_operation(ctx.person, "annotation.view_acceptance", "self")
-    grant_operation(ctx.person, "annotation.return_acceptance", "self")
-    services.acceptance_review(
-        ctx.actor,
-        ctx.batch.pk,
-        {"version": ctx.batch.version, "approve": False, "reason": "private-rejection"},
+    BusinessOperation.objects.create(
+        actor=ctx.actor,
+        action="project.delivery",
+        object_type="project",
+        object_id=ctx.project.pk,
+        before={"status": "ACCEPTING"},
+        after={
+            "status": "OPERATING",
+            "evidence": {"trigger": "final_acceptance_rejected"},
+        },
+        reason="private-rejection",
     )
-    ctx.project.refresh_from_db()
-    assert ctx.project.status == "OPERATING"
+    ProjectStatusHistory.objects.create(
+        project=ctx.project,
+        from_status="ACCEPTING",
+        to_status="OPERATING",
+        reason="private-rejection",
+        changed_by_id=ctx.actor.pk,
+    )
+    grant_operation(ctx.person, "annotation.view_acceptance", "self")
     history = services.project_history(ctx.actor, ctx.project.pk)
     assert history["statuses"][0].to_status == "OPERATING"
     assert history["statuses"][0].reason == ""
@@ -251,12 +260,43 @@ def test_functional_capabilities_use_required_read_intersections(settings, opera
 
 
 def test_summary_batches_require_history_for_revisions(settings):
+    from django.utils import timezone
+
+    from modules.integration.models import FileObject
+
     ctx = create_settlement_context(settings)
     grant_operation(ctx.person, "annotation.view_acceptance", "self")
     grant_operation(ctx.person, "annotation.submit_acceptance", "self")
     grant_operation(ctx.person, "annotation.view_settlement_summary", "self")
+    evidence = FileObject.objects.create(
+        project=ctx.project,
+        uploader=ctx.actor,
+        purpose="EVIDENCE",
+        status="READY",
+        storage_key="test/summary-rev.png",
+        original_name="proof.png",
+        content_type="image/png",
+        size=1,
+        checksum="0" * 64,
+    )
+    ctx.batch.workflow_version = 2
+    ctx.batch.tax_basis = "EXCLUSIVE"
+    ctx.batch.period_start = timezone.localdate()
+    ctx.batch.period_end = timezone.localdate()
+    ctx.batch.quantity_description = "100"
+    ctx.batch.evidence_file = evidence
     ctx.batch.material_url = "https://example.com/private-material"
-    ctx.batch.save(update_fields=["material_url"])
+    ctx.batch.save(
+        update_fields=[
+            "workflow_version",
+            "tax_basis",
+            "period_start",
+            "period_end",
+            "quantity_description",
+            "evidence_file",
+            "material_url",
+        ]
+    )
     services.acceptance_submit(ctx.actor, ctx.batch.pk, {"version": ctx.batch.version})
     summary = services.project_settlement_summary(ctx.actor, ctx.project.pk)
     assert summary["batches"][0]["revisions"] == []
@@ -290,9 +330,9 @@ def test_legacy_capabilities_represent_legitimate_services_and_required_intersec
     grant_operation(ctx.person, "annotation.change_project", "self")
     operations = services.capabilities(ctx.actor)["operations"]
     assert operations["annotation.view_acceptance"] is True
-    assert operations["annotation.start_project_execution"] is True
+    assert operations["annotation.pause_project_execution"] is True
     assert operations["annotation.create_acceptance"] is True
-    assert operations["annotation.establish_project"] is False
+    assert "annotation.establish_project" not in operations
     assert operations["annotation.view_settlement_invoice"] is False
     assert operations["annotation.create_settlement_receipt"] is False
     # All read and self write must intersect functionally without upgrading write scope.
@@ -304,6 +344,6 @@ def test_legacy_capabilities_represent_legitimate_services_and_required_intersec
     assert operations["annotation.create_settlement_invoice"] is False
     grant_operation(ctx.person, "annotation.view_project", "self", effect="deny")
     operations = services.capabilities(ctx.actor)["operations"]
-    assert operations["annotation.start_project_execution"] is False
+    assert operations["annotation.pause_project_execution"] is False
     assert operations["annotation.create_acceptance"] is False
     assert operations["annotation.view_acceptance"] is True

@@ -1,18 +1,15 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { fillDateInput } from "../../test/dateInput";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { App } from "../../app/App";
 import { projectFixture } from "../../test/fixtures";
 import { finishModalClose } from "../../test/finishModalClose";
-import { AcceptanceActions } from "./AcceptanceActions";
 import { AcceptanceTable } from "./AcceptancePage";
 import { ReverseButton } from "./ReverseButton";
 import { ProjectFinance } from "./ProjectFinance";
 import { InvoiceLedger, ReceiptList } from "./FinanceLedgers";
 import { InvoiceRecordPage, ReceiptRecordPage } from "./FinancialRecordPage";
 import { ProjectDetail } from "../projects/ProjectDetail";
-import { ProjectLifecycle } from "../projects/ProjectLifecycle";
 import { ApiError, result as apiResult } from "../projects/api";
 import BusinessPages from "../projects/BusinessPages";
 import type { Acceptance, Invoice, Receipt } from "./api";
@@ -56,14 +53,6 @@ it.each(["OPERATING", "PAUSED"] as const)("V2 project %s permits scoped creation
   expect(screen.queryByRole("button", { name: "提交验收" })).not.toBeInTheDocument();
 });
 
-it("prefills the standalone legacy execution-plan action without finance or quotation detail reads", async () => {
-  render(<AppProviders><ProjectLifecycle projectId={7} projectVersion={1} actions={["UPDATE_PLAN"]} executionPlan="已有执行计划" onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
-  fireEvent.click(await screen.findByRole("button", { name: "补充执行计划" }));
-  expect(screen.getByLabelText("执行计划")).toHaveValue("已有执行计划");
-  expect(get).not.toHaveBeenCalled();
-  expect(post).not.toHaveBeenCalled();
-});
-
 it("does not offer acceptance creation on an ungranted project despite functional capability", async () => {
   get.mockResolvedValue(ok({ ...projectFixture, status: "OPERATING", can_view_acceptance: false, can_create_acceptance: false }));
   render(<AppProviders><ProjectDetail id={7} section="acceptances" manageAll={false} navigate={vi.fn()} capabilities={{ ...EMPTY_CAPABILITIES, operations: { "annotation.view_project": true, "annotation.create_acceptance": true } }} /></AppProviders>);
@@ -93,30 +82,13 @@ it("keeps lifecycle details read-only despite an UPDATE_PLAN capability and stal
   expect(post).not.toHaveBeenCalled();
 });
 
-it("offers only internal return when approve is denied despite union can_review", async () => {
-  render(<AppProviders><AcceptanceActions batch={{ ...batch, can_review: true, can_return: true }} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
-  expect(screen.queryByRole("button", { name: "内部审核通过" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "内部审核退回" }));
-  expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
-  // The limit counts Unicode code points like the server, so it truncates instead of using native maxlength.
-  expect(screen.getByText("0 / 1000")).toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText("说明 / 退回原因"), { target: { value: "😀".repeat(1001) } });
-  expect(screen.getByLabelText("说明 / 退回原因")).toHaveValue("😀".repeat(1000));
-  expect(screen.getByText("1000 / 1000")).toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText("说明 / 退回原因"), { target: { value: "补充交付" } });
-  expect(screen.getByText("4 / 1000")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: /^确\s*认$/ }));
-  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/review"), expect.objectContaining({ body: { version: 2, approve: false, reason: "补充交付" } })));
-});
-
-it("offers only customer return without confirmation evidence or a positive choice", async () => {
-  render(<AppProviders><AcceptanceActions batch={{ ...batch, status: "INTERNAL_APPROVED", can_customer_return: true }} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
-  expect(screen.queryByRole("button", { name: "登记客户确认" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "登记客户退回" }));
-  expect(screen.queryByLabelText("客户确认凭证链接")).not.toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText("说明 / 退回原因"), { target: { value: "客户退回" } });
-  fireEvent.click(screen.getByRole("button", { name: /^确\s*认$/ }));
-  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/confirm"), expect.objectContaining({ body: { version: 2, accepted: false, evidence_url: "", confirmed_on: null, reason: "客户退回" } })));
+it("renders historical V1 acceptance rows as read-only without legacy action buttons", () => {
+  render(<AppProviders><AcceptanceTable items={[{ ...batch, workflow_version: 1, can_edit: true, can_submit: true, can_approve: true, can_return: true, can_confirm: true, can_customer_return: true, can_void: true }]} navigate={vi.fn()} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  expect(screen.getByText("历史V1验收（只读）")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "查看详情" })).toBeInTheDocument();
+  for (const label of ["编辑批次", "提交验收", "内部审核通过", "内部审核退回", "登记客户确认", "登记客户退回", "作废批次"]) {
+    expect(screen.queryByRole("button", { name: label })).not.toBeInTheDocument();
+  }
 });
 
 it("does not render revisions when the acceptance has no history authority", () => {
@@ -138,17 +110,6 @@ it("does not reopen a revoked batch modal when the batch becomes visible again",
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   view.rerender(<AcceptanceTable {...props} items={[batch]} />);
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-});
-
-it("closes acceptance confirmation after its exact action is revoked", async () => {
-  const props = { onChanged: vi.fn(), onDenied: vi.fn() };
-  const view = render(<AppProviders><AcceptanceActions {...props} batch={{ ...batch, can_approve: true, can_review: true }} /></AppProviders>);
-  fireEvent.click(screen.getByRole("button", { name: "内部审核通过" }));
-  const dialog = screen.getByRole("dialog");
-  view.rerender(<AppProviders><AcceptanceActions {...props} batch={batch} /></AppProviders>);
-  await finishModalClose(dialog);
-  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-  expect(post).not.toHaveBeenCalled();
 });
 
 it("summary-only loads no ledgers and exposes no ledger tabs", async () => {
@@ -385,23 +346,13 @@ it.each([
   ["annotation.return_acceptance", "can_return", "内部审核退回"],
   ["annotation.confirm_acceptance", "can_confirm", "登记客户确认"],
   ["annotation.return_customer_acceptance", "can_customer_return", "登记客户退回"],
-] as const)("revokes %s through the mounted acceptance parent despite an unchanged batch", async (operation, flag, label) => {
+] as const)("keeps historical V1 %s controls retired on /acceptances despite stale batch flags", async (operation, flag, label) => {
   const operations = { "annotation.view_project": true, "annotation.view_acceptance": true, [operation]: true };
-  const retainedBatch: Acceptance = { ...batch, status: flag === "can_confirm" || flag === "can_customer_return" ? "INTERNAL_APPROVED" : "SUBMITTED", can_review: flag === "can_approve" || flag === "can_return", [flag]: true };
-  const app = await mountAuthorityRoute("/acceptances", operations, { batch: retainedBatch });
-  fireEvent.click(await screen.findByRole("button", { name: label }));
-  fireEvent.change(screen.getByLabelText("说明 / 退回原因"), { target: { value: "撤权测试" } });
-  if (flag === "can_confirm") {
-    fireEvent.change(screen.getByLabelText("客户确认凭证链接"), { target: { value: "https://example.com/confirmation" } });
-    fillDateInput(screen.getByLabelText("客户确认日期"), "2026-10-08");
-  }
-  const submit = screen.getByRole("button", { name: /^确\s*认$/ });
-  app.refresh({ ...operations, [operation]: false });
-  await waitFor(() => expect(app.capabilityReads()).toBe(2));
-  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  const retainedBatch: Acceptance = { ...batch, workflow_version: 1, status: flag === "can_confirm" || flag === "can_customer_return" ? "INTERNAL_APPROVED" : "SUBMITTED", can_review: flag === "can_approve" || flag === "can_return", [flag]: true };
+  await mountAuthorityRoute("/acceptances", operations, { batch: retainedBatch });
   await screen.findByText("首批");
+  expect(screen.getByText("历史V1验收（只读）")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: label })).not.toBeInTheDocument();
-  fireEvent.click(submit);
   expect(post).not.toHaveBeenCalled();
 });
 

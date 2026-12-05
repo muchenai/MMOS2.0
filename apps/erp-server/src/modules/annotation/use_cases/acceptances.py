@@ -1,10 +1,8 @@
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import Count, Max, Q, Sum
-from django.http import Http404
+from django.db.models import Count, Q, Sum
 from django.shortcuts import get_object_or_404
-from django.utils import timezone
 from ninja.errors import HttpError
 
 from erp_server.business import validated
@@ -12,33 +10,22 @@ from modules.audit.services import record_business_operation
 from modules.iam.services import (
     active_person_id,
     attach_user_names,
-    business_permissions_enabled,
     user_display_names,
 )
 
 from ..acceptance_schemas import (
-    AcceptanceAction,
-    AcceptanceConfirm,
     AcceptanceCreate,
-    AcceptanceInput,
-    AcceptanceReview,
     AcceptanceUpdate,
-    AcceptanceVoid,
 )
 from ..company_snapshots import basic_company_display, public_company_snapshots
 from ..models.acceptance import AcceptanceBatch, AcceptanceEvent
 from ..models.acceptance import AcceptanceStatus as S
-from ..project_status import ProjectStatus
-from .acceptance_company import freeze_company
-from .acceptance_eligibility import creation_status_allowed
 from .acceptance_read import AcceptanceReadProjection, acceptance_read_rows
-from .acceptance_tax import can_correct_tax, review_tax, tax_snapshot, validate_tax
-from .access import check_url, project_for_actor, visible_projects
+from .acceptance_tax import can_correct_tax, tax_snapshot
+from .access import visible_projects
 from .company_history import historical_company_display
 from .project_read_authorization import ProjectReadAuthorization
-from .settlement_access import operation_allowed, operation_rows, require_operation
-
-EDITABLE = {S.DRAFT, S.NEEDS_CHANGES}
+from .settlement_access import operation_allowed, operation_rows
 
 
 def _actor(actor):
@@ -46,13 +33,6 @@ def _actor(actor):
     if user is None:
         raise PermissionDenied
     return user
-
-
-def _operable(batch):
-    return not batch.project.is_legacy and batch.project.status in {
-        ProjectStatus.OPERATING,
-        ProjectStatus.ACCEPTING,
-    }
 
 
 def _snapshot(batch, *, company_facts=None):
@@ -178,6 +158,8 @@ def _batch_result(actor, batch, authorization, *, names=None, created=False, pro
             )
         if batch.project.status == "CLOSED":
             editable = batch.submission_number > 0
+        if batch.project.is_legacy:
+            editable = False
         approve = editable and allowed("annotation.approve_acceptance")
         returnable = editable and allowed("annotation.return_acceptance")
         if authorization and not authorization.granular and not authorization.reviewer_eligible:
@@ -288,10 +270,7 @@ def _batch_result(actor, batch, authorization, *, names=None, created=False, pro
             "receipt_status": receipt_status,
             "revisions": events if history else [],
         }
-    operable = _operable(batch)
-    reviewable = operable and batch.status == S.SUBMITTED and batch.submitted_by_id != actor.pk
-    can_approve = reviewable and allowed("annotation.approve_acceptance")
-    can_return = reviewable and allowed("annotation.return_acceptance")
+    # Historical V1 batches remain readable for ledgers and audit history, never writable.
     can_view_history = not created and allowed("annotation.view_acceptance_history")
     return _snapshot(batch, company_facts=projection.company_facts if projection else None) | {
         "acceptance_id": batch.pk,
@@ -303,23 +282,15 @@ def _batch_result(actor, batch, authorization, *, names=None, created=False, pro
         "recorded_by_name": names.get(batch.recorded_by_id, "姓名未维护"),
         "created_at": batch.created_at,
         "updated_at": batch.updated_at,
-        "can_edit": operable and batch.status in EDITABLE and allowed("annotation.edit_acceptance"),
-        "can_submit": operable
-        and batch.status in EDITABLE
-        and allowed("annotation.submit_acceptance"),
-        "can_approve": can_approve,
-        "can_return": can_return,
-        "can_review": can_approve or can_return,
-        "can_confirm": operable
-        and batch.status == S.INTERNAL_APPROVED
-        and allowed("annotation.confirm_acceptance"),
-        "can_customer_return": operable
-        and batch.status == S.INTERNAL_APPROVED
-        and allowed("annotation.return_customer_acceptance"),
-        "can_void": operable
-        and batch.status in EDITABLE
-        and allowed("annotation.void_acceptance")
-        and not (projection.invoiced.get(batch.pk, 0) if projection else _invoiced(batch)),
+        "workflow_version": 1,
+        "can_edit": False,
+        "can_submit": False,
+        "can_approve": False,
+        "can_return": False,
+        "can_review": False,
+        "can_confirm": False,
+        "can_customer_return": False,
+        "can_void": False,
         "can_view_history": can_view_history,
         "revisions": events if can_view_history else [],
     }
@@ -403,38 +374,22 @@ def acceptance_detail(actor, acceptance_id, *, authorization=None):
     return _result(actor, batch, projection=AcceptanceReadProjection([batch], authorization))
 
 
-def _locked(actor, acceptance_id, version, *, operation, lock=True):
-    pointer = get_object_or_404(AcceptanceBatch.objects.only("project_id"), pk=acceptance_id)
+def _reject_legacy_v1_batch(actor, acceptance_id):
+    legacy = (
+        AcceptanceBatch.objects.filter(pk=acceptance_id, workflow_version=1)
+        .only("project_id")
+        .first()
+    )
+    if legacy is None:
+        return
+    actor = _actor(actor)
+    authorization = ProjectReadAuthorization(actor)
     try:
-        from .acceptance_eligibility import MEMBER_ACCEPTANCE_ACTIONS, delegated_acceptance_action
-
-        project = project_for_actor(
-            actor,
-            pointer.project_id,
-            lock=lock,
-            include_members=operation in MEMBER_ACCEPTANCE_ACTIONS,
-        )
-    except (PermissionDenied, Http404):
-        if not business_permissions_enabled():
-            raise
-        return get_object_or_404(AcceptanceBatch.objects.none(), pk=acceptance_id)
-    rows = AcceptanceBatch.objects.filter(project=project)
-    delegated = delegated_acceptance_action(actor, project, operation)
-    try:
-        rows = operation_rows(actor, rows, "annotation.view_acceptance", "project__pm_id")
+        rows = _readable_batches(actor, authorization)
     except PermissionDenied:
-        rows = rows.none()
-    if delegated:
-        rows |= AcceptanceBatch.objects.filter(project=project, recorded_by=actor)
-    batch = get_object_or_404(rows.select_for_update() if lock else rows, pk=acceptance_id)
-    batch.project = project
-    if not (delegated and batch.recorded_by_id == actor.pk):
-        require_operation(actor, project, "annotation." + operation)
-    if batch.version != version:
-        raise HttpError(409, "验收记录已更新，请刷新后重试")
-    if not _operable(batch):
-        raise HttpError(409, "当前项目状态不可操作验收批次")
-    return batch
+        rows = AcceptanceBatch.objects.none()
+    get_object_or_404(rows, pk=acceptance_id)
+    raise HttpError(409, "历史 V1 验收批次已只读，不支持修改或操作")
 
 
 def _event(actor, batch, action, before, reason="", after_extra=None):
@@ -466,106 +421,25 @@ def _write_result(actor, batch, *, created=False):
     return _result(actor, batch, created=created, projection=projection)
 
 
-def _save(actor, batch, action, before, reason=""):
-    batch.version += 1
-    batch.save()
-    from .operations.recalculation import invalidate_acceptance_output
-
-    invalidate_acceptance_output(batch, before.get("status"))
-    _event(actor, batch, action, before, reason)
-    return _write_result(actor, batch)
-
-
 @transaction.atomic
 def acceptance_create(actor, data):
     actor = _actor(actor)
     data = validated(AcceptanceCreate, data)
-    from .acceptance_eligibility import delegated_acceptance_action
+    workflow_version = data.pop("workflow_version", None)
+    if workflow_version == 1:
+        raise HttpError(409, "旧版 V1 验收流程已下线，请使用新版验收")
+    from .acceptance_v2 import acceptance_create_v2
 
-    project = project_for_actor(actor, data.pop("project_id"), lock=True, include_members=True)
-    if not delegated_acceptance_action(actor, project, "create_acceptance"):
-        require_operation(actor, project, "annotation.create_acceptance")
-    # New UI always requests the complete V2 form. Keep unversioned historical
-    # clients compatible without discarding the fields of an explicit V2 request.
-    if data["workflow_version"] == 2 or project.commercial_workflow_version == 2:
-        from .acceptance_v2 import acceptance_create_v2
-
-        data.pop("workflow_version", None)
-        return acceptance_create_v2(actor, {"project_id": project.pk, **data})
-    for key in (
-        "workflow_version",
-        "idempotency_key",
-        "period_start",
-        "period_end",
-        "quantity_description",
-        "evidence_file_id",
-        "acceptance_file_id",
-        "acceptance_url",
-        "remarks",
-    ):
-        data.pop(key, None)
-    if data["material_url"] is None:
-        data.pop("material_url")
-    data = validated(AcceptanceInput, data)
-    if data["amount"] <= 0:
-        raise HttpError(422, "验收金额必须大于零")
-    validate_tax(data["tax_basis"], data["tax_amount"], data["amount"])
-    check_url(data["material_url"])
-    batch = AcceptanceBatch(project=project, recorded_by=actor, **data)
-    freeze_company(batch)
-    if not creation_status_allowed(project):
-        raise HttpError(409, "当前项目状态不可创建验收批次")
-    batch.sequence = (
-        AcceptanceBatch.objects.filter(project=project).aggregate(n=Max("sequence"))["n"] or 0
-    ) + 1
-    batch.save()
-    _event(actor, batch, "CREATE", {})
-    return _write_result(actor, batch, created=True)
+    return acceptance_create_v2(actor, data)
 
 
 @transaction.atomic
 def acceptance_update(actor, acceptance_id, data):
-    from .acceptance_read import preserve_redacted_originals
-
-    actor = _actor(actor)
     data = validated(AcceptanceUpdate, data)
-    if AcceptanceBatch.objects.filter(pk=acceptance_id, workflow_version=2).exists():
-        from .acceptance_v2 import acceptance_update_v2
+    _reject_legacy_v1_batch(actor, acceptance_id)
+    from .acceptance_v2 import acceptance_update_v2
 
-        return acceptance_update_v2(actor, acceptance_id, data)
-    for key in (
-        "period_start",
-        "period_end",
-        "quantity_description",
-        "evidence_file_id",
-        "acceptance_file_id",
-        "acceptance_url",
-        "remarks",
-    ):
-        data.pop(key, None)
-    version = data.pop("version")
-    if data["material_url"] is None:
-        data.pop("material_url")
-    data = validated(AcceptanceInput, data)
-    data["version"] = version
-    batch = _locked(actor, acceptance_id, data.pop("version"), operation="edit_acceptance")
-    if batch.status not in EDITABLE:
-        raise HttpError(409, "当前验收状态不可修改")
-    if batch.project.status == ProjectStatus.ACCEPTING and data["is_final"] != batch.is_final:
-        raise HttpError(409, "最终验收期间不可变更最终批次标记，请先退回执行")
-    if data["tax_basis"] is None and data["tax_amount"] is None:
-        data["tax_basis"], data["tax_amount"] = batch.tax_basis, batch.tax_amount
-    validate_tax(data["tax_basis"], data["tax_amount"], data["amount"])
-    check_url(data["material_url"])
-    _validate_edit_amount(batch, data["amount"], _invoiced(batch))
-    preserve_redacted_originals(actor, batch, data)
-    before = _snapshot(batch)
-    for key, value in data.items():
-        setattr(batch, key, value)
-    batch.tax_confirmed_by = batch.tax_confirmed_at = None
-    if not _operable(batch):
-        raise HttpError(409, "当前项目状态不允许普通验收批次")
-    return _save(actor, batch, "UPDATE", before)
+    return acceptance_update_v2(actor, acceptance_id, data)
 
 
 def _validate_edit_amount(batch, amount, invoiced):
@@ -575,120 +449,21 @@ def _validate_edit_amount(batch, amount, invoiced):
     changed = amount != batch.amount
     if changed and open_adjustment:
         raise HttpError(409, "存在未完成的报价差额，请通过报价修订修改验收金额")
-    if (
-        batch.workflow_version == 1
-        and amount <= 0
-        and not (open_adjustment and batch.quotation_amended and not changed)
-    ):
-        raise HttpError(422, "验收金额必须大于零")
     if amount < invoiced and (changed or not open_adjustment):
         raise HttpError(409, "验收金额不能低于已开票分摊金额")
 
 
 @transaction.atomic
 def acceptance_submit(actor, acceptance_id, data):
-    if AcceptanceBatch.objects.filter(pk=acceptance_id, workflow_version=2).exists():
-        from .acceptance_v2 import acceptance_submit_v2
+    _reject_legacy_v1_batch(actor, acceptance_id)
+    from .acceptance_v2 import acceptance_submit_v2
 
-        return acceptance_submit_v2(actor, acceptance_id, data)
-    actor = _actor(actor)
-    data = validated(AcceptanceAction, data)
-    batch = _locked(actor, acceptance_id, data["version"], operation="submit_acceptance")
-    freeze_company(batch)
-    if batch.status not in EDITABLE:
-        raise HttpError(409, "当前验收状态不可提交")
-    before = _snapshot(batch)
-    batch.status = S.SUBMITTED
-    batch.submission_number += 1
-    batch.submitted_by = actor
-    return _save(actor, batch, "SUBMIT", before)
+    return acceptance_submit_v2(actor, acceptance_id, data)
 
 
 @transaction.atomic
 def acceptance_review(actor, acceptance_id, data):
-    if AcceptanceBatch.objects.filter(pk=acceptance_id, workflow_version=2).exists():
-        from .acceptance_v2 import acceptance_review_v2
+    _reject_legacy_v1_batch(actor, acceptance_id)
+    from .acceptance_v2 import acceptance_review_v2
 
-        return acceptance_review_v2(actor, acceptance_id, data)
-    actor = _actor(actor)
-    data = validated(AcceptanceReview, data)
-    batch = _locked(
-        actor,
-        acceptance_id,
-        data["version"],
-        operation=("approve_acceptance" if data["approve"] else "return_acceptance"),
-    )
-    if batch.status != S.SUBMITTED:
-        raise HttpError(409, "当前验收状态不可审核")
-    if batch.submitted_by_id == actor.pk:
-        raise PermissionDenied
-    if not data["approve"] and not data["reason"]:
-        raise HttpError(422, "退回必须填写原因")
-    before = _snapshot(batch)
-    if data["approve"]:
-        batch.tax_basis, batch.tax_amount = review_tax(batch, data)
-        batch.tax_confirmed_at = timezone.now()
-        batch.tax_confirmed_by = actor
-        _event(actor, batch, "TAX_CONFIRM", before)
-    batch.status = S.INTERNAL_APPROVED if data["approve"] else S.NEEDS_CHANGES
-    if not data["approve"] and batch.is_final:
-        from .delivery import reopen_after_final_rejection
-
-        reopen_after_final_rejection(actor, batch.project, data["reason"])
-    return _save(actor, batch, "APPROVE" if data["approve"] else "REJECT", before, data["reason"])
-
-
-def validate_customer_confirmation(batch, data):
-    if batch.status != S.INTERNAL_APPROVED:
-        raise HttpError(409, "当前验收状态不可记录客户确认")
-    if data["accepted"]:
-        check_url(data["evidence_url"])
-        if not data["evidence_url"] or not data["confirmed_on"]:
-            raise HttpError(422, "客户验收必须填写证据链接和确认日期")
-        if data["confirmed_on"] > timezone.localdate():
-            raise HttpError(422, "客户确认日期不能在未来")
-    elif not data["reason"]:
-        raise HttpError(422, "客户退回必须填写原因")
-
-
-@transaction.atomic
-def acceptance_confirm(actor, acceptance_id, data):
-    if AcceptanceBatch.objects.filter(pk=acceptance_id, workflow_version=2).exists():
-        raise HttpError(409, "新版验收不需要客户确认")
-    actor = _actor(actor)
-    data = validated(AcceptanceConfirm, data)
-    batch = _locked(
-        actor,
-        acceptance_id,
-        data["version"],
-        operation=("confirm_acceptance" if data["accepted"] else "return_customer_acceptance"),
-    )
-    validate_customer_confirmation(batch, data)
-    before = _snapshot(batch)
-    if data["accepted"]:
-        batch.status = S.ACCEPTED
-        batch.evidence_url = data["evidence_url"]
-        batch.confirmed_on = data["confirmed_on"]
-    else:
-        batch.status = S.NEEDS_CHANGES
-        if batch.is_final:
-            from .delivery import reopen_after_final_rejection
-
-            reopen_after_final_rejection(actor, batch.project, data["reason"])
-    return _save(
-        actor, batch, "CONFIRM" if data["accepted"] else "CUSTOMER_REJECT", before, data["reason"]
-    )
-
-
-@transaction.atomic
-def acceptance_void(actor, acceptance_id, data):
-    if AcceptanceBatch.objects.filter(pk=acceptance_id, workflow_version=2).exists():
-        raise HttpError(409, "新版验收不支持作废")
-    actor = _actor(actor)
-    data = validated(AcceptanceVoid, data)
-    batch = _locked(actor, acceptance_id, data["version"], operation="void_acceptance")
-    if batch.status not in EDITABLE or _invoiced(batch):
-        raise HttpError(409, "当前验收状态或已开票分摊不允许作废")
-    before = _snapshot(batch)
-    batch.status = S.VOIDED
-    return _save(actor, batch, "VOID", before, data["reason"])
+    return acceptance_review_v2(actor, acceptance_id, data)

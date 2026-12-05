@@ -89,6 +89,14 @@ docker compose -f deploy/compose/compose.yaml exec erp-server python manage.py p
 
 ## 权限和停用
 
+交互式浏览器会话采用**带上限的节流式滑动续期**，可通过环境变量调整：
+
+- `DJANGO_SESSION_COOKIE_AGE`：空闲滑动窗口，默认 `86400`（24 小时）；
+- `DJANGO_SESSION_ABSOLUTE_MAX_AGE`：自飞书登录起算的绝对最长有效期，默认 `604800`（7 天）；
+- `DJANGO_SESSION_RENEW_INTERVAL`：活跃交互续期节流间隔，默认 `900`（15 分钟）。
+
+前端通过 `X-MMOS-User-Active` 请求头区分真实用户交互与静置轮询（5 分钟无交互即标记为 `0`），后端对被动轮询与 `/api/v1/iam/session`、`/api/v1/iam/logout` 不续期；CLI 委托凭据仍保持固定 8 小时不滑动。
+
 通过 Django 管理后台为用户分配权限/组。安全事件页面需要 `audit.view_auditevent`；
 另授 `audit.view_all_audit_events` 才允许全量查看。业务数据权限还未开放。
 在 LoginGrant 管理页使用“停用所选访问授权并撤销登录会话”，服务同步停用 User 并递增 auth_version。

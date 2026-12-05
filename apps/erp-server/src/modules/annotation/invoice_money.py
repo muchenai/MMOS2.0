@@ -32,7 +32,16 @@ def split_gross(gross, tax_rate):
 
 def invoice_detail_values(payload):
     """Compute derived fields only when their input and tax basis are known."""
-    net, tax = split_gross(payload["amount"], payload.get("tax_rate"))
+    tax_rate = payload.get("tax_rate")
+    if tax_rate is not None:
+        rate = Decimal(tax_rate)
+        if rate < 0 or rate > HUNDRED:
+            raise ValueError("税率须在 0% 至 100% 之间")
+    net, tax = (
+        split_gross(payload["amount"], tax_rate)
+        if payload.get("is_tax_inclusive") is True
+        else (None, None)
+    )
     quantity = payload.get("quantity")
     unit_price = payload.get("unit_price")
     source = "MANUAL" if unit_price is not None else ""

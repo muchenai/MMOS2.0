@@ -183,7 +183,7 @@ def _create(actor, data, *, prepared):
 
 @transaction.atomic
 def reverse_billing_application_invoice(actor, invoice_id, data):
-    from .acceptance_billing import sync_billing_completion
+    from .acceptance_billing import _reopen_zero_request, sync_billing_completion
     from .billing_applications import lock_application, return_after_invoice_reversal
     from .settlements import _invoice_write_result, _reverse_document
     from .stage_invoice_lifecycle import sync_stage_invoice_status
@@ -207,6 +207,13 @@ def reverse_billing_application_invoice(actor, invoice_id, data):
         raise HttpError(409, "请先冲销关联回款分配")
     _reverse_document(actor, invoice, data)
     for member in members:
+        if member.target_amount == 0 and member.billing_request.status == "COMPLETED":
+            _reopen_zero_request(
+                actor,
+                member.billing_request,
+                project=member.batch.project,
+                reason="同申请正金额发票已冲销，零金额批次恢复待处理",
+            )
         sync_billing_completion(member.batch)
     return_after_invoice_reversal(actor, application)
     for project_id in sorted({member.batch.project_id for member in members}):

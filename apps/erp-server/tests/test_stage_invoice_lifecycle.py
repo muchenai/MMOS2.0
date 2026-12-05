@@ -1,5 +1,5 @@
 import pytest
-from django.core.exceptions import PermissionDenied
+from ninja.errors import HttpError
 from tests.billing_application_helpers import INVOICE_URL, arranged_invoice_payload
 from tests.test_acceptance_v2 import action
 from tests.test_rev7_acceptance import ready
@@ -57,8 +57,9 @@ def test_company_invoice_completion_and_reversal_preserve_project_state(status):
 @pytest.mark.parametrize("command", ["STAGE_DELIVER", "FINAL_DELIVER"])
 def test_manual_delivery_result_is_forbidden(command):
     user, _, project = operating()
-    with pytest.raises(PermissionDenied):
+    with pytest.raises(HttpError) as error:
         maintain(user, project, command)
+    assert error.value.status_code == 422
 
 
 def test_submitting_another_acceptance_does_not_restore_stage_project():

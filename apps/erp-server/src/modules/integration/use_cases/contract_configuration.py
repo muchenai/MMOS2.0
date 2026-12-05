@@ -144,9 +144,8 @@ def configure_contract_source(
     sync_enabled,
     weekday,
     scheduled_time,
-    schema_digest=None,
 ):
-    # Legacy digest parameter is ignored: only server-fetched metadata is evidence.
+    # Digest is always computed from server-fetched field metadata.
     actor, company_id = authorize_contract(actor, "integration.configure_contract_sources")
     source = ContractSource.objects.filter(pk=source_id, deleted_at__isnull=True).first()
     if source is None or (company_id is not None and source.company_id != company_id):

@@ -200,16 +200,6 @@ def test_new_reconciliation_cannot_validate_an_earlier_opening_amount(actor):
 
 def test_running_balance_uses_transaction_times_across_reverse_imports(actor):
     row = opened(actor)
-    services.bank_balances_activate(
-        actor,
-        dict(
-            opening_date="2026-01-01",
-            version=0,
-            reason="启用",
-            evidence_reference="test",
-            idempotency_key="activate",
-        ),
-    )
     bank = BankAccount.objects.get(pk=row["id"])
     batch = BankImportBatch.objects.create(
         account=bank,

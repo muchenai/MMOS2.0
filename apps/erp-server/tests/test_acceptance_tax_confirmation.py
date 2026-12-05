@@ -1,6 +1,7 @@
 from decimal import Decimal
 
 import pytest
+from django.db import IntegrityError, transaction
 from ninja.errors import HttpError
 from tests.test_acceptance_v2 import BASE, action, post, setup_v2
 
@@ -13,12 +14,17 @@ from modules.audit.models import BusinessOperation
     ("basis", "tax", "amount", "valid"),
     [
         (None, None, "100", False),
+        (None, "10", "100", False),
         ("EXCLUSIVE", None, "0", True),
-        ("EXCLUSIVE", "0", "100", False),
+        ("EXCLUSIVE", "0", "100", True),
+        ("EXCLUSIVE", "6000", "100000", True),
+        ("EXCLUSIVE", "-1", "100", False),
         ("INCLUSIVE", None, "106000", False),
         ("INCLUSIVE", "6000", "106000", True),
         ("INCLUSIVE", "0", "100", True),
-        ("INCLUSIVE", "0", "0", False),
+        ("INCLUSIVE", "0", "0", True),
+        ("INCLUSIVE", "0.01", "0", False),
+        ("INCLUSIVE", None, "0", False),
         ("INCLUSIVE", "-1", "100", False),
         ("INCLUSIVE", "100", "100", False),
     ],
@@ -31,6 +37,13 @@ def test_tax_limits(basis, tax, amount, valid):
         with pytest.raises(HttpError) as error:
             validate_tax(*args, required=True)
         assert error.value.status_code == 422
+
+
+def test_optional_tax_rejects_amount_without_basis():
+    validate_tax(None, None, Decimal("100"), required=False)
+    with pytest.raises(HttpError) as error:
+        validate_tax(None, Decimal("10"), Decimal("100"), required=False)
+    assert error.value.status_code == 422
 
 
 @pytest.fixture
@@ -158,3 +171,152 @@ def test_granular_tax_correction_uses_current_reviewer_and_project_scope(setting
         assert ctx.batch.version == 1 and ctx.batch.tax_amount is None
         assert not ctx.batch.events.exists()
         assert not BusinessOperation.objects.filter(action="acceptance.tax_correct").exists()
+
+
+@pytest.mark.django_db
+def test_zero_inclusive_acceptance_full_lifecycle_and_correction(settings):
+    settings.FEISHU_SSO_ENABLED = True
+    settings.FEISHU_CLIENT_ID = "review-test"
+    settings.FEISHU_ALLOWED_TENANT_KEYS = ["review-tenant"]
+    settings.SESSION_COOKIE_SECURE = False
+    pmo, pm, _, _, payload = setup_v2(amount="0.00")
+
+    bad = post(
+        pm,
+        BASE,
+        {
+            **payload,
+            "amount": "0.00",
+            "tax_basis": "INCLUSIVE",
+            "tax_amount": "0.01",
+            "idempotency_key": "zero-inclusive-bad",
+        },
+    )
+    assert bad.status_code == 422
+
+    created = post(
+        pm,
+        BASE,
+        {
+            **payload,
+            "amount": "0.00",
+            "tax_basis": "INCLUSIVE",
+            "tax_amount": "0.00",
+            "idempotency_key": "zero-inclusive-ok",
+        },
+    )
+    assert created.status_code == 200, created.content
+    draft = created.json()
+    assert draft["tax_basis"] == "INCLUSIVE"
+    assert Decimal(draft["tax_amount"]) == Decimal("0.00")
+
+    submitted = action(pm, draft, "submit")
+    assert submitted.status_code == 200, submitted.content
+    approved = action(pmo, submitted.json(), "review", approve=True)
+    assert approved.status_code == 200, approved.content
+    accepted = approved.json()
+    assert accepted["tax_basis"] == "INCLUSIVE"
+    assert Decimal(accepted["tax_amount"]) == Decimal("0.00")
+    assert Decimal(accepted["net_amount"]) == Decimal("0.00")
+
+    bad_correct = action(
+        pmo,
+        accepted,
+        "tax-corrections",
+        tax_basis="INCLUSIVE",
+        tax_amount="0.01",
+        reason="非法零元税额",
+        idempotency_key="zero-correct-bad",
+    )
+    assert bad_correct.status_code == 422
+
+    corrected = action(
+        pmo,
+        accepted,
+        "tax-corrections",
+        tax_basis="EXCLUSIVE",
+        tax_amount="5.00",
+        reason="改为不含税手填税额",
+        idempotency_key="zero-correct-ok",
+    )
+    assert corrected.status_code == 200, corrected.content
+    assert corrected.json()["tax_basis"] == "EXCLUSIVE"
+    assert Decimal(corrected.json()["tax_amount"]) == Decimal("5.00")
+    assert Decimal(corrected.json()["net_amount"]) == Decimal("0.00")
+
+
+@pytest.mark.django_db
+def test_exclusive_manual_tax_preserves_tax_amount_and_keeps_net_equal_amount(tax_batch):
+    pmo, pm, _, _, payload = tax_batch
+    created = post(
+        pm,
+        BASE,
+        {
+            **payload,
+            "amount": "100000.00",
+            "tax_basis": "EXCLUSIVE",
+            "tax_amount": "6000.00",
+            "idempotency_key": "exclusive-manual-tax",
+        },
+    )
+    assert created.status_code == 200, created.content
+    draft = created.json()
+    assert draft["tax_basis"] == "EXCLUSIVE"
+    assert Decimal(draft["tax_amount"]) == Decimal("6000.00")
+
+    submitted = action(pm, draft, "submit")
+    assert submitted.status_code == 200, submitted.content
+    approved = action(pmo, submitted.json(), "review", approve=True)
+    assert approved.status_code == 200, approved.content
+    accepted = approved.json()
+    assert accepted["tax_basis"] == "EXCLUSIVE"
+    assert Decimal(accepted["tax_amount"]) == Decimal("6000.00")
+    assert Decimal(accepted["net_amount"]) == Decimal("100000.00")
+
+    cleared = action(
+        pmo,
+        accepted,
+        "tax-corrections",
+        tax_basis="EXCLUSIVE",
+        tax_amount=None,
+        reason="清空不含税税额",
+        idempotency_key="exclusive-clear",
+    )
+    assert cleared.status_code == 200, cleared.content
+    assert cleared.json()["tax_amount"] is None
+    assert Decimal(cleared.json()["net_amount"]) == Decimal("100000.00")
+
+    updated = action(
+        pmo,
+        cleared.json(),
+        "tax-corrections",
+        tax_basis="EXCLUSIVE",
+        tax_amount="3500.00",
+        reason="重新填写不含税税额",
+        idempotency_key="exclusive-refill",
+    )
+    assert updated.status_code == 200, updated.content
+    assert Decimal(updated.json()["tax_amount"]) == Decimal("3500.00")
+    assert Decimal(updated.json()["net_amount"]) == Decimal("100000.00")
+
+
+@pytest.mark.django_db
+def test_acceptance_tax_check_constraint_enforces_updated_rules(tax_batch):
+    _, _, _, row, _ = tax_batch
+    batch = AcceptanceBatch.objects.get(pk=row["acceptance_id"])
+
+    AcceptanceBatch.objects.filter(pk=batch.pk).update(
+        amount=Decimal("0.00"), tax_basis="INCLUSIVE", tax_amount=Decimal("0.00")
+    )
+    AcceptanceBatch.objects.filter(pk=batch.pk).update(
+        amount=Decimal("100000.00"), tax_basis="EXCLUSIVE", tax_amount=Decimal("6000.00")
+    )
+
+    for attrs in (
+        {"amount": Decimal("100.00"), "tax_basis": "EXCLUSIVE", "tax_amount": Decimal("-0.01")},
+        {"amount": Decimal("0.00"), "tax_basis": "INCLUSIVE", "tax_amount": Decimal("0.01")},
+        {"amount": Decimal("100.00"), "tax_basis": "INCLUSIVE", "tax_amount": Decimal("100.00")},
+        {"amount": Decimal("100.00"), "tax_basis": None, "tax_amount": Decimal("0.00")},
+    ):
+        with pytest.raises(IntegrityError), transaction.atomic():
+            AcceptanceBatch.objects.filter(pk=batch.pk).update(**attrs)

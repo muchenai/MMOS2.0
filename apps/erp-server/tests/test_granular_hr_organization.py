@@ -540,7 +540,7 @@ def test_granular_broad_roles_cannot_provision_from_raw_records(ctx):
 
 def test_granular_directory_confirmation_rechecks_permission_but_old_batch_cannot_import(ctx):
     from modules.integration.models import IntegrationSyncBatch
-    from modules.integration.use_cases.directory_review import _review_rows
+    from modules.integration.tests.legacy_directory_review import _review_rows
 
     grant(ctx, *FULL15)
     snapshot = {

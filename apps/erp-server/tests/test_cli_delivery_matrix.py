@@ -1,41 +1,41 @@
-from types import SimpleNamespace
-
 import pytest
-from ninja.errors import HttpError
 
-from modules.annotation.use_cases import delivery
+from modules.annotation.cli_sensitive import operations
 
 
-@pytest.mark.parametrize("action", ["STAGE_DELIVER", "FINAL_DELIVER", "CONFIRM_OPERATING"])
-def test_legacy_rejects_unregistered_delivery_actions(action):
-    project = SimpleNamespace(flow_revision=6)
-    with pytest.raises(HttpError):
-        delivery.validate_delivery_action(None, project, {"action": action})
+def test_retired_delivery_cli_commands_are_not_registered():
+    specs = {spec.command_id for spec in operations()}
+    for action in (
+        "establish",
+        "start",
+        "final-review",
+        "reopen",
+        "settle",
+        "close",
+        "update-plan",
+        "stage-deliver",
+        "final-deliver",
+    ):
+        assert "project.delivery." + action not in specs
+    assert {
+        "project.delivery.pause",
+        "project.delivery.resume",
+        "project.delivery.confirm-operating",
+    } <= specs
 
 
 @pytest.mark.django_db
 @pytest.mark.parametrize(
-    "action,status,workflow,extra,target",
+    "action,status,workflow,target",
     [
-        (
-            "establish",
-            "QUOTING",
-            1,
-            {
-                "internal_approval_url": "https://example.com/internal",
-                "customer_confirmation_url": "https://example.com/customer",
-            },
-            "ESTABLISHED",
-        ),
-        ("start", "ESTABLISHED", 1, {}, "OPERATING"),
-        ("reopen", "ACCEPTING", 1, {}, "OPERATING"),
-        ("pause", "OPERATING", 2, {}, "PAUSED"),
-        ("resume", "PAUSED", 2, {}, "OPERATING"),
-        ("update-plan", "ESTABLISHED", 2, {"project_plan": "new plan"}, "ESTABLISHED"),
+        ("pause", "OPERATING", 1, "PAUSED"),
+        ("resume", "PAUSED", 1, "OPERATING"),
+        ("pause", "OPERATING", 2, "PAUSED"),
+        ("resume", "PAUSED", 2, "OPERATING"),
     ],
 )
 def test_delivery_preview_and_execution(
-    action, status, workflow, extra, target, settings, django_capture_on_commit_callbacks
+    action, status, workflow, target, settings, django_capture_on_commit_callbacks
 ):
     from django.contrib.auth import get_user_model
     from tests.test_project_trials import _approved_trial
@@ -49,16 +49,15 @@ def test_delivery_preview_and_execution(
     settings.FEISHU_CLIENT_ID = "review-test"
     settings.FEISHU_ALLOWED_TENANT_KEYS = ["review-tenant"]
     settings.SESSION_COOKIE_SECURE = False
-    pmo, _, project, _ = _approved_trial(commercial_workflow_version=workflow)
+    pmo, pm, project, _ = _approved_trial(commercial_workflow_version=workflow)
     project.status = status
     project.save(update_fields=["status"])
-    actor = get_user_model().objects.get(pk=pmo.session["_auth_user_id"])
+    actor_client = pm if action == "resume" else pmo
+    actor = get_user_model().objects.get(pk=actor_client.session["_auth_user_id"])
     command = "project.delivery." + action
     params = (
         INPUTS[command]
-        .model_validate(
-            {"id": project.pk, "version": project.version, "reason": "业务确认", **extra}
-        )
+        .model_validate({"id": project.pk, "version": project.version, "reason": "业务确认"})
         .model_dump(mode="json")
     )
     counts = [m.objects.count() for m in (ProjectStatusHistory, ProjectWorkItem, BusinessOperation)]
@@ -74,7 +73,8 @@ def test_delivery_preview_and_execution(
     reference, result = services.cli_sensitive_execute(
         actor, command, preview.canonical_params, key="test", prepared=None
     )
-    assert reference == {"id": project.pk}
+    assert reference["id"] == project.pk
+    assert isinstance(reference.get("notification_event_id"), int)
     assert result["project_status"] == target
 
 
@@ -112,53 +112,6 @@ def test_revision7_maintenance_uses_mapped_key(action, settings):
         params["version"] = output["project_version"]
         with pytest.raises(PermissionDenied):
             services.cli_sensitive_preview(manager, command, params)
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize(
-    "action,status,batch_status,extra,target",
-    [
-        ("final-review", "OPERATING", "SUBMITTED", {"scope_complete": True}, "ACCEPTING"),
-        ("settle", "ACCEPTING", "ACCEPTED", {}, "SETTLING"),
-        ("close", "SETTLING", "ACCEPTED", {"archive_url": "https://example.com/archive"}, "CLOSED"),
-    ],
-)
-def test_final_delivery_checks_valid_batch_totals(
-    action, status, batch_status, extra, target, settings
-):
-    from django.contrib.auth import get_user_model
-    from tests.test_project_trials import _approved_trial
-
-    from modules.annotation import services
-    from modules.annotation.models import AcceptanceBatch
-
-    settings.FEISHU_SSO_ENABLED = True
-    settings.FEISHU_CLIENT_ID = "review-test"
-    settings.FEISHU_ALLOWED_TENANT_KEYS = ["review-tenant"]
-    settings.SESSION_COOKIE_SECURE = False
-    pmo, _, project, _ = _approved_trial()
-    project.status = status
-    project.save(update_fields=["status"])
-    actor = get_user_model().objects.get(pk=pmo.session["_auth_user_id"])
-    command = "project.delivery." + action
-    params = {"id": project.pk, "version": project.version, "reason": "交付确认", **extra}
-    with pytest.raises(HttpError):
-        services.cli_sensitive_preview(actor, command, params)
-    AcceptanceBatch.objects.create(
-        project=project,
-        sequence=1,
-        amount=0,
-        quotation_amended=True,
-        status=batch_status,
-        is_final=True,
-        recorded_by=actor,
-    )
-    preview = services.cli_sensitive_preview(actor, command, params)
-    assert preview.impact["to_status"] == target
-    _, output = services.cli_sensitive_execute(
-        actor, command, preview.canonical_params, key="final", prepared=None
-    )
-    assert output["project_status"] == target
 
 
 @pytest.mark.django_db

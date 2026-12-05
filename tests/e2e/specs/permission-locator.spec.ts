@@ -56,11 +56,8 @@ test("administrator finds a permission by keywords and adds it to a role with sy
   await dialog.getByRole("button", { name: "下一步：同步范围并预览" }).click();
   const editor = page.getByRole("dialog", { name: "角色配置" });
   await expect(editor.getByRole("checkbox", { name: "同步新增权限到已有授权" })).toBeChecked();
-  // Keyboard selection: the lower dropdown can sit under the editor's sticky footer.
   for (const name of ["核对银行余额", "查看银行账户"]) {
     const select = editor.getByRole("combobox", { name: `${name}同步数据范围` });
-    await select.click();
-    await page.keyboard.press("Enter");
     await expect(select.locator("xpath=ancestor::*[contains(@class,'ant-select')][1]")).toContainText("全部");
   }
   await editor.getByRole("button", { name: "预览影响" }).click();
@@ -73,8 +70,8 @@ test("administrator finds a permission by keywords and adds it to a role with sy
     permission_codes: ["iam.access_finance", "annotation.reconcile_bank_accounts", "annotation.view_bank_accounts"],
   });
   expect(writes[1].body.sync_scopes).toEqual([
-    { permission_code: "annotation.reconcile_bank_accounts", scope: "all", department_ids: [], person_ids: [] },
     { permission_code: "annotation.view_bank_accounts", scope: "all", department_ids: [], person_ids: [] },
+    { permission_code: "annotation.reconcile_bank_accounts", scope: "all", department_ids: [], person_ids: [] },
   ]);
   await expect(page).toHaveURL(/code=annotation\.reconcile_bank_accounts/);
 });

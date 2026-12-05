@@ -60,7 +60,13 @@ class TodoPage(Schema):
 
 class PendingInboxItem(Schema):
     key: str
-    kind: Literal["APPROVAL", "PERSONNEL_CONFIRM", "PERSONNEL_BACKFILL", "PERSONNEL_RETURN"]
+    kind: Literal[
+        "APPROVAL",
+        "PERSONNEL_CONFIRM",
+        "PERSONNEL_BACKFILL",
+        "PERSONNEL_RETURN",
+        "PROJECT_QUOTATION",
+    ]
     title: str
     created_at: datetime | None
     target_url: str
@@ -87,6 +93,7 @@ class TodoCountSummary(Schema):
     operating: int = 0
     project_work: int = 0
     signing: int = 0
+    quotation: int = 0
     personnel_confirm: int = 0
     personnel_backfill: int = 0
     personnel_return: int = 0

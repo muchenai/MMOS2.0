@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { AcceptanceV2Actions, AcceptanceV2Editor } from "./AcceptanceV2";
 import { AcceptanceTaxCorrection } from "./AcceptanceTax";
-import { AcceptanceReview } from "./AcceptanceReview";
+import { AcceptanceReview, AcceptanceReviewContext } from "./AcceptanceReview";
 import { settlementApi } from "./api";
 import { AcceptanceTable } from "./AcceptancePage";
 import type { Acceptance } from "./api";
@@ -14,12 +14,12 @@ const ok = (data: unknown) => ({ data, response: new Response() });
 const batch = { acceptance_id: 5, project_id: 12, project_name: "验收项目", project_code: "P12", workflow_version: 2, version: 3, title: "十月验收", tax_basis: "EXCLUSIVE", delivery_scope: "一期数据", amount: "0.00", status: "DRAFT", sequence: 1, submission_number: 0, period_start: "2026-10-01", period_end: "2026-10-07", quantity_description: "1000", evidence_file_id: 30, acceptance_file_id: null, acceptance_url: "", remarks: "", material_url: "", is_final: false, can_submit: true, can_edit: true, can_review: false, can_withdraw: false, can_retry_billing: false } as Acceptance;
 beforeEach(() => { vi.clearAllMocks(); post.mockResolvedValue(ok(batch)); patch.mockResolvedValue(ok(batch)); });
 
-it("补录含税历史批次时提交原因与实际税额", async () => {
+it("补录含税历史批次时默认含税并按口径自动测算税额", async () => {
   render(<AppProviders><AcceptanceTaxCorrection batch={{ ...batch, amount: "106000.00", tax_basis: null, can_correct_tax: true }} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
   fireEvent.click(screen.getByRole("button", { name: "补录验收税额" }));
-  fireEvent.mouseDown(screen.getByLabelText("原单是否含税"));
-  fireEvent.click(await screen.findByText("原单含税"));
-  fireEvent.change(await screen.findByLabelText("本批实际税额"), { target: { value: "6000.00" } });
+  expect(await screen.findByLabelText("本批实际税额")).toHaveValue("6000.00");
+  expect(screen.getByText(/计算口径：验收金额 ÷ 1\.06 × 0\.06/)).toBeInTheDocument();
+  expect(screen.getByText(/当前口径测算：6000\.00 元/)).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("补录或更正原因"), { target: { value: "按原单补录" } });
   fireEvent.click(screen.getByRole("button", { name: /确\s*定/ }));
   await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/tax-corrections"), expect.objectContaining({ body: { version: 3, tax_basis: "INCLUSIVE", tax_amount: "6000.00", reason: "按原单补录", idempotency_key: expect.any(String) } })));
@@ -125,18 +125,19 @@ it("reviews from the acceptance page with version and a required return reason",
   await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/review"), expect.objectContaining({ body: { version: 3, approve: false, reason: "补充材料" } })));
 });
 
-it("requires a screenshot and period for V2 submission, while allowing zero amount", async () => {
+it("requires a screenshot and period for V2 submission, while allowing zero amount with default inclusive tax", async () => {
   render(<AppProviders><AcceptanceV2Editor projectId={12} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
   fireEvent.click(screen.getByRole("button", { name: "新增验收批次" }));
+  expect(screen.getByLabelText("本批实际税额")).toHaveValue("0.00");
   fireEvent.change(screen.getByLabelText("验收金额"), { target: { value: "0" } });
   fireEvent.click(screen.getByRole("button", { name: "提交验收" }));
   expect(await screen.findByText("请选择验收类型")).toBeInTheDocument();
   expect(await screen.findByText("请填写本批数据起止时间")).toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
   await chooseStage();
-  expect(screen.getByText("请选择原单是否含税")).toBeInTheDocument();
   fireEvent.mouseDown(screen.getByLabelText("原单是否含税"));
   fireEvent.click(await screen.findByText("原单不含税"));
+  expect(screen.getByLabelText("本批实际税额")).toHaveValue("");
   fillPeriod();
   fireEvent.change(screen.getByLabelText("验收数据量"), { target: { value: "1000" } });
   fireEvent.click(screen.getByRole("button", { name: "提交验收" }));
@@ -290,4 +291,115 @@ it("keeps V2 review unavailable when no assigned review todo is returned", () =>
 it("requires a todo review callback before exposing decision controls", () => {
   render(<AppProviders><AcceptanceReview batch={{ ...batch, can_review: true }} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
   expect(screen.queryByRole("button", { name: "审核验收" })).not.toBeInTheDocument();
+});
+
+it("defaults V2 creation to tax-inclusive, auto-calculates on amount change, allows manual override and recalculation", async () => {
+  render(<AppProviders><AcceptanceV2Editor canSubmit={false} projectId={12} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "新增验收批次" }));
+  expect(screen.getByText("原单含税")).toBeInTheDocument();
+  expect(screen.getByLabelText("本批实际税额")).toHaveValue("0.00");
+  expect(screen.getByText(/计算口径：验收金额 ÷ 1\.06 × 0\.06/)).toBeInTheDocument();
+
+  fireEvent.change(screen.getByLabelText("验收金额"), { target: { value: "106000" } });
+  expect(screen.getByLabelText("本批实际税额")).toHaveValue("6000.00");
+  expect(screen.getByText(/当前口径测算：6000\.00 元/)).toBeInTheDocument();
+
+  fireEvent.change(screen.getByLabelText("验收金额"), { target: { value: "100" } });
+  expect(screen.getByLabelText("本批实际税额")).toHaveValue("5.66");
+
+  fireEvent.change(screen.getByLabelText("本批实际税额"), { target: { value: "5.00" } });
+  expect(screen.getByLabelText("本批实际税额")).toHaveValue("5.00");
+  const recalcButton = await screen.findByRole("button", { name: "按口径重算" });
+  fireEvent.click(recalcButton);
+  expect(screen.getByLabelText("本批实际税额")).toHaveValue("5.66");
+
+  fireEvent.change(screen.getByLabelText("本批实际税额"), { target: { value: "5.00" } });
+  await chooseStage();
+  fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(
+    "/api/v1/annotation-projects/acceptances",
+    expect.objectContaining({ body: expect.objectContaining({ amount: "100", tax_basis: "INCLUSIVE", tax_amount: "5.00" }) }),
+  ));
+});
+
+it("blocks invalid inclusive tax amounts on the frontend before saving", async () => {
+  render(<AppProviders><AcceptanceV2Editor canSubmit={false} projectId={12} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "新增验收批次" }));
+  await chooseStage();
+
+  fireEvent.change(screen.getByLabelText("本批实际税额"), { target: { value: "0.01" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+  expect(await screen.findByText("零元含税验收的实际税额须为 0")).toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+
+  fireEvent.change(screen.getByLabelText("验收金额"), { target: { value: "100" } });
+  fireEvent.change(screen.getByLabelText("本批实际税额"), { target: { value: "100" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+  expect(await screen.findByText("本批实际税额须大于等于零且小于原单金额")).toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+});
+
+it("clears auto-calculated tax when switching to exclusive, allows empty or manual tax, and does not overwrite on amount change", async () => {
+  render(<AppProviders><AcceptanceV2Editor canSubmit={false} projectId={12} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "新增验收批次" }));
+  await chooseStage();
+  fireEvent.change(screen.getByLabelText("验收金额"), { target: { value: "106000" } });
+  expect(screen.getByLabelText("本批实际税额")).toHaveValue("6000.00");
+
+  fireEvent.mouseDown(screen.getByLabelText("原单是否含税"));
+  fireEvent.click(await screen.findByText("原单不含税"));
+  expect(screen.getByLabelText("本批实际税额")).toBeInTheDocument();
+  expect(screen.getByLabelText("本批实际税额")).toHaveAttribute("placeholder", "选填，可留空或手动填写");
+  expect(screen.getByLabelText("本批实际税额")).toHaveValue("");
+
+  fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(
+    "/api/v1/annotation-projects/acceptances",
+    expect.objectContaining({ body: expect.objectContaining({ amount: "106000", tax_basis: "EXCLUSIVE", tax_amount: null }) }),
+  ));
+
+  fireEvent.click(screen.getByRole("button", { name: "新增验收批次" }));
+  await chooseStage();
+  fireEvent.mouseDown(screen.getByLabelText("原单是否含税"));
+  fireEvent.click(await screen.findByText("原单不含税"));
+  fireEvent.change(screen.getByLabelText("本批实际税额"), { target: { value: "6000.00" } });
+  fireEvent.change(screen.getByLabelText("验收金额"), { target: { value: "120000" } });
+  expect(screen.getByLabelText("本批实际税额")).toHaveValue("6000.00");
+  fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+  await waitFor(() => expect(post).toHaveBeenLastCalledWith(
+    "/api/v1/annotation-projects/acceptances",
+    expect.objectContaining({ body: expect.objectContaining({ amount: "120000", tax_basis: "EXCLUSIVE", tax_amount: "6000.00" }) }),
+  ));
+});
+
+it("preserves existing saved manual inclusive or exclusive tax when opening edit modal", () => {
+  const { unmount } = render(<AppProviders><AcceptanceV2Editor batch={{ ...batch, amount: "106000.00", tax_basis: "INCLUSIVE", tax_amount: "5500.00" }} projectId={12} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "编辑批次" }));
+  expect(screen.getByLabelText("本批实际税额")).toHaveValue("5500.00");
+  expect(screen.getByRole("button", { name: "按口径重算" })).toBeInTheDocument();
+  unmount();
+
+  render(<AppProviders><AcceptanceV2Editor batch={{ ...batch, amount: "100000.00", tax_basis: "EXCLUSIVE", tax_amount: "3200.00" }} projectId={12} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "编辑批次" }));
+  expect(screen.getByLabelText("本批实际税额")).toHaveValue("3200.00");
+});
+
+it("defaults legacy untaxed review modal to inclusive with auto-calculation and displays exclusive manual tax in review context", async () => {
+  const legacyBatch: Acceptance = { ...batch, amount: "106000.00", tax_basis: null, tax_amount: null, can_edit: false, can_submit: false, can_review: true, can_approve: true, can_return: true };
+  render(<AppProviders><AcceptanceReview submitReview={body => settlementApi.review(5, body)} batch={legacyBatch} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "审核验收" }));
+  expect(await screen.findByLabelText("本批实际税额")).toHaveValue("6000.00");
+
+  fireEvent.mouseDown(screen.getByLabelText("原单是否含税"));
+  fireEvent.click(await screen.findByText("原单不含税"));
+  expect(screen.getByLabelText("本批实际税额")).toHaveValue("");
+  fireEvent.change(screen.getByLabelText("本批实际税额"), { target: { value: "4200.00" } });
+  fireEvent.click(screen.getByRole("button", { name: "通过验收" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(
+    expect.stringContaining("/review"),
+    expect.objectContaining({ body: expect.objectContaining({ approve: true, tax_basis: "EXCLUSIVE", tax_amount: "4200.00" }) }),
+  ));
+
+  render(<AppProviders><AcceptanceReviewContext batch={{ ...batch, tax_basis: "EXCLUSIVE", tax_amount: "6000.00" }} /></AppProviders>);
+  expect(screen.getByText("原单不含税，税额 6000.00 元")).toBeInTheDocument();
 });

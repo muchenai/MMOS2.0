@@ -350,8 +350,6 @@ def _update_transfers(actor, request_key, rows, *, cancel):
     def authorize(item, row):
         transfer = arrangement_for(item, row, "TRANSFER")
         represented_pm_id = row.get("represented_pm_id")
-        if transfer.manager_id != represented_pm_id:
-            raise PermissionDenied
         project_id = row.get("project_id")
         new_project_id = row.get("new_project_id", project_id) if not cancel else project_id
         lock_schedule_projects(
@@ -383,11 +381,16 @@ def _update_transfers(actor, request_key, rows, *, cancel):
             if period.manager_id != handling_pm(transfer):
                 raise SchedulingConflict("OWNERSHIP_CHANGED", current_version=transfer.version)
             target = Project.objects.get(pk=row.get("new_project_id", transfer.project_id))
+            if transfer.source.get("decision_actor_id") is None and target.pm_id != handling_pm(
+                transfer
+            ):
+                raise SchedulingConflict("OWNERSHIP_CHANGED", current_version=transfer.version)
             if original.pk == target.pk:
                 raise SchedulingConflict("SAME_PROJECT", current_version=transfer.version)
             require_work_project(target, starts_on, current_version=transfer.version)
             _transfer_conflicts(item.person_id, target.pk, starts_on, period, existing=transfer)
             transfer.project = target
+            transfer.manager_id = target.pm_id
             transfer.starts_on = starts_on
             transfer.source = {
                 **transfer.source,
@@ -395,9 +398,15 @@ def _update_transfers(actor, request_key, rows, *, cancel):
                 "changed_at": timezone.now().isoformat(),
             }
         transfer.version += 1
-        transfer.save(update_fields=["status", "project", "starts_on", "version", "source"])
+        transfer.save(
+            update_fields=["status", "project", "manager", "starts_on", "version", "source"]
+        )
         return _save_transfer(
-            item, transfer, "transfer_cancelled" if cancel else "transfer_changed", before=before
+            item,
+            transfer,
+            "transfer_cancelled" if cancel else "transfer_changed",
+            represented_pm_id=row["represented_pm_id"],
+            before=before,
         )
 
     return scheduling_operation(
@@ -438,6 +447,8 @@ def _revalidate_activation(transfer, person, today):
         personnel_schedule_project(
             User.objects.get(pk=approver_id), original.pk, period.manager_id, "confirm"
         )
+    elif transfer.manager_id != period.manager_id:
+        raise PermissionDenied
     _transfer_conflicts(
         person.pk, target.pk, transfer.starts_on, period, existing=transfer, booking=False
     )

@@ -237,20 +237,16 @@ def test_lower_target_preserves_facts_and_reconcile_requires_actual_refund():
     row.refresh_from_db()
     assert row.status == "RESOLVED"
     assert SettlementReceipt.objects.get(pk=receipt["id"]).amount == Decimal("100.00")
-    project.refresh_from_db()
-    project.status = "SETTLING"
-    project.save()
-    response = post(
+    assert not QuotationAdjustment.objects.filter(project=project, status="OPEN").exists()
+    detail = pmo.get(f"{BASE}/projects/{project.pk}")
+    assert detail.status_code == 200, detail.content
+    assert detail.json()["receipt_status"] == "PAID"
+    retired_close = post(
         pmo,
         f"{BASE}/projects/{project.pk}/delivery-action",
-        dict(
-            version=project.version,
-            action="CLOSE",
-            reason="已结清",
-            archive_url="https://example.com/archive",
-        ),
+        dict(version=project.version, action="CLOSE", reason="已结清"),
     )
-    assert response.status_code == 200, response.content
+    assert retired_close.status_code == 422, retired_close.content
 
 
 @pytest.mark.parametrize("workflow_version", [1, 2])
@@ -290,13 +286,15 @@ def test_open_adjustment_blocks_amount_edit_but_allows_same_amount_metadata(
         ),
         content_type="application/json",
     )
-    assert response.status_code == expected, response.content
+    # Historical V1 batches are strictly read-only regardless of amount.
+    effective_expected = 409 if workflow_version == 1 else expected
+    assert response.status_code == effective_expected, response.content
     batch.refresh_from_db()
     assert batch.amount == Decimal(target)
-    assert batch.version == before_version + int(expected == 200)
-    assert batch.events.count() == before_events + int(expected == 200)
+    assert batch.version == before_version + int(effective_expected == 200)
+    assert batch.events.count() == before_events + int(effective_expected == 200)
     assert QuotationAdjustment.objects.filter(pk=adjustment.pk).values().get() == before_adjustment
-    if expected == 200:
+    if effective_expected == 200:
         assert batch.title == "资料补充"
 
 
@@ -396,23 +394,19 @@ def test_transfer_creates_usable_same_customer_advance_and_no_fake_bank_receipt(
     )
 
 
-def test_pending_adjustment_blocks_close_even_when_current_totals_match():
+def test_pending_adjustment_keeps_project_receipt_status_pending_even_when_totals_match():
     pmo, _, _, project, quote, batch, _, _, _ = financial_project()
     amend(pmo, project, quote, batch, "100.00")
-    project.refresh_from_db()
-    project.status = "SETTLING"
-    project.save()
-    response = post(
+    assert QuotationAdjustment.objects.filter(project=project, status="OPEN").exists()
+    detail = pmo.get(f"{BASE}/projects/{project.pk}")
+    assert detail.status_code == 200, detail.content
+    assert detail.json()["receipt_status"] == "ADJUSTMENT_PENDING"
+    retired_close = post(
         pmo,
         f"{BASE}/projects/{project.pk}/delivery-action",
-        dict(
-            version=project.version,
-            action="CLOSE",
-            reason="不能绕过差额",
-            archive_url="https://example.com/archive",
-        ),
+        dict(version=project.version, action="CLOSE", reason="不能绕过差额"),
     )
-    assert response.status_code == 409, response.content
+    assert retired_close.status_code == 422, retired_close.content
 
 
 def test_repeated_amendment_during_invoice_reversal_retains_refundable_bank_balance():
@@ -767,20 +761,10 @@ def test_refund_then_increased_allocation_retains_cash_for_later_refund_and_clos
     request.refresh_from_db()
     assert request.amount == Decimal("100.00")
     assert request.source_event.after == {"amount": "100.00"}
-    project.refresh_from_db()
-    project.status = "SETTLING"
-    project.save()
-    response = post(
-        pmo,
-        f"{BASE}/projects/{project.pk}/delivery-action",
-        dict(
-            version=project.version,
-            action="CLOSE",
-            reason="实际退款后已结清",
-            archive_url="https://example.com/archive",
-        ),
-    )
-    assert response.status_code == 200, response.content
+    assert not QuotationAdjustment.objects.filter(project=project, status="OPEN").exists()
+    detail = pmo.get(f"{BASE}/projects/{project.pk}")
+    assert detail.status_code == 200, detail.content
+    assert detail.json()["receipt_status"] == "PAID"
 
 
 def split_allocations_after_refund():
@@ -924,20 +908,10 @@ def test_split_reversals_after_refund_do_not_reopen_outgoing_and_can_close():
         (Decimal("50.00"), "POSTED"),
         (Decimal("100.00"), "POSTED"),
     ]
-    project.refresh_from_db()
-    project.status = "SETTLING"
-    project.save()
-    response = post(
-        pmo,
-        f"{BASE}/projects/{project.pk}/delivery-action",
-        dict(
-            version=project.version,
-            action="CLOSE",
-            reason="分配剩余预收后已结清",
-            archive_url="https://example.com/archive",
-        ),
-    )
-    assert response.status_code == 200, response.content
+    assert not QuotationAdjustment.objects.filter(project=project, status="OPEN").exists()
+    detail = pmo.get(f"{BASE}/projects/{project.pk}")
+    assert detail.status_code == 200, detail.content
+    assert detail.json()["receipt_status"] == "PAID"
 
 
 def test_partial_reallocation_after_refund_cannot_attribute_more_than_new_amount():

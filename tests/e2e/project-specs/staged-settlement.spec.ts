@@ -17,14 +17,14 @@ async function write(context: BrowserContext, path: string, data: unknown, expec
   expect(response.status(), await response.text()).toBe(expected);
   return response.json();
 }
-async function invoiceFile(context: BrowserContext, projectId: number, name: string) {
+async function uploadFile(context: BrowserContext, projectId: number, purpose: string, name: string) {
   const csrf = (await context.cookies()).find(cookie => cookie.name === "erp_csrftoken")!;
-  const response = await context.request.post("/api/v1/integrations/files", { multipart: { project_id: String(projectId), purpose: "INVOICE", file: { name, mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP8//8/AwMDEwMYAAAkBgMBXaJOiAAAAABJRU5ErkJggg==", "base64") } }, headers: { "X-CSRFToken": csrf.value, Origin: `http://127.0.0.1:${process.env.PROJECT_E2E_FRONTEND_PORT}` } });
+  const response = await context.request.post("/api/v1/integrations/files", { multipart: { project_id: String(projectId), purpose, file: { name, mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP8//8/AwMDEwMYAAAkBgMBXaJOiAAAAABJRU5ErkJggg==", "base64") } }, headers: { "X-CSRFToken": csrf.value, Origin: `http://127.0.0.1:${process.env.PROJECT_E2E_FRONTEND_PORT}` } });
   expect(response.status(), await response.text()).toBe(200);
   return (await response.json()).file_id;
 }
 
-test("staged acceptance keeps delivery independent from invoices and receipts until guarded close", async ({ browser }) => {
+test("staged acceptance uses unified V2 flow on historical projects and closes automatically on final approval", async ({ browser }) => {
   test.setTimeout(120_000);
   const admin = await session(browser, "permission_admin");
   const pmo = await session(browser, "pmo");
@@ -47,22 +47,27 @@ test("staged acceptance keeps delivery independent from invoices and receipts un
     const creator = pmPage.getByRole("dialog", { name: "发起验收", exact: true });
     await expect(creator.getByText(`${(await project()).project_code} · ${title}`, { exact: true })).toBeVisible();
     await expect(creator.getByRole("combobox", { name: "项目", exact: true })).toHaveCount(0);
-    await creator.getByLabel("批次名称", { exact: true }).fill(`第一期-${suffix}`);
-    await creator.getByLabel("交付范围", { exact: true }).fill("首批交付");
+    await creator.getByPlaceholder("开始日期", { exact: true }).fill("2026-10-01");
+    await creator.getByPlaceholder("开始日期", { exact: true }).press("Enter");
+    await creator.getByPlaceholder("结束日期", { exact: true }).fill("2026-10-02");
+    await creator.getByPlaceholder("结束日期", { exact: true }).press("Enter");
     await creator.getByLabel("验收金额（元）", { exact: true }).fill("100.00");
-    await creator.getByLabel("交付材料链接", { exact: true }).fill("https://example.com/batch1");
+    await creator.getByLabel("验收数据量", { exact: true }).fill("100");
+    await creator.getByLabel("上传受控文件").first().setInputFiles({ name: "stage.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP8//8/AwMDEwMYAAAkBgMBXaJOiAAAAABJRU5ErkJggg==", "base64") });
+    await expect(creator.getByRole("link", { name: "stage.png", exact: true })).toBeVisible();
     const createdResponse = pmPage.waitForResponse(response => new URL(response.url()).pathname === `${base}acceptances` && response.request().method() === "POST");
-    await creator.getByRole("button", { name: /^保\s*存$/ }).click();
+    await creator.getByRole("button", { name: "保存草稿", exact: true }).click();
     const response = await createdResponse;
     expect(response.status()).toBe(200);
     const first = await response.json();
     expect(first.project_id).toBe(projectId);
+    expect(first.workflow_version).toBe(2);
     expect(first.status).toBe("DRAFT");
     await expect(creator).toHaveCount(0);
     await expect(pmPage).toHaveURL(new RegExp(`/projects/${projectId}$`));
-    await expect(pmPage.getByText("验收批次已创建", { exact: true })).toBeVisible();
-    const last = await write(pm, `${base}acceptances`, { project_id: projectId, title: `最终期-${suffix}`, delivery_scope: "尾批交付", amount: "100.00", material_url: "https://example.com/batch2", is_final: true });
-    const firstFile = await invoiceFile(admin, projectId, "first-invoice.png");
+    const finalEvidence = await uploadFile(pm, projectId, "EVIDENCE", "final.png");
+    const last = await write(pm, `${base}acceptances`, { project_id: projectId, idempotency_key: `final-${suffix}`, amount: "100.00", tax_basis: "EXCLUSIVE", period_start: "2026-10-03", period_end: "2026-10-04", quantity_description: "100", evidence_file_id: finalEvidence, is_final: true });
+    const firstFile = await uploadFile(admin, projectId, "INVOICE", "first-invoice.png");
     const invoiceData = { project_id: projectId, invoice_no: `INV-${suffix}`, issued_on: today, amount: "100.00", invoice_file_id: firstFile, idempotency_key: `invoice-${suffix}`, allocations: [{ batch_id: first.acceptance_id, amount: "100.00" }] };
     await write(pm, `${base}settlement/invoices`, invoiceData, 403);
     await write(admin, `${base}settlement/invoices`, invoiceData, 409);
@@ -72,95 +77,50 @@ test("staged acceptance keeps delivery independent from invoices and receipts un
     await write(pm, `${base}settlement/receipts`, { project_id: projectId, received_on: today, amount: "1.00", reference: `DENIED-${suffix}`, evidence_url: "https://example.com/bank", idempotency_key: `denied-${suffix}` }, 403);
     expect((await project()).status).toBe("OPERATING");
     expect((await summary()).outstanding_amount).toBe("0.00");
-    await delivery("FINAL_REVIEW", { scope_complete: false }, 422);
+    // Retired V1 manual lifecycle actions are rejected at the API schema boundary.
+    await delivery("FINAL_REVIEW", {}, 422);
+    await delivery("SETTLE", {}, 422);
+    await delivery("CLOSE", {}, 422);
 
-    // Complete one batch through the real acceptance screens, using independent PM/PMO sessions.
+    // Submit the stage batch through the real acceptance list and approve via PMO.
     const pmListRequest = pmPage.waitForRequest(request => new URL(request.url()).pathname === `${base}acceptances` && request.method() === "GET");
     await pmPage.goto("/acceptances");
     const pmListUrl = (await pmListRequest).url();
-    const firstRow = pmPage.getByRole("row", { name: new RegExp(`第一期-${suffix}`) });
+    const firstRow = pmPage.getByRole("row", { name: new RegExp(`第 ${first.sequence} 批`) });
     const submitted = await mutationAndRefresh<
       { acceptance_id: number; status: string }, { items: { acceptance_id: number; status: string }[] }
     >(pmPage, "staged submit", `${base}acceptances/${first.acceptance_id}/submit`, pmListUrl, () => firstRow.getByRole("button", { name: "提交验收", exact: true }).click());
     expect(submitted.post).toMatchObject({ acceptance_id: first.acceptance_id, status: "SUBMITTED" });
     expect(submitted.refreshed.items).toEqual(expect.arrayContaining([expect.objectContaining({ acceptance_id: first.acceptance_id, status: "SUBMITTED" })]));
-    await expect(firstRow.getByText("待内部审核", { exact: true })).toBeVisible();
-    const pmoPage = await pmo.newPage();
-    const initialList = pmoPage.waitForRequest(request => new URL(request.url()).pathname === `${base}acceptances` && request.method() === "GET");
-    await pmoPage.goto("/acceptances");
-    const listRequest = await initialList;
-    const listResponse = await listRequest.response();
-    expect(listResponse!.status()).toBe(200);
-    expect(await listResponse!.finished()).toBeNull();
-    const initialItems = await listResponse!.json();
-    expect(initialItems.items).toEqual(expect.arrayContaining([expect.objectContaining({ acceptance_id: first.acceptance_id, status: "SUBMITTED" })]));
-    const reviewRow = pmoPage.getByRole("row", { name: new RegExp(`第一期-${suffix}`) });
-    await reviewRow.getByRole("button", { name: "内部审核通过", exact: true }).click();
-    const reviewConfirm = pmoPage.getByRole("dialog").getByRole("button", { name: /^确\s*认$/ });
-    await expect(reviewConfirm).toBeEnabled();
-    const reviewed = await mutationAndRefresh<
-      { acceptance_id: number; status: string; project_id: number },
-      { items: { acceptance_id: number; status: string; project_id: number }[] }
-    >(pmoPage, "staged review", `${base}acceptances/${first.acceptance_id}/review`, listRequest.url(), () => reviewConfirm.click());
-    expect(reviewed.post).toMatchObject({ acceptance_id: first.acceptance_id, status: "INTERNAL_APPROVED", project_id: projectId });
-    expect(reviewed.refreshed.items).toEqual(expect.arrayContaining([expect.objectContaining({ acceptance_id: first.acceptance_id, status: "INTERNAL_APPROVED", project_id: projectId })]));
-    await expect(reviewRow.getByText("待客户确认", { exact: true })).toBeVisible();
-    await reviewRow.getByRole("button", { name: "登记客户确认", exact: true }).click();
-    const dialog = pmoPage.getByRole("dialog");
-    await dialog.getByLabel("客户确认凭证链接", { exact: true }).fill("https://example.com/customer-batch1");
-    await dialog.getByLabel("客户确认日期", { exact: true }).fill(today);
-    await dialog.getByLabel("客户确认日期", { exact: true }).press("Enter");
-    const confirmed = await mutationAndRefresh<
-      { acceptance_id: number; status: string }, { items: { acceptance_id: number; status: string }[] }
-    >(pmoPage, "staged confirm", `${base}acceptances/${first.acceptance_id}/confirm`, listRequest.url(), () => dialog.getByRole("button", { name: /^确\s*认$/ }).click());
-    expect(confirmed.post).toMatchObject({ acceptance_id: first.acceptance_id, status: "ACCEPTED" });
-    expect(confirmed.refreshed.items).toEqual(expect.arrayContaining([expect.objectContaining({ acceptance_id: first.acceptance_id, status: "ACCEPTED" })]));
-    await expect(reviewRow.getByText("客户已确认", { exact: true })).toBeVisible();
+    const approvedFirst = await write(pmo, `${base}acceptances/${first.acceptance_id}/review`, { version: submitted.post.status ? first.version + 1 : first.version, approve: true, tax_basis: "EXCLUSIVE" });
+    expect(approvedFirst.status).toBe("ACCEPTED");
     const invoice = await write(admin, `${base}settlement/invoices`, invoiceData);
     receipt = await write(admin, `${base}settlement/receipts/${receipt.id}/allocate`, { version: receipt.version, allocations: [{ receivable_id: invoice.allocations[0].receivable_id, amount: "40.00" }] });
     expect((await project()).status).toBe("OPERATING");
-    await delivery("FINAL_REVIEW", { scope_complete: true }, 409);
-    let finalBatch = await write(pm, `${base}acceptances/${last.acceptance_id}/submit`, { version: last.version });
-    await delivery("FINAL_REVIEW", { scope_complete: true });
-    await delivery("SETTLE", {}, 409);
-    finalBatch = await write(pmo, `${base}acceptances/${last.acceptance_id}/review`, { version: finalBatch.version, approve: true });
-    await write(pmo, `${base}acceptances/${last.acceptance_id}/confirm`, { version: finalBatch.version, accepted: true, evidence_url: "https://example.com/customer-final", confirmed_on: today });
-    const finalFile = await invoiceFile(admin, projectId, "final-invoice.png");
+
+    // Final V2 acceptance approval automatically closes the project.
+    const finalBatch = await write(pm, `${base}acceptances/${last.acceptance_id}/submit`, { version: last.version });
+    const finalApproved = await write(pmo, `${base}acceptances/${last.acceptance_id}/review`, { version: finalBatch.version, approve: true, tax_basis: "EXCLUSIVE" });
+    expect(finalApproved.status).toBe("ACCEPTED");
+    expect((await project()).status).toBe("CLOSED");
+    const finalFile = await uploadFile(admin, projectId, "INVOICE", "final-invoice.png");
     const finalInvoice = await write(admin, `${base}settlement/invoices`, { project_id: projectId, invoice_no: `INV-FINAL-${suffix}`, issued_on: today, amount: "100.00", invoice_file_id: finalFile, idempotency_key: `invoice-final-${suffix}`, allocations: [{ batch_id: last.acceptance_id, amount: "100.00" }] });
-    await delivery("SETTLE");
-    await delivery("CLOSE", { archive_url: "https://example.com/archive" }, 409);
     const adminPage = await admin.newPage();
     const requests: string[] = [];
     adminPage.on("request", request => { if (request.url().includes(base)) requests.push(request.url()); });
     await adminPage.goto(`/projects/${projectId}`);
     await expect(adminPage.getByRole("heading", { name: title, exact: true })).toBeVisible();
     await expect(adminPage.getByRole("navigation", { name: "项目状态节点", exact: true })).toBeVisible();
-    // Main's overview shows recent activity; finance remains lazy until selected.
     expect(requests.filter(url => /settlement-summary|settlement\/(invoices|receipts|receivables)/.test(url))).toEqual([]);
     await adminPage.getByRole("button", { name: /^验收：/ }).click();
     await expect(adminPage).toHaveURL(new RegExp(`/projects/${projectId}/acceptances$`));
-    const batchRow = adminPage.getByRole("row", { name: new RegExp(`第一期-${suffix}`) });
+    const batchRow = adminPage.getByRole("row", { name: new RegExp(`第 ${first.sequence} 批`) });
     await expect(batchRow).toBeVisible();
-    await expect(adminPage.getByText("首批交付", { exact: true })).toHaveCount(0);
     await batchRow.getByRole("button", { name: "查看详情", exact: true }).click();
     const drawer = adminPage.getByRole("dialog");
-    await expect(drawer).toContainText("首批交付");
-    const customerProof = drawer.locator(".ant-descriptions-row").filter({ hasText: "客户确认凭证" }).getByRole("link", { name: "打开资料", exact: true });
-    await expect(customerProof).toBeVisible();
-    await expect(customerProof).toHaveAttribute("href", "https://example.com/customer-batch1");
     await expect(drawer.getByRole("columnheader", { name: "动作", exact: true })).toBeVisible();
     await adminPage.keyboard.press("Escape");
     await expect(drawer).toHaveCount(0);
-    await adminPage.reload();
-    await expect(adminPage.getByRole("row", { name: new RegExp(`第一期-${suffix}`) })).toBeVisible();
-    await adminPage.getByRole("button", { name: "更多操作", exact: true }).click();
-    await adminPage.getByRole("menuitem", { name: "状态记录", exact: true }).click();
-    await expect(adminPage.getByText("操作记录", { exact: true })).toBeVisible();
-    await expect(adminPage.getByText("以下资料保留创建时的原始内容，与当前项目资料独立。", { exact: true })).toHaveCount(0);
-    await adminPage.getByRole("button", { name: "创建申请快照", exact: true }).click();
-    await expect(adminPage.getByText("以下资料保留创建时的原始内容，与当前项目资料独立。", { exact: true })).toBeVisible();
-    await adminPage.goBack();
-    await expect(adminPage).toHaveURL(new RegExp(`/projects/${projectId}/acceptances$`));
     await adminPage.getByRole("button", { name: "返回项目详情", exact: true }).click();
     await adminPage.getByRole("button", { name: /^开票与回款：/ }).click();
     await expect(adminPage).toHaveURL(new RegExp(`/projects/${projectId}/finance$`));
@@ -176,16 +136,7 @@ test("staged acceptance keeps delivery independent from invoices and receipts un
     }
     receipt = await write(admin, `${base}settlement/receipts/${receipt.id}/allocate`, { version: receipt.version, allocations: [{ receivable_id: invoice.allocations[0].receivable_id, amount: "60.00" }, { receivable_id: finalInvoice.allocations[0].receivable_id, amount: "100.00" }] });
     expect(receipt.unallocated_amount).toBe("0.00");
-    const closed = await delivery("CLOSE", { archive_url: "https://example.com/archive" });
-    expect(closed.project_id).toBe(projectId);
-    expect(closed.project_status).toBe("CLOSED");
-    if (process.env.PROJECT_E2E_MODE === "GRANULAR") {
-      expect(Object.keys(closed).sort()).toEqual(["lifecycle_actions", "project_id", "project_status", "project_version"]);
-    } else {
-      expect(Object.keys(closed).sort()).toEqual(["acceptance_source", "acceptance_summary", "accepted_amount", "batches", "can_create_acceptance", "can_view_finance", "currency", "execution_plan", "invoice_status", "invoiced_amount", "lifecycle_actions", "outstanding_amount", "overdue_amount", "project_id", "project_status", "project_version", "quotation_adjustment_pending", "receipt_status", "received_amount", "unallocated_amount"]);
-      expect(closed.quotation_adjustment_pending).toBe(false);
-    }
-    const finished = { ...closed, ...(await summary()) };
+    const finished = await summary();
     expect(finished.project_status).toBe("CLOSED");
     expect(finished.outstanding_amount).toBe("0.00");
     expect(finished.received_amount).toBe("200.00");

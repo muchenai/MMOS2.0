@@ -84,9 +84,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Self-hosted runners on the same host share $HOME, so isolate setup-pnpm per job under
+      # runner.temp and keep each runner's persistent package store outside setup-pnpm.
       - uses: pnpm/action-setup@v4
         with:
           version: 10.27.0
+          dest: ${{ runner.temp }}/setup-pnpm
 
       - uses: actions/setup-node@v4
         with:
@@ -100,7 +103,10 @@ jobs:
           cache-dependency-glob: apps/erp-server/uv.lock
 
       - name: Install JavaScript dependencies
-        run: pnpm install --frozen-lockfile --prefer-offline
+        shell: bash
+        run: |
+          pnpm_store="${XDG_CACHE_HOME:-$HOME/.cache}/pnpm-store/${RUNNER_NAME:-default}"
+          pnpm install --frozen-lockfile --prefer-offline --store-dir "$pnpm_store"
 
       - name: Install Python dependencies
         working-directory: apps/erp-server
@@ -346,6 +352,7 @@ jobs:
         if: needs.changes.outputs.e2e == 'true'
         with:
           version: 10.27.0
+          dest: ${{ runner.temp }}/setup-pnpm
 
       - uses: actions/setup-node@v4
         if: needs.changes.outputs.e2e == 'true'
@@ -362,7 +369,10 @@ jobs:
 
       - name: Install JavaScript dependencies
         if: needs.changes.outputs.e2e == 'true'
-        run: pnpm install --frozen-lockfile --prefer-offline
+        shell: bash
+        run: |
+          pnpm_store="${XDG_CACHE_HOME:-$HOME/.cache}/pnpm-store/${RUNNER_NAME:-default}"
+          pnpm install --frozen-lockfile --prefer-offline --store-dir "$pnpm_store"
 
       - name: Install Python dependencies
         if: needs.changes.outputs.e2e == 'true'

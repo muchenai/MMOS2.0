@@ -302,13 +302,6 @@ def _bank_balances_read(actor, *, date_from=None, date_to=None):
     )
 
 
-@transaction.atomic
-def bank_balances_activate(actor, data):
-    """Deprecated compatibility no-op. Existing clients cannot create a global gate."""
-    require_bank_action(actor, "manage")
-    return bank_balances(actor)
-
-
 def reconciliation_out(actor, row):
     return project(
         actor,

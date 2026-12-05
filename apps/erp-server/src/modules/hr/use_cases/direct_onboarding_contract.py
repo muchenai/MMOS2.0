@@ -133,11 +133,21 @@ def queue_direct_contract_followups():
             case_key=OuterRef("case_key"),
             contract_key=OuterRef("contract_key"),
             status="ACTIVE",
-            person__status="ACTIVE",
-            person__employment_status__in=(
-                Person.EmploymentStatus.PENDING_ONBOARDING,
-                Person.EmploymentStatus.EMPLOYED,
-            ),
+        )
+        .filter(
+            Q(
+                person__status="ACTIVE",
+                person__employment_status__in=(
+                    Person.EmploymentStatus.PENDING_ONBOARDING,
+                    Person.EmploymentStatus.EMPLOYED,
+                    Person.EmploymentStatus.LEAVING,
+                    Person.EmploymentStatus.LEFT,
+                ),
+            )
+            | Q(
+                person__status="INACTIVE",
+                person__employment_status=Person.EmploymentStatus.LEFT,
+            )
         )
         .exclude(details__has_key="local_exit")
         .exclude(details__local_account__abandoned_at__isnull=False)
@@ -214,14 +224,17 @@ def _lock_current_onboarding(onboarding_id):
         Person.EmploymentStatus.LEAVING,
         Person.EmploymentStatus.LEFT,
     }
+    has_direct_contract = bool(row.details.get("direct_contract_id"))
+    status_ok = person.status == "ACTIVE" or (
+        person.status == "INACTIVE"
+        and person.employment_status == Person.EmploymentStatus.LEFT
+        and has_direct_contract
+    )
     if (
-        person.status != "ACTIVE"
+        not status_ok
         or (
             person.employment_status != Person.EmploymentStatus.PENDING_ONBOARDING
-            and not (
-                person.employment_status in resumable_status
-                and row.details.get("direct_contract_id")
-            )
+            and not (person.employment_status in resumable_status and has_direct_contract)
         )
         or PendingOnboarding.objects.filter(
             person_id=person.pk, status="ACTIVE", pk__gt=row.pk
@@ -291,7 +304,7 @@ def _claim(onboarding_id, preparation):
             return "launched", contract.pk, contract.details
         if contract.details["state"] != RETRY_READY:
             return contract.details["state"], contract.pk, contract.details
-        if row.person.employment_status in {
+        if row.person.status != "ACTIVE" or row.person.employment_status in {
             Person.EmploymentStatus.LEAVING,
             Person.EmploymentStatus.LEFT,
         }:
@@ -541,6 +554,9 @@ def _schedule_verified_retry(actor, onboarding_id, contract_id, reference, evide
     contract = EmploymentContract.objects.select_for_update().filter(pk=contract_id).first()
     if (
         row is None
+        or row.person.status != "ACTIVE"
+        or row.person.employment_status
+        in {Person.EmploymentStatus.LEAVING, Person.EmploymentStatus.LEFT}
         or row.details.get("direct_contract_id") != contract_id
         or not _matches_onboarding_contract(contract, row)
     ):
@@ -629,7 +645,12 @@ def _schedule_terminal_retry(actor, onboarding_id, reason):
     from ..services import request_direct_onboarding_contract
 
     row = _lock_current_onboarding(onboarding_id)
-    if row is None:
+    if (
+        row is None
+        or row.person.status != "ACTIVE"
+        or row.person.employment_status
+        in {Person.EmploymentStatus.LEAVING, Person.EmploymentStatus.LEFT}
+    ):
         raise HttpError(409, "本次入职办理已变化，请刷新后核对")
     contract = (
         EmploymentContract.objects.select_for_update()
@@ -843,10 +864,7 @@ def _record_result(contract_id, onboarding_id, result: DirectContractResult):
         contract.save(update_fields=["details", "updated_at"])
     if result.completed_at:
         _apply_verified_signature(row, contract)
-        if row.person.employment_status in {
-            Person.EmploymentStatus.LEAVING,
-            Person.EmploymentStatus.LEFT,
-        }:
+        if row.person.employment_status == Person.EmploymentStatus.LEFT:
             # 2.10.0 §4.7：签署结果迟到时重新应用已生效的离职与终止事实。
             apply_late_signature_exit(
                 contract,

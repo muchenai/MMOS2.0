@@ -138,33 +138,30 @@ def test_create_submit_idempotency_frozen_snapshot_and_no_plan_establishment():
     assert result.status_code == 200, result.content
     project.refresh_from_db()
     assert project.status == "OPERATING"
-    assert list(project.status_history.order_by("pk").values_list("to_status", flat=True))[-2:] == [
-        "ESTABLISHED",
+    assert list(project.status_history.order_by("pk").values_list("to_status", flat=True))[-1:] == [
         "OPERATING",
     ]
     assert ApprovalAction.objects.filter(instance__approval_type="PROJECT_QUOTATION").count() == 1
 
 
-def test_plan_waits_for_pm_start_and_legacy_establish_cannot_bypass():
+def test_plan_quotation_enters_operating_directly_and_legacy_establish_is_retired():
     pmo, pm, project, _, payload = setup_quote()
     blocked = post(
         pmo,
         f"/api/v1/annotation-projects/projects/{project.pk}/delivery-action",
         dict(version=project.version, action="ESTABLISH", reason="禁止绕过"),
     )
-    assert blocked.status_code == 409
+    assert blocked.status_code == 422
     row = create(pm, {**payload, "project_plan": "十月执行"})
     assert review(pmo, row).status_code == 200
     project.refresh_from_db()
-    assert project.status == "ESTABLISHED"
-    started = post(
+    assert project.status == "OPERATING"
+    retired_start = post(
         pm,
         f"/api/v1/annotation-projects/projects/{project.pk}/delivery-action",
-        dict(version=project.version, action="START", reason="PM开始"),
+        dict(version=project.version, action="START", reason="旧版手动开始"),
     )
-    assert started.status_code == 200
-    project.refresh_from_db()
-    assert project.status == "OPERATING"
+    assert retired_start.status_code == 422
 
 
 @pytest.mark.parametrize("unit_price", ["0", "-1", "1.1234567", "1000000000000"])
@@ -247,24 +244,13 @@ def test_scope_and_reassignment_revoke_all_quote_access():
     assert post(pm, BASE, payload).status_code == 404
 
 
-def test_legacy_candidate_upgrades_only_during_active_create():
+def test_legacy_commercial_v1_project_cannot_enter_v2_quotation_flow():
     _, pm, project, _, payload = setup_quote(legacy=True)
-    listing = pm.get(BASE, {"stage": "WAITING_QUOTE"})
-    assert listing.status_code == 200
-    assert listing.json()["count"] == 1
-    assert listing.json()["summary"]["WAITING_QUOTE"] == 1
-    assert (
-        pm.get(f"/api/v1/annotation-projects/projects/{project.pk}/quotation-context").status_code
-        == 200
-    )
-    project.refresh_from_db()
-    assert project.commercial_workflow_version == 1
-    assert create(pm, payload)["status"] == "SUBMITTED"
-    project.refresh_from_db()
-    assert project.commercial_workflow_version == 2
+    assert post(pm, BASE, payload).status_code == 409
+    assert not ProjectQuote.objects.exists()
 
 
-def test_old_establishment_history_blocks_automatic_upgrade():
+def test_old_establishment_history_blocks_legacy_project_quotation():
     _, pm, project, _, payload = setup_quote(legacy=True)
     ProjectStatusHistory.objects.create(
         project=project, from_status="QUOTING", to_status="ESTABLISHED"

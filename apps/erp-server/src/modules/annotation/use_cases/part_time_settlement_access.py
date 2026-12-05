@@ -3,13 +3,18 @@
 import hashlib
 import json
 
+from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.shortcuts import get_object_or_404
 from django.views.decorators.debug import sensitive_variables
 from ninja.errors import HttpError
 
 from modules.audit.services import record_business_operation
-from modules.iam.services import part_time_settlement_actor
+from modules.iam.services import (
+    finance_field_access,
+    part_time_settlement_actor,
+    part_time_settlement_all_allowed,
+)
 from modules.integration import services as integration
 from modules.organization.services import lock_structure_mutation
 
@@ -38,6 +43,15 @@ def part_time_settlement_rows(actor):
     )
 
 
+def _require_attachment_field_access(actor):
+    if integration.part_time_settlement_is_finance(actor) and not part_time_settlement_all_allowed(
+        actor
+    ):
+        fields = finance_field_access(actor, "finance_approval")
+        if fields["approval_type"]["read"] != "full" or fields["attachments"]["read"] != "full":
+            raise PermissionDenied
+
+
 def _audit(actor, line, action, result):
     record_business_operation(
         actor=actor,
@@ -51,9 +65,11 @@ def _audit(actor, line, action, result):
 @sensitive_variables()
 def reveal_part_time_identity(actor, line_id):
     actor = part_time_settlement_actor(actor, capability="reveal_part_time_identity")
+    _require_attachment_field_access(actor)
     line = get_object_or_404(part_time_settlement_rows(actor), pk=line_id)
     value = reveal_identity(line.identity_ciphertext, line.identity_key_version)
     actor = part_time_settlement_actor(actor, capability="reveal_part_time_identity")
+    _require_attachment_field_access(actor)
     get_object_or_404(part_time_settlement_rows(actor), pk=line_id)
     _audit(actor, line, "revealed", "SUCCEEDED")
     return {"id": line.pk, "identity_number": value}
@@ -61,6 +77,7 @@ def reveal_part_time_identity(actor, line_id):
 
 def part_time_settlement_candidates(actor, line_id):
     actor = part_time_settlement_actor(actor, capability="link_part_time_settlement_person")
+    _require_attachment_field_access(actor)
     line = get_object_or_404(
         PartTimeSettlementLine.objects.filter(
             import_batch__attachment__record__in=part_time_settlement_records(actor, write=True)
@@ -78,6 +95,7 @@ def part_time_settlement_candidates(actor, line_id):
 @sensitive_variables()
 def link_part_time_settlement_person(actor, line_id, data):
     actor = part_time_settlement_actor(actor, capability="link_part_time_settlement_person")
+    _require_attachment_field_access(actor)
     records = part_time_settlement_records(actor, write=True)
     line = get_object_or_404(
         PartTimeSettlementLine.objects.filter(import_batch__attachment__record__in=records),
@@ -111,6 +129,7 @@ def _link(actor, line, data):
     lock_structure_mutation()
     integration.part_time_source_snapshot(record.pk, generation=record.approved_generation)
     actor = part_time_settlement_actor(actor, capability="link_part_time_settlement_person")
+    _require_attachment_field_access(actor)
     get_object_or_404(part_time_settlement_records(actor, write=True), pk=record.pk)
     line = PartTimeSettlementLine.objects.select_for_update().get(pk=line.pk)
     value = reveal_identity(line.identity_ciphertext, line.identity_key_version)
@@ -164,6 +183,7 @@ def _link(actor, line, data):
 @sensitive_variables()
 def reveal_part_time_confirmation(actor, link_id):
     actor = part_time_settlement_actor(actor, capability="reveal_part_time_identity")
+    _require_attachment_field_access(actor)
     link = get_object_or_404(
         PartTimeIdentityLink.objects.filter(line__in=part_time_settlement_rows(actor)), pk=link_id
     )
@@ -173,6 +193,7 @@ def reveal_part_time_confirmation(actor, link_id):
         else ""
     )
     actor = part_time_settlement_actor(actor, capability="reveal_part_time_identity")
+    _require_attachment_field_access(actor)
     get_object_or_404(
         PartTimeIdentityLink.objects.filter(line__in=part_time_settlement_rows(actor)), pk=link_id
     )
@@ -183,9 +204,11 @@ def reveal_part_time_confirmation(actor, link_id):
 @sensitive_variables()
 def reveal_part_time_remark(actor, line_id):
     actor = part_time_settlement_actor(actor, capability="reveal_part_time_identity")
+    _require_attachment_field_access(actor)
     line = get_object_or_404(part_time_settlement_rows(actor), pk=line_id)
     value = line.remark
     actor = part_time_settlement_actor(actor, capability="reveal_part_time_identity")
+    _require_attachment_field_access(actor)
     get_object_or_404(part_time_settlement_rows(actor), pk=line_id)
     _audit(actor, line, "revealed", "SUCCEEDED")
     return {"id": line.pk, "remark": value}

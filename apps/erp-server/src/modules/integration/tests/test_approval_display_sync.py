@@ -513,6 +513,9 @@ def test_repeated_poll_after_webhook_does_not_duplicate_api_poll_events(approval
     third, c3 = approval_display_sync._record(approval_config, detail)
     assert (c1, c2, c3) == (True, True, False)
     assert second.pk == third.pk
-    assert IntegrationInboxEvent.objects.filter(
-        instance_code="inst-dedup-1", transport="API_POLL"
-    ).count() == 2
+    assert (
+        IntegrationInboxEvent.objects.filter(
+            instance_code="inst-dedup-1", transport="API_POLL"
+        ).count()
+        == 2
+    )

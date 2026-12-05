@@ -1241,3 +1241,38 @@ def test_correction_stops_onboarding_but_preserves_enterprise_account_exit_work(
             followup.state == "verify_activation"
             and accounts.recover_onboarding_account_requests() == 0
         )
+
+
+@pytest.mark.django_db
+def test_publish_subsidy_uses_savepoint_so_database_error_preserves_outer_transaction(
+    django_user_model, monkeypatch
+):
+    from django.db import DatabaseError, transaction
+
+    from modules.hr.use_cases import training_subsidy
+    from modules.payroll import services as payroll
+
+    actor = django_user_model.objects.create_superuser(username="subsidy-savepoint-hr")
+    candidate = Candidate.objects.create(
+        source_key=f"{COPY_SOURCE_PREFIX}savepoint",
+        details={"name": "保存点验证"},
+    )
+
+    def broken_record(*args, **kwargs):
+        # Execute a failing SQL statement directly (bypassing payroll's inner atomic)
+        # to prove publish_subsidy establishes its own savepoint.
+        from django.db import connection
+
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT * FROM nonexistent_table_for_savepoint_test")
+        raise DatabaseError("unreachable")
+
+    monkeypatch.setattr(payroll, "record_training_subsidy", broken_record)
+    evidence = {"outcome": "eliminated", "subsidy_days": "1.5"}
+    with transaction.atomic():
+        training_subsidy.publish_subsidy(actor, candidate.pk, ("day_two", evidence))
+        candidate.details = {**candidate.details, "confirmed_marker": True}
+        candidate.save(update_fields=["details", "updated_at"])
+    candidate.refresh_from_db()
+    assert evidence["subsidy_generation"] == "failed"
+    assert candidate.details["confirmed_marker"] is True

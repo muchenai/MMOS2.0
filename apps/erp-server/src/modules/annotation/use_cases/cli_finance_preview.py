@@ -37,7 +37,7 @@ from ..models.settlement import (
     SettlementReceivable,
 )
 from . import group_invoices, settlements
-from .access import check_url, project_for_actor
+from .access import project_for_actor
 from .billing_closure import financial_status_allowed
 from .operations import cash_business_links, cash_commands, cash_queries, invoice_receipts
 from .settlement_access import require_operation
@@ -257,11 +257,7 @@ def _facts(project_ids, *, group_id=None, entry_id=None, invoice_ids=()):
 def preview(actor, command_id, params, *, lock=False):
     from ..cash_schemas import CashAllocationAppend, CashEntryCreate
     from ..cli_finance import INPUTS, RETIRED
-    from ..settlement_schemas import (
-        InvoiceReceiptRegister,
-        SettlementGroupInvoiceCreate,
-        SettlementInvoiceCreate,
-    )
+    from ..settlement_schemas import InvoiceReceiptRegister
 
     if command_id in RETIRED:
         raise HttpError(409, "请通过 PMO 开票申请办理")
@@ -277,55 +273,7 @@ def preview(actor, command_id, params, *, lock=False):
         lock_structure_mutation()
     group_id = entry_id = None
     invoice_ids = []
-    file = None
-    if command_id in {"settlement.invoice.create", "settlement.group-invoice.create"}:
-        schema = (
-            SettlementInvoiceCreate
-            if command_id == "settlement.invoice.create"
-            else SettlementGroupInvoiceCreate
-        )
-        data = validated(schema, data)
-        data["invoice_no"] = data["invoice_no"].strip()
-        canonical["invoice_no"] = data["invoice_no"]
-        if not data["invoice_no"] or data["issued_on"] > timezone.localdate():
-            raise HttpError(422, "发票号码或开票日期无效")
-        if data["evidence_url"]:
-            check_url(data["evidence_url"])
-        if command_id == "settlement.invoice.create":
-            project = _project(
-                actor, data["project_id"], "annotation.create_settlement_invoice", lock=lock
-            )
-            project_ids = [project.pk]
-            file = inspect_file_reference(
-                actor, data["invoice_file_id"], project_id=project.pk, purpose="INVOICE", lock=lock
-            )
-            settlements.validate_invoice_create(project, data, lock=lock)
-        else:
-            group_id = data["group_id"]
-            group, handoff, batches = _group(
-                actor, group_id, "annotation.create_settlement_invoice", lock=lock
-            )
-            requests = {
-                r.batch_id: r
-                for r in _rows(AcceptanceBillingRequest.objects, lock)
-                .filter(batch_id__in=batches)
-                .order_by("pk")
-            }
-            group_invoices.validate_group_invoice(group, handoff, batches, requests, data)
-            owner = batches[data["allocations"][0]["batch_id"]]
-            project_ids = sorted({b.project_id for b in batches.values()})
-            file = inspect_file_reference(
-                actor,
-                data["invoice_file_id"],
-                project_id=owner.project_id,
-                purpose="INVOICE",
-                lock=lock,
-            )
-            if SettlementInvoice.objects.filter(
-                invoice_file_id=data["invoice_file_id"], status="ISSUED"
-            ).exists():
-                raise HttpError(409, "该发票文件已关联有效发票，请核对")
-    elif command_id == "settlement.invoice.reverse":
+    if command_id == "settlement.invoice.reverse":
         pointer = get_object_or_404(SettlementInvoice, pk=data["invoice_id"])
         group_id = pointer.group_id
         if pointer.billing_application_id:
@@ -455,19 +403,6 @@ def preview(actor, command_id, params, *, lock=False):
             {d.invoice_allocation.invoice_id for _, d in targets}
             | {line.receivable.invoice_allocation.invoice_id for line in existing}
         )
-    elif command_id == "settlement.group.complete-zero":
-        group_id = data["group_id"]
-        group, handoff, batches = _group(
-            actor, group_id, "annotation.create_settlement_invoice", lock=lock
-        )
-        requests = {
-            r.batch_id: r
-            for r in _rows(AcceptanceBillingRequest.objects, lock)
-            .filter(batch_id__in=batches)
-            .order_by("pk")
-        }
-        raise HttpError(409, "请通过 PMO 开票申请办理")
-        project_ids = sorted({b.project_id for b in batches.values()})
     else:
         raise ValueError("Unknown finance operation")
     bindings = {
@@ -475,8 +410,6 @@ def preview(actor, command_id, params, *, lock=False):
             project_ids, group_id=group_id, entry_id=entry_id, invoice_ids=invoice_ids
         )
     }
-    if file:
-        bindings["file"] = file
     return SensitivePreview(
         canonical, bindings, {"action": command_id, "project_ids": project_ids, **canonical}
     )

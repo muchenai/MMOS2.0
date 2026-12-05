@@ -2,10 +2,8 @@ import httpx
 import pytest
 from ninja.errors import HttpError
 
-from modules.approval.dispatcher import dispatch_approval
 from modules.hr.models import Person, PersonnelChange
 from modules.integration.feishu.contact_client import FeishuContactClient
-from modules.integration.feishu.field_mapper import normalize_approval
 from modules.integration.models import IntegrationInboxEvent
 from modules.integration.services import apply_feishu_approval_instance, normalize_approval_instance
 
@@ -140,19 +138,6 @@ def test_raw_transfer_cannot_infer_employee_or_persist_assignment(settings):
         )
     assert error.value.status_code == 503
     assert not IntegrationInboxEvent.objects.exists()
-    assert (
-        dispatch_approval(
-            normalize_approval(
-                dict(
-                    instance_code="typed-transfer",
-                    approval_type="POSITION_TRANSFER",
-                    employee_no="E-100",
-                    status="APPROVED",
-                )
-            )
-        )
-        == "transfer"
-    )
 
 
 @pytest.mark.django_db

@@ -126,6 +126,9 @@ def mark_project_waiting_start(actor, project, quote, reason):
         with transaction.atomic():
             if project.status != "WAITING_START":
                 _transition(actor, project, "WAITING_START", reason, {"quote_id": quote.pk})
+            from ..services import sync_project_quotation_work
+
+            sync_project_quotation_work(project)
             # Actionable work must exist even while the asynchronous worker is offline.
             ensure_startup_work_items(project)
     except Exception:

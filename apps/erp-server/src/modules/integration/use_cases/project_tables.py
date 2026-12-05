@@ -110,48 +110,48 @@ def parse_project_table_url(url):
 
 def resolve_project_table_source(url):
     _, kind, document, sheet, table, view = parse_project_table_url(url)
-    client = FeishuTableClient()
-    if kind == "wiki":
-        node = client.get("wiki/v2/spaces/get_node", {"token": document}).get("node", {})
-        document = _id(node.get("obj_token"))
-        kind = {"sheet": "sheets", "bitable": "base"}.get(node.get("obj_type"))
-    if kind == "sheets":
-        if not sheet:
-            sheets = _sheets(client, document)
-            if not sheets:
-                fail("sheet_not_found")
-            if len(sheets) > 1:
-                fail("source_selection_required")
-            sheet = _id(sheets[0].get("sheet_id"))
-        locator = ProjectTableLocator("SHEETS", document, sheet)
-    elif kind == "base":
-        if not table and view:
-            matches = []
-            for candidate in client.pages(_base_path(document)):
-                candidate_id = _id(candidate.get("table_id"))
-                views = client.pages(_base_path(document) + f"/{segment(candidate_id)}/views")
-                if any(v.get("view_id") == view for v in views):
-                    matches.append(candidate_id)
-            if len(matches) != 1:
-                fail("ambiguous_source")
-            table = matches[0]
-        if not table:
-            tables = client.pages(_base_path(document))
-            if not tables:
-                fail("table_not_found")
-            table = _id(tables[0].get("table_id"))
-        if not view:
-            tables = client.pages(_base_path(document))
-            if sum(row.get("table_id") == table for row in tables) != 1:
-                fail("table_not_found")
-            views = client.pages(_base_path(document) + f"/{segment(table)}/views")
-            if not views:
-                fail("view_not_found")
-            view = _id(views[0].get("view_id"))
-        locator = ProjectTableLocator("BASE", document, table, view)
-    else:
-        fail("unsupported_source")
-    _validate(client, locator)
+    with FeishuTableClient() as client:
+        if kind == "wiki":
+            node = client.get("wiki/v2/spaces/get_node", {"token": document}).get("node", {})
+            document = _id(node.get("obj_token"))
+            kind = {"sheet": "sheets", "bitable": "base"}.get(node.get("obj_type"))
+        if kind == "sheets":
+            if not sheet:
+                sheets = _sheets(client, document)
+                if not sheets:
+                    fail("sheet_not_found")
+                if len(sheets) > 1:
+                    fail("source_selection_required")
+                sheet = _id(sheets[0].get("sheet_id"))
+            locator = ProjectTableLocator("SHEETS", document, sheet)
+        elif kind == "base":
+            if not table and view:
+                matches = []
+                for candidate in client.pages(_base_path(document)):
+                    candidate_id = _id(candidate.get("table_id"))
+                    views = client.pages(_base_path(document) + f"/{segment(candidate_id)}/views")
+                    if any(v.get("view_id") == view for v in views):
+                        matches.append(candidate_id)
+                if len(matches) != 1:
+                    fail("ambiguous_source")
+                table = matches[0]
+            if not table:
+                tables = client.pages(_base_path(document))
+                if not tables:
+                    fail("table_not_found")
+                table = _id(tables[0].get("table_id"))
+            if not view:
+                tables = client.pages(_base_path(document))
+                if sum(row.get("table_id") == table for row in tables) != 1:
+                    fail("table_not_found")
+                views = client.pages(_base_path(document) + f"/{segment(table)}/views")
+                if not views:
+                    fail("view_not_found")
+                view = _id(views[0].get("view_id"))
+            locator = ProjectTableLocator("BASE", document, table, view)
+        else:
+            fail("unsupported_source")
+        _validate(client, locator)
     return locator
 
 
@@ -373,119 +373,121 @@ def read_project_table_source(
         fail("invalid_header_profile")
     if date_from is not None or date_to is not None:
         fail("date_filter_not_supported")
-    client = FeishuTableClient()
-    metadata = _validate(client, locator)
-    scope = "SCHEMA" if schema_only else "ORIGINAL_TABLE" if original_table else "SOURCE"
-    if locator.kind == "SHEETS":
-        grid = metadata.get("grid_properties", {})
-        columns, count = grid.get("column_count"), grid.get("row_count")
-        if (
-            not isinstance(columns, int)
-            or not isinstance(count, int)
-            or not 1 <= columns <= 1000
-            or not 1 <= count <= 100000
-        ):
-            fail("source_too_large")
-        values = []
-        revisions = []
-        ranges_verified = True
-        end = min(count, HEADER_SCAN_LIMIT) if schema_only else count
-        for start in range(1, end + 1, 1000):
-            stop = min(start + 999, end)
-            span = f"{locator.table_id}!A{start}:{_column(columns)}{stop}"
-            # Cross-sheet and array formulas may expose only their cached
-            # top-left value. They can start below a static header, so every
-            # data range must be checked before granting deletion evidence.
-            probe = _sheet_range(client, locator, span, "Formula")
-            if len(probe["values"]) > stop - start + 1 or any(
-                len(row) > columns for row in probe["values"]
+    with FeishuTableClient() as client:
+        metadata = _validate(client, locator)
+        scope = "SCHEMA" if schema_only else "ORIGINAL_TABLE" if original_table else "SOURCE"
+        if locator.kind == "SHEETS":
+            grid = metadata.get("grid_properties", {})
+            columns, count = grid.get("column_count"), grid.get("row_count")
+            if (
+                not isinstance(columns, int)
+                or not isinstance(count, int)
+                or not 1 <= columns <= 1000
+                or not 1 <= count <= 100000
             ):
-                fail("upstream_invalid")
-            if any(
-                _formula_text(value)
-                and re.search(r"\b(?:IMPORTRANGE|ARRAYFORMULA)\s*\(", value, re.IGNORECASE)
-                for row in probe["values"]
-                for value in row
-            ):
-                if header_profile == "OUTPUT" and settings.FEISHU_CALCULATED_SHEET_READ_ENABLED:
-                    from .project_table_results import read_calculated_sheet
+                fail("source_too_large")
+            values = []
+            revisions = []
+            ranges_verified = True
+            end = min(count, HEADER_SCAN_LIMIT) if schema_only else count
+            for start in range(1, end + 1, 1000):
+                stop = min(start + 999, end)
+                span = f"{locator.table_id}!A{start}:{_column(columns)}{stop}"
+                # Cross-sheet and array formulas may expose only their cached
+                # top-left value. They can start below a static header, so every
+                # data range must be checked before granting deletion evidence.
+                probe = _sheet_range(client, locator, span, "Formula")
+                if len(probe["values"]) > stop - start + 1 or any(
+                    len(row) > columns for row in probe["values"]
+                ):
+                    fail("upstream_invalid")
+                if any(
+                    _formula_text(value)
+                    and re.search(r"\b(?:IMPORTRANGE|ARRAYFORMULA)\s*\(", value, re.IGNORECASE)
+                    for row in probe["values"]
+                    for value in row
+                ):
+                    if header_profile == "OUTPUT" and settings.FEISHU_CALCULATED_SHEET_READ_ENABLED:
+                        from .project_table_results import read_calculated_sheet
 
-                    try:
-                        return read_calculated_sheet(
-                            client,
-                            locator,
-                            metadata,
-                            schema_only=schema_only,
-                            scope=scope,
-                            field_mapping=field_mapping,
-                        )
-                    except ProjectTableSourceError as exc:
-                        raise ProjectTableSourceError(str(exc), read_mode="CALCULATED") from None
-                fail("unsupported_source_formula")
-            revisions.append(probe.get("revision"))
-            ranges_verified = ranges_verified and probe.get("range") == span
-            value_range = _sheet_range(client, locator, span, "UnformattedValue")
-            block = value_range["values"]
-            revisions.append(value_range.get("revision"))
-            ranges_verified = ranges_verified and value_range.get("range") == span
-            if len(block) > stop - start + 1 or any(len(row) > columns for row in block):
-                fail("upstream_invalid")
-            values.extend(block)
-            # APIs may omit trailing empty rows from a block; keep the next
-            # block's physical coordinates instead of compacting source rows.
-            values.extend([[] for _ in range(stop - start + 1 - len(block))])
-        snapshot = _snapshot(
-            values, scope, header_profile=header_profile, field_mapping=field_mapping
-        )
-        if not snapshot.headers:
-            fail("invalid_headers")
-        if any(_formula_text(header) for header in snapshot.headers):
-            fail("source_formula_not_expanded")
-        verified = False
-        if (
-            not schema_only
-            and ranges_verified
-            and revisions
-            and all(
-                isinstance(r, (str, int))
-                and not isinstance(r, bool)
-                and r != ""
-                and r == revisions[0]
-                for r in revisions
+                        try:
+                            return read_calculated_sheet(
+                                client,
+                                locator,
+                                metadata,
+                                schema_only=schema_only,
+                                scope=scope,
+                                field_mapping=field_mapping,
+                            )
+                        except ProjectTableSourceError as exc:
+                            raise ProjectTableSourceError(
+                                str(exc), read_mode="CALCULATED"
+                            ) from None
+                    fail("unsupported_source_formula")
+                revisions.append(probe.get("revision"))
+                ranges_verified = ranges_verified and probe.get("range") == span
+                value_range = _sheet_range(client, locator, span, "UnformattedValue")
+                block = value_range["values"]
+                revisions.append(value_range.get("revision"))
+                ranges_verified = ranges_verified and value_range.get("range") == span
+                if len(block) > stop - start + 1 or any(len(row) > columns for row in block):
+                    fail("upstream_invalid")
+                values.extend(block)
+                # APIs may omit trailing empty rows from a block; keep the next
+                # block's physical coordinates instead of compacting source rows.
+                values.extend([[] for _ in range(stop - start + 1 - len(block))])
+            snapshot = _snapshot(
+                values, scope, header_profile=header_profile, field_mapping=field_mapping
             )
+            if not snapshot.headers:
+                fail("invalid_headers")
+            if any(_formula_text(header) for header in snapshot.headers):
+                fail("source_formula_not_expanded")
+            verified = False
+            if (
+                not schema_only
+                and ranges_verified
+                and revisions
+                and all(
+                    isinstance(r, (str, int))
+                    and not isinstance(r, bool)
+                    and r != ""
+                    and r == revisions[0]
+                    for r in revisions
+                )
+            ):
+                # An after-read header and grid check bounds the whole-subtable evidence.
+                tail_span = locator.table_id + "!A1:" + _column(columns) + "1"
+                tail = _sheet_range(client, locator, tail_span, "UnformattedValue")
+                after = _validate(client, locator)
+                verified = bool(
+                    tail.get("revision") == revisions[0]
+                    and tail.get("range") == tail_span
+                    and tail["values"] == values[:1]
+                    and after.get("grid_properties") == metadata.get("grid_properties")
+                )
+            return ProjectTableSnapshot(
+                snapshot.headers,
+                () if schema_only else snapshot.rows,
+                snapshot.complete,
+                snapshot.scope,
+                snapshot.errors,
+                deletion_verified=verified,
+            )
+        path = _base_path(locator.document_id) + f"/{segment(locator.table_id)}"
+        params = None if original_table else {"view_id": locator.view_id}
+        fields = client.pages(path + "/fields", params)
+        if any(
+            not isinstance(f, dict)
+            or not isinstance(f.get("field_name"), str)
+            or not f["field_name"].strip()
+            for f in fields
         ):
-            # An after-read header and grid check bounds the whole-subtable evidence.
-            tail_span = locator.table_id + "!A1:" + _column(columns) + "1"
-            tail = _sheet_range(client, locator, tail_span, "UnformattedValue")
-            after = _validate(client, locator)
-            verified = bool(
-                tail.get("revision") == revisions[0]
-                and tail.get("range") == tail_span
-                and tail["values"] == values[:1]
-                and after.get("grid_properties") == metadata.get("grid_properties")
-            )
-        return ProjectTableSnapshot(
-            snapshot.headers,
-            () if schema_only else snapshot.rows,
-            snapshot.complete,
-            snapshot.scope,
-            snapshot.errors,
-            deletion_verified=verified,
-        )
-    path = _base_path(locator.document_id) + f"/{segment(locator.table_id)}"
-    params = None if original_table else {"view_id": locator.view_id}
-    fields = client.pages(path + "/fields", params)
-    if any(
-        not isinstance(f, dict)
-        or not isinstance(f.get("field_name"), str)
-        or not f["field_name"].strip()
-        for f in fields
-    ):
-        fail("upstream_invalid")
-    headers = tuple(f["field_name"] for f in fields)
-    if len(set(headers)) != len(headers):
-        fail("invalid_headers")
-    records = [] if schema_only else client.pages(path + "/records", params)
+            fail("upstream_invalid")
+        headers = tuple(f["field_name"] for f in fields)
+        if len(set(headers)) != len(headers):
+            fail("invalid_headers")
+        records = [] if schema_only else client.pages(path + "/records", params)
     if any(not isinstance(r, dict) or not isinstance(r.get("fields"), dict) for r in records):
         fail("upstream_invalid")
     # Base omits blank cells from each record. Materialize only known source
@@ -510,25 +512,25 @@ def verify_project_table_records(locator, record_ids):
     _id(locator.table_id)
     ids = tuple(dict.fromkeys(_id(key) for key in record_ids))
     absent, unresolved = [], []
-    client = FeishuTableClient()
-    for start in range(0, len(ids), 100):
-        batch = ids[start : start + 100]
-        data = client.batch_get_records(locator.document_id, locator.table_id, batch)
-        records, forbidden, missing = (
-            data.get(k) for k in ("records", "forbidden_record_ids", "absent_record_ids")
-        )
-        if not all(isinstance(v, list) for v in (records, forbidden, missing)):
-            fail("upstream_invalid")
-        present = [_id(r.get("record_id")) for r in records if isinstance(r, dict)]
-        accounted = present + forbidden + missing
-        if (
-            len(present) != len(records)
-            or len(set(accounted)) != len(accounted)
-            or set(accounted) != set(batch)
-        ):
-            fail("incomplete_record_evidence")
-        absent.extend(missing)
-        unresolved.extend(forbidden)
+    with FeishuTableClient() as client:
+        for start in range(0, len(ids), 100):
+            batch = ids[start : start + 100]
+            data = client.batch_get_records(locator.document_id, locator.table_id, batch)
+            records, forbidden, missing = (
+                data.get(k) for k in ("records", "forbidden_record_ids", "absent_record_ids")
+            )
+            if not all(isinstance(v, list) for v in (records, forbidden, missing)):
+                fail("upstream_invalid")
+            present = [_id(r.get("record_id")) for r in records if isinstance(r, dict)]
+            accounted = present + forbidden + missing
+            if (
+                len(present) != len(records)
+                or len(set(accounted)) != len(accounted)
+                or set(accounted) != set(batch)
+            ):
+                fail("incomplete_record_evidence")
+            absent.extend(missing)
+            unresolved.extend(forbidden)
     return ProjectTableDeletionEvidence(tuple(absent), tuple(unresolved))
 
 

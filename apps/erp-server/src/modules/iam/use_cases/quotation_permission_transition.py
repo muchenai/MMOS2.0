@@ -33,6 +33,7 @@ from .authorization_delete import (
     _time_rows,
     _times,
 )
+from .business_authorization import interactive_user
 
 OPERATIONS = frozenset(
     {
@@ -50,14 +51,10 @@ STALE = "授权、身份、有效期或待处理记录已变化，请重新审�
 
 
 def _actor(actor):
-    user = User.objects.filter(
-        pk=getattr(actor, "pk", None),
-        is_active=True,
-        is_superuser=True,
-        is_integration_principal=False,
-        integration_authorities__isnull=True,
-    ).first()
-    if not user:
+    if not isinstance(actor, User) or actor._state.adding:
+        raise PermissionDenied
+    user = interactive_user(actor)
+    if not user or not user.is_superuser:
         raise PermissionDenied
     return user
 

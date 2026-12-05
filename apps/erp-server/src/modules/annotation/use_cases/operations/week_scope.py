@@ -199,6 +199,13 @@ def project_week_scopes(projects, weeks, *, now=None):
             if key in submitted:
                 reasons.append("已提交周报")
             required = bool(within) or key in submitted
+            # Pre-start projects (e.g. TRIAL, WAITING_QUOTE, WAITING_START) have
+            # validated output bindings before any scheduled operating sync runs;
+            # only projects that have entered active execution need unattempted
+            # current-week source verification. Explicit sync failures still surface.
+            ever_active = project.status in ACTIVE or any(
+                e.to_status in ACTIVE or e.from_status in ACTIVE for e in observed
+            )
             # A recorded terminal transition before the week ends routine source
             # checks. Explicit attempts still surface failures, even after closure.
             ended_before_week = bool(
@@ -213,7 +220,7 @@ def project_week_scopes(projects, weeks, *, now=None):
                 week,
                 end,
                 has_facts=bool(within),
-                current=week <= today <= end and not ended_before_week,
+                current=week <= today <= end and ever_active and not ended_before_week,
             )
             if not required:
                 reasons, issues = [], []

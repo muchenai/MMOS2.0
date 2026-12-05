@@ -8,7 +8,7 @@ import { useMutation } from "../projects/useResource";
 import { refreshTodos } from "../todos/api";
 import type { Acceptance } from "./api";
 import { AcceptanceTaxFields } from "./AcceptanceTax";
-import { taxValues, type TaxFields } from "./validation";
+import { initialTaxFields, syncTaxFormOnChange, taxValues, type TaxFields } from "./validation";
 
 export function AcceptanceReview({ batch, canReview = batch.can_review, submittedSnapshot, submitReview, onChanged, onDenied }: { batch: Acceptance; canReview?: boolean; submittedSnapshot?: Record<string, unknown>; submitReview?: (body: TaxFields & { version: number; approve: boolean; reason: string; period_start?: string | null; period_end?: string | null }) => Promise<unknown>; onChanged: () => void; onDenied: (error: Error) => void }) {
   const [open, setOpen] = useState(false);
@@ -27,14 +27,27 @@ export function AcceptanceReview({ batch, canReview = batch.can_review, submitte
     void mutation.run(() => submitReview(body), () => { setOpen(false); refreshTodos(); onChanged(); });
   };
   if (!canReview || !submitReview) return null;
-  return <><Button type="link" onClick={() => { form.resetFields(); form.setFieldsValue({ ...taxValues(batch), period_start: batch.period_start || "", period_end: batch.period_end || "" }); setOpen(true); }}>审核验收</Button>
+  const initialReviewValues = { ...initialTaxFields(batch), period_start: batch.period_start || "", period_end: batch.period_end || "" };
+  return <><Button type="link" onClick={() => { form.resetFields(); form.setFieldsValue(initialReviewValues); setOpen(true); }}>审核验收</Button>
     <Modal width="min(1080px, calc(100vw - 32px))" title="审核验收" open={open} footer={null} destroyOnHidden onCancel={() => !mutation.pending && setOpen(false)}>
       <AcceptanceReviewContext batch={batch} snapshot={submittedSnapshot} />
       {(batch.flow_revision ?? 1) >= 7 && <Alert type="info" showIcon title={batch.is_final ? "通过后项目立即结束，财务事项继续处理。" : "通过后项目状态不变。"} />}
       {mutation.error && <Alert showIcon type="error" title={mutation.error.message} />}
-      <Form form={form} layout="vertical" disabled={mutation.pending}><div className="review-period"><Form.Item name="period_start" label="审核调整开始日期"><DateInput /></Form.Item><Form.Item name="period_end" label="审核调整结束日期"><DateInput /></Form.Item></div><AcceptanceTaxFields required /><Form.Item name="reason" label="审核意见"><Input.TextArea {...reasonTextAreaProps} autoSize={{ minRows: 3, maxRows: 8 }} /></Form.Item></Form>
+      <Form form={form} layout="vertical" initialValues={initialReviewValues} onValuesChange={(changed, all) => syncTaxFormOnChange(form, changed, all, batch.amount)} disabled={mutation.pending}><div className="review-period"><Form.Item name="period_start" label="审核调整开始日期"><DateInput /></Form.Item><Form.Item name="period_end" label="审核调整结束日期"><DateInput /></Form.Item></div><AcceptanceTaxFields required amount={batch.amount} /><Form.Item name="reason" label="审核意见"><Input.TextArea {...reasonTextAreaProps} autoSize={{ minRows: 3, maxRows: 8 }} /></Form.Item></Form>
       <Space>{batch.can_approve && <Button type="primary" loading={mutation.pending} disabled={mutation.pending} onClick={() => review(true)}>通过验收</Button>}{batch.can_return && <Button danger loading={mutation.pending} disabled={mutation.pending} onClick={() => review(false)}>退回验收</Button>}</Space>
     </Modal></>;
+}
+
+function formatSubmittedTax(basis: unknown, taxAmount: unknown) {
+  if (basis === "EXCLUSIVE") {
+    return taxAmount != null && String(taxAmount).trim() !== ""
+      ? `原单不含税，税额 ${String(taxAmount)} 元`
+      : "原单不含税";
+  }
+  if (basis === "INCLUSIVE") {
+    return `原单含税，税额 ${String(taxAmount ?? "—")} 元`;
+  }
+  return "待确认";
 }
 
 export function AcceptanceReviewContext({ batch, snapshot = {} }: { batch: Acceptance; snapshot?: Record<string, unknown> }) {
@@ -50,7 +63,7 @@ export function AcceptanceReviewContext({ batch, snapshot = {} }: { batch: Accep
     { key: "title", label: "批次名称", children: text("title") },
     { key: "number", label: "验收编号", children: text("acceptance_no") },
     { key: "amount", label: "金额（元）", children: text("amount") },
-    { key: "tax", label: "提交时原单税额", children: value("tax_basis") === "EXCLUSIVE" ? "原单不含税" : value("tax_basis") === "INCLUSIVE" ? `${text("tax_amount")} 元` : "待确认" },
+    { key: "tax", label: "提交时原单税额", children: formatSubmittedTax(value("tax_basis"), value("tax_amount")) },
     { key: "period", label: "验收周期", children: `${text("period_start")} 至 ${text("period_end")}` },
     { key: "quantity", label: "数据量描述", children: text("quantity_description") },
     { key: "scope", label: "交付范围", children: text("delivery_scope") },

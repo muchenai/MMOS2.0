@@ -24,6 +24,7 @@ from ..models import (
     User,
 )
 from ..permission_refinements import REFINEMENT_MAPPINGS
+from .business_authorization import interactive_user
 from .lifecycle_access import person_access_ended
 
 RECEIPT_KEY = "permission_refinements_v1"
@@ -54,14 +55,10 @@ def _digest(value):
 
 
 def _actor(actor):
-    user = User.objects.filter(
-        pk=getattr(actor, "pk", None),
-        is_active=True,
-        is_superuser=True,
-        is_integration_principal=False,
-        integration_authorities__isnull=True,
-    ).first()
-    if user is None or person_access_ended(user.pk):
+    if not isinstance(actor, User) or actor._state.adding:
+        raise PermissionDenied
+    user = interactive_user(actor)
+    if user is None or not user.is_superuser or person_access_ended(user.pk):
         raise PermissionDenied
     state = BusinessPermissionCutover.objects.filter(pk=1, mode="GRANULAR").first()
     if state is None:

@@ -32,9 +32,7 @@ BASE_BUSINESS_CODES = frozenset(
         "annotation.approve_application",
         "annotation.change_quotation",
         "annotation.claim_requirement",
-        "annotation.close_project",
         "annotation.complete_trial_retrospective",
-        "annotation.confirm_acceptance",
         "annotation.correct_trial_result",
         "annotation.create_acceptance",
         "annotation.create_requirement",
@@ -45,16 +43,13 @@ BASE_BUSINESS_CODES = frozenset(
         "annotation.edit_application",
         "annotation.edit_project_basics",
         "annotation.edit_requirement",
-        "annotation.establish_project",
         "annotation.force_withdraw_application",
         "annotation.manage_customers",
         "annotation.manage_project_output_configuration",
         "annotation.pause_project_execution",
         "annotation.reassign_project",
         "annotation.record_trial_result",
-        "annotation.reopen_project_execution",
         "annotation.request_execution_recruitment",
-        "annotation.request_final_acceptance",
         "annotation.request_trial_recommendation",
         "annotation.request_trial_recruitment",
         "annotation.request_trial_secondment",
@@ -63,18 +58,14 @@ BASE_BUSINESS_CODES = frozenset(
         "annotation.retry_execution_recruitment",
         "annotation.return_acceptance",
         "annotation.return_application",
-        "annotation.return_customer_acceptance",
         "annotation.reverse_settlement_allocation",
         "annotation.reverse_settlement_invoice",
         "annotation.reverse_settlement_receipt",
         "annotation.review_quotation",
-        "annotation.start_project_execution",
-        "annotation.start_project_settlement",
         "annotation.start_trial_retrospective",
         "annotation.submit_acceptance",
         "annotation.submit_application",
         "annotation.submit_requirement",
-        "annotation.update_project_execution_plan",
         "annotation.update_project_progress",
         "annotation.view_acceptance",
         "annotation.view_acceptance_history",
@@ -90,7 +81,6 @@ BASE_BUSINESS_CODES = frozenset(
         "annotation.view_settlement_receivable",
         "annotation.view_settlement_summary",
         "annotation.view_trial",
-        "annotation.void_acceptance",
         "annotation.withdraw_acceptance",
         "annotation.withdraw_application",
         "audit.view_all_audit_events",
@@ -317,15 +307,6 @@ DEFINITIONS = (
     ("submit_acceptance", "提交验收", "acceptance", "submit", "acceptancebatch"),
     ("approve_acceptance", "内部审核通过", "acceptance", "approve", "acceptancebatch"),
     ("return_acceptance", "内部审核退回", "acceptance", "return", "acceptancebatch"),
-    ("confirm_acceptance", "登记客户通过", "acceptance", "confirm", "acceptancebatch"),
-    (
-        "return_customer_acceptance",
-        "登记客户退回",
-        "acceptance",
-        "customer_return",
-        "acceptancebatch",
-    ),
-    ("void_acceptance", "作废验收", "acceptance", "void", "acceptancebatch"),
     ("view_acceptance_history", "查看验收历史", "acceptance", "view_history", "acceptancebatch"),
     ("view_settlement_summary", "查看财务汇总", "settlement_summary", "view", "project"),
     ("view_settlement_invoice", "查看发票台账", "settlement_invoice", "view", "settlementinvoice"),
@@ -367,18 +348,19 @@ DEFINITIONS = (
         "reverse",
         "receiptallocation",
     ),
-    ("establish_project", "确认立项", "project", "establish", "project"),
-    ("start_project_execution", "开始执行", "project", "start_execution", "project"),
-    (
-        "request_final_acceptance",
-        "发起最终验收",
-        "project",
-        "request_final_acceptance",
-        "project",
-    ),
-    ("reopen_project_execution", "退回执行", "project", "reopen_execution", "project"),
-    ("start_project_settlement", "进入结算", "project", "start_settlement", "project"),
-    ("close_project", "结项", "project", "close", "project"),
+)
+
+RETIRED_V1_WORKFLOW_CODES = (
+    ("establish_project", "project"),
+    ("start_project_execution", "project"),
+    ("request_final_acceptance", "project"),
+    ("reopen_project_execution", "project"),
+    ("start_project_settlement", "project"),
+    ("close_project", "project"),
+    ("update_project_execution_plan", "project"),
+    ("confirm_acceptance", "acceptancebatch"),
+    ("return_customer_acceptance", "acceptancebatch"),
+    ("void_acceptance", "acceptancebatch"),
 )
 
 DEPENDENCIES = {
@@ -388,9 +370,6 @@ DEPENDENCIES = {
     "submit_acceptance": ("annotation.view_project", "annotation.view_acceptance"),
     "approve_acceptance": ("annotation.view_project", "annotation.view_acceptance"),
     "return_acceptance": ("annotation.view_project", "annotation.view_acceptance"),
-    "confirm_acceptance": ("annotation.view_project", "annotation.view_acceptance"),
-    "return_customer_acceptance": ("annotation.view_project", "annotation.view_acceptance"),
-    "void_acceptance": ("annotation.view_project", "annotation.view_acceptance"),
     "view_acceptance_history": ("annotation.view_project", "annotation.view_acceptance"),
     "view_settlement_summary": ("annotation.view_project",),
     "view_settlement_invoice": ("annotation.view_project",),
@@ -408,19 +387,13 @@ DEPENDENCIES = {
         "annotation.view_project",
         "annotation.view_settlement_receipt",
     ),
-    "establish_project": ("annotation.view_project",),
-    "start_project_execution": ("annotation.view_project",),
-    "request_final_acceptance": ("annotation.view_project",),
-    "reopen_project_execution": ("annotation.view_project",),
-    "start_project_settlement": ("annotation.view_project",),
-    "close_project": ("annotation.view_project",),
 }
 
 
 @pytest.mark.django_db
 def test_catalog_extends_43_operations_without_automatic_grants():
-    # dd9adb77 retired project voiding; it must not come back as an operation.
-    assert len(BASE_BUSINESS_CODES) == 110
+    # dd9adb77 retired project voiding; legacy V1 workflow operations are also retired.
+    assert len(BASE_BUSINESS_CODES) == 100
     assert "annotation.void_project" not in BUSINESS_CATALOG
     assert len(QUOTATION_AMENDMENT_SCOPES) == 5
     assert len(LATER_OPERATION_CODES) == 91
@@ -484,9 +457,9 @@ def test_catalog_extends_43_operations_without_automatic_grants():
         "approval.configure_project_approval",
         "approval.reassign_project_approval",
     }
-    assert len(BUSINESS_CATALOG) == 657
+    assert len(BUSINESS_CATALOG) == 647
     # 审批只读查询也已接入；回写与重试仍 pending，接入不代表自动授权。
-    assert sum(item.integration_status == "integrated" for item in BUSINESS_CATALOG.values()) == 655
+    assert sum(item.integration_status == "integrated" for item in BUSINESS_CATALOG.values()) == 645
     assert services.business_permission_dependencies("payroll.maintain_cost_grade_rates") == (
         "payroll.view_position_costs",
     )
@@ -511,9 +484,6 @@ def test_catalog_extends_43_operations_without_automatic_grants():
         "submit_acceptance",
         "approve_acceptance",
         "return_acceptance",
-        "confirm_acceptance",
-        "return_customer_acceptance",
-        "void_acceptance",
         "view_acceptance_history",
         "view_settlement_summary",
         "view_settlement_invoice",
@@ -525,12 +495,6 @@ def test_catalog_extends_43_operations_without_automatic_grants():
         "allocate_settlement_receipt",
         "reverse_settlement_receipt",
         "reverse_settlement_allocation",
-        "establish_project",
-        "start_project_execution",
-        "request_final_acceptance",
-        "reopen_project_execution",
-        "start_project_settlement",
-        "close_project",
     }
     items = {item["code"]: item for item in catalog_items()}
     for code, scopes in QUOTATION_AMENDMENT_SCOPES.items():
@@ -552,6 +516,13 @@ def test_catalog_extends_43_operations_without_automatic_grants():
             "integrated" if key in acceptance_integrated else "pending"
         )
         assert not item["deprecated"]
+        permissions = Permission.objects.filter(content_type__app_label="annotation", codename=key)
+        assert list(permissions.values_list("content_type__model", flat=True)) == [owner]
+    for key, owner in RETIRED_V1_WORKFLOW_CODES:
+        code = "annotation." + key
+        assert code not in BUSINESS_CATALOG
+        assert items[code]["deprecated"] is True
+        assert items[code]["integration_status"] == "historical"
         permissions = Permission.objects.filter(content_type__app_label="annotation", codename=key)
         assert list(permissions.values_list("content_type__model", flat=True)) == [owner]
     assert BusinessPermissionCutover.objects.get(pk=1).mode == "LEGACY"

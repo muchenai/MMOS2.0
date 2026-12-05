@@ -98,8 +98,3 @@ def change_primary_assignment(actor, person_id, command: AssignmentCommand, *, p
         },
     )
     return assignment
-
-
-def apply_assignment_approval(payload: dict):
-    """旧标准化载荷不具备验签来源及 ID 映射，不允许写入任职。"""
-    raise HttpError(503, "任职审批自动生效尚未开放，需完成可信来源与映射核验")

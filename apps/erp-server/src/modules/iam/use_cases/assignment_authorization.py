@@ -68,15 +68,11 @@ def require_assignment_operator(actor, person_id, *, department_id=None, manager
 
 def require_company_business_permission(actor, permission_code, *, owner_person_id=None):
     """新公司用例的准入，共用粒度解释器；不启用旧 Django 权限或缺公司兜底。"""
-    from .lifecycle_access import access_ended_user_ids
+    from .business_authorization import interactive_user
 
     if permission_code not in BUSINESS_CATALOG or not business_permissions_enabled():
         raise PermissionDenied
-    user = (
-        User.objects.filter(pk=getattr(actor, "pk", None), is_active=True)
-        .exclude(pk__in=access_ended_user_ids(timezone.now()))
-        .first()
-    )
+    user = interactive_user(actor)
     if not user:
         raise PermissionDenied
     if user.is_superuser:
@@ -127,13 +123,16 @@ def _operations(person, context, now):
     )
 
 
+_RELATIVE_SCOPES = frozenset({"department", "department_tree"})
+
+
 def _potential(person, assignment, context, now):
     grants = set()
     for binding in context["bindings"]:
-        # 包括未来生效角色，防止今天调岗、明天自动提权。人员例外不由任职产生。
+        # 包括未来生效角色，防止今天调岗、明天自动提权；人员直绑若含相对部门范围也会随调岗变化。
+        is_person_binding = binding.target_type == "person"
         if (
-            binding.target_type == "person"
-            or binding.is_legacy_source
+            binding.is_legacy_source
             or not binding.is_active
             or not binding.role.is_active
             or binding.valid_until is not None
@@ -152,17 +151,139 @@ def _potential(person, assignment, context, now):
                 and (scope.valid_until is None or scope.valid_until > now)
                 and definition
                 and scope.scope in definition.supported_scopes
+                and (not is_person_binding or scope.scope in _RELATIVE_SCOPES)
             ):
                 grants.add((key, scope.scope))
+    for scope in context["exceptions"]:
+        key = code(scope.permission)
+        definition = BUSINESS_CATALOG.get(key)
+        if (
+            not scope.is_legacy_source
+            and scope.is_active
+            and scope.effect == "allow"
+            and scope.person_id == person.pk
+            and (scope.valid_until is None or scope.valid_until > now)
+            and definition
+            and scope.scope in _RELATIVE_SCOPES
+            and scope.scope in definition.supported_scopes
+        ):
+            grants.add((key, scope.scope))
     return [dict(permission_code=key, scope=scope) for key, scope in sorted(grants)]
 
 
+def _removed_relative_deny_codes(original, person, qualified, context, after_context, now):
+    """Relative personal denies can expand access when the target moves departments."""
+    if person.organization_id == original.organization_id:
+        return set()
+    removed_denies = set()
+    for scope in context["exceptions"]:
+        key = code(scope.permission)
+        definition = BUSINESS_CATALOG.get(key)
+        if (
+            not scope.is_legacy_source
+            and scope.is_active
+            and scope.effect == "deny"
+            and scope.person_id == person.pk
+            and (scope.valid_until is None or scope.valid_until > now)
+            and definition
+            and scope.scope in _RELATIVE_SCOPES
+            and scope.scope in definition.supported_scopes
+        ):
+            removed_denies.add(key)
+    if not removed_denies:
+        return set()
+    has_allow = set()
+    for binding in after_context["bindings"]:
+        if (
+            not binding.is_legacy_source
+            and binding.is_active
+            and binding.role.is_active
+            and (binding.valid_until is None or binding.valid_until > now)
+            and matches(binding, person, qualified, after_context)
+        ):
+            allowed = {p.pk for p in binding.role.permissions.all()}
+            for scope in binding.scopes.all():
+                key = code(scope.permission)
+                if (
+                    key in removed_denies
+                    and scope.permission_id in allowed
+                    and not scope.is_legacy_source
+                    and scope.is_active
+                    and scope.effect == "allow"
+                    and (scope.valid_until is None or scope.valid_until > now)
+                ):
+                    has_allow.add(key)
+    for scope in after_context["exceptions"]:
+        key = code(scope.permission)
+        if (
+            key in removed_denies
+            and not scope.is_legacy_source
+            and scope.is_active
+            and scope.effect == "allow"
+            and scope.person_id == person.pk
+            and (scope.valid_until is None or scope.valid_until > now)
+        ):
+            has_allow.add(key)
+    return has_allow
+
+
+def _scope_expanded(before_scope, after_scope):
+    if not after_scope.has_grant:
+        return False
+    if not before_scope.has_grant:
+        return True
+    return bool(
+        (after_scope.allow_all and not before_scope.allow_all)
+        or (after_scope.allow_departments - before_scope.allow_departments)
+        or (after_scope.allow_people - before_scope.allow_people)
+        or (before_scope.deny_all and not after_scope.deny_all)
+        or (before_scope.deny_departments - after_scope.deny_departments)
+        or (before_scope.deny_people - after_scope.deny_people)
+    )
+
+
+def _expanded_permission_codes(original, person, context, after_context, now):
+    from .organization_scope import OBJECT_OPERATIONS, resolve_read_scope
+
+    before_info = business_explanation(original, now, context)
+    after_info = business_explanation(person, now, after_context)
+    if not after_info["login_ready"]:
+        return set()
+    before_ops = (
+        {item["permission_code"]: item for item in before_info["operations"]}
+        if before_info["login_ready"]
+        else {}
+    )
+    after_ops = {item["permission_code"]: item for item in after_info["operations"]}
+    expanded = set()
+    for key, after_item in after_ops.items():
+        before_item = before_ops.get(key)
+        if key in OBJECT_OPERATIONS:
+            empty = {"allows": [], "denies": []}
+            before_scope = resolve_read_scope(original, before_item or empty, context)
+            after_scope = resolve_read_scope(person, after_item, after_context)
+            if _scope_expanded(before_scope, after_scope):
+                expanded.add(key)
+            continue
+        before_eff = before_item["effective_scope"] if before_item else "none"
+        after_eff = after_item["effective_scope"]
+        if after_eff == "none" or after_eff == before_eff:
+            continue
+        if before_eff == "all" and after_eff in {"self", "all_except_self", "restricted"}:
+            continue
+        expanded.add(key)
+    return expanded
+
+
 def assignment_authorization_impact(
-    actor, person_id, *, company_id, department_id, position_id, manager_id
+    actor, person_id, *, company_id, department_id, position_id, manager_id, check_manager=True
 ):
     """被 HR 关系校验后调用；不写任职或身份，不暴露其他人员的授权明细。"""
     require_assignment_operator(
-        actor, person_id, department_id=department_id, manager_id=manager_id
+        actor,
+        person_id,
+        department_id=department_id,
+        manager_id=manager_id if check_manager else None,
     )
     user = User.objects.get(pk=actor.pk, is_active=True)
     now = timezone.now()
@@ -202,7 +323,12 @@ def assignment_authorization_impact(
         rights = _operations(operator, context, now)["operations"] if operator else []
         # 首版授权配置只有超级管理员能发布，普通维护人的上限从即时有效 all 权限取。
         ceiling = {item["permission_code"] for item in rights if item["effective_scope"] == "all"}
-        if any(item["permission_code"] not in ceiling for item in potential):
+        required_codes = (
+            {item["permission_code"] for item in potential}
+            | _expanded_permission_codes(original, person, context, after_context, now)
+            | _removed_relative_deny_codes(original, person, qualified, context, after_context, now)
+        )
+        if any(permission_code not in ceiling for permission_code in required_codes):
             raise PermissionDenied
     before = _operations(original, context, now)
     after = _operations(person, after_context, now)

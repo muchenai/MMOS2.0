@@ -91,16 +91,30 @@ DESCRIPTIONS = {
     "annotation.reverse_settlement_allocation": (
         "冲销一条有效回款分配；需项目及所属回款查看，不授予整笔回款冲销。"
     ),
-    "annotation.establish_project": ("登记报价确认并立项；须核对报价内部审核和客户确认资料。"),
-    "annotation.start_project_execution": ("将已立项项目开始执行；不要求项目资料编辑或财务查看。"),
-    "annotation.request_final_acceptance": ("发起最终验收；须完成全部交付范围及最终批次提交。"),
+    "annotation.establish_project": "已随旧版 V1 项目流程下线，仅供历史审计只读，不可新增授权。",
+    "annotation.start_project_execution": (
+        "已随旧版 V1 项目流程下线，仅供历史审计只读，不可新增授权。"
+    ),
+    "annotation.request_final_acceptance": (
+        "已随旧版 V1 项目流程下线，仅供历史审计只读，不可新增授权。"
+    ),
     "annotation.reopen_project_execution": (
-        "将最终验收中的项目退回执行；原因必填，验收退回仍保留原自动联动。"
+        "已随旧版 V1 项目流程下线，仅供历史审计只读，不可新增授权。"
     ),
-    "annotation.start_project_settlement": ("推进至结算；全部有效验收及最终验收须客户通过。"),
+    "annotation.start_project_settlement": (
+        "已随旧版 V1 项目流程下线，仅供历史审计只读，不可新增授权。"
+    ),
     "annotation.close_project": (
-        "确认结项；服务器核对验收、开票、应收、预收款与归档资料，不要求额外财务查看。"
+        "已随旧版 V1 项目流程下线（新版最终验收通过自动结束项目），仅供历史审计只读，不可新增授权。"
     ),
+    "annotation.update_project_execution_plan": (
+        "已随旧版 V1 项目流程下线，仅供历史审计只读，不可新增授权。"
+    ),
+    "annotation.confirm_acceptance": ("已随旧版 V1 验收流程下线，仅供历史审计只读，不可新增授权。"),
+    "annotation.return_customer_acceptance": (
+        "已随旧版 V1 验收流程下线，仅供历史审计只读，不可新增授权。"
+    ),
+    "annotation.void_acceptance": ("已随旧版 V1 验收流程下线，仅供历史审计只读，不可新增授权。"),
     "hr.manage_people": "人员基础资料维护配置，不包含工资、薪资明细或完整简历权限。",
     "hr.manage_assignment": (
         "主任职维护配置，涉及部门、职位、主管及任职历史；不等于人员离职处理。"
@@ -126,6 +140,8 @@ ACCEPTANCE_DEFAULT = "此动作独立授权；还需项目及验收查看，并�
 def permission_description(code, definition):
     if definition.finance_resource or code == FINANCE_WORKSPACE:
         return FINANCE_DESCRIPTION
+    if code in DESCRIPTIONS:
+        return DESCRIPTIONS[code]
     if code.startswith("annotation.") and definition.object == "acceptance":
         return ACCEPTANCE_DESCRIPTIONS.get(definition.action, ACCEPTANCE_DEFAULT)
-    return DESCRIPTIONS.get(code, "")
+    return ""

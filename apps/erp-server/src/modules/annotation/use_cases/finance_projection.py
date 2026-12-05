@@ -626,7 +626,7 @@ class FinanceProjection:
                     "can_confirm_company": (),
                     "can_complete_zero": ("reason",),
                     "can_record_receipt": (),
-                    "can_allocate": (),
+                    "can_allocate": ("amount",),
                     "can_retry": (),
                 }[key]
                 if key == "can_create_invoice" and "application_history" in row:
@@ -679,7 +679,7 @@ class FinanceProjection:
         return self.row(resource, value)
 
 
-def project_projection(value, *, actor=None, projection=None):
+def project_projection(value, *, actor=None, projection=None, resource="invoice"):
     """Finite monetary project DTO: no source bodies, buyer tax, or originals."""
     if actor is not None and projection is None:
         context = finance_authorization(actor)
@@ -687,20 +687,26 @@ def project_projection(value, *, actor=None, projection=None):
             projection = FinanceProjection(actor, context=context, value=value)
     if "items" in value:
         return {key: value[key] for key in ("count", "summary") if key in value} | {
-            "items": [project_projection(row, projection=projection) for row in value["items"]]
+            "items": [
+                project_projection(row, projection=projection, resource=resource)
+                for row in value["items"]
+            ]
         }
     output = {key: value[key] for key in TECHNICAL | PROJECT_FIELDS if key in value}
     for key in CHILDREN:
         if key in value:
             children = value[key]
             output[key] = (
-                project_projection(children, projection=projection)
+                project_projection(children, projection=projection, resource=resource)
                 if isinstance(children, dict)
-                else [project_projection(row, projection=projection) for row in children]
+                else [
+                    project_projection(row, projection=projection, resource=resource)
+                    for row in children
+                ]
                 if children is not None
                 else None
             )
-    actions = projection.row("invoice", value) if projection is not None else {}
+    actions = projection.row(resource, value) if projection is not None else {}
     for key in (
         "can_reverse",
         "can_allocate",

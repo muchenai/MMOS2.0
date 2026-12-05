@@ -162,13 +162,7 @@ def preview(actor, kind, object_id, params, *, decision, lock=False):
         impact.update(
             from_status=row.status,
             to_status="SUCCEEDED" if decision == "APPROVE" else "RETURNED",
-            project_status=(
-                "WAITING_START"
-                if project.flow_revision >= 7
-                else "ESTABLISHED"
-                if row.project_plan.strip()
-                else "OPERATING"
-            )
+            project_status=("WAITING_START" if project.flow_revision >= 7 else "OPERATING")
             if decision == "APPROVE"
             else "WAITING_QUOTE",
         )

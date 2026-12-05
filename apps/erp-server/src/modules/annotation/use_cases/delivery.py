@@ -1,21 +1,13 @@
 from decimal import Decimal
 
-from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import DecimalField, Exists, OuterRef, Q, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
 from django.utils import timezone
-from ninja.errors import HttpError
 
-from erp_server.business import validated
 from modules.audit.services import record_business_operation
-from modules.iam.services import (
-    business_permissions_enabled,
-    project_has_permission,
-)
 
-from ..delivery_schemas import DeliveryAction
 from ..models import (
     AcceptanceBatch,
     AcceptanceBillingRequest,
@@ -40,15 +32,12 @@ from .acceptance_read import (
 )
 from .acceptances import _result as acceptance_result
 from .access import (
-    check_url,
-    check_version,
-    manages_projects,
     project_for_actor,
     project_snapshot,
     visible_projects,
 )
 from .project_read_authorization import ProjectReadAuthorization
-from .settlement_access import operation_allowed, operation_rows, require_operation
+from .settlement_access import operation_allowed, operation_rows
 
 ZERO = Decimal("0.00")
 PENDING = [
@@ -59,13 +48,6 @@ PENDING = [
 DELIVERY_PERMISSION_CODES = {
     "PAUSE": "annotation.pause_project_execution",
     "RESUME": "annotation.resume_project_execution",
-    "UPDATE_PLAN": "annotation.update_project_execution_plan",
-    "ESTABLISH": "annotation.establish_project",
-    "START": "annotation.start_project_execution",
-    "FINAL_REVIEW": "annotation.request_final_acceptance",
-    "REOPEN": "annotation.reopen_project_execution",
-    "SETTLE": "annotation.start_project_settlement",
-    "CLOSE": "annotation.close_project",
 }
 
 
@@ -238,44 +220,9 @@ def project_progress(actor, project, *, authorization=None):
 
 
 def lifecycle_actions(actor, project, *, authorization=None):
-    if project.flow_revision >= 7:
-        from .project_maintenance import maintenance_actions
+    from .project_maintenance import maintenance_actions
 
-        return maintenance_actions(actor, project, authorization=authorization)
-    granular = authorization.granular if authorization else business_permissions_enabled()
-    permitted = authorization.has_permission if authorization else project_has_permission
-    manager = manages_projects(actor, authorization=authorization) if not granular else False
-    legacy_editable = permitted(actor, "annotation.change_project", owner_person_id=project.pm_id)
-    if not granular and not legacy_editable:
-        return []
-    actions = {
-        PS.QUOTING: ["ESTABLISH"]
-        if project.commercial_workflow_version == 1 and (granular or manager)
-        else [],
-        PS.ESTABLISHED: ["START"],
-        PS.OPERATING: ["FINAL_REVIEW"],
-        PS.ACCEPTING: ["REOPEN", "SETTLE"] if granular or manager else ["REOPEN"],
-        PS.SETTLING: ["CLOSE"] if granular or manager else [],
-    }
-    if project.commercial_workflow_version == 2:
-        actions[PS.ESTABLISHED] = ["START", "UPDATE_PLAN"]
-        actions[PS.OPERATING] = ["PAUSE"]
-        actions[PS.PAUSED] = ["RESUME"]
-    return (
-        []
-        if project.is_legacy
-        else [
-            action
-            for action in actions.get(project.status, [])
-            if not granular
-            or (
-                action in DELIVERY_PERMISSION_CODES
-                and operation_allowed(
-                    actor, project, DELIVERY_PERMISSION_CODES[action], authorization=authorization
-                )
-            )
-        ]
-    )
+    return maintenance_actions(actor, project, authorization=authorization)
 
 
 def execution_plan(project):
@@ -402,9 +349,10 @@ def _transition(actor, project, target, reason, evidence):
             None if project.commercial_workflow_version == 2 else timezone.localdate()
         )
     project.save(update_fields=["status", "version", "started_on", "ended_on", "updated_at"])
-    from ..services import sync_project_signing_work
+    from ..services import sync_project_quotation_work, sync_project_signing_work
 
     sync_project_signing_work(project)
+    sync_project_quotation_work(project)
     history = ProjectStatusHistory.objects.create(
         project=project,
         from_status=previous,
@@ -445,11 +393,6 @@ def _transition(actor, project, target, reason, evidence):
     )
 
 
-def reopen_after_final_rejection(actor, project, reason):
-    if project.status == PS.ACCEPTING:
-        _transition(actor, project, PS.OPERATING, reason, {"trigger": "final_acceptance_rejected"})
-
-
 def _delivery_result(actor, project):
     # Created after mutation, never reused by a lock-side authorization check.
     authorization = ProjectReadAuthorization(actor)
@@ -463,143 +406,8 @@ def _delivery_result(actor, project):
     )
 
 
-def validate_delivery_action(actor, project, data):
-    """Pure legacy authorization and transition rules shared by Web and CLI."""
-    action = data["action"]
-    if action not in DELIVERY_PERMISSION_CODES or project.flow_revision >= 7:
-        raise HttpError(409, "当前版本不支持此交付动作")
-    if action in {"PAUSE", "RESUME"} and not data["reason"].strip():
-        data["reason"] = "项目暂停" if action == "PAUSE" else "项目恢复"
-    if business_permissions_enabled():
-        if action not in DELIVERY_PERMISSION_CODES:
-            raise PermissionDenied
-        require_operation(actor, project, DELIVERY_PERMISSION_CODES[action])
-    elif not project_has_permission(
-        actor, "annotation.change_project", owner_person_id=project.pm_id
-    ):
-        raise PermissionDenied
-    if (
-        not business_permissions_enabled()
-        and action in {"ESTABLISH", "SETTLE", "CLOSE"}
-        and not manages_projects(actor)
-    ):
-        raise PermissionDenied
-    check_version(project, data["version"])
-    if action not in lifecycle_actions(actor, project):
-        raise HttpError(409, "当前项目状态不允许此操作")
-    if action == "UPDATE_PLAN":
-        plan = data["project_plan"].strip()
-        if not plan:
-            raise HttpError(422, "请填写执行计划")
-        if plan == execution_plan(project):
-            raise HttpError(409, "执行计划没有变化")
-        return None
-    batches = list(AcceptanceBatch.objects.filter(project=project).exclude(status="VOIDED"))
-    if action == "ESTABLISH":
-        for key in ("internal_approval_url", "customer_confirmation_url"):
-            if not data[key]:
-                raise HttpError(422, "请提供报价内部审核及客户确认资料链接")
-            check_url(data[key])
-        target = PS.ESTABLISHED
-    elif action == "START":
-        target = PS.OPERATING
-    elif action == "PAUSE":
-        target = PS.PAUSED
-    elif action == "RESUME":
-        target = PS.OPERATING
-    elif action == "FINAL_REVIEW":
-        if not data["scope_complete"]:
-            raise HttpError(422, "请明确确认全部交付范围已提交")
-        if any(b.workflow_version == 2 and b.status != "ACCEPTED" for b in batches):
-            raise HttpError(409, "新版验收请在验收管理中完成审核，无需进入旧版最终验收流程")
-        if not any(
-            b.workflow_version == 1
-            and b.is_final
-            and b.status in {"SUBMITTED", "INTERNAL_APPROVED", "ACCEPTED"}
-            for b in batches
-        ):
-            raise HttpError(409, "请先提交最终验收批次")
-        if any(b.status in {"DRAFT", "NEEDS_CHANGES"} for b in batches):
-            raise HttpError(409, "仍有草稿或待整改验收批次")
-        target = PS.ACCEPTING
-    elif action == "REOPEN":
-        target = PS.OPERATING
-    elif action == "SETTLE":
-        from ..models import QuotationAdjustment
-
-        if QuotationAdjustment.objects.filter(project=project, status="OPEN").exists():
-            raise HttpError(409, "仍有未完成报价差额处理")
-        if not any(b.is_final for b in batches) or any(b.status != "ACCEPTED" for b in batches):
-            raise HttpError(409, "全部有效批次及最终验收须由客户确认通过")
-        target = PS.SETTLING
-    else:
-        if not data["archive_url"]:
-            raise HttpError(422, "请提供项目归档资料链接")
-        check_url(data["archive_url"])
-        if not any(b.is_final for b in batches) or any(b.status != "ACCEPTED" for b in batches):
-            raise HttpError(409, "验收尚未全部完成")
-        totals = annotated_progress(type(project).objects.filter(pk=project.pk)).get()
-        if totals.quotation_adjustment_pending:
-            raise HttpError(409, "仍有未完成报价差额处理")
-        if totals.settlement_invoiced != totals.settlement_accepted:
-            raise HttpError(409, "已确认验收金额尚未全部完成开票")
-        if totals.settlement_received != totals.settlement_invoiced:
-            raise HttpError(409, "仍存在未结清应收款")
-        if totals.settlement_cash != totals.settlement_received:
-            raise HttpError(409, "仍有到账款未分配，请完成分配或更正")
-        target = PS.CLOSED
-    return target
-
-
 @transaction.atomic
 def project_delivery_action(actor, project_id, data):
-    data = validated(DeliveryAction, data)
-    actor = get_user_model().objects.filter(pk=actor.pk, is_active=True).first()
-    if actor is None:
-        raise PermissionDenied
-    project = project_for_actor(actor, project_id, lock=True)
-    action = data["action"]
-    if project.flow_revision >= 7:
-        from .project_maintenance import record_project_maintenance
+    from .project_maintenance import record_project_maintenance
 
-        return record_project_maintenance(actor, project_id, data)
-    target = validate_delivery_action(actor, project, data)
-    if action == "UPDATE_PLAN":
-        plan = data["project_plan"].strip()
-        previous_plan = execution_plan(project)
-        before = project_snapshot(project) | {"evidence": {"execution_plan": previous_plan}}
-        project.execution_plan = plan
-        project.version += 1
-        project.save(update_fields=["execution_plan", "version", "updated_at"])
-        record_business_operation(
-            actor=actor,
-            action="project.delivery",
-            object_type="project",
-            object_id=project.pk,
-            before=before,
-            after=project_snapshot(project) | {"evidence": {"execution_plan": plan}},
-            reason=data["reason"],
-        )
-        return _delivery_result(actor, project)
-    _transition(
-        actor,
-        project,
-        target,
-        data["reason"],
-        {
-            k: data[k]
-            for k in (
-                "internal_approval_url",
-                "customer_confirmation_url",
-                "archive_url",
-                "scope_complete",
-            )
-        },
-    )
-    if action in {"PAUSE", "RESUME"}:
-        from ..services import record_project_notification
-
-        record_project_notification(
-            actor=actor, project_id=project.pk, event=action, reason=data["reason"]
-        )
-    return _delivery_result(actor, project)
+    return record_project_maintenance(actor, project_id, data)

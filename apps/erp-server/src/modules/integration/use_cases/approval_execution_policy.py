@@ -274,7 +274,9 @@ def _preflight(config, types, policy=None):
                 ),
             ]
         )
-    operations = set(types) | ({"DEPARTMENT_TRANSFER"} if "POSITION_TRANSFER" in types else set())
+    operations = set(types) | (
+        {"DEPARTMENT_TRANSFER", "WORK_LOCATION_CHANGE"} if "POSITION_TRANSFER" in types else set()
+    )
     conflicting = IntegrationAuthorityGrant.objects.filter(
         app_id=config.app_id,
         tenant_key=config.tenant.tenant_key,
@@ -362,7 +364,7 @@ def save_approval_execution_configuration(actor, config_id, payload):
         policy.version += 1
     operations = set(data["enabled_types"])
     if "POSITION_TRANSFER" in operations:
-        operations.add("DEPARTMENT_TRANSFER")
+        operations.update({"DEPARTMENT_TRANSFER", "WORK_LOCATION_CHANGE"})
     principal = iam.configure_hr_approval_authority(
         actor,
         app_id=config.app_id,

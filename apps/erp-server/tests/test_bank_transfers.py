@@ -26,16 +26,6 @@ def setup_accounts(actor):
         opening_amount=Decimal("0.00"),
         opening_version=1,
     )
-    services.bank_balances_activate(
-        actor,
-        dict(
-            opening_date="2026-01-01",
-            version=0,
-            reason="启用",
-            evidence_reference="test",
-            idempotency_key="activate",
-        ),
-    )
     return source, target
 
 

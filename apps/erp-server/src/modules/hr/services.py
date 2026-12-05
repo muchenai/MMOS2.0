@@ -11,10 +11,7 @@ from .use_cases.approval_changes import (
     resume_approval_change,
     stage_approval_change,
 )
-from .use_cases.assignment import (
-    apply_assignment_approval,
-    change_primary_assignment,
-)
+from .use_cases.assignment import change_primary_assignment
 from .use_cases.assignment_preview import preview_assignment
 from .use_cases.assignment_submission import submit_assignment
 from .use_cases.company_assignment_queries import (
@@ -56,7 +53,6 @@ from .use_cases.historical_person import (
     historical_person_options,
     preview_historical_person,
 )
-from .use_cases.lifecycle import apply_lifecycle_approval
 from .use_cases.monthly_cost_labels import (
     import_monthly_cost_label,
     monthly_cost_label_import_batch,
@@ -79,7 +75,6 @@ from .use_cases.personnel_queries import (
     personnel_change_status_projection,
     personnel_changes_page,
 )
-from .use_cases.probation import apply_probation_approval
 from .use_cases.project_training_periods import (
     save_training_policy,
     training_policies,
@@ -171,13 +166,41 @@ def sync_onboarding_offer_sources_action(actor):
     return result
 
 
+def _require_global_hr_backfill(actor, *, kind="person"):
+    from django.core.exceptions import PermissionDenied
+    from ninja.errors import HttpError
+
+    from modules.iam import services as iam
+
+    from .use_cases.onboarding_access import onboarding_enabled
+    from .use_cases.people import require_people_admin
+
+    if kind == "person":
+        if iam.business_permissions_enabled():
+            if iam.business_permission_scope(actor, "hr.edit_person") != "all":
+                raise PermissionDenied
+        else:
+            require_people_admin(actor, "edit_person")
+        return
+    if not onboarding_enabled():
+        raise HttpError(404, "候选人和入职办理尚未启用")
+    if not actor or not actor.is_active:
+        raise PermissionDenied
+    if iam.business_permissions_enabled():
+        if iam.business_permission_scope(actor, "hr.assess_onboarding_candidates") != "all":
+            raise PermissionDenied
+    elif not (actor.has_perm("hr.change_candidate") or actor.has_perm("hr.manage_people")):
+        raise PermissionDenied
+
+
 def sync_feishu_employment_action(
     actor, *, batch_key, app_profile="directory", expected_digest=None
 ):
+    import logging
+
     from ninja.errors import HttpError
 
     from modules.integration import services as integration_services
-    from modules.integration.feishu.oauth_client import FeishuError
 
     try:
         return integration_services.sync_feishu_employment(
@@ -186,8 +209,11 @@ def sync_feishu_employment_action(
             expected_digest=expected_digest,
             app_profile=app_profile,
         )
-    except FeishuError as exc:
-        raise HttpError(503, f"飞书通讯录读取失败：{exc}") from None
+    except integration_services.FeishuError as exc:
+        logging.getLogger(__name__).warning(
+            "feishu_employment_sync failed error_type=%s", type(exc).__name__
+        )
+        raise HttpError(503, "飞书通讯录读取失败，请稍后重试") from None
 
 
 def backfill_work_experience_action(actor, *, kind, after_id=0, page_size=200, max_pages=5):
@@ -195,13 +221,7 @@ def backfill_work_experience_action(actor, *, kind, after_id=0, page_size=200, m
 
     from modules.audit.services import record_business_operation
 
-    from .use_cases.onboarding_access import authorize_onboarding_action
-    from .use_cases.people import require_people_admin
-
-    if kind == "person":
-        require_people_admin(actor, "edit_person")
-    else:
-        authorize_onboarding_action(actor, "hr.change_candidate")
+    _require_global_hr_backfill(actor, kind=kind)
     pages = 0
     scanned = 0
     scheduled = 0
@@ -246,9 +266,7 @@ def backfill_personnel_attachment_archives_action(actor, *, apply=False, after_i
     from modules.audit.services import record_business_operation
     from modules.integration import services as integration_services
 
-    from .use_cases.people import require_people_admin
-
-    require_people_admin(actor, "edit_person")
+    _require_global_hr_backfill(actor, kind="person")
     try:
         result = integration_services.backfill_personnel_attachment_archives(
             after_id=after_id, limit=limit, apply=apply
@@ -479,7 +497,6 @@ __all__ = [
     "lock_company_backfill",
     "person_display_names",
     "scheduling_employment_category",
-    "apply_assignment_approval",
     "assignment_history",
     "historical_assignments",
     "historical_assignment_options",
@@ -500,8 +517,6 @@ __all__ = [
     "discover_contract_renewals",
     "scan_contract_renewals",
     "change_primary_assignment",
-    "apply_lifecycle_approval",
-    "apply_probation_approval",
     "import_directory_people",
     "apply_historical_person",
     "historical_person_check",

@@ -49,11 +49,13 @@ from .use_cases.authorization_delete import (  # noqa: F401
 from .use_cases.bank_import_journal_gaps import bank_import_journal_gaps  # noqa: F401
 from .use_cases.business_authorization import (  # noqa: F401
     audit_permission_scope,
+    business_all_scope_person_ids,
     business_authorization_summary,
     business_has_permission,
     business_permission_catalog,
     business_permission_scope,
     business_permissions_enabled,
+    interactive_user,
     project_member_iam_subjects,
     require_business_permission,
 )
@@ -115,7 +117,10 @@ from .use_cases.integration_authorization import (
 from .use_cases.lifecycle_access import (
     existing_rights_employment as existing_rights_employment,
 )
-from .use_cases.lifecycle_access import person_access_ended
+from .use_cases.lifecycle_access import (
+    linked_person_access_blocked,
+    person_access_ended,
+)
 from .use_cases.lifecycle_access import (
     revoke_resigned_person_access as revoke_resigned_person_access,
 )
@@ -152,6 +157,11 @@ from .use_cases.project_roles import initialize_project_roles  # noqa: F401
 from .use_cases.quotation_permission_transition import (  # noqa: F401
     apply_quotation_permission_transition,
     preview_quotation_permission_transition,
+)
+from .use_cases.session_lifetime import (
+    initialize_interactive_session,
+    maybe_renew_interactive_session,
+    session_past_absolute_cap,
 )
 from .use_cases.system_status_authorization import (  # noqa: F401
     can_view_system_status,
@@ -320,7 +330,12 @@ def resolve_identity(profile):
     if not grant:
         raise LoginRejected("employee_not_provisioned")
     user = User.objects.select_for_update().get(pk=grant.user_id)
-    if not user.is_active or interactive_login_forbidden(user.pk) or person_access_ended(user.pk):
+    if (
+        not user.is_active
+        or interactive_login_forbidden(user.pk)
+        or person_access_ended(user.pk)
+        or linked_person_access_blocked(user.pk)
+    ):
         raise LoginRejected("account_inactive")
     identity = FeishuIdentity.objects.filter(
         app_id=settings.FEISHU_CLIENT_ID,
@@ -367,7 +382,7 @@ def complete_login(request, *, state, code, error=""):
         login(request, user, backend="django.contrib.auth.backends.ModelBackend")
         request.session["iam_identity_id"] = identity.pk
         request.session["iam_auth_version"] = user.auth_version
-        request.session.set_expiry(settings.SESSION_COOKIE_AGE)
+        initialize_interactive_session(request.session)
     return safe_return_to(return_to)
 
 
@@ -392,10 +407,11 @@ def validate_interactive_identity(user, identity_id, auth_version):
         or grant.employee_no != identity.employee_no
         or grant.tenant_key != identity.tenant_key
         or person_access_ended(user.pk)
+        or linked_person_access_blocked(user.pk)
     )
 
 
-def current_actor(request):
+def current_actor(request, *, renew=True):
     user = request.user
     if not user.is_authenticated:
         return None
@@ -405,11 +421,16 @@ def current_actor(request):
         record_security_event("session_revoked", actor=user, request_id=request.request_id)
         logout(request)
         return None
+    if session_past_absolute_cap(request.session):
+        logout(request)
+        return None
+    if renew:
+        maybe_renew_interactive_session(request)
     return user
 
 
 def session_info(request):
-    user = current_actor(request)
+    user = current_actor(request, renew=False)
     grant = LoginGrant.objects.get(user=user) if user else None
     return {
         "authenticated": bool(user),
@@ -460,9 +481,12 @@ def provision_access(*, tenant_key, employee_no, display_name, administrator=Fal
 
 @transaction.atomic
 def disable_access(*, user_id, actor):
-    if not actor.is_active or not actor.is_superuser:
+    if not isinstance(actor, User) or actor._state.adding:
         raise PermissionDenied
     lock_structure_mutation()
+    actor = interactive_user(actor)
+    if not actor or not actor.is_superuser:
+        raise PermissionDenied
     # 与登录一致：先锁授权记录，再锁用户，避免反向加锁死锁。
     grant = LoginGrant.objects.select_for_update().get(user_id=user_id)
     user = User.objects.select_for_update().get(pk=user_id)
@@ -473,6 +497,7 @@ def disable_access(*, user_id, actor):
 
 from .finance_field_catalog import mask_finance_value  # noqa: E402, F401
 from .use_cases.application_authorization import (  # noqa: E402, F401
+    APPLICATION_OPERATIONS,
     application_authorization,
     application_entry_allowed,
     application_has_permission,

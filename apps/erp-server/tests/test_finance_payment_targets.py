@@ -296,3 +296,16 @@ def test_fully_offset_expense_is_settled_without_fake_cash(config, actor, monkey
     assert detail["payment_status"] == "PAID"
     assert detail["paid_amount"] == "0.00"
     assert detail["unpaid_amount"] == "0.00"
+    assert detail["payment_difference"] == "0.00"
+
+
+def test_list_candidates_excludes_unapproved_or_zero_amount_records(config, actor):
+    valid = record(config, "CORPORATE_PAYMENT", source_instance_code="ok-corp")
+    record(config, "CORPORATE_PAYMENT", source_instance_code="rej-corp", conclusion="REJECTED")
+    record(config, "LOAN_REQUEST", source_instance_code="pending-loan", conclusion="PENDING")
+    record(
+        config, "LOAN_REQUEST", source_instance_code="zero-loan", approved_amount=Decimal("0.00")
+    )
+    record(config, "EXPENSE_CLAIM", source_instance_code="null-exp", approved_amount=None)
+    page = services.list_finance_payment_targets(actor)
+    assert [item["id"] for item in page["items"]] == [valid.pk]

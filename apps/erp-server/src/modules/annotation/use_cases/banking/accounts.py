@@ -18,7 +18,6 @@ from ...bank_schemas import (
     BankInput,
     BankOpeningInput,
     BankPatch,
-    LegacyCashChannelInput,
 )
 from ...models.banking import (
     Bank,
@@ -482,34 +481,3 @@ def bank_account_options(actor, *, offset=0, limit=50, include_inactive=False):
         count=rows.count(),
         field_access=access(actor),
     )
-
-
-@finance_read("cash", refresh=True)
-@transaction.atomic
-def classify_legacy_cash(actor, entry_id, data):
-    from modules.iam.services import require_finance_fields
-
-    from ..operations.cash_commands import _revision
-    from ..operations.cash_queries import _authorize, serialize_entry
-
-    require_bank_action(actor, "match")
-    _authorize(actor)
-    require_finance_fields(actor, "cash", ("bank_account_id",), action="edit")
-    book = lock_banking()
-    data = _validate(LegacyCashChannelInput, data)
-    digest, previous = replay(actor, data, f"legacy_channel:{entry_id}")
-    entry = get_object_or_404(CashJournalEntry.objects.select_for_update(), pk=entry_id)
-    if previous:
-        return serialize_entry(entry, actor=actor)
-    if entry.bank_account_id or entry.is_opening or entry.version != data["version"]:
-        raise HttpError(409, "流水已归属或已变更")
-    if not data["reason"].strip():
-        raise HttpError(422, "请填写核对依据")
-    before = {"legacy_funds_kind": entry.legacy_funds_kind}
-    entry.legacy_funds_kind = data["kind"]
-    entry.version += 1
-    entry.save(update_fields=["legacy_funds_kind", "version", "updated_at"])
-    _revision(entry, actor, "legacy_channel", before=before, reason=data["reason"])
-    advance_cash_book(book)
-    remember(actor, data, digest, {"entry_id": entry.pk})
-    return serialize_entry(entry, actor=actor)

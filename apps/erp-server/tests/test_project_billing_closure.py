@@ -460,48 +460,10 @@ def test_final_approval_closes_even_if_financial_handoff_fails(monkeypatch):
     assert ProjectStatusHistory.objects.filter(project=project, to_status="CLOSED").count() == 1
 
 
-def test_historical_closure_repair_checks_permission_version_evidence_and_is_idempotent():
+def test_retired_closure_reconciliation_service_is_removed():
     from modules.annotation import services
 
-    pmo, pm, project, final, _ = setup_v2(final=True)
-    approve(pmo, pm, final)
-    project.refresh_from_db()
-    project.status = "DELIVERY_COMPLETED"
-    original_end = timezone.localdate() - timezone.timedelta(days=3)
-    project.ended_on = original_end
-    project.save(update_fields=["status", "ended_on"])
-    before = ProjectStatusHistory.objects.filter(project=project).count()
-    with pytest.raises(PermissionDenied):
-        services.reconcile_final_acceptance_closure(
-            actor_for(pm), project.pk, version=project.version
-        )
-    with pytest.raises(HttpError):
-        services.reconcile_final_acceptance_closure(
-            actor_for(pmo), project.pk, version=project.version - 1
-        )
-    result = services.reconcile_final_acceptance_closure(
-        actor_for(pmo), project.pk, version=project.version
-    )
-    assert result["status"] == "CLOSED"
-    project.refresh_from_db()
-    assert project.ended_on == original_end
-    assert ProjectStatusHistory.objects.filter(project=project).count() == before + 1
-    services.reconcile_final_acceptance_closure(
-        actor_for(pmo), project.pk, version=result["version"]
-    )
-    assert ProjectStatusHistory.objects.filter(project=project).count() == before + 1
-
-
-def test_historical_closure_repair_requires_effective_final_acceptance():
-    from modules.annotation import services
-
-    pmo, _, project, _, _ = setup_v2(final=True)
-    project.status = "DELIVERY_COMPLETED"
-    project.save(update_fields=["status"])
-    result = services.reconcile_final_acceptance_closure(
-        actor_for(pmo), project.pk, version=project.version
-    )
-    assert result["status"] == "DELIVERY_COMPLETED"
+    assert not hasattr(services, "reconcile_final_acceptance_closure")
 
 
 def historical_invoice(actor, project, batch_id, amount, key):

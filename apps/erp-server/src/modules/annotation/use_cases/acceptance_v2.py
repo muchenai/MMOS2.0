@@ -7,6 +7,7 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import Max
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from ninja.errors import HttpError
@@ -40,7 +41,6 @@ from .acceptance_company import (
     resolved_company_facts,
 )
 from .acceptance_eligibility import (
-    MEMBER_ACCEPTANCE_ACTIONS,
     REV7_CREATION_STATES,
     creation_status_allowed,
     delegated_acceptance_action,
@@ -73,7 +73,7 @@ def acceptance_source(project, *, quote=...):
         "customer_id": project.customer_id,
         "customer_name": project.customer.customer_name,
         "pm_id": project.pm_id,
-        "pm_name": project.pm.name,
+        "pm_name": project.pm.name if project.pm else "",
         "pricing_method": quote.pricing_method if quote else None,
         "unit_price": str(quote.unit_price) if quote and quote.unit_price is not None else None,
         "currency": quote.currency if quote else "CNY",
@@ -185,16 +185,33 @@ def _eligible(actor, project, *, review=False, operation=None, batch=None):
 
 
 def _locked(actor, acceptance_id, version, *, review=False, operation=None):
+    from .member_permissions import member_allows
+
+    actor = _actor(actor)
     pointer = get_object_or_404(AcceptanceBatch.objects.only("project_id"), pk=acceptance_id)
-    project = project_for_actor(
-        actor, pointer.project_id, lock=True, include_members=operation in MEMBER_ACCEPTANCE_ACTIONS
-    )
-    batch = get_object_or_404(
-        AcceptanceBatch.objects.select_for_update(),
-        pk=acceptance_id,
-        project=project,
-        workflow_version=2,
-    )
+    try:
+        project = project_for_actor(
+            actor,
+            pointer.project_id,
+            lock=True,
+            include_members=True,
+        )
+    except (PermissionDenied, Http404):
+        if not business_permissions_enabled():
+            raise
+        return get_object_or_404(AcceptanceBatch.objects.none(), pk=acceptance_id)
+    rows = AcceptanceBatch.objects.filter(project=project, workflow_version=2)
+    member_readable = member_allows(actor, project, "acceptance")
+    if business_permissions_enabled():
+        try:
+            rows = operation_rows(actor, rows, "annotation.view_acceptance", "project__pm_id")
+        except PermissionDenied:
+            rows = rows.none()
+        if member_readable:
+            rows |= AcceptanceBatch.objects.filter(
+                project=project, workflow_version=2, recorded_by=actor
+            )
+    batch = get_object_or_404(rows.select_for_update(), pk=acceptance_id)
     batch.project = project
     _eligible(actor, project, review=review, operation=operation, batch=batch)
     if project.status == "CLOSED" and batch.submission_number < 1:

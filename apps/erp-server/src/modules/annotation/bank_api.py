@@ -12,7 +12,6 @@ from .bank_schemas import (
     BankAccountOut,
     BankAccountPage,
     BankAccountPatch,
-    BankActivateInput,
     BankAttributionInput,
     BankBalancesOut,
     BankCancelInput,
@@ -30,7 +29,6 @@ from .bank_schemas import (
     BankTransferIntentOut,
     BankTransferOut,
     BankTransferPage,
-    LegacyCashChannelInput,
 )
 from .cash_schemas import CashEntryOut
 from .schemas import Limit, Offset
@@ -99,11 +97,6 @@ def balances(request, date_from: date | None = None, date_to: date | None = None
     return services.bank_balances(request.auth, date_from=date_from, date_to=date_to)
 
 
-@router.post("bank-balances/activate", deprecated=True, response={200: BankBalancesOut, **ERRORS})
-def activate(request, payload: BankActivateInput):
-    return services.bank_balances_activate(request.auth, payload.model_dump())
-
-
 @router.get(
     "bank-accounts/{account_id}/reconciliations", response={200: BankReconciliationPage, **ERRORS}
 )
@@ -159,8 +152,3 @@ def account_options(request, offset: Offset = 0, limit: Limit = 50, include_inac
     return services.bank_account_options(
         request.auth, offset=offset, limit=limit, include_inactive=include_inactive
     )
-
-
-@router.post("cash-journal/{entry_id}/legacy-channel", response={200: CashEntryOut, **ERRORS})
-def legacy_channel(request, entry_id: PositiveId, payload: LegacyCashChannelInput):
-    return services.classify_legacy_cash(request.auth, entry_id, payload.model_dump())

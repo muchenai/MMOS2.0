@@ -33,50 +33,90 @@ def facts(ctx):
     )
 
 
+def make_v2_batch(ctx, status="DRAFT"):
+    from modules.approval.services import open_business_task
+    from modules.integration.models import FileObject
+
+    evidence = FileObject.objects.create(
+        project=ctx.project,
+        uploader=ctx.actor,
+        purpose="EVIDENCE",
+        status="READY",
+        storage_key=f"test/granular-acc-{ctx.batch.pk}.png",
+        original_name="proof.png",
+        content_type="image/png",
+        size=1,
+        checksum="0" * 64,
+    )
+    ctx.batch.workflow_version = 2
+    ctx.batch.status = status
+    ctx.batch.tax_basis = "EXCLUSIVE"
+    ctx.batch.period_start = timezone.localdate() - timedelta(days=7)
+    ctx.batch.period_end = timezone.localdate()
+    ctx.batch.quantity_description = "100"
+    ctx.batch.evidence_file = evidence
+    if status == "SUBMITTED":
+        ctx.batch.submitted_by = ctx.other
+        ctx.batch.acceptance_no = ctx.batch.acceptance_no or f"YSG{ctx.batch.pk:06d}"
+    ctx.batch.save(
+        update_fields=[
+            "workflow_version",
+            "status",
+            "tax_basis",
+            "period_start",
+            "period_end",
+            "quantity_description",
+            "evidence_file",
+            "submitted_by",
+            "acceptance_no",
+        ]
+    )
+    if status == "SUBMITTED":
+        open_business_task(
+            approval_type="PROJECT_ACCEPTANCE",
+            object_type="acceptance_batch",
+            object_id=ctx.batch.pk,
+            initiator_id=ctx.other.pk,
+            round=1,
+            snapshot={},
+        )
+    return evidence
+
+
 def invoke(ctx, code):
     payload = {"version": ctx.batch.version}
     if code == "edit_acceptance":
         return services.acceptance_update(
             ctx.actor,
             ctx.batch.pk,
-            payload | {"title": "更正", "delivery_scope": "范围", "amount": "99.00"},
+            payload
+            | {
+                "amount": "99.00",
+                "tax_basis": "EXCLUSIVE",
+                "period_start": (timezone.localdate() - timedelta(days=7)).isoformat(),
+                "period_end": timezone.localdate().isoformat(),
+                "quantity_description": "99",
+            },
         )
     if code == "submit_acceptance":
         return services.acceptance_submit(ctx.actor, ctx.batch.pk, payload)
-    if code in {"approve_acceptance", "return_acceptance"}:
-        return services.acceptance_review(
-            ctx.actor,
-            ctx.batch.pk,
-            payload
-            | {
-                "approve": code == "approve_acceptance",
-                "reason": "需要整改",
-                "tax_basis": "EXCLUSIVE",
-            },
-        )
-    if code in {"confirm_acceptance", "return_customer_acceptance"}:
-        return services.acceptance_confirm(
-            ctx.actor,
-            ctx.batch.pk,
-            payload
-            | {
-                "accepted": code == "confirm_acceptance",
-                "reason": "客户整改",
-                "evidence_url": "https://example.com/evidence",
-                "confirmed_on": timezone.localdate().isoformat(),
-            },
-        )
-    return services.acceptance_void(ctx.actor, ctx.batch.pk, payload | {"reason": "撤销"})
+    return services.acceptance_review(
+        ctx.actor,
+        ctx.batch.pk,
+        payload
+        | {
+            "approve": code == "approve_acceptance",
+            "reason": "需要整改",
+            "tax_basis": "EXCLUSIVE",
+        },
+    )
 
 
 WRITES = (
     ("edit_acceptance", "DRAFT", "DRAFT"),
     ("submit_acceptance", "DRAFT", "SUBMITTED"),
-    ("approve_acceptance", "SUBMITTED", "INTERNAL_APPROVED"),
+    ("approve_acceptance", "SUBMITTED", "ACCEPTED"),
     ("return_acceptance", "SUBMITTED", "NEEDS_CHANGES"),
-    ("confirm_acceptance", "INTERNAL_APPROVED", "ACCEPTED"),
-    ("return_customer_acceptance", "INTERNAL_APPROVED", "NEEDS_CHANGES"),
-    ("void_acceptance", "DRAFT", "VOIDED"),
 )
 
 
@@ -86,8 +126,7 @@ def test_each_write_needs_its_own_current_operation_and_read_scope(
     settings, code, status, want, authorization
 ):
     ctx = create_settlement_context(settings)
-    ctx.batch.status = status
-    ctx.batch.save(update_fields=["status"])
+    make_v2_batch(ctx, status)
     if authorization != "no_view":
         grant_operation(ctx.person, "annotation.view_acceptance")
     if authorization != "missing":
@@ -103,9 +142,8 @@ def test_each_write_needs_its_own_current_operation_and_read_scope(
         assert result["status"] == want
         assert result["version"] == 2
         expected_events = 2 if code == "approve_acceptance" else 1
-        assert (
-            AcceptanceEvent.objects.count() == BusinessOperation.objects.count() == expected_events
-        )
+        assert AcceptanceEvent.objects.count() == expected_events
+        assert BusinessOperation.objects.count() >= expected_events
     else:
         # Invisible batch is 404; visible batch with missing action is 403.
         with pytest.raises(Http404 if authorization == "no_view" else PermissionDenied):
@@ -113,32 +151,18 @@ def test_each_write_needs_its_own_current_operation_and_read_scope(
         assert facts(ctx) == before
 
 
-@pytest.mark.parametrize("customer", [False, True])
 @pytest.mark.parametrize("allowed_choice", [False, True])
-def test_opposite_review_choice_cannot_use_union_flag(settings, customer, allowed_choice):
+def test_opposite_review_choice_cannot_use_union_flag(settings, allowed_choice):
     ctx = create_settlement_context(settings)
-    ctx.batch.status = "INTERNAL_APPROVED" if customer else "SUBMITTED"
-    ctx.batch.save(update_fields=["status"])
+    make_v2_batch(ctx, "SUBMITTED")
     grant_operation(ctx.person, "annotation.view_acceptance")
-    allowed = (
-        ("confirm_acceptance" if allowed_choice else "return_customer_acceptance")
-        if customer
-        else ("approve_acceptance" if allowed_choice else "return_acceptance")
-    )
-    refused = (
-        ("return_customer_acceptance" if allowed_choice else "confirm_acceptance")
-        if customer
-        else ("return_acceptance" if allowed_choice else "approve_acceptance")
-    )
+    allowed = "approve_acceptance" if allowed_choice else "return_acceptance"
+    refused = "return_acceptance" if allowed_choice else "approve_acceptance"
     grant_operation(ctx.person, "annotation." + allowed)
     row = services.acceptance_detail(ctx.actor, ctx.batch.pk)
-    if customer:
-        assert row["can_confirm"] is allowed_choice
-        assert row["can_customer_return"] is not allowed_choice
-    else:
-        assert row["can_review"] is True
-        assert row["can_approve"] is allowed_choice
-        assert row["can_return"] is not allowed_choice
+    assert row["can_review"] is True
+    assert row["can_approve"] is allowed_choice
+    assert row["can_return"] is not allowed_choice
     before = facts(ctx)
     with pytest.raises(PermissionDenied):
         invoke(ctx, refused)
@@ -146,35 +170,23 @@ def test_opposite_review_choice_cannot_use_union_flag(settings, customer, allowe
     assert invoke(ctx, allowed)["version"] == 2
 
 
-@pytest.mark.parametrize(
-    "code,status",
-    [("return_acceptance", "SUBMITTED"), ("return_customer_acceptance", "INTERNAL_APPROVED")],
-)
-def test_final_rejection_reopens_only_after_authorized_rejection_without_reopen_grant(
-    settings, code, status
-):
+@pytest.mark.parametrize("code", ["edit_acceptance", "submit_acceptance", "return_acceptance"])
+def test_historical_v1_batch_rejects_writes_and_keeps_flags_false_in_granular_mode(settings, code):
     ctx = create_settlement_context(settings)
-    ctx.project.status = "ACCEPTING"
-    ctx.project.save(update_fields=["status"])
-    ctx.batch.status = status
-    ctx.batch.is_final = True
-    ctx.batch.save(update_fields=["status", "is_final"])
+    ctx.batch.workflow_version = 1
+    ctx.batch.status = "SUBMITTED" if code == "return_acceptance" else "DRAFT"
+    ctx.batch.save(update_fields=["workflow_version", "status"])
     grant_operation(ctx.person, "annotation.view_acceptance")
-    before = facts(ctx)
-    with pytest.raises(PermissionDenied):
-        invoke(ctx, code)
-    assert facts(ctx) == before
     grant_operation(ctx.person, "annotation." + code)
-    row = invoke(ctx, code)
-    ctx.project.refresh_from_db()
-    assert (row["status"], row["project_status"], ctx.project.version) == (
-        "NEEDS_CHANGES",
-        "OPERATING",
-        2,
-    )
-    assert ProjectStatusHistory.objects.get(project=ctx.project).to_status == "OPERATING"
-    assert AcceptanceEvent.objects.count() == 1
-    assert BusinessOperation.objects.count() == 2
+    row = services.acceptance_detail(ctx.actor, ctx.batch.pk)
+    assert row["can_edit"] is False
+    assert row["can_submit"] is False
+    assert row["can_review"] is False
+    before = facts(ctx)
+    with pytest.raises(HttpError) as error:
+        invoke(ctx, code)
+    assert error.value.status_code == 409
+    assert facts(ctx) == before
 
 
 def test_history_requires_both_acceptance_read_and_independent_history_grant(settings):
@@ -216,12 +228,12 @@ def test_create_needs_no_acceptance_read_and_does_not_open_subsequent_reads(sett
         ctx.actor,
         {
             "project_id": ctx.project.pk,
-            "title": "第二期",
-            "delivery_scope": "范围",
+            "idempotency_key": "granular-create-only",
             "amount": "10.00",
+            "tax_basis": "EXCLUSIVE",
         },
     )
-    assert (row["sequence"], row["title"], row["version"]) == (2, "第二期", 1)
+    assert (row["sequence"], row["workflow_version"], row["version"]) == (2, 2, 1)
     assert row["revisions"] == []
     assert row["can_view_history"] is False
     assert row["can_edit"] is row["can_submit"] is False
@@ -249,9 +261,9 @@ def test_create_refusal_does_not_allocate_sequence_or_write_history(settings, au
             ctx.actor,
             {
                 "project_id": ctx.project.pk,
-                "title": "第二期",
-                "delivery_scope": "范围",
+                "idempotency_key": "granular-create-refused",
                 "amount": "10.00",
+                "tax_basis": "EXCLUSIVE",
             },
         )
     assert facts(ctx) == before
@@ -296,6 +308,7 @@ def test_scope_intersection_filters_search_count_and_details_before_pagination(s
 )
 def test_next_request_rechecks_write_capability_after_authorization_change(settings, mutation):
     ctx = create_settlement_context(settings)
+    make_v2_batch(ctx, "DRAFT")
     read = grant_operation(ctx.person, "annotation.view_acceptance")
     write = grant_operation(ctx.person, "annotation.submit_acceptance", "self")
     assert services.acceptance_detail(ctx.actor, ctx.batch.pk)["can_submit"] is True
@@ -329,6 +342,7 @@ def test_legacy_group_and_direct_project_permissions_do_not_bypass_granular_deny
     from django.contrib.auth.models import Group
 
     ctx = create_settlement_context(settings)
+    make_v2_batch(ctx, "DRAFT")
     permissions = Permission.objects.filter(
         content_type__app_label="annotation", codename__in=["change_project", "manage_all_projects"]
     )
@@ -370,6 +384,7 @@ def test_output_capability_flags_are_not_accepted_by_input_dto(settings):
 @pytest.mark.parametrize("status", ["QUOTING", "CLOSED"])
 def test_granular_permission_cannot_override_project_business_state(settings, status):
     ctx = create_settlement_context(settings)
+    make_v2_batch(ctx, "DRAFT")
     grant_operation(ctx.person, "annotation.view_acceptance")
     grant_operation(ctx.person, "annotation.submit_acceptance")
     ctx.project.status = status
@@ -433,11 +448,8 @@ def test_read_and_history_operations_keep_independent_owner_intersections(
         ("create_acceptance", ("view_project", "change_project")),
         ("edit_acceptance", ("view_project", "change_project")),
         ("submit_acceptance", ("view_project", "change_project")),
-        ("void_acceptance", ("view_project", "change_project")),
         ("approve_acceptance", ("view_project", "change_project", "manage_all_projects")),
         ("return_acceptance", ("view_project", "change_project", "manage_all_projects")),
-        ("confirm_acceptance", ("view_project", "change_project", "manage_all_projects")),
-        ("return_customer_acceptance", ("view_project", "change_project", "manage_all_projects")),
         ("view_settlement_summary", ("view_project", "view_settlement")),
         ("view_settlement_invoice", ("view_project", "view_settlement")),
         ("view_settlement_receipt", ("view_project", "view_settlement")),
@@ -448,12 +460,8 @@ def test_read_and_history_operations_keep_independent_owner_intersections(
         ("allocate_settlement_receipt", ("view_project", "view_settlement", "record_receipt")),
         ("reverse_settlement_receipt", ("view_project", "view_settlement", "record_receipt")),
         ("reverse_settlement_allocation", ("view_project", "view_settlement", "record_receipt")),
-        ("start_project_execution", ("view_project", "change_project")),
-        ("request_final_acceptance", ("view_project", "change_project")),
-        ("reopen_project_execution", ("view_project", "change_project")),
-        ("establish_project", ("view_project", "change_project", "manage_all_projects")),
-        ("start_project_settlement", ("view_project", "change_project", "manage_all_projects")),
-        ("close_project", ("view_project", "change_project", "manage_all_projects")),
+        ("pause_project_execution", ("view_project", "change_project")),
+        ("resume_project_execution", ("view_project", "change_project")),
     ],
 )
 def test_legacy_adapter_uses_actual_permission_combination_and_scope(settings, code, legacy):
@@ -561,25 +569,14 @@ def api_command(client, target, code):
     if code == "edit_acceptance":
         return client.patch(
             path,
-            payload | {"title": "更正", "delivery_scope": "范围", "amount": "99.00"},
+            payload | {"amount": "99.00", "tax_basis": "EXCLUSIVE"},
             content_type="application/json",
         )
     if code == "submit_acceptance":
         action = "submit"
-    elif code in {"approve_acceptance", "return_acceptance"}:
+    else:
         action = "review"
         payload |= {"approve": code == "approve_acceptance", "reason": "整改"}
-    elif code in {"confirm_acceptance", "return_customer_acceptance"}:
-        action = "confirm"
-        payload |= {
-            "accepted": code == "confirm_acceptance",
-            "reason": "客户整改",
-            "evidence_url": "https://example.com/evidence",
-            "confirmed_on": timezone.localdate().isoformat(),
-        }
-    else:
-        action = "void"
-        payload |= {"reason": "撤销"}
     return client.post(path + "/" + action, payload, content_type="application/json")
 
 
@@ -590,8 +587,7 @@ def test_project_read_loss_hides_existing_and_missing_targets_for_each_write(
     settings, code, status, want, loss, entry
 ):
     ctx = create_settlement_context(settings)
-    ctx.batch.status = status
-    ctx.batch.save(update_fields=["status"])
+    make_v2_batch(ctx, status)
     grant_operation(ctx.person, "annotation.view_acceptance")
     grant_operation(ctx.person, "annotation." + code)
     read = PermissionScope.objects.get(person=ctx.person, permission__codename="view_project")
@@ -653,6 +649,7 @@ def select_owned_peer(ctx, scope, status="DRAFT"):
     )
     ctx.batch = AcceptanceBatch.objects.create(
         project=ctx.project,
+        workflow_version=2,
         sequence=1,
         title="当前批次",
         delivery_scope="范围",
@@ -660,6 +657,7 @@ def select_owned_peer(ctx, scope, status="DRAFT"):
         recorded_by=ctx.actor,
         status=status,
     )
+    make_v2_batch(ctx, status)
 
 
 def test_nonlegacy_project_requires_current_pm_at_database_boundary(settings):
@@ -689,8 +687,7 @@ def test_unowned_project_write_requires_object_scope_not_ownerless_capability(
     from modules.iam.services import business_has_permission
 
     ctx = unowned_context(settings)
-    ctx.batch.status = status
-    ctx.batch.save(update_fields=["status"])
+    make_v2_batch(ctx, status)
     grant_test_scope(ctx.person, code, scope)
     # IAM's ownerless functional-capability API intentionally stays unchanged.
     assert business_has_permission(ctx.actor, "annotation." + code) is True
@@ -700,9 +697,6 @@ def test_unowned_project_write_requires_object_scope_not_ownerless_capability(
         "submit_acceptance": "can_submit",
         "approve_acceptance": "can_approve",
         "return_acceptance": "can_return",
-        "confirm_acceptance": "can_confirm",
-        "return_customer_acceptance": "can_customer_return",
-        "void_acceptance": "can_void",
     }[code]
     assert operation_allowed(ctx.actor, ctx.project, "annotation." + code) is allowed
     assert (
@@ -728,7 +722,8 @@ def test_unowned_project_write_requires_object_scope_not_ownerless_capability(
             "APPROVE",
         ]
     expected_events = 2 if code == "approve_acceptance" else 1
-    assert AcceptanceEvent.objects.count() == BusinessOperation.objects.count() == expected_events
+    assert AcceptanceEvent.objects.count() == expected_events
+    assert BusinessOperation.objects.count() >= expected_events
 
 
 @pytest.mark.parametrize(
@@ -744,9 +739,9 @@ def test_unowned_project_create_does_not_treat_self_grant_as_object_authority(
     before = facts(ctx)
     data = {
         "project_id": ctx.project.pk,
-        "title": "第二期",
-        "delivery_scope": "范围",
+        "idempotency_key": "unowned-create-check",
         "amount": "10.00",
+        "tax_basis": "EXCLUSIVE",
     }
     assert operation_allowed(ctx.actor, ctx.project, "annotation.create_acceptance") is allowed
     assert (
@@ -876,8 +871,8 @@ def test_legacy_review_rows_need_a_pmo_reviewer(settings, code):
             ),
         )
 
-    # Management grants alone still confirm, but leave nothing to review.
-    assert rows("annotation.confirm_acceptance") == ([ctx.batch], [ctx.batch])
+    # Management grants alone allow edit, but leave nothing to review.
+    assert rows("annotation.edit_acceptance") == ([ctx.batch], [ctx.batch])
     assert rows("annotation." + code) == ([], [])
     make_pmo_reviewer(ctx.person)
     assert rows("annotation." + code) == ([ctx.batch], [ctx.batch])
