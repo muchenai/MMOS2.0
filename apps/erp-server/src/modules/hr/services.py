@@ -275,23 +275,35 @@ def backfill_personnel_attachment_archives_action(actor, *, apply=False, after_i
 
 
 def training_checkout_session(request):
-    from .use_cases.training_checkout_identity import checkout_oauth_configured, checkout_principal
-    from .use_cases.training_checkouts import LANGUAGES, LOCATIONS
+    from django.conf import settings
 
-    principal = checkout_principal(request, required=False)
+    from .use_cases.training_checkout_identity import checkout_principal
+    from .use_cases.training_checkouts import LANGUAGES, LOCATIONS, session_training_checkout
+
+    configured = bool(settings.HR_ONBOARDING_ENABLED)
+    submission = None
+    if configured:
+        submission = session_training_checkout(request.session.get("hr_training_checkout_id"))
+        if submission is None:
+            principal = checkout_principal(request, required=False)
+            if principal:
+                submission = own_training_checkout(principal)
     return {
-        "authenticated": bool(principal),
-        "configured": checkout_oauth_configured(),
+        "authenticated": configured,
+        "configured": configured,
         "locations": list(LOCATIONS),
         "languages": list(LANGUAGES),
-        "submission": own_training_checkout(principal) if principal else None,
+        "submission": submission,
     }
 
 
 def submit_personal_training_checkout(request, **payload):
     from .use_cases.training_checkout_identity import checkout_principal
 
-    return submit_training_checkout(checkout_principal(request), **payload)
+    principal = checkout_principal(request, required=False)
+    result = submit_training_checkout(principal, **payload)
+    request.session["hr_training_checkout_id"] = str(result["id"])
+    return result
 
 
 def is_training_checkout_callback(request, state):

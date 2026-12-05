@@ -8,7 +8,6 @@ import {
   Input,
   Radio,
   Select,
-  Space,
   Typography,
 } from "antd";
 import { projectTrainingApi, type CheckoutInput } from "./projectTrainingApi";
@@ -34,25 +33,8 @@ export function TrainingCheckoutPage() {
             action={<Button onClick={session.reload}>重试</Button>}
           />
         )}
-        {new URLSearchParams(window.location.search).has("error") && !data?.authenticated && (
-          <Alert type="error" title="飞书授权未完成，请重新授权" />
-        )}
-        {data && !data.authenticated && (
-          <Space orientation="vertical" size="middle">
-            <Typography.Paragraph>
-              请使用本人飞书账号签退。每个账号只能成功提交一次。
-            </Typography.Paragraph>
-            {!data.configured && (
-              <Alert type="warning" title="飞书签退授权正在配置，请联系培训组织人员" />
-            )}
-            <Button
-              type="primary"
-              disabled={!data.configured}
-              href="/api/v1/hr/training-checkout/oauth/start"
-            >
-              使用飞书授权
-            </Button>
-          </Space>
+        {data && !data.configured && (
+          <Alert type="warning" title="新人签退暂未启用，请联系培训组织人员" />
         )}
         {submission && (
           <>
@@ -62,7 +44,7 @@ export function TrainingCheckoutPage() {
               title="签退已保存"
               description={
                 submission.match_state === "matched"
-                  ? "已关联候选人，请按培训安排继续。"
+                  ? "已关联候选人并标记为已签退，请按培训安排继续。"
                   : "培训组织人员将核对候选人关联，请保留本次提交。"
               }
             />
@@ -70,6 +52,7 @@ export function TrainingCheckoutPage() {
               column={1}
               items={[
                 { key: "name", label: "姓名", children: submission.name },
+                { key: "phone", label: "电话号码", children: submission.phone },
                 { key: "place", label: "培训地点", children: submission.training_location },
                 {
                   key: "intention",
@@ -83,7 +66,7 @@ export function TrainingCheckoutPage() {
             />
           </>
         )}
-        {data?.authenticated && !submission && (
+        {data?.configured && !submission && (
           <Form
             form={form}
             layout="vertical"
@@ -92,6 +75,9 @@ export function TrainingCheckoutPage() {
             }}
             disabled={mutation.pending}
           >
+            <Typography.Paragraph type="secondary">
+              请填写本人姓名与面试登记一致的电话号码完成签退。每人仅需提交一次。
+            </Typography.Paragraph>
             <Form.Item
               name="name"
               label="姓名"

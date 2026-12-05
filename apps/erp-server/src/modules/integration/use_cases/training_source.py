@@ -17,6 +17,7 @@ def write_candidate_training_source(source, record_id, values, *, transport=None
         "first_day_status",
         "training_result",
         "source_subsidy_days",
+        "source_checkout_status",
     }:
         raise ValueError("training_mapping_unavailable")
     try:
@@ -28,12 +29,21 @@ def write_candidate_training_source(source, record_id, values, *, transport=None
         columns = field_metadata(
             reader.fields(),
             mapping,
-            {"first_day_status": 3, "training_result": 3, "source_subsidy_days": 2},
+            {
+                "first_day_status": 3,
+                "training_result": 3,
+                "source_subsidy_days": 2,
+                "source_checkout_status": 3,
+            },
         )
         fields = {}
         for key, value in values.items():
             if key == "source_subsidy_days":
                 fields[columns[key]["field_name"]] = float(Decimal(value))
+            elif key == "source_checkout_status":
+                if value != "已签退":
+                    raise ValueError("training_mapping_unavailable")
+                fields[columns[key]["field_name"]] = value
             else:
                 if (
                     value not in {"培训中", "岗前培训中放弃", "通过", "淘汰"}

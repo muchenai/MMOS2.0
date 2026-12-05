@@ -52,11 +52,23 @@ def test_training_write_uses_only_confirmed_candidate_fields_and_preserves_zero(
             }
         }
     ]
+    services.write_candidate_training_source(
+        config.source,
+        "recCandidate",
+        {"first_day_status": "培训中", "source_checkout_status": "已签退"},
+        transport=httpx.MockTransport(endpoint),
+    )
+    assert writes[-1] == {
+        "fields": {
+            "first_day_status": "培训中",
+            "source_checkout_status": "已签退",
+        }
+    }
     with pytest.raises(ValueError, match="training_mapping_unavailable"):
         services.write_candidate_training_source(
             config.source,
             "recCandidate",
-            {"source_checkout_status": "已签退"},
+            {"source_checkout_status": "未签退"},
             transport=httpx.MockTransport(endpoint),
         )
     verified_configuration.FEISHU_TRAINING_WRITE_ENABLED = False

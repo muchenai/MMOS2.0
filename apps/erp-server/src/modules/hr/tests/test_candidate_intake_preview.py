@@ -75,10 +75,10 @@ def test_candidate_batch_date_rejects_ambiguous_local_time():
 )
 def test_supplement_selects_source_rows_without_scheduled_status_gate(criteria, expected):
     rows = [
-        CandidateSourceRow("internal", "R1", date(2026, 11, 11), None, False, name="Lee"),
+        CandidateSourceRow("internal", "R1", date(2026, 11, 11), None, False, name="【测试】Lee"),
         CandidateSourceRow("external", "R2", DAY, None, True, name="Lee"),
         CandidateSourceRow("other", "R1", DAY, None, False, name="Other"),
-        CandidateSourceRow("unknown", "R3", DAY, None, None, name="Lee"),
+        CandidateSourceRow("unknown", "R3", DAY, None, None, name="lee-2"),
     ]
     results = preview_candidate_supplement(rows, criteria=criteria, recruitment_sources={})
     assert [row.source_record_id for row in results] == expected

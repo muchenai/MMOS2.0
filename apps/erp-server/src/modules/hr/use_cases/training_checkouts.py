@@ -2,6 +2,7 @@
 
 import hashlib
 import re
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
@@ -84,6 +85,17 @@ def own_training_checkout(principal):
     return checkout_public_row(row) if row else None
 
 
+def session_training_checkout(checkout_id):
+    if not checkout_id:
+        return None
+    try:
+        public_id = UUID(str(checkout_id))
+    except (TypeError, ValueError):
+        return None
+    row = TrainingCheckout.objects.filter(public_id=public_id).first()
+    return checkout_public_row(row) if row else None
+
+
 def _match_issue(candidate):
     source = candidate.formal_source.snapshot
     if source.get("first_day_status") in {"通过", "淘汰"} or source.get("training_result") in {
@@ -150,9 +162,13 @@ def _attach(checkout, candidate, *, actor=None, reason=""):
         **candidate.details,
         "training_flow": "project_v1",
         "first_day_status": status,
+        "source_checkout_status": "已签退",
     }
     candidate.save(update_fields=["details", "updated_at"])
-    queue_training_writeback(candidate, {"first_day_status": status})
+    queue_training_writeback(
+        candidate,
+        {"first_day_status": status, "source_checkout_status": "已签退"},
+    )
     record_business_operation(
         actor=actor,
         action="training_checkout.matched",
@@ -170,17 +186,30 @@ def _attach(checkout, candidate, *, actor=None, reason=""):
 
 
 @transaction.atomic
-def submit_training_checkout(principal, **payload):
+def submit_training_checkout(principal=None, **payload):
     if not settings.HR_ONBOARDING_ENABLED:
         raise HttpError(404, "新人签退尚未启用")
+    now = timezone.now()
+    business_date = now.astimezone(BUSINESS_TZ).date()
+    name = payload["name"].strip()
+    phone = normalized_phone(payload["phone"])
+    reason = (payload.get("decline_reason") or "").strip()
+    if principal is None:
+        if not name or not re.fullmatch(r"\+?\d{6,20}", phone):
+            raise HttpError(422, "请填写姓名和与面试登记一致的电话号码")
+        principal = {
+            "app_id": "public_form",
+            "tenant_key": business_date.isoformat(),
+            "open_id": phone,
+        }
+        is_public_form = True
+    else:
+        is_public_form = False
     key = checkout_identity_key(principal)
     lock_local_candidate_updates()
     previous = TrainingCheckout.objects.filter(identity_key=key).first()
     if previous:
         return checkout_public_row(previous)
-    name = payload["name"].strip()
-    phone = normalized_phone(payload["phone"])
-    reason = (payload.get("decline_reason") or "").strip()
     if not name or not re.fullmatch(r"\+?\d{6,20}", phone):
         raise HttpError(422, "请填写姓名和与面试登记一致的电话号码")
     if payload["training_location"] not in LOCATIONS or payload.get("language", "") not in (
@@ -194,7 +223,23 @@ def submit_training_checkout(principal, **payload):
         and not reason
     ):
         raise HttpError(422, "放弃培训时请填写原因")
-    now = timezone.now()
+    candidates = [
+        c
+        for c in arrival_candidates(business_date)
+        .select_for_update()
+        .filter(details__name=name)
+        .select_related("formal_source")
+        if normalized_phone(c.details.get("phone") or "") == phone
+    ]
+    if is_public_form and len(candidates) == 1:
+        existing_matched = (
+            candidates[0]
+            .training_checkouts.filter(match_state="matched")
+            .order_by("-submitted_at")
+            .first()
+        )
+        if existing_matched is not None:
+            return checkout_public_row(existing_matched)
     try:
         with transaction.atomic():
             checkout = TrainingCheckout.objects.create(
@@ -209,18 +254,10 @@ def submit_training_checkout(principal, **payload):
                 decline_reason=reason,
                 language=payload.get("language") or "",
                 submitted_at=now,
-                business_date=now.astimezone(BUSINESS_TZ).date(),
+                business_date=business_date,
             )
     except IntegrityError:
         return checkout_public_row(TrainingCheckout.objects.get(identity_key=key))
-    candidates = [
-        c
-        for c in arrival_candidates(checkout.business_date)
-        .select_for_update()
-        .filter(details__name=name)
-        .select_related("formal_source")
-        if normalized_phone(c.details.get("phone") or "") == phone
-    ]
     if len(candidates) == 1:
         _attach(checkout, candidates[0])
     else:

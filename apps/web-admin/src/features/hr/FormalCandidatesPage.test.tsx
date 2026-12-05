@@ -70,7 +70,7 @@ it("sends combined filters and paging to the API and shows source values separat
   await screen.findByRole("button", { name: "查看 候选甲" });
   expect(screen.queryByRole("button", { name: candidate.name })).not.toBeInTheDocument();
   expect(screen.getAllByRole("columnheader").map(column => column.textContent)).toEqual([
-    "员工编号", "招聘编号", "姓名", "应聘岗位", "工作地点", "需求项目", "招聘联络人", "到岗日期", "第一天状态", "培训结果评定", "操作",
+    "员工编号", "招聘编号", "姓名", "应聘岗位", "工作地点", "需求项目", "招聘联络人", "到岗日期", "培训进度与结果", "操作",
   ]);
   expect(screen.getByText(candidate.employee_no)).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "同步任务" })).not.toBeInTheDocument();
@@ -264,7 +264,7 @@ it("retries a pending onboarding link independently of assessment permission", a
 it("directly accepts a name-only supplement and shows a pending receipt", async () => {
   render(<FormalCandidatesPage syncPermissions={{ view: false, sync: false, supplement: true }} />);
   fireEvent.click(screen.getByRole("button", { name: "同步任务" }));
-  fireEvent.change(screen.getByPlaceholderText("完整姓名"), { target: { value: "候选甲" } });
+  fireEvent.change(screen.getByPlaceholderText("姓名或关键字"), { target: { value: "候选甲" } });
   fireEvent.click(screen.getByRole("button", { name: "提交补采" }));
   expect(await screen.findByText("任务已受理，正在等待处理结果")).toBeInTheDocument();
   expect(api.requestCandidateSync).toHaveBeenCalledWith(expect.objectContaining({
@@ -272,6 +272,39 @@ it("directly accepts a name-only supplement and shows a pending receipt", async 
   }));
   expect(api.candidateSyncJobs).not.toHaveBeenCalled();
   expect(api.candidateSyncJob).not.toHaveBeenCalled();
+});
+
+it("unifies date and name inputs into one sync/supplement form when both permissions exist", async () => {
+  api.candidateSyncJobs.mockResolvedValue({ last_complete_read_at: null, total: 0, items: [] });
+  api.candidateSyncJob.mockResolvedValue({
+    id: "accepted-job", kind: "supplement", business_date: "2026-12-05", state: "PENDING",
+    read_complete: false, mapping_version: 1, total: 0, results: [], counts: {}, can_retry: false,
+  });
+  render(<FormalCandidatesPage syncPermissions={{ view: true, sync: true, supplement: true }} />);
+  fireEvent.click(screen.getByRole("button", { name: "同步任务" }));
+  const dialog = await dialogForTitle("正式候选同步任务");
+  expect(within(dialog).getAllByPlaceholderText("开始日期")).toHaveLength(1);
+  expect(within(dialog).queryByText("报到日期区间")).not.toBeInTheDocument();
+  expect(within(dialog).getByRole("button", { name: "同步 / 补采" })).toBeVisible();
+
+  fireEvent.change(within(dialog).getByPlaceholderText("姓名或关键字"), { target: { value: "MMOS测试" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "同步 / 补采" }));
+  await waitFor(() => expect(api.requestCandidateSync).toHaveBeenLastCalledWith(
+    expect.objectContaining({ kind: "supplement", name: "MMOS测试" }),
+  ));
+
+  fireEvent.change(within(dialog).getByPlaceholderText("姓名或关键字"), { target: { value: "" } });
+  const startInput = within(dialog).getByPlaceholderText("开始日期");
+  const endInput = within(dialog).getByPlaceholderText("结束日期");
+  fireEvent.mouseDown(startInput);
+  fireEvent.change(startInput, { target: { value: "2026-12-04" } });
+  fireEvent.keyDown(startInput, { key: "Enter", code: "Enter" });
+  fireEvent.change(endInput, { target: { value: "2026-12-05" } });
+  fireEvent.keyDown(endInput, { key: "Enter", code: "Enter" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "同步 / 补采" }));
+  await waitFor(() => expect(api.requestCandidateSync).toHaveBeenLastCalledWith(
+    expect.objectContaining({ kind: "arrival", arrival_from: "2026-12-04", arrival_through: "2026-12-05" }),
+  ));
 });
 
 it("formats source timestamps in YYYY-MM-DD HH:mm and hides raw Feishu record IDs", async () => {
@@ -352,6 +385,15 @@ it.each([
   fireEvent.click(screen.getByRole("button", { name: "查看 候选甲" }));
   const dialog = await dialogForTitle("候选甲");
   expect(within(dialog).getAllByText(expectedLabel).length).toBeGreaterThanOrEqual(1);
+});
+
+it.each([
+  [{ training_flow: "project_v1", first_day_status: "岗前培训中放弃", project_training: null }, "岗前培训中放弃"],
+  [{ training_flow: "project_v1", first_day_status: "培训中", project_training: { ...projectTraining, overdue: true } }, "培训中（逾期未评定）"],
+])("displays merged training progress and result states cleanly: %#", async (overrides, expectedLabel) => {
+  useRow(overrides);
+  render(<FormalCandidatesPage syncPermissions={closedActions} />);
+  expect(await screen.findByRole("cell", { name: expectedLabel })).toBeVisible();
 });
 
 it("displays arrival_date column and submits/resets arrival_from and arrival_to filters", async () => {

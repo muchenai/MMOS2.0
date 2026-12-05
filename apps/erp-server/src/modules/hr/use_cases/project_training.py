@@ -247,7 +247,10 @@ def assess_project_training(
         "onboarding_id": None,
     }
     if outcome == "eliminated":
-        days = project_subsidy_days(subsidy_days, enrollment.locked_days)
+        max_subsidy_days = (
+            enrollment.locked_days if day is None else min(day, enrollment.locked_days)
+        )
+        days = project_subsidy_days(subsidy_days, max_subsidy_days)
         result.update(
             subsidy_days=format(days, "f"),
             subsidy_amount=format(days * 80, "f"),
@@ -259,7 +262,7 @@ def assess_project_training(
                     candidate.pk,
                     basis="project_elimination",
                     days=days,
-                    maximum=enrollment.locked_days,
+                    maximum=max_subsidy_days,
                     actor_id=actor.pk,
                 )
         except DatabaseError:

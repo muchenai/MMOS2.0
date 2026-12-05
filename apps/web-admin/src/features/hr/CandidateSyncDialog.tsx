@@ -6,7 +6,7 @@ import { hrApi, type CandidateSyncInput, type CandidateSyncJob } from "./api";
 import { candidateIssue, formatSourceTime } from "./candidateSourceLabels";
 
 export type CandidateSyncPermissions = { view: boolean; sync: boolean; supplement: boolean };
-type SupplementValues = { name?: string; arrival?: [Dayjs | null, Dayjs | null] | null };
+type SyncFormValues = { name?: string; arrival?: [Dayjs | null, Dayjs | null] | null };
 const kindLabels = { regular: "常规新增", refresh: "已知记录刷新", supplement: "人事补采", arrival: "到岗区间同步" };
 const stateLabels = { PENDING: "待执行", RUNNING: "处理中", PARTIAL: "部分完成", FAILED: "失败", SUCCEEDED: "完成" };
 const outcomeLabels: Record<string, string> = {
@@ -74,22 +74,47 @@ export function CandidateSyncDialog({ permissions, close, refreshCandidates }: {
     });
   }
 
-  function supplement({ name, arrival }: SupplementValues) {
+  function submitUnified({ name, arrival }: SyncFormValues) {
     const normalized = name?.trim();
     const start = arrival?.[0];
     const end = arrival?.[1];
     if ((start && !end) || (!start && end)) {
-      setError("请选择完整的报到日期区间。");
+      setError("请选择完整的人员到岗日期区间。");
       return;
     }
-    if (!normalized && (!start || !end)) {
-      setError("请填写姓名或完整的报到日期区间。");
+    if (permissions.supplement && normalized) {
+      submit({
+        kind: "supplement",
+        name: normalized,
+        arrival_from: start?.format("YYYY-MM-DD"),
+        arrival_through: end?.format("YYYY-MM-DD"),
+      });
+      return;
+    }
+    if (permissions.sync) {
+      if (!start || !end) {
+        setError(
+          permissions.supplement
+            ? "请填写姓名或选择完整的人员到岗日期区间。"
+            : "请选择完整的人员到岗日期区间。",
+        );
+        return;
+      }
+      submit({
+        kind: "arrival",
+        arrival_from: start.format("YYYY-MM-DD"),
+        arrival_through: end.format("YYYY-MM-DD"),
+      });
+      return;
+    }
+    if (!start || !end) {
+      setError("请填写姓名或完整的人员到岗日期区间。");
       return;
     }
     submit({
-      kind: "supplement", name: normalized || undefined,
-      arrival_from: start?.format("YYYY-MM-DD"),
-      arrival_through: end?.format("YYYY-MM-DD"),
+      kind: "supplement",
+      arrival_from: start.format("YYYY-MM-DD"),
+      arrival_through: end.format("YYYY-MM-DD"),
     });
   }
 
@@ -107,25 +132,15 @@ export function CandidateSyncDialog({ permissions, close, refreshCandidates }: {
       {(error || mutation.error || job.error || history.error) && <Alert type="error"
         title={error || mutation.error?.message || job.error?.message || history.error?.message} />}
       {accepted && (!state || inProgress(state)) && <Alert type="info" title="任务已受理，正在等待处理结果" />}
-      {permissions.sync && <Space wrap>
-        <Form<{ arrival?: [Dayjs | null, Dayjs | null] | null }> layout="inline" onFinish={({ arrival }) => {
-          const start = arrival?.[0];
-          const end = arrival?.[1];
-          if (!start || !end) {
-            setError("请选择完整的日期区间。");
-            return;
-          }
-          submit({ kind: "arrival", arrival_from: start.format("YYYY-MM-DD"), arrival_through: end.format("YYYY-MM-DD") });
-        }}>
-          <Form.Item name="arrival" label="人员到岗日期" rules={[{ required: true, message: "请选择完整日期区间" }]}><DatePicker.RangePicker /></Form.Item>
-          <Button type="primary" htmlType="submit" loading={mutation.pending}>手动同步</Button>
-        </Form>
-        <Button disabled={mutation.pending} onClick={() => submit({ kind: "refresh" })}>刷新已知记录</Button>
-      </Space>}
-      {permissions.supplement && <Form<SupplementValues> layout="inline" onFinish={supplement}>
-        <Form.Item name="name" label="姓名"><Input placeholder="完整姓名" maxLength={128} allowClear /></Form.Item>
-        <Form.Item name="arrival" label="报到日期区间"><DatePicker.RangePicker /></Form.Item>
-        <Button type="primary" htmlType="submit" loading={mutation.pending}>提交补采</Button>
+      {(permissions.sync || permissions.supplement) && <Form<SyncFormValues> layout="inline" onFinish={submitUnified}>
+        {permissions.supplement && <Form.Item name="name" label="姓名"><Input placeholder="姓名或关键字" maxLength={128} allowClear /></Form.Item>}
+        <Form.Item name="arrival" label="人员到岗日期"><DatePicker.RangePicker allowEmpty={[true, true]} /></Form.Item>
+        <Space wrap>
+          <Button type="primary" htmlType="submit" loading={mutation.pending}>
+            {permissions.sync && permissions.supplement ? "同步 / 补采" : permissions.sync ? "手动同步" : "提交补采"}
+          </Button>
+          {permissions.sync && <Button disabled={mutation.pending} onClick={() => submit({ kind: "refresh" })}>刷新已知记录</Button>}
+        </Space>
       </Form>}
       {permissions.view && !jobId && <>
         <Descriptions size="small" items={[{

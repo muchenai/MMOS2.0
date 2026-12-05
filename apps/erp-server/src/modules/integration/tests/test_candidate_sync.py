@@ -604,6 +604,47 @@ def test_manual_arrival_interval_refreshes_a_rescheduled_known_record(
     )
 
 
+@pytest.mark.django_db
+def test_supplement_name_filter_uses_contains_and_allows_partial_match(
+    verified_configuration, monkeypatch
+):
+    from modules.integration.feishu.candidate_reader import source_conditions
+
+    actor, _ = create_ready_actor(verified_configuration, suffix="supplement-partial")
+    actor.user_permissions.add(
+        Permission.objects.get(
+            content_type__app_label="integration", codename="supplement_candidates"
+        )
+    )
+    recorded = []
+
+    class Reader:
+        def __init__(self, source):
+            pass
+
+        def verify_candidate_schema(self, mapping):
+            return {key: key for key in mapping}, {"工程师", "兼职"}
+
+        def search_page(self, names, conditions, *, cursor=""):
+            recorded.append(conditions)
+            return [raw_record("recPartial", name="【测试】MMOS测试")], "", 1
+
+    monkeypatch.setattr(candidate_sync, "CandidateReader", Reader)
+    assert source_conditions(
+        {"name": "姓名"}, "supplement", MIDNIGHT.date(), {"name": "MMOS测试"}
+    ) == [{"field_name": "姓名", "operator": "contains", "value": ["MMOS测试"]}]
+    receipt = candidate_sync.request_candidate_sync(
+        actor,
+        kind="supplement",
+        request_key="partial-name-job",
+        name="mmos测试",
+    )
+    job = CandidateSyncJob.objects.get(public_id=receipt["id"])
+    assert candidate_sync.run_candidate_sync(job.pk) == "PARTIAL"
+    assert recorded == [[{"field_name": "name", "operator": "contains", "value": ["mmos测试"]}]]
+    assert Candidate.objects.get().details["name"] == "【测试】MMOS测试"
+
+
 def test_personnel_type_is_preferred_for_part_time_classification():
     config = type("Config", (), {"internal_roles": frozenset({"工程师"})})()
     assert (

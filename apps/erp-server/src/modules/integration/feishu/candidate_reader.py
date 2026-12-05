@@ -139,7 +139,7 @@ def source_conditions(names, kind, day, conditions):
     if kind == "regular":
         result.append(_condition(names["first_day_status"], "is", "培训中"))
     if conditions.get("name"):
-        result.append(_condition(names["name"], "is", conditions["name"]))
+        result.append(_condition(names["name"], "contains", conditions["name"]))
     if not result:
         raise ContractClientError("candidate_filter_required")
     return result

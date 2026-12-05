@@ -171,8 +171,11 @@ def _valid_new_observation(kind, snapshot, business_date, conditions):
         )
     if kind not in {"supplement", "arrival"}:
         return False
-    if conditions.get("name") and snapshot.get("name") != conditions["name"]:
-        return False
+    if conditions.get("name"):
+        expected_name = conditions["name"].strip().casefold()
+        actual_name = (snapshot.get("name") or "").strip().casefold()
+        if expected_name and expected_name not in actual_name:
+            return False
     if conditions.get("arrival_from"):
         arrival = snapshot.get("arrival_date")
         return bool(

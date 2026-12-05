@@ -291,7 +291,7 @@ export function ProjectTrainingPanel({
             逐日培训评定
           </Typography.Title>
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            已过日期系统自动判定为“已完成”；任一天选“培训通过”立即进入入职清单，选“培训淘汰”需核定补贴天数（0 至{" "}
+            已过日期系统自动判定为“已完成”；任一天选“培训通过”立即进入入职清单，选“培训淘汰”需核定补贴天数（0 至淘汰当天，最多{" "}
             {training.locked_days} 天）。
           </Typography.Text>
         </Space>
@@ -432,46 +432,63 @@ export function ProjectTrainingPanel({
           )}
         </Modal>
       )}
-      {eliminatingDay !== undefined && (
-        <Modal
-          open
-          centered
-          title={
-            eliminatingDay > 0
-              ? `${dayLabel(eliminatingDay)}不通过 · 项目淘汰补贴核定`
-              : "项目淘汰补贴核定"
-          }
-          footer={null}
-          onCancel={() => !mutation.pending && setEliminatingDay(undefined)}
-        >
-          <Form<{ days: number }>
-            layout="vertical"
-            onFinish={(values) =>
-              submit("eliminated", values.days, eliminatingDay > 0 ? eliminatingDay : undefined)
+      {eliminatingDay !== undefined && (() => {
+        const maxSubsidyDays =
+          eliminatingDay > 0 ? Math.min(eliminatingDay, training.locked_days) : training.locked_days;
+        return (
+          <Modal
+            open
+            centered
+            destroyOnHidden
+            title={
+              eliminatingDay > 0
+                ? `${dayLabel(eliminatingDay)}不通过 · 项目淘汰补贴核定`
+                : "项目淘汰补贴核定"
             }
+            footer={null}
+            onCancel={() => !mutation.pending && setEliminatingDay(undefined)}
           >
-            <Form.Item
-              name="days"
-              label="实际培训补贴天数"
-              extra={`本次最多 ${training.locked_days} 天，0 天有效。按 80 元/天计算。`}
-              rules={[{ required: true, message: "请核定补贴天数" }]}
+            <Form<{ days: number }>
+              key={eliminatingDay}
+              layout="vertical"
+              onFinish={(values) =>
+                submit("eliminated", values.days, eliminatingDay > 0 ? eliminatingDay : undefined)
+              }
             >
-              <InputNumber
-                min={0}
-                max={training.locked_days}
-                precision={8}
-                style={{ width: "100%" }}
-              />
-            </Form.Item>
-            {mutation.error && (
-              <Alert type="error" title={mutation.error.message} style={{ marginBottom: 12 }} />
-            )}
-            <Button type="primary" danger htmlType="submit" loading={mutation.pending}>
-              确认淘汰
-            </Button>
-          </Form>
-        </Modal>
-      )}
+              <Form.Item
+                name="days"
+                label="实际培训补贴天数"
+                extra={
+                  eliminatingDay > 0
+                    ? `${dayLabel(eliminatingDay)}淘汰最多补贴 ${maxSubsidyDays} 天，0 天有效。按 80 元/天计算。`
+                    : `本次最多 ${training.locked_days} 天，0 天有效。按 80 元/天计算。`
+                }
+                rules={[
+                  { required: true, message: "请核定补贴天数" },
+                  {
+                    validator: (_, value) =>
+                      value === undefined || value === null || (value >= 0 && value <= maxSubsidyDays)
+                        ? Promise.resolve()
+                        : Promise.reject(new Error(`补贴天数不能超过 ${maxSubsidyDays} 天`)),
+                  },
+                ]}
+              >
+                <InputNumber
+                  min={0}
+                  precision={8}
+                  style={{ width: "100%" }}
+                />
+              </Form.Item>
+              {mutation.error && (
+                <Alert type="error" title={mutation.error.message} style={{ marginBottom: 12 }} />
+              )}
+              <Button type="primary" danger htmlType="submit" loading={mutation.pending}>
+                确认淘汰
+              </Button>
+            </Form>
+          </Modal>
+        );
+      })()}
     </Space>
   );
 }

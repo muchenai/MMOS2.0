@@ -55,8 +55,11 @@ class CandidateSupplementCriteria:
 
     # 同时填写姓名和日期时，记录须满足两个条件。
     def matches(self, row: CandidateSourceRow) -> bool:
-        if self.name and self.name.strip() and row.name != self.name.strip():
-            return False
+        if self.name and self.name.strip():
+            expected_name = self.name.strip().casefold()
+            actual_name = (row.name or "").strip().casefold()
+            if expected_name not in actual_name:
+                return False
         if self.arrival_from is None or self.arrival_through is None:
             return True
         return (

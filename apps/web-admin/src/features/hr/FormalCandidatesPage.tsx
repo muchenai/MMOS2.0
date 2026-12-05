@@ -40,6 +40,18 @@ function textOrDash(value: unknown): string {
 
 type CandidateRow = Awaited<ReturnType<typeof hrApi.candidatePage>>["items"][number];
 
+function candidateListTrainingStatus(row: CandidateRow): string {
+  if (row.training_flow === "project_v1") {
+    if (!row.project_training && row.first_day_status === "岗前培训中放弃") {
+      return "岗前培训中放弃";
+    }
+    if (row.project_training?.state === "training" && row.project_training.overdue) {
+      return "培训中（逾期未评定）";
+    }
+  }
+  return candidateTrainingResult(row);
+}
+
 function rowAction(row: CandidateRow) {
   const canAssess = row.training_flow === "project_v1" && row.can_edit && candidateTrainingPhase(row) !== "评定结果";
   const canCorrectHistory = row.can_correct && Boolean(row.day_two_outcome || row.day_one_outcome === "eliminated");
@@ -150,7 +162,7 @@ export function FormalCandidatesPage({ syncPermissions, navigate }: {
       </section>
     </Form>
     {records.error && <Alert type="error" title={records.error.message} style={{ marginBottom: 12 }} />}
-    <Table rowKey="id" sticky loading={records.loading} dataSource={records.data?.items ?? []} scroll={{ x: 1472 }}
+    <Table rowKey="id" sticky loading={records.loading} dataSource={records.data?.items ?? []} scroll={{ x: 1382 }}
       pagination={{
         current: query.page, pageSize: query.page_size, total: records.data?.total ?? 0,
         showSizeChanger: true, onChange: (page, page_size) => setQuery({ ...query, page, page_size }),
@@ -177,8 +189,7 @@ export function FormalCandidatesPage({ syncPermissions, navigate }: {
         } },
         { title: "招聘联络人", dataIndex: "recruiter", width: 108, render: textOrDash },
         { title: "到岗日期", dataIndex: "arrival_date", width: 112, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: textOrDash },
-        { title: "第一天状态", dataIndex: "first_day_status", width: 112, render: value => value || "待确定" },
-        { title: "培训结果评定", key: "training", width: 126, render: (_, row) => candidateTrainingResult(row) },
+        { title: "培训进度与结果", key: "training", width: 148, render: (_, row) => candidateListTrainingStatus(row) },
         { title: "操作", key: "actions", width: 84, fixed: "right", render: (_, row) => {
           const label = rowAction(row);
           return <Button type="link" id={`candidate-action-${row.id}`} aria-label={`${label} ${row.name || "姓名待核对"}`}
