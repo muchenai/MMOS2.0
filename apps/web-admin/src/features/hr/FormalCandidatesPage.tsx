@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { EntityListPage } from "@mmos/ui";
-import { Alert, Button, Collapse, Descriptions, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Typography } from "antd";
+import { Alert, Button, Collapse, DatePicker, Descriptions, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Typography } from "antd";
+import type { Dayjs } from "dayjs";
 import { CandidateArrivals, CandidateCheckouts, TrainingCheckoutCode } from "./CandidateActivities";
 import { useMutation, useResource } from "../projects/useResource";
 import { CandidateSyncDialog, type CandidateSyncPermissions } from "./CandidateSyncDialog";
@@ -39,21 +40,77 @@ function textOrDash(value: unknown): string {
 
 type CandidateRow = Awaited<ReturnType<typeof hrApi.candidatePage>>["items"][number];
 
-function rowAction(row: CandidateRow) {
-  const canAssess = row.training_flow === "project_v1" && row.can_edit && candidateTrainingPhase(row) !== "评定结果";
-  const canCorrectHistory = row.can_correct && Boolean(row.day_two_outcome || row.day_one_outcome === "eliminated");
-  const canIssueLink = row.can_issue_material_link && !row.material_intake_id;
-  const canVerify = !row.formal && row.can_verify_number && row.recruitment_number && row.day_two_outcome === "passed" &&
-    (!row.has_onboarding || row.onboarding_link_issue);
-  return canAssess || canCorrectHistory || row.can_assign_scope || row.can_retry_training_link || canVerify || canIssueLink ? "办理" : "查看";
+function candidateListTrainingStatus(row: CandidateRow): string {
+  if (row.training_flow === "project_v1") {
+    if (!row.project_training && row.first_day_status === "岗前培训中放弃") {
+      return "岗前培训中放弃";
+    }
+    if (row.project_training?.state === "training" && row.project_training.overdue) {
+      return "培训中（逾期未评定）";
+    }
+  }
+  return candidateTrainingResult(row);
 }
+
+type PendingAction = {
+  key: "assess" | "assign_scope" | "retry_link" | "verify" | "correct" | "issue_material_link";
+  shortLabel: string;
+  hint: string;
+};
+
+type CandidateActionTarget = Parameters<typeof candidateTrainingPhase>[0] &
+  Pick<
+    CandidateRow,
+    | "can_edit"
+    | "can_assign_scope"
+    | "can_verify_number"
+    | "onboarding_link_issue"
+    | "can_correct"
+    | "can_issue_material_link"
+    | "material_intake_id"
+  >;
+
+function candidatePendingActions(row: CandidateActionTarget): PendingAction[] {
+  const items: PendingAction[] = [];
+  if (row.training_flow === "project_v1" && row.can_edit && candidateTrainingPhase(row) !== "评定结果") {
+    items.push({ key: "assess", shortLabel: "待培训评定", hint: "请完成下方逐日培训评定" });
+  }
+  if (row.can_assign_scope) {
+    items.push({ key: "assign_scope", shortLabel: "待核对归属", hint: "缺少已匹配培训归属，请先核对培训项目或部门" });
+  }
+  if (row.can_retry_training_link) {
+    items.push({ key: "retry_link", shortLabel: "待重试关联", hint: "培训通过后入职清单关联异常，请点击「重试入职关联」" });
+  }
+  if (
+    !row.formal &&
+    row.can_verify_number &&
+    row.recruitment_number &&
+    row.day_two_outcome === "passed" &&
+    (!row.has_onboarding || row.onboarding_link_issue)
+  ) {
+    items.push({ key: "verify", shortLabel: "待核验编号", hint: "请核验招聘编号以推进后续入职流程" });
+  }
+  if (row.can_correct && Boolean(row.day_two_outcome || row.day_one_outcome === "eliminated")) {
+    items.push({ key: "correct", shortLabel: "可更正结果", hint: "如需调整已评定历史结果，可使用更正操作" });
+  }
+  if (row.can_issue_material_link && !row.material_intake_id) {
+    items.push({
+      key: "issue_material_link",
+      shortLabel: "待发资料链接",
+      hint: "候选人尚未提交入职资料，可生成链接发送给候选人填写",
+    });
+  }
+  return items;
+}
+
+type CandidateFilterValues = CandidateQuery & { arrival_range?: [Dayjs | null, Dayjs | null] | null };
 
 export function FormalCandidatesPage({ syncPermissions, navigate }: {
   syncPermissions: CandidateSyncPermissions;
   navigate?: (path: string) => void;
 }) {
   const initialSearch = new URLSearchParams(window.location.search).get("recruitment_number")?.trim();
-  const [form] = Form.useForm<CandidateQuery>();
+  const [form] = Form.useForm<CandidateFilterValues>();
   const [query, setQuery] = useState<CandidateQuery>({ q: initialSearch, page: 1, page_size: 20 });
   const [detailId, setDetailId] = useState<number>();
   const [detailOpen, setDetailOpen] = useState(false);
@@ -81,6 +138,9 @@ export function FormalCandidatesPage({ syncPermissions, navigate }: {
       recruiter: undefined,
       first_day: undefined,
       result: undefined,
+      arrival_range: undefined,
+      arrival_from: undefined,
+      arrival_to: undefined,
     });
     setQuery({ page: 1, page_size: query.page_size });
   }
@@ -91,7 +151,7 @@ export function FormalCandidatesPage({ syncPermissions, navigate }: {
     stickyLayers={candidateStickyLayers}
     actions={<Space wrap>
       <TrainingCheckoutCode />
-      {canUseSync && <Button onClick={() => setSyncOpen(true)}>同步任务</Button>}
+      {canUseSync && <Button onClick={() => setSyncOpen(true)}>从飞书同步</Button>}
     </Space>}
   >
     <Tabs className="formal-candidates-tabs" activeKey={tab} onChange={setTab} items={[
@@ -99,14 +159,23 @@ export function FormalCandidatesPage({ syncPermissions, navigate }: {
       { key: "unsigned", label: "未签退跟进" }, { key: "checkouts", label: "已签退人员" },
     ]} />
     {tab === "candidates" && <>
-    <Form<CandidateQuery>
+    <Form<CandidateFilterValues>
       form={form}
       className="formal-candidates-filter-form"
       layout="vertical"
       initialValues={{ q: initialSearch }}
       onFinish={values => {
-        const fields = Object.fromEntries(queryFields.map(([key]) => [key, values[key]?.trim()]));
-        setQuery({ ...values, ...fields, q: values.q?.trim(), page: 1, page_size: query.page_size });
+        const { arrival_range, ...rest } = values;
+        const fields = Object.fromEntries(queryFields.map(([key]) => [key, rest[key]?.trim()]));
+        setQuery({
+          ...rest,
+          ...fields,
+          q: rest.q?.trim(),
+          arrival_from: arrival_range?.[0]?.format("YYYY-MM-DD"),
+          arrival_to: arrival_range?.[1]?.format("YYYY-MM-DD"),
+          page: 1,
+          page_size: query.page_size,
+        });
       }}
     >
       <section className="formal-candidates-filter-card" aria-label="筛选条件">
@@ -117,6 +186,9 @@ export function FormalCandidatesPage({ syncPermissions, navigate }: {
           {queryFields.map(([key, label]) => <Form.Item key={key} name={key} label={label}>
             <Input placeholder={label} maxLength={240} allowClear />
           </Form.Item>)}
+          <Form.Item name="arrival_range" label="到岗日期">
+            <DatePicker.RangePicker allowEmpty={[true, true]} placeholder={["到岗日期起", "到岗日期止"]} />
+          </Form.Item>
           <Form.Item name="first_day" label="第一天状态">
             <Select allowClear placeholder="全部状态" options={firstDayOptions} />
           </Form.Item>
@@ -132,7 +204,7 @@ export function FormalCandidatesPage({ syncPermissions, navigate }: {
       </section>
     </Form>
     {records.error && <Alert type="error" title={records.error.message} style={{ marginBottom: 12 }} />}
-    <Table rowKey="id" sticky loading={records.loading} dataSource={records.data?.items ?? []} scroll={{ x: 1360 }}
+    <Table rowKey="id" sticky loading={records.loading} dataSource={records.data?.items ?? []} scroll={{ x: 1382 }}
       pagination={{
         current: query.page, pageSize: query.page_size, total: records.data?.total ?? 0,
         showSizeChanger: true, onChange: (page, page_size) => setQuery({ ...query, page, page_size }),
@@ -158,13 +230,30 @@ export function FormalCandidatesPage({ syncPermissions, navigate }: {
           return textOrDash(confirmed ?? value);
         } },
         { title: "招聘联络人", dataIndex: "recruiter", width: 108, render: textOrDash },
-        { title: "第一天状态", dataIndex: "first_day_status", width: 112, render: value => value || "待确定" },
-        { title: "培训结果评定", key: "training", width: 126, render: (_, row) => candidateTrainingResult(row) },
-        { title: "操作", key: "actions", width: 84, fixed: "right", render: (_, row) => {
-          const label = rowAction(row);
-          return <Button type="link" id={`candidate-action-${row.id}`} aria-label={`${label} ${row.name || "姓名待核对"}`}
-            style={{ padding: 0, height: "auto", cursor: "pointer" }}
-            onClick={() => { setDetailId(row.id); setDetailOpen(true); }}>{label}</Button>;
+        { title: "到岗日期", dataIndex: "arrival_date", width: 112, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: textOrDash },
+        { title: "培训进度与结果", key: "training", width: 164, render: (_, row) => {
+          const status = candidateListTrainingStatus(row);
+          const materialNote = row.material_intake_id
+            ? "已交入职资料"
+            : row.can_issue_material_link
+              ? "未交入职资料"
+              : null;
+          return materialNote ? <Space orientation="vertical" size={0}>
+            <span>{status}</span>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>{materialNote}</Typography.Text>
+          </Space> : status;
+        } },
+        { title: "操作", key: "actions", width: 112, fixed: "right", render: (_, row) => {
+          const pending = candidatePendingActions(row);
+          const label = pending.length > 0 ? "办理" : "查看";
+          return <Space orientation="vertical" size={0}>
+            <Button type="link" id={`candidate-action-${row.id}`} aria-label={`${label} ${row.name || "姓名待核对"}`}
+              style={{ padding: 0, height: "auto", cursor: "pointer" }}
+              onClick={() => { setDetailId(row.id); setDetailOpen(true); }}>{label}</Button>
+            {pending.length > 0 && <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              {pending[0].shortLabel}
+            </Typography.Text>}
+          </Space>;
         } },
       ]}
     />
@@ -190,6 +279,10 @@ function CandidateDialog({ id, open, onClose, afterClose, refresh }: {
   const candidate = record.data;
   const saved = () => { refresh(); onClose(); };
   const busy = trainingBusy || mutation.pending;
+  const pending = candidate ? candidatePendingActions(candidate) : [];
+  const hasQuickActions = Boolean(
+    candidate && (candidate.can_assign_scope || candidate.material_intake_id || (candidate.can_issue_material_link && !candidate.material_intake_id)),
+  );
   const title = candidate ? <Space wrap><span>{candidate.name || "姓名待核对"}</span>
     <Typography.Text type="secondary">招聘编号 {textOrDash(candidate.recruitment_number)}</Typography.Text>
   </Space> : "候选人详情";
@@ -199,6 +292,18 @@ function CandidateDialog({ id, open, onClose, afterClose, refresh }: {
     styles={{ body: { maxHeight: "65vh", overflowY: "auto", paddingRight: 8 } }}>
     {record.error && <Alert type="error" title={record.error.message} />}
     {candidate && <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
+      {pending.length > 0 && <Alert type="info" showIcon
+        title={`待办理事项：${pending.map(item => item.shortLabel).join("、")}`}
+        description={pending.map(item => item.hint).join("；")} />}
+      {(hasQuickActions || link) && <Space wrap>
+        {candidate.can_assign_scope && <Button disabled={busy} onClick={() => setAssignScope(true)}>核对培训归属</Button>}
+        {candidate.can_issue_material_link && !candidate.material_intake_id && <Button type="primary" disabled={trainingBusy} loading={mutation.pending}
+          onClick={() => void mutation.run(() => hrApi.issueOnboardingMaterialsLink(id),
+            receipt => { setLink(new URL(receipt.path, window.location.origin).href); refresh(); })}>生成入职资料链接</Button>}
+        {candidate.material_intake_id && <Button disabled={busy} onClick={() => setMaterial(true)}>查看入职资料</Button>}
+      </Space>}
+      {mutation.error && <Alert type="error" title={mutation.error.message} />}
+      {link && candidate.can_issue_material_link && <Typography.Paragraph copyable style={{ marginBottom: 0 }}>{link}</Typography.Paragraph>}
       <CandidateTrainingPanel row={candidate} busy={trainingBusy} setBusy={setTrainingBusy}
         loading={mutation.pending} saved={saved} />
       <Descriptions size="small" column={2} items={[
@@ -217,15 +322,6 @@ function CandidateDialog({ id, open, onClose, afterClose, refresh }: {
           {candidate.source_issues.map(issue => <Tag key={issue} color="orange">{candidateIssue(issue)}</Tag>)}
         </Space></div>
       </div>}
-      <Space wrap>
-        {candidate.can_assign_scope && <Button disabled={busy} onClick={() => setAssignScope(true)}>核对培训归属</Button>}
-        {candidate.material_intake_id && <Button disabled={busy} onClick={() => setMaterial(true)}>查看入职资料</Button>}
-        {candidate.can_issue_material_link && !candidate.material_intake_id && <Button disabled={trainingBusy} loading={mutation.pending}
-          onClick={() => void mutation.run(() => hrApi.issueOnboardingMaterialsLink(id),
-            receipt => { setLink(new URL(receipt.path, window.location.origin).href); refresh(); })}>生成入职资料链接</Button>}
-      </Space>
-      {mutation.error && <Alert type="error" title={mutation.error.message} />}
-      {link && candidate.can_issue_material_link && <Typography.Paragraph copyable>{link}</Typography.Paragraph>}
       <Collapse size="small" items={[{ key: "source", label: "最近一次成功读取的来源资料", children:
         <Descriptions column={2} size="small" items={[
         { key: "read", label: "读取时间", children: formatSourceTime(candidate.last_source_read_at) },

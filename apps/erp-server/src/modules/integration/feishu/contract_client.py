@@ -1,7 +1,11 @@
 """Bounded finance-only Bitable reads with explicit tenant proof."""
 
+import atexit
+import hashlib
 import json
 import re
+import threading
+import time
 from decimal import Decimal
 
 import httpx
@@ -17,7 +21,39 @@ _ROOT = "https://open.feishu.cn/open-apis/"
 _MAX_BODY = 4_194_304
 _MAX_PAGES = 100
 _MAX_RECORDS = 10_000
+_TOKEN_CACHE_TTL_SECONDS = 600
+_TOKEN_ERROR_CODES = {99991661, 99991663, 99991664, 99991668}
 _ID = re.compile(r"[A-Za-z0-9_-]{1,256}\Z", re.ASCII)
+
+_HTTP_LOCK = threading.Lock()
+_SHARED_CLIENT: httpx.Client | None = None
+_TOKEN_CACHE: dict[tuple[str, str, str], tuple[str, float]] = {}
+
+
+def _shared_http_client() -> httpx.Client:
+    global _SHARED_CLIENT
+    with _HTTP_LOCK:
+        if _SHARED_CLIENT is None or _SHARED_CLIENT.is_closed:
+            _SHARED_CLIENT = httpx.Client(timeout=15, follow_redirects=False)
+        return _SHARED_CLIENT
+
+
+def _close_shared_http_client() -> None:
+    global _SHARED_CLIENT
+    with _HTTP_LOCK:
+        if _SHARED_CLIENT is not None and not _SHARED_CLIENT.is_closed:
+            _SHARED_CLIENT.close()
+        _SHARED_CLIENT = None
+
+
+atexit.register(_close_shared_http_client)
+
+
+def clear_bitable_reader_caches() -> None:
+    """Clear pooled Feishu tokens and HTTP clients (intended for tests)."""
+    _close_shared_http_client()
+    with _HTTP_LOCK:
+        _TOKEN_CACHE.clear()
 
 
 class ContractClientError(ValueError):
@@ -52,29 +88,60 @@ class BitableViewReader:
         self.view = None if table_only else _identifier(source.view_id)
         self.transport = transport
         self._token = None
+        self._token_cache_key = None
+
+    def _evict_cached_token(self):
+        if self._token_cache_key is not None:
+            with _HTTP_LOCK:
+                _TOKEN_CACHE.pop(self._token_cache_key, None)
+            self._token = None
+
+    def _stream_once(self, method, url, **kwargs):
+        if self.transport is None:
+            client = _shared_http_client()
+            with client.stream(method, url, **kwargs) as response:
+                return self._read_response(response)
+        with (
+            httpx.Client(timeout=15, follow_redirects=False, transport=self.transport) as client,
+            client.stream(method, url, **kwargs) as response,
+        ):
+            return self._read_response(response)
+
+    def _read_response(self, response):
+        if response.status_code == 401:
+            raise ContractClientError("contract_token_rejected")
+        if response.status_code != 200:
+            raise ContractClientError("contract_source_unavailable")
+        body = bytearray()
+        for chunk in response.iter_bytes(chunk_size=65536):
+            body.extend(chunk)
+            if len(body) > _MAX_BODY:
+                raise ContractClientError("contract_source_limit")
+        data = json.loads(body, parse_float=Decimal, object_pairs_hook=_pairs)
+        if type(data) is not dict or type(data.get("code")) is not int:
+            raise ContractClientError("contract_source_invalid")
+        if data["code"] in _TOKEN_ERROR_CODES:
+            raise ContractClientError("contract_token_rejected")
+        if data["code"] != 0:
+            raise ContractClientError("contract_source_rejected")
+        return data
 
     @sensitive_variables()
-    def _request(self, method, url, **kwargs):
+    def _request(self, method, url, *, _retry_auth=True, **kwargs):
         try:
-            with (
-                httpx.Client(
-                    timeout=15, follow_redirects=False, transport=self.transport
-                ) as client,
-                client.stream(method, url, **kwargs) as response,
-            ):
-                if response.status_code != 200:
-                    raise ContractClientError("contract_source_unavailable")
-                body = bytearray()
-                for chunk in response.iter_bytes(chunk_size=65536):
-                    body.extend(chunk)
-                    if len(body) > _MAX_BODY:
-                        raise ContractClientError("contract_source_limit")
-            data = json.loads(body, parse_float=Decimal, object_pairs_hook=_pairs)
-            if type(data) is not dict or type(data.get("code")) is not int:
-                raise ContractClientError("contract_source_invalid")
-            if data["code"] != 0:
-                raise ContractClientError("contract_source_rejected")
-            return data
+            return self._stream_once(method, url, **kwargs)
+        except ContractClientError as exc:
+            if str(exc) != "contract_token_rejected":
+                raise
+            used_cached = self._token_cache_key is not None and _retry_auth and "headers" in kwargs
+            self._evict_cached_token()
+            if used_cached:
+                self._authenticate()
+                next_headers = {**kwargs["headers"], "Authorization": f"Bearer {self._token}"}
+                return self._request(
+                    method, url, _retry_auth=False, **{**kwargs, "headers": next_headers}
+                )
+            raise ContractClientError("contract_source_rejected") from None
         except (httpx.HTTPError, UnicodeError, json.JSONDecodeError, RecursionError):
             raise ContractClientError("contract_source_unavailable") from None
         except ValueError as exc:
@@ -86,6 +153,17 @@ class BitableViewReader:
     def _authenticate(self):
         if self._token is not None:
             return
+        cache_key = None
+        if self.transport is None:
+            secret_digest = hashlib.sha256(self.app.app_secret.encode()).hexdigest()[:16]
+            cache_key = (self.app.app_id, secret_digest, self.tenant)
+            now = time.monotonic()
+            with _HTTP_LOCK:
+                cached = _TOKEN_CACHE.get(cache_key)
+                if cached and cached[1] > now:
+                    self._token = cached[0]
+                    self._token_cache_key = cache_key
+                    return
         data = self._request(
             "POST",
             TENANT_TOKEN_URL,
@@ -107,6 +185,10 @@ class BitableViewReader:
         if type(tenant) is not dict or tenant.get("tenant_key") != self.tenant:
             raise ContractClientError("contract_tenant_invalid")
         self._token = token
+        if cache_key is not None:
+            self._token_cache_key = cache_key
+            with _HTTP_LOCK:
+                _TOKEN_CACHE[cache_key] = (token, time.monotonic() + _TOKEN_CACHE_TTL_SECONDS)
 
     @sensitive_variables()
     def _pages(self, kind, names=None, *, filter=None):

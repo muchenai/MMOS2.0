@@ -41,6 +41,7 @@ class RecruitmentForm(Schema):
 
 class RecruitmentSubmit(Schema):
     context_project_id: int | None = Field(default=None, gt=0)
+    context_trial_id: int | None = Field(default=None, gt=0)
     idempotency_key: str = Field(min_length=1, max_length=128)
     source: Literal["RECRUITMENT", "TRIAL", "PROJECT"] = "RECRUITMENT"
     form: RecruitmentForm
@@ -73,12 +74,13 @@ class RecruitmentReassign(Schema):
     assignment_version: int
     idempotency_key: str = Field(min_length=1, max_length=128)
     hr_person_id: int
-    reason: str = Field(min_length=1, max_length=1000)
+    reason: str = Field(default="", max_length=1000)
 
 
 class RecruitmentChoice(Schema):
     id: int
     name: str
+    department_id: int | None = None
 
 
 class RecruitmentOwnershipChoice(RecruitmentChoice):
@@ -125,10 +127,12 @@ class RecruitmentDeliveryOut(Schema):
     operation: str
     status: str
     version: int
+    round: int = 1
     assignment_version: int
     error_code: str
     error_message: str
     record_id: str
+    external_comment_id: str = ""
 
 
 class RecruitmentRevisionOut(Schema):
@@ -143,6 +147,7 @@ class RecruitmentRequestOut(Schema):
     version: int
     status: str
     source: str
+    trial_id: int | None = None
     applicant_id: int
     applicant_name: str
     department_name: str

@@ -50,7 +50,7 @@ export function TrainingCheckoutCode() {
         >
           <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
             <Typography.Text type="secondary">
-              新人首日基础培训结束后，使用本人飞书扫码或打开链接提交签退。
+              新人首日基础培训结束后，扫码或打开链接填写姓名和手机号提交签退。
             </Typography.Text>
             <Space wrap align="center" size="large">
               <div ref={code}>

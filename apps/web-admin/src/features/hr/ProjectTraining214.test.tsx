@@ -98,12 +98,17 @@ it("supports dynamic per-day assessment dropdowns with auto-completed past days 
   expect(saved).toHaveBeenCalledOnce();
 });
 
-it("requires subsidy input on elimination and preserves an explicit zero", async () => {
+it("caps elimination subsidy input at the selected elimination day and preserves explicit zero", async () => {
   page(<ProjectTrainingPanel row={row} saved={vi.fn()} />);
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "第一天评定" }));
   fireEvent.click(await screen.findByText("培训淘汰"));
+  expect(await screen.findByText(/第一天淘汰最多补贴 1 天/)).toBeInTheDocument();
   fireEvent.click(await screen.findByRole("button", { name: "确认淘汰" }));
   expect(await screen.findByText("请核定补贴天数")).toBeVisible();
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "3" } });
+  fireEvent.click(screen.getByRole("button", { name: "确认淘汰" }));
+  expect(await screen.findByText("补贴天数不能超过 1 天")).toBeVisible();
   expect(post).not.toHaveBeenCalled();
   fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "0" } });
   fireEvent.click(screen.getByRole("button", { name: "确认淘汰" }));
@@ -117,16 +122,20 @@ it("requires subsidy input on elimination and preserves an explicit zero", async
   );
 });
 
-it("shows the independent Feishu authorization entry for a newcomer", async () => {
+it("renders the checkout form directly without Feishu login", async () => {
   get.mockResolvedValue(
-    ok({ authenticated: false, configured: true, locations: [], languages: [], submission: null }),
+    ok({
+      authenticated: true,
+      configured: true,
+      locations: ["线上培训"],
+      languages: ["日语"],
+      submission: null,
+    }),
   );
   page(<TrainingCheckoutPage />);
-  expect(await screen.findByRole("link", { name: "使用飞书授权" })).toHaveAttribute(
-    "href",
-    "/api/v1/hr/training-checkout/oauth/start",
-  );
-  expect(screen.getByText(/每个账号只能成功提交一次/)).toBeVisible();
+  expect(await screen.findByRole("button", { name: "确认签退" })).toBeVisible();
+  expect(screen.queryByRole("link", { name: "使用飞书授权" })).not.toBeInTheDocument();
+  expect(screen.getByText(/填写本人姓名与面试登记一致的电话号码完成签退/)).toBeVisible();
   expect(get).toHaveBeenCalledWith("/api/v1/hr/training-checkout/session", expect.anything());
 });
 
@@ -155,6 +164,19 @@ it("returns the original completed submission without another editable form", as
   expect(await screen.findByText("签退已保存")).toBeVisible();
   expect(screen.getByText("个人安排")).toBeVisible();
   expect(screen.queryByRole("button", { name: "确认签退" })).not.toBeInTheDocument();
+
+  put.mockResolvedValue(ok({ id: "receipt", match_state: "matched" }));
+  fireEvent.click(screen.getByRole("button", { name: "修改信息重填" }));
+  fireEvent.change(screen.getByLabelText("姓名"), { target: { value: "【测试】新人" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存并重新提交" }));
+  await waitFor(() =>
+    expect(put).toHaveBeenCalledWith(
+      "/api/v1/hr/training-checkout",
+      expect.objectContaining({
+        body: expect.objectContaining({ name: "【测试】新人", phone: "13800000000" }),
+      }),
+    ),
+  );
 });
 
 it("uses the same selected dates for the current person's leave and overtime tabs", async () => {

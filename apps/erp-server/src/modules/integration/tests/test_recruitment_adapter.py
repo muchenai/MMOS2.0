@@ -717,3 +717,252 @@ def test_persist_created_identity_before_any_readback():
     assert persisted == ["rec123"]
     assert result["record_id"] == "rec123"
     assert calls[-1].url.path.endswith("/records/rec123")
+
+
+def test_prepare_291_operations_and_resubmit_clears_removed_fields(monkeypatch):
+    from modules.integration.feishu.recruitment_fields import FIELDS as DEFINITIONS
+
+    monkeypatch.setattr(
+        delivery,
+        "_person",
+        lambda pid, frozen=None: SimpleNamespace(
+            user_id=f"u{pid}", person=SimpleNamespace(name="张三")
+        ),
+    )
+    meta = [
+        {
+            "field_id": field_id,
+            "field_name": f"字段_{key}",
+            "type": kind,
+            "property": {
+                "options": [
+                    {"name": "否"},
+                    {"name": "是"},
+                    {"name": "驳回"},
+                    {"name": "AI产品与应用部"},
+                    {"name": "线上"},
+                    {"name": "标注员"},
+                    {"name": "项目A"},
+                    {"name": "张三"},
+                    {"name": "AI"},
+                    {"name": "常规招聘"},
+                    {"name": "全职"},
+                    {"name": "不限"},
+                    {"name": "L1"},
+                ]
+            },
+        }
+        for key, field_id, kind in DEFINITIONS
+    ] + [{"field_id": "fldU4ZpYnR", "field_name": "编号", "type": 1005}]
+    monkeypatch.setattr(FeishuRecruitmentClient, "fields", lambda self: meta)
+    snapshot = {
+        "form": {
+            "capability_direction": "AI",
+            "priority": "常规招聘",
+            "headcount": 2,
+            "earliest_entry_date": "2026-12-01",
+            "deadline": "2026-12-31",
+            "employment_types": ["全职"],
+            "age": "不限",
+            "currently_employed": "不限",
+            "majors": ["不限"],
+            "institution_levels": ["不限"],
+            "keywords": ["不限"],
+            "gender": "不限",
+            "job_hopping": "不限",
+            "education": ["不限"],
+            "experience": ["不限"],
+            "network_security": "",
+            "byte_account": "",
+        },
+        "applicant": {"id": 1, "employee_no": "E1"},
+        "department": {"name": "智能产品方案部"},
+        "position": {"name": "标注员"},
+        "ownership": {"type": "PROJECT", "name": "项目A"},
+        "work_locations": [{"name": "线上"}],
+        "test_reviewers": [],
+        "submitted_at": "2026-12-01T09:00:00+08:00",
+    }
+
+    created = delivery.prepare_recruitment_delivery(snapshot, operation="CREATE")
+    assert created["字段_synchronized"] == "否"
+    assert "字段_hr" not in created
+    assert created["字段_department"] == "AI产品与应用部"
+
+    approved = delivery.prepare_recruitment_delivery(snapshot, operation="APPROVE")
+    assert approved == {"字段_synchronized": "是"}
+
+    rejected = delivery.prepare_recruitment_delivery(snapshot, operation="REJECT_FIELD")
+    assert rejected == {"字段_synchronized": "驳回"}
+
+    assigned = delivery.prepare_recruitment_delivery(
+        snapshot, 3, operation="ASSIGN", hr_snapshot={"id": 3, "name": "张三"}
+    )
+    assert assigned == {"字段_hr": "张三"}
+
+    reassigned = delivery.prepare_recruitment_delivery(
+        snapshot, 3, operation="REASSIGN", hr_snapshot={"id": 3, "name": "张三"}
+    )
+    assert reassigned == {"字段_hr": "张三"}
+
+    resubmitted = delivery.prepare_recruitment_delivery(snapshot, operation="RESUBMIT")
+    assert resubmitted["字段_synchronized"] == "否"
+    assert resubmitted["字段_network_security"] == ""
+    assert resubmitted["字段_byte_account"] is None
+    assert resubmitted["字段_test_reviewers"] == []
+
+    # Resubmit send & verify allows clearing removed optional/conditional fields on same record
+    read = httpx.Response(
+        200,
+        json={
+            "code": 0,
+            "data": {
+                "record": {
+                    "record_id": "rec123",
+                    "fields": {
+                        **resubmitted,
+                        "字段_byte_account": None,
+                        "编号": "REQ-1",
+                    },
+                }
+            },
+        },
+    )
+    mock, calls = transport(metadata=meta, read_response=read)
+    outcome = FeishuRecruitmentClient(mock).send(
+        resubmitted, client_token=TOKEN, record_id="rec123", allow_form_update=True
+    )
+    assert outcome == {"record_id": "rec123", "external_number": "REQ-1"}
+    put_body = json.loads(next(r for r in calls if r.method == "PUT").content)["fields"]
+    assert put_body["字段_byte_account"] is None
+    assert put_body["字段_network_security"] == ""
+
+
+def test_bitable_comment_posts_and_deduplicates_on_retry():
+    comments_store = []
+
+    def handle(request):
+        if "tenant_access_token" in str(request.url):
+            return httpx.Response(200, json={"code": 0, "tenant_access_token": "token"})
+        if request.url.path.endswith("/tenant/query"):
+            return httpx.Response(
+                200, json={"code": 0, "data": {"tenant": {"tenant_key": "tenant"}}}
+            )
+        if request.url.path.endswith("/comments") and request.method == "POST":
+            payload = json.loads(request.content)
+            text = payload["reply_list"]["replies"][0]["content"]["elements"][0]["text_run"]["text"]
+            cid = f"cmt-{len(comments_store) + 1}"
+            comments_store.append(
+                {
+                    "comment_id": cid,
+                    "reply_list": {
+                        "replies": [
+                            {
+                                "content": {
+                                    "elements": [{"type": "text_run", "text_run": {"text": text}}]
+                                }
+                            }
+                        ]
+                    },
+                }
+            )
+            return httpx.Response(200, json={"code": 0, "data": {"comment_id": cid}})
+        if request.url.path.endswith("/comments") and request.method == "GET":
+            return httpx.Response(
+                200, json={"code": 0, "data": {"items": comments_store, "has_more": False}}
+            )
+        pytest.fail(f"Unexpected request {request.method} {request.url}")
+
+    client = FeishuRecruitmentClient(httpx.MockTransport(handle))
+    written = []
+    first = client.send_comment(
+        record_id="rec123", comment_text="请补充人员要求", on_written=written.append
+    )
+    assert first == {"record_id": "rec123", "comment_id": "cmt-1"}
+    assert written == ["cmt-1"]
+
+    # Retry with check_existing=True or existing_comment_id recovers without posting duplicate
+    dedup = client.send_comment(
+        record_id="rec123", comment_text="请补充人员要求", check_existing=True
+    )
+    assert dedup == {"record_id": "rec123", "comment_id": "cmt-1"}
+    assert len(comments_store) == 1
+
+
+def test_prepare_auto_syncs_missing_options_for_position_and_ownership(monkeypatch):
+    from modules.integration.feishu.recruitment_fields import FIELDS as DEFINITIONS
+
+    monkeypatch.setattr(
+        delivery,
+        "_person",
+        lambda pid, frozen=None: SimpleNamespace(
+            user_id=f"u{pid}", person=SimpleNamespace(name="张三")
+        ),
+    )
+    synced_calls = []
+
+    def fake_ensure(self, field_meta, missing):
+        synced_calls.append((field_meta["field_id"], list(missing)))
+        prop = field_meta.get("property") or {}
+        return {
+            **field_meta,
+            "property": {
+                **prop,
+                "options": [*(prop.get("options") or []), *[{"name": m} for m in missing]],
+            },
+        }
+
+    monkeypatch.setattr(FeishuRecruitmentClient, "ensure_field_options", fake_ensure)
+    meta = [
+        {
+            "field_id": field_id,
+            "field_name": key,
+            "type": kind,
+            "property": {
+                "options": [
+                    {"name": "否"},
+                    {"name": "开发部"},
+                    {"name": "线上"},
+                    {"name": "AI"},
+                    {"name": "常规招聘"},
+                    {"name": "全职"},
+                    {"name": "不限"},
+                ]
+            },
+        }
+        for key, field_id, kind in DEFINITIONS
+    ] + [{"field_id": "fldU4ZpYnR", "field_name": "编号", "type": 1005}]
+    monkeypatch.setattr(FeishuRecruitmentClient, "fields", lambda self: meta)
+    snapshot = {
+        "form": {
+            "capability_direction": "AI",
+            "priority": "常规招聘",
+            "headcount": 1,
+            "earliest_entry_date": "2026-12-01",
+            "deadline": "2026-12-31",
+            "employment_types": ["全职"],
+            "age": "不限",
+            "currently_employed": "不限",
+            "majors": ["不限"],
+            "institution_levels": ["不限"],
+            "keywords": ["不限"],
+            "gender": "不限",
+            "job_hopping": "不限",
+            "education": ["不限"],
+            "experience": ["不限"],
+        },
+        "applicant": {"id": 1, "employee_no": "E1"},
+        "department": {"name": "开发部"},
+        "position": {"name": "新建立职能岗"},
+        "ownership": {"type": "DEPARTMENT", "name": "开发部"},
+        "work_locations": [{"name": "线上"}],
+        "test_reviewers": [],
+        "submitted_at": "2026-12-01T09:00:00+08:00",
+    }
+    prepared = delivery.prepare_recruitment_delivery(
+        snapshot, operation="CREATE", sync_options=True
+    )
+    assert prepared["position"] == ["新建立职能岗"]
+    assert prepared["ownership"] == "新建立职能岗"
+    assert ("fld5jGsFex", ["新建立职能岗"]) in synced_calls
+    assert ("fldNKpXEOv", ["新建立职能岗"]) in synced_calls

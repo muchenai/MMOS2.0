@@ -379,7 +379,10 @@ def test_checkout_is_global_once_and_preserves_first_payload(training_setup):
     )
     assert again == result
     assert TrainingCheckout.objects.count() == 1
-    assert candidate.training_writebacks.get().values == {"first_day_status": "培训中"}
+    assert candidate.training_writebacks.get().values == {
+        "first_day_status": "培训中",
+        "source_checkout_status": "已签退",
+    }
     assert not LoginGrant.objects.filter(employee_no=candidate.details["employee_no"]).exists()
 
 
@@ -411,7 +414,10 @@ def test_decline_requires_reason_excludes_followup_without_enrolling(training_se
     assert not ProjectTrainingEnrollment.objects.exists()
     candidate.refresh_from_db()
     assert candidate.details["first_day_status"] == "岗前培训中放弃"
-    assert candidate.training_writebacks.get().values == {"first_day_status": "岗前培训中放弃"}
+    assert candidate.training_writebacks.get().values == {
+        "first_day_status": "岗前培训中放弃",
+        "source_checkout_status": "已签退",
+    }
     assert services.arrival_candidate_page(f.hr, day=DAY, unsigned=True)["total"] == 0
     assert services.training_checkout_page(f.hr)["total"] == 1
 
@@ -625,22 +631,41 @@ def test_reminder_groups_remaining_people_deduplicates_and_closes_task(training_
 
 
 @pytest.mark.django_db
+def test_elimination_subsidy_is_capped_by_assessed_day(training_setup):
+    f = training_setup
+    candidate = f.candidate()
+    f.submit()
+    with pytest.raises(HttpError) as too_much:
+        services.assess_project_training(
+            f.pm, candidate.pk, outcome="eliminated", subsidy_days="3", expected_version=1, day=1
+        )
+    assert too_much.value.status_code == 422
+    assert ProjectTrainingEnrollment.objects.get().state == "training"
+
+    result = services.assess_project_training(
+        f.pm, candidate.pk, outcome="eliminated", subsidy_days="1", expected_version=1, day=1
+    )
+    assert result["state"] == "eliminated"
+    assert result["assessed_day"] == 1
+    assert result["subsidy_days"] == "1"
+    assert result["subsidy_amount"] == "80"
+
+
+@pytest.mark.django_db
 def test_checkout_public_session_requires_csrf_and_never_uses_erp_login(training_setup, client):
     from django.test import Client
 
     f = training_setup
+    candidate = f.candidate(name="新人", phone="13800000000")
     secure = Client(enforce_csrf_checks=True)
     response = secure.get("/api/v1/hr/training-checkout/session")
-    assert response.status_code == 200 and response.json()["authenticated"] is False
-    session = secure.session
-    session["hr_training_checkout_identity"] = {
-        **f.principal(),
-        "expires_at": NOW.timestamp() + 3600,
-    }
-    session.save()
+    assert response.status_code == 200
+    assert response.json()["authenticated"] is True
+    assert response.json()["configured"] is True
+    assert response.json()["submission"] is None
     payload = {
         "name": "新人",
-        "phone": "13800000000",
+        "phone": "138-0000-0000",
         "training_location": "线上培训",
         "intention": "participate",
     }
@@ -657,8 +682,28 @@ def test_checkout_public_session_requires_csrf_and_never_uses_erp_login(training
         content_type="application/json",
         HTTP_X_CSRFTOKEN=cookie,
     )
-    assert result.status_code == 200 and result.json()["match_state"] == "pending"
+    assert result.status_code == 200 and result.json()["match_state"] == "matched"
     assert not secure.session.get("_auth_user_id")
+    candidate.refresh_from_db()
+    assert candidate.details["source_checkout_status"] == "已签退"
+    assert candidate.training_writebacks.get().values == {
+        "first_day_status": "培训中",
+        "source_checkout_status": "已签退",
+    }
+    session_submission = secure.get("/api/v1/hr/training-checkout/session").json()["submission"]
+    assert session_submission["id"] == result.json()["id"]
+
+    duplicate = secure.post(
+        "/api/v1/hr/training-checkout",
+        {**payload, "intention": "decline", "decline_reason": "重复提交"},
+        content_type="application/json",
+        HTTP_X_CSRFTOKEN=cookie,
+    )
+    assert duplicate.status_code == 200
+    assert duplicate.json()["id"] == result.json()["id"]
+    assert duplicate.json()["intention"] == "participate"
+    assert duplicate.json()["match_state"] == "matched"
+    assert TrainingCheckout.objects.count() == 1
 
 
 @pytest.mark.django_db
@@ -893,3 +938,58 @@ def test_training_policies_list_and_candidate_configured_days(
         f.pm, candidate.pk, outcome="passed", expected_version=1, day=1
     )
     assert services.candidate_detail(hr_fresh, candidate.pk)["can_issue_material_link"] is True
+
+
+@pytest.mark.django_db
+def test_pending_checkout_can_be_corrected_until_matched_and_session_can_reset(
+    training_setup, client
+):
+    from django.test import Client
+
+    f = training_setup
+    candidate = f.candidate(name="【测试】王初五", phone="13800009005")
+    secure = Client(enforce_csrf_checks=True)
+    secure.get("/api/v1/hr/training-checkout/session")
+    cookie = secure.cookies["erp_csrftoken"].value
+
+    mistyped = {
+        "name": "王初五",
+        "phone": "13800009005",
+        "training_location": "金山大厦4108",
+        "intention": "participate",
+    }
+    first = secure.post(
+        "/api/v1/hr/training-checkout",
+        mistyped,
+        content_type="application/json",
+        HTTP_X_CSRFTOKEN=cookie,
+    )
+    assert first.status_code == 200 and first.json()["match_state"] == "pending"
+
+    fixed = secure.put(
+        "/api/v1/hr/training-checkout",
+        {**mistyped, "name": "【测试】王初五"},
+        content_type="application/json",
+        HTTP_X_CSRFTOKEN=cookie,
+    )
+    assert fixed.status_code == 200
+    assert fixed.json()["id"] == first.json()["id"]
+    assert fixed.json()["match_state"] == "matched"
+    assert TrainingCheckout.objects.count() == 1
+    assert ProjectTrainingEnrollment.objects.filter(candidate=candidate).exists()
+
+    locked = secure.put(
+        "/api/v1/hr/training-checkout",
+        {**mistyped, "name": "再次改名"},
+        content_type="application/json",
+        HTTP_X_CSRFTOKEN=cookie,
+    )
+    assert locked.status_code == 409
+
+    reset = secure.post(
+        "/api/v1/hr/training-checkout/reset",
+        {},
+        content_type="application/json",
+        HTTP_X_CSRFTOKEN=cookie,
+    )
+    assert reset.status_code == 200 and reset.json()["submission"] is None

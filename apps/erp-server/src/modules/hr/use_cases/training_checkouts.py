@@ -2,6 +2,7 @@
 
 import hashlib
 import re
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
@@ -84,6 +85,17 @@ def own_training_checkout(principal):
     return checkout_public_row(row) if row else None
 
 
+def session_training_checkout(checkout_id):
+    if not checkout_id:
+        return None
+    try:
+        public_id = UUID(str(checkout_id))
+    except (TypeError, ValueError):
+        return None
+    row = TrainingCheckout.objects.filter(public_id=public_id).first()
+    return checkout_public_row(row) if row else None
+
+
 def _match_issue(candidate):
     source = candidate.formal_source.snapshot
     if source.get("first_day_status") in {"通过", "淘汰"} or source.get("training_result") in {
@@ -150,9 +162,13 @@ def _attach(checkout, candidate, *, actor=None, reason=""):
         **candidate.details,
         "training_flow": "project_v1",
         "first_day_status": status,
+        "source_checkout_status": "已签退",
     }
     candidate.save(update_fields=["details", "updated_at"])
-    queue_training_writeback(candidate, {"first_day_status": status})
+    queue_training_writeback(
+        candidate,
+        {"first_day_status": status, "source_checkout_status": "已签退"},
+    )
     record_business_operation(
         actor=actor,
         action="training_checkout.matched",
@@ -169,15 +185,7 @@ def _attach(checkout, candidate, *, actor=None, reason=""):
     return True
 
 
-@transaction.atomic
-def submit_training_checkout(principal, **payload):
-    if not settings.HR_ONBOARDING_ENABLED:
-        raise HttpError(404, "新人签退尚未启用")
-    key = checkout_identity_key(principal)
-    lock_local_candidate_updates()
-    previous = TrainingCheckout.objects.filter(identity_key=key).first()
-    if previous:
-        return checkout_public_row(previous)
+def _validated_checkout_fields(payload):
     name = payload["name"].strip()
     phone = normalized_phone(payload["phone"])
     reason = (payload.get("decline_reason") or "").strip()
@@ -194,7 +202,59 @@ def submit_training_checkout(principal, **payload):
         and not reason
     ):
         raise HttpError(422, "放弃培训时请填写原因")
+    return {
+        "name": name,
+        "phone": phone,
+        "training_location": payload["training_location"],
+        "intention": payload["intention"],
+        "decline_reason": reason,
+        "language": payload.get("language") or "",
+    }
+
+
+def _matching_arrival_candidates(business_date, name, phone):
+    return [
+        c
+        for c in arrival_candidates(business_date)
+        .select_for_update()
+        .filter(details__name=name)
+        .select_related("formal_source")
+        if normalized_phone(c.details.get("phone") or "") == phone
+    ]
+
+
+@transaction.atomic
+def submit_training_checkout(principal=None, **payload):
+    if not settings.HR_ONBOARDING_ENABLED:
+        raise HttpError(404, "新人签退尚未启用")
     now = timezone.now()
+    business_date = now.astimezone(BUSINESS_TZ).date()
+    fields = _validated_checkout_fields(payload)
+    name, phone = fields["name"], fields["phone"]
+    if principal is None:
+        principal = {
+            "app_id": "public_form",
+            "tenant_key": business_date.isoformat(),
+            "open_id": phone,
+        }
+        is_public_form = True
+    else:
+        is_public_form = False
+    key = checkout_identity_key(principal)
+    lock_local_candidate_updates()
+    previous = TrainingCheckout.objects.filter(identity_key=key).first()
+    if previous:
+        return checkout_public_row(previous)
+    candidates = _matching_arrival_candidates(business_date, name, phone)
+    if is_public_form and len(candidates) == 1:
+        existing_matched = (
+            candidates[0]
+            .training_checkouts.filter(match_state="matched")
+            .order_by("-submitted_at")
+            .first()
+        )
+        if existing_matched is not None:
+            return checkout_public_row(existing_matched)
     try:
         with transaction.atomic():
             checkout = TrainingCheckout.objects.create(
@@ -202,25 +262,12 @@ def submit_training_checkout(principal, **payload):
                 identity_app_id=principal["app_id"],
                 identity_tenant=principal["tenant_key"],
                 identity_open_id=principal["open_id"],
-                name=name,
-                phone=phone,
-                training_location=payload["training_location"],
-                intention=payload["intention"],
-                decline_reason=reason,
-                language=payload.get("language") or "",
+                **fields,
                 submitted_at=now,
-                business_date=now.astimezone(BUSINESS_TZ).date(),
+                business_date=business_date,
             )
     except IntegrityError:
         return checkout_public_row(TrainingCheckout.objects.get(identity_key=key))
-    candidates = [
-        c
-        for c in arrival_candidates(checkout.business_date)
-        .select_for_update()
-        .filter(details__name=name)
-        .select_related("formal_source")
-        if normalized_phone(c.details.get("phone") or "") == phone
-    ]
     if len(candidates) == 1:
         _attach(checkout, candidates[0])
     else:
@@ -229,6 +276,81 @@ def submit_training_checkout(principal, **payload):
     record_business_operation(
         actor=None,
         action="training_checkout.submitted",
+        object_type="training_checkout",
+        object_id=checkout.pk,
+        after={
+            "state": checkout.match_state,
+            "candidate_id": checkout.candidate_id,
+            "version": checkout.version,
+        },
+    )
+    return checkout_public_row(checkout)
+
+
+@transaction.atomic
+def update_pending_training_checkout(*, checkout_id=None, principal=None, **payload):
+    if not settings.HR_ONBOARDING_ENABLED:
+        raise HttpError(404, "新人签退尚未启用")
+    fields = _validated_checkout_fields(payload)
+    name, phone = fields["name"], fields["phone"]
+    lock_local_candidate_updates()
+    checkout = None
+    if checkout_id:
+        try:
+            uid = UUID(str(checkout_id))
+        except ValueError:
+            uid = None
+        if uid is not None:
+            checkout = TrainingCheckout.objects.select_for_update().filter(public_id=uid).first()
+    if checkout is None and principal is not None:
+        key = checkout_identity_key(principal)
+        checkout = TrainingCheckout.objects.select_for_update().filter(identity_key=key).first()
+    if checkout is None:
+        raise HttpError(404, "未找到待核对的签退提交")
+    if checkout.match_state != "pending" or checkout.candidate_id is not None:
+        raise HttpError(409, "已关联候选人的签退记录不可修改")
+    update_fields = [
+        "name",
+        "phone",
+        "training_location",
+        "intention",
+        "decline_reason",
+        "language",
+        "match_issue",
+        "version",
+    ]
+    if checkout.identity_app_id == "public_form":
+        new_key = checkout_identity_key(
+            {
+                "app_id": "public_form",
+                "tenant_key": checkout.identity_tenant,
+                "open_id": phone,
+            }
+        )
+        if (
+            new_key != checkout.identity_key
+            and TrainingCheckout.objects.filter(identity_key=new_key)
+            .exclude(pk=checkout.pk)
+            .exists()
+        ):
+            raise HttpError(409, "该手机号今日已提交过签退")
+        checkout.identity_key = new_key
+        checkout.identity_open_id = phone
+        update_fields.extend(["identity_key", "identity_open_id"])
+    for key, value in fields.items():
+        setattr(checkout, key, value)
+    checkout.match_issue = ""
+    checkout.version += 1
+    checkout.save(update_fields=update_fields)
+    candidates = _matching_arrival_candidates(checkout.business_date, name, phone)
+    if len(candidates) == 1:
+        _attach(checkout, candidates[0])
+    else:
+        checkout.match_issue = "no_unique_match" if candidates else "candidate_not_found"
+        checkout.save(update_fields=["match_issue"])
+    record_business_operation(
+        actor=None,
+        action="training_checkout.updated",
         object_type="training_checkout",
         object_id=checkout.pk,
         after={

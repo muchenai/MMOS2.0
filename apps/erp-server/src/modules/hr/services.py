@@ -293,23 +293,54 @@ def backfill_personnel_attachment_archives_action(actor, *, apply=False, after_i
 
 
 def training_checkout_session(request):
-    from .use_cases.training_checkout_identity import checkout_oauth_configured, checkout_principal
-    from .use_cases.training_checkouts import LANGUAGES, LOCATIONS
+    from django.conf import settings
 
-    principal = checkout_principal(request, required=False)
+    from .use_cases.training_checkout_identity import checkout_principal
+    from .use_cases.training_checkouts import LANGUAGES, LOCATIONS, session_training_checkout
+
+    configured = bool(settings.HR_ONBOARDING_ENABLED)
+    submission = None
+    if configured:
+        submission = session_training_checkout(request.session.get("hr_training_checkout_id"))
+        if submission is None:
+            principal = checkout_principal(request, required=False)
+            if principal:
+                submission = own_training_checkout(principal)
     return {
-        "authenticated": bool(principal),
-        "configured": checkout_oauth_configured(),
+        "authenticated": configured,
+        "configured": configured,
         "locations": list(LOCATIONS),
         "languages": list(LANGUAGES),
-        "submission": own_training_checkout(principal) if principal else None,
+        "submission": submission,
     }
 
 
 def submit_personal_training_checkout(request, **payload):
     from .use_cases.training_checkout_identity import checkout_principal
 
-    return submit_training_checkout(checkout_principal(request), **payload)
+    principal = checkout_principal(request, required=False)
+    result = submit_training_checkout(principal, **payload)
+    request.session["hr_training_checkout_id"] = str(result["id"])
+    return result
+
+
+def update_personal_training_checkout(request, **payload):
+    from .use_cases.training_checkout_identity import checkout_principal
+    from .use_cases.training_checkouts import update_pending_training_checkout
+
+    principal = checkout_principal(request, required=False)
+    result = update_pending_training_checkout(
+        checkout_id=request.session.get("hr_training_checkout_id"),
+        principal=principal,
+        **payload,
+    )
+    request.session["hr_training_checkout_id"] = str(result["id"])
+    return result
+
+
+def reset_personal_training_checkout_session(request):
+    request.session.pop("hr_training_checkout_id", None)
+    return training_checkout_session(request)
 
 
 def is_training_checkout_callback(request, state):
@@ -543,6 +574,7 @@ __all__ += [
     "retry_recruitment_request",
     "review_recruitment_request",
     "submit_recruitment_request",
+    "terminate_project_recruitment_requests",
     "dispatch_recruitment_delivery",
     "recover_recruitment_deliveries",
     "schedule_recruitment_delivery",
@@ -673,6 +705,12 @@ def review_recruitment_request(*args, **kwargs):
 
 def submit_recruitment_request(*args, **kwargs):
     from .use_cases.recruitment_requests import submit_recruitment_request as execute
+
+    return execute(*args, **kwargs)
+
+
+def terminate_project_recruitment_requests(*args, **kwargs):
+    from .use_cases.recruitment_requests import terminate_project_recruitment_requests as execute
 
     return execute(*args, **kwargs)
 

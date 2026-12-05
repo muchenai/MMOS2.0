@@ -604,6 +604,58 @@ def test_manual_arrival_interval_refreshes_a_rescheduled_known_record(
     )
 
 
+@pytest.mark.django_db
+def test_supplement_name_filter_uses_contains_and_allows_partial_match(
+    verified_configuration, monkeypatch
+):
+    from modules.integration.feishu.candidate_reader import source_conditions
+
+    actor, _ = create_ready_actor(verified_configuration, suffix="supplement-partial")
+    actor.user_permissions.add(
+        *Permission.objects.filter(
+            content_type__app_label="integration",
+            codename__in=["supplement_candidates", "view_candidate_sync"],
+        )
+    )
+    recorded = []
+
+    class Reader:
+        def __init__(self, source):
+            pass
+
+        def verify_candidate_schema(self, mapping):
+            return {key: key for key in mapping}, {"工程师", "兼职"}
+
+        def search_page(self, names, conditions, *, cursor=""):
+            recorded.append(conditions)
+            return [raw_record("recPartial", name="【测试】MMOS测试")], "", 1
+
+    monkeypatch.setattr(candidate_sync, "CandidateReader", Reader)
+    assert source_conditions(
+        {"name": "姓名"}, "supplement", MIDNIGHT.date(), {"name": "MMOS测试"}
+    ) == [{"field_name": "姓名", "operator": "contains", "value": ["MMOS测试"]}]
+    receipt = candidate_sync.request_candidate_sync(
+        actor,
+        kind="supplement",
+        request_key="partial-name-job",
+        name="mmos测试",
+    )
+    job = CandidateSyncJob.objects.get(public_id=receipt["id"])
+    assert candidate_sync.run_candidate_sync(job.pk) == "PARTIAL"
+    assert recorded == [[{"field_name": "name", "operator": "contains", "value": ["mmos测试"]}]]
+    assert Candidate.objects.get().details["name"] == "【测试】MMOS测试"
+    assert Candidate.objects.get().details["training_flow"] == "project_v1"
+    detail = candidate_sync.candidate_sync_job(actor, job.public_id, page=1, page_size=10)
+    assert detail["conditions"] == {"name": "mmos测试"}
+    assert detail["candidate_names"] == ["【测试】MMOS测试"]
+    assert detail["total_items"] == 1
+    assert detail["results"][0]["name"] == "【测试】MMOS测试"
+    assert detail["results"][0]["arrival_date"] == "2026-11-17"
+    jobs_page = candidate_sync.candidate_sync_jobs(actor, page=1, page_size=10)
+    assert jobs_page["items"][0]["candidate_names"] == ["【测试】MMOS测试"]
+    assert jobs_page["items"][0]["requester_name"] == "测试人员"
+
+
 def test_personnel_type_is_preferred_for_part_time_classification():
     config = type("Config", (), {"internal_roles": frozenset({"工程师"})})()
     assert (
@@ -624,4 +676,51 @@ def test_personnel_type_is_preferred_for_part_time_classification():
         )
         is None
     )
+
+
+@pytest.mark.django_db
+def test_preview_candidate_sync_returns_live_matches_and_sync_status(
+    verified_configuration, monkeypatch
+):
+    actor, _ = create_ready_actor(verified_configuration, suffix="preview-sync")
+    actor.user_permissions.add(
+        Permission.objects.get(
+            content_type__app_label="integration", codename="supplement_candidates"
+        )
+    )
+    config = candidate_sync.current_candidate_sync_config()
+    CandidateSourceRecord.objects.create(
+        source=config.source,
+        record_id="recExisting",
+        disposition="internal",
+        snapshot={"name": "已有候选"},
+        last_batch=1,
+        mapping_version=1,
+        source_modified_ms=1,
+        last_success_at=MIDNIGHT,
+    )
+
+    class Reader:
+        def __init__(self, source):
+            pass
+
+        def verify_candidate_schema(self, mapping):
+            return {key: key for key in mapping}, {"工程师", "兼职"}
+
+        def search_page(self, names, conditions, *, cursor="", page_size=20):
+            return (
+                [
+                    raw_record("recExisting", name="已有候选", number="ZP1"),
+                    raw_record("recNew", name="蛋小黄", number="ZP2"),
+                ],
+                "",
+                2,
+            )
+
+    monkeypatch.setattr(candidate_sync, "CandidateReader", Reader)
+    preview = candidate_sync.preview_candidate_sync(actor, name="候选")
+    assert preview["total"] == 2
+    assert preview["has_more"] is False
+    assert [item["sync_status"] for item in preview["items"]] == ["existing", "new_internal"]
+    assert preview["items"][1]["name"] == "蛋小黄"
     assert candidate_sync._part_time({"role": "工程师"}, config, {"工程师", "兼职"}) is False

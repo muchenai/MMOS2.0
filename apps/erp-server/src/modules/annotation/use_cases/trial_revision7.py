@@ -219,6 +219,9 @@ def save_trial_result(actor, project, trial, payload, *, completing=False):
         project=project, actor=actor, operation=operation, key=key, payload_hash=digest
     )
     if result == "FAILURE":
+        from modules.hr import services as hr_services
+
+        hr_services.terminate_project_recruitment_requests(project_id=project.pk, trial_id=trial.pk)
         ProjectFlowEvent.objects.update_or_create(
             source_key=f"trial-review:{trial.pk}",
             defaults={

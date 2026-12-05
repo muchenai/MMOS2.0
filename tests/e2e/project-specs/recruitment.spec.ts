@@ -61,7 +61,7 @@ for (const width of [1440, 390]) {
     await assign.getByRole("button", { name: "保存分配" }).click();
     await assign.getByRole("button", { name: /完\s*成/ }).click();
     const detail = page.getByRole("dialog", { name: "招聘提报 #4" });
-    await expect(detail.getByText("招聘中", { exact: true })).toBeVisible();
+    await expect(detail.getByText("进行中", { exact: true })).toBeVisible();
     await detail.getByRole("tab", { name: "招聘进度" }).click();
     await detail.getByRole("tab", { name: "招聘内容" }).click();
     const navigation = detail.getByRole("tablist");
@@ -74,7 +74,7 @@ for (const width of [1440, 390]) {
     expect(await navigation.boundingBox()).toEqual(before);
     await page.screenshot({ path: info.outputPath(`project-recruitment-${width}.png`), fullPage: true });
     await detail.locator(".ant-modal-close").click();
-    await expect(page.getByRole("region", { name: "项目招聘" }).getByText("招聘中", { exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: "项目招聘" }).getByText("进行中", { exact: true })).toBeVisible();
     expect(listReads).toBeGreaterThanOrEqual(3);
     expect(errors).toEqual([]); expect(unexpected).toEqual([]);
   });
@@ -111,12 +111,10 @@ for (const width of [1440, 390]) {
     await page.locator(".ant-select-dropdown:visible").getByText("招聘HR", { exact: true }).click();
     await page.getByRole("button", { name: "保存分配", exact: true }).click();
     await page.getByRole("button", { name: /完\s*成/ }).click();
-    await page.getByRole("button", { name: "更换HR", exact: true }).click();
+    await page.getByRole("button", { name: "改派HR", exact: true }).click();
     await page.getByRole("dialog").getByRole("combobox").click();
     await page.locator(".ant-select-dropdown:visible").getByText("招聘HR", { exact: true }).click();
-    await page.getByRole("button", { name: "保存分配", exact: true }).click();
-    await expect(page.getByText("请填写更换原因", { exact: true })).toBeVisible();
-    await page.getByLabel("更换原因").fill("工作交接");
+    await page.getByLabel("改派原因（选填）").fill("工作交接");
     await page.getByRole("button", { name: "保存分配", exact: true }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     expect(writes).toHaveLength(3);

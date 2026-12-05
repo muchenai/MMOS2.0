@@ -39,6 +39,15 @@ def env_object(name: str) -> dict:
     return value
 
 
+def env_optional_positive_int(name: str) -> int | None:
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return None
+    if not raw.isdigit() or int(raw) <= 0:
+        raise ImproperlyConfigured(f"{name}_invalid")
+    return int(raw)
+
+
 BASE_DIR = Path(__file__).resolve().parents[3]
 MMOS_RELEASE_REVISION = release_revision(BASE_DIR)
 
@@ -55,6 +64,9 @@ HR_BANK_ACCOUNT_ACTIVE_KEY = os.getenv("HR_BANK_ACCOUNT_ACTIVE_KEY", "")
 HR_BANK_ACCOUNT_LOOKUP_KEY = os.getenv("HR_BANK_ACCOUNT_LOOKUP_KEY", "")
 DEBUG = env_bool("DJANGO_DEBUG")
 HR_ONBOARDING_ENABLED = env_bool("HR_ONBOARDING_ENABLED", True)
+HR_ONBOARDING_BUSINESS_OWNER_USER_ID = env_optional_positive_int(
+    "HR_ONBOARDING_BUSINESS_OWNER_USER_ID"
+)
 WORK_EXPERIENCE_ENABLED = env_bool("WORK_EXPERIENCE_ENABLED")
 WORK_EXPERIENCE_BASE_URL = os.getenv("WORK_EXPERIENCE_BASE_URL", "https://newapi.muchenai.com/v1")
 WORK_EXPERIENCE_API_KEY = os.getenv("WORK_EXPERIENCE_API_KEY", "")

@@ -72,20 +72,56 @@ def _milliseconds(value):
         raise RecruitmentDeliveryError("date_invalid") from None
 
 
+SYNCABLE_OPTION_KEYS = {"position", "ownership", "hr", "work_locations", "department"}
+CLEARABLE_FORM_KEYS = {
+    "project_overview",
+    "written_test",
+    "test_answer",
+    "test_reviewers",
+    "byte_account",
+    "confidentiality",
+    "network_security",
+    "workplace_details",
+    "face_verification",
+    "own_equipment",
+    "remarks",
+}
+
+
 def prepare_recruitment_delivery(
     snapshot,
-    hr_person_id,
+    hr_person_id=None,
     *,
+    operation="",
     update_only=False,
     hr_snapshot=None,
     recruitment_request_id=None,
+    sync_options=False,
 ):
     _configuration()
-    if hr_snapshot and hr_snapshot.get("id") != hr_person_id:
+    if hr_snapshot and hr_person_id is not None and hr_snapshot.get("id") != hr_person_id:
         raise RecruitmentDeliveryError("snapshot_invalid", "招聘HR分配快照与人员标识不一致")
-    hr = _person(hr_person_id, frozen=hr_snapshot)
-    values = {"hr": (hr_snapshot or {}).get("name", hr.person.name), "synchronized": "是"}
-    if not update_only:
+    values = {}
+    full_form = (not operation and not update_only) or operation in {"CREATE", "RESUBMIT"}
+    if operation in {"CREATE", "RESUBMIT"}:
+        values["synchronized"] = "否"
+    elif operation == "APPROVE":
+        values["synchronized"] = "是"
+    elif operation == "REJECT_FIELD":
+        values["synchronized"] = "驳回"
+    elif operation in {"ASSIGN", "REASSIGN"}:
+        if hr_person_id is None:
+            raise RecruitmentDeliveryError("snapshot_invalid", "招聘HR分配人员缺失")
+        hr = _person(hr_person_id, frozen=hr_snapshot)
+        values["hr"] = (hr_snapshot or {}).get("name", hr.person.name)
+    elif not operation or operation == "UPDATE_HR":
+        if hr_person_id is None:
+            raise RecruitmentDeliveryError("snapshot_invalid", "招聘HR分配人员缺失")
+        hr = _person(hr_person_id, frozen=hr_snapshot)
+        values = {"hr": (hr_snapshot or {}).get("name", hr.person.name), "synchronized": "是"}
+    else:
+        raise RecruitmentDeliveryError("snapshot_invalid", f"不支持的招聘回写动作：{operation}")
+    if full_form:
         try:
             values.update(snapshot["form"])
             applicant = snapshot["applicant"]
@@ -109,7 +145,8 @@ def prepare_recruitment_delivery(
                 values["department"] = "AI产品与应用部"
         except (KeyError, TypeError):
             raise RecruitmentDeliveryError("snapshot_invalid") from None
-    metadata = FeishuRecruitmentClient().fields()
+    client = FeishuRecruitmentClient()
+    metadata = client.fields()
     by_id = {}
     for item in metadata:
         if not isinstance(item, dict) or not identifier(item.get("field_id")):
@@ -118,8 +155,9 @@ def prepare_recruitment_delivery(
             raise RecruitmentDeliveryError("metadata_invalid")
         by_id[item["field_id"]] = item
     result = {}
+    allowed_keys = set(values)
     for key, field_id, expected_type in FIELDS:
-        if update_only and key not in ("hr", "synchronized"):
+        if key not in allowed_keys and not (operation == "RESUBMIT" and key in CLEARABLE_FORM_KEYS):
             continue
         field = by_id.get(field_id)
         if (
@@ -133,6 +171,10 @@ def prepare_recruitment_delivery(
         field_type = field["type"]
         value = values.get(key)
         if value in (None, "", []):
+            if operation == "RESUBMIT" and key in CLEARABLE_FORM_KEYS:
+                result[field["field_name"]] = (
+                    [] if field_type in (4, 11) else ("" if field_type == 1 else None)
+                )
             continue
         if field_type in (3, 4):
             selected = [value] if field_type == 3 else value
@@ -146,9 +188,14 @@ def prepare_recruitment_delivery(
             allowed = {option.get("name") for option in options if isinstance(option, dict)}
             missing = [v for v in selected if v not in allowed]
             if missing:
-                raise RecruitmentDeliveryError(
-                    "option_mapping_missing", f"字段 {field_id} 缺少既有选项 {'、'.join(missing)}"
-                )
+                if sync_options and key in SYNCABLE_OPTION_KEYS:
+                    updated_field = client.ensure_field_options(field, missing)
+                    by_id[field_id] = updated_field
+                else:
+                    raise RecruitmentDeliveryError(
+                        "option_mapping_missing",
+                        f"字段 {field_id} 缺少既有选项 {'、'.join(missing)}",
+                    )
             value = selected[0] if field_type == 3 else selected
         elif field_type in (1, 15) and isinstance(value, list):
             value = "、".join(str(item) for item in value if item not in (None, ""))
@@ -157,7 +204,8 @@ def prepare_recruitment_delivery(
         result[field["field_name"]] = encode_recruitment_url(value) if field_type == 15 else value
     number_field = by_id.get(NUMBER_FIELD_ID)
     if (
-        not update_only
+        operation in {"", "CREATE"}
+        and not update_only
         and recruitment_request_id is not None
         and number_field
         and field_type_matches(NUMBER_FIELD_ID, 1, number_field.get("type"))
@@ -167,21 +215,50 @@ def prepare_recruitment_delivery(
 
 
 def send_recruitment_delivery(
-    fields, *, client_token, record_id="", before_send=None, on_written=None
+    fields,
+    *,
+    client_token,
+    record_id="",
+    allow_form_update=False,
+    before_send=None,
+    on_written=None,
 ):
     _configuration()
     return FeishuRecruitmentClient().send(
         fields,
         client_token=client_token,
         record_id=record_id,
+        allow_form_update=allow_form_update,
         before_send=before_send,
         on_written=on_written,
     )
 
 
-def read_recruitment_delivery(fields, *, record_id):
+def read_recruitment_delivery(fields, *, record_id, allow_form_update=False):
     _configuration()
-    return FeishuRecruitmentClient().verify(fields, record_id=record_id)
+    return FeishuRecruitmentClient().verify(
+        fields, record_id=record_id, allow_form_update=allow_form_update
+    )
+
+
+def send_recruitment_comment(
+    *,
+    record_id,
+    comment_text,
+    existing_comment_id="",
+    check_existing=False,
+    before_send=None,
+    on_written=None,
+):
+    _configuration()
+    return FeishuRecruitmentClient().send_comment(
+        record_id=record_id,
+        comment_text=comment_text,
+        existing_comment_id=existing_comment_id,
+        check_existing=check_existing,
+        before_send=before_send,
+        on_written=on_written,
+    )
 
 
 def send_recruitment_failure_notification(person_id, text, *, message_key):

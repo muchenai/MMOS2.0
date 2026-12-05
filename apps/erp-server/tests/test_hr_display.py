@@ -130,7 +130,7 @@ def metadata_client(settings, *, open_id="ou_visible", private="private-body", s
                                 "type": "date",
                                 "value": "2026-10-15T00:00:00+08:00",
                             },
-                            {"id": "widget16510500485890001", "type": "input", "value": private},
+                            {"id": "private-unmapped", "type": "input", "value": private},
                         ]
                     ),
                     comment_list=[{"comment": private}],

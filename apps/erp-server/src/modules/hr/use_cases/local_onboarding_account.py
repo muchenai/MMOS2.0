@@ -1325,6 +1325,9 @@ def register_local_onboarding_person(actor, onboarding_id, payload):
     organization_services.selectable_work_location(
         payload.work_location_id, business_day=timezone.localdate()
     )
+    from .personnel_summary import confirmed_candidate_dates
+
+    training_start = confirmed_candidate_dates(candidate)
     try:
         with transaction.atomic():
             person = Person.objects.create(
@@ -1335,6 +1338,9 @@ def register_local_onboarding_person(actor, onboarding_id, payload):
                 position_id=payload.position_id,
                 manager_id=payload.manager_id,
                 work_location_ref_id=payload.work_location_id,
+                hire_date=training_start,
+                probation_start_date=training_start,
+                first_work_date=training_start,
                 employment_status=(
                     Person.EmploymentStatus.EMPLOYED
                     if row.details.get("local_contract_status") == "signed"
