@@ -186,6 +186,7 @@
     "annotation.view_operating_reports",
     "annotation.view_operating_value",
     "annotation.view_part_time_settlements_all",
+    "annotation.view_project_cost_details",
     "annotation.view_project_incentive_plans",
     "annotation.view_project_incentive_sensitive_attachments",
     "annotation.view_project_output",
