@@ -257,6 +257,22 @@ def _receipt(job):
     return {"id": job.public_id, "state": job.state}
 
 
+def _needs_known_refresh(kind, conditions):
+    return kind == CandidateSyncJob.Kind.REFRESH or (
+        kind in {CandidateSyncJob.Kind.ARRIVAL, CandidateSyncJob.Kind.SUPPLEMENT}
+        and bool(conditions.get("arrival_from"))
+    )
+
+
+def _should_begin_known_refresh(job):
+    return (
+        job.kind in {CandidateSyncJob.Kind.ARRIVAL, CandidateSyncJob.Kind.SUPPLEMENT}
+        and bool(job.conditions.get("arrival_from"))
+        and job.phase == "source"
+        and job.read_complete
+    )
+
+
 @transaction.atomic
 def _create_job(*, actor, kind, request_key, request_scope, config, conditions, now):
     job, created = CandidateSyncJob.objects.get_or_create(
@@ -271,7 +287,7 @@ def _create_job(*, actor, kind, request_key, request_scope, config, conditions, 
             "configuration_digest": config.digest,
             "mapping_version": config.mapping_version,
             "refresh_through": hr.formal_candidate_refresh_limit(config.source)
-            if kind in {"refresh", "arrival"}
+            if _needs_known_refresh(kind, conditions)
             else 0,
         },
     )
@@ -667,6 +683,7 @@ def _read_page(job, reader, config, names):
         limit=PAGE_SIZE,
         arrival_from=job.conditions.get("arrival_from"),
         arrival_through=job.conditions.get("arrival_through"),
+        name=job.conditions.get("name"),
     )
     if not known:
         return [], "", None
@@ -884,13 +901,13 @@ def run_candidate_sync(pk):
         names, roles = _candidate_schema(reader, config)
         failed = set()
         _publish_pending(job, token, config, roles, failed)
-        if job.kind == "arrival" and job.phase == "source" and job.read_complete:
+        if _should_begin_known_refresh(job):
             job = _begin_known_refresh(pk, token)
         while not job.read_complete:
             observations, cursor, total = _read_page(job, reader, config, names)
             job = _store_page(pk, token, observations, cursor, total)
             _publish_pending(job, token, config, roles, failed)
-            if job.kind == "arrival" and job.phase == "source" and job.read_complete:
+            if _should_begin_known_refresh(job):
                 job = _begin_known_refresh(pk, token)
         items = job.items.filter(
             state=CandidateSyncItem.State.APPLIED, read_revision=job.read_revision
