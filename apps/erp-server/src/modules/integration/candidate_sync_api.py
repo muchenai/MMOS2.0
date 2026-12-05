@@ -27,14 +27,48 @@ class CandidateJobInput(CandidateJobRequestKey):
     arrival_through: date | None = None
 
 
+class CandidateSyncPreviewInput(StrictSchema):
+    name: str | None = Field(default=None, max_length=128)
+    arrival_from: date | None = None
+    arrival_through: date | None = None
+
+
+class CandidateSyncPreviewItem(Schema):
+    record_id: str
+    name: str | None = None
+    recruitment_number: str | None = None
+    role: str | None = None
+    project: str | None = None
+    personnel_type: str | None = None
+    arrival_date: str | None = None
+    first_day_status: str | None = None
+    sync_status: Literal["existing", "new_internal", "new_external", "review"]
+
+
+class CandidateSyncPreviewPage(Schema):
+    items: list[CandidateSyncPreviewItem]
+    total: int
+    has_more: bool
+
+
 class CandidateJobReceipt(Schema):
     id: UUID
     state: CandidateJobState
 
 
+class CandidateJobConditions(Schema):
+    name: str | None = None
+    arrival_from: date | None = None
+    arrival_through: date | None = None
+
+
 class CandidateJobSummary(CandidateJobReceipt):
     kind: CandidateJobKind
     business_date: date
+    conditions: CandidateJobConditions = Field(default_factory=CandidateJobConditions)
+    requester_name: str | None = None
+    candidate_names: list[str] = Field(default_factory=list)
+    total_items: int = 0
     read_complete: bool
     cursor: str
     page_count: int
@@ -49,6 +83,9 @@ class CandidateJobSummary(CandidateJobReceipt):
 
 class CandidateJobItem(Schema):
     record_id: str
+    name: str | None = None
+    recruitment_number: str | None = None
+    arrival_date: str | None = None
     outcome: str
     issue: str
     state: Literal["PENDING", "APPLIED", "COMPLETE", "FAILED"]
@@ -85,6 +122,15 @@ def candidate_sync_jobs(request, query: Query[CandidateJobsQuery]):
 )
 def request_candidate_sync(request, payload: CandidateJobInput):
     return Status(202, services.request_candidate_sync(request.auth, **payload.model_dump()))
+
+
+@router.post(
+    "/preview",
+    response={200: CandidateSyncPreviewPage, 502: Error, 503: Error, **ERRORS},
+    operation_id="previewCandidateSync",
+)
+def preview_candidate_sync(request, payload: CandidateSyncPreviewInput):
+    return services.preview_candidate_sync(request.auth, **payload.model_dump())
 
 
 @router.get(

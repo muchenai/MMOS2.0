@@ -324,6 +324,25 @@ def submit_personal_training_checkout(request, **payload):
     return result
 
 
+def update_personal_training_checkout(request, **payload):
+    from .use_cases.training_checkout_identity import checkout_principal
+    from .use_cases.training_checkouts import update_pending_training_checkout
+
+    principal = checkout_principal(request, required=False)
+    result = update_pending_training_checkout(
+        checkout_id=request.session.get("hr_training_checkout_id"),
+        principal=principal,
+        **payload,
+    )
+    request.session["hr_training_checkout_id"] = str(result["id"])
+    return result
+
+
+def reset_personal_training_checkout_session(request):
+    request.session.pop("hr_training_checkout_id", None)
+    return training_checkout_session(request)
+
+
 def is_training_checkout_callback(request, state):
     from .use_cases.training_checkout_identity import is_training_checkout_callback as execute
 

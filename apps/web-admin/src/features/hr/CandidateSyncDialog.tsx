@@ -1,17 +1,60 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Button, DatePicker, Descriptions, Form, Input, Modal, Space, Table, Tag } from "antd";
+import { Alert, Button, DatePicker, Descriptions, Form, Input, Modal, Space, Table, Tag, Typography } from "antd";
 import type { Dayjs } from "dayjs";
 import { useMutation, useResource } from "../projects/useResource";
-import { hrApi, type CandidateSyncInput, type CandidateSyncJob } from "./api";
+import {
+  hrApi,
+  type CandidateSyncInput,
+  type CandidateSyncJob,
+  type CandidateSyncPreviewPage,
+} from "./api";
 import { candidateIssue, formatSourceTime } from "./candidateSourceLabels";
 
 export type CandidateSyncPermissions = { view: boolean; sync: boolean; supplement: boolean };
 type SyncFormValues = { name?: string; arrival?: [Dayjs | null, Dayjs | null] | null };
-const kindLabels = { regular: "常规新增", refresh: "已知记录刷新", supplement: "人事补采", arrival: "到岗区间同步" };
-const stateLabels = { PENDING: "待执行", RUNNING: "处理中", PARTIAL: "部分完成", FAILED: "失败", SUCCEEDED: "完成" };
-const outcomeLabels: Record<string, string> = {
-  created: "新增", updated: "已更新", unchanged: "保留最新记录", external: "外部分流待处理", review: "待核对",
+type PreviewItem = CandidateSyncPreviewPage["items"][number];
+const previewStatusLabels: Record<PreviewItem["sync_status"], { label: string; color: string }> = {
+  existing: { label: "已同步·可更新", color: "default" },
+  new_internal: { label: "未同步·将新增", color: "processing" },
+  new_external: { label: "外部·分流", color: "warning" },
+  review: { label: "待核对", color: "warning" },
 };
+const kindLabels = {
+  regular: "系统定时同步",
+  refresh: "更新已有候选人",
+  supplement: "按姓名/条件同步",
+  arrival: "按到岗日期同步",
+};
+const stateLabels = {
+  PENDING: "排队中",
+  RUNNING: "同步中",
+  PARTIAL: "已同步（需核对）",
+  FAILED: "同步失败",
+  SUCCEEDED: "完成",
+};
+const outcomeLabels: Record<string, string> = {
+  created: "新增", updated: "已更新", unchanged: "无变化", external: "外部分流待处理", review: "待核对",
+};
+
+function formatSyncConditions(row: Pick<CandidateSyncJob, "kind" | "conditions">): string {
+  const name = row.conditions?.name?.trim();
+  const from = row.conditions?.arrival_from;
+  const through = row.conditions?.arrival_through;
+  const parts: string[] = [];
+  if (name) parts.push(`姓名含「${name}」`);
+  if (from && through) parts.push(`到岗 ${from} ~ ${through}`);
+  if (parts.length > 0) return parts.join("，");
+  if (row.kind === "refresh") return "全部已同步候选人";
+  return "";
+}
+
+function formatSyncedCandidates(row: Pick<CandidateSyncJob, "candidate_names" | "total_items">): string {
+  const names = row.candidate_names ?? [];
+  const total = row.total_items ?? 0;
+  if (names.length === 0) return total > 0 ? `共 ${total} 条记录` : "—";
+  const joined = names.join("、");
+  return total > names.length ? `${joined} 等 ${total} 人` : joined;
+}
 const inProgress = (state: string | undefined) => state === "PENDING" || state === "RUNNING";
 const requestKey = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("");
 
@@ -20,32 +63,89 @@ export function CandidateSyncDialog({ permissions, close, refreshCandidates }: {
   close: () => void;
   refreshCandidates: () => void;
 }) {
+  const [form] = Form.useForm<SyncFormValues>();
+  const watchedName = Form.useWatch("name", form);
+  const watchedArrival = Form.useWatch("arrival", form);
   const [jobId, setJobId] = useState<string>();
   const [resultPage, setResultPage] = useState(1);
   const [historyPage, setHistoryPage] = useState(1);
   const [accepted, setAccepted] = useState(false);
   const [error, setError] = useState("");
+  const [preview, setPreview] = useState<{
+    loading: boolean;
+    data?: CandidateSyncPreviewPage;
+    error?: string;
+  }>({ loading: false });
   const keys = useRef(new Map<string, string>());
+  const watchingJobRef = useRef<string | undefined>(undefined);
   const loadHistory = useCallback((signal: AbortSignal) => permissions.view
     ? hrApi.candidateSyncJobs(historyPage, signal)
     : Promise.resolve(undefined), [permissions.view, historyPage]);
   const loadJob = useCallback((signal: AbortSignal) => jobId && permissions.view
     ? hrApi.candidateSyncJob(jobId, resultPage, signal)
     : Promise.resolve(undefined), [jobId, resultPage, permissions.view]);
-  const history = useResource(loadHistory, { refreshOnPermissionsChanged: true });
-  const job = useResource(loadJob, { refreshOnPermissionsChanged: true });
+  const history = useResource(loadHistory, {
+    refreshOnPermissionsChanged: true, preserveDataOnReload: true, preserveDataOnError: true,
+  });
+  const job = useResource(loadJob, {
+    refreshOnPermissionsChanged: true, preserveDataOnReload: true, preserveDataOnError: true,
+  });
   const mutation = useMutation();
   const { reload: reloadHistory } = history;
   const { reload: reloadJob } = job;
+  const normalizedName = permissions.supplement ? (watchedName?.trim() || undefined) : undefined;
+  const startDate = watchedArrival?.[0]?.format("YYYY-MM-DD");
+  const endDate = watchedArrival?.[1]?.format("YYYY-MM-DD");
+  const hasValidRange = Boolean(startDate && endDate && startDate <= endDate);
+  const hasPreviewQuery = (permissions.sync || permissions.supplement) && !jobId && (Boolean(normalizedName) || hasValidRange);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      if (!hasPreviewQuery) {
+        setPreview({ loading: false });
+        return;
+      }
+      setPreview(current => ({ loading: true, data: current.data }));
+      void hrApi.previewCandidateSync(
+        {
+          ...(normalizedName ? { name: normalizedName } : {}),
+          ...(hasValidRange ? { arrival_from: startDate, arrival_through: endDate } : {}),
+        },
+        controller.signal,
+      ).then(
+        data => {
+          if (!controller.signal.aborted) setPreview({ loading: false, data });
+        },
+        (failure: unknown) => {
+          if (controller.signal.aborted) return;
+          setPreview({
+            loading: false,
+            error: failure instanceof Error ? failure.message : "暂时无法查询飞书候选人表",
+          });
+        },
+      );
+    }, hasPreviewQuery ? 450 : 0);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [hasPreviewQuery, normalizedName, hasValidRange, startDate, endDate]);
   const state = job.data?.state;
   const completeJobId = job.data?.id;
   useEffect(() => {
     if (!inProgress(state)) return;
-    const timeout = window.setTimeout(reloadJob, 3000);
+    const timeout = window.setTimeout(reloadJob, 2000);
     return () => window.clearTimeout(timeout);
   }, [state, job.data, reloadJob]);
   useEffect(() => {
-    if (completeJobId && state && !inProgress(state)) {
+    if (!completeJobId || !state) return;
+    if (inProgress(state)) {
+      watchingJobRef.current = completeJobId;
+      return;
+    }
+    if (watchingJobRef.current === completeJobId) {
+      watchingJobRef.current = undefined;
       refreshCandidates();
       reloadHistory();
     }
@@ -58,9 +158,13 @@ export function CandidateSyncDialog({ permissions, close, refreshCandidates }: {
   }
 
   function openJob(id: string) {
+    if (id === jobId) {
+      if (resultPage !== 1) setResultPage(1);
+      else reloadJob();
+      return;
+    }
     setJobId(id);
     setResultPage(1);
-    reloadJob();
   }
 
   function submit(data: Omit<CandidateSyncInput, "request_key">) {
@@ -68,9 +172,9 @@ export function CandidateSyncDialog({ permissions, close, refreshCandidates }: {
     const identity = JSON.stringify(data);
     void mutation.run(() => hrApi.requestCandidateSync({ ...data, request_key: keyFor(identity) }), receipt => {
       keys.current.delete(identity);
+      watchingJobRef.current = receipt.id;
       setAccepted(true);
       openJob(receipt.id);
-      reloadHistory();
     });
   }
 
@@ -122,61 +226,149 @@ export function CandidateSyncDialog({ permissions, close, refreshCandidates }: {
     const identity = `retry:${current.id}`;
     void mutation.run(() => hrApi.retryCandidateSync(current.id, keyFor(identity)), receipt => {
       keys.current.delete(identity);
+      watchingJobRef.current = receipt.id;
       setAccepted(true);
       openJob(receipt.id);
     });
   }
 
-  return <Modal open width={860} title="正式候选同步任务" footer={null} onCancel={close}>
+  return <Modal open width={1040} title="从飞书同步候选人" footer={null} onCancel={close}>
     <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
       {(error || mutation.error || job.error || history.error) && <Alert type="error"
         title={error || mutation.error?.message || job.error?.message || history.error?.message} />}
-      {accepted && (!state || inProgress(state)) && <Alert type="info" title="任务已受理，正在等待处理结果" />}
-      {(permissions.sync || permissions.supplement) && <Form<SyncFormValues> layout="inline" onFinish={submitUnified}>
-        {permissions.supplement && <Form.Item name="name" label="姓名"><Input placeholder="姓名或关键字" maxLength={128} allowClear /></Form.Item>}
-        <Form.Item name="arrival" label="人员到岗日期"><DatePicker.RangePicker allowEmpty={[true, true]} /></Form.Item>
-        <Space wrap>
-          <Button type="primary" htmlType="submit" loading={mutation.pending}>
-            {permissions.sync && permissions.supplement ? "同步 / 补采" : permissions.sync ? "手动同步" : "提交补采"}
-          </Button>
-          {permissions.sync && <Button disabled={mutation.pending} onClick={() => submit({ kind: "refresh" })}>刷新已知记录</Button>}
+      {accepted && (!state || inProgress(state)) && <Alert type="info" title="已提交同步，正在从飞书读取并更新候选人..." />}
+      {(permissions.sync || permissions.supplement) && <>
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          输入姓名关键字或选择人员到岗日期，系统会自动查询飞书候选人表并在下方预览匹配人员，核对后点「开始同步」即可拉取进系统；点「更新已有候选人」可刷新库内已有记录。
+        </Typography.Text>
+        <Form<SyncFormValues> form={form} layout="inline" onFinish={submitUnified}>
+          {permissions.supplement && <Form.Item name="name" label="姓名"><Input placeholder="姓名或关键字" maxLength={128} allowClear /></Form.Item>}
+          <Form.Item name="arrival" label="人员到岗日期"><DatePicker.RangePicker allowEmpty={[true, true]} /></Form.Item>
+          <Space wrap>
+            <Button type="primary" htmlType="submit" loading={mutation.pending}>
+              {permissions.sync && permissions.supplement ? "开始同步" : permissions.sync ? "按到岗日期同步" : "按条件同步"}
+            </Button>
+            {permissions.sync && <Button disabled={mutation.pending} onClick={() => submit({ kind: "refresh" })}>更新已有候选人</Button>}
+          </Space>
+        </Form>
+      </>}
+      {hasPreviewQuery && <div style={{ background: "#fafafa", border: "1px solid #f0f0f0", borderRadius: 8, padding: 12 }}>
+        <Space orientation="vertical" size="small" style={{ width: "100%" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+            <Space wrap>
+              <Typography.Text strong>飞书候选人匹配预览</Typography.Text>
+              {preview.data && <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                共匹配 {preview.data.total} 人{preview.data.has_more ? `（当前仅预览前 ${preview.data.items.length} 人）` : ""}
+              </Typography.Text>}
+            </Space>
+            {preview.data && preview.data.total > 0 && <Button type="primary" size="small" loading={mutation.pending}
+              onClick={() => form.submit()}>确认同步进系统</Button>}
+          </div>
+          {preview.error && <Alert type="error" title={preview.error} />}
+          {!preview.error && <Table<PreviewItem> rowKey="record_id" size="small" loading={preview.loading}
+            dataSource={preview.data?.items ?? []} pagination={false}
+            locale={{ emptyText: preview.loading ? "正在查询飞书候选人表..." : "飞书候选人表中暂未找到匹配人员" }}
+            columns={[
+              { title: "姓名", dataIndex: "name", width: 112, render: value => value || "—" },
+              { title: "招聘编号", dataIndex: "recruitment_number", width: 132, render: value => value || "待填写" },
+              { title: "应聘岗位", dataIndex: "role", ellipsis: true, render: value => value || "—" },
+              { title: "需求项目", dataIndex: "project", ellipsis: true, render: value => value || "—" },
+              { title: "到岗日期", dataIndex: "arrival_date", width: 98, render: value => <span style={{ whiteSpace: "nowrap" }}>{value || "—"}</span> },
+              { title: "飞书状态", dataIndex: "first_day_status", width: 112, ellipsis: true, render: value => value || "—" },
+              {
+                title: "系统状态",
+                dataIndex: "sync_status",
+                width: 120,
+                render: (value: PreviewItem["sync_status"]) => {
+                  const cfg = previewStatusLabels[value];
+                  return <Tag color={cfg.color} style={{ marginInlineEnd: 0 }}>{cfg.label}</Tag>;
+                },
+              },
+            ]} />}
         </Space>
-      </Form>}
+      </div>}
       {permissions.view && !jobId && <>
+        <div>
+          <Typography.Text strong>同步历史记录</Typography.Text>
+          <div>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              包含系统每日定时自动同步与手动同步记录，可点右侧「查看结果」查看具体人员。
+            </Typography.Text>
+          </div>
+        </div>
         <Descriptions size="small" items={[{
-          key: "last", label: "最近完整读取", children: formatSourceTime(history.data?.last_complete_read_at),
+          key: "last", label: "最近成功同步", children: formatSourceTime(history.data?.last_complete_read_at),
         }]} />
         <Table rowKey="id" size="small" loading={history.loading} dataSource={history.data?.items ?? []}
           pagination={{ current: historyPage, total: history.data?.total ?? 0, pageSize: 10, onChange: setHistoryPage }}
           columns={[
-            { title: "任务", dataIndex: "kind", render: (_, row) => kindLabels[row.kind] },
-            { title: "业务日期", dataIndex: "business_date" },
-            { title: "状态", dataIndex: "state", render: (_, row) => stateLabels[row.state] },
-            { title: "提交时间", dataIndex: "created_at", render: formatSourceTime },
-            { title: "操作", key: "detail", render: (_, row) => <Button type="link" onClick={() => openJob(row.id)}>查看结果</Button> },
+            {
+              title: "同步方式",
+              dataIndex: "kind",
+              width: 190,
+              render: (_, row) => {
+                const summary = formatSyncConditions(row);
+                return (
+                  <Space orientation="vertical" size={0}>
+                    <span>{kindLabels[row.kind]}</span>
+                    {summary && <Typography.Text type="secondary" style={{ fontSize: 12 }}>{summary}</Typography.Text>}
+                  </Space>
+                );
+              },
+            },
+            {
+              title: "涉及候选人",
+              key: "candidate_names",
+              render: (_, row) => formatSyncedCandidates(row),
+            },
+            {
+              title: "同步人",
+              dataIndex: "requester_name",
+              width: 88,
+              render: (value, row) => value || (row.kind === "regular" ? "系统定时" : "—"),
+            },
+            { title: "同步日期", dataIndex: "business_date", width: 104, render: value => <span style={{ whiteSpace: "nowrap" }}>{value}</span> },
+            { title: "状态", dataIndex: "state", width: 124, render: (_, row) => <span style={{ whiteSpace: "nowrap" }}>{stateLabels[row.state]}</span> },
+            { title: "操作时间", dataIndex: "created_at", width: 140, render: value => <span style={{ whiteSpace: "nowrap" }}>{formatSourceTime(value)}</span> },
+            { title: "操作", key: "detail", width: 84, render: (_, row) => <Button type="link" style={{ padding: 0 }} onClick={() => openJob(row.id)}>查看结果</Button> },
           ]} />
       </>}
       {permissions.view && jobId && <Space wrap>
-        <Button onClick={() => { setJobId(undefined); setAccepted(false); reloadHistory(); }}>返回任务列表</Button>
-        <Button onClick={reloadJob}>刷新任务</Button>
-        {job.data?.can_retry && <Button loading={mutation.pending} onClick={() => job.data && retry(job.data)}>重试此任务</Button>}
+        <Button onClick={() => { setJobId(undefined); setAccepted(false); reloadHistory(); }}>返回同步记录</Button>
+        <Button onClick={reloadJob}>刷新进度</Button>
+        {job.data?.can_retry && <Button loading={mutation.pending} onClick={() => job.data && retry(job.data)}>重试此次同步</Button>}
       </Space>}
       {permissions.view && jobId && job.data?.id === jobId && <>
         <Descriptions size="small" items={[
-          { key: "kind", label: "任务", children: kindLabels[job.data.kind] },
-          { key: "date", label: "批次业务日", children: job.data.business_date },
-          { key: "state", label: "处理状态", children: <Tag>{stateLabels[job.data.state]}</Tag> },
-          { key: "read", label: "来源分页", children: job.data.read_complete ? "已读齐" : "尚未读齐" },
-          { key: "count", label: "结果记录", children: job.data.total },
-          { key: "version", label: "映射版本", children: job.data.mapping_version },
+          { key: "kind", label: "同步方式", children: kindLabels[job.data.kind] },
+          ...(formatSyncConditions(job.data)
+            ? [{ key: "conditions", label: "同步条件", children: formatSyncConditions(job.data) }]
+            : []),
+          { key: "requester", label: "同步人", children: job.data.requester_name || "系统定时" },
+          { key: "date", label: "同步日期", children: job.data.business_date },
+          { key: "state", label: "同步状态", children: <Tag>{stateLabels[job.data.state]}</Tag> },
+          { key: "read", label: "读取进度", children: job.data.read_complete ? "已读完" : "读取中" },
+          { key: "count", label: "本次处理人数", children: job.data.total },
         ]} />
         {job.data.error_code && <Alert type="warning" title={candidateIssue(job.data.error_code)} />}
-        <Table rowKey="record_id" size="small" loading={job.loading} dataSource={job.data.results}
+        <Table rowKey="record_id" size="small" loading={job.loading && !job.data} dataSource={job.data.results}
           pagination={{ current: resultPage, total: job.data.total, pageSize: 10, onChange: setResultPage }}
           columns={[
-            { title: "来源记录", dataIndex: "record_id" },
-            { title: "结果", dataIndex: "outcome", render: value => outcomeLabels[value] ?? "处理中" },
-            { title: "异常", dataIndex: "issue", render: value => value ? candidateIssue(value) : "—" },
+            {
+              title: "候选人",
+              key: "candidate",
+              render: (_, row) => {
+                const meta = [row.recruitment_number, row.arrival_date].filter(Boolean).join(" · ");
+                return (
+                  <Space orientation="vertical" size={0}>
+                    <span>{row.name || "姓名待核对"}</span>
+                    {meta && <Typography.Text type="secondary" style={{ fontSize: 12 }}>{meta}</Typography.Text>}
+                  </Space>
+                );
+              },
+            },
+            { title: "同步结果", dataIndex: "outcome", render: value => outcomeLabels[value] ?? "处理中" },
+            { title: "待处理事项", dataIndex: "issue", render: value => value ? candidateIssue(value) : "无" },
           ]} />
       </>}
     </Space>

@@ -62,6 +62,22 @@ def submit_training_checkout(request, payload: TrainingCheckoutInput):
     return services.submit_personal_training_checkout(request, **payload.model_dump())
 
 
+@router.put("training-checkout", auth=None, response={200: PersonalTrainingCheckout, **ERRORS})
+def update_training_checkout(request, payload: TrainingCheckoutInput):
+    if check_csrf(request):
+        raise HttpError(403, "签退会话校验失败，请刷新后重试")
+    return services.update_personal_training_checkout(request, **payload.model_dump())
+
+
+@router.post(
+    "training-checkout/reset", auth=None, response={200: TrainingCheckoutSession, **ERRORS}
+)
+def reset_training_checkout_session(request):
+    if check_csrf(request):
+        raise HttpError(403, "签退会话校验失败，请刷新后重试")
+    return services.reset_personal_training_checkout_session(request)
+
+
 @router.get("training-checkouts", response={200: TrainingCheckoutPage, **ERRORS})
 def training_checkouts(
     request,

@@ -938,3 +938,58 @@ def test_training_policies_list_and_candidate_configured_days(
         f.pm, candidate.pk, outcome="passed", expected_version=1, day=1
     )
     assert services.candidate_detail(hr_fresh, candidate.pk)["can_issue_material_link"] is True
+
+
+@pytest.mark.django_db
+def test_pending_checkout_can_be_corrected_until_matched_and_session_can_reset(
+    training_setup, client
+):
+    from django.test import Client
+
+    f = training_setup
+    candidate = f.candidate(name="【测试】王初五", phone="13800009005")
+    secure = Client(enforce_csrf_checks=True)
+    secure.get("/api/v1/hr/training-checkout/session")
+    cookie = secure.cookies["erp_csrftoken"].value
+
+    mistyped = {
+        "name": "王初五",
+        "phone": "13800009005",
+        "training_location": "金山大厦4108",
+        "intention": "participate",
+    }
+    first = secure.post(
+        "/api/v1/hr/training-checkout",
+        mistyped,
+        content_type="application/json",
+        HTTP_X_CSRFTOKEN=cookie,
+    )
+    assert first.status_code == 200 and first.json()["match_state"] == "pending"
+
+    fixed = secure.put(
+        "/api/v1/hr/training-checkout",
+        {**mistyped, "name": "【测试】王初五"},
+        content_type="application/json",
+        HTTP_X_CSRFTOKEN=cookie,
+    )
+    assert fixed.status_code == 200
+    assert fixed.json()["id"] == first.json()["id"]
+    assert fixed.json()["match_state"] == "matched"
+    assert TrainingCheckout.objects.count() == 1
+    assert ProjectTrainingEnrollment.objects.filter(candidate=candidate).exists()
+
+    locked = secure.put(
+        "/api/v1/hr/training-checkout",
+        {**mistyped, "name": "再次改名"},
+        content_type="application/json",
+        HTTP_X_CSRFTOKEN=cookie,
+    )
+    assert locked.status_code == 409
+
+    reset = secure.post(
+        "/api/v1/hr/training-checkout/reset",
+        {},
+        content_type="application/json",
+        HTTP_X_CSRFTOKEN=cookie,
+    )
+    assert reset.status_code == 200 and reset.json()["submission"] is None

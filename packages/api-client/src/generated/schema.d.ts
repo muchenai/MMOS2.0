@@ -8124,7 +8124,8 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put?: never;
+        /** Update Training Checkout */
+        put: operations["modules_hr_project_training_api_update_training_checkout"];
         /** Submit Training Checkout */
         post: operations["modules_hr_project_training_api_submit_training_checkout"];
         delete?: never;
@@ -8161,6 +8162,23 @@ export interface paths {
         get: operations["modules_hr_project_training_api_training_checkout_oauth_start"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/training-checkout/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reset Training Checkout Session */
+        post: operations["modules_hr_project_training_api_reset_training_checkout_session"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8741,6 +8759,23 @@ export interface paths {
         put?: never;
         /** Request Candidate Sync */
         post: operations["requestCandidateSync"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/candidate-sync-jobs/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Candidate Sync */
+        post: operations["previewCandidateSync"];
         delete?: never;
         options?: never;
         head?: never;
@@ -15574,6 +15609,15 @@ export interface components {
             /** Label */
             label: string;
         };
+        /** CandidateJobConditions */
+        CandidateJobConditions: {
+            /** Arrival From */
+            arrival_from?: string | null;
+            /** Arrival Through */
+            arrival_through?: string | null;
+            /** Name */
+            name?: string | null;
+        };
         /** CandidateJobDetail */
         CandidateJobDetail: {
             /** Attempt Count */
@@ -15585,8 +15629,11 @@ export interface components {
             business_date: string;
             /** Can Retry */
             can_retry: boolean;
+            /** Candidate Names */
+            candidate_names?: string[];
             /** Completed At */
             completed_at: string | null;
+            conditions?: components["schemas"]["CandidateJobConditions"];
             /** Counts */
             counts: {
                 [key: string]: number;
@@ -15620,6 +15667,8 @@ export interface components {
             page_count: number;
             /** Read Complete */
             read_complete: boolean;
+            /** Requester Name */
+            requester_name?: string | null;
             /** Results */
             results: components["schemas"]["CandidateJobItem"][];
             /**
@@ -15629,6 +15678,11 @@ export interface components {
             state: "PENDING" | "RUNNING" | "PARTIAL" | "FAILED" | "SUCCEEDED";
             /** Total */
             total: number;
+            /**
+             * Total Items
+             * @default 0
+             */
+            total_items: number;
         };
         /** CandidateJobInput */
         CandidateJobInput: {
@@ -15648,12 +15702,18 @@ export interface components {
         };
         /** CandidateJobItem */
         CandidateJobItem: {
+            /** Arrival Date */
+            arrival_date?: string | null;
             /** Issue */
             issue: string;
+            /** Name */
+            name?: string | null;
             /** Outcome */
             outcome: string;
             /** Record Id */
             record_id: string;
+            /** Recruitment Number */
+            recruitment_number?: string | null;
             /**
              * State
              * @enum {string}
@@ -15698,8 +15758,11 @@ export interface components {
              * Format: date
              */
             business_date: string;
+            /** Candidate Names */
+            candidate_names?: string[];
             /** Completed At */
             completed_at: string | null;
+            conditions?: components["schemas"]["CandidateJobConditions"];
             /**
              * Created At
              * Format: date-time
@@ -15729,11 +15792,18 @@ export interface components {
             page_count: number;
             /** Read Complete */
             read_complete: boolean;
+            /** Requester Name */
+            requester_name?: string | null;
             /**
              * State
              * @enum {string}
              */
             state: "PENDING" | "RUNNING" | "PARTIAL" | "FAILED" | "SUCCEEDED";
+            /**
+             * Total Items
+             * @default 0
+             */
+            total_items: number;
         };
         /** CandidateJobsQuery */
         CandidateJobsQuery: {
@@ -15932,6 +16002,48 @@ export interface components {
              * @enum {string}
              */
             state: "cached" | "live" | "failed";
+        };
+        /** CandidateSyncPreviewInput */
+        CandidateSyncPreviewInput: {
+            /** Arrival From */
+            arrival_from?: string | null;
+            /** Arrival Through */
+            arrival_through?: string | null;
+            /** Name */
+            name?: string | null;
+        };
+        /** CandidateSyncPreviewItem */
+        CandidateSyncPreviewItem: {
+            /** Arrival Date */
+            arrival_date?: string | null;
+            /** First Day Status */
+            first_day_status?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Personnel Type */
+            personnel_type?: string | null;
+            /** Project */
+            project?: string | null;
+            /** Record Id */
+            record_id: string;
+            /** Recruitment Number */
+            recruitment_number?: string | null;
+            /** Role */
+            role?: string | null;
+            /**
+             * Sync Status
+             * @enum {string}
+             */
+            sync_status: "existing" | "new_internal" | "new_external" | "review";
+        };
+        /** CandidateSyncPreviewPage */
+        CandidateSyncPreviewPage: {
+            /** Has More */
+            has_more: boolean;
+            /** Items */
+            items: components["schemas"]["CandidateSyncPreviewItem"][];
+            /** Total */
+            total: number;
         };
         /** Capabilities */
         Capabilities: {
@@ -72819,6 +72931,75 @@ export interface operations {
             };
         };
     };
+    modules_hr_project_training_api_update_training_checkout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrainingCheckoutInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalTrainingCheckout"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_hr_project_training_api_submit_training_checkout: {
         parameters: {
             query?: never;
@@ -73013,6 +73194,71 @@ export interface operations {
             };
             /** @description Service Unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_hr_project_training_api_reset_training_checkout_session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainingCheckoutSession"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -75680,6 +75926,93 @@ export interface operations {
             };
             /** @description Unprocessable Content */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    previewCandidateSync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CandidateSyncPreviewInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateSyncPreviewPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

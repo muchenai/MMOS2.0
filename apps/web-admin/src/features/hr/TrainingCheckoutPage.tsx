@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import {
   Alert,
   Button,
@@ -8,6 +8,7 @@ import {
   Input,
   Radio,
   Select,
+  Space,
   Typography,
 } from "antd";
 import { projectTrainingApi, type CheckoutInput } from "./projectTrainingApi";
@@ -19,6 +20,7 @@ export function TrainingCheckoutPage() {
   );
   const mutation = useMutation();
   const [form] = Form.useForm<CheckoutInput>();
+  const [editing, setEditing] = useState(false);
   const intention = Form.useWatch("intention", form);
   const data = session.data;
   const submission = data?.submission;
@@ -36,16 +38,16 @@ export function TrainingCheckoutPage() {
         {data && !data.configured && (
           <Alert type="warning" title="新人签退暂未启用，请联系培训组织人员" />
         )}
-        {submission && (
-          <>
+        {submission && !editing && (
+          <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
             <Alert
-              type="success"
+              type={submission.match_state === "matched" ? "success" : "warning"}
               showIcon
               title="签退已保存"
               description={
                 submission.match_state === "matched"
                   ? "已关联候选人并标记为已签退，请按培训安排继续。"
-                  : "培训组织人员将核对候选人关联，请保留本次提交。"
+                  : "暂未自动匹配到候选人，请核对姓名（须与招聘登记一致）和手机号；如信息有误可点下方「修改信息重填」。"
               }
             />
             <Descriptions
@@ -64,14 +66,61 @@ export function TrainingCheckoutPage() {
                   : []),
               ]}
             />
-          </>
+            {mutation.error && <Alert type="error" title={mutation.error.message} />}
+            <Space wrap>
+              {submission.match_state === "pending" && (
+                <Button
+                  type="primary"
+                  disabled={mutation.pending}
+                  onClick={() => {
+                    form.setFieldsValue({
+                      name: submission.name,
+                      phone: submission.phone,
+                      training_location: submission.training_location,
+                      intention: submission.intention,
+                      decline_reason: submission.decline_reason || undefined,
+                      language: submission.language || undefined,
+                    });
+                    setEditing(true);
+                  }}
+                >
+                  修改信息重填
+                </Button>
+              )}
+              <Button
+                loading={mutation.pending}
+                onClick={() =>
+                  void mutation.run(
+                    () => projectTrainingApi.resetCheckoutSession(),
+                    () => {
+                      form.resetFields();
+                      setEditing(false);
+                      session.reload();
+                    },
+                  )
+                }
+              >
+                为其他人签退
+              </Button>
+            </Space>
+          </Space>
         )}
-        {data?.configured && !submission && (
+        {data?.configured && (!submission || editing) && (
           <Form
             form={form}
             layout="vertical"
             onFinish={(values) => {
-              void mutation.run(() => projectTrainingApi.submitCheckout(values), session.reload);
+              if (editing) {
+                void mutation.run(
+                  () => projectTrainingApi.updateCheckout(values),
+                  () => {
+                    setEditing(false);
+                    session.reload();
+                  },
+                );
+              } else {
+                void mutation.run(() => projectTrainingApi.submitCheckout(values), session.reload);
+              }
             }}
             disabled={mutation.pending}
           >
@@ -128,9 +177,16 @@ export function TrainingCheckoutPage() {
               />
             </Form.Item>
             {mutation.error && <Alert type="error" title={mutation.error.message} />}
-            <Button type="primary" htmlType="submit" loading={mutation.pending}>
-              确认签退
-            </Button>
+            <Space wrap>
+              <Button type="primary" htmlType="submit" loading={mutation.pending}>
+                {editing ? "保存并重新提交" : "确认签退"}
+              </Button>
+              {editing && (
+                <Button disabled={mutation.pending} onClick={() => setEditing(false)}>
+                  取消修改
+                </Button>
+              )}
+            </Space>
           </Form>
         )}
       </Card>

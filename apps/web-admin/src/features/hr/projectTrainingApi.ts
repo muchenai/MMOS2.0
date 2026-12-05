@@ -28,6 +28,10 @@ export const projectTrainingApi = {
     result(erpApi.GET("/api/v1/hr/training-checkout/session", { signal })),
   submitCheckout: (body: CheckoutInput) =>
     result(erpApi.POST("/api/v1/hr/training-checkout", { body })),
+  updateCheckout: (body: CheckoutInput) =>
+    result(erpApi.PUT("/api/v1/hr/training-checkout", { body })),
+  resetCheckoutSession: () =>
+    result(erpApi.POST("/api/v1/hr/training-checkout/reset", {})),
   arrivals: (day: string, unsigned: boolean, signal: AbortSignal) =>
     result(
       erpApi.GET("/api/v1/hr/candidate-arrivals", { params: { query: { day, unsigned } }, signal }),

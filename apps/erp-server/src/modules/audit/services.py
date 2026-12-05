@@ -949,6 +949,7 @@ BUSINESS_FIELDS["training_notification"] = {"state", "error_code"}
 BUSINESS_ACTIONS.update(
     {
         "training_checkout.submitted",
+        "training_checkout.updated",
         "training_checkout.matched",
         "project_training.policy_saved",
         "project_training.assessed",
@@ -972,6 +973,7 @@ def record_business_operation(
     if actor is None and (action, object_type) not in {
         ("person.monthly_cost_label_imported", "person_monthly_cost_label"),
         ("training_checkout.submitted", "training_checkout"),
+        ("training_checkout.updated", "training_checkout"),
         ("training_checkout.matched", "training_checkout"),
         ("project_training.writeback", "candidate_training_writeback"),
         ("project_training.notification", "training_notification"),

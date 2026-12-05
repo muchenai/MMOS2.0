@@ -14358,6 +14358,47 @@
         "title": "CandidateDetailGroup",
         "type": "object"
       },
+      "CandidateJobConditions": {
+        "properties": {
+          "arrival_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Arrival From"
+          },
+          "arrival_through": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Arrival Through"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "title": "CandidateJobConditions",
+        "type": "object"
+      },
       "CandidateJobDetail": {
         "properties": {
           "attempt_count": {
@@ -14373,6 +14414,13 @@
             "title": "Can Retry",
             "type": "boolean"
           },
+          "candidate_names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Candidate Names",
+            "type": "array"
+          },
           "completed_at": {
             "anyOf": [
               {
@@ -14384,6 +14432,13 @@
               }
             ],
             "title": "Completed At"
+          },
+          "conditions": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CandidateJobConditions"
+              }
+            ]
           },
           "counts": {
             "additionalProperties": {
@@ -14455,6 +14510,17 @@
             "title": "Read Complete",
             "type": "boolean"
           },
+          "requester_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requester Name"
+          },
           "results": {
             "items": {
               "$ref": "#/components/schemas/CandidateJobItem"
@@ -14475,6 +14541,11 @@
           },
           "total": {
             "title": "Total",
+            "type": "integer"
+          },
+          "total_items": {
+            "default": 0,
+            "title": "Total Items",
             "type": "integer"
           }
         },
@@ -14566,9 +14637,31 @@
       },
       "CandidateJobItem": {
         "properties": {
+          "arrival_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Arrival Date"
+          },
           "issue": {
             "title": "Issue",
             "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
           },
           "outcome": {
             "title": "Outcome",
@@ -14577,6 +14670,17 @@
           "record_id": {
             "title": "Record Id",
             "type": "string"
+          },
+          "recruitment_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recruitment Number"
           },
           "state": {
             "enum": [
@@ -14690,6 +14794,13 @@
             "title": "Business Date",
             "type": "string"
           },
+          "candidate_names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Candidate Names",
+            "type": "array"
+          },
           "completed_at": {
             "anyOf": [
               {
@@ -14701,6 +14812,13 @@
               }
             ],
             "title": "Completed At"
+          },
+          "conditions": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CandidateJobConditions"
+              }
+            ]
           },
           "created_at": {
             "format": "date-time",
@@ -14765,6 +14883,17 @@
             "title": "Read Complete",
             "type": "boolean"
           },
+          "requester_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requester Name"
+          },
           "state": {
             "enum": [
               "PENDING",
@@ -14775,6 +14904,11 @@
             ],
             "title": "State",
             "type": "string"
+          },
+          "total_items": {
+            "default": 0,
+            "title": "Total Items",
+            "type": "integer"
           }
         },
         "required": [
@@ -15550,6 +15684,176 @@
           "state"
         ],
         "title": "CandidateSourceRead",
+        "type": "object"
+      },
+      "CandidateSyncPreviewInput": {
+        "additionalProperties": false,
+        "properties": {
+          "arrival_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Arrival From"
+          },
+          "arrival_through": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Arrival Through"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "title": "CandidateSyncPreviewInput",
+        "type": "object"
+      },
+      "CandidateSyncPreviewItem": {
+        "properties": {
+          "arrival_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Arrival Date"
+          },
+          "first_day_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Day Status"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "personnel_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Personnel Type"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project"
+          },
+          "record_id": {
+            "title": "Record Id",
+            "type": "string"
+          },
+          "recruitment_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recruitment Number"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
+          "sync_status": {
+            "enum": [
+              "existing",
+              "new_internal",
+              "new_external",
+              "review"
+            ],
+            "title": "Sync Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "record_id",
+          "sync_status"
+        ],
+        "title": "CandidateSyncPreviewItem",
+        "type": "object"
+      },
+      "CandidateSyncPreviewPage": {
+        "properties": {
+          "has_more": {
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CandidateSyncPreviewItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "has_more"
+        ],
+        "title": "CandidateSyncPreviewPage",
         "type": "object"
       },
       "Capabilities": {
@@ -132871,6 +133175,87 @@
           "hr",
           "project-training"
         ]
+      },
+      "put": {
+        "operationId": "modules_hr_project_training_api_update_training_checkout",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrainingCheckoutInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalTrainingCheckout"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Update Training Checkout",
+        "tags": [
+          "hr",
+          "project-training"
+        ]
       }
     },
     "/api/v1/hr/training-checkout/oauth/callback": {
@@ -133044,6 +133429,79 @@
           }
         },
         "summary": "Training Checkout Oauth Start",
+        "tags": [
+          "hr",
+          "project-training"
+        ]
+      }
+    },
+    "/api/v1/hr/training-checkout/reset": {
+      "post": {
+        "operationId": "modules_hr_project_training_api_reset_training_checkout_session",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainingCheckoutSession"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Reset Training Checkout Session",
         "tags": [
           "hr",
           "project-training"
@@ -136592,6 +137050,114 @@
           }
         ],
         "summary": "Request Candidate Sync",
+        "tags": [
+          "integration",
+          "candidate-sync"
+        ]
+      }
+    },
+    "/api/v1/integrations/candidate-sync-jobs/preview": {
+      "post": {
+        "operationId": "previewCandidateSync",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CandidateSyncPreviewInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateSyncPreviewPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Preview Candidate Sync",
         "tags": [
           "integration",
           "candidate-sync"

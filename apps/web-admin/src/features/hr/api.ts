@@ -36,6 +36,8 @@ export type LocalTrainingRow = paths['/api/v1/hr/candidate-samples/training']['g
 export type CandidateQuery = NonNullable<paths['/api/v1/hr/candidates']['get']['parameters']['query']>;
 export type CandidateDetail = paths['/api/v1/hr/candidates/{candidate_id}']['get']['responses'][200]['content']['application/json'];
 export type CandidateSyncInput = paths['/api/v1/integrations/candidate-sync-jobs']['post']['requestBody']['content']['application/json'];
+export type CandidateSyncPreviewInput = paths['/api/v1/integrations/candidate-sync-jobs/preview']['post']['requestBody']['content']['application/json'];
+export type CandidateSyncPreviewPage = paths['/api/v1/integrations/candidate-sync-jobs/preview']['post']['responses'][200]['content']['application/json'];
 export type CandidateSyncJob = paths['/api/v1/integrations/candidate-sync-jobs/{job_id}']['get']['responses'][200]['content']['application/json'];
 export type PersonAttendance = paths['/api/v1/hr/people/{person_id}/attendance']['get']['responses'][200]['content']['application/json'];
 export type PersonBankAccountView = paths['/api/v1/hr/people/{person_id}/bank-accounts']['get']['responses'][200]['content']['application/json'][number];
@@ -97,6 +99,9 @@ export const hrApi = {
   ),
   requestCandidateSync: (body: CandidateSyncInput) => result(
     erpApi.POST('/api/v1/integrations/candidate-sync-jobs', { body }),
+  ),
+  previewCandidateSync: (body: CandidateSyncPreviewInput, signal?: AbortSignal) => result(
+    erpApi.POST('/api/v1/integrations/candidate-sync-jobs/preview', { body, signal }),
   ),
   retryCandidateSync: (job_id: string, request_key: string) => result(
     erpApi.POST('/api/v1/integrations/candidate-sync-jobs/{job_id}/retry', {

@@ -1377,6 +1377,12 @@ def request_candidate_sync(actor, **kwargs):
     return execute(actor, **kwargs)
 
 
+def preview_candidate_sync(actor, **kwargs):
+    from .use_cases.candidate_sync import preview_candidate_sync as execute
+
+    return execute(actor, **kwargs)
+
+
 def candidate_sync_jobs(actor, **kwargs):
     from .use_cases.candidate_sync import candidate_sync_jobs as execute
 

@@ -1,5 +1,7 @@
 """Candidate sync orchestration. Provider calls run outside database write transactions."""
 
+import threading
+import time
 from datetime import date, timedelta
 from uuid import uuid4
 
@@ -68,6 +70,132 @@ def candidate_sync_capabilities(actor):
             "retry_candidate_sync",
         )
     }
+
+
+_SCHEMA_CACHE_TTL_SECONDS = 120
+_SCHEMA_CACHE_LOCK = threading.Lock()
+_CANDIDATE_SCHEMA_CACHE: dict[tuple, tuple[tuple[dict, set], float]] = {}
+_OFFER_FIELD_CACHE: dict[tuple, tuple[str, float]] = {}
+
+
+def _candidate_schema(reader, config):
+    if getattr(reader, "transport", "mocked") is not None:
+        return reader.verify_candidate_schema(config.fields)
+    key = (
+        config.digest,
+        config.table.get("app_id"),
+        config.table.get("tenant_key"),
+        config.table.get("base_id"),
+        config.table.get("table_id"),
+    )
+    now = time.monotonic()
+    with _SCHEMA_CACHE_LOCK:
+        cached = _CANDIDATE_SCHEMA_CACHE.get(key)
+        if cached and cached[1] > now:
+            names, roles = cached[0]
+            return dict(names), set(roles)
+    verified = reader.verify_candidate_schema(config.fields)
+    with _SCHEMA_CACHE_LOCK:
+        _CANDIDATE_SCHEMA_CACHE[key] = (
+            (dict(verified[0]), set(verified[1])),
+            time.monotonic() + _SCHEMA_CACHE_TTL_SECONDS,
+        )
+    return verified
+
+
+def _evict_candidate_schema(config):
+    key = (
+        config.digest,
+        config.table.get("app_id"),
+        config.table.get("tenant_key"),
+        config.table.get("base_id"),
+        config.table.get("table_id"),
+    )
+    with _SCHEMA_CACHE_LOCK:
+        _CANDIDATE_SCHEMA_CACHE.pop(key, None)
+
+
+def preview_candidate_sync(actor, *, name=None, arrival_from=None, arrival_through=None):
+    normalized = (name or "").strip()
+    if normalized:
+        _require(actor, "supplement_candidates")
+        kind = CandidateSyncJob.Kind.SUPPLEMENT
+    else:
+        if not (_allowed(actor, "sync_candidates") or _allowed(actor, "supplement_candidates")):
+            raise PermissionDenied
+        kind = (
+            CandidateSyncJob.Kind.ARRIVAL
+            if _allowed(actor, "sync_candidates")
+            else CandidateSyncJob.Kind.SUPPLEMENT
+        )
+    conditions = _conditions(kind, normalized, arrival_from, arrival_through)
+    config = _active_config()
+    today = timezone.now().astimezone(BUSINESS_TZ).date()
+    reader = CandidateReader(config.table)
+    try:
+        names, roles = _candidate_schema(reader, config)
+        feishu_conditions = source_conditions(names, kind, today, conditions)
+        try:
+            page, cursor, total = reader.search_page(
+                list(names.values()), feishu_conditions, page_size=20
+            )
+        except ContractClientError:
+            _evict_candidate_schema(config)
+            names, roles = _candidate_schema(reader, config)
+            feishu_conditions = source_conditions(names, kind, today, conditions)
+            page, cursor, total = reader.search_page(
+                list(names.values()), feishu_conditions, page_size=20
+            )
+    except ContractClientError:
+        raise HttpError(502, "暂时无法读取飞书候选人表，请稍后重试") from None
+
+    record_ids = [
+        raw.get("record_id")
+        for raw in page
+        if isinstance(raw, dict) and _valid_id(raw.get("record_id"))
+    ]
+    existing_ids = set()
+    if record_ids:
+        from modules.hr.models import CandidateSourceRecord
+
+        existing_ids = set(
+            CandidateSourceRecord.objects.filter(
+                source=config.source, record_id__in=record_ids
+            ).values_list("record_id", flat=True)
+        )
+
+    items = []
+    for raw in page:
+        record_id = raw.get("record_id") if isinstance(raw, dict) else None
+        if not _valid_id(record_id):
+            continue
+        try:
+            snap = candidate_snapshot(raw, names)
+        except ContractClientError:
+            continue
+        part_time = _part_time(snap, config, roles)
+        if record_id in existing_ids:
+            sync_status = "existing"
+        elif part_time is False:
+            sync_status = "new_internal"
+        elif part_time is True:
+            sync_status = "new_external"
+        else:
+            sync_status = "review"
+        items.append(
+            {
+                "record_id": record_id,
+                "name": snap.get("name") or None,
+                "recruitment_number": snap.get("recruitment_number") or None,
+                "role": snap.get("role") or None,
+                "project": snap.get("project") or None,
+                "personnel_type": snap.get("personnel_type") or None,
+                "arrival_date": snap.get("arrival_date") or None,
+                "first_day_status": snap.get("first_day_status") or None,
+                "sync_status": sync_status,
+            }
+        )
+    return {"items": items, "total": total, "has_more": bool(cursor)}
 
 
 def _active_config():
@@ -207,11 +335,69 @@ def _get_job(job_id, *, lock=False):
     return job
 
 
-def _job_summary(job):
+def _job_requester_names(jobs):
+    requester_ids = {job.requester_id for job in jobs if job.requester_id}
+    linked = {}
+    if requester_ids:
+        from modules.iam.models import UserPersonLink
+
+        for user_id, person_name in (
+            UserPersonLink.objects.filter(user_id__in=requester_ids)
+            .select_related("person")
+            .values_list("user_id", "person__name")
+        ):
+            if person_name and user_id not in linked:
+                linked[user_id] = person_name
+    names = {}
+    for job in jobs:
+        if not job.requester_id:
+            names[job.pk] = "系统定时"
+        elif job.requester_id in linked:
+            names[job.pk] = linked[job.requester_id]
+        else:
+            names[job.pk] = (
+                job.requester.get_full_name() or job.requester.username if job.requester else None
+            )
+    return names
+
+
+def _job_item_previews(jobs, *, limit=3):
+    job_ids = [job.pk for job in jobs]
+    previews = {job_id: {"names": [], "total": 0} for job_id in job_ids}
+    if not job_ids:
+        return previews
+    for job_id, snapshot in (
+        CandidateSyncItem.objects.filter(job_id__in=job_ids)
+        .order_by("job_id", "pk")
+        .values_list("job_id", "snapshot")
+    ):
+        entry = previews[job_id]
+        entry["total"] += 1
+        name = snapshot.get("name") if isinstance(snapshot, dict) else None
+        if name and name not in entry["names"] and len(entry["names"]) < limit:
+            entry["names"].append(name)
+    return previews
+
+
+def _job_summary(job, *, requester_names=None, item_previews=None):
+    raw_conditions = job.conditions if isinstance(job.conditions, dict) else {}
+    if requester_names is None:
+        requester_names = _job_requester_names([job])
+    if item_previews is None:
+        item_previews = _job_item_previews([job])
+    preview = item_previews.get(job.pk, {"names": [], "total": 0})
     return {
         **_receipt(job),
         "kind": job.kind,
         "business_date": job.business_date,
+        "conditions": {
+            key: raw_conditions[key]
+            for key in ("name", "arrival_from", "arrival_through")
+            if raw_conditions.get(key)
+        },
+        "requester_name": requester_names.get(job.pk),
+        "candidate_names": preview["names"],
+        "total_items": preview["total"],
         "mapping_version": job.mapping_version,
         "read_complete": job.read_complete,
         "cursor": job.cursor,
@@ -227,7 +413,7 @@ def _job_summary(job):
 
 def candidate_sync_jobs(actor, *, page, page_size):
     _require(actor, "view_candidate_sync")
-    jobs = CandidateSyncJob.objects.order_by("-pk")
+    jobs = CandidateSyncJob.objects.select_related("requester").order_by("-pk")
     try:
         source = current_candidate_sync_config().source
     except ValueError:
@@ -239,8 +425,14 @@ def candidate_sync_jobs(actor, *, page, page_size):
             .values_list("completed_at", flat=True)
             .first()
         )
+    page_jobs = list(jobs[(page - 1) * page_size : page * page_size])
+    requester_names = _job_requester_names(page_jobs)
+    item_previews = _job_item_previews(page_jobs)
     return {
-        "items": [_job_summary(job) for job in jobs[(page - 1) * page_size : page * page_size]],
+        "items": [
+            _job_summary(job, requester_names=requester_names, item_previews=item_previews)
+            for job in page_jobs
+        ],
         "total": jobs.count(),
         "last_complete_read_at": last_read,
         "sync_enabled": candidate_sync_enabled(),
@@ -251,13 +443,39 @@ def candidate_sync_job(actor, job_id, *, page, page_size):
     _require(actor, "view_candidate_sync")
     job = _get_job(job_id)
     items = job.items.order_by("pk")
+    page_items = list(items[(page - 1) * page_size : page * page_size])
+    missing_ids = [
+        item.record_id
+        for item in page_items
+        if not (item.snapshot or {}).get("name") and _valid_id(item.record_id)
+    ]
+    known_snapshots = {}
+    if missing_ids:
+        from modules.hr.models import CandidateSourceRecord
+
+        known_snapshots = {
+            record_id: snapshot or {}
+            for record_id, snapshot in CandidateSourceRecord.objects.filter(
+                source=job.source, record_id__in=missing_ids
+            ).values_list("record_id", "snapshot")
+        }
+    results = []
+    for item in page_items:
+        snapshot = item.snapshot or known_snapshots.get(item.record_id) or {}
+        results.append(
+            {
+                "record_id": item.record_id,
+                "name": snapshot.get("name") or None,
+                "recruitment_number": snapshot.get("recruitment_number") or None,
+                "arrival_date": snapshot.get("arrival_date") or None,
+                "outcome": item.outcome,
+                "issue": item.issue,
+                "state": item.state,
+            }
+        )
     return {
         **_job_summary(job),
-        "results": list(
-            items.values("record_id", "outcome", "issue", "state")[
-                (page - 1) * page_size : page * page_size
-            ]
-        ),
+        "results": results,
         "total": items.count(),
         "counts": {
             row["outcome"] or "pending": row["count"]
@@ -523,7 +741,9 @@ def _publish(item_id, job_pk, token, config, roles, *, number_status=None, compl
             snapshot=item.snapshot,
             is_part_time=_part_time(item.snapshot, config, roles),
             kind="refresh" if item.from_known_refresh else job.kind,
-            training_flow="project_v1" if job.kind in {"arrival", "regular"} else None,
+            training_flow=(
+                "project_v1" if job.kind in {"arrival", "regular", "supplement"} else None
+            ),
             business_date=job.business_date,
             conditions=job.conditions,
             scope_map=config.scope_map,
@@ -560,12 +780,34 @@ def _publish_pending(job, token, config, roles, failed):
 
 def _number_readers(config):
     readers = []
+    now = time.monotonic()
     for source in config.offer_number_sources:
         reader = CandidateReader(
             {**config.table, "base_id": source["base_id"], "table_id": source["table_id"]}
         )
-        columns = field_metadata(reader.fields(), {"number": source["field_id"]}, {"number": 1})
-        readers.append((reader, columns["number"]["field_name"]))
+        key = (
+            config.table.get("app_id"),
+            config.table.get("tenant_key"),
+            source["base_id"],
+            source["table_id"],
+            source["field_id"],
+        )
+        field_name = None
+        if getattr(reader, "transport", "mocked") is None:
+            with _SCHEMA_CACHE_LOCK:
+                cached = _OFFER_FIELD_CACHE.get(key)
+                if cached and cached[1] > now:
+                    field_name = cached[0]
+        if field_name is None:
+            columns = field_metadata(reader.fields(), {"number": source["field_id"]}, {"number": 1})
+            field_name = columns["number"]["field_name"]
+            if getattr(reader, "transport", "mocked") is None:
+                with _SCHEMA_CACHE_LOCK:
+                    _OFFER_FIELD_CACHE[key] = (
+                        field_name,
+                        time.monotonic() + _SCHEMA_CACHE_TTL_SECONDS,
+                    )
+        readers.append((reader, field_name))
     return readers
 
 
@@ -639,7 +881,7 @@ def run_candidate_sync(pk):
         ):
             return _finish(pk, token, error="candidate_permission_changed")
         reader = CandidateReader(config.table)
-        names, roles = reader.verify_candidate_schema(config.fields)
+        names, roles = _candidate_schema(reader, config)
         failed = set()
         _publish_pending(job, token, config, roles, failed)
         if job.kind == "arrival" and job.phase == "source" and job.read_complete:

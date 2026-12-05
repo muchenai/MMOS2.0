@@ -164,6 +164,19 @@ it("returns the original completed submission without another editable form", as
   expect(await screen.findByText("签退已保存")).toBeVisible();
   expect(screen.getByText("个人安排")).toBeVisible();
   expect(screen.queryByRole("button", { name: "确认签退" })).not.toBeInTheDocument();
+
+  put.mockResolvedValue(ok({ id: "receipt", match_state: "matched" }));
+  fireEvent.click(screen.getByRole("button", { name: "修改信息重填" }));
+  fireEvent.change(screen.getByLabelText("姓名"), { target: { value: "【测试】新人" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存并重新提交" }));
+  await waitFor(() =>
+    expect(put).toHaveBeenCalledWith(
+      "/api/v1/hr/training-checkout",
+      expect.objectContaining({
+        body: expect.objectContaining({ name: "【测试】新人", phone: "13800000000" }),
+      }),
+    ),
+  );
 });
 
 it("uses the same selected dates for the current person's leave and overtime tabs", async () => {
