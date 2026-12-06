@@ -1,7 +1,7 @@
 import { useProjectListReturn } from "../../shared/navigation/pilotNavigation";
 import { DetailPageHeader } from "@mmos/ui";
-import { useCallback, useState } from "react";
-import { App, Button, Modal, Space } from "antd";
+import { lazy, Suspense, useCallback, useState } from "react";
+import { App, Button, Modal, Space, Spin } from "antd";
 import { EditOutlined } from "@ant-design/icons";
 import { PageState } from "@mmos/ui";
 import { api, ApiError, type Capabilities, type Schema } from "./api";
@@ -12,24 +12,27 @@ import { ResourceState } from "./ResourceState";
 import { useResource } from "./useResource";
 import { type ProjectStageKey } from "./projectStages";
 import { ProjectDetailMoreActions } from "./ProjectDetailMoreActions";
-import { ProjectPricingSettings } from "../operations/ProjectPricingSettings";
-import { ProjectMetrics } from "./ProjectMetrics";
-import { ProjectCostProfit } from "./ProjectCostProfit";
 import { ProjectAcceptanceFinance } from "./ProjectAcceptanceFinance";
-import { ProjectDocuments } from "./ProjectDocuments";
-import { ProjectOutputConfig } from "./ProjectOutputConfig";
-import { ProjectMaintenance } from "./ProjectMaintenance";
-import { ProjectHistoryPanel } from "./ProjectHistoryPanel";
-import { ProjectAcceptances } from "../settlement/ProjectAcceptances";
-import { ProjectFinance } from "../settlement/ProjectFinance";
 import { AcceptanceV2Editor } from "../settlement/AcceptanceV2";
 import type { Acceptance } from "../settlement/api";
 import { ProjectDetailOverview } from "./detail/ProjectDetailOverview";
-import { MemberFinancialSummary } from "./detail/MemberFinancialSummary";
-import { ProjectMemberProgress } from "./ProjectMemberProgress";
 import { ProjectCompactStages } from "./detail/ProjectCompactStages";
 import { projectRisk } from "./detail/projectDetailGroups";
 import "./detail/project-detail.css";
+
+const ProjectPricingSettings = lazy(() => import("../operations/ProjectPricingSettings").then(m => ({ default: m.ProjectPricingSettings })));
+const ProjectMetrics = lazy(() => import("./ProjectMetrics").then(m => ({ default: m.ProjectMetrics })));
+const ProjectCostProfit = lazy(() => import("./ProjectCostProfit").then(m => ({ default: m.ProjectCostProfit })));
+const ProjectDocuments = lazy(() => import("./ProjectDocuments").then(m => ({ default: m.ProjectDocuments })));
+const ProjectOutputConfig = lazy(() => import("./ProjectOutputConfig").then(m => ({ default: m.ProjectOutputConfig })));
+const ProjectMaintenance = lazy(() => import("./ProjectMaintenance").then(m => ({ default: m.ProjectMaintenance })));
+const ProjectHistoryPanel = lazy(() => import("./ProjectHistoryPanel").then(m => ({ default: m.ProjectHistoryPanel })));
+const ProjectAcceptances = lazy(() => import("../settlement/ProjectAcceptances").then(m => ({ default: m.ProjectAcceptances })));
+const ProjectFinance = lazy(() => import("../settlement/ProjectFinance").then(m => ({ default: m.ProjectFinance })));
+const MemberFinancialSummary = lazy(() => import("./detail/MemberFinancialSummary").then(m => ({ default: m.MemberFinancialSummary })));
+const ProjectMemberProgress = lazy(() => import("./ProjectMemberProgress").then(m => ({ default: m.ProjectMemberProgress })));
+
+const panelFallback = <div style={{ padding: 24, textAlign: "center" }}><Spin /></div>;
 
 export type ProjectSection = "overview" | "personnel" | "stages" | "acceptances" | "finance" | "history" | "signing" | "startup" | "pricing" | "external-metrics";
 import { canUseObjectAction, hasBusinessAccess } from "./permissions";
@@ -51,7 +54,7 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
   if (authority !== capabilities && !state.error) { setAuthority(capabilities); refresh(); }
   if (!state.data) {
     if (section === "pricing" && state.error instanceof ApiError && [403, 404].includes(state.error.status) && capabilities && (hasBusinessAccess(capabilities, "annotation.view_operating_reports") || hasBusinessAccess(capabilities, "annotation.view_operating_finance")))
-      return <ProjectPricingSettings projectId={id} standalone navigate={navigate} canViewQuote={hasBusinessAccess(capabilities, "annotation.view_quotation")} />;
+      return <Suspense fallback={panelFallback}><ProjectPricingSettings projectId={id} standalone navigate={navigate} canViewQuote={hasBusinessAccess(capabilities, "annotation.view_quotation")} /></Suspense>;
     return <ResourceState error={state.error} reload={refresh} />;
   }
   const project = state.data;
@@ -134,7 +137,7 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
       </div>
     </section>
     <div className={`pd-page-content${activeSection !== "overview" ? " pd-page-content--nested" : ""}`}>
-      {content}
+      <Suspense fallback={panelFallback}>{content}</Suspense>
     </div>
     <Modal title={mode === "edit" ? "编辑项目资料" : "改派 PM"} open={Boolean(mode)} footer={null} onCancel={() => setMode(null)} destroyOnHidden width={mode === "edit" ? 880 : 640}>
       {mode === "edit" ? <ProjectEdit project={project} allowProgress={canEditProgress} onSaved={refresh} onDenied={state.deny} onCancel={() => setMode(null)} /> : mode && <ProjectAction project={project} onSaved={refresh} onDenied={state.deny} onCancel={() => setMode(null)} />}

@@ -46,6 +46,7 @@ class ProjectReadAuthorization:
         self.quotation_policies = None
         self.quotation_task_access = {}
         self._member_permissions = None
+        self._project_member_permissions = {}
         self.scopes = summary["scopes"]
         self.denied_scopes = summary.get("denied_scopes", {})
         self.reviewer_eligible = summary["reviewer_eligible"]
@@ -64,6 +65,31 @@ class ProjectReadAuthorization:
             self._member_permissions = member_permissions_by_project(actor) if self.granular else {}
         return self._member_permissions
 
+    def preload_member_permissions(self, actor, project_ids):
+        if not self.granular or self._member_permissions is not None:
+            return
+        missing = frozenset(
+            pk
+            for pk in project_ids
+            if pk is not None and pk not in self._project_member_permissions
+        )
+        if not missing:
+            return
+        from .member_permissions import member_permissions_for_projects
+
+        loaded = member_permissions_for_projects(actor, missing)
+        for pk in missing:
+            self._project_member_permissions[pk] = loaded.get(pk, set())
+
+    def member_permissions_for_project(self, actor, project_id):
+        if not self.granular or project_id is None:
+            return set()
+        if self._member_permissions is not None:
+            return self._member_permissions.get(project_id, set())
+        if project_id not in self._project_member_permissions:
+            self.preload_member_permissions(actor, (project_id,))
+        return self._project_member_permissions.get(project_id, set())
+
     def has_permission(self, actor, code, *, owner_person_id=None):
         if self.granular and code in APPLICATION_OPERATIONS and owner_person_id is not None:
             return application_scope_allows(
@@ -79,3 +105,14 @@ class ProjectReadAuthorization:
         own = self.person_id is not None and self.person_id == owner_person_id
         scopes = self.denied_scopes.get(code, ())
         return "all" in scopes or ("self" if own else "all_except_self") in scopes
+
+
+def preload_member_permissions(authorization, actor, project_ids):
+    if hasattr(authorization, "preload_member_permissions"):
+        authorization.preload_member_permissions(actor, project_ids)
+
+
+def member_permissions_for_project(authorization, actor, project_id):
+    if hasattr(authorization, "member_permissions_for_project"):
+        return authorization.member_permissions_for_project(actor, project_id)
+    return authorization.member_permissions(actor).get(project_id, set())

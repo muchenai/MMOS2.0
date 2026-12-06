@@ -163,7 +163,7 @@ services:
       FEISHU_ALLOWED_TENANT_KEYS: ${FEISHU_ALLOWED_TENANT_KEYS:-}
       FEISHU_OAUTH_SCOPES: ${FEISHU_OAUTH_SCOPES:-contact:user.employee_id:readonly}
       GUNICORN_CMD_ARGS: "--access-logformat '%(m)s %(U)s %(s)s %(L)s'"
-    command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py collectstatic --noinput && gunicorn erp_server.wsgi:application --bind 0.0.0.0:8080 --workers 3 --access-logfile -"]
+    command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py collectstatic --noinput && gunicorn erp_server.wsgi:application --bind 0.0.0.0:8080 --workers ${GUNICORN_WORKERS:-4} --access-logfile -"]
     depends_on:
       postgres:
         condition: service_healthy

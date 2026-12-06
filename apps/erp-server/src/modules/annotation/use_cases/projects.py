@@ -7,6 +7,7 @@ from pydantic import ValidationError
 from erp_server.business import validated
 from modules.audit.services import business_operations_for_object, record_business_operation
 from modules.iam.services import (
+    authorization_read_scope,
     business_permissions_enabled,
     project_has_permission,
 )
@@ -47,6 +48,7 @@ from .project_signing import project_quotation_summaries, project_signing_summar
 from .settlement_access import operation_allowed
 
 
+@authorization_read_scope
 def project_children(actor, parent_id, *, offset=0, limit=20):
     """Read real child projects within the caller's own project visibility."""
     if offset < 0 or not 1 <= limit <= 100:
@@ -84,6 +86,7 @@ def _filter_values(values, legacy):
     return result
 
 
+@authorization_read_scope
 def projects(
     actor,
     *,
@@ -227,6 +230,11 @@ def projects(
     page = prepare_project_customer_projections(
         rows.order_by("-project_id")[offset : offset + limit]
     )
+    authorization.preload_member_permissions(
+        actor,
+        {project.pk for project in page}
+        | {project.parent_id for project in page if project.parent_id},
+    )
     quotation_summaries = project_quotation_summaries(actor, page, authorization=authorization)
     signing_summaries = project_signing_summaries(
         actor, page, authorization=authorization, quotation_summaries=quotation_summaries
@@ -292,10 +300,15 @@ def project_filter_options(actor, kind, *, search="", offset=0, limit=50):
     }
 
 
+@authorization_read_scope
 def project_detail(actor, project_id):
     authorization = ProjectReadAuthorization(actor)
     project = project_for_actor(
-        actor, project_id, authorization=authorization, include_members=True
+        actor,
+        project_id,
+        authorization=authorization,
+        include_members=True,
+        with_relations=True,
     )
     return project_result(actor, project, authorization=authorization)
 
@@ -387,6 +400,7 @@ def _protected_history(actor, project, operations, statuses, *, authorization=No
     return result
 
 
+@authorization_read_scope
 def project_history(actor, project_id):
     from modules.hr.services import person_display_names
     from modules.iam.services import attach_user_names, user_display_names

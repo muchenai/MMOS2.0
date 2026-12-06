@@ -141,14 +141,18 @@ def member_person_id(actor):
 
 
 @memoized_authorization_read
-def _permissions_by_project(actor, project_id=None):
+def _permissions_by_project(actor, project_id=None, *, project_ids=None):
     if not _real_actor(actor):
+        return {}
+    if project_ids is not None and not project_ids:
         return {}
     assignments = ProjectRoleAssignment.objects.filter(
         project__is_legacy=False, person__userpersonlink__user_id=actor.pk
     )
     if project_id is not None:
         assignments = assignments.filter(project_id=project_id)
+    elif project_ids is not None:
+        assignments = assignments.filter(project_id__in=project_ids)
     grouped = defaultdict(list)
     for row in assignments.select_related("project").only(
         "project__pm_id",
@@ -179,6 +183,13 @@ def _permissions_by_project(actor, project_id=None):
 
 def member_permissions_by_project(actor):
     return _permissions_by_project(actor)
+
+
+def member_permissions_for_projects(actor, project_ids):
+    ids = frozenset(pk for pk in project_ids if pk is not None)
+    if not ids:
+        return {}
+    return _permissions_by_project(actor, project_ids=ids)
 
 
 def assigned_project_ids(actor):

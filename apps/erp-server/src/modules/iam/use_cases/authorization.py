@@ -278,82 +278,271 @@ def authorization_state(actor):
     return result
 
 
-def evaluation_context(now, person_id=None, *, person_ids=None):
+def evaluation_context(now, person_id=None, *, person_ids=None, include_diagnostic_sources=False):
+    from .company_qualification import employee_valid
     from .lifecycle_access import (
         access_ended_person_ids,
         access_ended_user_ids,
         resignation_pending_person_ids,
     )
 
-    person_filter = {"person_id": person_id} if person_id is not None else {}
-    user_filter = {"user__userpersonlink__person_id": person_id} if person_id is not None else {}
-    if person_ids is not None:
-        person_filter = {"person_id__in": person_ids}
-        user_filter = {"user__userpersonlink__person_id__in": person_ids}
+    targeted = person_id is not None or person_ids is not None
+    departments = {d.pk: d for d in Organization.objects.all()}
+    positions = {p.pk: p for p in Position.objects.all()}
+    today = timezone.localdate(now)
+
+    if not targeted:
+        assignments = {}
+        for row in EmploymentAssignment.objects.filter(
+            is_primary=True,
+            status="ACTIVE",
+            effective_from__lte=today,
+        ).filter(Q(effective_to=None) | Q(effective_to__gt=today)):
+            assignments.setdefault(row.person_id, []).append(row)
+        context = dict(
+            departments=departments,
+            positions=positions,
+            people={
+                p.pk: p
+                for p in Person.objects.annotate(
+                    access_ended=Q(pk__in=access_ended_person_ids(now)),
+                    resignation_pending=Q(pk__in=resignation_pending_person_ids(now)),
+                )
+            },
+            assignments=assignments,
+            links={
+                link.person_id: link
+                for link in UserPersonLink.objects.select_related("user").filter(
+                    user__is_integration_principal=False,
+                    user__integration_authorities__isnull=True,
+                )
+            },
+            grants={
+                g.user_id: g
+                for g in LoginGrant.objects.annotate(
+                    access_ended=Q(user_id__in=access_ended_user_ids(now))
+                )
+            },
+            identities={
+                (i.user_id, i.tenant_key, i.employee_no)
+                for i in FeishuIdentity.objects.filter(
+                    is_active=True, app_id=settings.FEISHU_CLIENT_ID
+                )
+            },
+            bindings=list(
+                AuthorizationBinding.objects.select_related("role", "role__group").prefetch_related(
+                    "role__permissions__content_type",
+                    "scopes__permission__content_type",
+                    "scopes__departments",
+                    "scopes__people",
+                )
+            ),
+            exceptions=list(
+                PermissionScope.objects.filter(binding=None)
+                .select_related("permission__content_type")
+                .prefetch_related("departments", "people")
+            ),
+        )
+        # These facts are projected in existing SQL reads, never one lookup per person.
+        context["access_ended"] = {p.pk for p in context["people"].values() if p.access_ended}
+        context["resignation_pending"] = {
+            p.pk for p in context["people"].values() if p.resignation_pending
+        }
+        context["access_ended_users"] = {
+            link.user_id
+            for link in context["links"].values()
+            if link.person_id in context["access_ended"]
+        } | {g.user_id for g in context["grants"].values() if g.access_ended}
+        return context
+
+    target_ids = frozenset({person_id} if person_ids is None else person_ids)
+    if not target_ids or target_ids == frozenset({-1}):
+        return dict(
+            departments=departments,
+            positions=positions,
+            people={},
+            assignments={},
+            links={},
+            grants={},
+            identities=set(),
+            bindings=[],
+            exceptions=[],
+            access_ended=set(),
+            resignation_pending=set(),
+            access_ended_users=set(),
+        )
+
+    person_filter = (
+        {"person_id": person_id} if person_ids is None else {"person_id__in": target_ids}
+    )
+    user_filter = (
+        {"user__userpersonlink__person_id": person_id}
+        if person_ids is None
+        else {"user__userpersonlink__person_id__in": target_ids}
+    )
     assignments = {}
     for row in EmploymentAssignment.objects.filter(
         **person_filter,
         is_primary=True,
         status="ACTIVE",
-        effective_from__lte=timezone.localdate(now),
-    ).filter(Q(effective_to=None) | Q(effective_to__gt=timezone.localdate(now))):
+        effective_from__lte=today,
+    ).filter(Q(effective_to=None) | Q(effective_to__gt=today)):
         assignments.setdefault(row.person_id, []).append(row)
-    context = dict(
-        departments={d.pk: d for d in Organization.objects.all()},
-        positions={p.pk: p for p in Position.objects.all()},
-        people={
-            p.pk: p
-            for p in Person.objects.annotate(
-                access_ended=Q(pk__in=access_ended_person_ids(now)),
-                resignation_pending=Q(pk__in=resignation_pending_person_ids(now)),
-            )
-        },
-        assignments=assignments,
-        links={
-            link.person_id: link
-            for link in UserPersonLink.objects.select_related("user").filter(
-                user__is_integration_principal=False,
-                user__integration_authorities__isnull=True,
-                **person_filter,
-            )
-        },
-        grants={
-            g.user_id: g
-            for g in LoginGrant.objects.filter(**user_filter).annotate(
-                access_ended=Q(user_id__in=access_ended_user_ids(now))
-            )
-        },
-        identities={
-            (i.user_id, i.tenant_key, i.employee_no)
-            for i in FeishuIdentity.objects.filter(
-                is_active=True, app_id=settings.FEISHU_CLIENT_ID, **user_filter
-            )
-        },
-        bindings=list(
-            AuthorizationBinding.objects.select_related("role", "role__group").prefetch_related(
-                "role__permissions__content_type",
-                "scopes__permission__content_type",
-                "scopes__departments",
-                "scopes__people",
-            )
-        ),
-        exceptions=list(
-            PermissionScope.objects.filter(binding=None, **person_filter)
-            .select_related("permission__content_type")
-            .prefetch_related("departments", "people")
-        ),
-    )
-    # These facts are projected in existing SQL reads, never one lookup per person.
-    context["access_ended"] = {p.pk for p in context["people"].values() if p.access_ended}
-    context["resignation_pending"] = {
-        p.pk for p in context["people"].values() if p.resignation_pending
+
+    access_ended_q = Q(pk__in=access_ended_person_ids(now))
+    resigning_q = Q(pk__in=resignation_pending_person_ids(now))
+    people = {}
+    pending = set(target_ids) | {
+        row.manager_id for rows in assignments.values() for row in rows if row.manager_id
     }
-    context["access_ended_users"] = {
-        link.user_id
-        for link in context["links"].values()
-        if link.person_id in context["access_ended"]
-    } | {g.user_id for g in context["grants"].values() if g.access_ended}
-    return context
+    while pending:
+        loaded = list(
+            Person.objects.filter(pk__in=pending).annotate(
+                access_ended=access_ended_q,
+                resignation_pending=resigning_q,
+            )
+        )
+        people.update((p.pk, p) for p in loaded)
+        pending = {p.manager_id for p in loaded if p.manager_id} - people.keys()
+
+    links = {
+        link.person_id: link
+        for link in UserPersonLink.objects.select_related("user").filter(
+            user__is_integration_principal=False,
+            user__integration_authorities__isnull=True,
+            **person_filter,
+        )
+    }
+    grants = {
+        g.user_id: g
+        for g in LoginGrant.objects.filter(**user_filter).annotate(
+            access_ended=Q(user_id__in=access_ended_user_ids(now))
+        )
+    }
+    identities = {
+        (i.user_id, i.tenant_key, i.employee_no)
+        for i in FeishuIdentity.objects.filter(
+            is_active=True, app_id=settings.FEISHU_CLIENT_ID, **user_filter
+        )
+    }
+    access_ended_set = {p.pk for p in people.values() if p.access_ended}
+    resignation_pending_set = {p.pk for p in people.values() if p.resignation_pending}
+    access_ended_users_set = {
+        link.user_id for link in links.values() if link.person_id in access_ended_set
+    } | {g.user_id for g in grants.values() if g.access_ended}
+
+    def _skip_sources_for(pid):
+        person = people.get(pid)
+        if person is None:
+            return True
+        link = links.get(pid)
+        return bool(
+            person.pk not in access_ended_set
+            and employee_valid(person, resigning=resignation_pending_set)
+            and link
+            and link.user.is_active
+            and link.user.is_superuser
+            and link.user_id not in access_ended_users_set
+        )
+
+    if not include_diagnostic_sources and all(_skip_sources_for(pid) for pid in target_ids):
+        bindings, exceptions = [], []
+    else:
+        target_people = [people[pid] for pid in target_ids if pid in people]
+        dept_exact_ids = {
+            row.organization_id
+            for pid in target_ids
+            for row in assignments.get(pid, [])
+            if row.organization_id is not None
+        } | {p.organization_id for p in target_people if p.organization_id is not None}
+        pos_ids = {
+            row.position_id
+            for pid in target_ids
+            for row in assignments.get(pid, [])
+            if row.position_id is not None
+        } | {p.position_id for p in target_people if p.position_id is not None}
+        dept_context = {"departments": departments}
+        dept_ancestor_ids = set()
+        for dept_id in dept_exact_ids:
+            dept_ancestor_ids.update(ancestors(dept_id, dept_context))
+
+        binding_q = Q(target_type="person", person_id__in=target_ids)
+        if target_people:
+            pos_q = Q(position_id__isnull=True)
+            if pos_ids:
+                pos_q |= Q(position_id__in=pos_ids)
+            dept_q = Q(department_id__isnull=True)
+            if dept_exact_ids:
+                dept_q |= Q(department_id__in=dept_exact_ids)
+            if dept_ancestor_ids:
+                dept_q |= Q(include_descendants=True, department_id__in=dept_ancestor_ids)
+            binding_q |= ~Q(target_type="person") & pos_q & dept_q
+
+        if include_diagnostic_sources:
+            scope_qs = PermissionScope.objects.select_related(
+                "permission__content_type"
+            ).prefetch_related("departments", "people")
+            binding_qs = AuthorizationBinding.objects.filter(binding_q)
+            exception_qs = PermissionScope.objects.filter(binding=None, **person_filter)
+        else:
+            active_window = (
+                Q(is_active=True)
+                & (Q(valid_from__isnull=True) | Q(valid_from__lte=now))
+                & (Q(valid_until__isnull=True) | Q(valid_until__gt=now))
+            )
+            scope_qs = (
+                PermissionScope.objects.filter(active_window)
+                .select_related("permission__content_type")
+                .prefetch_related("departments", "people")
+            )
+            binding_qs = AuthorizationBinding.objects.filter(
+                binding_q, active_window, role__is_active=True
+            )
+            exception_qs = PermissionScope.objects.filter(binding=None, **person_filter).filter(
+                active_window
+            )
+
+        bindings = list(
+            binding_qs.select_related("role", "role__group").prefetch_related(
+                "role__permissions__content_type",
+                Prefetch("scopes", queryset=scope_qs),
+            )
+        )
+        exceptions = list(
+            exception_qs.select_related("permission__content_type").prefetch_related(
+                "departments", "people"
+            )
+        )
+        scope_person_ids = {
+            p.pk
+            for scope in [*(s for b in bindings for s in b.scopes.all()), *exceptions]
+            for p in scope.people.all()
+        } - people.keys()
+        if scope_person_ids:
+            for p in Person.objects.filter(pk__in=scope_person_ids).annotate(
+                access_ended=access_ended_q,
+                resignation_pending=resigning_q,
+            ):
+                people[p.pk] = p
+                if p.access_ended:
+                    access_ended_set.add(p.pk)
+                if p.resignation_pending:
+                    resignation_pending_set.add(p.pk)
+
+    return dict(
+        departments=departments,
+        positions=positions,
+        people=people,
+        assignments=assignments,
+        links=links,
+        grants=grants,
+        identities=identities,
+        bindings=bindings,
+        exceptions=exceptions,
+        access_ended=access_ended_set,
+        resignation_pending=resignation_pending_set,
+        access_ended_users=access_ended_users_set,
+    )
 
 
 def legacy_permissions_by_user(user_ids):
@@ -427,7 +616,7 @@ def explanation(person, now, context=None):
     from .business_authorization import business_explanation, business_permissions_enabled
     from .company_qualification import employee_valid
 
-    context = context or evaluation_context(now)
+    context = context or evaluation_context(now, person_id=person.pk)
     granular = context["granular"] if "granular" in context else business_permissions_enabled()
     link = context["links"].get(person.pk)
     grant = context["grants"].get(link.user_id) if link else None
@@ -448,69 +637,6 @@ def explanation(person, now, context=None):
     )
     eligible = not access_ended and person_ok and (not link or link.user.is_active)
     assignment = current_assignment(person, context) if eligible else None
-    operations = {}
-    scopes = []
-    if eligible:
-        for binding in context["bindings"]:
-            if (
-                binding.role.is_active
-                and active(binding, now)
-                and matches(binding, person, assignment, context)
-            ):
-                allowed = {p.pk for p in binding.role.permissions.all()}
-                scopes.extend(
-                    (s, f"{binding.target_type} → {binding.role.group.name}", binding.valid_until)
-                    for s in binding.scopes.all()
-                    if s.permission_id in allowed and active(s, now)
-                )
-    # Ineligibility removes grants, never explicit restrictions on legacy grants.
-    scopes.extend(
-        (s, "人员明确禁止" if s.effect == "deny" else "人员额外授予", s.valid_until)
-        for s in context["exceptions"]
-        if s.person_id == person.pk and active(s, now) and (eligible or s.effect == "deny")
-    )
-    for scope, source, until in scopes:
-        key = code(scope.permission)
-        item = operations.setdefault(key, dict(permission_code=key, allows=[], denies=[]))
-        data = scope_data(scope)
-        data.pop("permission_code")
-        data["person_names"] = {p.pk: p.name for p in scope.people.all()}
-        data.update(source=source, valid_until=until)
-        item["denies" if scope.effect == "deny" else "allows"].append(data)
-    if eligible and link and link.user.is_active:
-        legacy = (
-            set(context["legacy_permissions"].get(link.user_id, ()))
-            if "legacy_permissions" in context
-            else {
-                code(p)
-                for p in Permission.objects.filter(
-                    Q(user=link.user) | Q(group__user=link.user)
-                ).select_related("content_type")
-            }
-        )
-        if "annotation.manage_all_projects" in legacy:
-            legacy.update(["annotation.view_project", "annotation.change_project"])
-        for key in legacy.intersection(LEGACY_CATALOG):
-            item = operations.setdefault(key, dict(permission_code=key, allows=[], denies=[]))
-            own = (
-                key
-                in {
-                    "annotation.view_project",
-                    "annotation.change_project",
-                    "annotation.view_quotation",
-                    "annotation.change_quotation",
-                }
-                and "annotation.manage_all_projects" not in legacy
-            )
-            item["allows"].append(
-                dict(
-                    scope="self" if own else "all",
-                    department_ids=[],
-                    person_ids=[],
-                    source="现有Django授权",
-                    valid_until=None,
-                )
-            )
     if not access_ended and person_ok and link and link.user.is_active and link.user.is_superuser:
         operations = {
             key: dict(
@@ -528,6 +654,74 @@ def explanation(person, now, context=None):
             )
             for key in CATALOG
         }
+    else:
+        operations = {}
+        scopes = []
+        if eligible:
+            for binding in context["bindings"]:
+                if (
+                    binding.role.is_active
+                    and active(binding, now)
+                    and matches(binding, person, assignment, context)
+                ):
+                    allowed = {p.pk for p in binding.role.permissions.all()}
+                    scopes.extend(
+                        (
+                            s,
+                            f"{binding.target_type} → {binding.role.group.name}",
+                            binding.valid_until,
+                        )
+                        for s in binding.scopes.all()
+                        if s.permission_id in allowed and active(s, now)
+                    )
+        # Ineligibility removes grants, never explicit restrictions on legacy grants.
+        scopes.extend(
+            (s, "人员明确禁止" if s.effect == "deny" else "人员额外授予", s.valid_until)
+            for s in context["exceptions"]
+            if s.person_id == person.pk and active(s, now) and (eligible or s.effect == "deny")
+        )
+        for scope, source, until in scopes:
+            key = code(scope.permission)
+            item = operations.setdefault(key, dict(permission_code=key, allows=[], denies=[]))
+            data = scope_data(scope)
+            data.pop("permission_code")
+            data["person_names"] = {p.pk: p.name for p in scope.people.all()}
+            data.update(source=source, valid_until=until)
+            item["denies" if scope.effect == "deny" else "allows"].append(data)
+        if eligible and link and link.user.is_active:
+            legacy = (
+                set(context["legacy_permissions"].get(link.user_id, ()))
+                if "legacy_permissions" in context
+                else {
+                    code(p)
+                    for p in Permission.objects.filter(
+                        Q(user=link.user) | Q(group__user=link.user)
+                    ).select_related("content_type")
+                }
+            )
+            if "annotation.manage_all_projects" in legacy:
+                legacy.update(["annotation.view_project", "annotation.change_project"])
+            for key in legacy.intersection(LEGACY_CATALOG):
+                item = operations.setdefault(key, dict(permission_code=key, allows=[], denies=[]))
+                own = (
+                    key
+                    in {
+                        "annotation.view_project",
+                        "annotation.change_project",
+                        "annotation.view_quotation",
+                        "annotation.change_quotation",
+                    }
+                    and "annotation.manage_all_projects" not in legacy
+                )
+                item["allows"].append(
+                    dict(
+                        scope="self" if own else "all",
+                        department_ids=[],
+                        person_ids=[],
+                        source="现有Django授权",
+                        valid_until=None,
+                    )
+                )
     for item in operations.values():
         allows = {s["scope"] for s in item["allows"]}
         denies = {s["scope"] for s in item["denies"]}

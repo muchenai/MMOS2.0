@@ -58,9 +58,10 @@ def trial_operation(actor, project, operation, *, authorization=None):
     }.get(operation)
     if member_key and not (project.flow_revision == 7 and operation == "start_trial_retrospective"):
         from .member_permissions import member_allows
+        from .project_read_authorization import member_permissions_for_project
 
         delegated = (
-            member_key in authorization.member_permissions(actor).get(project.pk, ())
+            member_key in member_permissions_for_project(authorization, actor, project.pk)
             if authorization
             else member_allows(actor, project, member_key)
         )
@@ -120,7 +121,9 @@ def _independent_trial_operation(actor, project, operation, *, authorization=Non
 
 def require_trial_view(actor, project, *, authorization=None):
     authorization = authorization or ProjectReadAuthorization(actor)
-    if TRIAL_KEYS.intersection(authorization.member_permissions(actor).get(project.pk, ())):
+    from .project_read_authorization import member_permissions_for_project
+
+    if TRIAL_KEYS.intersection(member_permissions_for_project(authorization, actor, project.pk)):
         return
     if not authorization.has_permission(
         actor, "annotation.view_project", owner_person_id=project.pm_id

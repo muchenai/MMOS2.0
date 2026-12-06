@@ -1,14 +1,15 @@
 import { ProjectChildren } from "./ProjectChildren";
-import { ProjectCustomerInformation } from "../ProjectCustomerInformation";
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Button, Tabs, Tooltip } from "antd";
+import { lazy, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Button, Spin, Tabs, Tooltip } from "antd";
 import { InfoCircleOutlined, LeftOutlined, RightOutlined, LinkOutlined } from "@ant-design/icons";
 import type { Project } from "../api";
 import { projectDetailGroups } from "./projectDetailGroups";
-import { ProjectPersonnel } from "./ProjectPersonnel";
-import { ProjectMemberPermissions } from "./ProjectMemberPermissions";
-import { ProjectPersonnelEditor } from "./ProjectPersonnelEditor";
-import { ProjectSigningDetails } from "./ProjectSigning";
+
+const ProjectCustomerInformation = lazy(() => import("../ProjectCustomerInformation").then(m => ({ default: m.ProjectCustomerInformation })));
+const ProjectPersonnelPanel = lazy(() => import("./ProjectPersonnelPanel").then(m => ({ default: m.ProjectPersonnelPanel })));
+const ProjectSigningDetails = lazy(() => import("./ProjectSigning").then(m => ({ default: m.ProjectSigningDetails })));
+
+const tabPanelFallback = <div style={{ padding: 24, textAlign: "center" }}><Spin /></div>;
 
 function ScrollableTabBar({ active, children }: { active: string; children: ReactNode }) {
   const bar = useRef<HTMLDivElement>(null);
@@ -85,19 +86,15 @@ export function ProjectDetailFields({ project, navigate, sourcePath, manageAll, 
     </div>
     {/* Load category tools on first use; keep drafts mounted while their tab is hidden. */}
     {Object.entries(categoryContent ?? {}).map(([title, content]) => content && visited.includes(title) && groups.some(group => group.title === title)
-      ? <div className="pd-business-panels" key={title} hidden={active !== title}>{content}</div> : null)}
+      ? <div className="pd-business-panels" key={title} hidden={active !== title}><Suspense fallback={tabPanelFallback}>{content}</Suspense></div> : null)}
     <div className="pd-field-groups pd-field-groups--single">
       {active === "关联记录与配置" && relatedContent}
       {visible.map(group => <section className={`pd-field-group${group.wide ? " pd-field-group--wide" : ""}${group.kind ? ` pd-field-group--${group.kind}` : ""}`} key={group.title} aria-label={displayTitle(group.title)}>
-        {group.kind === "signing" && <ProjectCustomerInformation projectId={project.project_id} customerId={project.customer_id} onChanged={onChanged} variant="signing" />}
-        {group.kind === "signing" && <ProjectSigningDetails projectId={project.project_id} summary={project.signing_summary} navigate={navigate} onDenied={onDenied} onChanged={onChanged} canManage={canManageSigning} />}
-        {group.kind === "people" ? <>
-          <ProjectPersonnel key={`${project.project_id}:${project.version}`} projectId={project.project_id} onDenied={onDenied} navigate={navigate}
-            configuredActions={<div className="pd-personnel-actions">
-              {canConfigurePeople && <ProjectPersonnelEditor key={`editor:${project.project_id}:${project.version}`} project={project} onChanged={onChanged} onDenied={onDenied} />}
-              {project.can_manage_member_permissions && <ProjectMemberPermissions key={project.project_id} projectId={project.project_id} pmId={project.pm_id} />}
-            </div>} />
-        </> : group.fields.length > 0 && <dl className="pd-field-grid">
+        {group.kind === "signing" && <Suspense fallback={tabPanelFallback}><ProjectCustomerInformation projectId={project.project_id} customerId={project.customer_id} onChanged={onChanged} variant="signing" /></Suspense>}
+        {group.kind === "signing" && <Suspense fallback={tabPanelFallback}><ProjectSigningDetails projectId={project.project_id} summary={project.signing_summary} navigate={navigate} onDenied={onDenied} onChanged={onChanged} canManage={canManageSigning} /></Suspense>}
+        {group.kind === "people" ? <Suspense fallback={tabPanelFallback}>
+          <ProjectPersonnelPanel project={project} canConfigurePeople={canConfigurePeople} navigate={navigate} onDenied={onDenied} onChanged={onChanged} />
+        </Suspense> : group.fields.length > 0 && <dl className="pd-field-grid">
           {group.fields.map(({ label, value, wide }) => <div className={`pd-field${wide ? " pd-field--wide" : ""}`} key={label}>
             <dt>{label}{label === "密级" && <Tooltip title="密级是资料标记，访问范围由权限管理决定。"><InfoCircleOutlined aria-label="密级说明" /></Tooltip>}</dt>
             <dd>{value ?? <span className="pd-empty">未填写</span>}</dd>

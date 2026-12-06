@@ -2,7 +2,7 @@ from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404
 from ninja.errors import HttpError
 
-from modules.iam.services import project_has_permission
+from modules.iam.services import authorization_read_scope, project_has_permission
 
 from ..models import AcceptanceBatch, ProjectQuote, QuotationAmendment
 from .quotation_queries import (
@@ -177,15 +177,19 @@ def amendment_out(actor, row, *, authorization=None):
     }
 
 
+@authorization_read_scope
 def quotation_amendment_context(actor, project_id):
-    project = quotation_project(actor, project_id)
+    authorization = quotation_authorization(actor)
+    project = quotation_project(actor, project_id, authorization=authorization)
     quote = current_quote(project)
     require_current(project, quote)
     pending = QuotationAmendment.objects.filter(project=project, status="SUBMITTED").first()
     return dict(
-        quotation=quotation_result(actor, quote, project),
+        quotation=quotation_result(actor, quote, project, authorization=authorization),
         pending_amendment_id=pending.pk if pending else None,
-        capabilities=capabilities(actor, project, pending=bool(pending)),
+        capabilities=capabilities(
+            actor, project, pending=bool(pending), authorization=authorization
+        ),
     )
 
 

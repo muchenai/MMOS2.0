@@ -69,7 +69,7 @@ def diagnose(evaluator, data):
     )
     now = timezone.now()
     granular = business_permissions_enabled()
-    context = evaluation_context(now, person_id=person.pk)
+    context = evaluation_context(now, person_id=person.pk, include_diagnostic_sources=True)
     info = explanation(person, now, context)
     interactive = bool(subject and not interactive_login_forbidden(subject.pk))
     assignment = current_assignment(person, context)
