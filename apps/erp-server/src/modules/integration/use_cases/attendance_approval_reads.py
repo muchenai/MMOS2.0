@@ -15,7 +15,7 @@ from ..models import (
     FeishuSyncConfig,
     IntegrationInboxEvent,
 )
-from .approval_display_access import display_configs
+from .approval_display_access import outing_configs
 from .approval_display_metadata import enrich_approval_display
 from .approval_display_sync import _record
 from .approval_inbox import scoped_digest
@@ -33,7 +33,10 @@ def _enqueue_read(pk):
 
 @transaction.atomic
 def request_attendance_read(config, instance_code, approval_code, request_key):
-    if approval_code not in attendance_codes():
+    if (
+        approval_code not in attendance_codes()
+        or not outing_configs().filter(pk=config.pk).exists()
+    ):
         return None
     # Configuration locking serializes both read requests and signed SDK receipts.
     FeishuSyncConfig.objects.select_for_update().get(pk=config.pk)
@@ -65,7 +68,12 @@ def request_attendance_read(config, instance_code, approval_code, request_key):
 def request_attendance_event_read(event_id):
     event = (
         IntegrationInboxEvent.objects.select_related("config")
-        .filter(pk=event_id, approval_code__in=attendance_codes(), verified_at__isnull=False)
+        .filter(
+            pk=event_id,
+            config__in=outing_configs(),
+            approval_code__in=attendance_codes(),
+            verified_at__isnull=False,
+        )
         .first()
     )
     if event:
@@ -102,7 +110,7 @@ def _claim(model, pk):
 
 
 def _configured(row):
-    return display_configs().filter(pk=row.config_id, version=row.config_version).exists()
+    return outing_configs().filter(pk=row.config_id, version=row.config_version).exists()
 
 
 def _fail(model, claimed, error):
@@ -178,7 +186,7 @@ def request_attendance_approval_history(*, start_at, through_at, request_key):
         or len(request_key) > 128
     ):
         raise ValueError("approval_history_range_invalid")
-    configs = list(display_configs())
+    configs = list(outing_configs())
     if not configs:
         raise ValueError("approval_read_not_configured")
     ids = []
@@ -307,14 +315,15 @@ def read_attendance_approval_history(pk):
 
 
 def recover_attendance_approval_reads():
+    configs = outing_configs()
     for pk in (
-        AttendanceApprovalRead.objects.filter(_runnable(timezone.now()))
+        AttendanceApprovalRead.objects.filter(_runnable(timezone.now()), config__in=configs)
         .order_by("pk")
         .values_list("pk", flat=True)[:100]
     ):
         _enqueue_read(pk)
     for pk in (
-        AttendanceApprovalHistory.objects.filter(_runnable(timezone.now()))
+        AttendanceApprovalHistory.objects.filter(_runnable(timezone.now()), config__in=configs)
         .order_by("pk")
         .values_list("pk", flat=True)[:20]
     ):
@@ -322,7 +331,7 @@ def recover_attendance_approval_reads():
 
 
 def attendance_history_state(approval_code):
-    configs = list(display_configs().values_list("pk", flat=True))
+    configs = list(outing_configs().values_list("pk", flat=True))
     latest = list(
         AttendanceApprovalHistory.objects.filter(config_id__in=configs, approval_code=approval_code)
         .order_by("config_id", "-pk")

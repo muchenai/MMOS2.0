@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect } from 'react';
 import { ObjectDetailPage } from '@mmos/ui';
 import { Alert, Button, Descriptions, Space, Table, Typography } from 'antd';
 import type { Capabilities, Schema } from '../projects/api';
@@ -11,7 +11,7 @@ import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
 import { hrApi } from './api';
 import { formDetailRows } from './approvalFormDetail';
 import { canReadChanges } from './permissions';
-import { approvalCategoryPath, approvalDetailTitle, HR_APPROVAL_ROOT, lastApprovalReturnPath } from './approvalSections';
+import { approvalCategoryPath, approvalDetailTitle, clearApprovalReturnPath, hasApprovalCategoryPage, HR_APPROVAL_ROOT, lastApprovalReturnPath, rememberApprovalReturnPath } from './approvalSections';
 
 const metadataErrorLabels: Record<string, string> = {
   approval_subject_unmatched: '飞书身份与人员主库关联待核对',
@@ -88,10 +88,20 @@ function ExecutionDifference({ row }: { row: Schema['ApprovalDisplayDetail'] }) 
 export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { instanceCode: string; capabilities: Capabilities; navigate: (path: string) => void }) {
   const state = useResource(useCallback((signal: AbortSignal) => hrApi.approval(instanceCode, signal), [instanceCode]), { refreshOnPermissionsChanged: true });
   const row = state.data;
+  useEffect(() => {
+    if (!row) return;
+    if (hasApprovalCategoryPage(row.approval_type)) {
+      rememberApprovalReturnPath(approvalCategoryPath(row.approval_type));
+    } else {
+      clearApprovalReturnPath();
+    }
+  }, [row]);
   const isLifecycle = row ? LIFECYCLE_APPROVAL_TYPES.has(row.approval_type) : false;
   const isTransfer = row?.approval_type === 'POSITION_TRANSFER';
   const effectiveLabel = row ? EFFECTIVE_DATE_LABELS[row.approval_type] : undefined;
-  const returnTarget = row ? approvalCategoryPath(row.approval_type) : (lastApprovalReturnPath() ?? HR_APPROVAL_ROOT);
+  const returnTarget = row
+    ? (hasApprovalCategoryPage(row.approval_type) ? approvalCategoryPath(row.approval_type) : HR_APPROVAL_ROOT)
+    : (lastApprovalReturnPath() ?? HR_APPROVAL_ROOT);
   const detailTitle = approvalDetailTitle(row?.approval_type ?? lastApprovalReturnPath());
   return <div className="hr-detail-page" style={{ overflowWrap: 'anywhere' }}><ObjectDetailPage title={detailTitle} back={{ label: '返回审批列表', onClick: () => navigate(returnTarget) }}
     actions={row?.can_retry_execution && canOperate(capabilities, 'integration.configure_hr_approvals') ? <RetryExecution key={row.instance_code} instanceCode={row.instance_code} reload={state.reload} deny={state.deny} /> : undefined}>

@@ -51,18 +51,34 @@ export function approvalDetailTitle(typeOrPath?: string | null): string {
   return DETAIL_TITLES[key] ?? '人事审批详情';
 }
 
+export function hasApprovalCategoryPage(typeOrCategory?: string | null): boolean {
+  if (!typeOrCategory) return false;
+  const resolved = (categoryAlias as Record<string, string>)[typeOrCategory] ?? typeOrCategory;
+  return resolved in DETAIL_TITLES && !(resolved in categoryAlias);
+}
+
+export const APPROVAL_RETURN_PATH_CHANGED_EVENT = 'mmos:hr-approval-return-path-changed';
+
 const RETURN_PATH_KEY = 'mmos:hr-approval-return-path';
 let rememberedReturnPath: string | null = null;
+
+function notifyReturnPathChanged() {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(APPROVAL_RETURN_PATH_CHANGED_EVENT));
+  }
+}
 
 export function rememberApprovalReturnPath(path: string) {
   const canonical = canonicalApprovalPath(path);
   if (!isApprovalCategoryPath(canonical)) return;
+  const changed = rememberedReturnPath !== canonical;
   rememberedReturnPath = canonical;
   try {
     window.sessionStorage.setItem(RETURN_PATH_KEY, canonical);
   } catch {
     // 忽略无痕/受限环境下的存储异常
   }
+  if (changed) notifyReturnPathChanged();
 }
 
 export function lastApprovalReturnPath(): string | null {
@@ -82,10 +98,12 @@ export function lastApprovalReturnPath(): string | null {
 }
 
 export function clearApprovalReturnPath() {
+  const changed = rememberedReturnPath !== null;
   rememberedReturnPath = null;
   try {
     window.sessionStorage.removeItem(RETURN_PATH_KEY);
   } catch {
     // ignore
   }
+  if (changed) notifyReturnPathChanged();
 }

@@ -159,6 +159,7 @@ it("shows a query failure with retry before a true empty result", async () => {
   expect(screen.queryByText(/暂无已读取/)).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: /重\s*试/ }));
   expect(await screen.findByText(/暂无已读取/)).toBeVisible();
+  expect(screen.queryByText(/真实飞书提交尚未启用/)).not.toBeInTheDocument();
 });
 
 it("explicitly syncs official Feishu records before reloading the list", async () => {

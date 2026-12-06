@@ -58,7 +58,16 @@ def outing_configs():
 
 
 def display_events(*, include_outing=False):
-    types = Q(approval_code__in=[m.approval_code for m in DISPLAY_MAPPINGS.values()])
+    from ..feishu.attendance_forms import attendance_codes
+
+    att_codes = set(attendance_codes())
+    general_codes = [
+        m.approval_code for m in DISPLAY_MAPPINGS.values() if m.approval_code not in att_codes
+    ]
+    types = Q(approval_code__in=general_codes) | Q(
+        approval_code__in=att_codes,
+        config__in=outing_configs(),
+    )
     if include_outing:
         types |= Q(
             approval_code__in=OUTING_CODES,
