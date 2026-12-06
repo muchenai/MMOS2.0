@@ -16,8 +16,8 @@ const labels: Record<string, string> = {
   FAILED: "读取失败", LOCAL_RECORDED: "已记录本地试提交", LOCAL_FAILED: "本地试提交失败",
 };
 const localMessages = {
-  DISABLED: "真实飞书提交尚未启用。",
-  NOT_CONFIGURED: "本地试提交配置缺失，真实飞书提交尚未启用。",
+  DISABLED: "",
+  NOT_CONFIGURED: "本地试提交配置缺失。",
   IDENTITY_REQUIRED: "本地试提交需要核对当前账号的人事和飞书身份绑定。",
   READY: "试提交仅保存到本地。飞书不会收到申请或生成审批待办。",
 };
@@ -274,7 +274,9 @@ export function OutingApprovalPage() {
       {!state.data.feishu_configured && <Alert type="warning" showIcon title="飞书外出审批读取未配置" description={feishuReadinessMessages[state.data.feishu_readiness]} />}
       {state.data.feishu_configured && !state.data.observation_enabled && <Alert type="info" showIcon title="飞书审批事件监听尚未启用" description="页面可以读取已保存记录，审批状态由受控刷新补偿。" />}
       {state.data.feishu_pending_reads && <Alert type="info" showIcon title="有飞书外出审批等待读取" />}
-      <Alert type="info" showIcon title={localMessages[state.data.local_status]} />
+      {state.data.local_status !== "DISABLED" && (
+        <Alert type="info" showIcon title={localMessages[state.data.local_status]} />
+      )}
       <FeishuOutingPanel official />
       <FeishuOutingPanel />
       <Table<Schema["OutingRecord"]> rowKey="id" dataSource={state.data.items} scroll={{ x: 900 }}

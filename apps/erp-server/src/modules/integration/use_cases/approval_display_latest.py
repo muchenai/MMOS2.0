@@ -3,13 +3,23 @@
 from django.db import connection
 
 from ..feishu.approval_field_mapping import DISPLAY_MAPPINGS
+from ..feishu.attendance_forms import attendance_codes
 from ..models import IntegrationInboxEvent
-from .approval_display_access import display_configs
+from .approval_display_access import display_configs, outing_configs
 
 
 def latest_display_ids():
+    att_codes = set(attendance_codes())
+    hr_config_ids = set(outing_configs().values_list("pk", flat=True))
+    general_codes = [
+        m.approval_code for m in DISPLAY_MAPPINGS.values() if m.approval_code not in att_codes
+    ]
+    all_codes = [m.approval_code for m in DISPLAY_MAPPINGS.values()]
     selected = {}
     for config in display_configs().values("pk", "tenant_id", "app_id"):
+        codes = all_codes if config["pk"] in hr_config_ids else general_codes
+        if not codes:
+            continue
         rows = (
             IntegrationInboxEvent.objects.filter(
                 config_id=config["pk"],
@@ -19,7 +29,7 @@ def latest_display_ids():
                 verified_at__isnull=False,
                 event_version__isnull=False,
                 instance_code__isnull=False,
-                approval_code__in=[m.approval_code for m in DISPLAY_MAPPINGS.values()],
+                approval_code__in=codes,
                 transport__in=[
                     "HTTP_SIGNED",
                     "SDK_WEBSOCKET",

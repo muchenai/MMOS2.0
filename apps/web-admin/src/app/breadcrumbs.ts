@@ -127,7 +127,7 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
       const leafLabel = approvalDetailTitle(returnPath);
       return returnPath && returnLabel
         ? [root, { label: '人事审批' }, { label: returnLabel, href: returnPath }, { label: leafLabel }]
-        : [root, { label: labels.get('/hr-approvals')!, href: returnPath ?? '/hr-approvals' }, { label: leafLabel }];
+        : [root, { label: labels.get('/hr-approvals')!, href: '/hr-approvals' }, { label: leafLabel }];
     }
     return [root, { label: labels.get(`/${detail[1]}`)!, href: `/${detail[1]}` }, { label: detailLabels[detail[1]] }];
   }

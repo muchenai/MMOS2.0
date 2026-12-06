@@ -160,3 +160,41 @@ def test_history_scan_resumes_across_pages_and_more_than_seven_days(source, monk
     assert {row.approval_code for row in AttendanceApprovalRead.objects.all()} == {LEAVE_CODE}
     assert AttendanceApprovalRead.objects.count() == 2
     assert not any("status" in args for _, args in calls)
+
+
+def test_attendance_reads_and_display_ignore_non_hr_login_config(source, settings):
+    from modules.integration.use_cases.approval_display_access import display_events
+    from modules.integration.use_cases.approval_display_latest import latest_display_ids
+
+    f = source
+    settings.FEISHU_CLIENT_ID = "login-only-app"
+    settings.FEISHU_CLIENT_SECRET = "synthetic-login-secret"
+    login_config = FeishuSyncConfig.objects.create(
+        app_id="login-only-app",
+        tenant=f.config.tenant,
+        company=f.config.company,
+        read_enabled=True,
+    )
+
+    start = datetime(2026, 9, 1, tzinfo=UTC)
+    end = start + timedelta(days=1)
+    ids = services.request_attendance_approval_history(
+        start_at=start, through_at=end, request_key="hr-only-history"
+    )
+    assert len(ids) == 2
+    assert list(
+        AttendanceApprovalHistory.objects.filter(pk__in=ids)
+        .values_list("config_id", flat=True)
+        .distinct()
+    ) == [f.config.pk]
+
+    hr_event, _ = _record(f.config, f.detail)
+    login_event, _ = _record(login_config, f.detail)
+    assert login_event.pk > hr_event.pk
+    assert login_event.event_version == hr_event.event_version
+    assert services.request_attendance_event_read(login_event.pk) is None
+    assert list(display_events().values_list("pk", flat=True)) == [hr_event.pk]
+    assert latest_display_ids() == [hr_event.pk]
+
+    AttendanceApprovalHistory.objects.filter(pk__in=ids).update(state="succeeded")
+    assert reads.attendance_history_state(LEAVE_CODE) == "COMPLETED"

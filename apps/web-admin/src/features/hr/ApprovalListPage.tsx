@@ -9,7 +9,7 @@ import { EnumTag } from '../../shared/presentation/EnumTag';
 import { enumLabel } from '../../shared/presentation/enumPresentation';
 import { formatDate, formatDateTime } from '../../shared/presentation/dateTime';
 import { approvalPath, hrApi, type ApprovalQuery } from './api';
-import { approvalCategoryPath, rememberApprovalReturnPath } from './approvalSections';
+import { approvalCategoryPath, clearApprovalReturnPath, hasApprovalCategoryPage, rememberApprovalReturnPath } from './approvalSections';
 import { AttendanceApprovalBackfillModal } from './AttendanceApprovalBackfillModal';
 import { formSummary } from './approvalFormDetail';
 import { usePilotFilters, type HrFilterSlot } from '../../shared/navigation/pilotNavigation';
@@ -104,17 +104,29 @@ export function ApprovalTable({
   const showErpStatus = !isReadOnlyCategory;
   const effectiveTitle = (approvalType && EFFECTIVE_COLUMN_LABELS[approvalType]) || '生效时间';
   const formTitle = (approvalType && FORM_COLUMN_TITLES[approvalType]) || '申请内容';
-  const scrollWidth =
-    (approvalType ? 0 : 108) +
-    152 +
-    168 +
-    96 +
-    (showForm ? 220 : 0) +
-    96 +
-    (showErpStatus ? 112 : 0) +
-    146 +
-    (showEffective ? 116 : 0) +
-    180;
+  const columns = [
+    { title: '审批编号', dataIndex: 'serial_number', width: 122, ellipsis: true, render: (value: string | null, row: Schema['ApprovalDisplayEntry']) => <>{row.instance_code.startsWith('LOCAL-TEST-') && <Tag color="blue">本地测试</Tag>} {value ?? '待读取'}</> },
+    ...(!approvalType ? [{ title: '审批类型', dataIndex: 'approval_type', width: 96, render: (value: string) => <EnumTag domain="hrApprovalType" value={value} /> }] : []),
+    { title: '工号', dataIndex: 'employee_no', width: 124, onCell: () => ({ style: { whiteSpace: 'nowrap' } }), render: (value: string | null) => value ?? '未匹配' },
+    { title: '姓名', dataIndex: 'person_name', width: 78, ellipsis: true, render: (value: string | null) => value ?? '未匹配' },
+    ...(showForm ? [{
+      title: formTitle, key: 'form_detail', width: 164,
+      render: (_: unknown, row: Schema['ApprovalDisplayEntry']) => {
+        if (!row.form_detail) return '—';
+        const summary = formSummary(row.form_detail);
+        return <div>
+          <div>{summary.kind}</div>
+          {summary.span && <div className="ant-typography-secondary">{summary.span}</div>}
+        </div>;
+      },
+    }] : []),
+    { title: '飞书审批状态', dataIndex: 'feishu_status', width: 84, render: (value: string) => <EnumTag domain="feishuApproval" value={value} /> },
+    ...(showErpStatus ? [{ title: '系统同步状态', dataIndex: 'erp_status', width: 92, render: (value: string) => <EnumTag domain="hrExecution" value={value} /> }] : []),
+    { title: '接收时间', dataIndex: 'received_at', width: 132, render: formatDateTime },
+    ...(showEffective ? [{ title: effectiveTitle, dataIndex: 'effective_at', width: 104, render: (_: unknown, row: Schema['ApprovalDisplayEntry']) => formatEffectiveValue(row) }] : []),
+    { title: '处理说明', key: 'processing', width: 110, ellipsis: true, render: (_: unknown, row: Schema['ApprovalDisplayEntry']) => row.execution_error || ({ approval_subject_unmatched: '飞书身份与人员主库关联待核对', approval_subject_missing: '来源业务人员身份待核对', approval_subject_ambiguous: '来源包含多名业务人员，归属待核对' } as Record<string, string>)[row.metadata_error_code] || (row.metadata_status === 'FAILED' ? '来源资料读取失败' : '—') },
+  ];
+  const scrollWidth = columns.reduce((total, column) => total + column.width, 0);
   return (
     <Table
       sticky={sticky}
@@ -127,34 +139,16 @@ export function ApprovalTable({
       pagination={{ current: page, pageSize: 20, total: data.count, showSizeChanger: false, onChange: onPage }}
       onRow={row =>
         clickableRow(() => {
-          if (approvalType) {
-            rememberApprovalReturnPath(approvalCategoryPath(approvalType));
+          const targetCategory = approvalType ?? row.approval_type;
+          if (hasApprovalCategoryPage(targetCategory)) {
+            rememberApprovalReturnPath(approvalCategoryPath(targetCategory));
+          } else {
+            clearApprovalReturnPath();
           }
           navigate(approvalPath(row.instance_code));
         })
       }
-      columns={[
-        { title: '审批编号', dataIndex: 'serial_number', width: 152, ellipsis: true, render: (value, row) => <>{row.instance_code.startsWith('LOCAL-TEST-') && <Tag color="blue">本地测试</Tag>} {value ?? '待读取'}</> },
-        ...(!approvalType ? [{ title: '审批类型', dataIndex: 'approval_type', width: 108, render: (value: string) => <EnumTag domain="hrApprovalType" value={value} /> }] : []),
-        { title: '工号', dataIndex: 'employee_no', width: 168, onCell: () => ({ style: { whiteSpace: 'nowrap' } }), render: value => value ?? '未匹配' },
-        { title: '姓名', dataIndex: 'person_name', width: 96, ellipsis: true, render: value => value ?? '未匹配' },
-        ...(showForm ? [{
-          title: formTitle, key: 'form_detail', width: 220,
-          render: (_: unknown, row: Schema['ApprovalDisplayEntry']) => {
-            if (!row.form_detail) return '—';
-            const summary = formSummary(row.form_detail);
-            return <div>
-              <div>{summary.kind}</div>
-              {summary.span && <div className="ant-typography-secondary">{summary.span}</div>}
-            </div>;
-          },
-        }] : []),
-        { title: '飞书审批状态', dataIndex: 'feishu_status', width: 96, render: value => <EnumTag domain="feishuApproval" value={value} /> },
-        ...(showErpStatus ? [{ title: '系统同步状态', dataIndex: 'erp_status', width: 112, render: (value: string) => <EnumTag domain="hrExecution" value={value} /> }] : []),
-        { title: '接收时间', dataIndex: 'received_at', width: 146, render: formatDateTime },
-        ...(showEffective ? [{ title: effectiveTitle, dataIndex: 'effective_at', width: 116, render: (_: unknown, row: Schema['ApprovalDisplayEntry']) => formatEffectiveValue(row) }] : []),
-        { title: '处理说明', key: 'processing', width: 180, ellipsis: true, render: (_, row) => row.execution_error || ({ approval_subject_unmatched: '飞书身份与人员主库关联待核对', approval_subject_missing: '来源业务人员身份待核对', approval_subject_ambiguous: '来源包含多名业务人员，归属待核对' } as Record<string, string>)[row.metadata_error_code] || (row.metadata_status === 'FAILED' ? '来源资料读取失败' : '—') },
-      ]}
+      columns={columns}
     />
   );
 }

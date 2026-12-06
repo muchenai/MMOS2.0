@@ -10,7 +10,7 @@ import { PilotNavigationProvider } from '../../shared/navigation/PilotNavigation
 import { ApprovalListPage } from './ApprovalListPage';
 import { OfferMaterialsPage } from './OfferMaterialsPage';
 import { PersonnelChangesPage } from './PersonnelChangesPage';
-import { approvalCategoryPath, clearApprovalReturnPath, rememberApprovalReturnPath, type ApprovalDefinition, type ApprovalDirectory } from './approvalSections';
+import { APPROVAL_RETURN_PATH_CHANGED_EVENT, approvalCategoryPath, clearApprovalReturnPath, lastApprovalReturnPath, rememberApprovalReturnPath, type ApprovalDefinition, type ApprovalDirectory } from './approvalSections';
 
 const { get, post, put } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }));
 vi.mock('../../shared/api/client', () => ({ erpApi: { GET: get, POST: post, PUT: put } }));
@@ -917,4 +917,49 @@ it('shows planned target copy for WAITING personnel change instead of 历史未�
   expect(await screen.findByText('该异动尚未到生效时间（待生效）')).toBeInTheDocument();
   expect(screen.getAllByText('待生效时确认').length).toBeGreaterThan(0);
   expect(screen.queryByText('历史未采集')).not.toBeInTheDocument();
+});
+
+it('keeps full 10-column approval table within 1110px and syncs breadcrumbs from embedded or direct detail', async () => {
+  clearApprovalReturnPath();
+  rememberApprovalReturnPath(approvalCategoryPath('LEAVE'));
+
+  get.mockResolvedValue(ok({
+    items: [leaveApproval],
+    count: 1,
+    statistics: { pending: 0, approved: 1, waiting: 0, needs_attention: 0, observed: 0 },
+  }));
+  const view = render(
+    <AppProviders>
+      <PilotNavigationProvider path="/people/7">
+        <ApprovalListPage embedded personId={7} navigate={navigate} />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  const cell = await screen.findByRole('cell', { name: '请假' });
+  const cols = Array.from(cell.closest('table')!.querySelectorAll('colgroup col'));
+  const totalWidth = cols.reduce((sum, col) => sum + Number.parseInt((col as HTMLElement).style.width || '0', 10), 0);
+  expect(totalWidth).toBeGreaterThan(0);
+  expect(totalWidth).toBeLessThanOrEqual(1110);
+
+  const overtimeDetail = {
+    ...approval,
+    instance_code: 'overtime-1',
+    approval_type: 'OVERTIME' as const,
+    serial_number: '202612040093',
+    target: {},
+    timeline: [],
+  };
+  let notified = 0;
+  const onChanged = () => { notified += 1; };
+  window.addEventListener(APPROVAL_RETURN_PATH_CHANGED_EVENT, onChanged);
+  get.mockResolvedValue(ok(overtimeDetail));
+  view.rerender(
+    <AppProviders>
+      <BusinessPages path="/hr-approvals/overtime-1" capabilities={capabilities} navigate={navigate} userId={1} />
+    </AppProviders>,
+  );
+  expect(await screen.findByRole('heading', { name: '加班详情' })).toBeInTheDocument();
+  await waitFor(() => expect(lastApprovalReturnPath()).toBe('/hr-approvals/types/OVERTIME_REQUEST'));
+  expect(notified).toBeGreaterThan(0);
+  window.removeEventListener(APPROVAL_RETURN_PATH_CHANGED_EVENT, onChanged);
 });

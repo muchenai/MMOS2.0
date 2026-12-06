@@ -217,7 +217,12 @@ def sync_hr_approvals(actor):
     except ApprovalReadError as exc:
         from ninja.errors import HttpError
 
-        raise HttpError(503, "飞书人事审批读取暂不可用，请检查应用、租户和同步配置。") from exc
+        message = (
+            "飞书接口暂时限流或不可用，请稍后重试。"
+            if exc.retryable
+            else "飞书人事审批读取暂不可用，请检查应用、租户和同步配置。"
+        )
+        raise HttpError(503, message) from exc
     with suppress(Exception):
         queue_approval_display_reads(limit=50)
     return result

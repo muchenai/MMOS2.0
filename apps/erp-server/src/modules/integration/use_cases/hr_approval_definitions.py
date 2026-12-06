@@ -140,14 +140,15 @@ def hr_approval_definitions(actor) -> HRApprovalDefinitions:
     approval_read_scopes(actor)
     # Use the same tenant and app scope as the existing readers, including approved history.
     source_available = display_configs().exists()
+    hr_source_available = outing_configs().exists()
     items = []
     for definition in DEFINITIONS:
         if definition.category == "OUTING_REQUEST":
             records_status = (
-                "SUPPORTED"
-                if outing_configs().exists() or local_configs().exists()
-                else "UNAVAILABLE"
+                "SUPPORTED" if hr_source_available or local_configs().exists() else "UNAVAILABLE"
             )
+        elif definition.category in {"LEAVE_REQUEST", "OVERTIME_REQUEST"}:
+            records_status = _records_status(definition, hr_source_available)
         else:
             records_status = _records_status(definition, source_available)
         reason_code, reason_text = _REASONS[records_status]
