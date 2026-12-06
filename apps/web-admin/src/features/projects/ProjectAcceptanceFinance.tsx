@@ -1,14 +1,17 @@
 import { CheckCircleOutlined, FileTextOutlined, WalletOutlined } from "@ant-design/icons";
-import { Progress, Tabs, Tag, Tooltip, type TabsProps } from "antd";
-import { useCallback, useEffect, type ReactNode } from "react";
-import { ProjectAcceptances } from "../settlement/ProjectAcceptances";
-import { InvoiceLedger, ReceiptList } from "../settlement/FinanceLedgers";
+import { Progress, Spin, Tabs, Tag, Tooltip, type TabsProps } from "antd";
+import { lazy, Suspense, useCallback, useEffect, type ReactNode } from "react";
 import { settlementApi } from "../settlement/api";
 import { ApiError, type Capabilities, type Project, type Schema } from "./api";
 import { ResourceState } from "./ResourceState";
 import { useResource } from "./useResource";
 import { formatCashDisplay } from "../operations/cashDisplay";
 import "./project-acceptance-finance.css";
+
+const ProjectAcceptances = lazy(() => import("../settlement/ProjectAcceptances").then(m => ({ default: m.ProjectAcceptances })));
+const InvoiceLedger = lazy(() => import("../settlement/FinanceLedgers").then(m => ({ default: m.InvoiceLedger })));
+const ReceiptList = lazy(() => import("../settlement/FinanceLedgers").then(m => ({ default: m.ReceiptList })));
+const recordFallback = <div style={{ padding: 24, textAlign: "center" }}><Spin /></div>;
 
 const invoiceLabels: Record<string, string> = {
   NOT_APPLICABLE: "暂无开票申请", UNINVOICED: "未开票", PENDING: "有待开票申请", COMPLETED: "开票申请已完成",
@@ -85,19 +88,19 @@ export function ProjectAcceptanceFinance({ project, capabilities, canViewAccepta
   if (canViewAcceptance || canCreateAcceptance || project.member_actions?.includes("acceptance_read")) {
     records.push({
       key: "acceptances", label: "验收记录",
-      children: <ProjectAcceptances projectId={project.project_id} projectSource={project} capabilities={capabilities} canView={canViewAcceptance} canCreate={canCreateAcceptance} navigate={navigate} onChanged={onChanged} onDenied={onDenied} />,
+      children: <Suspense fallback={recordFallback}><ProjectAcceptances projectId={project.project_id} projectSource={project} capabilities={capabilities} canView={canViewAcceptance} canCreate={canCreateAcceptance} navigate={navigate} onChanged={onChanged} onDenied={onDenied} /></Suspense>,
     });
   }
   if (project.can_view_settlement_invoice) {
     records.push({
       key: "invoices", label: "开票记录",
-      children: <InvoiceLedger embedded canManage={false} projectId={project.project_id} capabilities={capabilities} navigate={navigate} onChanged={onChanged} onDenied={onDenied} />,
+      children: <Suspense fallback={recordFallback}><InvoiceLedger embedded canManage={false} projectId={project.project_id} capabilities={capabilities} navigate={navigate} onChanged={onChanged} onDenied={onDenied} /></Suspense>,
     });
   }
   if (project.can_view_settlement_receipt) {
     records.push({
       key: "receipts", label: "回款记录",
-      children: <ReceiptList canRecord={false} projectId={project.project_id} capabilities={capabilities} navigate={navigate} onDenied={onDenied} />,
+      children: <Suspense fallback={recordFallback}><ReceiptList canRecord={false} projectId={project.project_id} capabilities={capabilities} navigate={navigate} onDenied={onDenied} /></Suspense>,
     });
   }
   return <div className="project-acceptance-finance">

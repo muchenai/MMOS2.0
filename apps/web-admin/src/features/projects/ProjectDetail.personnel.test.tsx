@@ -193,8 +193,13 @@ it.each([true, false])("offers quotation maintenance without signing access only
   render(<ConfigProvider theme={{ token: { motion: false } }}><AppProviders><ProjectDetail id={25} manageAll={permitted} navigate={navigate} capabilities={{ ...caps, operations: { ...caps.operations, "annotation.view_quotation": true, "annotation.apply_quotation_amendment": permitted } }} /></AppProviders></ConfigProvider>);
   await screen.findByRole("heading", { name: current.project_name });
   if (permitted) {
+    expect(get.mock.calls.some(([path]) => path.endsWith("/quotation-amendment-context"))).toBe(false);
     fireEvent.click(await screen.findByRole("button", { name: "更多操作" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "修改报价" }));
+    expect(get.mock.calls.filter(([path]) => path.endsWith("/quotation-amendment-context"))).toHaveLength(1);
     expect(navigate).toHaveBeenCalledWith("/quotations/25/amend");
-  } else expect(screen.queryByRole("menuitem", { name: "修改报价" })).not.toBeInTheDocument();
+  } else {
+    expect(get.mock.calls.some(([path]) => path.endsWith("/quotation-amendment-context"))).toBe(false);
+    expect(screen.queryByRole("menuitem", { name: "修改报价" })).not.toBeInTheDocument();
+  }
 });

@@ -636,7 +636,14 @@ def visible_projects(actor, *, authorization=None, include_members=False):
 
 
 def project_for_actor(
-    actor, project_id, *, lock=False, no_key=False, authorization=None, include_members=False
+    actor,
+    project_id,
+    *,
+    lock=False,
+    no_key=False,
+    authorization=None,
+    include_members=False,
+    with_relations=False,
 ):
     if lock:
         from modules.organization.services import lock_structure_mutation
@@ -644,9 +651,50 @@ def project_for_actor(
         lock_structure_mutation()
         # Write-side authorization must be evaluated after acquiring the lock.
         authorization = None
-    rows = visible_projects(actor, authorization=authorization, include_members=include_members)
+    if include_members:
+        if not actor.is_active:
+            raise PermissionDenied
+        from django.http import Http404
+
+        from .project_read_authorization import (
+            ProjectReadAuthorization,
+            member_permissions_for_project,
+        )
+
+        rows = Project.objects.filter(is_legacy=False)
+        scope = (
+            authorization.scopes.get("annotation.view_project", "none")
+            if authorization
+            else (
+                business_permission_scope
+                if business_permissions_enabled()
+                else project_permission_scope
+            )(actor, "annotation.view_project")
+        )
+        if scope != "all":
+            authorization = authorization or ProjectReadAuthorization(actor)
+            member_allowed = "project_read" in member_permissions_for_project(
+                authorization, actor, project_id
+            )
+            if scope == "none":
+                if not member_allowed:
+                    if authorization.member_permissions(actor):
+                        raise Http404
+                    raise PermissionDenied
+            elif not member_allowed:
+                person_id = authorization.person_id
+                if scope == "all_except_self":
+                    rows = rows.exclude(pm_id=person_id) if person_id else rows
+                else:
+                    rows = rows.filter(pm_id=person_id) if person_id else rows.none()
+    else:
+        rows = visible_projects(actor, authorization=authorization, include_members=False)
     if lock:
         rows = rows.select_for_update(no_key=no_key)
+    elif with_relations:
+        rows = rows.select_related(
+            "customer", "requirement", "pm", "parent", "deputy_pm", "mentor_pm"
+        ).prefetch_related("role_assignments__person")
     return get_object_or_404(rows, pk=project_id)
 
 
@@ -746,7 +794,11 @@ def project_result(
     from functools import partial
 
     from .delivery import execution_plan, lifecycle_actions, project_progress
-    from .project_read_authorization import ProjectReadAuthorization
+    from .project_read_authorization import (
+        ProjectReadAuthorization,
+        member_permissions_for_project,
+        preload_member_permissions,
+    )
     from .project_signing import project_quotation_summaries, project_signing_summaries
     from .settlement_access import operation_allowed as check_operation
 
@@ -758,7 +810,9 @@ def project_result(
     granular = authorization.granular if authorization else business_permissions_enabled()
 
     result = project_snapshot(project)
-    member_actions = authorization.member_permissions(actor).get(project.pk, set())
+    if project.parent_id:
+        preload_member_permissions(authorization, actor, (project.pk, project.parent_id))
+    member_actions = member_permissions_for_project(authorization, actor, project.pk)
     result["member_actions"] = sorted(member_actions)
     from .member_permissions import can_manage_member_permissions
     from .output_access import output_project_allowed
@@ -843,7 +897,7 @@ def project_result(
             and (
                 permitted(actor, "annotation.view_project", owner_person_id=project.parent.pm_id)
                 or "project_read"
-                in authorization.member_permissions(actor).get(project.parent_id, ())
+                in member_permissions_for_project(authorization, actor, project.parent_id)
             )
             else None,
             "project_code": project.parent.project_code,

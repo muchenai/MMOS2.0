@@ -27,7 +27,9 @@ def delegated_acceptance_action(actor, project, operation, *, batch=None, author
     if operation not in MEMBER_ACCEPTANCE_ACTIONS or (batch and batch.recorded_by_id != actor.pk):
         return False
     if authorization:
-        return "acceptance" in authorization.member_permissions(actor).get(project.pk, ())
+        from .project_read_authorization import member_permissions_for_project
+
+        return "acceptance" in member_permissions_for_project(authorization, actor, project.pk)
     from .member_permissions import member_allows
 
     return member_allows(actor, project, "acceptance")
@@ -38,10 +40,12 @@ def allowed_acceptance_quote(actor, project, authorization, *, standing):
     code = "annotation.view_quotation"
     if authorization.explicitly_denied(code, owner_person_id=project.pm_id):
         return False
+    from .project_read_authorization import member_permissions_for_project
+
     return (
         standing
         or authorization.has_permission(actor, code, owner_person_id=project.pm_id)
-        or "quote" in authorization.member_permissions(actor).get(project.pk, ())
+        or "quote" in member_permissions_for_project(authorization, actor, project.pk)
     )
 
 

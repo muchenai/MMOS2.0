@@ -1,12 +1,13 @@
-import { type ReactNode } from "react";
+import { lazy, type ReactNode } from "react";
 import { FileTextOutlined, LinkOutlined, RightOutlined } from "@ant-design/icons";
 import type { Capabilities, Project } from "../api";
 import { safeLink } from "../fieldDefinitions";
-import { ProjectRecruitmentPanel } from "../ProjectRecruitmentPanel";
 import { ProjectDetailFields } from "./ProjectDetailFields";
 import { canUseObjectAction, hasBusinessAccess } from "../permissions";
 import { ProjectGroupResult } from '../../project-groups/ProjectGroupResult';
 import { HistoricalImportEvidence } from "../HistoricalImportEvidence";
+
+const ProjectRecruitmentPanel = lazy(() => import("../ProjectRecruitmentPanel").then(m => ({ default: m.ProjectRecruitmentPanel })));
 
 export function ProjectDetailOverview({ project, capabilities, navigate, onDenied, onChanged, onCategoryChange, manageAll, initialCategory, categoryContent }: { project: Project; capabilities?: Capabilities; navigate: (path: string) => void; onDenied: (error: Error) => void; onChanged: () => void; onCategoryChange: (title: string) => void; manageAll: boolean; initialCategory?: string; categoryContent?: Record<string, ReactNode> }) {
   const sourcePath = manageAll && project.requirement_id != null ? `/requirements/${project.requirement_id}` : `/projects/${project.project_id}/history`;

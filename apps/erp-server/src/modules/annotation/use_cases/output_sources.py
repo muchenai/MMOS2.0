@@ -112,7 +112,9 @@ def output_allowed(
         granular = authorization.granular
         scope = _scope(actor, write, authorization.scopes, granular=granular)
         person = authorization.person_id
-        delegated = "output_config" in authorization.member_permissions(actor).get(project.pk, ())
+        delegated = "output_config" in authorization.member_permissions_for_project(
+            actor, project.pk
+        )
     else:
         granular = business_permissions_enabled() if granular is None else granular
         scope = _scope(actor, write, authorization, granular=granular)
