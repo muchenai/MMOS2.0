@@ -711,12 +711,12 @@ def main(mode, arguments, *, partition=None):
         from modules.iam.use_cases.permission_conversion import converter_coverage
 
         assert BusinessPermissionCutover.objects.get(pk=1).mode == "LEGACY"
-        assert len(BUSINESS_CATALOG) == 657
+        assert len(BUSINESS_CATALOG) == 648
         coverage = converter_coverage()
         assert not coverage["missing_operations"], coverage["missing_operations"]
-        assert len(coverage["implemented_operations"]) == 105
-        assert len(coverage["manual_only_operations"]) == 552
-        assert coverage["version"] == "monthly-cost-label-explicit-grants.v29"
+        assert len(coverage["implemented_operations"]) == 95
+        assert len(coverage["manual_only_operations"]) == 553
+        assert coverage["version"] == "project-cost-details-explicit-grants.v30"
         assert {
             "annotation.request_quotation_amendment",
             "annotation.review_quotation_amendment",
@@ -726,9 +726,9 @@ def main(mode, arguments, *, partition=None):
         } <= set(coverage["implemented_operations"])
         # 查询已经接入，仍必须显式授权，不能加入历史权限自动转换。
         assert "integration.view_approval_events" in coverage["manual_only_operations"]
-        # Pin the reviewed v29 assignment of every code; print the differences on drift.
+        # Pin the reviewed v30 assignment of every code; print the differences on drift.
         expected = json.loads(
-            (Path(__file__).parent / "project-settings" / "permission-v29.json").read_text(
+            (Path(__file__).parent / "project-settings" / "permission-v30.json").read_text(
                 encoding="utf-8"
             )
         )

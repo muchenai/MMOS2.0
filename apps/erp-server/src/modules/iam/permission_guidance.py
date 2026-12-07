@@ -84,6 +84,11 @@ def permission_guidance(code, definition, catalog, dependencies):
     if obj == "operating_amount":
         conditions.append("还需经营周报或财务经营数据读取权限，并与项目范围取交集。")
         conditions.append("产值、成本、利润可相互推算；独立权限控制系统返回，不消除数学推导。")
+    if code == "annotation.view_project_cost_details":
+        conditions.append(
+            "仅控制项目主库「成本与利润」中的人员成本明细，不影响经营周报；"
+            "还需常驻经营成本查看权限，单项目成员临时授权不自动开放人员成本明细。"
+        )
     if code == "annotation.view_operating_profit":
         conditions.append("利润率还需产值查看权限，避免仅由利润与利润率反推出未授权产值。")
     if code == "annotation.create_cash_entry":

@@ -37,7 +37,7 @@ def test_company_operations_require_manual_grants_not_legacy_expansion():
         "organization.delete_department",
     }
     coverage = conversion.converter_coverage()
-    assert coverage["version"] == "monthly-cost-label-explicit-grants.v29"
+    assert coverage["version"] == "project-cost-details-explicit-grants.v30"
     assert set(
         coverage.get("manual_only_operations", [])
     ) == company_codes | SYNC_OPERATIONS | FINANCE_PERMISSION_CODES | {
@@ -125,6 +125,7 @@ def test_company_operations_require_manual_grants_not_legacy_expansion():
         "annotation.submit_operating_reports",
         "annotation.comment_operating_reports",
         "annotation.view_operating_finance",
+        "annotation.view_project_cost_details",
         "annotation.manage_operating_sources",
         "annotation.view_cash_journal",
         "annotation.manage_cash_journal",

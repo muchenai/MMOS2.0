@@ -141,7 +141,7 @@ def test_position_cost_read_grant_does_not_open_personnel_details(visibility_cas
     decision = decide(case.actor, case.project)
     assert decision.cost.allowed is True
     assert decision.details == ActionDecision(
-        False, ("permission.position_cost_management_required",)
+        False, ("permission.project_cost_details_not_allowed",)
     )
 
 
@@ -178,7 +178,7 @@ def test_stale_superuser_cannot_keep_personnel_details(visibility_case, invalida
     User.objects.filter(pk=case.actor.pk).update(**updates[invalidated])
     decision = decide(case.actor, case.project)
     assert decision.details.allowed is False
-    assert "permission.position_cost_management_required" in decision.details.reason_codes
+    assert "permission.project_cost_details_not_allowed" in decision.details.reason_codes
 
 
 def test_decisions_are_immutable_permission_only_and_do_not_read_cost_data(visibility_case):
@@ -251,3 +251,92 @@ def test_revocation_during_calculation_clears_personnel_rows_and_redacts_final_a
     for key in ("value", "profit", "margin"):
         assert result["totals"][key]["permitted"] is False
         assert result["totals"][key]["value"] is None
+
+
+def test_standalone_cost_detail_permission_respects_scope_prerequisite_and_denies(visibility_case):
+    case = visibility_case
+    grant_operation(case.person, "annotation.view_project", "all")
+    grant_operation(case.person, "annotation.view_operating_reports", "all")
+    grant_operation(case.person, "annotation.view_operating_cost", "all")
+    grant_operation(case.person, "annotation.view_project_cost_details", "self")
+
+    assert decide(case.actor, case.project).details == ActionDecision(True)
+    assert project_cost_profit(case.actor, case.project.pk)["can_view_details"] is True
+    assert decide(case.actor, case.other).details == ActionDecision(
+        False, ("permission.project_cost_details_not_allowed",)
+    )
+    assert project_cost_profit(case.actor, case.other.pk)["can_view_details"] is False
+
+    grant_operation(case.person, "annotation.view_project_cost_details", "all")
+    assert decide(case.actor, case.other).details == ActionDecision(True)
+    assert project_cost_profit(case.actor, case.other.pk)["can_view_details"] is True
+
+    grant_operation(case.person, "annotation.view_project_cost_details", "self", effect="deny")
+    assert decide(case.actor, case.project).details == ActionDecision(
+        False, ("permission.project_cost_details_not_allowed",)
+    )
+    assert decide(case.actor, case.other).details == ActionDecision(True)
+
+    grant_operation(case.person, "annotation.view_project_cost_details", "all", effect="deny")
+    assert decide(case.actor, case.other).details == ActionDecision(
+        False, ("permission.project_cost_details_not_allowed",)
+    )
+
+
+def test_detail_permission_alone_cannot_bypass_missing_operating_cost(visibility_case):
+    case = visibility_case
+    grant_operation(case.person, "annotation.view_project_cost_details", "all")
+    decision = decide(case.actor, case.project)
+    result = project_cost_profit(case.actor, case.project.pk)
+    assert decision.cost.allowed is False
+    assert decision.details == ActionDecision(False, ("permission.operating_cost_not_allowed",))
+    assert result["can_view_details"] is False
+    assert result["rows"] == [] and result["row_count"] == 0
+
+
+def test_revoking_detail_permission_during_calculation_clears_ordinary_user_rows(
+    costs, monkeypatch
+):
+    actor, person, project, _, _ = costs
+    activate_granular_permissions()
+    User.objects.filter(pk=actor.pk).update(is_superuser=False)
+    actor.refresh_from_db()
+    grant_operation(person, "annotation.view_project", "self")
+    grant_operation(person, "annotation.view_operating_reports", "self")
+    grant_operation(person, "annotation.view_operating_cost", "self")
+    grant_operation(person, "annotation.view_project_cost_details", "self")
+    before = project_cost_profit(actor, project.pk)
+    assert before["row_count"] == 2 and before["can_view_details"] is True
+    original_enrich = project_costs._enrich
+
+    def deny_details_after_calculation(report, *, source_reads=None):
+        enriched = original_enrich(report, source_reads=source_reads)
+        grant_operation(person, "annotation.view_project_cost_details", "self", effect="deny")
+        return enriched
+
+    monkeypatch.setattr(project_costs, "_enrich", deny_details_after_calculation)
+    result = project_cost_profit(actor, project.pk)
+    assert result["can_view_details"] is False
+    assert result["rows"] == [] and result["row_count"] == 0
+    assert result["totals"]["cost"]["permitted"] is True
+    assert result["totals"]["cost"]["value"] == "262"
+
+
+def test_legacy_mode_keeps_personnel_details_restricted_to_superuser(visibility_case):
+    from django.contrib.auth.models import Permission
+
+    from modules.iam.models import BusinessPermissionCutover
+
+    case = visibility_case
+    BusinessPermissionCutover.objects.filter(pk=1).update(mode="LEGACY")
+    case.actor.user_permissions.add(
+        Permission.objects.get(
+            content_type__app_label="annotation", codename="view_project_cost_details"
+        )
+    )
+    decision = decide(case.actor, case.project)
+    assert decision.details == ActionDecision(
+        False, ("permission.position_cost_management_required",)
+    )
+    User.objects.filter(pk=case.actor.pk).update(is_superuser=True)
+    assert decide(case.actor, case.project).details == ActionDecision(True)
