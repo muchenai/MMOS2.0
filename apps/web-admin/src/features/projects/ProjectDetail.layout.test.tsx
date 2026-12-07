@@ -84,11 +84,29 @@ it.each([["OPERATING", "PAUSE", "项目暂停"], ["PAUSED", "RESUME", "项目恢
   expect(screen.queryByRole("button", { name: "项目流转" })).not.toBeInTheDocument();
 });
 it("does not display a main-project field for an ordinary root project", async () => {
-  get.mockImplementation(async (path: string) => ({ data: path.endsWith("/personnel") ? [] : path.endsWith("/history") ? { application: null, operations: [], statuses: [] } : { ...project, parent: null }, response: new Response() }));
+  get.mockImplementation(async (path: string) => ({ data: path.endsWith("/personnel") ? [] : path.endsWith("/history") ? { application: null, operations: [], statuses: [] } : { ...project, project_type: "ORDINARY", parent: null }, response: new Response() }));
   render(<ConfigProvider theme={{ token: { motion: false } }}><ProjectDetail id={42} manageAll={false} navigate={vi.fn()} /></ConfigProvider>);
   await screen.findByRole("heading", { name: "真实语音项目" });
+  const summary = screen.getByRole("region", { name: "项目摘要" });
+  const basic = screen.getByRole("region", { name: "基本信息" });
+  expect(within(summary).getByText("主项目")).toHaveClass("ant-tag-default");
+  const projectType = within(basic).getByText("项目类型").closest("div")!;
+  expect(within(projectType).getByText("主项目")).toHaveClass("ant-tag-default");
   expect(screen.queryByText(/主项目：/)).not.toBeInTheDocument();
-  expect(screen.queryByText("主项目", { exact: true })).not.toBeInTheDocument();
+  expect(within(basic).queryByText("主项目", { selector: "dt" })).not.toBeInTheDocument();
+});
+
+it("displays subproject identity tags in the header and basic information alongside the parent project", async () => {
+  get.mockImplementation(async (path: string) => ({ data: path.endsWith("/personnel") ? [] : path.endsWith("/history") ? { application: null, operations: [], statuses: [] } : { ...project, project_type: "SUBPROJECT", parent: { project_id: 41, project_code: "P-0041", project_name: "关联父项目" } }, response: new Response() }));
+  render(<ConfigProvider theme={{ token: { motion: false } }}><ProjectDetail id={42} manageAll={false} navigate={vi.fn()} /></ConfigProvider>);
+  await screen.findByRole("heading", { name: "真实语音项目" });
+  const summary = screen.getByRole("region", { name: "项目摘要" });
+  const basic = screen.getByRole("region", { name: "基本信息" });
+  expect(within(summary).getByText("子项目")).toHaveClass("ant-tag-purple");
+  const projectType = within(basic).getByText("项目类型").closest("div")!;
+  expect(within(projectType).getByText("子项目")).toHaveClass("ant-tag-purple");
+  expect(within(basic).getByText("主项目", { selector: "dt" })).toBeInTheDocument();
+  expect(within(basic).getByRole("button", { name: "P-0041 · 关联父项目" })).toBeInTheDocument();
 });
 
 beforeEach(() => {

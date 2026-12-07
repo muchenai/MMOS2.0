@@ -108,7 +108,9 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
     : project.can_view_history ? <><ProjectHistoryPanel projectId={id} onDenied={state.deny} />{project.flow_revision >= 7 && <ProjectMaintenance projectId={id} projectVersion={project.version} onChanged={refresh} onDenied={state.deny} />}</> : <PageState state="forbidden" />;
   return <div className="project-detail-page pd-screen">
     <section className="pd-hero" aria-label="项目摘要">
-      <DetailPageHeader title={project.project_name} status={<EnumTag domain="project" value={project.status} />}
+      <DetailPageHeader
+        title={project.project_name}
+        status={<><EnumTag domain="project" value={project.status} /><EnumTag domain="projectType" value={project.project_type} /></>}
         back={fromExternalPeople ? { label: "返回外部人员库", onClick: () => navigate("/external-people") } : { label: activeSection === "overview" ? listReturn === "/quotations" ? "返回报价列表" : listReturn === "/acceptances" ? "返回验收列表" : "返回项目列表" : "返回项目详情", onClick: () => navigate(activeSection === "overview" ? listReturn : base) }}
         actions={
         <Space wrap className="pd-screen-actions">

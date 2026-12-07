@@ -26,6 +26,7 @@ export function projectDetailGroups(p: Project, navigate: (path: string) => void
   return [
     { title: "基本信息", icon: <IdcardOutlined />, fields: [
       field("项目编号", p.project_code), field("项目名称", text(p.project_name)),
+      field("项目类型", <EnumTag domain="projectType" value={p.project_type} />),
       field("需求 ID", p.requirement_code || "—"),
       ...(p.parent ? [field("主项目", p.parent.project_id != null
         ? <Button type="link" onClick={() => navigate(`/projects/${p.parent?.project_id}`)}>{p.parent.project_code} · {p.parent.project_name}</Button>
