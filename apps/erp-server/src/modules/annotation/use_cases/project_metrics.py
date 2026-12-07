@@ -343,6 +343,12 @@ def project_metrics(
         active = ProjectOutputSyncJob.objects.filter(
             project=project, status__in=["QUEUED", "PENDING_APPROVAL", "RUNNING"]
         ).exists()
+        historical_only = bool(
+            config
+            and config.validated_at is None
+            and isinstance(config.locator, dict)
+            and config.locator.get("historical_import")
+        )
         result["output"] = dict(
             **summarize_metrics(
                 facts,
@@ -359,7 +365,7 @@ def project_metrics(
             error_count=latest.error_count if latest and person_scope == "all" else 0,
             coverage_from=min((row.work_date for row in facts), default=None),
             coverage_to=max((row.work_date for row in facts), default=None),
-            can_sync=output_sync_allowed(actor, project),
+            can_sync=output_sync_allowed(actor, project) and not historical_only,
             active_job=active,
         )
     try:

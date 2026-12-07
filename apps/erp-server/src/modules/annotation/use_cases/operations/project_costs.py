@@ -170,6 +170,12 @@ def _output_readiness(actor, project):
             .order_by("-requested_at", "-pk")
             .first()
         )
+    historical_only = bool(
+        config
+        and config.validated_at is None
+        and isinstance(config.locator, dict)
+        and config.locator.get("historical_import")
+    )
     return {
         "source_status": config.source_status if config else "UNCONFIGURED",
         "sync_status": latest_job.status if latest_job else "NOT_SYNCED",
@@ -178,7 +184,8 @@ def _output_readiness(actor, project):
             latest_job.finished_at or latest_job.requested_at if latest_job else None
         ),
         "can_manage": output_allowed(actor, project, write=True, authorization=authorization),
-        "can_sync": output_sync_allowed(actor, project, authorization=authorization),
+        "can_sync": output_sync_allowed(actor, project, authorization=authorization)
+        and not historical_only,
     }
 
 

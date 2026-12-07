@@ -1149,6 +1149,15 @@ BUSINESS_ACTIONS.add("approval.quotation_policy_published")
 BUSINESS_FIELDS["project"].update({"project_origin", "historical_import_metadata"})
 BUSINESS_FIELDS["historical_project_import_batch"] = {"created_count", "fingerprint"}
 BUSINESS_ACTIONS.update({"project.historical_imported", "historical_project_import.confirmed"})
+BUSINESS_FIELDS["historical_output_import_batch"] = {
+    "projects",
+    "created_facts",
+    "updated_facts",
+    "created_external_subjects",
+    "created_participations",
+    "fingerprint",
+}
+BUSINESS_ACTIONS.add("historical_output_import.confirmed")
 
 
 BUSINESS_FIELDS["position_cost_import"] = {"created_count", "unchanged_count", "digest"}
