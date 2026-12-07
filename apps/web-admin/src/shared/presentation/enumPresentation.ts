@@ -36,6 +36,10 @@ const catalog = {
     SETTLING: processing("结算中"), CLOSED: success("项目结束"),
     VOIDED: error("已作废"), CANCELLED: neutral("已取消"),
   },
+  projectType: {
+    ORDINARY: neutral("主项目"),
+    SUBPROJECT: { label: "子项目", tone: "purple" },
+  },
   trial: {
     IN_PROGRESS: processing("试标中"), RETROSPECTIVE: attention("复盘中"),
     SUCCEEDED: success("试标成功"), FAILED: error("试标失败"),
@@ -113,7 +117,7 @@ export function enumPresentation(domain: EnumDomain, value: string | null | unde
   if (domain === "security") return { ...neutral(value), rawValue: "历史密级，请编辑时重新选择 L1–L4；密级不控制访问权限" };
   if (domain === "businessType") return neutral(value);
   if (domain === "auditOutcome") return { ...error("未完成"), rawValue: value };
-  const unknownLabel = domain === "initiationMethod" || domain === "directoryMode"
+  const unknownLabel = domain === "initiationMethod" || domain === "directoryMode" || domain === "projectType"
     ? "未知类型"
     : domain === "trialResult" || domain === "directoryDecision"
       ? "未知结果"

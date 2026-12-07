@@ -51740,6 +51740,7 @@ export interface operations {
                 search?: string;
                 offset?: number;
                 limit?: number;
+                project_type?: ("ORDINARY" | "SUBPROJECT") | null;
                 status?: ("WAITING_TRIAL" | "TRIAL" | "TRIAL_SUCCEEDED" | "RETROSPECTIVE" | "TRIAL_FAILED" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "DELIVERY_COMPLETED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED" | "VOIDED" | "CANCELLED") | null;
                 statuses?: ("WAITING_TRIAL" | "TRIAL" | "TRIAL_SUCCEEDED" | "RETROSPECTIVE" | "TRIAL_FAILED" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "DELIVERY_COMPLETED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED" | "VOIDED" | "CANCELLED")[] | null;
                 stage?: ("TRIAL" | "QUOTING" | "OPERATING" | "ACCEPTING") | null;

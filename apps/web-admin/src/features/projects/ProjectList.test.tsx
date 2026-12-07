@@ -108,6 +108,7 @@ it("shows the requested project master columns, current phase and sticky identif
           project_id: 2,
           project_code: "PRJ-002",
           project_name: "文本项目",
+          project_type: "SUBPROJECT",
           customer_name: "客户乙",
           pm_name: "李四",
           business_type: "审核",
@@ -128,13 +129,14 @@ it("shows the requested project master columns, current phase and sticky identif
   await screen.findByText("语音项目");
 
   expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
-    "项目编号", "项目名称", "计价方式", "价格", "PM", "任务类型", "项目状态", "签单情况", "密级",
+    "项目编号", "项目名称", "是否子项目", "计价方式", "价格", "PM", "任务类型", "项目状态", "签单情况", "密级",
     "风险等级", "起始日期", "结束日期", "项目阶段", "验收进度", "开票进度", "回款进度", "逾期未收（元）", "项目群",
   ]);
   expect(screen.getByRole("columnheader", { name: "项目编号" })).toHaveClass("ant-table-cell-fix-start");
   expect(screen.getByRole("columnheader", { name: "项目名称" })).toHaveClass("ant-table-cell-fix-start");
 
   const trialRow = screen.getByRole("row", { name: /PRJ-001/ });
+  expect(within(trialRow).getByText("否")).toHaveClass("ant-tag-default");
   expect(within(trialRow).getByText("客户甲")).toBeVisible();
   fireEvent.click(within(trialRow).getByText("2026-09-01"));
   expect(navigate).toHaveBeenCalledTimes(1);
@@ -153,6 +155,7 @@ it("shows the requested project master columns, current phase and sticky identif
   expect(navigate).toHaveBeenLastCalledWith("/projects/1/acceptances");
   expect(within(trialRow).getByText("2026-09-01")).toBeInTheDocument();
   const quotingRow = screen.getByRole("row", { name: /PRJ-002/ });
+  expect(within(quotingRow).getByText("是")).toHaveClass("ant-tag-purple");
   expect(within(quotingRow).getByRole("link", { name: "报价：进行中" })).toHaveAttribute("href", "/quotations/2");
   expect(within(quotingRow).getAllByText("未报价")).toHaveLength(2);
   expect(within(quotingRow).getAllByText("—").length).toBeGreaterThan(0);
@@ -311,4 +314,44 @@ it("searches and combines two status options before applying", async () => {
   fireEvent.click(screen.getByRole("button", { name: "应用筛选" }));
   await waitFor(() => expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/projects",
     expect.objectContaining({ params: { query: expect.objectContaining({ statuses: ["TRIAL", "PAUSED"], offset: 0 }) } })));
+});
+
+it.each([
+  ["SUBPROJECT", "是（子项目）"],
+  ["ORDINARY", "否（主项目）"],
+])("filters by is-subproject (%s) through the server and clears the selection", async (projectType, label) => {
+  get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
+  render(<ProjectList manageAll navigate={vi.fn()} userId={7} />);
+  await screen.findByText("暂无项目");
+  fireEvent.click(screen.getByRole("button", { name: "筛选" }));
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "是否子项目" }));
+  fireEvent.click(screen.getAllByText(label).find((item) => item.classList.contains("ant-select-item-option-content"))!);
+  fireEvent.click(screen.getByRole("button", { name: "应用筛选" }));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(
+    "/api/v1/annotation-projects/projects",
+    expect.objectContaining({ params: { query: expect.objectContaining({ project_type: projectType, offset: 0 }) } }),
+  ));
+  fireEvent.click(screen.getByRole("button", { name: "清除筛选" }));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(
+    "/api/v1/annotation-projects/projects",
+    expect.objectContaining({ params: { query: expect.objectContaining({ project_type: undefined, offset: 0 }) } }),
+  ));
+});
+
+it("allows hiding and restoring the is_subproject column in column preferences", async () => {
+  get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
+  render(<ProjectList manageAll navigate={vi.fn()} userId={7} />);
+  await screen.findByText("暂无项目");
+  expect(screen.getByRole("columnheader", { name: "是否子项目" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "列配置" }));
+  const checkbox = screen.getByRole("checkbox", { name: "是否子项目" });
+  expect(checkbox).toBeChecked();
+  expect(checkbox).toBeEnabled();
+  fireEvent.click(checkbox);
+  fireEvent.click(screen.getByRole("button", { name: "应用配置" }));
+  expect(screen.queryByRole("columnheader", { name: "是否子项目" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "列配置" }));
+  fireEvent.click(screen.getByRole("button", { name: "恢复默认" }));
+  fireEvent.click(screen.getByRole("button", { name: "应用配置" }));
+  expect(screen.getByRole("columnheader", { name: "是否子项目" })).toBeInTheDocument();
 });

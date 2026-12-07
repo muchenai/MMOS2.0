@@ -418,6 +418,7 @@ def projects(
     search: str = "",
     offset: Offset = 0,
     limit: Limit = 50,
+    project_type: Literal["ORDINARY", "SUBPROJECT"] | None = None,
     status: ProjectStatusFilter | None = None,
     statuses: list[ProjectStatusFilter] | None = _LIST_QUERY,
     stage: Literal["TRIAL", "QUOTING", "OPERATING", "ACCEPTING"] | None = None,
@@ -441,6 +442,7 @@ def projects(
     return services.projects(
         request.auth,
         search=search,
+        project_type=project_type,
         status=status,
         statuses=statuses,
         stage=stage,

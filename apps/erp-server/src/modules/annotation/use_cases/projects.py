@@ -20,6 +20,7 @@ from ..models import (
     ProjectInitiationRequest,
     ProjectQuote,
     ProjectStatusHistory,
+    ProjectType,
 )
 from ..project_roles import assignment_people, snapshot_projection, write_assignments
 from ..project_status import CURRENT_PROJECT_STATUS_VALUES, ProjectStatus
@@ -91,6 +92,7 @@ def projects(
     actor,
     *,
     search="",
+    project_type=None,
     status=None,
     statuses=None,
     stage=None,
@@ -113,6 +115,8 @@ def projects(
     offset=0,
     limit=50,
 ):
+    if project_type is not None and project_type not in ProjectType.values:
+        raise HttpError(422, "项目类型筛选不合法")
     if status is not None and status not in CURRENT_PROJECT_STATUS_VALUES:
         raise HttpError(422, "项目状态筛选不合法")
     if date_from and date_to and date_from > date_to:
@@ -191,6 +195,8 @@ def projects(
     if overdue_only:
         rows = rows.filter(settlement_overdue_due__gt=F("settlement_overdue_paid"))
     rows = filter_project_list_search(rows, search, actor=actor, authorization=authorization)
+    if project_type is not None:
+        rows = rows.filter(project_type=project_type)
     if status_values:
         rows = rows.filter(status__in=status_values)
     if stage is not None:
