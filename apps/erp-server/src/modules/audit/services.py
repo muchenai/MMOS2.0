@@ -716,6 +716,7 @@ BUSINESS_ACTIONS = {
     "onboarding.local_registered",
     "person.historical_imported",
     "feishu_mapping.saved",
+    "feishu_mapping.synced_from_sso",
     "feishu_directory.requested",
     "feishu_directory.previewed",
     "feishu_directory.failed",
@@ -788,6 +789,7 @@ BUSINESS_ACTIONS = {
     "assignment.changed",
     "assignment.history_saved",
     "person_link.created",
+    "person_link.auto_created_on_sso",
     "customer.created",
     "customer.updated",
     "customer.deleted",
@@ -1023,6 +1025,7 @@ def record_business_operation(
         ("contract_renewal.discovery_updated", "contract_renewal"),
         ("contract_renewal.signing_updated", "contract_renewal"),
         ("feishu_personal_attendance.refreshed", "feishu_personal_attendance_read"),
+        ("feishu_mapping.synced_from_sso", "feishu_person_mapping"),
         ("employment_contract.terminated_by_exit", "employment_contract"),
         ("employment_contract.exit_link_failed", "employment_contract"),
     }:
