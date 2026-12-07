@@ -3,7 +3,7 @@ import { Button, Input, Pagination, Select, Space, Table, Tag, Typography } from
 import { EntityListPage, FilterPanel, clickableRow } from "@mmos/ui";
 import { ledgerSlot } from "./ledgerSlot";
 import { erpApi } from "../../shared/api/client";
-import { canReadField, financialResponse, type FieldAccessMap } from "../../shared/finance/fieldAccess";
+import { canReadField, canSearchInvoiceFields, financialResponse, type FieldAccessMap } from "../../shared/finance/fieldAccess";
 import { financePage, updateFinanceQuery, withFinanceReturnTo } from "../../shared/navigation/financeNavigation";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { ApiError, result, type Schema } from "../projects/api";
@@ -22,7 +22,7 @@ export function InvoiceMatters({ projectId, access, navigate, onDenied, filters:
   const [page, setPage] = useState(() => financePage("matter_page"));
   const [search, setSearch] = useState(() => query.get("matter_search") ?? query.get("application_search") ?? query.get("billing_search") ?? "");
   const [status, setStatus] = useState<Status | undefined>(() => { const value = query.get("matter_status"); return value && Object.hasOwn(labels, value) ? value as Status : undefined; });
-  const canSearch = projectId !== undefined || ["project_name", "project_code", "acceptance_no", "customer_name"].every(key => access?.[key]?.read === "full");
+  const canSearch = projectId !== undefined || canSearchInvoiceFields(access);
   const canFilterStatus = projectId !== undefined || ["status", "amount"].every(key => access?.[key]?.read === "full");
   const state = useResource(useCallback((signal: AbortSignal) => {
     const filters = { search: canSearch ? search : undefined, status: canFilterStatus ? status : undefined, offset: (page - 1) * 20, limit: 20 };

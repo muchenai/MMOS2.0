@@ -8,6 +8,7 @@ export const financeAllowed = (value?: { finance_access?: boolean } | null) => v
 export const canReadField = (access: FieldAccessMap | undefined, key: string) => ["full", "masked"].includes(access?.[key]?.read ?? "hidden");
 export const canEditField = (access: FieldAccessMap | undefined, key: string) => access?.[key]?.read === "full" && access[key].editable === true;
 export const canOpenOriginal = (access: FieldAccessMap | undefined, key: string) => access?.[key]?.read === "full" && access[key].exportable === true;
+export const canSearchInvoiceFields = (access?: FieldAccessMap) => ["project_code", "project_name", "customer_name", "acceptance_no"].every(key => access?.[key]?.read === "full");
 export function financeValue<T>(access: FieldAccessMap | undefined, key: string, value: T): T | null {
   return canReadField(access, key) ? value : null;
 }

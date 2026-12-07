@@ -46,6 +46,7 @@ export function ImportHistory({ onClose, onSaved, onDenied }: Props) {
   const [uploadError, setUploadError] = useState('');
   const [fileReading, setFileReading] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
   const revision = useRef(0);
   const selection = useRef(0);
   const active = useRef(true);
@@ -61,6 +62,16 @@ export function ImportHistory({ onClose, onSaved, onDenied }: Props) {
     setPreview(undefined);
     setReceipt(undefined);
   };
+  function editText(value: string) {
+    if (fileError) {
+      // 只丢弃未通过校验或无法读取的原件；有效原件的上传失败仍须重试归档。
+      selection.current++;
+      setSelectedFile(undefined);
+      setFileError('');
+      if (picker.current) picker.current.value = '';
+    }
+    changeContent(value);
+  }
   const currentSelection = (token: number) => active.current && token === selection.current;
 
   async function upload(file: File, token: number) {
@@ -133,14 +144,14 @@ export function ImportHistory({ onClose, onSaved, onDenied }: Props) {
     <div hidden={tab !== 'import'}>
       <Space orientation="vertical" className="cost-import-fields">
         <label htmlFor="cost-csv-file">选择 CSV 文件（最大 1 MiB）</label>
-        <input id="cost-csv-file" type="file" accept=".csv,text/csv" disabled={mutation.pending} onChange={event => { void chooseFile(event.target.files?.[0]); }} />
+        <input ref={picker} id="cost-csv-file" type="file" accept=".csv,text/csv" disabled={mutation.pending} onChange={event => { void chooseFile(event.target.files?.[0]); }} />
         {source && <span>已归档原件 {source.original_name}</span>}
         <label htmlFor="cost-csv-content">CSV内容</label>
-        <Input.TextArea id="cost-csv-content" value={content} onChange={event => changeContent(event.target.value)} rows={9} disabled={mutation.pending || fileReading} />
+        <Input.TextArea id="cost-csv-content" value={content} onChange={event => editText(event.target.value)} rows={9} disabled={mutation.pending || fileReading} />
         {fileReading && <span role="status">正在读取 CSV 文件…</span>}
         {uploading && <span role="status">正在归档原始文件…</span>}
         <span className="cost-note">CSV 表头：生效月份,岗位名称,日成本（元/人天）,小时成本展示值（元/小时）。历史缺失成本可留空；0 表示零成本。</span>
-        {(fileError || tooLarge) && <Alert type="error" title={fileError || 'CSV内容不能超过 1 MiB'} />}
+        {(fileError || tooLarge) && <Alert type="error" title={fileError || 'CSV内容不能超过 1 MiB'} description={fileError ? '可重新选择文件，或直接在 CSV内容 中粘贴文本后预览。' : undefined} />}
         {uploadError && <Alert type="error" title={uploadError} action={<Button disabled={uploading} onClick={() => { if (selectedFile) void upload(selectedFile, selection.current); }}>重试上传</Button>} />}
         {mutation.error && <Alert type="error" showIcon title={mutation.error.message} />}
         {preview && <Alert type="info" title={`共 ${preview.total_count} 条：新增 ${preview.created_count} 条，未变更 ${preview.unchanged_count} 条，待补齐 ${preview.missing_count} 条`} />}
