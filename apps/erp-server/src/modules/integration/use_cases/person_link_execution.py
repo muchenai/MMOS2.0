@@ -329,7 +329,6 @@ def _commit(batch_id, item_id, token, reads):
         if (
             person.company_id != config.company_id
             or person.employee_no != candidate["employee_no"]
-            or person.name != candidate["name"]
             or person.person_type != "INTERNAL"
         ):
             raise HttpError(409, "STALE_PREVIEW")

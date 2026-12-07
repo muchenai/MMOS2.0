@@ -202,7 +202,6 @@ def test_two_apps_distinct_ids_and_no_account_or_mapping_writes(case, upstream):
     "mode,code",
     [
         ("duplicate", "DUPLICATE_EMPLOYEE_NO"),
-        ("name", "NAME_MISMATCH"),
         ("tenant", "TENANT_MISMATCH"),
         ("incomplete", "READ_FAILED"),
         ("timeout", "READ_FAILED"),
@@ -214,6 +213,33 @@ def test_upstream_failures_are_blocked_not_zero_matches(case, upstream, mode, co
     item = read(case, create(case))
     assert item["classification"] == "BLOCKED"
     assert item["error_code"] == code
+
+
+def test_name_mismatch_with_matching_employee_no_is_ready_and_unchanged(case, upstream):
+    upstream.mode = "name"
+    item = read(case, create(case))
+    assert item["classification"] == "READY"
+    assert item["error_code"] == ""
+    assert item["profiles"]["login"]["candidate"]["name"] == "Bob"
+    assert item["profiles"]["hr"]["candidate"]["name"] == "Bob"
+    for config in case.configs.values():
+        FeishuPersonMapping.objects.create(
+            app_id=config.app_id,
+            tenant=case.tenant,
+            person=case.person,
+            open_id="ou_" + config.app_id,
+            user_id="stable-one",
+            employee_no_snapshot=case.person.employee_no,
+        )
+    second_batch = services.create_person_link_preview(
+        case.actor,
+        person_ids=[case.person.pk],
+        profiles=["login", "hr"],
+        idempotency_key="name-diff-unchanged",
+    )
+    unchanged = read(case, second_batch)
+    assert unchanged["classification"] == "UNCHANGED"
+    assert unchanged["error_code"] == ""
 
 
 def test_stable_mapping_is_reread_and_employee_change_blocked(case, upstream):
@@ -451,7 +477,7 @@ def test_selected_apps_in_two_allowed_tenants_reject_before_io(case, upstream, s
 
 
 def test_retry_retains_permanent_profile_result_and_retries_only_transient_profile(case, upstream):
-    upstream.app_modes = {"granular-tests": "name", "hr-tests": "timeout"}
+    upstream.app_modes = {"granular-tests": "duplicate", "hr-tests": "timeout"}
     batch = create(case)
     first = read(case, batch)
     login_calls = sum(
@@ -468,7 +494,7 @@ def test_retry_retains_permanent_profile_result_and_retries_only_transient_profi
     )
     assert first["profiles"]["login"]["retryable"] is False
     assert first["profiles"]["hr"]["retryable"] is True
-    assert second["profiles"]["login"]["error_code"] == "NAME_MISMATCH"
+    assert second["profiles"]["login"]["error_code"] == "DUPLICATE_EMPLOYEE_NO"
     from modules.integration.models import PersonIdentityLinkBatch
 
     internal = PersonIdentityLinkBatch.objects.get(pk=batch["id"]).items.get().profiles
@@ -510,7 +536,7 @@ def test_retry_retains_other_person_permanent_result_in_same_app(case, upstream)
             open_id=open_id,
             employee_no_snapshot=person.employee_no,
         )
-    upstream.user_modes = {"stable-one": "name", "stable-two": "timeout"}
+    upstream.user_modes = {"stable-one": "employee", "stable-two": "timeout"}
     batch = services.create_person_link_preview(
         case.actor,
         person_ids=[case.person.pk, second.pk],
@@ -524,7 +550,7 @@ def test_retry_retains_other_person_permanent_result_in_same_app(case, upstream)
     from modules.integration.models import PersonIdentityLinkBatch
 
     internal = list(PersonIdentityLinkBatch.objects.get(pk=batch["id"]).items.order_by("pk"))
-    assert rows[0]["error_code"] == "NAME_MISMATCH"
+    assert rows[0]["error_code"] == "EMPLOYEE_NO_MISMATCH"
     assert internal[0].profiles["hr"]["read_attempt"] == 1
     assert rows[1]["classification"] == "READY"
     assert internal[1].profiles["hr"]["read_attempt"] == 2

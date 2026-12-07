@@ -62,6 +62,22 @@ it('defaults only missing profiles and disables error categories from selection'
   expect(screen.getByRole('checkbox', { name: '选择人员 12' })).not.toBeChecked();
   expect(screen.getByRole('button', { name: '确认关联（0）' })).toBeDisabled();
 });
+it('shows a non-blocking name-difference hint only when candidate name differs from local name', async () => {
+  const first = preview([12]);
+  await screen.findByRole('checkbox', { name: '通讯录身份' });
+  fireEvent.click(screen.getByRole('button', { name: '生成预检' }));
+  expect(await screen.findByText('飞书姓名与本地不一致，请核对工号后确认')).toBeVisible();
+  const choice = screen.getByRole('checkbox', { name: '选择人员 12' });
+  expect(choice).toBeEnabled();
+  fireEvent.click(choice);
+  expect(screen.getByRole('button', { name: '确认关联（1）' })).toBeEnabled();
+  first.unmount();
+
+  get.mockResolvedValue(ok({ count: 1, items: [{ ...item, profiles: { login: { ...item.profiles.login, candidate: { ...candidate, name: person.name } } } }] }));
+  render(<ConfigProvider theme={{ token: { motion: false } }}><AppProviders><PersonLinkBatch initial={batch} people={[person]} capabilities={caps} onApplied={vi.fn()} onRecheck={vi.fn()} onClose={vi.fn()} /></AppProviders></ConfigProvider>);
+  await screen.findByRole('checkbox', { name: '选择人员 12' });
+  expect(screen.queryByText('飞书姓名与本地不一致，请核对工号后确认')).not.toBeInTheDocument();
+});
 it('confirms explicit item selection once and blocks duplicate confirmation while running', async () => {
   preview(); await screen.findByRole('checkbox', { name: '通讯录身份' });
   fireEvent.click(screen.getByRole('button', { name: '生成预检' }));

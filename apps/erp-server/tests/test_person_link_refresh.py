@@ -162,7 +162,7 @@ def test_refresh_rejects_stale_or_unverified_identity(linked, monkeypatch, chang
         mapping.version += 1
         mapping.save()
     elif change == "person":
-        r.person.name = "Changed"
+        r.person.employee_no = "E-CHANGED"
         r.person.save()
     elif change == "config":
         r.config.read_enabled = False
@@ -174,6 +174,21 @@ def test_refresh_rejects_stale_or_unverified_identity(linked, monkeypatch, chang
     services.refresh_person_link_approvals(item.pk)
     assert reads == []
     assert not ApprovalDisplayMetadata.objects.exists()
+
+
+def test_refresh_allows_local_name_change_when_employee_no_unchanged(linked, monkeypatch):
+    r, item = linked
+    matching = event(r)
+    r.person.name = "Renamed Locally"
+    r.person.save(update_fields=["name"])
+    reads = approval_reads(monkeypatch)
+    services.refresh_person_link_approvals(item.pk)
+    assert reads == ["synthetic-instance"]
+    projection = ApprovalDisplayMetadata.objects.get()
+    assert projection.source_event_id == matching.pk
+    assert projection.person_mapping.person_id == r.person.pk
+    item.refresh_from_db()
+    assert item.display_refresh_status == "SUCCEEDED"
 
 
 def test_refresh_broker_failure_does_not_rollback_mapping(
@@ -288,7 +303,7 @@ def test_refresh_rechecks_basis_after_read_and_does_not_write_stale_subject(link
     event(r)
 
     def change_person():
-        r.person.name = "Changed during read"
+        r.person.employee_no = "E-CHANGED"
         r.person.save()
 
     reads = approval_reads(monkeypatch, during=change_person)
