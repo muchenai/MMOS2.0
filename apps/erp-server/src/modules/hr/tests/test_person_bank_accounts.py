@@ -1,6 +1,10 @@
 import pytest
 from cryptography.fernet import Fernet
 from django.core.exceptions import PermissionDenied
+from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage
+from django.test import override_settings
+from django.urls import reverse
 from django.utils import timezone
 from tests.granular_helpers import (
     activate_granular_permissions,
@@ -79,15 +83,15 @@ def intake_for(person, issuer, account="62220001", bank="招商银行", branch="
 
 def grant_bank_access(person):
     grant_operation(person, "hr.view_people", "department")
-    grant_operation(person, "annotation.view_bank_accounts", "all")
+    grant_operation(person, "hr.view_person_bank_summary", "department")
 
 
 def test_same_source_is_idempotent_and_keeps_one_account(settings):
     activate_granular_permissions()
     actor, person = create_ready_actor(settings, suffix="bank-idempotent")
-    actor.is_superuser = True
-    actor.save(update_fields=["is_superuser"])
+    attach_company_fixture(person)
     grant_bank_access(person)
+    grant_operation(person, "annotation.view_bank_accounts")
     intake = intake_for(person, actor)
     first = services.sync_person_bank_account_from_intake(actor, person.pk, intake.pk)
     second = services.sync_person_bank_account_from_intake(actor, person.pk, intake.pk)
@@ -105,8 +109,7 @@ def test_same_source_is_idempotent_and_keeps_one_account(settings):
 def test_different_cards_are_separate_rows(settings):
     activate_granular_permissions()
     actor, person = create_ready_actor(settings, suffix="bank-different")
-    actor.is_superuser = True
-    actor.save(update_fields=["is_superuser"])
+    attach_company_fixture(person)
     grant_bank_access(person)
     first = _protect("62220001")
     second = _protect("62220002")
@@ -132,9 +135,9 @@ def test_different_cards_are_separate_rows(settings):
 def test_same_card_changed_bank_source_is_needs_review(settings):
     activate_granular_permissions()
     actor, person = create_ready_actor(settings, suffix="bank-conflict")
-    actor.is_superuser = True
-    actor.save(update_fields=["is_superuser"])
+    attach_company_fixture(person)
     grant_bank_access(person)
+    grant_operation(person, "annotation.view_bank_accounts")
     intake = intake_for(person, actor, bank="招商银行", branch="支行一")
     services.sync_person_bank_account_from_intake(actor, person.pk, intake.pk)
     intake.materials["bank_branch"] = "支行二"
@@ -145,13 +148,20 @@ def test_same_card_changed_bank_source_is_needs_review(settings):
     assert "发生变化" in account.conflict_reason
 
 
-def test_bank_sync_rejects_without_bank_permission(settings):
+@pytest.mark.parametrize(
+    "permission", [None, "annotation.view_bank_accounts", "hr.view_person_bank_summary"]
+)
+def test_bank_sync_rejects_without_migration_and_summary_permissions(settings, permission):
     activate_granular_permissions()
     actor, person = create_ready_actor(settings, suffix="bank-denied")
+    attach_company_fixture(person)
     grant_operation(person, "hr.view_people", "department")
+    if permission:
+        grant_operation(person, permission)
     intake = intake_for(person, actor)
     with pytest.raises(PermissionDenied):
         services.sync_person_bank_account_from_intake(actor, person.pk, intake.pk)
+    assert not PersonBankAccount.objects.filter(person=person).exists()
 
 
 def test_feishu_accounts_merge_only_complete_card_numbers_and_retain_conflicts(
@@ -165,7 +175,6 @@ def test_feishu_accounts_merge_only_complete_card_numbers_and_retain_conflicts(
     grant_bank_access(person)
     card = "6222000000000001"
     intake = intake_for(person, actor, account=card, branch="入职支行")
-    account = services.sync_person_bank_account_from_intake(actor, person.pk, intake.pk)
     fields = {
         "招商银行卡号": {"value": [{"text": card}]},
         "招商银行开户行信息": "历史支行",
@@ -184,6 +193,17 @@ def test_feishu_accounts_merge_only_complete_card_numbers_and_retain_conflicts(
         },
     )
     personnel_source.refresh_personnel_source(actor, person.pk)
+    with override_settings(HR_BANK_ACCOUNT_LOOKUP_KEY=""):
+        summaries = services.person_bank_accounts(actor, person.pk)
+        assert len(summaries) == 3 and card not in repr(summaries)
+        matched = next(row for row in summaries if row["source"] == "多来源账户")
+        assert {item["branch_name"] for item in matched["source_details"]} == {
+            "入职支行",
+            "历史支行",
+        }
+    migration = grant_operation(person, "annotation.view_bank_accounts")
+    account = services.sync_person_bank_account_from_intake(actor, person.pk, intake.pk)
+    migration.delete()
     rows = services.person_bank_accounts(actor, person.pk)
     assert len(rows) == 3
     merged = next(row for row in rows if row["account_id"] == account["account_id"])
@@ -200,6 +220,61 @@ def test_feishu_accounts_merge_only_complete_card_numbers_and_retain_conflicts(
     assert services.person_bank_accounts(actor, person.pk) is None
 
 
+def test_structured_bank_attachment_uses_current_verified_intake_even_without_material_review(
+    settings, client
+):
+    from modules.iam.models import FeishuIdentity
+
+    activate_granular_permissions()
+    settings.STORAGES = {
+        **settings.STORAGES,
+        "default": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
+    }
+    settings.ONBOARDING_MATERIALS_ENABLED = True
+    actor, person = create_ready_actor(settings, suffix="bank-original")
+    attach_company_fixture(person)
+    grant_bank_access(person)
+    migration = grant_operation(person, "annotation.view_bank_accounts")
+    grant_operation(person, "hr.view_person_material_attachments", "department")
+    intake = intake_for(
+        person, actor, account="0011223344556789", branch="测试支行 0011223344556789"
+    )
+    file_path = reverse("onboarding-material-attachment", args=[intake.pk, "bank_file"])
+    payload = b"synthetic bank file 0011223344556789"
+    intake.attachment_paths["bank_file"] = default_storage.save(
+        f"hr/onboarding-materials/{intake.pk}/{'a' * 32}.pdf", ContentFile(payload)
+    )
+    intake.save(update_fields=["attachment_paths"])
+    synced = services.sync_person_bank_account_from_intake(actor, person.pk, intake.pk)
+    assert synced["branch_name"] == "测试支行 ************6789"
+    assert synced["source_details"][0]["branch_name"] == synced["branch_name"]
+    assert "0011223344556789" not in repr(synced)
+    assert synced["attachment_url"] is None and not synced["source_details"][0]["has_attachment"]
+    migration.delete()
+    client.force_login(actor)
+    session = client.session
+    session["iam_identity_id"] = FeishuIdentity.objects.get(user=actor).pk
+    session["iam_auth_version"] = actor.auth_version
+    session.save()
+    assert client.get(f"/api/v1/hr/onboarding-materials/{intake.pk}/").status_code == 403
+    assert client.get(file_path).status_code == 403
+    missing = reverse("onboarding-material-attachment", args=[0, "bank_file"])
+    assert client.get(missing).status_code == 403
+    grant_operation(person, "hr.view_person_bank_details", "department")
+    (row,) = services.person_bank_accounts(actor, person.pk)
+    assert row["attachment_url"] == file_path
+    assert row["source_details"][0]["attachments"][0]["download_url"] == file_path
+    assert b"".join(client.get(file_path).streaming_content) == payload
+    assert "0011223344556789" not in repr(row)
+
+    source = PersonBankAccountSource.objects.get(account_id=synced["account_id"])
+    source.source_record_key = "onboarding-material:0"
+    source.save(update_fields=["source_record_key"])
+    (row,) = services.person_bank_accounts(actor, person.pk)
+    assert row["attachment_url"] is None and row["source_details"][0]["attachments"] == []
+    assert "attachments/bank_file/" not in repr(row)
+
+
 def test_bank_source_survives_feishu_mapping_change_and_matches_nested_archive(settings):
     from django.utils import timezone
 
@@ -209,6 +284,7 @@ def test_bank_source_survives_feishu_mapping_change_and_matches_nested_archive(s
 
     activate_granular_permissions()
     actor, person = create_ready_actor(settings, suffix="bank-stale-source")
+    attach_company_fixture(person)
     actor.is_superuser = True
     actor.save(update_fields=["is_superuser"])
     grant_bank_access(person)
@@ -257,6 +333,8 @@ def test_bank_source_survives_feishu_mapping_change_and_matches_nested_archive(s
     feishu = integration_services.personnel_bank_source(actor, person.pk)
     assert feishu is not None
     assert feishu["state"] == "STALE"
+    assert feishu["fields"]["招商银行卡号"].endswith("7777")
+    assert full_card not in repr(feishu) and feishu["account_match_keys"]["招商银行卡号"]
     assert feishu["fields"]["招商银行卡正反面pdf文件"][0]["download_url"].endswith(
         f"/{archive.field_id}/{archive.version_key}"
     )

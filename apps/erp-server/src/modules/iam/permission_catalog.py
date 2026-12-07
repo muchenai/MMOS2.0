@@ -2,6 +2,10 @@
 
 from dataclasses import dataclass, replace
 
+from erp_server.person_sensitive_permissions import (
+    PERSON_SENSITIVE_CODES,
+    PERSON_SENSITIVE_PERMISSIONS,
+)
 from erp_server.project_member_catalog import DELEGATION_PERMISSIONS
 
 from .finance_field_catalog import (
@@ -344,6 +348,16 @@ BUSINESS_CATALOG = {
         ("department", "department_tree", "departments", "all"),
         "integrated",
     ),
+    **{
+        f"hr.{code}": PermissionDefinition(
+            name,
+            "person",
+            code,
+            ("self", "department", "department_tree", "departments", "people", "all"),
+            "integrated",
+        )
+        for code, name in PERSON_SENSITIVE_PERMISSIONS
+    },
     "hr.export_employmentcontracts": PermissionDefinition(
         "下载或导出人员合同原件", "employment_contract", "export", ("all",), "integrated"
     ),
@@ -703,7 +717,17 @@ def business_permission_dependencies(permission_code: str) -> tuple[str, ...]:
         "hr.retry_recruitment_request",
     }:
         return ("hr.view_recruitment_requests",)
-    if permission_code == "hr.maintain_monthly_cost_label":
+    if permission_code == "hr.record_renewal_salary":
+        return (
+            "hr.view_people",
+            "hr.view_employmentcontract",
+            "hr.change_employmentcontract",
+            "hr.view_employmentcontract_original",
+        )
+    if (
+        permission_code in PERSON_SENSITIVE_CODES
+        or permission_code == "hr.maintain_monthly_cost_label"
+    ):
         return ("hr.view_people",)
     if permission_code == "payroll.maintain_cost_grade_rates":
         return ("payroll.view_position_costs",)

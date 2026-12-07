@@ -1,4 +1,5 @@
 import hashlib
+import hmac
 import json
 import re
 from pathlib import PurePosixPath
@@ -14,7 +15,7 @@ from ninja.errors import HttpError
 
 from ..feishu.contract_client import BitableViewReader, ContractClientError
 from ..models import FeishuPersonnelSourceSnapshot
-from .personal_information import BANK_FIELD
+from .personal_information import BANK_FIELD, EDUCATION_FIELD
 from .personnel_attachment_archive import (
     APPROVAL_PREFIX,
     account_fingerprint,
@@ -60,61 +61,46 @@ CONTACT_PROFILE_FIELDS = {
     "紧急联系人关系",
     "紧急联系人电话号码",
 }
-BANK_FIELDS = {
-    "中国银行卡号",
-    "中国银行开户行信息",
-    "中国银行卡正反面pdf文件",
-    "浙商银行卡号",
-    "浙商银行开户行信息",
-    "浙商银行卡正反面pdf文件",
-    "招商银行卡号",
-    "招商银行开户行信息",
-    "招商银行卡正反面pdf文件",
-    "其他银行卡号",
-    "其他银行开户行信息",
-    "其他银行卡正反面pdf文件",
-    "银行卡号（工商银行）",
-    "开户行信息（工商银行）",
-}
 BANK_ATTACHMENT_NUMBER_FIELDS = {
     "中国银行卡正反面pdf文件": "中国银行卡号",
     "浙商银行卡正反面pdf文件": "浙商银行卡号",
     "招商银行卡正反面pdf文件": "招商银行卡号",
     "其他银行卡正反面pdf文件": "其他银行卡号",
 }
+BANK_NUMBER_FIELDS = {
+    *BANK_ATTACHMENT_NUMBER_FIELDS.values(),
+    "银行卡号（工商银行）",
+    "工商银行卡号",
+}
+BANK_FIELDS = {
+    *BANK_NUMBER_FIELDS,
+    *BANK_ATTACHMENT_NUMBER_FIELDS,
+    "中国银行开户行信息",
+    "浙商银行开户行信息",
+    "招商银行开户行信息",
+    "其他银行开户行信息",
+    "开户行信息（工商银行）",
+}
 
+POSITION_COST_REFERENCE = "晨星计划结算岗位成本"
 PAYROLL_FIELDS = {
     "社保购买开始日期",
     "社保购买停止日期",
     "是否购买公积金",
     "社保单位",
     "是否享受待岗补贴",
-    "晨星计划结算岗位成本",
     "薪资",
     "能力补贴",
     "雇主责任险",
 }
 ATTACHMENT_FIELDS = {
-    "中国银行卡正反面pdf文件",
-    "浙商银行卡正反面pdf文件",
-    "招商银行卡正反面pdf文件",
-    "其他银行卡正反面pdf文件",
+    *BANK_ATTACHMENT_NUMBER_FIELDS,
     "身份证正反面pdf文件",
     "学信网报告（在校生）/毕业证、学位证（毕业生）",
     "简历汇总",
 }
-MASKED_NUMBER_FIELDS = {
-    "身份证号",
-    "港澳通行证",
-    "台胞证",
-    "护照号",
-    "中国银行卡号",
-    "浙商银行卡号",
-    "招商银行卡号",
-    "其他银行卡号",
-    "银行卡号（工商银行）",
-    "工商银行卡号",
-}
+MASKED_NUMBER_FIELDS = {"身份证号", "港澳通行证", "台胞证", "护照号", *BANK_NUMBER_FIELDS}
+_BANK_NUMBER_IN_TEXT = re.compile(r"(?:[0-9][\s-]*){11,}[0-9]")
 
 
 def _canonical_field_name(name):
@@ -155,6 +141,15 @@ def _mask_number_value(value):
     return "*" * (len(text) - 4) + text[-4:]
 
 
+def _bank_branch_summary(value):
+    # Branch information is free text and may itself include a card number.
+    text = _extract_plain_text(value)
+    masked = _BANK_NUMBER_IN_TEXT.sub(
+        lambda match: _mask_number_value(re.sub(r"\D", "", match[0])), text
+    )
+    return masked or None
+
+
 def _person(actor, person_id):
     from modules.hr.models import Person
     from modules.iam.services import business_read_scope
@@ -164,6 +159,10 @@ def _person(actor, person_id):
         Person.objects.filter(scope.people_filter()),
         pk=person_id,
     )
+
+
+def _person_binding(person):
+    return person.employee_no, person.company_id, person.organization_id
 
 
 def _object_permission(actor, code, person_id):
@@ -177,21 +176,24 @@ def _object_permission(actor, code, person_id):
         return False
 
 
-def _all_permission(actor, code):
-    from modules.iam.services import business_permission_scope
+def _attachment_permissions(actor, person_id):
+    from modules.hr.services import can_access_person_sensitive_field
 
-    try:
-        return business_permission_scope(actor, code) == "all"
-    except PermissionDenied:
-        return False
+    attachments = _object_permission(actor, "hr.view_person_material_attachments", person_id)
+    bank_files = attachments and can_access_person_sensitive_field(
+        actor, person_id, "hr.view_person_bank_details"
+    )
+    return attachments, bank_files
 
 
-def _value_visible(name, *, profile, bank, payroll, attachments):
+def _value_visible(name, *, profile, bank_summary, bank_files, salary, cost_reference, attachments):
     canonical = _canonical_field_name(name)
+    if canonical == POSITION_COST_REFERENCE:
+        return cost_reference
     if canonical in _CANONICAL_BANK_FIELDS:
-        return bank and (canonical not in _CANONICAL_ATTACHMENT_FIELDS or attachments)
+        return bank_files if canonical in _CANONICAL_ATTACHMENT_FIELDS else bank_summary
     if canonical in _CANONICAL_PAYROLL_FIELDS:
-        return payroll
+        return salary
     if canonical in _CANONICAL_CONTACT_PROFILE_FIELDS:
         return profile or attachments
     if canonical in _CANONICAL_ATTACHMENT_FIELDS:
@@ -263,6 +265,17 @@ def _master_archive_rows(person_id):
     return archive_rows(person_id).filter(approval_event__isnull=True, tenant_key=tenant)
 
 
+def _approval_archive_rows(person_id):
+    return archive_rows(person_id).filter(
+        approval_event__config__company_id=F("person__company_id"),
+        approval_event__config__tenant__status="ACTIVE",
+        approval_event__config__tenant__tenant_key=F("tenant_key"),
+        approval_event__tenant_id=F("approval_event__config__tenant_id"),
+        approval_event__app_id=F("approval_event__config__app_id"),
+        approval_event__instance_code=F("source_record_id"),
+    )
+
+
 def _master_attachment_versions(person_id, field_id, value, archives, record):
     versions = []
     current_files = _personnel_attachments(value)
@@ -319,48 +332,57 @@ def _reserve_master_attachments(row):
 
 
 def _can_view_attachment(actor, person_id, name):
-    attachments = _object_permission(actor, "hr.view_person_material_attachments", person_id)
-    if name.startswith(APPROVAL_PREFIX):
-        return attachments and (
-            name != APPROVAL_PREFIX + BANK_FIELD
-            or _all_permission(actor, "annotation.view_bank_accounts")
-        )
-    return _value_visible(
-        name,
-        profile=_object_permission(actor, "hr.view_person_sensitive_profile", person_id),
-        bank=_all_permission(actor, "annotation.view_bank_accounts"),
-        payroll=False,
-        attachments=attachments,
+    attachments, bank_files = _attachment_permissions(actor, person_id)
+    canonical = _canonical_field_name(name)
+    if name == APPROVAL_PREFIX + BANK_FIELD:
+        return bank_files
+    if name == APPROVAL_PREFIX + EDUCATION_FIELD:
+        return attachments
+    if canonical not in _CANONICAL_ATTACHMENT_FIELDS:
+        return False
+    if canonical in _CANONICAL_BANK_FIELDS:
+        return bank_files
+    return attachments and (
+        canonical not in _CANONICAL_SENSITIVE_PROFILE_FIELDS
+        or _object_permission(actor, "hr.view_person_sensitive_profile", person_id)
     )
 
 
 def personnel_approval_attachments(actor, person_id):
     _person(actor, person_id)
-    if not _object_permission(actor, "hr.view_person_material_attachments", person_id):
+    attachments, bank_files = _attachment_permissions(actor, person_id)
+    if not attachments:
         return []
-    rows = archive_rows(person_id).filter(
-        approval_event__config__company_id=F("person__company_id"),
-        approval_event__config__tenant__status="ACTIVE",
-    )
-    bank = _all_permission(actor, "annotation.view_bank_accounts")
+    fields = [APPROVAL_PREFIX + EDUCATION_FIELD]
+    if bank_files:
+        fields.append(APPROVAL_PREFIX + BANK_FIELD)
+    rows = _approval_archive_rows(person_id).filter(field_name__in=fields)
     return [
         (row.approval_event_id, row.field_name.removeprefix(APPROVAL_PREFIX), attachment_view(row))
         for row in rows
-        if bank or row.field_name != APPROVAL_PREFIX + BANK_FIELD
     ]
 
 
 def _projection(actor, person_id, row=None):
+    from modules.hr.services import can_access_person_sensitive_field
+    from modules.iam.services import business_permission_scope
+
     row = (
         row
         or FeishuPersonnelSourceSnapshot.objects.select_related("person")
         .filter(person_id=person_id, source=SOURCE)
         .first()
     )
-    profile = _object_permission(actor, "hr.view_person_sensitive_profile", person_id)
-    attachments = _object_permission(actor, "hr.view_person_material_attachments", person_id)
-    bank = _all_permission(actor, "annotation.view_bank_accounts")
-    payroll = _all_permission(actor, "payroll.view_current_position_costs")
+    attachments, bank_files = _attachment_permissions(actor, person_id)
+    access = {
+        "attachments": attachments,
+        "bank_files": bank_files,
+        "profile": _object_permission(actor, "hr.view_person_sensitive_profile", person_id),
+        "bank_summary": can_access_person_sensitive_field(
+            actor, person_id, "hr.view_person_bank_summary"
+        ),
+        "salary": can_access_person_sensitive_field(actor, person_id, "hr.view_person_salary"),
+    }
     configured = _configured_field_count()
     identity_changed = bool(row and row.employee_no_snapshot != row.person.employee_no)
     snapshot = (
@@ -368,21 +390,26 @@ def _projection(actor, person_id, row=None):
     )
     fields = settings.FEISHU_PERSONNEL_SOURCE.get("fields", {})
     names = list(fields) if isinstance(fields, dict) else list(snapshot)
+    # 岗位成本参考沿用原读取门槛，不能把该来源字段作为员工实薪返回。
+    access["cost_reference"] = (
+        any(_canonical_field_name(name) == POSITION_COST_REFERENCE for name in names)
+        and business_permission_scope(actor, "payroll.view_current_position_costs") == "all"
+    )
     attachment_mapping_verified = bool(
         row and row.last_success_at and row.mapping_digest == _mapping_digest()
     )
-    archives = list(_master_archive_rows(person_id)) if attachments else []
+    archives = []
+    if attachments:
+        archives = [
+            file
+            for file in _master_archive_rows(person_id)
+            if _value_visible(file.field_name, **access)
+        ]
     names = list(dict.fromkeys([*names, *(file.field_name for file in archives)]))
     values = []
     for name in names:
         value = snapshot.get(name)
-        visible = _value_visible(
-            name,
-            profile=profile,
-            bank=bank,
-            payroll=payroll,
-            attachments=attachments,
-        )
+        visible = _value_visible(name, **access)
         raw_present = value is not None
         canonical = _canonical_field_name(name)
         field_id = fields.get(name) if isinstance(fields, dict) else None
@@ -396,6 +423,8 @@ def _projection(actor, person_id, row=None):
             )
         elif visible and canonical in _CANONICAL_MASKED_NUMBER_FIELDS:
             value = _mask_number_value(value)
+        elif visible and canonical in _CANONICAL_BANK_FIELDS:
+            value = _bank_branch_summary(value)
         values.append(
             {
                 "name": name,
@@ -446,19 +475,16 @@ def personnel_contract_source(person_id):
     return {key: value for key, value in source.items() if key != "state"}
 
 
-def _verified_personnel_source(person_id, *, require_bound_source=False):
+def _verified_personnel_source(person_id, *, require_bound_source=False, lock=False):
     valid_mappings = {_mapping_digest()}
     if not require_bound_source:
         valid_mappings.add(_mapping_digest(bound=False))
-    row = (
-        FeishuPersonnelSourceSnapshot.objects.select_related("person")
-        .filter(
-            person_id=person_id,
-            source=SOURCE,
-            last_success_at__isnull=False,
-        )
-        .first()
+    rows = FeishuPersonnelSourceSnapshot.objects.select_related("person").filter(
+        person_id=person_id, source=SOURCE, last_success_at__isnull=False
     )
+    if lock:
+        rows = rows.select_for_update(of=("self",))
+    row = rows.first()
     if (
         row is None
         or not row.source_record_id
@@ -505,15 +531,52 @@ def _fallback_bank_personnel_source(person_id):
     }
 
 
+def _single_bank_number(value):
+    if isinstance(value, str):
+        return "".join(value.split()).replace("-", "")
+    if isinstance(value, dict):
+        return _single_bank_number(value.get("text") or value.get("value"))
+    if isinstance(value, list) and len(value) == 1:
+        return _single_bank_number(value[0])
+    return ""
+
+
+@sensitive_variables()
+def _bank_summary_fields(fields):
+    """Keep complete numbers inside the source. HR can merge exact matches without the number."""
+    summary = {}
+    match_keys = {}
+    lookup = getattr(settings, "HR_BANK_ACCOUNT_LOOKUP_KEY", "")
+    for name in BANK_FIELDS - ATTACHMENT_FIELDS:
+        if name not in fields:
+            continue
+        value = fields[name]
+        if name not in BANK_NUMBER_FIELDS:
+            summary[name] = _bank_branch_summary(value)
+            continue
+        # Only a single textual value is eligible for an exact HR account match.
+        number = _single_bank_number(value)
+        summary[name] = _mask_number_value(number) or ("****" if value else None)
+        if number.isascii() and number.isdigit() and 12 <= len(number) <= 32:
+            match_keys[name] = (
+                hmac.digest(lookup.encode(), number.encode(), "sha256").hex()
+                if isinstance(lookup, str) and len(lookup) >= 32
+                else account_fingerprint(number)
+            )
+    return summary, match_keys
+
+
 @sensitive_variables()
 def personnel_bank_source(actor, person_id):
-    if not _all_permission(actor, "annotation.view_bank_accounts"):
+    """Person-scoped input for HR's masked account list, including exact-match keys only there."""
+    from modules.hr.services import can_access_person_sensitive_field
+
+    if not can_access_person_sensitive_field(actor, person_id, "hr.view_person_bank_summary"):
         raise PermissionDenied
-    _person(actor, person_id)
     source = _verified_personnel_source(
         person_id, require_bound_source=True
     ) or _fallback_bank_personnel_source(person_id)
-    can_attach = _object_permission(actor, "hr.view_person_material_attachments", person_id)
+    _, can_attach = _attachment_permissions(actor, person_id)
     archives = (
         list(_master_archive_rows(person_id).filter(field_name__in=BANK_ATTACHMENT_NUMBER_FIELDS))
         if can_attach
@@ -542,35 +605,58 @@ def personnel_bank_source(actor, person_id):
                 versions,
                 record,
             )
+    summary, match_keys = _bank_summary_fields(fields)
     return {
-        **(source or {"state": "FAILED", "source_record_id": "", "read_at": None}),
-        "fields": {
-            **{key: fields[key] for key in BANK_FIELDS - ATTACHMENT_FIELDS if key in fields},
-            **links,
-        },
+        "state": source["state"] if source else "FAILED",
+        "source_record_id": record,
+        "read_at": source["read_at"] if source else None,
+        "mapping_digest": source["mapping_digest"] if source else None,
+        "fields": {**summary, **links},
+        "account_match_keys": match_keys,
         "unlinked_attachments": [attachment_view(row) for row in archives if row.pk not in linked],
     }
 
 
 @sensitive_variables()
 def personnel_source_attachment(actor, person_id, field_id, key, *, transport=None):
-    _person(actor, person_id)
+    binding = _person_binding(_person(actor, person_id))
 
-    def archived_row():
+    def require_same_person():
+        if _person_binding(_person(actor, person_id)) != binding:
+            raise PermissionDenied
+
+    def archived_row(*, lock=False):
         master = _master_archive_rows(person_id).filter(field_id=field_id)
-        approval = archive_rows(person_id).filter(
-            field_id=field_id,
-            version_key=key,
-            approval_event__config__company_id=F("person__company_id"),
-            approval_event__config__tenant__status="ACTIVE",
-        )
-        rows = list((master.filter(Q(version_key=key) | Q(fingerprint=key)) | approval)[:2])
+        approval = _approval_archive_rows(person_id).filter(field_id=field_id, version_key=key)
+        candidates = master.filter(Q(version_key=key) | Q(fingerprint=key)) | approval
+        if lock:
+            candidates = candidates.select_for_update(of=("self",))
+        rows = list(candidates[:2])
         if len(rows) > 1:
             exact = [row for row in rows if row.version_key == key]
             if not exact:
+                if any(not _can_view_attachment(actor, person_id, row.field_name) for row in rows):
+                    raise PermissionDenied
                 raise HttpError(409, "存在多个附件版本，请刷新后选择原件")
             return exact[0]
         return rows[0] if rows else None
+
+    def recheck_archive(original):
+        # Pin the version after I/O. The row lock also invalidates GET-scoped IAM reads.
+        current = archived_row(lock=True)
+        require_same_person()
+        if (
+            current != original
+            or current.version_key != original.version_key
+            or current.field_name != original.field_name
+            or current.source_record_id != original.source_record_id
+            or current.source_digest != original.source_digest
+            or current.fingerprint != original.fingerprint
+            or current.approval_event_id != original.approval_event_id
+            or not _can_view_attachment(actor, person_id, current.field_name)
+        ):
+            raise PermissionDenied
+        return current
 
     archived = archived_row()
     if archived is not None:
@@ -578,29 +664,28 @@ def personnel_source_attachment(actor, person_id, field_id, key, *, transport=No
             raise PermissionDenied
         if archived.state == archived.State.ARCHIVED:
             data = read_archived_bytes(archived)
-            _person(actor, person_id)
-            if archived_row() != archived or not _can_view_attachment(
-                actor, person_id, archived.field_name
-            ):
-                raise PermissionDenied
-            return {"content": data, "name": archived.name}
+            with transaction.atomic():
+                current = recheck_archive(archived)
+                if (
+                    current.state != current.State.ARCHIVED
+                    or current.content_digest != archived.content_digest
+                ):
+                    raise PermissionDenied
+                return {"content": data, "name": current.name}
         if archived.approval_event_id:
             raise HttpError(409, "飞书审批附件尚未归档或读取失败")
 
-    def locate():
-        mapping = settings.FEISHU_PERSONNEL_SOURCE.get("fields", {})
-        name = next((name for name in ATTACHMENT_FIELDS if mapping.get(name) == field_id), None)
-        if name is None:
+    def authorized_field_name():
+        mapping = settings.FEISHU_PERSONNEL_SOURCE.get("fields") or {}
+        names = [name for name, mapped_id in mapping.items() if mapped_id == field_id]
+        if len(names) != 1 or _canonical_field_name(names[0]) not in _CANONICAL_ATTACHMENT_FIELDS:
             raise HttpError(404, "未找到飞书人员资料附件")
-        if not _value_visible(
-            name,
-            profile=_object_permission(actor, "hr.view_person_sensitive_profile", person_id),
-            bank=_all_permission(actor, "annotation.view_bank_accounts"),
-            payroll=False,
-            attachments=_object_permission(actor, "hr.view_person_material_attachments", person_id),
-        ):
+        name = names[0]
+        if not _can_view_attachment(actor, person_id, name):
             raise PermissionDenied
-        source = _verified_personnel_source(person_id, require_bound_source=True)
+        return name
+
+    def locate(name, source):
         files = _personnel_attachments(source["fields"].get(name)) if source else {}
         fingerprint = archived.fingerprint if archived else key
         if fingerprint not in files or (
@@ -615,7 +700,9 @@ def personnel_source_attachment(actor, person_id, field_id, key, *, transport=No
             raise HttpError(404, "附件已变更或人员档案尚未核验")
         return source["source_record_id"], source["mapping_digest"], files[fingerprint]
 
-    record, mapping_version, (filename, token) = locate()
+    record, mapping_version, (filename, token) = locate(
+        authorized_field_name(), _verified_personnel_source(person_id, require_bound_source=True)
+    )
     if _mapping_digest() != mapping_version:
         raise HttpError(409, "来源配置已变更，请刷新人员详情")
     try:
@@ -625,10 +712,15 @@ def personnel_source_attachment(actor, person_id, field_id, key, *, transport=No
         data = reader.download_attachment(token, field_id, record, max_bytes=10 * 1024 * 1024)
     except (ContractClientError, ValueError):
         raise HttpError(503, "飞书人员资料附件暂不可用") from None
-    _person(actor, person_id)
-    if locate() != (record, mapping_version, (filename, token)):
-        raise HttpError(409, "附件已变更，请刷新人员详情")
-    return {"content": data, "name": filename}
+    with transaction.atomic():
+        source = _verified_personnel_source(person_id, require_bound_source=True, lock=True)
+        if archived:
+            recheck_archive(archived)
+        else:
+            require_same_person()
+        if locate(authorized_field_name(), source) != (record, mapping_version, (filename, token)):
+            raise HttpError(409, "附件已变更，请刷新人员详情")
+        return {"content": data, "name": filename}
 
 
 @sensitive_variables()
@@ -636,6 +728,15 @@ def refresh_personnel_source(actor, person_id, *, transport=None):
     person = _person(actor, person_id)
     attempted_at = timezone.now()
     mapping_digest = _mapping_digest()
+
+    def require_current_binding():
+        current = _person(actor, person_id)
+        if (
+            _person_binding(current) != _person_binding(person)
+            or _mapping_digest() != mapping_digest
+        ):
+            raise HttpError(409, "人员身份或资料来源已变更，请重新读取")
+
     if not person.employee_no:
         reason = "personnel_employee_no_missing"
         result = None
@@ -650,9 +751,6 @@ def refresh_personnel_source(actor, person_id, *, transport=None):
         from modules.organization.services import lock_structure_mutation
 
         lock_structure_mutation()
-        current = _person(actor, person_id)
-        if current.employee_no != person.employee_no or _mapping_digest() != mapping_digest:
-            raise HttpError(409, "人员身份或资料来源已变更，请重新读取")
         row, _ = FeishuPersonnelSourceSnapshot.objects.select_for_update().get_or_create(
             person=person,
             source=SOURCE,
@@ -661,6 +759,7 @@ def refresh_personnel_source(actor, person_id, *, transport=None):
                 "last_attempt_at": attempted_at,
             },
         )
+        require_current_binding()
         if row.last_attempt_at and row.last_attempt_at > attempted_at:
             return _projection(actor, person_id, row)
         row.last_attempt_at = attempted_at
@@ -710,7 +809,8 @@ def refresh_personnel_source(actor, person_id, *, transport=None):
                 "failure_reason": row.failure_reason,
             },
         )
-    return _projection(actor, person_id, row)
+    require_current_binding()
+    return _projection(actor, person_id)
 
 
 def backfill_personnel_attachment_archives(*, after_id, limit, apply):

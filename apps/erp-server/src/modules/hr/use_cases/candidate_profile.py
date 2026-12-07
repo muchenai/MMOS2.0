@@ -4,8 +4,6 @@ from hashlib import sha256
 
 from django.core.exceptions import PermissionDenied
 
-from modules.iam import services as iam
-
 from ..candidate_fields import (
     ATTACHMENT_KEYS,
     GROUPS,
@@ -13,26 +11,109 @@ from ..candidate_fields import (
     SOURCE_FIELDS,
     canonical_snapshot,
 )
-from .onboarding_access import permits_material_review
+from ..models import OnboardingMaterialReceipt
+from .formal_candidate_intake import CANDIDATE_FIELDS, SOURCE_VERSION_CONFLICT
+from .onboarding_registration_receipts import RECEIPT, original_registered_person
 
 
-def profile_permissions(actor, scope):
-    attachments = scope is None and permits_material_review(actor)
-    if iam.business_permissions_enabled():
-        salary = (
-            iam.business_permission_scope(actor, "payroll.view_current_position_costs") == "all"
+def salary_source_matches(candidate, snapshot):
+    return (
+        isinstance(snapshot, dict)
+        and all(
+            isinstance(snapshot.get(key), str)
+            and snapshot[key].strip()
+            and snapshot[key] == candidate.details.get(key)
+            for key in ("name", "recruitment_number")
         )
-    else:
-        salary = actor.has_perm("payroll.view_current_position_costs")
-    return attachments, salary
+        and snapshot.get("legacy_employee_no") in (None, "", candidate.details.get("employee_no"))
+    )
+
+
+def candidate_salary_person_id(actor, candidate):
+    """Resolve the registered salary subject within the actor's current granular scope."""
+    from ..services import can_access_person_sensitive_field
+
+    # The admission receipt binds both objects. Source text and an allocated number can
+    # exist before registration and cannot identify the subject of a salary permission.
+    bindings = list(
+        OnboardingMaterialReceipt.objects.filter(candidate=candidate, bound_person__isnull=False)
+        .select_related("onboarding", "bound_person")
+        .order_by("pk")[:2]
+    )
+    if len(bindings) != 1:
+        return None
+    receipt = bindings[0]
+    case = receipt.onboarding
+    if (
+        receipt.match_status != OnboardingMaterialReceipt.MatchStatus.MATCHED
+        or receipt.match_issue
+        or case is None
+        or case.person_id != receipt.bound_person_id
+        or str(case.details.get("local_training_candidate_id")) != str(candidate.pk)
+    ):
+        return None
+    source = getattr(candidate, "formal_source", None)
+    if source is not None:
+        registration = case.details.get(RECEIPT)
+        if (
+            source.disposition != "internal"
+            or source.read_issue == SOURCE_VERSION_CONFLICT
+            or "candidate_identity_conflict" in source.issues
+            or candidate.source_key != f"feishu-candidate:{source.source}:{source.record_id}"
+            or case.details.get("formal_candidate_source") != candidate.source_key
+            or candidate.details.get("employee_no") != case.details.get("employee_no")
+            or candidate.details.get("name") != receipt.bound_person.name
+            or candidate.details.get("recruitment_number") != receipt.recruitment_number
+            or not salary_source_matches(candidate, source.snapshot)
+            or not isinstance(registration, dict)
+            or registration.get("state") != "registered"
+            or registration.get("receipt_id") != receipt.pk
+            or original_registered_person(case) != case.person_id
+        ):
+            return None
+    elif not (
+        not case.details.get("formal_candidate_source")
+        and case.details.get("local_registered_at")
+        and candidate.details.get("local_training", {}).get("day_2", {}).get("onboarding_id")
+        == case.pk
+    ):
+        return None
+    if can_access_person_sensitive_field(actor, case.person_id, "hr.view_person_salary"):
+        return case.person_id
+    return None
 
 
 def attachment_key(token):
     return sha256(token.encode()).hexdigest()
 
 
-def visible_snapshot(snapshot, *, candidate_id, attachments, salary):
+def _source_value(value, *, attachment):
+    if isinstance(value, list):
+        return [_source_value(item, attachment=attachment) for item in value]
+    if not isinstance(value, dict):
+        return value
+    # Structured source fields carry people, links, or file descriptors. Historical JSON
+    # can contain extra properties at any of these levels.
+    keys = ("name", "type", "file_token") if attachment else ("id", "name", "text", "link", "type")
+    result = {key: value[key] for key in keys if isinstance(value.get(key), str)}
+    if type(value.get("size")) is int:
+        result["size"] = value["size"]
+    if not attachment and isinstance(value.get("linked_record_ids"), list):
+        result["linked_record_ids"] = [
+            key for key in value["linked_record_ids"] if isinstance(key, str)
+        ]
+    return result or None
+
+
+def visible_snapshot(snapshot, *, candidate_id, attachments, salary, granular):
     values = canonical_snapshot(snapshot)
+    if granular:
+        values = {
+            key: _source_value(value, attachment=key in ATTACHMENT_KEYS)
+            for key, value in values.items()
+            if key in CANDIDATE_FIELDS
+            and (key not in ATTACHMENT_KEYS or value is None or isinstance(value, list))
+        }
     for key in SALARY_KEYS:
         if not salary:
             values.pop(key, None)
@@ -103,15 +184,28 @@ def onboarding_summary(actor, candidate, row):
     }
 
 
-def detail_groups(candidate, row, snapshot, *, attachments, salary, onboarding):
+def detail_groups(candidate, row, snapshot, *, attachments, salary, onboarding, granular):
+    profile = candidate.details.get("source_profile", {})
     retained = visible_snapshot(
-        candidate.details.get("source_profile", {}),
+        profile,
         candidate_id=candidate.pk,
         attachments=attachments,
-        salary=salary,
+        granular=granular,
+        salary=salary
+        and (not granular or not row["formal"] or salary_source_matches(candidate, profile)),
     )
+    local_fields = candidate.details
+    if granular:
+        # Formal salary facts come from the verified record or its retained source profile.
+        local_fields = visible_snapshot(
+            local_fields,
+            candidate_id=candidate.pk,
+            attachments=attachments,
+            granular=granular,
+            salary=salary and not row["formal"],
+        )
     effective = {
-        **{key: value for key, value in candidate.details.items() if value is not None},
+        **{key: value for key, value in local_fields.items() if value is not None},
         **retained,
         **{key: value for key, value in snapshot.items() if value not in (None, "", [])},
         "name": row["name"],

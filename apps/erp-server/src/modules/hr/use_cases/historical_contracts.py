@@ -132,6 +132,11 @@ def _may_read_original(actor, contract, person_id, *, has_original_perm=None, re
     if not allowed:
         return False
     if contract.details.get("source") != RENEWAL_SOURCE:
+        if contract.details.get("salary_snapshot") and iam.business_permissions_enabled():
+            # A signed ordinary contract can also be the evidence for a manual renewal.
+            from ..services import can_access_person_sensitive_field
+
+            return can_access_person_sensitive_field(actor, person_id, "hr.view_person_salary")
         return True
     if renewal_cache is not None and person_id in renewal_cache:
         return renewal_cache[person_id]
