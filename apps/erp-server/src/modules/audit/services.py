@@ -1161,6 +1161,16 @@ BUSINESS_FIELDS["historical_output_import_batch"] = {
     "fingerprint",
 }
 BUSINESS_ACTIONS.add("historical_output_import.confirmed")
+BUSINESS_FIELDS["historical_weekly_import_batch"] = {
+    "projects",
+    "created_reports",
+    "created_events",
+    "calculated_succeeded",
+    "calculated_failed",
+    "reconciled_work_items_done",
+    "fingerprint",
+}
+BUSINESS_ACTIONS.add("historical_weekly_import.confirmed")
 
 
 BUSINESS_FIELDS["position_cost_import"] = {"created_count", "unchanged_count", "digest"}
