@@ -149,6 +149,11 @@ from .use_cases.personnel_source_preflight import (
     read_all_personnel_records,
     read_personnel_record,
 )
+from .use_cases.sso_person_mapping import (
+    SsoMappingSyncResult,
+    backfill_person_mappings_from_sso,
+    sync_person_mapping_from_sso,
+)
 from .use_cases.sync_configuration import directory_configs
 from .use_cases.sync_initialization import initialize_directory_config
 from .use_cases.trial_resource_dispatch import (
@@ -198,6 +203,9 @@ __all__ = [
     "recover_monthly_personal_attendance",
     "schedule_monthly_personal_attendance",
     "prepare_hr_application",
+    "SsoMappingSyncResult",
+    "sync_person_mapping_from_sso",
+    "backfill_person_mappings_from_sso",
     "approval_display_detail",
     "approval_display_page",
     "approval_display_references",
@@ -1530,7 +1538,7 @@ def send_personnel_schedule_notice(person_id, text, *, message_key):
     from .models import FeishuPersonMapping
 
     app = business_app("project").require_credentials()
-    ids = list(
+    query = (
         FeishuPersonMapping.objects.filter(
             app_id=app.app_id,
             tenant__tenant_key__in=settings.FEISHU_ALLOWED_TENANT_KEYS,
@@ -1540,8 +1548,13 @@ def send_personnel_schedule_notice(person_id, text, *, message_key):
             employee_no_snapshot=F("person__employee_no"),
         )
         .exclude(employee_no_snapshot="")
-        .values_list("user_id", flat=True)[:2]
+        .values_list("user_id", flat=True)
     )
+    ids = list(query[:2])
+    if not ids and app.app_id == getattr(settings, "FEISHU_CLIENT_ID", ""):
+        sync_result = sync_person_mapping_from_sso(person_id)
+        if sync_result.mapping_id is not None:
+            ids = list(query[:2])
     if len(ids) != 1 or not ids[0]:
         raise FeishuError("bot_recipient_unverified")
     return FeishuBotClient("project").send_text(ids[0], text, message_key=message_key)

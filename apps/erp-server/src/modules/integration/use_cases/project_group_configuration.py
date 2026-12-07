@@ -27,6 +27,7 @@ from ..models import (
     ProjectGroupConfiguration,
     ProjectGroupConfigurationCommand,
 )
+from .sso_person_mapping import sync_person_mapping_from_sso
 
 PERMISSION = "integration.configure_project_groups"
 
@@ -273,6 +274,21 @@ def capture_project_group_audience(
                 app_id=sync.app_id, tenant=sync.tenant, person_id__in=ids
             )
         }
+        if sync.app_id == getattr(settings, "FEISHU_CLIENT_ID", ""):
+            synced_ids = []
+            for person_id in ids:
+                if person_id in mappings or not valid_person(people.get(person_id), company_id):
+                    continue
+                sync_result = sync_person_mapping_from_sso(
+                    person_id, actor=actor, lock_structure=False
+                )
+                if sync_result.mapping_id is not None:
+                    synced_ids.append(sync_result.mapping_id)
+            if synced_ids:
+                for row in FeishuPersonMapping.objects.filter(
+                    pk__in=synced_ids, app_id=sync.app_id, tenant=sync.tenant
+                ):
+                    mappings[row.person_id] = row
         seen = set()
         for person_id in ids:
             person, mapping = people.get(person_id), mappings.get(person_id)

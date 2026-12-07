@@ -1,3 +1,5 @@
+import logging
+
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
@@ -11,6 +13,25 @@ from modules.organization.services import lock_structure_mutation
 
 from ..models import FeishuIdentity, LoginGrant, User, UserPersonLink
 from ..read_scope import memoized_read
+
+logger = logging.getLogger(__name__)
+
+
+def _sync_sso_person_mapping_best_effort(person_id, *, actor):
+    from modules.integration.services import sync_person_mapping_from_sso
+
+    try:
+        with transaction.atomic():
+            result = sync_person_mapping_from_sso(person_id, actor=actor, lock_structure=False)
+    except Exception:
+        logger.warning("Best-effort SSO person mapping sync failed person_id=%s", person_id)
+        return
+    if result.status == "conflict":
+        logger.warning(
+            "Best-effort SSO person mapping sync conflict person_id=%s reason=%s",
+            person_id,
+            result.reason,
+        )
 
 
 def require_link_admin(actor):
@@ -140,6 +161,7 @@ def link_person(actor, *, user_id, person_id):
     existing = UserPersonLink.objects.filter(Q(user=user) | Q(person=person)).first()
     if existing:
         if existing.user_id == user_id and existing.person_id == person_id:
+            _sync_sso_person_mapping_best_effort(person.pk, actor=actor)
             return {"user_id": user_id, "person_id": person_id}
         raise HttpError(409, "用户或人员已经关联，不允许覆盖")
     try:
@@ -154,4 +176,5 @@ def link_person(actor, *, user_id, person_id):
         object_id=link.pk,
         after={"user_id": user_id, "person_id": person_id},
     )
+    _sync_sso_person_mapping_best_effort(person.pk, actor=actor)
     return {"user_id": user_id, "person_id": person_id}
