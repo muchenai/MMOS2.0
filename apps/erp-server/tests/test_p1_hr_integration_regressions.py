@@ -122,8 +122,8 @@ def test_h7_global_backfills_reject_scoped_hr_and_project_trainers(settings, mon
     with pytest.raises(PermissionDenied):
         hr_services.backfill_personnel_attachment_archives_action(dept_hr, apply=False)
 
-    # Single-project training_assess user has permits_onboarding_action("hr.change_candidate")
-    # via single-project delegation, yet must still be rejected from global candidate backfill.
+    # Single-project training_assess user must NOT obtain implicit candidate-repo
+    # permissions or global candidate backfill access.
     trainer, trainer_person, project = _project_fixture(settings, "h7-trainer")
     monkeypatch.setattr(
         "modules.annotation.services.member_project_ids",
@@ -133,7 +133,8 @@ def test_h7_global_backfills_reject_scoped_hr_and_project_trainers(settings, mon
     )
     from modules.hr.use_cases.onboarding_access import permits_onboarding_action
 
-    assert permits_onboarding_action(trainer, "hr.change_candidate") is True
+    assert permits_onboarding_action(trainer, "hr.view_candidate") is False
+    assert permits_onboarding_action(trainer, "hr.change_candidate") is False
     with pytest.raises(PermissionDenied):
         hr_services.backfill_work_experience_action(trainer, kind="candidate")
 

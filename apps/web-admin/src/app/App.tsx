@@ -2,10 +2,14 @@ import { AuthenticatedApp } from "./AuthenticatedApp";
 import { FeishuLoginPage } from "../features/auth/FeishuLoginPage";
 import { useAuthSession } from "../features/auth/useAuthSession";
 import { TrainingCheckoutPage } from "../features/hr/TrainingCheckoutPage";
+import { AppErrorBoundary } from "../shared/components/AppErrorBoundary";
 
 export function App() {
-  if (window.location.pathname === "/training-checkout") return <TrainingCheckoutPage />;
-  return <EmployeeApp />;
+  return (
+    <AppErrorBoundary scope="app">
+      {window.location.pathname === "/training-checkout" ? <TrainingCheckoutPage /> : <EmployeeApp />}
+    </AppErrorBoundary>
+  );
 }
 
 function EmployeeApp() {

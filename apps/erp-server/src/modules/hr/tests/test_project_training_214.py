@@ -765,7 +765,9 @@ def test_project_assistant_requires_current_explicit_project_delegation(training
         )
     assignment.permission_overrides = {"training_assess": True}
     assignment.save(update_fields=["permission_overrides"])
-    assert services.candidate_detail(pa, candidate.pk)["project_training"]["can_assess"]
+    with pytest.raises(PermissionDenied):
+        services.candidate_detail(pa, candidate.pk)
+    assert services.project_training_detail(pa, candidate.pk)["project_training"]["can_assess"]
     with pytest.raises(PermissionDenied):
         services.assess_project_training(
             outsider, candidate.pk, outcome="eliminated", subsidy_days="0", expected_version=1

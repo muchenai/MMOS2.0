@@ -23,6 +23,15 @@ import { canLeavePage } from "../shared/navigationGuard";
 import { canGroupFinanceApprovals } from "../features/finance-approvals/access";
 import { AttendanceTestClockProvider } from "../features/attendance-test-clock/AttendanceTestClockProvider";
 import { OperationsWorkbenchLoadingState } from "../features/operations/OperationsWorkbenchLoadingState";
+import { AppErrorBoundary } from "../shared/components/AppErrorBoundary";
+import { clearChunkReloadGuard } from "../shared/runtime/chunkRecovery";
+
+function RouteReadyMarker({ path }: { path: string }) {
+  useEffect(() => {
+    clearChunkReloadGuard();
+  }, [path]);
+  return null;
+}
 
 export function AuthenticatedApp({
   auth,
@@ -147,18 +156,21 @@ export function AuthenticatedApp({
           style={{ marginBottom: 16 }}
         />
       )}
-      <Suspense fallback={path === "/" || /^\/workbench(?:\/|$)/.test(path) ? <OperationsWorkbenchLoadingState /> : <PageState state="loading" />}>
-        <AppRoutes
-          path={path}
-          user={user}
-          capabilities={capabilities.data ?? null}
-          capabilitiesLoading={capabilities.loading}
-          capabilitiesFailed={Boolean(capabilities.error)}
-          canReadAudit={canReadAudit}
-          approvalDirectory={approvalDirectory}
-          navigate={navigate}
-        />
-      </Suspense>
+      <AppErrorBoundary key={path} scope="route">
+        <Suspense fallback={path === "/" || /^\/workbench(?:\/|$)/.test(path) ? <OperationsWorkbenchLoadingState /> : <PageState state="loading" />}>
+          <AppRoutes
+            path={path}
+            user={user}
+            capabilities={capabilities.data ?? null}
+            capabilitiesLoading={capabilities.loading}
+            capabilitiesFailed={Boolean(capabilities.error)}
+            canReadAudit={canReadAudit}
+            approvalDirectory={approvalDirectory}
+            navigate={navigate}
+          />
+          <RouteReadyMarker path={path} />
+        </Suspense>
+      </AppErrorBoundary>
     </AppShell>
     </AttendanceTestClockProvider>
     </PilotNavigationProvider>
