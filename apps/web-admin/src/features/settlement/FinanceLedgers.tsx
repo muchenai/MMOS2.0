@@ -140,7 +140,7 @@ function useFilters(fixedProjectId: number | undefined, prefix: string, projectK
     controls: <>
       <ControlledSearchInput aria-label="搜索台账" placeholder="搜索台账" allowClear value={filterState.search} onSearch={setSearch} />
       {fixedProjectId === undefined && (projectKeyword
-        ? <Space.Compact><Input aria-label="项目名称或编号" placeholder="项目名称或编号" value={projectDraft} onChange={event => setProjectDraftState({ committed: filterState.projectSearch, text: event.target.value })} onPressEnter={submitProject} /><Button onClick={submitProject}>搜索</Button></Space.Compact>
+        ? <Space.Compact><Input aria-label="项目名称或编号" placeholder="项目名称或编号" allowClear value={projectDraft} onChange={event => setProjectDraftState({ committed: filterState.projectSearch, text: event.target.value })} onPressEnter={submitProject} /><Button onClick={submitProject}>搜索</Button></Space.Compact>
         : <ProjectSelect value={projectId} onChange={setProjectId} />)}
       {hasFilters && <Button onClick={clearFilters}>清除条件</Button>}
     </>,
@@ -254,7 +254,7 @@ function InvoiceRecords({ capabilities, projectId, returnBasePath, onChanged, on
   const content = <>{ledgerSlot(filterTarget, filterBar)}
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <><InvoiceTable<Invoice> sticky={sticky} onRow={row => clickableRow(() => openLedger("invoices", row.id, projectId, navigate, returnBasePath))} rowKey="id" dataSource={state.data.items} pagination={false} scroll={{ x: 960 }} columns={[
       { title: "项目", dataIndex: "project_name" }, { title: "发票号码", dataIndex: "invoice_no" }, { title: "开票日期", dataIndex: "issued_on" }, { title: "金额（元）", dataIndex: "amount", align: "right" }, { title: "状态", dataIndex: "status", render: status },
-      { title: "操作", fixed: "right", width: 180, render: (_, row) => <Space><Button type="link" onClick={() => openLedger("invoices", row.id, projectId, navigate, returnBasePath)}>查看详情</Button>{financeAllowed(capabilities) && canUseObjectAction(capabilities, "annotation.reverse_settlement_invoice", row.can_reverse) && <ReverseButton kind="invoice" allowed={financeAllowed(capabilities) && canUseObjectAction(capabilities, "annotation.reverse_settlement_invoice", row.can_reverse)} id={row.id} version={row.version} onChanged={changed} onDenied={deny} />}</Space> },
+      { title: "操作", fixed: "right", width: 180, render: (_, row) => <Space><Button type="link" onClick={() => openLedger("invoices", row.id, projectId, navigate, returnBasePath)}>查看详情</Button>{!projectId && financeAllowed(capabilities) && canUseObjectAction(capabilities, "annotation.reverse_settlement_invoice", row.can_reverse) && <ReverseButton kind="invoice" allowed={financeAllowed(capabilities) && canUseObjectAction(capabilities, "annotation.reverse_settlement_invoice", row.can_reverse)} id={row.id} version={row.version} onChanged={changed} onDenied={deny} />}</Space> },
     ]} />
       {ledgerSlot(pager, <><Pagination size={projectId === undefined ? "small" : "medium"} current={filter.page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={filter.setPage} />{projectId === undefined && <span className="erp-scroll-list-total">共 {state.data.count} 条</span>}</>)}</>}
   </>;

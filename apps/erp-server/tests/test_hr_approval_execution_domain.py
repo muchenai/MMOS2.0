@@ -425,19 +425,19 @@ def test_execution_summary_uses_public_scoped_hr_history_only(confirmed_evidence
     assert "never-display-this" not in str(result)
 
 
-def test_waiting_resignation_shows_baseline_and_planned_status(pipeline):
+def test_waiting_resignation_shows_baseline_and_planned_status(pipeline, roster):
     from modules.hr.models import Person
 
-    person, user = pipeline["person"], pipeline["user"]
-    grant_operation(person, "hr.view_people")
-    grant_operation(person, "hr.view_assignment_history")
+    person = pipeline["person"]
+    grant_operation(roster.person, "hr.view_people")
+    grant_operation(roster.person, "hr.view_assignment_history")
     Person.objects.filter(pk=person.pk).update(
         employment_status="LEAVING", probation_status="REGULAR"
     )
     change = PersonnelChange.objects.create(
         person=person, change_type="RESIGNATION", status="WAITING"
     )
-    detail = hr.personnel_change_detail(user, change.pk)
+    detail = hr.personnel_change_detail(roster.actor, change.pk)
     assert detail["result_available"] is False
     assert detail["before"]["department_name"] == pipeline["assignment"].department_name_snapshot
     assert detail["before"]["employment_status"] == "LEAVING"

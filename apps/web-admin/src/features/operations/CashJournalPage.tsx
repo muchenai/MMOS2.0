@@ -11,8 +11,7 @@ import { CashFilters } from "./CashFilters";
 import { initialCashQuery } from "./cashDates";
 import { CashJournalEditor } from "./CashJournalEditor";
 import { CashRecords } from "./CashRecords";
-import type { CashEntriesQuery } from "./cashApi";
-import type { CashQuery } from './cashApi';
+import type { CashEntriesQuery, CashQuery } from "./cashApi";
 import "./cash.css";
 
 type JournalAction = "income" | "expense" | "import";
@@ -20,16 +19,19 @@ type CashJournalProps = {
   fieldAccess?: FieldAccessMap; canCreate?: boolean; canAllocate?: boolean;
   canImport?: boolean; canViewBankAccounts?: boolean;
 };
-
+const UNALLOCATED_FIELDS = ["income", "expense", "allocation_amount", "unallocated_amount", "status", "inclusion_state", "is_opening"] as const;
+const refreshJournal = () => window.dispatchEvent(new Event("cash-journal:changed"));
+type UnallocatedDirection = "income" | "expense";
 type InclusionState = NonNullable<CashEntriesQuery["inclusion_state"]>;
 type CashJournalState = {
   inclusionState?: InclusionState;
+  unallocatedDirection?: UnallocatedDirection;
   query: CashQuery;
   page: number;
   presetName: string;
 };
 
-const CASH_OWNED_PARAMS = ["state", "bank_account_id", "from", "to", "payer", "cash_page"] as const;
+const CASH_OWNED_PARAMS = ["state", "bank_account_id", "from", "to", "payer", "unallocated_only", "direction", "cash_page"] as const;
 const VALID_INCLUSION_STATES: readonly InclusionState[] = ["PENDING_REVIEW", "POSTED", "EXCLUDED"];
 const VALID_PRESETS = ["custom", "today", "month", "year", "all"] as const;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -42,6 +44,15 @@ function validInclusionState(value: unknown): InclusionState | undefined {
   return typeof value === "string" && (VALID_INCLUSION_STATES as readonly string[]).includes(value)
     ? (value as InclusionState)
     : undefined;
+}
+
+function validUnallocatedDirection(value: unknown): UnallocatedDirection | undefined {
+  return value === "income" || value === "expense" ? value : undefined;
+}
+
+function readUnallocatedDirectionFromUrl(params: URLSearchParams): UnallocatedDirection | undefined {
+  if (params.get("unallocated_only") !== "1" && params.get("unallocated_only") !== "true") return undefined;
+  return validUnallocatedDirection(params.get("direction"));
 }
 
 function normalizeCashJournalState(raw: unknown, fallback: CashJournalState): CashJournalState {
@@ -68,17 +79,16 @@ function normalizeCashJournalState(raw: unknown, fallback: CashJournalState): Ca
     : "custom";
   return {
     inclusionState: validInclusionState(candidate.inclusionState),
+    unallocatedDirection: validUnallocatedDirection(candidate.unallocatedDirection),
     query,
     page,
     presetName,
   };
 }
 
-const refreshJournal = () => window.dispatchEvent(new Event("cash-journal:changed"));
-
 export function CashJournalPage({ fieldAccess, canCreate = false, canAllocate = false, canImport = false, canViewBankAccounts = false }: CashJournalProps) {
   const defaultState = useMemo<CashJournalState>(
-    () => ({ inclusionState: undefined, query: initialCashQuery(), page: 1, presetName: "custom" }),
+    () => ({ inclusionState: undefined, unallocatedDirection: undefined, query: initialCashQuery(), page: 1, presetName: "custom" }),
     [],
   );
   const [journalState, setJournalState, resetJournalState] = useUrlSyncedPersistedState<CashJournalState>({
@@ -87,10 +97,12 @@ export function CashJournalPage({ fieldAccess, canCreate = false, canAllocate = 
     ownedParams: CASH_OWNED_PARAMS,
     readFromUrl: (params) => {
       const inclusionState = validInclusionState(params.get("state"));
+      const unallocatedDirection = readUnallocatedDirectionFromUrl(params);
       const id = params.get("bank_account_id");
       const payer = params.get("payer")?.trim() || undefined;
       return {
         inclusionState,
+        unallocatedDirection,
         query: {
           date_from: validDate(params.get("from")),
           date_to: validDate(params.get("to")),
@@ -103,6 +115,10 @@ export function CashJournalPage({ fieldAccess, canCreate = false, canAllocate = 
     },
     writeToUrl: (value, params) => {
       if (value.inclusionState) params.set("state", value.inclusionState);
+      if (value.unallocatedDirection) {
+        params.set("direction", value.unallocatedDirection);
+        params.set("unallocated_only", "1");
+      }
       if (value.query.bank_account_id) params.set("bank_account_id", String(value.query.bank_account_id));
       if (value.query.date_from) params.set("from", value.query.date_from);
       if (value.query.date_to) params.set("to", value.query.date_to);
@@ -111,12 +127,12 @@ export function CashJournalPage({ fieldAccess, canCreate = false, canAllocate = 
     },
     normalize: normalizeCashJournalState,
   });
-  const { inclusionState, query, page, presetName } = journalState;
+  const { inclusionState, unallocatedDirection, query, page, presetName } = journalState;
   const [action, setAction] = useState<JournalAction>();
   useEffect(() => {
     const clear = () => {
       setAction(undefined);
-      setJournalState({ inclusionState: undefined, query: {}, page: 1, presetName: "custom" });
+      setJournalState({ inclusionState: undefined, unallocatedDirection: undefined, query: {}, page: 1, presetName: "custom" });
     };
     window.addEventListener(PERMISSIONS_CHANGED_EVENT, clear);
     return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, clear);
@@ -126,6 +142,9 @@ export function CashJournalPage({ fieldAccess, canCreate = false, canAllocate = 
   }, [setJournalState]);
   const handleInclusionChange = useCallback((nextInclusion: InclusionState | undefined) => {
     setJournalState(prev => ({ ...prev, inclusionState: nextInclusion, page: 1 }));
+  }, [setJournalState]);
+  const handleUnallocatedChange = useCallback((nextDirection: UnallocatedDirection | undefined) => {
+    setJournalState(prev => ({ ...prev, unallocatedDirection: nextDirection, page: 1 }));
   }, [setJournalState]);
   const handlePageChange = useCallback((nextPage: number) => {
     setJournalState(prev => (prev.page === nextPage ? prev : { ...prev, page: nextPage }));
@@ -137,13 +156,22 @@ export function CashJournalPage({ fieldAccess, canCreate = false, canAllocate = 
   const canFilterDates = canReadField(fieldAccess, "business_date");
   const canFilterPayer = canReadField(fieldAccess, "payer");
   const canFilterInclusion = canReadField(fieldAccess, "inclusion_state");
+  const canFilterUnallocated = UNALLOCATED_FIELDS.every(key => fieldAccess?.[key]?.read === "full");
   const hasActiveFilters = Boolean(
     (canFilterInclusion && inclusionState) ||
+    (canFilterUnallocated && unallocatedDirection) ||
     (showBank && query.bank_account_id) ||
     (canFilterPayer && query.payer) ||
     (canFilterDates && (query.date_from !== defaultState.query.date_from || query.date_to !== defaultState.query.date_to)),
   );
-  const listQuery = useMemo(() => permittedCashQuery({ bank_account_id: showBank ? query.bank_account_id : undefined, date_from: query.date_from, date_to: query.date_to, payer: query.payer, inclusion_state: canFilterInclusion ? inclusionState : undefined }, fieldAccess), [query, fieldAccess, inclusionState, showBank, canFilterInclusion]);
+  const listQuery = useMemo<CashEntriesQuery>(() => permittedCashQuery({
+    bank_account_id: showBank ? query.bank_account_id : undefined,
+    date_from: query.date_from,
+    date_to: query.date_to,
+    payer: query.payer,
+    inclusion_state: canFilterInclusion ? inclusionState : undefined,
+    ...(canFilterUnallocated && unallocatedDirection ? { direction: unallocatedDirection, unallocated_only: true } : {}),
+  }, fieldAccess), [query, fieldAccess, inclusionState, showBank, canFilterInclusion, canFilterUnallocated, unallocatedDirection]);
   const canRecordMisc = canEditField(fieldAccess, "purpose") && canEditField(fieldAccess, "evidence_reference");
   const canRecordIncome = canCreate && canEditField(fieldAccess, "income") && (canEditField(fieldAccess, "receivable_id") || canRecordMisc);
   const canRecordExpense = canCreate && canEditField(fieldAccess, "expense") && (canEditField(fieldAccess, "finance_approval_id") || canRecordMisc);
@@ -169,6 +197,7 @@ export function CashJournalPage({ fieldAccess, canCreate = false, canAllocate = 
         </>}
       >
         {canFilterInclusion && <Select id="cash-inclusion-filter" aria-label="筛选记账状态" allowClear placeholder="记账状态" value={inclusionState} onChange={handleInclusionChange} className="cash-journal-inclusion" options={[{ value: "PENDING_REVIEW", label: "待核对" }, { value: "POSTED", label: "已记账" }, { value: "EXCLUDED", label: "不计入资金" }]} />}
+        {canFilterUnallocated && <Select id="cash-unallocated-filter" aria-label="筛选未关联收支" allowClear placeholder="关联筛选" value={unallocatedDirection} onChange={handleUnallocatedChange} className="cash-journal-inclusion" options={[{ value: "income", label: "未关联收入" }, { value: "expense", label: "未关联支出" }]} />}
       </CashFilters>}
       render={slots => <CashRecords pager={slots.pager} query={listQuery} page={page} onPageChange={handlePageChange} canManage={canAllocate} journalView />} />
     {action === "import" && canImport && <BankImportWizard canViewBankAccounts={canViewBankAccounts} onClose={() => setAction(undefined)} onConfirmed={refreshJournal} />}

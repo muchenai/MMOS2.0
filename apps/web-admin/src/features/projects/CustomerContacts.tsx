@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Button, Form, Input, Modal, Space, Table, Tabs, Tag } from "antd";
 import type { Schema } from "./api";
 import { customerContactsApi } from "./customerContactsApi";
@@ -58,6 +58,7 @@ function ContactList({
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<Contact | "new">();
+  const [savingContact, setSavingContact] = useState(false);
   const [selected, setSelected] = useState<Contact>();
   const [companyFilter, setCompanyFilter] = useState<number>();
   const state = useResource(
@@ -168,7 +169,10 @@ function ContactList({
         open={Boolean(editing)}
         destroyOnHidden
         footer={null}
-        onCancel={() => setEditing(undefined)}
+        closable={!savingContact}
+        keyboard={!savingContact}
+        mask={{ closable: !savingContact }}
+        onCancel={() => { if (!savingContact) setEditing(undefined); }}
       >
         {editing && (
           <ContactEditor
@@ -176,6 +180,8 @@ function ContactList({
             customerId={customerId}
             companyId={companyId}
             customerName={customerName}
+            onCancel={() => setEditing(undefined)}
+            onPendingChange={setSavingContact}
             onDenied={state.deny}
             onSaved={() => {
               setEditing(undefined);
@@ -234,6 +240,8 @@ function ContactEditor({
   customerId,
   companyId,
   customerName,
+  onCancel,
+  onPendingChange,
   onDenied,
   onSaved,
 }: {
@@ -241,10 +249,16 @@ function ContactEditor({
   customerId: number;
   companyId?: number;
   customerName: string;
+  onCancel: () => void;
+  onPendingChange: (pending: boolean) => void;
   onDenied: (error: Error) => void;
   onSaved: () => void;
 }) {
   const mutation = useMutation(onDenied);
+  useEffect(() => {
+    onPendingChange(mutation.pending);
+    return () => onPendingChange(false);
+  }, [mutation.pending, onPendingChange]);
   const attempt = useRef<{ content: string; key: string } | null>(null);
   const [form] = Form.useForm();
   const selectedCustomer: unknown = Form.useWatch("customer_id", form);
@@ -296,10 +310,15 @@ function ContactEditor({
       >
         <Input />
       </Form.Item>
-      {mutation.error && <Alert type="error" title={mutation.error.message} />}
-      <Button type="primary" htmlType="submit" loading={mutation.pending}>
-        保存联系人
-      </Button>
+      {mutation.error && <Alert type="error" title={mutation.error.message} style={{ marginBottom: 12 }} />}
+      <Space>
+        <Button type="primary" htmlType="submit" loading={mutation.pending}>
+          保存联系人
+        </Button>
+        <Button disabled={mutation.pending} onClick={onCancel}>
+          取消
+        </Button>
+      </Space>
     </Form>
   );
 }

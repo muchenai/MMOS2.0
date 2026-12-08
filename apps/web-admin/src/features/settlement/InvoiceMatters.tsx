@@ -3,7 +3,7 @@ import { Button, Pagination, Select, Space, Table, Tag, Typography } from "antd"
 import { EntityListPage, FilterPanel, clickableRow } from "@mmos/ui";
 import { ledgerSlot } from "./ledgerSlot";
 import { erpApi } from "../../shared/api/client";
-import { canReadField, financialResponse, type FieldAccessMap } from "../../shared/finance/fieldAccess";
+import { canReadField, canSearchInvoiceFields, financialResponse, type FieldAccessMap } from "../../shared/finance/fieldAccess";
 import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
 import { financePageFromParams, withFinanceReturnTo } from "../../shared/navigation/financeNavigation";
 import { useClampPage, useUrlSyncedPersistedState } from "../../shared/navigation/usePersistedState";
@@ -81,7 +81,7 @@ function InvoiceMattersView({ projectId, access, navigate, onDenied, filters: fi
     normalize: normalizeMatterFilters,
   });
   const { page, search, status } = queryState;
-  const canSearch = projectId !== undefined || ["project_name", "project_code", "acceptance_no", "customer_name"].every(key => access?.[key]?.read === "full");
+  const canSearch = projectId !== undefined || canSearchInvoiceFields(access);
   const canFilterStatus = projectId !== undefined || ["status", "amount"].every(key => access?.[key]?.read === "full");
   const state = useResource(useCallback((signal: AbortSignal) => {
     const filters = { search: canSearch ? search : undefined, status: canFilterStatus ? status : undefined, offset: (page - 1) * 20, limit: 20 };

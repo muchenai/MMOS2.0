@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
   Button,
@@ -67,6 +67,7 @@ export function CustomerVisits({
 }) {
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<Visit | "new">();
+  const [savingVisit, setSavingVisit] = useState(false);
   const [history, setHistory] = useState<number>();
   const state = useResource(
     useCallback(
@@ -151,12 +152,17 @@ export function CustomerVisits({
         open={Boolean(editing)}
         destroyOnHidden
         footer={null}
-        onCancel={() => setEditing(undefined)}
+        closable={!savingVisit}
+        keyboard={!savingVisit}
+        mask={{ closable: !savingVisit }}
+        onCancel={() => { if (!savingVisit) setEditing(undefined); }}
       >
         {editing && (
           <VisitEditor
             visit={editing === "new" ? undefined : editing}
             contactId={contactId}
+            onCancel={() => setEditing(undefined)}
+            onPendingChange={setSavingVisit}
             onDenied={state.deny}
             onSaved={() => {
               setEditing(undefined);
@@ -183,15 +189,23 @@ export function CustomerVisits({
 function VisitEditor({
   visit,
   contactId,
+  onCancel,
+  onPendingChange,
   onDenied,
   onSaved,
 }: {
   visit?: Visit;
   contactId: number;
+  onCancel: () => void;
+  onPendingChange: (pending: boolean) => void;
   onDenied: (error: Error) => void;
   onSaved: () => void;
 }) {
   const mutation = useMutation(onDenied);
+  useEffect(() => {
+    onPendingChange(mutation.pending);
+    return () => onPendingChange(false);
+  }, [mutation.pending, onPendingChange]);
   const attempt = useRef<{ content: string; key: string } | null>(null);
   return (
     <Form
@@ -246,10 +260,15 @@ function VisitEditor({
           <Input.TextArea rows={name === "content" ? 4 : 2} />
         </Form.Item>
       ))}
-      {mutation.error && <Alert type="error" title={mutation.error.message} />}
-      <Button type="primary" htmlType="submit" loading={mutation.pending}>
-        保存拜访
-      </Button>
+      {mutation.error && <Alert type="error" title={mutation.error.message} style={{ marginBottom: 12 }} />}
+      <Space>
+        <Button type="primary" htmlType="submit" loading={mutation.pending}>
+          保存拜访
+        </Button>
+        <Button disabled={mutation.pending} onClick={onCancel}>
+          取消
+        </Button>
+      </Space>
     </Form>
   );
 }

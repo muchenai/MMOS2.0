@@ -31,8 +31,11 @@ def validate_tax(basis, tax, amount, *, required=False):
             raise HttpError(422, "本批实际税额须大于等于零且小于原单金额")
         return
     if basis == "EXCLUSIVE":
-        if tax is not None and tax < 0:
-            raise HttpError(422, "本批实际税额不能为负数")
+        if tax is not None:
+            if tax < 0:
+                raise HttpError(422, "本批实际税额不能为负数")
+            if tax > amount:
+                raise HttpError(422, "本批实际税额不能超过原单验收金额")
         return
     raise HttpError(422, "原单是否含税选项不合法")
 

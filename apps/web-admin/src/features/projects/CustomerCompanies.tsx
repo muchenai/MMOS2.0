@@ -97,22 +97,39 @@ function CompanyEditor({ customerId, company, access, onSaved, onCancel, onDenie
   const [form] = Form.useForm<Schema["CustomerCompanyCreate"]>();
   const mutation = useMutation(onDenied);
   const request = useRef<{ content: string; key: string } | null>(null);
+  const trimStrings = <T extends Record<string, unknown>>(obj: T): T =>
+    Object.fromEntries(
+      Object.entries(obj).map(([key, value]) => [key, key !== "taxpayer_id" && typeof value === "string" ? value.trim() : value]),
+    ) as T;
   const save = (values: Schema["CustomerCompanyCreate"]) => void mutation.run(async () => {
     if (company) {
-      const changed = Object.fromEntries(Object.entries(values).filter(([key]) => form.isFieldTouched(key as keyof Schema["CustomerCompanyCreate"])));
+      const changed = trimStrings(Object.fromEntries(Object.entries(values).filter(([key]) => form.isFieldTouched(key as keyof Schema["CustomerCompanyCreate"]))));
       const fieldsToSave = editablePayload(access, changed);
       if (form.isFieldTouched("customer_id")) fieldsToSave.customer_id = values.customer_id;
       return customerCompaniesApi.update(company.company_id, { ...fieldsToSave, version: company.version });
     }
-    const content = JSON.stringify(values);
+    const cleaned = trimStrings(values);
+    const content = JSON.stringify(cleaned);
     if (request.current?.content !== content) request.current = { content, key: createIdempotencyKey() };
-    return customerCompaniesApi.create({ ...values, customer_id: customerId, idempotency_key: request.current.key });
+    return customerCompaniesApi.create({ ...cleaned, customer_id: customerId, idempotency_key: request.current.key });
   }, onSaved);
   return <Modal title={company ? "编辑公司主体" : "新增公司主体"} open onCancel={() => { if (!mutation.pending) onCancel(); }} footer={null} mask={{ closable: false }} destroyOnHidden width={680}>
     <Form form={form} layout="vertical" disabled={mutation.pending} initialValues={company ? { ...editablePayload(access, company), customer_id: company.customer_id } : { customer_id: customerId }} onFinish={save}>
       {company && canEditField(access, "short_name") && <Form.Item name="customer_id" label="所属客户" rules={[{ required: true }]} extra="有业务或历史引用的主体不能变更所属客户。"><RemoteSelect kind="customers" loadOptions={customerContactsApi.customerOptions} initialLabel={company.customer_name ?? "当前客户"} /></Form.Item>}
-      {fields.filter(field => canEditField(access, field.key)).map(field => <Form.Item key={field.key} name={field.key} label={field.label} rules={[{ required: "required" in field && field.required, whitespace: true, message: `请填写${field.label}` }, { max: field.max }]}><Input maxLength={field.max} /></Form.Item>)}
-      {canEditField(access, "payment_terms_days") && <Form.Item name="payment_terms_days" label="账期（天）"><InputNumber min={0} max={2147483647} precision={0} placeholder="选填" style={{ width: "100%" }} /></Form.Item>}
+      {fields.filter(field => canEditField(access, field.key)).map(field => <Form.Item key={field.key} name={field.key} label={field.label} validateFirst rules={[
+        { required: "required" in field && field.required, whitespace: true, message: `请填写${field.label}` },
+        { max: field.max },
+        ...(field.key === "taxpayer_id" ? [{
+          validator: (_: unknown, value: unknown) => {
+            const text = value == null ? "" : String(value).trim();
+            if (!text) return Promise.resolve();
+            return /^[0-9A-Za-z-]{6,32}$/.test(text)
+              ? Promise.resolve()
+              : Promise.reject(new Error("纳税人识别号仅支持 6–32 位字母、数字或连字符"));
+          },
+        }] : []),
+      ]}><Input maxLength={field.max} /></Form.Item>)}
+      {canEditField(access, "payment_terms_days") && <Form.Item name="payment_terms_days" label="账期（天）" rules={[{ type: "number", min: 0, max: 3650, message: "账期须为 0–3650 天的整数" }]}><InputNumber min={0} max={3650} precision={0} placeholder="选填（0–3650）" style={{ width: "100%" }} /></Form.Item>}
       {mutation.error && <Alert type="error" title={mutation.error.message} showIcon style={{ marginBottom: 16 }} />}
       <Space><Button type="primary" htmlType="submit" loading={mutation.pending}>保存主体</Button><Button disabled={mutation.pending} onClick={onCancel}>取消</Button></Space>
     </Form>

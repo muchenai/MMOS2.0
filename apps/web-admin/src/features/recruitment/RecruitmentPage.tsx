@@ -11,21 +11,8 @@ import { formatDateTime } from "../../shared/presentation/dateTime";
 import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
 import { useClampPage, usePersistedState } from "../../shared/navigation/usePersistedState";
 
-import { statuses, statusColors, deliveries, filterDeliveryStatuses } from "./recruitmentLabels";
+import { statuses, statusColors, representativeDeliveryStatus, filterDeliveryStatuses } from "./recruitmentLabels";
 import { RecruitmentRequestDetail, AssignmentDialog } from "./RecruitmentRequestDetail";
-
-function representativeDeliveryStatus(row: RecruitmentRequest): string {
-  const list = row.deliveries ?? [];
-  if (!list.length) return "待回写";
-  const failed = list.find(d => d.status === "FAILED");
-  if (failed) return deliveries.FAILED;
-  const running = list.find(d => d.status === "RUNNING");
-  if (running) return deliveries.RUNNING;
-  const pending = list.find(d => d.status === "PENDING");
-  if (pending) return deliveries.PENDING;
-  const last = list.at(-1)!;
-  return deliveries[last.status] ?? last.status;
-}
 
 export default function RecruitmentPage({ path, navigate }: { path: string; navigate: (path: string) => void }) {
   const normalizedPath = path.replace(/\/$/, "") || "/";
@@ -196,7 +183,7 @@ function RecruitmentList({ navigate }: { navigate: (path: string) => void }) {
         { title: "业务状态", dataIndex: "status", width: 100, render: value => <Tag color={statusColors[value]}>{statuses[value] ?? value}</Tag> },
         { title: "对接HR", dataIndex: "hr_name", width: 96, render: (value, row) => value || (row.status === "PENDING_ASSIGNMENT" ? "待分配" : "—") },
         { title: "截止日期", dataIndex: "deadline", width: 116 },
-        { title: "回写状态", width: 120, render: (_, row) => representativeDeliveryStatus(row) },
+        { title: "回写状态", width: 120, render: (_, row) => representativeDeliveryStatus(row.deliveries) },
         { title: "操作", width: 160, fixed: "right", render: (_, row) => <Space size={4} wrap={false}><Button type="link" style={{ paddingInline: 4 }} onClick={() => navigate(`/recruitment-requests/${row.id}`)}>{row.capabilities.can_review ? "审批" : row.capabilities.can_resubmit ? "修改重提" : "查看"}</Button>{row.capabilities.can_assign && <Button size="small" onClick={() => { setSelected([row]); setAssignOpen(true); }}>分配HR</Button>}</Space> },
       ]} />}
     {assignOpen && <AssignmentDialog requests={selected} onClose={() => setAssignOpen(false)} onChanged={() => { state.reload(); setSelected([]); }} />}

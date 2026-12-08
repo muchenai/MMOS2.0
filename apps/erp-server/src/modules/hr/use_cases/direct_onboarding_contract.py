@@ -334,6 +334,7 @@ def _claim(onboarding_id, preparation):
         has_unresolved_attempt=preparation.existing_task,
     )
     if decision != ContractLaunchDecision.LAUNCH:
+        next_row_details = dict(row.details)
         if contract is not None and decision == ContractLaunchDecision.RECONCILE:
             contract.details = {
                 **contract.details,
@@ -341,11 +342,22 @@ def _claim(onboarding_id, preparation):
                 "retry_blocked_reason": "existing_task",
             }
             contract.save(update_fields=["details", "updated_at"])
+        elif preparation.block_reason:
+            next_row_details["contract_block_reason"] = preparation.block_reason
+            if preparation.contract_type:
+                next_row_details["contract_missing_type"] = preparation.contract_type
+            else:
+                next_row_details.pop("contract_missing_type", None)
+            next_row_details.pop("contract_missing_fields", None)
         elif preparation.missing_fields:
-            missing_list = [dict(item) for item in preparation.missing_fields]
-            if row.details.get("contract_missing_fields") != missing_list:
-                row.details = {**row.details, "contract_missing_fields": missing_list}
-                row.save(update_fields=["details", "updated_at"])
+            next_row_details["contract_missing_fields"] = [
+                dict(item) for item in preparation.missing_fields
+            ]
+            next_row_details.pop("contract_block_reason", None)
+            next_row_details.pop("contract_missing_type", None)
+        if next_row_details != row.details:
+            row.details = next_row_details
+            row.save(update_fields=["details", "updated_at"])
         return (
             ("needs_review" if decision == ContractLaunchDecision.RECONCILE else "waiting"),
             None,
@@ -354,6 +366,9 @@ def _claim(onboarding_id, preparation):
 
     if not preparation.template_payload.get("signTemplateId"):
         return "waiting", None, None
+    contract_type = preparation.contract_type or contract_type_for_person(row.person)
+    employment_type_snapshot = (getattr(row.person, "employment_type", "") or "").strip()
+    sign_template_id = str(preparation.template_payload.get("signTemplateId") or "").strip()
     details = {
         **(contract.details if contract else {}),
         "source": SOURCE,
@@ -361,7 +376,9 @@ def _claim(onboarding_id, preparation):
         "person_id": row.person_id,
         # 入职办理只发起一份合同，办理关联即主合同依据；类型按用工类型映射，未知留空。
         "contract_category": "MAIN",
-        "contract_type": contract_type_for_person(row.person),
+        "contract_type": contract_type,
+        "employment_type_snapshot": employment_type_snapshot,
+        "sign_template_id": sign_template_id,
         "reference": uuid4().hex,
         "state": "launch_pending",
         "launch_claimed_at": timezone.now().isoformat(),
@@ -371,17 +388,33 @@ def _claim(onboarding_id, preparation):
     if contract is None:
         contract = EmploymentContract.objects.create(details=details)
         next_row_details = {**row.details, "direct_contract_id": contract.pk}
-        next_row_details.pop("contract_missing_fields", None)
+        for key in ("contract_missing_fields", "contract_block_reason", "contract_missing_type"):
+            next_row_details.pop(key, None)
         row.details = next_row_details
         row.save(update_fields=["details", "updated_at"])
     else:
         contract.details = details
         contract.save(update_fields=["details", "updated_at"])
-        if "contract_missing_fields" in row.details:
+        clear_keys = ("contract_missing_fields", "contract_block_reason", "contract_missing_type")
+        if any(key in row.details for key in clear_keys):
             next_row_details = dict(row.details)
-            next_row_details.pop("contract_missing_fields", None)
+            for key in clear_keys:
+                next_row_details.pop(key, None)
             row.details = next_row_details
             row.save(update_fields=["details", "updated_at"])
+    record_business_operation(
+        actor=None,
+        action="employment_contract.direct_launch_claimed",
+        object_type="employment_contract",
+        object_id=contract.pk,
+        after={
+            "onboarding_id": row.pk,
+            "person_id": row.person_id,
+            "contract_type": contract_type,
+            "employment_type_snapshot": employment_type_snapshot,
+            "sign_template_id": sign_template_id,
+        },
+    )
     return "claimed", contract.pk, details
 
 

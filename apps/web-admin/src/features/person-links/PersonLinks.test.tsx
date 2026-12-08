@@ -175,13 +175,15 @@ it('preserves the HR-only list and never requests integration data without permi
   get.mockResolvedValue(ok({ count: 1, items: [directory] }));
   render(<AppProviders><MasterDataPage kind="people" capabilities={{ ...EMPTY_CAPABILITIES, operations: { 'hr.view_people': true } }} /></AppProviders>);
   expect(await screen.findByRole('cell', { name: '合成员工' })).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: '身份关联筛选与批量关联' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /维护工具/ })).not.toBeInTheDocument();
+  expect(screen.queryByText('身份批量关联')).not.toBeInTheDocument();
   expect(get.mock.calls.every(([path]) => path === '/api/v1/hr/people')).toBe(true);
 });
 it('switches explicitly to scoped link pagination, preserves HR columns and only selects the current page', async () => {
   get.mockImplementation((path: string, options: { params?: { query?: { offset?: number } } }) => Promise.resolve(ok(path.includes('/person-links/') ? { count: 21, items: [{ ...person, person_id: options.params?.query?.offset ? 13 : 12, person: { ...directory, person_id: options.params?.query?.offset ? 13 : 12 } }] } : { count: 1, items: [directory] })));
   render(<AppProviders><MasterDataPage kind="people" capabilities={caps} /></AppProviders>);
-  fireEvent.click(await screen.findByRole('button', { name: '身份关联筛选与批量关联' }));
+  fireEvent.click(await screen.findByRole('button', { name: /维护工具/ }));
+  fireEvent.click(await screen.findByText('身份批量关联'));
   expect(await screen.findByText(/仅显示同时具备人员、集成读取权限的人员/)).toBeInTheDocument();
   expect(screen.getByRole('columnheader', { name: '公司职位' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('checkbox', { name: '选择人员 12' }));
@@ -247,7 +249,8 @@ it.each(['preview', 'confirm'] as const)('keeps replacement dialog and scoped se
   let denyOld: () => void = () => {};
   const oldResponse = new Promise(resolve => { denyOld = () => resolve({ error: { detail: 'old request denied' }, response: new Response('', { status: 404 }) }); });
   render(<ConfigProvider theme={{ token: { motion: false } }}><AppProviders><MasterDataPage kind="people" capabilities={caps} /></AppProviders></ConfigProvider>);
-  fireEvent.click(await screen.findByRole('button', { name: '身份关联筛选与批量关联' }));
+  fireEvent.click(await screen.findByRole('button', { name: /维护工具/ }));
+  fireEvent.click(await screen.findByText('身份批量关联'));
   fireEvent.click(await screen.findByRole('checkbox', { name: '选择人员 12' }));
   fireEvent.click(screen.getByRole('button', { name: '预检已选人员（1/100）' }));
   if (phase === 'preview') post.mockReturnValueOnce(oldResponse);

@@ -92,6 +92,7 @@ const attendanceStatusLabels: Record<string, string> = {
   BusinessTrip: "出差",
   Trip: "出差",
   Absent: "旷工",
+  NO_RECORD: "无打卡记录",
 };
 
 const attendanceFieldLabels: Record<string, string> = {
@@ -123,6 +124,10 @@ const attendanceFailureLabels: Record<string, string> = {
   attendance_identity_unmapped: "未关联飞书考勤账号",
   attendance_read_failed: "飞书考勤读取失败",
   attendance_not_configured: "未配置飞书考勤应用",
+  attendance_person_mapping_incomplete: "人员主库档案信息不完整，暂无法同步考勤",
+  attendance_employee_type_invalid: "人员用工类型未识别，暂无法同步考勤",
+  attendance_user_not_authorized: "飞书考勤应用未获得该人员权限",
+  attendance_source_unavailable: "飞书考勤数据源暂不可用",
 };
 
 function formatAttendanceStatusLabel(value: string | null | undefined): string {
@@ -146,8 +151,7 @@ function renderAttendanceStatus(value: string | null | undefined) {
 
 function formatFailureReason(reason: string | null | undefined): string {
   if (!reason) return "";
-  const label = attendanceFailureLabels[reason];
-  return label ? `${label}（${reason}）` : reason;
+  return attendanceFailureLabels[reason] ?? "考勤同步异常，请稍后重试";
 }
 
 function formatClockTime(value: unknown, rowDate?: string): string {

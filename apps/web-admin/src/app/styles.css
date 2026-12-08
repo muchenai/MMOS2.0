@@ -217,6 +217,7 @@
 .requirement-focus { padding: 20px 24px; }
 .requirement-focus-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .requirement-focus-heading .ant-tag { margin-inline-end: 0; }
+.hr-approval-table .ant-tag { margin-inline-end: 0; white-space: normal; line-height: 18px; padding-block: 1px; }
 .requirement-focus-facts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, 1fr); gap: 24px; margin: 22px 0 0; }
 .requirement-focus-facts > div { min-width: 0; }
 .requirement-focus-facts > div + div { border-left: 1px solid var(--mmos-divider); padding-left: 24px; }

@@ -51,6 +51,7 @@ type CostListState = {
   month: string;
   search: string;
   position: number | undefined;
+  positionName: string | undefined;
   offset: number;
 };
 
@@ -59,17 +60,20 @@ const defaultCostListState: CostListState = {
   month: '2026-11',
   search: '',
   position: undefined,
+  positionName: undefined,
   offset: 0,
 };
 
 function normalizeCostListState(raw: unknown, fallback: CostListState): CostListState {
   if (!raw || typeof raw !== 'object') return fallback;
   const obj = raw as Record<string, unknown>;
+  const position = typeof obj.position === 'number' && Number.isSafeInteger(obj.position) && obj.position > 0 ? obj.position : undefined;
   return {
     tab: obj.tab === 'current' || obj.tab === 'monthly' || obj.tab === 'changes' ? obj.tab : fallback.tab,
     month: typeof obj.month === 'string' && /^\d{4}-\d{2}$/.test(obj.month) ? obj.month : fallback.month,
     search: typeof obj.search === 'string' ? obj.search : fallback.search,
-    position: typeof obj.position === 'number' && Number.isSafeInteger(obj.position) && obj.position > 0 ? obj.position : undefined,
+    position,
+    positionName: position !== undefined && typeof obj.positionName === 'string' && obj.positionName ? obj.positionName : undefined,
     offset: typeof obj.offset === 'number' && Number.isInteger(obj.offset) && obj.offset >= 0 ? obj.offset : fallback.offset,
   };
 }
@@ -80,7 +84,7 @@ function CostList({ caps, fields, onBack }: { caps: NonNullable<Capabilities['po
   const [listState, setListState] = usePersistedState<CostListState>('finance.positionCosts.list', defaultCostListState, {
     normalize: normalizeCostListState,
   });
-  const { tab, month, search, position, offset } = listState;
+  const { tab, month, search, position, positionName, offset } = listState;
   const effectiveMonth = canFilterMonth ? month || '2026-11' : '';
   const [dialog, setDialog] = useState<'batch' | 'import'>();
   const [deletion, setDeletion] = useState<Schema['PositionCostEnvelopeCommand']>();
@@ -160,7 +164,7 @@ function CostList({ caps, fields, onBack }: { caps: NonNullable<Capabilities['po
   const hasFilters = (canFilterMonth && effectiveMonth !== '2026-11') || (canFilterSearch && Boolean(search)) || position !== undefined;
   const clearFilters = () => {
     state.reload();
-    setListState(prev => ({ ...prev, month: '2026-11', search: '', position: undefined, offset: 0 }));
+    setListState(prev => ({ ...prev, month: '2026-11', search: '', position: undefined, positionName: undefined, offset: 0 }));
   };
   const footer = tab === 'changes'
     ? changed.data ? <>
@@ -172,7 +176,7 @@ function CostList({ caps, fields, onBack }: { caps: NonNullable<Capabilities['po
       <span className="erp-scroll-list-total">共 {state.data.total} 条</span>
     </> : undefined;
   return <div className="position-costs"><ScrollableListPage title="岗位成本" showTitle={false} activeKey={tab}
-    onTabChange={key => { state.reload(); changed.reload(); setListState(prev => ({ ...prev, tab: key as typeof tab, position: undefined, offset: 0 })); pollCount.current = 0; }}
+    onTabChange={key => { state.reload(); changed.reload(); setListState(prev => ({ ...prev, tab: key as typeof tab, position: undefined, positionName: undefined, offset: 0 })); pollCount.current = 0; }}
     tabs={[{ key: 'current', label: '适用标准' }, { key: 'monthly', label: '月度维护' }, { key: 'changes', label: '变更记录' }]}
     actions={<Space wrap>
       <Button onClick={onBack}>返回成本级别</Button>
@@ -180,10 +184,15 @@ function CostList({ caps, fields, onBack }: { caps: NonNullable<Capabilities['po
       {caps.import_position_costs && <Button onClick={() => setDialog('import')}>导入历史数据</Button>}
       <Button onClick={saved}>刷新</Button>
     </Space>}
-    filters={tab !== 'changes' && (canFilterMonth || canFilterSearch) ? <FilterPanel onClear={hasFilters ? clearFilters : undefined}>
-      {canFilterMonth && <><label htmlFor="cost-month">适用月份</label><DatePicker id="cost-month" picker="month" maxDate={dayjs('2026-11-30')} allowClear={false} value={effectiveMonth ? dayjs(`${effectiveMonth}-01`) : null} onChange={value => { state.reload(); setListState(prev => ({ ...prev, month: value ? value.format('YYYY-MM') : prev.month, offset: 0 })); }} /></>}
-      {canFilterSearch && <Input aria-label="搜索岗位" placeholder="搜索岗位" allowClear value={search} onChange={event => { state.reload(); setListState(prev => ({ ...prev, search: event.target.value, position: undefined, offset: 0 })); }} />}
-    </FilterPanel> : undefined}
+    filters={tab === 'changes'
+      ? (position != null ? <FilterPanel>
+          <span>当前仅查看岗位：{(canReadField(fields, 'position_name') ? positionName : undefined) ?? `岗位 ${position}`} 的变更记录</span>
+          <Button onClick={() => { setListState(prev => ({ ...prev, position: undefined, positionName: undefined, offset: 0 })); pollCount.current = 0; }}>查看全部岗位</Button>
+        </FilterPanel> : undefined)
+      : (canFilterMonth || canFilterSearch) ? <FilterPanel onClear={hasFilters ? clearFilters : undefined}>
+          {canFilterMonth && <><label htmlFor="cost-month">适用月份</label><DatePicker id="cost-month" picker="month" maxDate={dayjs('2026-11-30')} allowClear={false} value={effectiveMonth ? dayjs(`${effectiveMonth}-01`) : null} onChange={value => { state.reload(); setListState(prev => ({ ...prev, month: value ? value.format('YYYY-MM') : prev.month, offset: 0 })); }} /></>}
+          {canFilterSearch && <Input aria-label="搜索岗位" placeholder="搜索岗位" allowClear value={search} onChange={event => { state.reload(); setListState(prev => ({ ...prev, search: event.target.value, position: undefined, positionName: undefined, offset: 0 })); }} />}
+        </FilterPanel> : undefined}
     footer={footer}>
     {tab === 'changes' ? (!changed.data ? <ResourceState error={changed.error} reload={changed.reload} /> : <Table<Schema['PositionCostChangeRow']> rowKey="change_id" dataSource={changed.data.items} loading={changed.loading} scroll={{ x: 900 }} pagination={false} expandable={{ expandedRowRender: row => <PositionCostImpactPreview preview={{ field_access: row.field_access, digest: '', commands: row.commands, groups: [{ field_access: row.field_access, position_id: row.position_id, before_version: row.before_version, before: row.before, after: row.after, intervals: row.intervals, error: null }] }} /> }} columns={[
       { title: '岗位', render: (_, row) => row.after[0]?.position_name ?? row.before[0]?.position_name ?? `岗位 ${row.position_id}` },
@@ -206,7 +215,7 @@ function CostList({ caps, fields, onBack }: { caps: NonNullable<Capabilities['po
       { title: '适用月份', dataIndex: 'effective_month', render: (value, row) => <>{value} {row.is_carried && <Tag>沿用</Tag>}</> },
       { title: '日成本(元/人天)', dataIndex: 'daily_cost', align: 'right', render: value => <span className="cost-number">{value ?? '待补齐'}</span> },
       { title: '小时成本(元/小时)', align: 'right', render: (_, row) => !canReadField(row.field_access, 'hourly_cost') ? '无权限' : row.hourly_cost === null ? '缺失' : <Tooltip title={`精确小时成本：${row.hourly_cost}`}><span className="cost-number">{row.hourly_cost_display}</span></Tooltip> },
-      { title: '操作', render: (_, row) => <>{row.position_id && <Button type="link" onClick={() => { setListState(prev => ({ ...prev, position: row.position_id!, tab: 'changes', offset: 0 })); pollCount.current = 0; }}>查看变更记录</Button>}{caps.delete_position_costs && deletionCommand(row, effectiveMonth) && <Button type="link" onClick={() => setDeletion(deletionCommand(row, effectiveMonth))}>删除</Button>}</> },
+      { title: '操作', render: (_, row) => <>{row.position_id && <Button type="link" onClick={() => { setListState(prev => ({ ...prev, position: row.position_id!, positionName: row.position_name ?? undefined, tab: 'changes', offset: 0 })); pollCount.current = 0; }}>查看变更记录</Button>}{caps.delete_position_costs && deletionCommand(row, effectiveMonth) && <Button type="link" onClick={() => setDeletion(deletionCommand(row, effectiveMonth))}>删除</Button>}</> },
     ]} />)}
   </ScrollableListPage>
   {deletion && caps.delete_position_costs && <PositionCostDelete command={deletion} onClose={() => setDeletion(undefined)} onSaved={saved} onDenied={denied} />}

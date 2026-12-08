@@ -9,7 +9,7 @@ from pydantic import BeforeValidator, ConfigDict, Field, StringConstraints
 
 from modules.iam.types import FinanceFieldAccessMap
 
-from .cash_schemas import cash_money
+from .cash_schemas import MAX_BUSINESS_MONEY, cash_money
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 
@@ -20,7 +20,13 @@ class CashOpeningPreviewInput(Schema):
     opening_amount: Annotated[
         Decimal,
         BeforeValidator(cash_money),
-        Field(max_digits=18, decimal_places=2, allow_inf_nan=False),
+        Field(
+            ge=-MAX_BUSINESS_MONEY,
+            le=MAX_BUSINESS_MONEY,
+            max_digits=14,
+            decimal_places=2,
+            allow_inf_nan=False,
+        ),
     ]
     reason: str = Field(default="", max_length=1000)
     evidence_reference: Text

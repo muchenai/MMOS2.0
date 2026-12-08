@@ -1,8 +1,12 @@
+import json
+from contextlib import closing
 from datetime import timedelta
+from hashlib import sha256
 from io import BytesIO
 
 import pytest
 from django.core.exceptions import PermissionDenied
+from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.utils import timezone
 from ninja.errors import HttpError
@@ -10,7 +14,12 @@ from pypdf import PdfWriter
 from tests.granular_helpers import create_ready_actor, grant_operation
 
 from modules.hr import services
-from modules.hr.models import ContractRenewal, RenewalNotification, RenewalSigningAttempt
+from modules.hr.models import (
+    ContractRenewal,
+    EmploymentContract,
+    RenewalNotification,
+    RenewalSigningAttempt,
+)
 from modules.hr.tests.test_contract_renewals import _actor, _renewal
 from modules.hr.use_cases import renewal_notifications, renewal_signing_basis
 from modules.integration.direct_contract_types import DirectContractResult
@@ -143,8 +152,8 @@ def test_renewal_ledger_hide_preserves_real_signing_and_archive(execution):
     actor, person, record, provider = execution
     for code in (
         "hr.view_person_sensitive_profile",
-        "annotation.view_bank_accounts",
-        "payroll.view_current_position_costs",
+        "hr.view_person_bank_details",
+        "hr.view_person_salary",
     ):
         grant_operation(person, code)
     provider.completed = True
@@ -261,13 +270,81 @@ def test_renewal_detail_and_pdf_enforce_independent_sensitive_permissions(execut
         services.renewal_pdf(other, record.pk)
     for code in (
         "hr.view_person_sensitive_profile",
-        "annotation.view_bank_accounts",
-        "payroll.view_current_position_costs",
+        "hr.view_person_bank_details",
+        "hr.view_person_salary",
     ):
         grant_operation(person, code)
     response = services.renewal_pdf(actor, record.pk)
     assert response.status_code == 200
     response.close()
+
+
+def test_renewal_bank_levels_and_pdf_export_use_the_signed_snapshot(execution, settings):
+    _, employee, record, provider = execution
+    provider.completed = True
+    services.process_renewal_signing(record.pk, provider=provider)
+    attempt = record.signing_attempts.get()
+    materials = {
+        "bank": "测试银行",
+        "bank_account": "6200 0000 0000 7349",
+        "bank_branch": "测试分行",
+    }
+    attempt.snapshot["context"]["materials"] = materials.copy()
+    attempt.save(update_fields=["snapshot"])
+    viewer, operator = _actor(settings, suffix="renew-bank-levels")
+    for code in (
+        "hr.view_employmentcontract_original",
+        "hr.view_person_sensitive_profile",
+        "hr.view_person_salary",
+        "annotation.view_bank_accounts",
+    ):
+        grant_operation(operator, code)
+
+    def signing_fields():
+        detail = services.contract_renewal_detail(viewer, record.pk)
+        return {f["key"]: f["value"] for f in detail["signing_fields"] if f["key"] in materials}
+
+    assert signing_fields() == dict.fromkeys(materials)
+    summary = grant_operation(operator, "hr.view_person_bank_summary")
+    assert signing_fields() == {"bank": None, "bank_account": "****7349", "bank_branch": None}
+    attempt.snapshot["context"]["materials"]["bank_account"] = "1234"
+    attempt.save(update_fields=["snapshot"])
+    assert signing_fields()["bank_account"] is None
+    attempt.snapshot["context"]["materials"] = materials.copy()
+    attempt.save(update_fields=["snapshot"])
+    with pytest.raises(PermissionDenied):
+        services.renewal_contract_pdf(viewer, attempt.contract_id)
+    with pytest.raises(PermissionDenied):
+        services.view_historical_contract_pdf(viewer, attempt.contract_id, download=False)
+    ledger = services.list_historical_contracts(viewer, search="", offset=0, person_id=employee.pk)
+    assert not ledger["items"][0]["can_view_original"]
+
+    summary.delete()
+    grant_operation(operator, "hr.view_person_bank_details", "self")
+    assert signing_fields() == dict.fromkeys(materials)
+    grant_operation(operator, "hr.view_person_bank_details")
+    assert signing_fields() == materials
+    preview = services.renewal_contract_pdf(viewer, attempt.contract_id)
+    # 直接调用服务，没有 HTTP 请求生命周期；只关闭文件，不触发 request_finished。
+    with preview.file_to_stream:
+        assert b"".join(preview.streaming_content).startswith(b"%PDF")
+    with pytest.raises(PermissionDenied):
+        services.renewal_pdf(viewer, record.pk, download=True)
+    with pytest.raises(PermissionDenied):
+        services.export_historical_contracts(viewer, [attempt.contract_id])
+    grant_operation(operator, "hr.export_employmentcontracts")
+    download = services.renewal_pdf(viewer, record.pk, download=True)
+    with download.file_to_stream:
+        assert download["Content-Disposition"].startswith("attachment")
+        assert b"".join(download.streaming_content).startswith(b"%PDF")
+    archive = services.export_historical_contracts(viewer, [attempt.contract_id])
+    with archive.file_to_stream:
+        assert archive.status_code == 200 and b"".join(archive.streaming_content).startswith(b"PK")
+    grant_operation(operator, "hr.view_person_salary", effect="deny")
+    with pytest.raises(PermissionDenied):
+        services.renewal_pdf(viewer, record.pk)
+    with pytest.raises(PermissionDenied):
+        services.export_historical_contracts(viewer, [attempt.contract_id])
 
 
 def test_notification_deduplication_failures_and_retries_do_not_undo_business(
@@ -377,8 +454,8 @@ def test_completed_renewal_is_readable_from_person_contract_registry(execution):
     actor, person, record, provider = execution
     for code in (
         "hr.view_person_sensitive_profile",
-        "annotation.view_bank_accounts",
-        "payroll.view_current_position_costs",
+        "hr.view_person_bank_details",
+        "hr.view_person_salary",
     ):
         grant_operation(person, code)
     provider.completed = True
@@ -472,6 +549,113 @@ def test_card_replay_checks_salary_basis_and_employee_binding(execution, monkeyp
     assert "日薪标准" in str(changed.value)
     record.refresh_from_db()
     assert record.details["employee_decision"] is None
+
+
+def test_employee_confirms_own_salary_without_a_field_grant_and_pm_receives_no_pay(
+    settings, monkeypatch, client
+):
+    from tests.granular_helpers import activate_granular_permissions
+
+    from modules.approval import services as approval_services
+    from modules.approval.models import ApprovalTask
+
+    activate_granular_permissions()
+    employee_actor, employee = create_ready_actor(settings, suffix="employee-salary-consent")
+    manager_actor, manager = create_ready_actor(settings, suffix="manager-salary-consent")
+    employee.manager = manager
+    employee.save(update_fields=["manager"])
+    record = _renewal(employee)
+    salary = {
+        "amount": "231.42",
+        "unit": "元/天",
+        "source_record_id": "test-pay",
+        "mapping_digest": "test-map",
+    }
+    monkeypatch.setattr(renewal_signing_basis, "current_salary", lambda person: salary.copy())
+    mine = services.contract_renewal_todo_detail(employee_actor, record.pk)
+    assert mine["salary_basis"] and mine["salary_amount"] == "231.42"
+    result = services.record_contract_renewal_employee_decision(
+        employee_actor,
+        record.pk,
+        decision="renew",
+        expected_round=1,
+        expected_version=1,
+        expected_salary_basis=mine["salary_basis"],
+    )
+    assert result["stage"] == "待PM确认" and result["salary_amount"] == "231.42"
+    task = ApprovalTask.objects.get(
+        instance__approval_type="HR_CONTRACT_RENEWAL", instance__object_id=record.pk
+    )
+    grant_operation(manager, "payroll.view_current_position_costs")
+    grant_operation(manager, "hr.record_renewal_salary")
+    detail = approval_services.todo_detail(manager_actor, task.pk)
+    assert detail["renewal"]["can_record_pm_decision"]
+    assert detail["renewal"]["salary_amount"] is None and detail["renewal"]["salary_basis"] is None
+    assert "231.42" not in json.dumps(detail, default=str)
+    assert detail["submitted_snapshot"] == task.details["snapshot"]
+    assert detail["submitted_snapshot"]["renewal_stage"] == "待PM确认"
+    assert detail["submitted_snapshot"]["employee_decision"] == "同意续签"
+    grant_operation(manager, "hr.view_person_salary")
+    assert services.contract_renewal_todo_detail(manager_actor, record.pk)["salary_amount"] is None
+
+    from modules.iam.models import FeishuIdentity
+
+    client.force_login(manager_actor)
+    session = client.session
+    session["iam_identity_id"] = FeishuIdentity.objects.get(user=manager_actor).pk
+    session["iam_auth_version"] = manager_actor.auth_version
+    session.save()
+    original = task.details["snapshot"].copy()
+    private = {"history": [{"salary": "231.42", "bank_account": "snapshot-private"}]}
+    task.details["snapshot"].update(
+        round=1,
+        stage="待PM确认",
+        salary_snapshot=private,
+        manager_assignment_history=[private],
+        person_name=private,
+        initiator_department=[private],
+        customer_name="snapshot-private",
+        project_name="snapshot-private",
+        project_id=private,
+    )
+    task.save(update_fields=["details"])
+    base = "/api/v1/approvals/"
+    detail_response = client.get(f"{base}todos/{task.pk}")
+    todos_response = client.get(base + "todos")
+    inbox_response = client.get(base + "pending-inbox")
+    for response in (detail_response, todos_response, inbox_response):
+        assert response.status_code == 200
+        assert b"snapshot-private" not in response.content and b"231.42" not in response.content
+    detail = detail_response.json()
+    original.pop("person_name")
+    original.pop("initiator_department")
+    assert detail["submitted_snapshot"] == {**original, "round": 1, "stage": "待PM确认"}
+    todo = next(item for item in todos_response.json()["items"] if item["id"] == task.pk)
+    inbox = next(
+        item for item in inbox_response.json()["items"] if item["key"] == f"APPROVAL:{task.pk}"
+    )
+    for item in (detail, todo, inbox["approval"]):
+        assert item["title"] == "续签确认：待核对人员"
+        assert item["round"] == 1 and item["project_id"] is None
+        assert item["customer_name"] == item["initiator_department_name"] == ""
+    task.refresh_from_db()
+    assert task.details["snapshot"]["salary_snapshot"] == private
+
+
+def test_legacy_renewal_todo_retains_submitted_snapshot(settings):
+    from modules.approval import services as approval
+
+    actor, person = create_ready_actor(settings, suffix="legacy-renewal-snapshot")
+    record = _renewal(person, stage="待PM确认", employee_decision="同意续签")
+    task = approval.open_business_task(
+        approval_type="HR_CONTRACT_RENEWAL",
+        object_type="contract_renewal",
+        object_id=record.pk,
+        initiator_id=actor.pk,
+        round=1,
+        snapshot={"person_name": person.name, "old_format": {"entries": ["legacy-value"]}},
+    )
+    assert approval.todo_detail(actor, task.pk)["submitted_snapshot"] == task.details["snapshot"]
 
 
 def test_unchanged_signing_polls_do_not_duplicate_business_history(execution):
@@ -573,15 +757,9 @@ def test_detail_and_signing_action_serialize_through_real_session_http(execution
     assert action.status_code == 200 and action.json() == {"queued": True}
 
 
-def test_manual_completion_keeps_confirmed_actual_salary_company_and_contract(execution):
-    from hashlib import sha256
-
-    from django.core.files.base import ContentFile
-
-    from modules.hr.models import EmploymentContract
-
-    actor, person, record, provider = execution
-    grant_operation(person, "payroll.view_current_position_costs")
+@pytest.fixture
+def manual_contract(execution):
+    _, person, record, provider = execution
     record.details.update(stage="人事办理中", employee_type="全职", salary_snapshot=None)
     record.save()
     contract = EmploymentContract.objects.create(
@@ -600,6 +778,16 @@ def test_manual_completion_keeps_confirmed_actual_salary_company_and_contract(ex
         f"hr/direct-contracts/{contract.pk}/{sha256(pdf).hexdigest()}.pdf", ContentFile(pdf)
     )
     contract.save(update_fields=["details"])
+    return contract
+
+
+def test_manual_completion_keeps_confirmed_actual_salary_company_and_contract(
+    execution, manual_contract
+):
+    actor, person, record, _ = execution
+    contract = manual_contract
+    grant_operation(person, "hr.record_renewal_salary")
+    grant_operation(person, "hr.view_person_salary")
     with pytest.raises(HttpError, match="薪资"):
         services.complete_contract_renewal_from_contract(
             actor, record.pk, contract_id=contract.pk, reason="按合同登记"
@@ -622,6 +810,115 @@ def test_manual_completion_keeps_confirmed_actual_salary_company_and_contract(ex
         services.complete_contract_renewal_from_contract(
             actor, record.pk, contract_id=contract.pk + 1, reason="另一份合同"
         )
+
+
+def test_manual_salary_write_is_scoped_and_does_not_echo_other_employees_pay(
+    execution, manual_contract, settings, client
+):
+    from modules.audit.models import BusinessOperation
+    from modules.iam.models import FeishuIdentity
+
+    _, employee, record, _ = execution
+    actor, operator = _actor(settings, suffix="manual-salary-operator")
+    change = grant_operation(operator, "hr.change_employmentcontract")
+    original = grant_operation(operator, "hr.view_employmentcontract_original")
+    grant_operation(operator, "payroll.view_current_position_costs")
+    grant_operation(operator, "hr.export_employmentcontracts")
+    client.force_login(actor)
+    session = client.session
+    session["iam_identity_id"] = FeishuIdentity.objects.get(user=actor).pk
+    session["iam_auth_version"] = actor.auth_version
+    session.save()
+    path = f"/api/v1/hr/contract-renewals/{record.pk}"
+    payload = {
+        "contract_id": manual_contract.pk,
+        "salary_amount": "5792.35",
+        "salary_unit": "元/月",
+        "signing_company": "测试签署单位",
+        "reason": "按已签合同登记",
+    }
+
+    def complete():
+        return client.post(path + "/manual-complete", payload, content_type="application/json")
+
+    record.details.update(
+        salary_snapshot={"amount": "168.73", "unit": "元/天"},
+        round_history=[{"round_no": 1, "salary_snapshot": {"amount": "old-round-salary"}}],
+    )
+    record.save(update_fields=["details"])
+    RenewalNotification.objects.create(
+        renewal=record,
+        round_no=1,
+        event_key="previous-notice",
+        recipient=operator,
+        recipient_role="HR",
+        scheduled_for=timezone.now(),
+        delivery_history=[{"state": "SENT", "payload": {"salary": "old-notice-salary"}}],
+    )
+    assert client.get(path).json()["salary_amount"] is None
+    assert complete().status_code == 403
+    read = grant_operation(operator, "hr.view_person_salary")
+    detail = client.get(path).json()
+    assert detail["salary_amount"] == "168.73" and not detail["can_record_manual_salary"]
+    assert complete().status_code == 403
+    read.delete()
+    grant_operation(operator, "hr.record_renewal_salary", "self")
+    assert complete().status_code == 403
+    grant_operation(operator, "hr.record_renewal_salary")
+    original.delete()
+    assert not client.get(path).json()["can_record_manual_salary"]
+    assert complete().status_code == 403
+    grant_operation(operator, "hr.view_employmentcontract_original")
+    change.delete()
+    assert complete().status_code == 403
+    grant_operation(operator, "hr.change_employmentcontract")
+    record.refresh_from_db()
+    manual_contract.refresh_from_db()
+    assert (
+        record.details["stage"] == "人事办理中" and "salary_snapshot" not in manual_contract.details
+    )
+    assert client.get(path).json()["can_record_manual_salary"]
+
+    result = complete()
+    assert result.status_code == 200 and result.json()["stage"] == "已完成"
+    for response in (result, client.get(path), complete()):
+        assert response.status_code == 200
+        detail = response.json()
+        assert all(
+            detail[key] is None
+            for key in (
+                "salary_amount",
+                "salary_unit",
+                "salary_captured_at",
+                "salary_basis",
+                "salary_issue",
+                "pdf_url",
+            )
+        )
+        for private in ("5792.35", "168.73", "old-round-salary", "old-notice-salary"):
+            assert private not in response.content.decode()
+    record.refresh_from_db()
+    manual_contract.refresh_from_db()
+    assert record.details["salary_snapshot"] == manual_contract.details["salary_snapshot"]
+    assert record.details["salary_snapshot"]["amount"] == "5792.35"
+    assert record.details["salary_snapshot"]["recorded_by"] == actor.pk
+    audit = BusinessOperation.objects.get(
+        action="contract_renewal.manual_result_recorded", object_id=record.pk
+    )
+    assert "5792.35" not in json.dumps([audit.before, audit.after])
+    historical = f"/api/v1/hr/historical-contracts/{manual_contract.pk}/pdf"
+    assert client.get(historical, {"download": "false"}).status_code == 403
+    with pytest.raises(PermissionDenied):
+        services.export_historical_contracts(actor, [manual_contract.pk])
+    ledger = services.list_historical_contracts(actor, search="", offset=0, person_id=employee.pk)
+    assert (
+        not ledger["items"][0]["can_view_original"]
+        and not ledger["items"][0]["can_download_original"]
+    )
+    grant_operation(operator, "hr.view_person_salary")
+    assert client.get(path).json()["salary_amount"] == "5792.35"
+    with closing(client.get(historical, {"download": "false"})) as allowed:
+        assert allowed.status_code == 200
 
 
 def test_vendor_termination_seen_before_hr_request_can_be_reconciled(execution):

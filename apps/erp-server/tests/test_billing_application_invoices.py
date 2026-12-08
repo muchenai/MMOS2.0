@@ -329,3 +329,43 @@ def test_paid_application_does_not_reserve_later_approved_balance(billing_scenar
     )
     assert response.status_code == 200, response.content
     assert Decimal(response.json()["total_amount"]) == Decimal("20.00")
+
+
+@pytest.mark.parametrize("field", ["quantity", "unit_price"])
+@pytest.mark.parametrize("bad_value", ["0", "0.0000", "-1", "001", "100000000000000", "1.12345"])
+def test_invoice_schema_rejects_non_positive_or_oversized_measure(field, bad_value):
+    from modules.annotation.settlement_schemas import BillingApplicationInvoiceCreate
+
+    with pytest.raises(ValidationError):
+        BillingApplicationInvoiceCreate.model_validate(
+            {
+                "application_id": 1,
+                "version": 1,
+                "invoice_no": "TEST-MEASURE",
+                "issued_on": "2026-11-10",
+                "invoice_file_id": 1,
+                "idempotency_key": "test-measure",
+                field: bad_value,
+            }
+        )
+
+
+def test_invoice_schema_accepts_positive_trimmed_measure():
+    from decimal import Decimal
+
+    from modules.annotation.settlement_schemas import BillingApplicationInvoiceCreate
+
+    parsed = BillingApplicationInvoiceCreate.model_validate(
+        {
+            "application_id": 1,
+            "version": 1,
+            "invoice_no": "TEST-MEASURE-OK",
+            "issued_on": "2026-11-10",
+            "invoice_file_id": 1,
+            "idempotency_key": "test-measure-ok",
+            "quantity": " 10.2500 ",
+            "unit_price": "99999999999999.9999",
+        }
+    )
+    assert parsed.quantity == Decimal("10.2500")
+    assert parsed.unit_price == Decimal("99999999999999.9999")

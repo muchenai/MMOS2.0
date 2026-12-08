@@ -62,7 +62,7 @@ export function RecruitmentRequestForm({ options, initial, projectId, lockProjec
       }} options={options.ownerships.map(item => ({ value: `${item.type}:${item.id}`, label: `${normalizeDeptName(item.name)}（${item.type === "PROJECT" ? "项目" : "职能部门"}）` }))} /></Form.Item>}</Col>
       {formFields.filter(([name]) => !conditional.has(name) || options.conditional_fields.includes(name)).map(([name, label, kind]) => {
         const required = !optional.has(name) || options.required_conditional_fields.includes(name);
-        const input = kind === "number" ? <InputNumber min={1} step={1} changeOnBlur={false} style={{ width: "100%" }} />
+        const input = kind === "number" ? <InputNumber step={1} changeOnBlur={false} style={{ width: "100%" }} />
           : kind === "select" || kind === "multi" ? <Select allowClear={!required} showSearch optionFilterProp="label" mode={kind === "multi" ? "multiple" : undefined} options={[...new Set(options.fixed_options[name] ?? [])].map(value => ({ value, label: value }))} />
           : kind === "people" ? <Select mode="multiple" showSearch optionFilterProp="label" options={choices(options.reviewers)} />
           : kind === "date" ? <DateInput /> : <Input.TextArea autoSize={{ minRows: 1, maxRows: 5 }} maxLength={4000} />;
@@ -77,7 +77,7 @@ export function RecruitmentRequestForm({ options, initial, projectId, lockProjec
               const error = value && validateRecruitmentDates(form.getFieldValue("earliest_entry_date") ?? "", value, today);
               return error ? Promise.reject(new Error(error)) : Promise.resolve();
             } }] : []),
-            ...(kind === "text" && required ? [{ whitespace: true, message: `请填写${label}` }] : []),
+            ...((kind === "text" || kind === "url") && required ? [{ whitespace: true, message: `请填写${label}` }] : []),
           ]}>{input}</Form.Item></Col>;
       })}
     </Row>

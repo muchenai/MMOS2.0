@@ -53,7 +53,8 @@ const catalog = {
   initiationMethod: { DIRECT: neutral("直接立项"), REVIEW: neutral("审核立项") },
   todo: {
     PENDING: attention("待处理"), APPROVED: success("已通过"),
-    RETURNED: error("已退回"), CANCELLED: neutral("已取消"),
+    REJECTED: error("已驳回"),
+    RETURNED: error("已退回"), CANCELLED: neutral("已取消"), CANCELED: neutral("已取消"),
   },
   quotation: {
     WAITING_QUOTE: attention("待报价"), DRAFT: neutral("草稿"),

@@ -377,7 +377,7 @@ it('requires an explicit weekday and time before enabling a configured source', 
   render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, finance_fields: { contract: fullFinanceAccess("contract") }, contracts: { configure: true } }} /></AppProviders>);
   fireEvent.click(screen.getByRole('button', { name: '同步管理' }));
   fireEvent.click(await screen.findByRole('button', { name: '编辑调度' }));
-  fireEvent.click(screen.getByRole('checkbox', { name: '启用每周同步' }));
+  fireEvent.click(screen.getByRole('switch', { name: '启用每周同步' }));
   expect(screen.getByRole('button', { name: '保存调度' })).toBeDisabled();
 });
 
@@ -833,4 +833,26 @@ it('persists HistoricalContractsDrawer filters across close and reopen', async (
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   fireEvent.click(screen.getByRole('button', { name: '历史合同' }));
   expect(await screen.findByRole('searchbox', { name: '姓名或员工编号' })).toHaveValue('历史人员');
+});
+
+it('opens the historical contract add modal on LAN HTTP without crypto.randomUUID', async () => {
+  const webCrypto = globalThis.crypto;
+  vi.stubGlobal('crypto', { getRandomValues: webCrypto.getRandomValues.bind(webCrypto) });
+  try {
+    get.mockImplementation((path: string) => Promise.resolve({
+      data: path === '/api/v1/hr/historical-contracts'
+        ? { count: 0, can_add: true, items: [] }
+        : path === '/api/v1/hr/historical-contracts/people'
+          ? [{ id: 10, label: '员工甲 (E010)' }]
+          : [],
+      response: new Response(),
+    }));
+    render(<AppProviders><OnboardingContracts navigate={vi.fn()} canReadHistory /></AppProviders>);
+    fireEvent.click(await screen.findByRole('button', { name: '历史合同' }));
+    fireEvent.click(await screen.findByRole('button', { name: '补录合同' }));
+    const modal = await screen.findByText('补录历史合同', { selector: '.ant-modal-title' });
+    expect(modal).toBeInTheDocument();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

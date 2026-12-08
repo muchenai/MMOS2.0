@@ -34,6 +34,7 @@ function normalizeApprovalQuery(raw: unknown, fallback: ApprovalQuery): Approval
     limit,
   };
   if (typeof candidate.approval_type === 'string') next.approval_type = candidate.approval_type;
+  if (typeof candidate.form_kind === 'string' && candidate.form_kind) next.form_kind = candidate.form_kind;
   if (typeof candidate.feishu_status === 'string') next.feishu_status = candidate.feishu_status;
   if (typeof candidate.erp_status === 'string') next.erp_status = candidate.erp_status;
   if (typeof candidate.received_from === 'string' && candidate.received_from) next.received_from = candidate.received_from;
@@ -67,6 +68,17 @@ const FORM_COLUMN_TITLES: Partial<Record<NonNullable<ApprovalQuery['approval_typ
   PROBATION_CONVERSION: '转正概况',
   LEAVE: '请假内容',
   OVERTIME: '加班内容',
+};
+
+const FORM_KIND_LABELS: Partial<Record<NonNullable<ApprovalQuery['approval_type']>, string>> = {
+  LEAVE: '假期类型',
+  OVERTIME: '加班类型',
+  BUSINESS_TRIP: '出差类型',
+  REMOTE_WORK: '申请类型',
+  POSITION_TRANSFER: '变动类型',
+  SALARY_ADJUSTMENT: '薪资变动类型',
+  PROBATION_CONVERSION: '转正/评定',
+  PERSONAL_INFO_CHANGE: '变更项目',
 };
 
 const typeOptions = [
@@ -129,12 +141,22 @@ export function ApprovalTable({
   const effectiveTitle = (approvalType && EFFECTIVE_COLUMN_LABELS[approvalType]) || '生效时间';
   const formTitle = (approvalType && FORM_COLUMN_TITLES[approvalType]) || '申请内容';
   const columns = [
-    { title: '审批编号', dataIndex: 'serial_number', width: 122, ellipsis: true, render: (value: string | null, row: Schema['ApprovalDisplayEntry']) => <>{row.instance_code.startsWith('LOCAL-TEST-') && <Tag color="blue">本地测试</Tag>} {value ?? '待读取'}</> },
-    ...(!approvalType ? [{ title: '审批类型', dataIndex: 'approval_type', width: 96, render: (value: string) => <EnumTag domain="hrApprovalType" value={value} /> }] : []),
-    { title: '工号', dataIndex: 'employee_no', width: 124, onCell: () => ({ style: { whiteSpace: 'nowrap' } }), render: (value: string | null) => value ?? '未匹配' },
-    { title: '姓名', dataIndex: 'person_name', width: 78, ellipsis: true, render: (value: string | null) => value ?? '未匹配' },
+    {
+      title: '审批编号',
+      dataIndex: 'serial_number',
+      width: 126,
+      ellipsis: true,
+      render: (value: string | null, row: Schema['ApprovalDisplayEntry']) => (
+        <>
+          {row.instance_code.startsWith('LOCAL-TEST-') && <Tag color="blue">本地测试</Tag>} {value ?? '待读取'}
+        </>
+      ),
+    },
+    ...(!approvalType ? [{ title: '审批类型', dataIndex: 'approval_type', width: 112, render: (value: string) => <EnumTag domain="hrApprovalType" value={value} /> }] : []),
+    { title: '工号', dataIndex: 'employee_no', width: 116, onCell: () => ({ style: { whiteSpace: 'nowrap' } }), render: (value: string | null) => value ?? '未匹配' },
+    { title: '姓名', dataIndex: 'person_name', width: 72, ellipsis: true, render: (value: string | null) => value ?? '未匹配' },
     ...(showForm ? [{
-      title: formTitle, key: 'form_detail', width: 164,
+      title: formTitle, key: 'form_detail', width: 152,
       render: (_: unknown, row: Schema['ApprovalDisplayEntry']) => {
         if (!row.form_detail) return '—';
         const summary = formSummary(row.form_detail);
@@ -144,15 +166,16 @@ export function ApprovalTable({
         </div>;
       },
     }] : []),
-    { title: '飞书审批状态', dataIndex: 'feishu_status', width: 84, render: (value: string) => <EnumTag domain="feishuApproval" value={value} /> },
-    ...(showErpStatus ? [{ title: '系统同步状态', dataIndex: 'erp_status', width: 92, render: (value: string) => <EnumTag domain="hrExecution" value={value} /> }] : []),
-    { title: '接收时间', dataIndex: 'received_at', width: 132, render: formatDateTime },
-    ...(showEffective ? [{ title: effectiveTitle, dataIndex: 'effective_at', width: 104, render: (_: unknown, row: Schema['ApprovalDisplayEntry']) => formatEffectiveValue(row) }] : []),
-    { title: '处理说明', key: 'processing', width: 110, ellipsis: true, render: (_: unknown, row: Schema['ApprovalDisplayEntry']) => row.execution_error || ({ approval_subject_unmatched: '飞书身份与人员主库关联待核对', approval_subject_missing: '来源业务人员身份待核对', approval_subject_ambiguous: '来源包含多名业务人员，归属待核对' } as Record<string, string>)[row.metadata_error_code] || (row.metadata_status === 'FAILED' ? '来源资料读取失败' : '—') },
+    { title: '飞书审批状态', dataIndex: 'feishu_status', width: 96, render: (value: string) => <EnumTag domain="feishuApproval" value={value} /> },
+    ...(showErpStatus ? [{ title: '系统同步状态', dataIndex: 'erp_status', width: 114, render: (value: string) => <EnumTag domain="hrExecution" value={value} /> }] : []),
+    { title: '接收时间', dataIndex: 'received_at', width: 128, render: formatDateTime },
+    ...(showEffective ? [{ title: effectiveTitle, dataIndex: 'effective_at', width: 98, render: (_: unknown, row: Schema['ApprovalDisplayEntry']) => formatEffectiveValue(row) }] : []),
+    { title: '处理说明', key: 'processing', width: 96, ellipsis: true, render: (_: unknown, row: Schema['ApprovalDisplayEntry']) => row.execution_error || ({ approval_subject_unmatched: '飞书身份与人员主库关联待核对', approval_subject_missing: '来源业务人员身份待核对', approval_subject_ambiguous: '来源包含多名业务人员，归属待核对' } as Record<string, string>)[row.metadata_error_code] || (row.metadata_status === 'FAILED' ? '来源资料读取失败' : '—') },
   ];
   const scrollWidth = columns.reduce((total, column) => total + column.width, 0);
   return (
     <Table
+      className="hr-approval-table"
       sticky={sticky}
       bordered
       rowKey="instance_code"
@@ -228,6 +251,9 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
   useClampPage(state.data?.count, currentPage, 20, handleClampPage);
   const sync = useMutation(state.deny);
   const [backfillOpen, setBackfillOpen] = useState(false);
+  const formKindLabel = (approvalType && FORM_KIND_LABELS[approvalType]) || '表单选项';
+  const formKindOptions = state.data?.form_kind_options ?? [];
+  const visibleFormKindOptions = [...new Set(query.form_kind ? [query.form_kind, ...formKindOptions] : formKindOptions)];
   const update = (patch: Partial<ApprovalQuery>) => setQuery((value: ApprovalQuery) => ({ ...value, offset: 0, ...patch }));
   const selectedMonth = useMemo(() => {
     if (!query.occurred_from || !query.occurred_to) return null;
@@ -244,6 +270,7 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
   const hasFilters = Boolean(
     query.q ||
     (!approvalType && query.approval_type) ||
+    (approvalType !== 'RESIGNATION' && query.form_kind) ||
     query.feishu_status ||
     (!isReadOnlyCategory && query.erp_status) ||
     query.received_from ||
@@ -261,7 +288,19 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
       submitOnEmptyChange
       onSearch={q => update({ q })}
     />
-    {!approvalType && <Select aria-label="审批类型" placeholder="审批类型" value={query.approval_type} allowClear style={{ minWidth: 140 }} options={typeOptions.map(value => ({ value, label: enumLabel('hrApprovalType', value) }))} onChange={approval_type => update({ approval_type })} />}
+    {!approvalType && <Select aria-label="审批类型" placeholder="审批类型" value={query.approval_type} allowClear style={{ minWidth: 140 }} options={typeOptions.map(value => ({ value, label: enumLabel('hrApprovalType', value) }))} onChange={approval_type => update({ approval_type, form_kind: undefined })} />}
+    {approvalType !== 'RESIGNATION' && visibleFormKindOptions.length > 0 && (
+      <Select
+        aria-label={formKindLabel}
+        placeholder={formKindLabel}
+        value={query.form_kind}
+        allowClear
+        showSearch={{ optionFilterProp: 'label' }}
+        style={{ minWidth: 150 }}
+        options={visibleFormKindOptions.map(value => ({ value, label: value }))}
+        onChange={form_kind => update({ form_kind })}
+      />
+    )}
     <Select aria-label="飞书审批状态" placeholder="飞书审批状态" value={query.feishu_status} allowClear style={{ minWidth: 150 }} options={feishuOptions.map(value => ({ value, label: enumLabel('feishuApproval', value) }))} onChange={feishu_status => update({ feishu_status })} />
     {!isReadOnlyCategory && <Select aria-label="系统同步状态" placeholder="系统同步状态" showSearch={{ optionFilterProp: 'label' }} value={query.erp_status} allowClear style={{ minWidth: 150 }} options={erpOptions.map(value => ({ value, label: enumLabel('hrExecution', value) }))} onChange={erp_status => update({ erp_status })} />}
     {!embedded && <Button loading={sync.pending} onClick={() => void sync.run(hrApi.syncApprovals, () => { state.reload(); })}>同步飞书记录</Button>}
@@ -315,6 +354,7 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
     <EntityListPage
       title={title}
       description={description}
+      showHeader={false}
       filters={filters}
       summary={summary}
     >

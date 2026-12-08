@@ -40,7 +40,10 @@ export function MappingEditor({
         if (!raw || typeof raw !== 'object') return fallback;
         const candidate = raw as Partial<MappingViewState>;
         const validKind: MappingKind =
-          candidate.kind === 'departments' || candidate.kind === 'positions' || (!approval && candidate.kind === 'persons')
+          candidate.kind === 'departments' ||
+          candidate.kind === 'positions' ||
+          (!approval && candidate.kind === 'persons') ||
+          (approval && candidate.kind === 'work-locations')
             ? candidate.kind
             : fallback.kind;
         return {
@@ -63,7 +66,7 @@ export function MappingEditor({
   }, [rows.error, onDenied]);
   const person = kind === 'persons' && !approval;
   return <div ref={list}><Space wrap className="sync-mapping-filters" style={{ width: '100%' }}>
-    <Select aria-label="映射类型" value={kind} onChange={value => { setView(prev => ({ ...prev, kind: value, page: 1 })); setEditing(undefined); }} options={[...(!approval ? [{ value: 'persons', label: '人员映射' }] : []), { value: 'departments', label: '部门映射' }, { value: 'positions', label: '职位映射' }]} />
+    <Select aria-label="映射类型" value={kind} onChange={value => { setView(prev => ({ ...prev, kind: value, page: 1 })); setEditing(undefined); }} options={[...(!approval ? [{ value: 'persons', label: '人员映射' }] : []), { value: 'departments', label: '部门映射' }, { value: 'positions', label: '职位映射' }, ...(approval ? [{ value: 'work-locations', label: '工作地点映射' }] : [])]} />
     <ControlledSearchInput
       aria-label="搜索映射"
       placeholder={approval ? '搜索审批选项原文' : '搜索目标名称或外部标识'}
@@ -99,7 +102,7 @@ function MappingForm({ config, kind, row, onClose, onSaved, onDenied, approval }
     void mutation.run(() => kind === 'departments' ? syncApi.saveDepartmentMapping(config.id, target.id, { ...common, external_id: values.external }) : syncApi.savePositionMapping(config.id, target.id, { ...common, external_value: values.external, external_value_type: 'JOB_TITLE' }), onSaved);
   };
   return <Modal open title="明确映射到主库对象" footer={null} onCancel={onClose} destroyOnHidden>
-    <Alert type="info" showIcon title={approval ? '按申请选项原文关联部门或职位。' : '请核实外部 ID；保存后重新预览。'} />
+    <Alert type="info" showIcon title={approval ? '按申请选项原文关联部门、职位或工作地点。' : '请核实外部 ID；保存后重新预览。'} />
     {mutation.error && <Alert type="error" title={mutation.error.message} />}
     {targets.error && <ResourceState error={targets.error} reload={targets.reload} />}
     <Form form={form} layout="vertical" onFinish={save} initialValues={{ target_id: row?.target_id, external: row?.external_value, user_id: row?.user_id ?? '', union_id: row?.union_id ?? '' }}>

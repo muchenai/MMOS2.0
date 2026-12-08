@@ -125,6 +125,9 @@ export function ProjectTrainingPanel({
     if (row.first_day_status === "岗前培训中放弃") {
       return <Alert type="info" title="已主动放弃培训" />;
     }
+    if (row.first_day_status?.startsWith("放弃到岗")) {
+      return <Alert type="info" title={row.first_day_status} />;
+    }
     const previewCount = Math.min(Math.max(row.configured_training_days ?? 3, 1), MAX_RENDERED_DAYS);
     const previewDays = Array.from({ length: previewCount }, (_, index) => index + 1);
     return (

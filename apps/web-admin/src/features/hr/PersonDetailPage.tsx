@@ -84,7 +84,9 @@ function AssignmentHistory({ personId, navigate }: { personId: number; navigate:
 export function PersonDetailPage({ id, capabilities, navigate }: { id: number; capabilities: Capabilities; navigate: (path: string) => void }) {
   const state = useResource(useCallback((signal: AbortSignal) => hrApi.person(id, signal), [id]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
   const [identityRevision, setIdentityRevision] = useState(0);
-  const row = state.data;
+  // Keep independent tabs mounted during a reload, but render only fresh detail fields.
+  const hasCurrentPerson = state.data?.person_id === id;
+  const row = hasCurrentPerson && !state.loading ? state.data : undefined;
   const dossier: Schema['PersonDossier'] = row?.dossier ?? { state: 'NOT_CONNECTED', attachment_fields: [], approval_attachments: [], approved_info_review_required: false };
   const source = row?.feishu_source;
   const history = hasBusinessAccess(capabilities, 'hr.view_assignment_history');
@@ -114,11 +116,11 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
     { key: 'basic', label: '基本资料', children: row && <PersonBasicPanel row={row} monthlyCostLabel={row.monthly_cost_label &&
       <MonthlyCostLabel key={`${id}-${row.monthly_cost_label.version}`} personId={id} record={row.monthly_cost_label}
         options={row.monthly_cost_label_options ?? []} editable={!!row.can_edit_monthly_cost_label} reload={state.reload} deny={state.deny} />} /> },
-    ...(dossier ? [{ key: 'dossier', label: '人员档案', children: <PersonDossierPanel dossier={dossier} source={source}
-      canViewSensitive={readSensitiveDossier} canViewAttachments={readDossierAttachments} navigate={navigate} /> }] : []),
+    { key: 'dossier', label: '人员档案', children: row && <PersonDossierPanel dossier={dossier} source={source}
+      canViewSensitive={readSensitiveDossier} canViewAttachments={readDossierAttachments} navigate={navigate} /> },
     ...(row && hasBusinessAccess(capabilities, 'annotation.view_project') ? [{ key: 'projects', label: '项目关联', children: <PersonProjectsPanel projects={row.projects ?? []} /> }] : []),
-    ...(hasBusinessAccess(capabilities, 'annotation.view_bank_accounts') ? [{ key: 'bank', label: '银行资料', children: <PersonBankPanel data={row?.benefits} /> }] : []),
-    ...(hasBusinessAccess(capabilities, 'payroll.view_current_position_costs') ? [{ key: 'benefits', label: '薪资与保障', children: <PersonBenefitsPanel data={row?.benefits} source={source} /> }] : []),
+    ...(row?.benefits?.bank_accounts != null ? [{ key: 'bank', label: '银行资料', children: <PersonBankPanel data={row.benefits} /> }] : []),
+    ...(row?.benefits?.benefits != null ? [{ key: 'benefits', label: '薪资与保障', children: <PersonBenefitsPanel data={row.benefits} source={source} /> }] : []),
     ...(hasBusinessAccess(capabilities, 'hr.edit_person') && hasBusinessAccess(capabilities, 'organization.view_work_locations') ? [{ key: 'onboarding-location', label: '入职地点', children: <OnboardingLocationPanel key={id} personId={id} onApplied={state.reload} navigate={navigate} /> }] : []),
     ...(history ? [{ key: 'assignments', label: '任职记录', children: <>
       <AssignmentHistory key={row?.assignment_version} personId={id} navigate={navigate} />
@@ -139,7 +141,7 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
     }] : []),
     ...(row?.feishu_source ? [{
       key: 'feishu-source', label: '飞书来源',
-      children: <PersonFeishuSourcePanel personId={id} source={row.feishu_source} reload={state.reload} />,
+      children: <PersonFeishuSourcePanel personId={id} source={row.feishu_source} reload={state.reload} deny={state.deny} />,
     }] : []),
     ...(canReadLinks(capabilities) ? [{ key: 'identity', label: '身份与登录', children: <PersonIdentityPanel compact personId={id} capabilities={capabilities} onApplied={() => { state.reload(); setIdentityRevision(value => value + 1); }} /> }] : []),
   ];
@@ -152,9 +154,9 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
       description={row && <div className="person-detail__number"><span>工号</span> <Typography.Text copyable={row.employee_no ? { text: row.employee_no } : false}>{row.employee_no ?? '未匹配'}</Typography.Text></div>}
       actions={row && (history || change) && <AssignmentButton person={{ id: row.person_id, name: row.name }} canHistory={history} canChange={change} onChanged={state.reload} onDenied={state.deny} />}
     />
-    {!row ? <ResourceState error={state.error} reload={state.reload} /> : <>
+    {!hasCurrentPerson ? <ResourceState error={state.error} reload={state.reload} /> : <>
       <section className="person-detail__card" aria-label="人员资料">
-        <PersonAssignmentSummary row={row} />
+        {row ? <PersonAssignmentSummary row={row} /> : <ResourceState reload={state.reload} />}
         <PersonDetailTabBoundary><Tabs activeKey={tabs.some(tab => tab.key === selectedTab) ? selectedTab : 'basic'} onChange={setSelectedTab} items={tabs} /></PersonDetailTabBoundary>
       </section>
     </>}

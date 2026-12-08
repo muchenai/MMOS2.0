@@ -213,3 +213,41 @@ it("exposes tax details and tax correction inside the detail modal in GRANULAR m
   expect(within(modal).getByRole("button", { name: "更正验收税额" })).toBeInTheDocument();
   expect(within(modal).queryByText("— 至 —")).not.toBeInTheDocument();
 });
+
+it("shows a modal with reselect action when the selected project cannot create an acceptance", async () => {
+  const caps = { ...EMPTY_CAPABILITIES, operations: { "annotation.create_acceptance": true } };
+  get.mockImplementation(async (path: string) => ok(path.endsWith("/projects/{project_id}")
+    ? { ...projectFixture, project_id: 7, project_name: "不可验收项目", can_create_acceptance: false }
+    : path.endsWith("/project-options") ? { count: 1, items: [{ id: 7, label: "P7 · 不可验收项目" }] }
+    : { count: 0, items: [] }));
+  render(<AppProviders><AcceptancePage capabilities={caps} canCreate canView={false} navigate={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "发起验收" }));
+  fireEvent.mouseDown(within(await screen.findByRole("dialog")).getByRole("combobox", { name: "项目" }));
+  fireEvent.click(await screen.findByText("P7 · 不可验收项目"));
+  const modal = within(await screen.findByRole("dialog"));
+  expect(modal.getByText("该项目当前不可发起验收，请重新选择项目。")).toBeInTheDocument();
+  fireEvent.click(modal.getByRole("button", { name: "重新选择项目" }));
+  expect(await screen.findByText("选择验收项目")).toBeInTheDocument();
+});
+
+it("blocks exclusive acceptance tax exceeding the acceptance amount", async () => {
+  const caps = { ...EMPTY_CAPABILITIES, operations: { "annotation.create_acceptance": true, "annotation.submit_acceptance": true } };
+  get.mockImplementation(async (path: string) => ok(path.endsWith("/projects/{project_id}")
+    ? { ...projectFixture, project_id: 7, project_name: "税额校验项目", commercial_workflow_version: 2, can_create_acceptance: true }
+    : path.endsWith("/project-options") ? { count: 1, items: [{ id: 7, label: "P7 · 税额校验项目" }] }
+    : { count: 0, items: [] }));
+  render(<AppProviders><AcceptancePage capabilities={caps} canCreate canView={false} navigate={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "发起验收" }));
+  fireEvent.mouseDown(within(await screen.findByRole("dialog")).getByRole("combobox", { name: "项目" }));
+  fireEvent.click(await screen.findByText("P7 · 税额校验项目"));
+  await screen.findByLabelText("验收金额");
+  fireEvent.mouseDown(screen.getByLabelText("验收类型"));
+  fireEvent.click(await screen.findByText("阶段验收"));
+  fireEvent.change(screen.getByLabelText("验收金额"), { target: { value: "100" } });
+  fireEvent.mouseDown(screen.getByLabelText("原单是否含税"));
+  fireEvent.click(await screen.findByText("原单不含税"));
+  fireEvent.change(await screen.findByLabelText("本批实际税额"), { target: { value: "100.01" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+  expect(await screen.findByText("本批实际税额不能超过原单验收金额")).toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+});

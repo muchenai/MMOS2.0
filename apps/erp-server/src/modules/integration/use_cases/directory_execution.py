@@ -215,6 +215,22 @@ def _finish(batch_id, token, code=""):
     receipt.worker_token, receipt.lease_until = None, None
     receipt.save(update_fields=["active", "worker_token", "lease_until", "updated_at"])
     record_import(batch, "feishu_directory.import_finished")
+    if target in {"SUCCEEDED", "PARTIAL_FAILED"}:
+        imported_person_ids = list(
+            receipt.entries.filter(
+                completed_at__isnull=False,
+                item__entity_kind="PERSON",
+                item__person_id__isnull=False,
+            )
+            .values_list("item__person_id", flat=True)
+            .distinct()
+        )
+        if imported_person_ids:
+            from .person_link_auto import request_auto_person_link
+
+            transaction.on_commit(
+                lambda ids=imported_person_ids: request_auto_person_link(ids), robust=True
+            )
 
 
 def execute_directory_import(batch_id):

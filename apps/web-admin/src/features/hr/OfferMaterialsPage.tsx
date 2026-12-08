@@ -93,7 +93,7 @@ export function OfferMaterialsPage({ canIssue, canReview }: { canIssue: boolean;
     label: <span className="hr-material-direct-tab">打开入职资料填写页</span>,
     children: <ManualIntakePanel link={manualLink} pending={manualPending} error={manualError} generate={generateManualLink} />,
   } : null;
-  return <EntityListPage title="入职资料表"
+  return <EntityListPage title="入职资料表" showHeader={false}
     >
     <Tabs activeKey={activeTab} onChange={key => {
       const nextTab = key === "direct-entry" ? "direct-entry" : "review";
@@ -274,7 +274,7 @@ function MaterialReviewRows({ state, status, page, onPageChange }: {
   </>;
   return <>
     {feedback && !items.some(row => row.id === feedback.id) && notice}
-    <Table rowKey="id" size="small" loading={state.loading} dataSource={items} pagination={false} scroll={{ x: 1490 }}
+    <Table rowKey="id" size="small" loading={state.loading} dataSource={items} pagination={false} scroll={{ x: 1518 }}
       expandable={{ showExpandColumn: false, expandedRowKeys: feedback ? [feedback.id] : [],
         expandedRowRender: row => row.id === feedback?.id ? notice : null }}
       locale={{ emptyText: status === "all" ? "暂无已提交资料" : "暂无此状态的已提交资料" }} columns={[
@@ -288,9 +288,9 @@ function MaterialReviewRows({ state, status, page, onPageChange }: {
         { title: "提交时间", dataIndex: "submitted_at", width: 146, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: formatDateTime },
         {
           title: "本人资料",
-          width: 84,
+          width: 112,
           render: (_, row) => row.material_check ? (
-            <Tag color={row.material_check.state === "COMPLETE" ? "green" : "orange"} style={{ marginInlineEnd: 0 }}>
+            <Tag color={row.material_check.state === "COMPLETE" ? "green" : "orange"} style={{ marginInlineEnd: 0, whiteSpace: "nowrap" }}>
               {materialCheckLabels[row.material_check.state]}
             </Tag>
           ) : "—",

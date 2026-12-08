@@ -419,6 +419,16 @@ OBJECT_PLACEMENTS = {
 }
 
 CODE_PLACEMENTS = {
+    "hr.view_person_salary": Placement(
+        "people", "人员详情 · 薪资与保障", ("renewals", "candidates", "hr_contracts")
+    ),
+    "hr.record_renewal_salary": Placement("renewals", "按已签合同登记实薪"),
+    "hr.view_person_bank_summary": Placement(
+        "people", "人员详情 · 银行资料", ("renewals", "onboarding_materials")
+    ),
+    "hr.view_person_bank_details": Placement(
+        "people", "人员详情 · 银行原件", ("renewals", "onboarding_materials", "hr_contracts")
+    ),
     "annotation.view_project": Placement("projects", also=("project_people",)),
     "annotation.view_cash_journal": Placement("cash_journal"),
     "annotation.manage_cash_journal": Placement("cash_journal"),

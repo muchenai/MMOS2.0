@@ -166,6 +166,7 @@ export function AuthenticatedApp({
           path={path}
           user={user}
           capabilities={capabilities.data ?? null}
+          capabilitiesLoading={capabilities.loading}
           capabilitiesFailed={Boolean(capabilities.error)}
           canReadAudit={canReadAudit}
           approvalDirectory={approvalDirectory}

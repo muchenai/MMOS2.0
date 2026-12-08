@@ -2,6 +2,8 @@
 
 import io
 import json
+import re
+from pathlib import Path
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
@@ -17,6 +19,38 @@ from .finance_approval_access import actor_for_finance, finance_record_rows, val
 from .finance_approval_content import fetched_content_known
 from .finance_approval_projection import require_original
 from .finance_approval_source import _attachment_controls, _unique
+
+_SAFE_DOWNLOAD_EXTENSIONS = {
+    ".pdf",
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".webp",
+    ".gif",
+    ".bmp",
+    ".xlsx",
+    ".xls",
+    ".csv",
+    ".doc",
+    ".docx",
+    ".txt",
+    ".zip",
+}
+
+
+def _safe_download_filename(saved, record_id: int, attachment_index: int) -> str:
+    fallback = f"approval-{record_id}-attachment-{attachment_index + 1}.bin"
+    raw = str(saved.get("name") or "") if isinstance(saved, dict) else ""
+    base = re.split(r"[/\\]", raw)[-1]
+    cleaned = re.sub(r'[\x00-\x1f\x7f<>:"/\\|?*]', "", base).strip(" .")
+    if not cleaned:
+        return fallback
+    path = Path(cleaned)
+    suffix = path.suffix.lower()
+    if suffix not in _SAFE_DOWNLOAD_EXTENSIONS or not path.stem.strip(" ."):
+        return fallback
+    stem = path.stem.strip(" .")[: 180 - len(suffix)]
+    return f"{stem}{suffix}" if stem else fallback
 
 
 @sensitive_variables()
@@ -71,7 +105,7 @@ def finance_approval_attachment(actor, record_id, attachment_index, *, module=Fa
             response = FileResponse(
                 io.BytesIO(data),
                 as_attachment=True,
-                filename=f"approval-{row.pk}-attachment-{attachment_index + 1}.bin",
+                filename=_safe_download_filename(saved, row.pk, attachment_index),
                 content_type="application/octet-stream",
             )
             response["Cache-Control"] = "no-store, private"
@@ -113,7 +147,7 @@ def finance_approval_attachment(actor, record_id, attachment_index, *, module=Fa
     response = FileResponse(
         io.BytesIO(data),
         as_attachment=True,
-        filename=f"approval-{row.pk}-attachment-{attachment_index + 1}.bin",
+        filename=_safe_download_filename(saved, row.pk, attachment_index),
         content_type="application/octet-stream",
     )
     response["Cache-Control"] = "no-store, private"

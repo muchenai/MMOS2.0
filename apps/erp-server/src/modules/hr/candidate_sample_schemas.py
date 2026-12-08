@@ -364,6 +364,7 @@ class LocalRegistrationOption(Schema):
 class OnboardingPreparationInput(Schema):
     expected_version: AwareDatetime
     hiring_intent: HiringIntent
+    employment_type: str | None = Field(default=None, max_length=64)
     department_id: int | None = Field(default=None, gt=0)
     position_id: int | None = Field(default=None, gt=0)
     work_location_id: int | None = Field(default=None, gt=0)
@@ -374,6 +375,8 @@ class OnboardingPreparationInput(Schema):
 class OnboardingPreparation(Schema):
     version: str
     hiring_intent: HiringIntent
+    employment_type: str | None = None
+    contract_type: str | None = None
     department: LocalRegistrationOption | None
     position: LocalRegistrationOption | None
     work_location: LocalRegistrationOption | None
@@ -384,6 +387,7 @@ class OnboardingPreparation(Schema):
 class LocalOnboardingRegistrationInput(Schema):
     employee_no: str = Field(pattern=r"^MCE[0-9]+$", max_length=64)
     name: str = Field(min_length=1, max_length=128)
+    employment_type: str | None = Field(default=None, max_length=64)
     department_id: int = Field(gt=0)
     position_id: int = Field(gt=0)
     work_location_id: int = Field(gt=0)

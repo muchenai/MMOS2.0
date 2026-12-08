@@ -14,19 +14,19 @@ import { readableSourceValue } from "./personnelSourceValues";
 import { useClampPage, useUrlSyncedPersistedState } from "../../shared/navigation/usePersistedState";
 import "./formal-candidates.css";
 
-const candidateStickyLayers = [":scope > .erp-page-header"] as const;
+const candidateStickyLayers = [] as const;
 
 const queryFields = [
   ["role", "应聘岗位"], ["work_location", "工作地点"],
   ["project", "需求项目"], ["recruiter", "招聘联络人"],
 ] as const;
-const firstDayOptions = [
-  { value: "pending", label: "待确定" }, { value: "training", label: "培训中" },
-  { value: "passed", label: "通过" }, { value: "eliminated", label: "淘汰" },
-];
-const resultOptions = [
-  { value: "pending", label: "待评定" }, { value: "passed", label: "通过" },
-  { value: "eliminated", label: "淘汰" }, { value: "reserve", label: "培训储备（历史）" },
+const trainingStatusOptions = [
+  { value: "pending", label: "待确定" },
+  { value: "training", label: "培训中" },
+  { value: "pre_abandoned", label: "岗前培训中放弃" },
+  { value: "abandoned", label: "放弃到岗-未签到/失联" },
+  { value: "passed", label: "通过" },
+  { value: "eliminated", label: "淘汰" },
 ];
 const sourceFields = [
   ["name", "姓名"], ["recruitment_number", "招聘编号"], ["arrival_date", "人员到岗日期"],
@@ -41,16 +41,8 @@ function textOrDash(value: unknown): string {
 
 type CandidateRow = Awaited<ReturnType<typeof hrApi.candidatePage>>["items"][number];
 
-function candidateListTrainingStatus(row: CandidateRow): string {
-  if (row.training_flow === "project_v1") {
-    if (!row.project_training && row.first_day_status === "岗前培训中放弃") {
-      return "岗前培训中放弃";
-    }
-    if (row.project_training?.state === "training" && row.project_training.overdue) {
-      return "培训中（逾期未评定）";
-    }
-  }
-  return candidateTrainingResult(row);
+function isProjectTrainingOverdue(row: Pick<CandidateRow, "training_flow" | "project_training">) {
+  return Boolean(row.training_flow === "project_v1" && row.project_training?.state === "training" && row.project_training.overdue);
 }
 
 type PendingAction = {
@@ -254,7 +246,6 @@ export function FormalCandidatesPage({ syncPermissions, navigate }: {
       project: undefined,
       recruiter: undefined,
       first_day: undefined,
-      result: undefined,
       arrival_range: undefined,
       arrival_from: undefined,
       arrival_to: undefined,
@@ -262,44 +253,57 @@ export function FormalCandidatesPage({ syncPermissions, navigate }: {
     setPageState(prev => ({ ...prev, query: { page: 1, page_size: prev.query.page_size ?? 20 } }));
   }
 
+  function applyFilters(values: CandidateFilterValues) {
+    const { arrival_range, ...rest } = values;
+    const fields = Object.fromEntries(queryFields.map(([key]) => [key, rest[key]?.trim()]));
+    setPageState(prev => ({
+      ...prev,
+      query: {
+        ...rest,
+        ...fields,
+        q: rest.q?.trim(),
+        arrival_from: arrival_range?.[0]?.format("YYYY-MM-DD"),
+        arrival_to: arrival_range?.[1]?.format("YYYY-MM-DD"),
+        page: 1,
+        page_size: prev.query.page_size ?? 20,
+      },
+    }));
+  }
+
   return <EntityListPage
     title="候选人库"
+    showHeader={false}
     className="erp-sticky-list formal-candidates-page"
     stickyLayers={candidateStickyLayers}
-    actions={<Space wrap>
-      <TrainingCheckoutCode />
-      {canUseSync && <Button onClick={() => setSyncOpen(true)}>从飞书同步</Button>}
-    </Space>}
   >
-    <Tabs className="formal-candidates-tabs" activeKey={tab} onChange={nextTab => {
-      if (CANDIDATE_TABS.has(nextTab as CandidateTab)) {
-        setPageState(prev => ({ ...prev, tab: nextTab as CandidateTab }));
-      }
-    }} items={[
-      { key: "candidates", label: "候选人" }, { key: "arrivals", label: "应到名单" },
-      { key: "unsigned", label: "未签退跟进" }, { key: "checkouts", label: "已签退人员" },
-    ]} />
+    <Tabs
+      className="formal-candidates-tabs"
+      activeKey={tab}
+      onChange={nextTab => {
+        if (CANDIDATE_TABS.has(nextTab as CandidateTab)) {
+          setPageState(prev => ({ ...prev, tab: nextTab as CandidateTab }));
+        }
+      }}
+      tabBarExtraContent={<Space wrap>
+        <TrainingCheckoutCode />
+        {canUseSync && <Button onClick={() => setSyncOpen(true)}>从飞书同步</Button>}
+      </Space>}
+      items={[
+        { key: "candidates", label: "候选人" }, { key: "arrivals", label: "应到名单" },
+        { key: "unsigned", label: "未签退跟进" }, { key: "checkouts", label: "已签退人员" },
+      ]}
+    />
     {tab === "candidates" && <>
     <Form<CandidateFilterValues>
       form={form}
       className="formal-candidates-filter-form"
       layout="vertical"
       initialValues={queryToFormValues(query)}
-      onFinish={values => {
-        const { arrival_range, ...rest } = values;
-        const fields = Object.fromEntries(queryFields.map(([key]) => [key, rest[key]?.trim()]));
-        setPageState(prev => ({
-          ...prev,
-          query: {
-            ...rest,
-            ...fields,
-            q: rest.q?.trim(),
-            arrival_from: arrival_range?.[0]?.format("YYYY-MM-DD"),
-            arrival_to: arrival_range?.[1]?.format("YYYY-MM-DD"),
-            page: 1,
-            page_size: prev.query.page_size ?? 20,
-          },
-        }));
+      onFinish={applyFilters}
+      onValuesChange={(changed, allValues) => {
+        if ("first_day" in changed || "arrival_range" in changed) {
+          applyFilters(allValues);
+        }
       }}
     >
       <section className="formal-candidates-filter-card" aria-label="筛选条件">
@@ -313,11 +317,8 @@ export function FormalCandidatesPage({ syncPermissions, navigate }: {
           <Form.Item name="arrival_range" label="到岗日期">
             <DatePicker.RangePicker allowEmpty={[true, true]} placeholder={["到岗日期起", "到岗日期止"]} />
           </Form.Item>
-          <Form.Item name="first_day" label="第一天状态">
-            <Select allowClear placeholder="全部状态" options={firstDayOptions} />
-          </Form.Item>
-          <Form.Item name="result" label="培训结果评定">
-            <Select allowClear placeholder="全部结果" options={resultOptions} />
+          <Form.Item name="first_day" label="培训进度与结果">
+            <Select allowClear placeholder="全部状态" options={trainingStatusOptions} />
           </Form.Item>
           <div className="formal-candidates-filter-actions">
             <Button id="candidate-search-button" type="primary" htmlType="submit" aria-label="查询候选人">查询</Button>
@@ -356,17 +357,22 @@ export function FormalCandidatesPage({ syncPermissions, navigate }: {
         } },
         { title: "招聘联络人", dataIndex: "recruiter", width: 108, render: textOrDash },
         { title: "到岗日期", dataIndex: "arrival_date", width: 112, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: textOrDash },
-        { title: "培训进度与结果", key: "training", width: 164, render: (_, row) => {
-          const status = candidateListTrainingStatus(row);
+        { title: "培训进度与结果", key: "training", width: 176, render: (_, row) => {
+          const status = candidateTrainingResult(row);
+          const overdue = isProjectTrainingOverdue(row);
+          const statusLine = overdue ? <Space size={6} wrap>
+            <span>{status}</span>
+            <Tag color="orange" style={{ marginInlineEnd: 0 }}>逾期未评定</Tag>
+          </Space> : <span>{status}</span>;
           const materialNote = row.material_intake_id
             ? "已交入职资料"
             : row.can_issue_material_link
               ? "未交入职资料"
               : null;
           return materialNote ? <Space orientation="vertical" size={0}>
-            <span>{status}</span>
+            {statusLine}
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>{materialNote}</Typography.Text>
-          </Space> : status;
+          </Space> : statusLine;
         } },
         { title: "操作", key: "actions", width: 112, fixed: "right", render: (_, row) => {
           const pending = candidatePendingActions(row);

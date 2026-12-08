@@ -1,6 +1,6 @@
 import { financialResponse } from "../../shared/finance/fieldAccess";
 import { financeTable } from "../../shared/finance/FinanceTable";
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 import { Button, Space, Tag, Typography } from "antd";
 import { clickableRow } from "@mmos/ui";
 import type { Schema } from "../projects/api";
@@ -9,7 +9,7 @@ import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
-import { financePageFromParams, withFinanceReturnTo } from "../../shared/navigation/financeNavigation";
+import { financePageFromParams, updateFinanceQuery, withFinanceReturnTo } from "../../shared/navigation/financeNavigation";
 import { useClampPage, useUrlSyncedPersistedState } from "../../shared/navigation/usePersistedState";
 import "./invoiceTodos.css";
 
@@ -29,27 +29,43 @@ function normalizeInvoiceState(raw: unknown, fallback: InvoiceTodoState): Invoic
   return { search, page };
 }
 
-export function InvoiceTodos({ navigate, canProcess = false }: { navigate: (path: string) => void; canProcess?: boolean }) {
+export function InvoiceTodos({ navigate, canProcess = false, canSearch = false, permissionsLoading = false }: {
+  navigate: (path: string) => void;
+  canProcess?: boolean;
+  canSearch?: boolean;
+  permissionsLoading?: boolean;
+}) {
   const [invoiceState, setInvoiceState, resetInvoiceState] = useUrlSyncedPersistedState<InvoiceTodoState>({
     slotKey: "todos.invoice",
     defaultValue: DEFAULT_INVOICE_STATE,
     ownedParams: INVOICE_OWNED_PARAMS,
+    mirrorUrl: !permissionsLoading,
     readFromUrl: (params) => ({
-      search: params.get("invoice_todo_search") ?? "",
+      search: canSearch ? (params.get("invoice_todo_search") ?? "") : "",
       page: financePageFromParams(params, "invoice_todo_page"),
     }),
     writeToUrl: (value, params) => {
-      if (value.search) params.set("invoice_todo_search", value.search);
+      if (canSearch && value.search) params.set("invoice_todo_search", value.search);
       if (value.page > 1) params.set("invoice_todo_page", String(value.page));
     },
     normalize: normalizeInvoiceState,
   });
-  const { search, page } = invoiceState;
-  const state = useResource(useCallback((signal: AbortSignal) => financialResponse(startupApi.work((page - 1) * 20, signal, false, { category: "INVOICE_PENDING", search }), "invoice"), [page, search]), { refreshOnPermissionsChanged: true });
+  const { search: term, page } = invoiceState;
+  const search = canSearch ? term : undefined;
+  useEffect(() => {
+    if (!permissionsLoading && !canSearch && new URLSearchParams(window.location.search).has("invoice_todo_search")) {
+      updateFinanceQuery({ invoice_todo_search: undefined });
+    }
+  }, [canSearch, permissionsLoading]);
+  const state = useResource(useCallback(async (signal: AbortSignal) => {
+    if (permissionsLoading) return;
+    return financialResponse(startupApi.work((page - 1) * 20, signal, false, { category: "INVOICE_PENDING", search }), "invoice");
+  }, [page, search, permissionsLoading]), { refreshOnPermissionsChanged: true });
   const clampPage = useCallback((nextPage: number) => {
     setInvoiceState(prev => (prev.page === nextPage ? prev : { ...prev, page: nextPage }));
   }, [setInvoiceState]);
-  useClampPage(state.data?.count, page, 20, clampPage, state.data !== undefined);
+  useClampPage(state.data?.count, page, 20, clampPage, !permissionsLoading && state.data !== undefined);
+  if (permissionsLoading) return <ResourceState error={state.error} reload={state.reload} />;
   const open = (row: Row) => {
     const source = new URL("/todos", window.location.origin);
     source.searchParams.set("todo_category", "INVOICE");
@@ -60,10 +76,10 @@ export function InvoiceTodos({ navigate, canProcess = false }: { navigate: (path
   };
   return <section className="invoice-todos" aria-label="待开票">
     <div className="invoice-todo-toolbar"><Typography.Title level={4}>待开票{state.data && <Typography.Text type="secondary">（{state.data.count} 项）</Typography.Text>}</Typography.Title>
-      <Space wrap>
-        <ControlledSearchInput value={search} aria-label="搜索待开票" placeholder="搜索客户、项目、验收编号" onSearch={term => setInvoiceState({ search: term, page: 1 })} />
-        {search !== "" && <Button onClick={resetInvoiceState}>清除条件</Button>}
-      </Space>
+      {canSearch ? <Space wrap>
+        <ControlledSearchInput value={term} aria-label="搜索待开票" placeholder="搜索客户、项目、验收编号" onSearch={next => setInvoiceState({ search: next, page: 1 })} />
+        {term !== "" && <Button onClick={resetInvoiceState}>清除条件</Button>}
+      </Space> : <Typography.Text type="secondary">当前可浏览列表；按关键词搜索需完整查看项目编号、项目名称、客户和验收编号。</Typography.Text>}
     </div>
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<Row>
       aria-label="待开票申请" rowKey="id" dataSource={state.data.items}
@@ -80,7 +96,7 @@ export function InvoiceTodos({ navigate, canProcess = false }: { navigate: (path
           const count = new Set(members.map(member => member.project_code)).size;
           return <Tag>{count > 1 ? "跨项目合票" : members.length > 1 ? "同项目合票" : "单条验收"}</Tag>;
         } },
-        { title: "待开票金额（元）", align: "right", render: (_, row) => <span className="invoice-todo-amount">{row.current_target_total_amount ?? "待补充"}</span> },
+        { title: "待开票金额（元）", dataIndex: "current_target_total_amount", align: "right", render: value => <span className="invoice-todo-amount">{value ?? "待补充"}</span> },
         { title: "生成时间", dataIndex: "created_at", render: formatDateTime },
         { title: "操作", width: 105, render: (_, row) => <Button type="link" onClick={event => { event.stopPropagation(); open(row); }}>{canProcess ? "去处理" : "查看详情"}</Button> },
       ]}

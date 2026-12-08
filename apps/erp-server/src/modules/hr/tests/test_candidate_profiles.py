@@ -1,4 +1,5 @@
 import json
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -13,7 +14,14 @@ from tests.granular_helpers import (
 from modules.hr import services
 from modules.hr.candidate_fields import GROUPS, SOURCE_KEYS
 from modules.hr.candidate_schemas import CandidateDetail
-from modules.hr.models import Candidate, CandidateSourceRecord
+from modules.hr.models import (
+    Candidate,
+    CandidateNumberReservation,
+    CandidateSourceRecord,
+    OnboardingMaterialReceipt,
+    PendingOnboarding,
+    Person,
+)
 from modules.hr.use_cases import formal_candidate_queries as queries
 from modules.iam.models import FeishuIdentity, User
 from modules.integration import services as integration_services
@@ -218,6 +226,14 @@ def test_empty_source_does_not_clear_retained_profile_or_local_assessment(django
     assert school["source_value"] is None
 
 
+def login(client, actor):
+    client.force_login(actor)
+    session = client.session
+    session["iam_identity_id"] = FeishuIdentity.objects.get(user=actor).pk
+    session["iam_auth_version"] = actor.auth_version
+    session.save()
+
+
 @pytest.mark.django_db
 def test_http_detail_and_attachment_check_independent_permissions(client, settings, monkeypatch):
     activate_granular_permissions()
@@ -226,11 +242,19 @@ def test_http_detail_and_attachment_check_independent_permissions(client, settin
     grant_operation(person, "hr.manage_onboarding_candidate_scope")
     submit("http-profile", school="HTTP验证学校")
     candidate = Candidate.objects.get()
-    client.force_login(actor)
-    session = client.session
-    session["iam_identity_id"] = FeishuIdentity.objects.get(user=actor).pk
-    session["iam_auth_version"] = actor.auth_version
-    session.save()
+    retired = {"revisions": [{"source_salary": "retired-pay", "bank": {"account": "retired-bank"}}]}
+    source = candidate.formal_source
+    source.snapshot["retired_internal_fields"] = retired
+    source.snapshot["training_result"] = retired
+    source.snapshot["project_owner"] = [{"id": "owner-test", "name": "负责人", "retired": retired}]
+    source.save(update_fields=["snapshot"])
+    candidate.details["source_profile"]["retired_internal_fields"] = retired
+    candidate.details["interview_registration"] = {
+        "linked_record_ids": ["test-interview"],
+        "retired": retired,
+    }
+    candidate.save(update_fields=["details"])
+    login(client, actor)
     monkeypatch.setattr(
         queries.integration_services,
         "read_candidate_source",
@@ -241,11 +265,28 @@ def test_http_detail_and_attachment_check_independent_permissions(client, settin
         },
     )
     url = f"/api/v1/hr/candidates/{candidate.pk}"
-    response = client.get(url, {"refresh_source": "true"})
-    assert response.status_code == 200
-    assert response.json()["source"]["school"] == "HTTP验证学校"
-    assert response.json()["source_read"]["state"] == "live"
-    assert response["Cache-Control"] == "private, no-store"
+    for refresh, expected_state in (("false", "cached"), ("true", "live")):
+        response = client.get(url, {"refresh_source": refresh})
+        assert response.status_code == 200
+        detail = response.json()
+        assert detail["source"]["school"] == "HTTP验证学校"
+        assert detail["source_training_result"] is None
+        assert detail["source"]["project_owner"] == [{"id": "owner-test", "name": "负责人"}]
+        interview = next(
+            f
+            for g in detail["detail_groups"]
+            for f in g["fields"]
+            if f["key"] == "interview_registration"
+        )
+        assert interview["value"] == {"linked_record_ids": ["test-interview"]}
+        assert detail["source_read"]["state"] == expected_state
+        assert response["Cache-Control"] == "private, no-store"
+        assert all(
+            value not in response.content
+            for value in (b"retired_internal_fields", b"retired-pay", b"retired-bank")
+        )
+    source.refresh_from_db()
+    assert source.snapshot["retired_internal_fields"] == retired
     path = f"{url}/attachments/resume_attachment/{'a' * 64}"
     reads = []
 
@@ -263,6 +304,284 @@ def test_http_detail_and_attachment_check_independent_permissions(client, settin
     assert response["X-Content-Type-Options"] == "nosniff"
     assert response["Cache-Control"] == "private, no-store"
     assert len(reads) == 1
+
+
+@pytest.fixture
+def salary_candidate(settings):
+    activate_granular_permissions()
+    actor, operator = create_ready_actor(settings, suffix="candidate-salary")
+    for code in (
+        "hr.view_onboarding_candidates",
+        "hr.manage_onboarding_candidate_scope",
+        "payroll.view_current_position_costs",
+        "hr.record_renewal_salary",
+    ):
+        grant_operation(operator, code)
+    submit(
+        "pay-record", source_salary="candidate-pay", source_intern_salary_check="candidate-check"
+    )
+    candidate = Candidate.objects.get()
+    employee = Person.objects.create(name=candidate.details["name"], employee_no="MCE00001234")
+    candidate.details["employee_no"] = employee.employee_no
+    candidate.details["person_id"] = employee.pk
+    candidate.save(update_fields=["details"])
+    return actor, operator, candidate, employee
+
+
+def register_salary_candidate(candidate, employee):
+    case = PendingOnboarding.objects.create(
+        person=employee,
+        details={
+            "formal_candidate_source": candidate.source_key,
+            "local_training_candidate_id": candidate.pk,
+            "employee_no": employee.employee_no,
+            "recruitment_number": candidate.details["recruitment_number"],
+        },
+    )
+    reservation = CandidateNumberReservation.objects.create(
+        person=employee,
+        source_key=candidate.source_key,
+        employee_no=employee.employee_no,
+        sequence=1234,
+    )
+    receipt = OnboardingMaterialReceipt.objects.create(
+        source_submission_key="test-candidate-admission",
+        candidate=candidate,
+        onboarding=case,
+        bound_person=employee,
+        recruitment_number=case.details["recruitment_number"],
+        match_status=OnboardingMaterialReceipt.MatchStatus.MATCHED,
+    )
+    case.details["formal_registration"] = {
+        "state": "registered",
+        "person_id": employee.pk,
+        "receipt_id": receipt.pk,
+    }
+    case.save(update_fields=["details"])
+    return reservation, receipt
+
+
+def live_candidate(candidate, **changes):
+    return {
+        "snapshot": {**candidate.formal_source.snapshot, "source_salary": "live-pay", **changes},
+        "read_at": timezone.now(),
+        "mapping_version": 1,
+    }
+
+
+def assert_salary_hidden(detail):
+    assert "source_salary" not in detail["source"]
+    assert "source_intern_salary_check" not in detail["source"]
+    fields = [
+        f
+        for group in detail["detail_groups"]
+        for f in group["fields"]
+        if f["key"] in {"source_salary", "source_intern_salary_check"}
+    ]
+    assert len(fields) == 2
+    assert all(f["redacted"] and f["value"] is None and f["source_value"] is None for f in fields)
+    serialized = json.dumps(detail, default=str)
+    assert all(
+        value not in serialized for value in ("candidate-pay", "candidate-check", "live-pay")
+    )
+
+
+@pytest.mark.django_db
+def test_candidate_salary_uses_registered_person_and_current_field_scope(
+    salary_candidate, monkeypatch
+):
+    actor, operator, candidate, employee = salary_candidate
+    people_grant = grant_operation(operator, "hr.view_people")
+    salary_grant = grant_operation(operator, "hr.view_person_salary")
+    monkeypatch.setattr(
+        queries.integration_services,
+        "read_candidate_source",
+        lambda *args: live_candidate(candidate),
+    )
+
+    def check_hidden(*, refresh=False):
+        detail = services.candidate_detail(actor, candidate.pk, refresh_source=refresh)
+        assert detail["name"] == employee.name
+        assert_salary_hidden(detail)
+
+    check_hidden(refresh=True)
+    reservation, _ = register_salary_candidate(candidate, employee)
+    detail = services.candidate_detail(actor, candidate.pk, refresh_source=True)
+    assert detail["source"]["source_salary"] == "live-pay"
+    assert detail["source"]["source_intern_salary_check"] == "candidate-check"
+    pay = next(
+        f for g in detail["detail_groups"] for f in g["fields"] if f["key"] == "source_salary"
+    )
+    assert pay["value"] == pay["source_value"] == "live-pay" and not pay["redacted"]
+
+    people_grant.delete()
+    grant_operation(operator, "hr.view_people", "self")
+    check_hidden()
+    grant_operation(operator, "hr.view_people")
+    salary_grant.delete()
+    check_hidden()
+    grant_operation(operator, "hr.view_person_salary", "self")
+    check_hidden(refresh=True)
+    grant_operation(operator, "hr.view_person_salary")
+    reservation.ownership_review = {"reasons": ["multiple_owners"]}
+    reservation.save(update_fields=["ownership_review"])
+    check_hidden()
+    assert candidate.formal_source.snapshot["source_salary"] == "candidate-pay"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "field,value",
+    [("name", "更新姓名"), ("recruitment_number", "REC-NEW"), ("recruitment_number", None)],
+)
+def test_live_candidate_identity_change_keeps_public_fields_and_withholds_salary(
+    salary_candidate, monkeypatch, field, value
+):
+    actor, operator, candidate, employee = salary_candidate
+    register_salary_candidate(candidate, employee)
+    grant_operation(operator, "hr.view_people")
+    grant_operation(operator, "hr.view_person_salary")
+    monkeypatch.setattr(
+        queries.integration_services,
+        "read_candidate_source",
+        lambda *args: live_candidate(candidate, school="实时学校", **{field: value}),
+    )
+    detail = services.candidate_detail(actor, candidate.pk, refresh_source=True)
+    assert detail["source_read"]["state"] == "live"
+    assert detail["source"][field] == value and detail["source"]["school"] == "实时学校"
+    assert_salary_hidden(detail)
+
+
+@pytest.mark.django_db
+def test_live_candidate_salary_ignores_unverified_retained_values(salary_candidate, monkeypatch):
+    actor, operator, candidate, employee = salary_candidate
+    register_salary_candidate(candidate, employee)
+    grant_operation(operator, "hr.view_people")
+    grant_operation(operator, "hr.view_person_salary")
+    candidate.details["source_salary"] = "unverified-local-pay"
+    candidate.details["source_profile"].update(
+        recruitment_number="other-recruitment", source_salary="unverified-retained-pay"
+    )
+    candidate.save(update_fields=["details"])
+    monkeypatch.setattr(
+        queries.integration_services,
+        "read_candidate_source",
+        lambda *args: live_candidate(candidate, source_salary=None),
+    )
+    detail = services.candidate_detail(actor, candidate.pk, refresh_source=True)
+    assert detail["source"]["source_intern_salary_check"] == "candidate-check"
+    field = next(
+        f for g in detail["detail_groups"] for f in g["fields"] if f["key"] == "source_salary"
+    )
+    assert field["value"] is None and field["source_value"] is None
+    assert "unverified-local-pay" not in repr(detail)
+    assert "unverified-retained-pay" not in repr(detail)
+
+
+@pytest.mark.django_db
+def test_live_candidate_rechecks_expiring_salary_grant_in_http_get(
+    salary_candidate, client, monkeypatch
+):
+    actor, operator, candidate, employee = salary_candidate
+    register_salary_candidate(candidate, employee)
+    grant_operation(operator, "hr.view_people")
+    expires = timezone.now() + timedelta(minutes=5)
+    grant_operation(operator, "hr.view_person_salary", valid_until=expires)
+    login(client, actor)
+    url = f"/api/v1/hr/candidates/{candidate.pk}"
+    assert client.get(url).json()["source"]["source_salary"] == "candidate-pay"
+
+    def read(*args):
+        monkeypatch.setattr(timezone, "now", lambda: expires + timedelta(seconds=1))
+        return live_candidate(candidate, school="实时学校")
+
+    monkeypatch.setattr(queries.integration_services, "read_candidate_source", read)
+    response = client.get(url, {"refresh_source": "true"})
+    assert response.status_code == 200
+    assert response.json()["source"]["school"] == "实时学校"
+    assert_salary_hidden(response.json())
+
+
+@pytest.mark.django_db
+def test_live_candidate_requires_continuous_registration_and_source(salary_candidate, monkeypatch):
+    actor, operator, candidate, employee = salary_candidate
+    grant_operation(operator, "hr.view_people")
+    grant_operation(operator, "hr.view_person_salary")
+
+    def register_during_read(*args):
+        register_salary_candidate(candidate, employee)
+        return live_candidate(candidate)
+
+    monkeypatch.setattr(queries.integration_services, "read_candidate_source", register_during_read)
+    assert_salary_hidden(services.candidate_detail(actor, candidate.pk, refresh_source=True))
+    cached = services.candidate_detail(actor, candidate.pk)
+    assert cached["source"]["source_salary"] == "candidate-pay"
+
+    def rebind_person_during_read(*args):
+        other = Person.objects.create(name=employee.name, employee_no="MCE00001235")
+        reservation = CandidateNumberReservation.objects.get(person=employee)
+        reservation.person, reservation.employee_no, reservation.sequence = (
+            other,
+            other.employee_no,
+            1235,
+        )
+        reservation.save(update_fields=["person", "employee_no", "sequence"])
+        receipt = OnboardingMaterialReceipt.objects.get(candidate=candidate)
+        receipt.bound_person = other
+        receipt.save(update_fields=["bound_person"])
+        case = receipt.onboarding
+        case.person = other
+        case.details["employee_no"] = other.employee_no
+        case.details["formal_registration"]["person_id"] = other.pk
+        case.save(update_fields=["person", "details"])
+        candidate.details.update(employee_no=other.employee_no, person_id=other.pk)
+        candidate.save(update_fields=["details"])
+        return live_candidate(candidate)
+
+    monkeypatch.setattr(
+        queries.integration_services, "read_candidate_source", rebind_person_during_read
+    )
+    assert_salary_hidden(services.candidate_detail(actor, candidate.pk, refresh_source=True))
+    assert (
+        services.candidate_detail(actor, candidate.pk)["source"]["source_salary"] == "candidate-pay"
+    )
+
+    def move_source_during_read(*args):
+        CandidateSourceRecord.objects.filter(pk=candidate.formal_source.pk).update(
+            record_id="other-source-row"
+        )
+        return live_candidate(candidate)
+
+    monkeypatch.setattr(
+        queries.integration_services, "read_candidate_source", move_source_during_read
+    )
+    with pytest.raises(PermissionDenied):
+        services.candidate_detail(actor, candidate.pk, refresh_source=True)
+
+
+@pytest.mark.django_db
+def test_legacy_candidate_salary_retains_its_django_permission(django_user_model):
+    from django.contrib.auth.models import Permission
+
+    actor = user_with(
+        django_user_model,
+        "legacy-candidate-pay",
+        "view_candidate",
+        "manage_candidate_training_scope",
+    )
+    submit("legacy-pay", source_salary="legacy-source-pay")
+    candidate = Candidate.objects.get()
+    assert "source_salary" not in services.candidate_detail(actor, candidate.pk)["source"]
+    actor.user_permissions.add(
+        Permission.objects.get(
+            content_type__app_label="payroll", codename="view_current_position_costs"
+        )
+    )
+    actor = django_user_model.objects.get(pk=actor.pk)
+    assert (
+        services.candidate_detail(actor, candidate.pk)["source"]["source_salary"]
+        == "legacy-source-pay"
+    )
 
 
 @pytest.mark.django_db

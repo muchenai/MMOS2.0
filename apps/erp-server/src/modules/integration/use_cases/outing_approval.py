@@ -216,9 +216,21 @@ def _feishu_readiness():
     return "READY"
 
 
-def outing_page(actor, *, offset, limit):
+def outing_page(actor, *, offset, limit, q="", feishu_status=None, status=None):
     people, full = _scope(actor)
     rows = _records(people, full).order_by("-updated_at", "-pk")
+    if status:
+        rows = rows.filter(status=status)
+    if feishu_status:
+        rows = rows.filter(
+            status__in=["READ", "LOCAL_RECORDED"], outing_fields__feishu_status=feishu_status
+        )
+        if not full:
+            rows = rows.filter(readable=True)
+    q = (q or "").strip()
+    if q:
+        q_filter = Q(serial_number__icontains=q) | Q(person_mapping__person__name__icontains=q)
+        rows = rows.filter(q_filter).filter(Q(readable=True) | Q(config__app_id=LOCAL_APP))
     readiness = _feishu_readiness()
     config = readiness == "READY"
     # Only full-scope HR may learn about yet-unbound receipts.

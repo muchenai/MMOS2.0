@@ -6,6 +6,7 @@ test('PMO combines same-customer acceptances without selecting a company', async
   const candidates = [
     { ...acceptance, acceptance_id: 5, status: 'ACCEPTED', customer_id: 7, customer_name: '合成客户', company_id: null, company_snapshot: {}, target_amount: '50.00' },
     { ...acceptance, acceptance_id: 6, acceptance_no: 'SYNTH-A6', status: 'ACCEPTED', customer_id: 7, customer_name: '合成客户', company_id: 32, company_snapshot: { company_id: 32, short_name: '参考主体', full_name: '原验收参考公司' }, target_amount: '50.00' },
+    { ...acceptance, acceptance_id: 7, acceptance_no: 'SYNTH-A7', status: 'ACCEPTED', customer_id: 8, customer_name: '另一客户', company_id: null, company_snapshot: {}, target_amount: '10.00' },
   ];
   let submitted = false;
   await page.route('**/api/**', async route => {
@@ -15,10 +16,11 @@ test('PMO combines same-customer acceptances without selecting a company', async
       const body = request.postDataJSON();
       expect(body.items).toEqual([{ acceptance_id: 5, version: 3 }, { acceptance_id: 6, version: 3 }]);
       expect(body).not.toHaveProperty('company_id');
+      expect(body.reason).toBe('合并这两个批次');
       submitted = true;
       return route.fulfill({ json: { id: 9 } });
     }
-    if (path.endsWith('/billing-applications/candidates')) return route.fulfill({ json: { count: 2, items: candidates } });
+    if (path.endsWith('/billing-applications/candidates')) return route.fulfill({ json: { count: candidates.length, items: candidates } });
     if (path.endsWith('/billing-applications/9')) return route.fulfill({ json: { id: 9, version: 1, status: 'SUBMITTED', customer_id: 7, customer_name: '合成客户', total_amount: '100.00', company_id: null, company_snapshot: {}, company_confirmed: false, company_confirmed_at: null, can_confirm_company: false, can_create_invoice: false, can_cancel: true, members: [], application_history: [] } });
     return route.fulfill({ json: { count: 0, items: [] } });
   });
@@ -26,9 +28,21 @@ test('PMO combines same-customer acceptances without selecting a company', async
   await page.getByRole('button', { name: 'PMO 开票入口', exact: true }).click();
   await expect(page.getByRole('tab', { name: '待安排开票', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByText('SYNTH-A6', { exact: true })).toBeVisible();
-  await page.getByRole('checkbox').first().check();
-  await page.getByRole('button', { name: '预览开票申请', exact: true }).click();
-  await expect(page.getByRole('dialog').getByRole('combobox')).toHaveCount(0);
+  const check = (code: string) => page.getByRole('row').filter({ has: page.getByRole('cell', { name: code, exact: true }) }).getByRole('checkbox');
+  const preview = page.getByRole('button', { name: '预览开票申请', exact: true });
+  const dialog = page.getByRole('dialog');
+  await check('SYNTH-A7').check();
+  await preview.click();
+  await dialog.getByLabel('申请说明').fill('只用于另一客户');
+  await dialog.getByRole('button', { name: /^取\s*消$/ }).click();
+  await expect(dialog).toHaveCount(0);
+  await check('SYNTH-A7').uncheck();
+  await check('SYNTH-A5').check();
+  await check('SYNTH-A6').check();
+  await preview.click();
+  await expect(dialog.getByLabel('申请说明')).toHaveValue('');
+  await dialog.getByLabel('申请说明').fill('合并这两个批次');
+  await expect(dialog.getByRole('combobox')).toHaveCount(0);
   await page.getByRole('button', { name: '确认提交申请', exact: true }).click();
   await expect(page.getByLabel('当前路由')).toHaveText('/billing-applications/9');
   await expect(page.getByText('待确认', { exact: true })).toBeVisible();

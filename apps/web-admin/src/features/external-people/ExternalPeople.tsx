@@ -105,7 +105,7 @@ export function ExternalPeoplePage({ navigate }: { navigate: (path: string) => v
     }
     return loaded;
   }, [projects.data, projectId, projectLabel]);
-  return <EntityListPage title="外部人员库" description="查看当前在项的外部人员，或切换到参与历史。" filters={<FilterPanel>
+  return <EntityListPage title="外部人员库" showHeader={false} filters={<FilterPanel>
     <ControlledSearchInput
       aria-label="搜索外部人员"
       placeholder="人员编号或来源姓名"

@@ -15,7 +15,9 @@ class PersonIdentityLinkBatch(models.Model):
         FAILED = "FAILED"
         EXPIRED = "EXPIRED"
 
-    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True
+    )
     company = models.ForeignKey("organization.Organization", on_delete=models.PROTECT)
     profiles = models.JSONField(default=list)
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.READING)

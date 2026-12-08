@@ -2,6 +2,9 @@ from io import BytesIO
 from uuid import uuid4
 
 import pytest
+from django.core.exceptions import PermissionDenied
+from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage
 from django.core.files.uploadedfile import SimpleUploadedFile
 from pypdf import PdfWriter
 from tests.granular_helpers import (
@@ -10,7 +13,9 @@ from tests.granular_helpers import (
     grant_operation,
 )
 
-from modules.hr.models import EmploymentContract, Person
+from modules.hr import services
+from modules.hr.models import Candidate, EmploymentContract, PendingOnboarding, Person
+from modules.hr.use_cases.candidate_copy_supplement import COPY_SOURCE_PREFIX
 from modules.iam.models import FeishuIdentity, LoginGrant
 
 
@@ -193,9 +198,6 @@ def test_historical_permissions_separate_list_preview_and_download(client, setti
     session["iam_identity_id"] = FeishuIdentity.objects.get(user=actor).pk
     session["iam_auth_version"] = actor.auth_version
     session.save()
-    from django.core.files.base import ContentFile
-    from django.core.files.storage import default_storage
-
     settings.STORAGES = {
         **settings.STORAGES,
         "default": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
@@ -241,3 +243,74 @@ def test_historical_permissions_separate_list_preview_and_download(client, setti
     assert attachment.status_code == 200
     assert attachment["Content-Disposition"].startswith("attachment")
     assert b"".join(attachment.streaming_content) == b"fixture"
+
+
+@pytest.mark.django_db
+def test_signed_contract_with_renewal_salary_protects_both_original_entry_points(settings):
+    settings.HR_ONBOARDING_ENABLED = True
+    settings.STORAGES = {
+        **settings.STORAGES,
+        "default": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
+    }
+    activate_granular_permissions()
+    actor, operator = create_ready_actor(settings, suffix="signed-contract-pay")
+    for code in (
+        "hr.view_people",
+        "hr.view_employmentcontract",
+        "hr.view_employmentcontract_original",
+        "hr.export_employmentcontracts",
+        "hr.view_onboarding_cases",
+        "hr.manage_onboarding_candidate_scope",
+        "hr.record_renewal_salary",
+        "payroll.view_current_position_costs",
+    ):
+        grant_operation(operator, code)
+    employee = Person.objects.create(name="合同测试人员", employee_no="TEST-CONTRACT-21")
+    candidate = Candidate.objects.create(source_key=COPY_SOURCE_PREFIX + "test-contract-pay")
+    case = PendingOnboarding.objects.create(
+        person=employee, details={"local_training_candidate_id": candidate.pk}
+    )
+    contract = EmploymentContract.objects.create(
+        details={
+            "source": "fadada_direct",
+            "person_id": employee.pk,
+            "onboarding_id": case.pk,
+            "task_id": "synthetic-signed",
+            "signed_at": "2026-01-01T08:00:00+08:00",
+            "state": "archived",
+        }
+    )
+    case.details["direct_contract_id"] = contract.pk
+    case.save(update_fields=["details"])
+    contract.details["pdf_path"] = default_storage.save(
+        f"hr/direct-contracts/{contract.pk}/{'a' * 64}.pdf", ContentFile(b"test-pdf")
+    )
+    contract.save(update_fields=["details"])
+
+    def ledger_row():
+        return services.list_historical_contracts(actor, search="", offset=0)["items"][0]
+
+    def onboarding_row():
+        return services.list_local_onboarding_contracts(actor, person_id=employee.pk)[0]
+
+    assert ledger_row()["can_download_original"] and onboarding_row()["can_export_original"]
+    ordinary_pdf = services.view_local_onboarding_contract_pdf(actor, case.pk)
+    with ordinary_pdf.file_to_stream:
+        assert b"".join(ordinary_pdf.streaming_content) == b"test-pdf"
+    contract.details["salary_snapshot"] = {"amount": "6582.11", "unit": "元/月"}
+    contract.save(update_fields=["details"])
+    assert not ledger_row()["can_view_original"] and not onboarding_row()["can_view_original"]
+    assert not ledger_row()["can_download_original"] and not onboarding_row()["can_export_original"]
+    with pytest.raises(PermissionDenied):
+        services.view_historical_contract_pdf(actor, contract.pk, download=False, version="a" * 64)
+    with pytest.raises(PermissionDenied):
+        services.export_historical_contracts(actor, [contract.pk])
+    with pytest.raises(PermissionDenied):
+        services.view_local_onboarding_contract_pdf(actor, case.pk)
+    with pytest.raises(PermissionDenied):
+        services.export_local_onboarding_contracts(actor, [case.pk])
+    grant_operation(operator, "hr.view_person_salary")
+    assert ledger_row()["can_download_original"] and onboarding_row()["can_export_original"]
+    pay_pdf = services.view_historical_contract_pdf(actor, contract.pk, download=False)
+    with pay_pdf.file_to_stream:
+        assert b"".join(pay_pdf.streaming_content) == b"test-pdf"

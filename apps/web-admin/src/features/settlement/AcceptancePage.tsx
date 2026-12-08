@@ -84,11 +84,20 @@ export function AcceptanceTable({ items, capabilities, navigate, onChanged, onDe
     </Modal>
   </>;
 }
-function CreateForSelectedProject({ projectId, capabilities, onCancel, onChanged, onDenied }: { projectId: number; capabilities?: Capabilities; onCancel: () => void; onChanged: () => void; onDenied: (error: Error) => void }) {
+function CreateForSelectedProject({ projectId, capabilities, onCancel, onReselect, onChanged, onDenied }: { projectId: number; capabilities?: Capabilities; onCancel: () => void; onReselect: () => void; onChanged: () => void; onDenied: (error: Error) => void }) {
   const granular = capabilities?.permissions_mode === "GRANULAR";
   const state = useResource(useCallback(async (signal: AbortSignal) => { const [project, summary] = await Promise.all([api.project(projectId, signal), granular ? Promise.resolve(null) : settlementApi.summary(projectId, signal)]); return { project, summary }; }, [projectId, granular]));
-  if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
-  if (!(granular ? capabilities?.operations?.["annotation.create_acceptance"] && state.data.project.can_create_acceptance : state.data.summary?.can_create_acceptance)) return <Alert type="warning" title="该项目当前不可发起验收，请重新选择项目。" />;
+  if (state.error) {
+    return <Modal open title="无法发起验收" onCancel={onCancel} destroyOnHidden footer={<Space><Button onClick={onCancel}>关闭</Button><Button type="primary" onClick={onReselect}>重新选择项目</Button></Space>}>
+      <ResourceState error={state.error} reload={state.reload} />
+    </Modal>;
+  }
+  if (!state.data) return <ResourceState reload={state.reload} />;
+  if (!(granular ? capabilities?.operations?.["annotation.create_acceptance"] && state.data.project.can_create_acceptance : state.data.summary?.can_create_acceptance)) {
+    return <Modal open title="无法发起验收" onCancel={onCancel} destroyOnHidden footer={<Space><Button onClick={onCancel}>关闭</Button><Button type="primary" onClick={onReselect}>重新选择项目</Button></Space>}>
+      <Alert type="warning" showIcon title="该项目当前不可发起验收，请重新选择项目。" />
+    </Modal>;
+  }
   return <AcceptanceV2Editor autoOpen onCancel={onCancel} canViewSummary={canUseObjectAction(capabilities, "annotation.view_settlement_summary", state.data.project.can_view_settlement_summary === true)} canSubmit={!granular || capabilities?.operations?.["annotation.submit_acceptance"] === true} projectId={projectId} projectSource={state.data.project} acceptanceSource={state.data.summary?.acceptance_source} onChanged={onChanged} onDenied={onDenied} />;
 }
 function AcceptanceReviewList({ capabilities, navigate, canCreate, canView = true }: { capabilities?: Capabilities; canView?: boolean; navigate: (path: string) => void; canCreate: boolean }) {
@@ -125,7 +134,7 @@ function AcceptanceReviewList({ capabilities, navigate, canCreate, canView = tru
       <Pagination current={page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={value => setFilters(previous => ({ ...previous, page: value }))} />
     </>}
     {!state.error && creating && createProject === undefined && <Modal width={720} title="选择验收项目" open={!canView || !!state.data} onCancel={() => setCreating(false)} footer={null} destroyOnHidden><ProjectSelect purpose="acceptance" value={createProject} onChange={setCreateProject} /></Modal>}
-    {!state.error && creating && createProject !== undefined && <CreateForSelectedProject capabilities={capabilities} key={createProject} projectId={createProject} onCancel={() => { setCreating(false); setCreateProject(undefined); }} onChanged={() => { setCreating(false); setCreateProject(undefined); state.reload(); }} onDenied={state.deny} />}
+    {!state.error && creating && createProject !== undefined && <CreateForSelectedProject capabilities={capabilities} key={createProject} projectId={createProject} onReselect={() => setCreateProject(undefined)} onCancel={() => { setCreating(false); setCreateProject(undefined); }} onChanged={() => { setCreating(false); setCreateProject(undefined); state.reload(); }} onDenied={state.deny} />}
 
   </CommercialListPage>;
 }

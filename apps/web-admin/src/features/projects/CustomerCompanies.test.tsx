@@ -72,3 +72,22 @@ it("retries only the selected company's failed financial synchronization", async
   await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/customer-companies/{company_id}/sync/retry", { params: { path: { company_id: 12 } } }));
   await waitFor(() => expect(screen.queryByText("资料同步未完成")).not.toBeInTheDocument());
 });
+
+it("rejects invalid taxpayer IDs and payment terms over 3650 while accepting overseas tax IDs", async () => {
+  post.mockResolvedValue({ data: company, response: new Response() });
+  render(<AppProviders><CustomerCompanies customerId={7} capabilities={capabilities} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "新增公司主体" }));
+  fireEvent.change(screen.getByLabelText("主体简称"), { target: { value: "海外主体" } });
+  fireEvent.change(screen.getByLabelText("公司全称"), { target: { value: "Overseas Ltd" } });
+  fireEvent.change(screen.getByLabelText("纳税人识别号"), { target: { value: "INVALID-TAX!@#中文" } });
+  fireEvent.change(screen.getByLabelText("账期（天）"), { target: { value: "3651" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存主体" }));
+  expect(await screen.findByText("纳税人识别号仅支持 6–32 位字母、数字或连字符")).toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+
+  fireEvent.change(screen.getByLabelText("纳税人识别号"), { target: { value: "US-91-1234567" } });
+  fireEvent.change(screen.getByLabelText("账期（天）"), { target: { value: "3650" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存主体" }));
+  await waitFor(() => expect(post).toHaveBeenCalledOnce());
+  expect(post.mock.calls[0][1].body).toMatchObject({ taxpayer_id: "US-91-1234567", payment_terms_days: 3650 });
+});

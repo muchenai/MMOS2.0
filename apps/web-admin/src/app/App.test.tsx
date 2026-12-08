@@ -1,7 +1,8 @@
 import { legacyCapabilities } from "../test/fixtures";
 import { fullFinanceAccess, withFinanceFields } from "../test/financeFixtures";
 import { invoiceWorkFixture } from "../test/invoiceWorkFixture";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { PERMISSIONS_CHANGED_EVENT } from "../features/projects/permissions";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { AppProviders } from "./AppProviders";
@@ -72,16 +73,16 @@ it("opens personnel change pages from the group and switches the renewal tabs", 
     response: new Response(),
   }));
   renderApp();
-  expect(await screen.findByRole("heading", { name: "入职清单" }, { timeout: 5000 })).toBeInTheDocument();
+  expect(await screen.findByLabelText("入职清单", {}, { timeout: 5000 })).toBeInTheDocument();
   const sidebar = within(screen.getByRole("navigation", { name: "主要导航" }));
   expect(sidebar.getByText("人事变动").closest("li")).toHaveClass("ant-menu-submenu-open");
 
   fireEvent.click(sidebar.getByRole("menuitem", { name: "入职资料表" }));
-  expect(await screen.findByRole("heading", { name: "入职资料表" })).toBeInTheDocument();
+  expect(await screen.findByLabelText("入职资料表")).toBeInTheDocument();
   expect(window.location.pathname).toBe("/hr/onboarding-materials");
 
   fireEvent.click(sidebar.getByRole("menuitem", { name: "续签管理" }));
-  expect(await screen.findByRole("heading", { name: "续签管理" })).toBeInTheDocument();
+  expect(await screen.findByLabelText("续签管理")).toBeInTheDocument();
   expect(window.location.pathname).toBe("/hr/renewals");
   expect(screen.getByRole("tab", { name: "实习生续签" })).toHaveAttribute("aria-selected", "true");
   const headers = await screen.findAllByRole("columnheader");
@@ -130,7 +131,7 @@ it.each([true, false])("loads the approval directory through the authenticated s
 
   renderApp();
   if (allowed) {
-    expect(await screen.findByRole("heading", { name: "外出申请" }, { timeout: 5000 })).toBeInTheDocument();
+    expect(await screen.findByLabelText("外出申请", {}, { timeout: 5000 })).toBeInTheDocument();
     expect(await screen.findByText("飞书外出审批读取未配置")).toBeInTheDocument();
     const navigation = within(screen.getByRole("navigation", { name: "主要导航" }));
     expect(navigation.getByRole("menuitem", { name: "外出申请" })).toHaveClass("ant-menu-item-selected");
@@ -329,7 +330,9 @@ describe("App", () => {
       response: new Response(null, { status: 200 }),
     }));
     renderApp();
-    expect(await screen.findByRole("heading", { name: title }, { timeout: 5_000 })).toBeInTheDocument();
+    expect(path === "/external-people"
+      ? await screen.findByLabelText(title, {}, { timeout: 5_000 })
+      : await screen.findByRole("heading", { name: title }, { timeout: 5_000 })).toBeInTheDocument();
     await waitFor(() => expect(get).toHaveBeenCalledWith(endpoint, expect.any(Object)));
     expect(screen.queryByRole("button", { name: "核实身份" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "关联档案" })).not.toBeInTheDocument();
@@ -500,6 +503,66 @@ it("opens a customer detail deep link and returns through its top-level breadcru
   await waitFor(() => expect(window.location.pathname).toBe("/finance/customers"));
 });
 
+it.each(['status', 'project', 'invoice', 'workspace', 'keyword', 'amount'])('gates the pending invoice deep link independently of %s access', async missing => {
+  await import('../features/todos/TodoPage');
+  window.history.replaceState(null, '', '/todos?todo_category=INVOICE&invoice_todo_search=合成');
+  const fields = fullFinanceAccess('invoice');
+  const limited = { read: 'masked' as const, editable: false, exportable: false };
+  if (missing === 'status') fields.status = limited;
+  if (missing === 'keyword') fields.project_code = limited;
+  if (missing === 'amount') fields.amount = { ...limited, read: 'hidden' };
+  get.mockImplementation(async (path: string) => ({ response: new Response(), data: path.endsWith('/session') ? authorized
+    : path === '/api/v1/annotation-projects/capabilities' ? { ...pmCapabilities, permissions_mode: 'GRANULAR', finance_access: missing !== 'workspace', operations: { 'annotation.view_project': missing !== 'project', 'annotation.view_settlement_invoice': missing !== 'invoice' }, finance_fields: { invoice: fields } }
+    : { count: 0, items: [] } }));
+  renderApp();
+  const requests = () => get.mock.calls.filter(([, options]) => options?.params?.query?.category === 'INVOICE_PENDING');
+  if (['keyword', 'amount'].includes(missing)) {
+    await screen.findByRole('table', { name: '待开票申请' });
+    expect(requests().length).toBeGreaterThan(0);
+    expect(requests().every(([, options]) => options.params.query.search === (missing === 'keyword' ? undefined : '合成'))).toBe(true);
+    expect(Boolean(screen.queryByRole('searchbox', { name: '搜索待开票' }))).toBe(missing === 'amount');
+  } else {
+    await screen.findByText(/当前账号无法查看待开票/);
+    expect(screen.queryByRole('tab', { name: '待开票' })).not.toBeInTheDocument();
+    expect(requests()).toHaveLength(0);
+  }
+});
+
+it.each(['keyword revoked', 'list revoked', 'access retained'])('waits for refreshed invoice permissions before replaying a keyword (%s)', async change => {
+  await import('../features/todos/TodoPage');
+  window.history.replaceState(null, '', '/todos?todo_category=INVOICE&invoice_todo_search=合成');
+  const fields = fullFinanceAccess('invoice');
+  const caps = { ...pmCapabilities, permissions_mode: 'GRANULAR', finance_access: true, operations: { 'annotation.view_project': true, 'annotation.view_settlement_invoice': true } };
+  const refreshed = { ...fields };
+  if (change === 'keyword revoked') refreshed.customer_name = { ...fields.customer_name, read: 'hidden' };
+  if (change === 'list revoked') refreshed.status = { ...fields.status, read: 'hidden' };
+  let invoiceAccess = Promise.resolve(fields);
+  get.mockImplementation(async (path: string) => {
+    if (path === '/api/v1/annotation-projects/capabilities') {
+      return { response: new Response(), data: { ...caps, finance_fields: { invoice: await invoiceAccess } } };
+    }
+    return { response: new Response(), data: path.endsWith('/session') ? authorized : { count: 0, items: [] } };
+  });
+  renderApp();
+  await screen.findByRole('table', { name: '待开票申请' });
+  const searches = () => get.mock.calls.filter(([, options]) => options?.params?.query?.category === 'INVOICE_PENDING').map(([, options]) => options.params.query.search);
+  expect(searches()).toEqual(['合成']);
+  let finish!: (permissions: typeof fields) => void;
+  invoiceAccess = new Promise(resolve => { finish = resolve; });
+  await act(async () => { window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)); });
+  expect(searches()).toEqual(['合成']);
+  expect(screen.queryByRole('table', { name: '待开票申请' })).not.toBeInTheDocument();
+  await act(async () => { finish(refreshed); await invoiceAccess; });
+  if (change === 'list revoked') {
+    await screen.findByText(/当前账号无法查看待开票/);
+    expect(searches()).toEqual(['合成']);
+  } else {
+    await screen.findByRole('table', { name: '待开票申请' });
+    expect(searches()).toEqual(['合成', change === 'access retained' ? '合成' : undefined]);
+    expect(Boolean(screen.queryByRole('searchbox', { name: '搜索待开票' }))).toBe(change === 'access retained');
+  }
+});
+
 it("navigates from an actual finance todo click to its billing request", async () => {
   // This verifies the todo-to-record navigation, not cold Vite chunk transformation time.
   await import("../features/todos/TodoPage");
@@ -514,7 +577,7 @@ it("navigates from an actual finance todo click to its billing request", async (
   const request = { id: 7, project_id: 12, project_code: "P12", project_name: "项目", customer_name: "客户", pm_name: "PM", batch_id: 8, acceptance_no: "2610000001", amount: "0.00", is_final: false, period_start: "2026-10-01", period_end: "2026-10-07", approved_at: "2026-10-08T00:00:00Z", status: "PENDING", created_at: "2026-10-08T00:00:00Z", completed_at: null, can_complete_zero: true };
   get.mockImplementation((path: string) => Promise.resolve({
     data: path === "/api/v1/iam/session" ? authorized
-      : path.endsWith("/capabilities") ? { ...pmCapabilities, permissions_mode: "GRANULAR", operations: { "annotation.view_project": true, "annotation.view_settlement_invoice": true } }
+      : path.endsWith("/capabilities") ? { ...pmCapabilities, permissions_mode: "GRANULAR", finance_fields: { invoice: fullFinanceAccess('invoice') }, operations: { "annotation.view_project": true, "annotation.view_settlement_invoice": true } }
       : path.endsWith("/project-work-items") ? { count: 1, items: [row] }
       : path.endsWith("/billing-requests") ? withFinanceFields({ count: 1, items: [request] }, "invoice")
       : { count: 0, items: [] },

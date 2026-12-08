@@ -2,6 +2,8 @@ from django.conf import settings
 from django.db import models
 from django.db.models import Q
 
+from erp_server.person_sensitive_permissions import PERSON_SENSITIVE_PERMISSIONS
+
 
 class Person(models.Model):
     class ProbationStatus(models.TextChoices):
@@ -84,6 +86,7 @@ class Person(models.Model):
             ("view_person_material_attachments", "查看人员资料附件"),
             ("sync_person_attendance", "人事同步及重读人员飞书考勤"),
             ("view_people_dashboard", "查看人事看板"),
+            *PERSON_SENSITIVE_PERMISSIONS,
         ]
         constraints = [
             models.CheckConstraint(

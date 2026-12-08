@@ -80,7 +80,10 @@ it('summarises every ledger the account can read and opens the matching lists', 
   expect(await todos.findByRole('button', { name: '待开票申请 4项' })).toBeVisible();
   fireEvent.click(await todos.findByRole('button', { name: '待核对流水 3笔' }));
   expect(navigate).toHaveBeenLastCalledWith('/workbench/cash?state=PENDING_REVIEW');
-  expect(todos.getByLabelText('未关联收入')).toHaveTextContent('50.00元');
+  fireEvent.click(await todos.findByRole('button', { name: '未关联收入 50.00元' }));
+  expect(navigate).toHaveBeenLastCalledWith('/workbench/cash?direction=income&unallocated_only=1');
+  fireEvent.click(await todos.findByRole('button', { name: '未关联支出 0.00元' }));
+  expect(navigate).toHaveBeenLastCalledWith('/workbench/cash?direction=expense&unallocated_only=1');
   // Only the account whose latest balance check left a difference counts, flagged when it went stale.
   fireEvent.click(await todos.findByRole('button', { name: '余额有差额的账户 1个' }));
   expect(navigate).toHaveBeenLastCalledWith('/finance/banking');
@@ -130,13 +133,13 @@ it('shows the month figure as 无权限 when journal dates cannot filter the ove
   expect(await screen.findByRole('button', { name: '待核对流水 3笔' })).toBeVisible();
 });
 
-it('keeps the all-type payment total unclickable for accounts that browse approvals by type', async () => {
+it('opens the all-type payment view for accounts that browse approvals by type', async () => {
   const navigate = vi.fn();
   render(<FinanceHomePage capabilities={capabilities(['integration.view_finance_approval'], { finance_approval: fullFinanceAccess('finance_approval') })} navigate={navigate} />);
   const todos = within(screen.getByRole('region', { name: '待我处理' }));
-  await waitFor(() => expect(todos.getByLabelText('待付款审批数量')).toHaveTextContent('2单'));
+  fireEvent.click(await todos.findByRole('button', { name: '待付款审批 2单' }));
+  expect(navigate).toHaveBeenLastCalledWith('/finance/approvals?scope=all');
   expect(todos.getByText('待付 88.00 元 · 各审批类型合计')).toBeVisible();
-  expect(todos.queryByRole('button')).not.toBeInTheDocument();
   expect(screen.queryByRole('region', { name: '资金与应收' })).not.toBeInTheDocument();
 });
 

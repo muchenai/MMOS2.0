@@ -4,7 +4,7 @@ import { DateInput, EntityListPage, FilterPanel, ObjectDetailPage, useStickyStac
 import { erpApi } from "../../shared/api/client";
 import { ControlledFileUpload } from "../../shared/components/ControlledFileUpload";
 import { FilePreviewLink } from "../../shared/files/FilePreviewLink";
-import { canEditField, canReadField, editablePayload, type FieldAccessMap } from "../../shared/finance/fieldAccess";
+import { canEditField, canReadField, canSearchInvoiceFields, editablePayload, type FieldAccessMap } from "../../shared/finance/fieldAccess";
 import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
 import { financePageFromParams, financeReturnTo, withFinanceReturnTo } from "../../shared/navigation/financeNavigation";
 import { useClampPage, useUrlSyncedPersistedState } from "../../shared/navigation/usePersistedState";
@@ -114,16 +114,17 @@ function CandidateList({ navigate }: { navigate: (path: string) => void }) {
   });
   const { page, search } = query;
   const [selected, setSelected] = useState<BillingCandidate[]>([]);
-  const [preview, setPreview] = useState(false);
-  const [reason, setReason] = useState("");
+  const [reason, setReason] = useState<string | null>(null);
   const attempt = useRef({ content: "", key: "" });
   const state = useResource(useCallback((signal: AbortSignal) => billingApplicationApi.candidates({ search, offset: (page - 1) * 20, limit: 20 }, signal), [page, search]), { refreshOnPermissionsChanged: true });
   const clampPage = useCallback((nextPage: number) => setQuery(prev => ({ ...prev, page: nextPage })), [setQuery]);
   useClampPage(state.data?.count, page, 20, clampPage);
-  const mutation = useMutation(error => { setPreview(false); setSelected([]); state.deny(error); });
+  const mutation = useMutation(error => { setReason(null); setSelected([]); state.deny(error); });
+  const closePreview = () => { mutation.reset(); setReason(null); };
+  const select = (rows: BillingCandidate[]) => { closePreview(); setSelected(rows); };
   const incompatible = selected.some(row => row.customer_id !== selected[0].customer_id);
   const submit = () => {
-    if (!state.data || !selected.length || incompatible || mutation.pending) return;
+    if (reason === null || !state.data || !selected.length || incompatible || mutation.pending) return;
     const body = { items: selected.map(row => ({ acceptance_id: row.acceptance_id, version: row.version })), reason: reason.trim() };
     const content = JSON.stringify(body);
     if (attempt.current.content !== content) attempt.current = { content, key: newRequestKey() };
@@ -131,9 +132,9 @@ function CandidateList({ navigate }: { navigate: (path: string) => void }) {
   };
   return <EntityListPage title="待安排开票" showHeader={false} className="billing-candidates-list">
     <FilterPanel>
-      <ControlledSearchInput aria-label="搜索待安排开票" placeholder="搜索项目或验收编号" value={search} onSearch={value => { setQuery({ search: value, page: 1 }); setSelected([]); }} />
-      {Boolean(search) && <Button onClick={() => { resetQuery(); setSelected([]); }}>清除条件</Button>}
-      <Button type="primary" disabled={!state.data || !selected.length || incompatible} onClick={() => setPreview(true)}>预览开票申请</Button>
+      <ControlledSearchInput aria-label="搜索待安排开票" placeholder="搜索项目或验收编号" allowClear value={search} onSearch={value => { setQuery({ search: value, page: 1 }); select([]); }} />
+      {Boolean(search) && <Button onClick={() => { resetQuery(); select([]); }}>清除条件</Button>}
+      <Button type="primary" disabled={!state.data || !selected.length || incompatible} onClick={() => { mutation.reset(); setReason(""); }}>预览开票申请</Button>
     </FilterPanel>
     {incompatible && <Alert type="warning" showIcon title="只能合并同一客户的验收批次" />}
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <>
@@ -146,7 +147,7 @@ function CandidateList({ navigate }: { navigate: (path: string) => void }) {
         rowKey="acceptance_id"
         dataSource={state.data.items}
         pagination={false}
-        rowSelection={{ columnWidth: 32, selectedRowKeys: selected.map(row => row.acceptance_id), preserveSelectedRowKeys: true, onChange: (_, rows) => setSelected(rows) }}
+        rowSelection={{ columnWidth: 32, selectedRowKeys: selected.map(row => row.acceptance_id), preserveSelectedRowKeys: true, onChange: (_, rows) => select(rows) }}
         columns={[
           { title: "项目", dataIndex: "project_name", width: "25%" },
           { title: "验收编号", dataIndex: "acceptance_no", width: "16%", render: (_, row) => row.acceptance_no || `历史批次 #${row.acceptance_id}` },
@@ -157,19 +158,19 @@ function CandidateList({ navigate }: { navigate: (path: string) => void }) {
       />
       <Pagination current={page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={value => setQuery(prev => ({ ...prev, page: value }))} />
     </>}
-    <Modal title="确认 PMO 开票申请" open={preview && !!state.data} onCancel={() => !mutation.pending && setPreview(false)} onOk={submit} okText="确认提交申请" cancelText="取消" confirmLoading={mutation.pending} width={800}>
+    <Modal title="确认 PMO 开票申请" open={reason !== null && !!state.data} onCancel={() => !mutation.pending && closePreview()} onOk={submit} okText="确认提交申请" cancelText="取消" cancelButtonProps={{ disabled: mutation.pending }} confirmLoading={mutation.pending} width={800}>
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
       <Descriptions column={1} items={[{ key: "customer", label: "客户", children: selected[0]?.customer_name }]} />
       <Typography.Paragraph>合计 {moneyTotal(selected.map(row => String(row.target_amount)))} 元 · {selected.length} 个验收批次</Typography.Paragraph>
       <Table<BillingCandidate> rowKey="acceptance_id" dataSource={selected} pagination={false} columns={[{ title: "项目", dataIndex: "project_name" }, { title: "验收编号", dataIndex: "acceptance_no", render: (_, row) => row.acceptance_no || `历史批次 #${row.acceptance_id}` }, { title: "金额（元）", dataIndex: "target_amount" }]} />
-      <Input.TextArea aria-label="申请说明" placeholder="申请说明（选填）" value={reason} onChange={event => setReason(event.target.value)} maxLength={1000} />
+      <Input.TextArea aria-label="申请说明" placeholder="申请说明（选填）" value={reason ?? ""} disabled={mutation.pending} onChange={event => setReason(event.target.value)} maxLength={1000} />
     </Modal>
   </EntityListPage>;
 }
 
 export function BillingApplications({ finance = false, navigate, access }: { finance?: boolean; navigate?: (path: string) => void; access?: FieldAccessMap }) {
   const canFilterStatus = !finance || access?.status?.read === "full";
-  const canSearch = !finance || ["project_name", "project_code", "acceptance_no", "customer_name"].every(key => access?.[key]?.read === "full");
+  const canSearch = !finance || canSearchInvoiceFields(access);
   const defaultStatus: BillingApplicationStatus | undefined = finance ? "SUBMITTED" : undefined;
   const [query, setQuery, resetQuery] = useUrlSyncedPersistedState<ApplicationListState>({
     slotKey: finance ? "finance.billingApplications.finance" : "finance.billingArrangement.applications",
@@ -206,7 +207,7 @@ export function BillingApplications({ finance = false, navigate, access }: { fin
   useClampPage(state.data?.count, page, 20, clampPage);
   const hasFilters = (canSearch && Boolean(search)) || (canFilterStatus && status !== defaultStatus);
   return <EntityListPage title={finance ? canFilterStatus && status === "SUBMITTED" ? "待开票申请" : "开票申请" : "已提交申请"} showHeader={finance} className={finance ? undefined : "erp-split-list"} filters={<FilterPanel>
-    {canSearch && <ControlledSearchInput aria-label="搜索开票申请" placeholder="搜索客户、项目、验收编号" value={search} onSearch={value => setQuery(prev => ({ ...prev, search: value, page: 1 }))} />}
+    {canSearch && <ControlledSearchInput aria-label="搜索开票申请" placeholder="搜索客户、项目、验收编号" allowClear value={search} onSearch={value => setQuery(prev => ({ ...prev, search: value, page: 1 }))} />}
     {canFilterStatus && <Select<BillingApplicationStatus> aria-label="开票申请状态" allowClear placeholder="全部状态" value={status} style={{ width: 170 }} options={Object.entries(labels).map(([value, label]) => ({ value, label }))} onChange={value => setQuery(prev => ({ ...prev, status: value, page: 1 }))} />}
     {hasFilters && <Button onClick={resetQuery}>清除条件</Button>}
     {finance && <Button onClick={state.reload}>刷新</Button>}
@@ -234,7 +235,7 @@ export function BillingApplicationDetail({ id, projectId, finance = false, canMa
     : <ResourceState reload={state.reload} />;
   const application = state.data;
   const changed = () => { setChangingCompany(false); refreshTodos(); state.reload(); };
-  const openClosing = (zeroAmount: boolean) => { setZero(zeroAmount); form.resetFields(); setClosing(true); };
+  const openClosing = (zeroAmount: boolean) => { mutation.reset(); setZero(zeroAmount); form.resetFields(); setClosing(true); };
   const companyPending = applicationCompanyLabel(application) === "待确认";
   const canEditCompany = finance && canManage && application.can_confirm_company;
   const actions = [
@@ -258,7 +259,7 @@ export function BillingApplicationDetail({ id, projectId, finance = false, canMa
       <ApplicationMembersCard application={application} finance={finance} projectId={projectId} />
       <ApplicationHistoryCard history={application.application_history} />
     </div>
-    <Modal title={zero ? "确认无需开票" : finance ? "驳回申请" : "取消申请"} open={closing} onCancel={() => !mutation.pending && setClosing(false)} onOk={() => form.submit()} okText={zero ? "确认无需开票" : finance ? "确认驳回" : "确认取消"} okButtonProps={{ danger: finance && !zero }} confirmLoading={mutation.pending}>
+    <Modal title={zero ? "确认无需开票" : finance ? "驳回申请" : "取消申请"} open={closing} onCancel={() => { if (!mutation.pending) { mutation.reset(); setClosing(false); } }} onOk={() => form.submit()} okText={zero ? "确认无需开票" : finance ? "确认驳回" : "确认取消"} okButtonProps={{ danger: finance && !zero }} confirmLoading={mutation.pending}>
       {finance && !zero && <Alert type="info" showIcon title="驳回后由 PMO 重新安排开票。" />}
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
       <Form form={form} layout="vertical" onFinish={close}><Form.Item name="reason" label={zero ? "处理原因" : finance ? "驳回原因" : "取消原因"} rules={[{ required: true, whitespace: true, message: "请填写原因" }]}><Input.TextArea maxLength={1000} /></Form.Item></Form>
@@ -389,14 +390,14 @@ function ApplicationInvoiceEditor({ application, onChanged, onDenied }: { applic
     if (attempt.current.content !== content) attempt.current = { content, key: newRequestKey() };
     void mutation.run(() => result(erpApi.POST("/api/v1/annotation-projects/settlement/invoices/from-billing-application", { body: { ...body, idempotency_key: attempt.current.key } })), () => { setOpen(false); onChanged(); });
   };
-  return <><Button type="primary" onClick={() => { form.resetFields(); setFile(null); setValidation(""); setOpen(true); }}>登记发票</Button>
-    <Modal title={`申请 #${application.id} · 登记一张发票`} open={open} width={680} onCancel={() => !mutation.pending && !uploading && setOpen(false)} onOk={() => form.submit()} okText="确认登记" confirmLoading={mutation.pending} okButtonProps={{ disabled: uploading }} destroyOnHidden>
+  return <><Button type="primary" onClick={() => { mutation.reset(); form.resetFields(); setFile(null); setValidation(""); setOpen(true); }}>登记发票</Button>
+    <Modal title={`申请 #${application.id} · 登记一张发票`} open={open} width={680} onCancel={() => { if (!mutation.pending && !uploading) { mutation.reset(); setOpen(false); } }} onOk={() => form.submit()} okText="确认登记" confirmLoading={mutation.pending} okButtonProps={{ disabled: uploading }} destroyOnHidden>
       <Typography.Paragraph>{application.members.length} 个验收批次 · 整票金额 {textValue(application.total_amount)} 元</Typography.Paragraph>
       {(mutation.error || validation) && <Alert type="error" title={validation || mutation.error?.message} />}
       <Form form={form} layout="vertical" onFinish={save} disabled={mutation.pending}>
         <Form.Item name="invoice_no" label="发票号码" rules={[{ required: true, whitespace: true }]}><Input maxLength={128} /></Form.Item>
         <Form.Item name="issued_on" label="开票日期" rules={[{ required: true }]}><DateInput /></Form.Item>
-        {([['invoice_serial_number', '发票流水号'], ['invoice_type', '发票类型'], ['quantity', '数量'], ['unit_price', '单价'], ['tax_rate', '开票税点（%）']] as const).filter(([key]) => canEditField(access, key)).map(([key, label]) => <Form.Item key={key} name={key} label={label} rules={key === 'quantity' || key === 'unit_price' ? [{ pattern: /^\d+(?:\.\d{1,4})?$/, message: "请输入非负数，最多四位小数" }] : key === 'tax_rate' ? [{ validator: (_, value?: string) => !value?.trim() || (/^\d+(?:\.\d{1,2})?$/.test(value) && Number(value) <= 100) ? Promise.resolve() : Promise.reject(new Error("税率须为 0—100")) }] : []}><Input maxLength={128} /></Form.Item>)}
+        {([['invoice_serial_number', '发票流水号'], ['invoice_type', '发票类型'], ['quantity', '数量'], ['unit_price', '单价'], ['tax_rate', '开票税点（%）']] as const).filter(([key]) => canEditField(access, key)).map(([key, label]) => <Form.Item key={key} name={key} label={label} rules={key === 'quantity' || key === 'unit_price' ? [{ validator: (_, value?: string) => { const trimmed = value?.trim() ?? ""; if (!trimmed) return Promise.resolve(); return /^(?:0|[1-9]\d{0,13})(?:\.\d{1,4})?$/.test(trimmed) && /[1-9]/.test(trimmed) ? Promise.resolve() : Promise.reject(new Error("请输入大于 0 的数字，不支持前导零，最多 14 位整数和 4 位小数")); } }] : key === 'tax_rate' ? [{ validator: (_, value?: string) => { const trimmed = value?.trim() ?? ""; if (!trimmed) return Promise.resolve(); return /^(?:0|[1-9]\d{0,2})(?:\.\d{1,2})?$/.test(trimmed) && Number(trimmed) <= 100 ? Promise.resolve() : Promise.reject(new Error("税率须为 0—100")); } }] : []}><Input maxLength={128} /></Form.Item>)}
         {canEditField(access, "is_tax_inclusive") && <Form.Item name="is_tax_inclusive" label="是否含税"><Select allowClear options={[{ label: "含税", value: true }, { label: "不含税", value: false }]} /></Form.Item>}
         {canReadField(access, "invoice_file") && <Form.Item label="真实发票文件" required><ControlledFileUpload projectId={uploadProjectId!} purpose="INVOICE" value={file} disabled={mutation.pending} onPendingChange={setUploading} onDenied={onDenied} onChange={value => { setFile(value); setValidation(""); }} /></Form.Item>}
       </Form>

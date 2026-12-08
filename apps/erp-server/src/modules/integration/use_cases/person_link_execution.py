@@ -5,6 +5,7 @@ from copy import deepcopy
 from datetime import datetime, timedelta
 from time import monotonic
 
+from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import Q
@@ -59,6 +60,10 @@ def _audit(batch, item, action, result, code=""):
 
 
 def _write_people(batch, ids):
+    if batch.actor_id is None:
+        if not getattr(settings, "FEISHU_PERSON_AUTO_LINK_ENABLED", False):
+            raise PermissionDenied
+        return Person.objects.filter(pk__in=ids)
     actor = User.objects.get(pk=batch.actor_id)
     context, people = _read_context(actor)
     for code in ("integration.preview_sync", "integration.manage_mapping"):
@@ -76,7 +81,9 @@ def _write_people(batch, ids):
 
 def _guard(batch):
     expected = batch.execution_context
-    if _revision() != expected.get("authorization_revision", batch.authorization_revision):
+    if batch.actor_id is not None and _revision() != expected.get(
+        "authorization_revision", batch.authorization_revision
+    ):
         raise PermissionDenied
     configs = _configs(batch.profiles)
     if (
@@ -172,6 +179,34 @@ def _continue_budget(batch):
     transaction.on_commit(lambda: _queue(batch.pk, countdown=1))
 
 
+def _confirm_batch_items(batch, items, digest, *, queue=True):
+    item_ids = [item.pk for item in items]
+    configs = _guard(batch)
+    people = {p.pk: p for p in _write_people(batch, [i.person_id for i in items])}
+    for item in items:
+        if item.classification not in {"READY", "UNCHANGED"} or item.error_code:
+            raise HttpError(422, "异常项不能确认")
+        if _digest(_source(people[item.person_id], configs)) != item.old_value_digest:
+            raise HttpError(409, "STALE_PREVIEW")
+        _evidence(item, batch)
+    batch.execution_context = dict(
+        confirmation_digest=digest,
+        item_ids=sorted(item_ids),
+        authorization_revision=batch.authorization_revision,
+        config_versions=deepcopy(batch.config_versions),
+    )
+    batch.status = "CONFIRMED"
+    batch.version += 1
+    batch.save()
+    for item in items:
+        item.attempt = 0
+        item.save(update_fields=["attempt"])
+        _audit(batch, item, "confirmed", "CONFIRMED")
+    if queue:
+        transaction.on_commit(lambda: _queue(batch.pk))
+    return batch
+
+
 @transaction.atomic
 def confirm_person_link_preview(actor, batch_id, *, version, item_ids, idempotency_key):
     if (
@@ -188,7 +223,7 @@ def confirm_person_link_preview(actor, batch_id, *, version, item_ids, idempoten
         raise HttpError(422, "确认参数不合法")
     org.lock_structure_mutation()
     batch = get_object_or_404(
-        PersonIdentityLinkBatch.objects.select_for_update().select_related("actor"),
+        PersonIdentityLinkBatch.objects.select_for_update(of=("self",)).select_related("actor"),
         pk=batch_id,
         actor=actor,
     )
@@ -214,28 +249,7 @@ def confirm_person_link_preview(actor, batch_id, *, version, item_ids, idempoten
         return _batch_data(batch)
     if batch.status != "READY" or batch.version != version:
         raise HttpError(409, "预检已变化")
-    configs = _guard(batch)
-    people = {p.pk: p for p in _write_people(batch, [i.person_id for i in items])}
-    for item in items:
-        if item.classification not in {"READY", "UNCHANGED"} or item.error_code:
-            raise HttpError(422, "异常项不能确认")
-        if _digest(_source(people[item.person_id], configs)) != item.old_value_digest:
-            raise HttpError(409, "STALE_PREVIEW")
-        _evidence(item, batch)
-    batch.execution_context = dict(
-        confirmation_digest=digest,
-        item_ids=sorted(item_ids),
-        authorization_revision=batch.authorization_revision,
-        config_versions=deepcopy(batch.config_versions),
-    )
-    batch.status = "CONFIRMED"
-    batch.version += 1
-    batch.save()
-    for item in items:
-        item.attempt = 0
-        item.save(update_fields=["attempt"])
-        _audit(batch, item, "confirmed", "CONFIRMED")
-    transaction.on_commit(lambda: _queue(batch.pk))
+    _confirm_batch_items(batch, items, digest, queue=True)
     return _batch_data(batch)
 
 
@@ -261,7 +275,7 @@ def _evidence(item, batch):
             raise HttpError(409, "PREVIEW_EXPIRED") from None
 
 
-def _read(item, configs, clients, deadline):
+def _read(item, configs, clients, deadline, *, transport=None):
     reads = {}
     for profile, config in configs.items():
         key = (config.app_id, config.tenant_id)
@@ -271,6 +285,7 @@ def _read(item, configs, clients, deadline):
                 app=login_app() if profile == "login" else business_app("hr"),
                 tenant_key=config.tenant.tenant_key,
                 deadline=deadline,
+                transport=transport,
             )
         if key not in reads:
             reads[key] = clients[key].person(candidate["user_id"])
@@ -304,7 +319,9 @@ def _owned(item, token):
 def _commit(batch_id, item_id, token, reads):
     org.lock_structure_mutation()
     batch = (
-        PersonIdentityLinkBatch.objects.select_for_update().select_related("actor").get(pk=batch_id)
+        PersonIdentityLinkBatch.objects.select_for_update(of=("self",))
+        .select_related("actor")
+        .get(pk=batch_id)
     )
     item = batch.items.select_for_update().get(pk=item_id)
     if not _owned(item, token):
@@ -406,14 +423,20 @@ def _commit(batch_id, item_id, token, reads):
 @transaction.atomic
 def _failure(batch_id, item_id, token, code, retryable=False):
     batch = (
-        PersonIdentityLinkBatch.objects.select_for_update().select_related("actor").get(pk=batch_id)
+        PersonIdentityLinkBatch.objects.select_for_update(of=("self",))
+        .select_related("actor")
+        .get(pk=batch_id)
     )
     item = batch.items.select_for_update().get(pk=item_id)
     if not _owned(item, token):
         return
-    retry = retryable and item.attempt < MAX_ATTEMPTS
+    retry = retryable and batch.actor_id is not None and item.attempt < MAX_ATTEMPTS
     item.execution_status = "PENDING" if retry else "FAILED"
-    item.error_code = "READ_RETRIES_EXHAUSTED" if retryable and not retry else code
+    item.error_code = (
+        ("READ_FAILED" if batch.actor_id is None else "READ_RETRIES_EXHAUSTED")
+        if retryable and not retry
+        else code
+    )
     item.lease_token = item.lease_until = None
     item.save()
     if retry:
@@ -425,7 +448,9 @@ def _failure(batch_id, item_id, token, code, retryable=False):
 @transaction.atomic
 def _defer_budget(batch_id, item_id, token):
     batch = (
-        PersonIdentityLinkBatch.objects.select_for_update().select_related("actor").get(pk=batch_id)
+        PersonIdentityLinkBatch.objects.select_for_update(of=("self",))
+        .select_related("actor")
+        .get(pk=batch_id)
     )
     item = batch.items.select_for_update().get(pk=item_id)
     if not _owned(item, token):
@@ -438,7 +463,7 @@ def _defer_budget(batch_id, item_id, token):
     item.save()
 
 
-def execute_person_link_batch(batch_id: int) -> None:
+def execute_person_link_batch(batch_id: int, *, transport=None) -> None:
     from .person_link_recovery import request_recovery
 
     batch = PersonIdentityLinkBatch.objects.get(pk=batch_id)
@@ -454,7 +479,7 @@ def execute_person_link_batch(batch_id: int) -> None:
         claim_error = None
         with transaction.atomic():
             current = (
-                PersonIdentityLinkBatch.objects.select_for_update()
+                PersonIdentityLinkBatch.objects.select_for_update(of=("self",))
                 .select_related("actor")
                 .get(pk=batch_id)
             )
@@ -494,7 +519,7 @@ def execute_person_link_batch(batch_id: int) -> None:
             person = Person.objects.get(pk=item.person_id)
             if _digest(_source(person, configs)) != item.old_value_digest:
                 raise HttpError(409, "STALE_PREVIEW")
-            reads = _read(item, configs, clients, deadline)
+            reads = _read(item, configs, clients, deadline, transport=transport)
             _commit(batch_id, item_id, token, reads)
         except PermissionDenied:
             _failure(batch_id, item_id, token, "PERMISSION_CHANGED")

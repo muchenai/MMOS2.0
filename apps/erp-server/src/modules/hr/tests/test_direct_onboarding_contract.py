@@ -699,3 +699,63 @@ def test_new_existing_task_evidence_stops_an_approved_retry(
     row = services.list_local_onboarding_contracts(hr)[0]
     assert row["launch_status"] == "needs_review"
     assert not row["can_verify_retry"]
+
+
+@pytest.mark.django_db
+def test_multi_template_block_reason_prevents_claim_and_launch_records_contract_and_template_audit(
+    onboarding, provider, django_user_model
+):
+    onboarding.person.employment_type = "STUDENT_INTERN"
+    onboarding.person.save(update_fields=["employment_type"])
+    onboarding.details = {**onboarding.details, "formal_candidate_source": "feishu-candidate:s:1"}
+    onboarding.save(update_fields=["details"])
+
+    blocked_prep = replace(
+        provider.preparation,
+        configuration_verified=False,
+        template_payload={},
+        block_reason="intern_type_unconfirmed",
+    )
+    provider.preparation = blocked_prep
+    assert services.process_direct_onboarding_contract(onboarding.pk) == "waiting"
+    assert not EmploymentContract.objects.exists()
+    onboarding.refresh_from_db()
+    assert onboarding.details["contract_block_reason"] == "intern_type_unconfirmed"
+
+    hr = django_user_model.objects.create_superuser(username="blocked-reason-viewer")
+    blocked_rows = [
+        item for item in services.list_local_onboarding_accounts(hr) if item["id"] == onboarding.pk
+    ]
+    assert (
+        blocked_rows
+        and "请先区分「在校实习生」或「往届实习生」后再发起合同"
+        in (blocked_rows[0]["contract_launch"]["missing"])
+    )
+
+    provider.preparation = DirectContractPreparation(
+        person_id=onboarding.person_id,
+        account_activated=True,
+        materials_ready=True,
+        configuration_verified=True,
+        existing_task=False,
+        template_payload={"signTemplateId": "tpl-student-intern"},
+        block_reason="",
+        contract_type="实习生协议",
+    )
+    assert services.process_direct_onboarding_contract(onboarding.pk) == "launched"
+    contract = EmploymentContract.objects.get()
+    assert contract.details["contract_type"] == "实习生协议"
+    assert contract.details["employment_type_snapshot"] == "STUDENT_INTERN"
+    assert contract.details["sign_template_id"] == "tpl-student-intern"
+    onboarding.refresh_from_db()
+    assert "contract_block_reason" not in onboarding.details
+    audit = BusinessOperation.objects.get(
+        action="employment_contract.direct_launch_claimed", object_id=contract.pk
+    )
+    assert audit.after == {
+        "onboarding_id": onboarding.pk,
+        "person_id": onboarding.person_id,
+        "contract_type": "实习生协议",
+        "employment_type_snapshot": "STUDENT_INTERN",
+        "sign_template_id": "tpl-student-intern",
+    }

@@ -181,6 +181,9 @@ it("displays 2.9.1 active/writeback labels, latest_submitted_at, inline reject e
   fireEvent.change(within(modal).getByLabelText("驳回原因"), { target: { value: "需补充说明" } });
   fireEvent.click(within(modal).getByRole("button", { name: "确认驳回" }));
   expect(await within(modal).findByText("驳回版本冲突")).toBeInTheDocument();
+  fireEvent.click(within(modal).getByRole("button", { name: /取\s*消/ }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(screen.queryByText("驳回版本冲突")).not.toBeInTheDocument();
 });
 
 it("filters list directly by 申请时间范围 using submitted_from and submitted_to", async () => {
@@ -249,4 +252,30 @@ it("renders forbidden PageState for non-numeric recruitment detail routes instea
   expect(await screen.findByText("对象不存在或当前账号无权访问")).toBeInTheDocument();
   expect(list).not.toHaveBeenCalled();
   expect(detail).not.toHaveBeenCalled();
+});
+
+it("offers UNKNOWN filter and renders consistent FAILED/UNKNOWN delivery status across list and detail", async () => {
+  const unknownRow = {
+    ...record,
+    id: 14,
+    status: "ACTIVE",
+    deliveries: [
+      { id: 41, operation: "ASSIGN_FIELD", status: "PENDING", version: 1, round: 1, assignment_version: 1, error_code: "", error_message: "", record_id: "rec-1", external_comment_id: "" },
+      { id: 42, operation: "ASSIGN_COMMENT", status: "UNKNOWN", version: 1, round: 1, assignment_version: 1, error_code: "", error_message: "回写状态未知", record_id: "rec-1", external_comment_id: "" },
+    ],
+  };
+  list.mockResolvedValue({ items: [unknownRow], total: 1 });
+  options.mockResolvedValue({ hr_people: [], capabilities: {} });
+  detail.mockResolvedValue(unknownRow);
+
+  const view = render(<AppProviders><RecruitmentPage path="/recruitment-requests" navigate={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText("回写状态待核")).toBeInTheDocument();
+  const selects = screen.getAllByRole("combobox");
+  fireEvent.mouseDown(selects[selects.length - 1]);
+  const unknownOption = await screen.findByText("回写状态待核", { selector: ".ant-select-item-option-content" });
+  fireEvent.click(unknownOption);
+  await waitFor(() => expect(list.mock.lastCall?.[0]).toEqual(expect.objectContaining({ delivery_status: "UNKNOWN" })));
+
+  view.rerender(<AppProviders><RecruitmentPage path="/recruitment-requests/14" navigate={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText("回写：回写状态待核")).toBeInTheDocument();
 });

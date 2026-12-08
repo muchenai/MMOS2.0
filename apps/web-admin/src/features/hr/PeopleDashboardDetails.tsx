@@ -52,7 +52,7 @@ export function PeopleDashboardDetails({ request, onClose }: { request: DetailsR
         rowKey={row => `${row.event_type}-${row.person_id}-${row.business_date}-${row.source_id ?? "none"}`}
         dataSource={details.data.items}
         pagination={false}
-        scroll={{ x: 1088 }}
+        scroll={{ x: 1104 }}
         tableLayout="fixed"
         locale={{ emptyText: `当前期间没有${eventLabels[eventType]}记录` }}
         columns={[
@@ -65,7 +65,7 @@ export function PeopleDashboardDetails({ request, onClose }: { request: DetailsR
           { title: "岗位", dataIndex: "position_name", width: 120, ellipsis: { showTitle: true }, render: (value: string | null, row) => attributedName(value, row.position_id, row.attribution) },
           { title: "在岗天数", dataIndex: "on_duty_days", width: 80, align: "right", render: (value: number | null) => value ?? "待核实" },
           { title: "人员主库新增日期", dataIndex: "person_created_on", width: 132, render: (value: string | null) => value ?? "—" },
-          { title: "来源", dataIndex: "source_type", width: 176, render: (value: string, row) => <span className="people-dashboard-source">{sourceLabel(value)}{row.validity !== "VALID" && <Tag className="people-dashboard-state-tag">{stateLabel(row.validity)}</Tag>}</span> },
+          { title: "来源", dataIndex: "source_type", width: 192, render: (value: string, row) => <span className="people-dashboard-source">{sourceLabel(value)}{row.validity !== "VALID" && <Tag className="people-dashboard-state-tag">{stateLabel(row.validity)}</Tag>}</span> },
         ]}
       />}
     </Drawer>

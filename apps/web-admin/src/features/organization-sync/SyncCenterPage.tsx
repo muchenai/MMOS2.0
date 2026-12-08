@@ -69,7 +69,6 @@ function normalizeSyncViewState(raw: unknown, fallback: DirectorySyncViewState):
 }
 
 const syncLayers = [
-  ':scope > .erp-page-header',
   ':scope > .erp-table-region > .sync-settings > .sync-settings-source',
   ':scope > .erp-table-region > .sync-settings > .ant-tabs > .ant-tabs-nav',
   ':scope > .erp-table-region > .sync-records > .sync-records-filter',
@@ -80,7 +79,7 @@ export function SyncCenterPage({ capabilities, navigate }: { capabilities: Capab
     return <DirectorySyncCenter capabilities={capabilities} navigate={navigate} />;
   }
   if (canOperate(capabilities, 'integration.configure_hr_approvals')) {
-    return <EntityListPage title="人事审批自动生效"><ApprovalExecutionSettings capabilities={capabilities} /></EntityListPage>;
+    return <EntityListPage title="人事审批自动生效" showHeader={false}><ApprovalExecutionSettings capabilities={capabilities} /></EntityListPage>;
   }
   return <PageState state="forbidden" />;
 }
@@ -155,11 +154,14 @@ function DirectorySyncCenter({ capabilities, navigate }: { capabilities: Capabil
 
   const activeSettings = settingsItems.some(row => row.key === settingsTab) ? settingsTab : 'mapping';
 
-  return <EntityListPage title="飞书同步中心" stickyLayers={syncLayers} actions={<Space wrap>
-    {section !== 'records' && <Button disabled={mutation.pending} onClick={() => setView(prev => ({ ...prev, section: 'records' }))}>同步记录</Button>}
-    {section !== 'settings' && <Button aria-label="配置" disabled={mutation.pending} onClick={() => setView(prev => ({ ...prev, section: 'settings' }))}>配置</Button>}
-    {section !== 'directory' && <Button onClick={() => { setView(prev => ({ ...prev, section: 'directory' })); if (batchId) checkStatus(); }}>返回流程</Button>}
-  </Space>}>
+  return <EntityListPage title="飞书同步中心" showHeader={false} stickyLayers={syncLayers}>
+    <Flex justify="flex-end" style={{ marginBottom: 12 }}>
+      <Space wrap>
+        {section !== 'records' && <Button disabled={mutation.pending} onClick={() => setView(prev => ({ ...prev, section: 'records' }))}>同步记录</Button>}
+        {section !== 'settings' && <Button aria-label="配置" disabled={mutation.pending} onClick={() => setView(prev => ({ ...prev, section: 'settings' }))}>配置</Button>}
+        {section !== 'directory' && <Button onClick={() => { setView(prev => ({ ...prev, section: 'directory' })); if (batchId) checkStatus(); }}>返回流程</Button>}
+      </Space>
+    </Flex>
     {mutation.error && <Alert type="error" showIcon title={mutation.error.message} />}
     {section === 'settings' && <Flex className="sync-settings" vertical gap="middle">
       {activeSettings !== 'approval' && !deniedError && sources.length > 0 && <Space wrap className="sync-settings-source">同步来源 {source}</Space>}

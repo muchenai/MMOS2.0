@@ -519,3 +519,36 @@ def test_repeated_poll_after_webhook_does_not_duplicate_api_poll_events(approval
         ).count()
         == 2
     )
+
+
+def test_extract_hr_display_form_includes_probation_narratives_and_resignation_reason():
+    from modules.integration.feishu.approval_field_mapping import DISPLAY_MAPPINGS
+    from modules.integration.feishu.hr_approval_forms import extract_hr_display_form
+
+    long_summary = "阶段总结：" + ("完成标注交付。" * 200)
+    probation = extract_hr_display_form(
+        DISPLAY_MAPPINGS["PROBATION_CONVERSION"],
+        [
+            {"id": "widget15995581416830001", "type": "date", "value": "2026-10-29T00:00:00+08:00"},
+            {"id": "widget15995581782610001", "type": "textarea", "value": long_summary},
+            {"id": "widget17889192610250001", "type": "textarea", "value": "坦诚清晰，结果导向"},
+            {"id": "widget17889195746900001", "type": "textarea", "value": "深耕项目交付管理"},
+        ],
+    )
+    assert probation["summary"] == long_summary
+    assert probation["values_statement"] == "坦诚清晰，结果导向"
+    assert probation["career_plan"] == "深耕项目交付管理"
+
+    resignation = extract_hr_display_form(
+        DISPLAY_MAPPINGS["RESIGNATION"],
+        [
+            {"id": "widget16510500562920001", "type": "date", "value": "2026-12-31T00:00:00+08:00"},
+            {"id": "widget16510500485890001", "type": "textarea", "value": "个人职业发展规划"},
+            {"id": "widget17889510181050001", "type": "contact", "value": ["交接同事"]},
+        ],
+    )
+    assert resignation == {
+        "last_workday": "2026-12-31T00:00:00+08:00",
+        "reason": "个人职业发展规划",
+        "handover_count": "1",
+    }

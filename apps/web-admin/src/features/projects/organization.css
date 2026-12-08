@@ -1,0 +1,72 @@
+.org-departments-split {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.org-tree-panel {
+  width: 276px;
+  flex-shrink: 0;
+  background: var(--mmos-surface, #fafafa);
+  border: 1px solid var(--mmos-divider, #e5e7eb);
+  border-radius: var(--mmos-radius, 8px);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.org-tree-panel__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.org-tree-panel__title {
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--mmos-heading, #111827);
+}
+
+.org-tree-panel__scroll {
+  max-height: calc(100vh - 280px);
+  min-height: 220px;
+  overflow-y: auto;
+}
+
+.org-table-panel {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.org-table-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 10px 14px;
+  background: var(--mmos-surface, #fafafa);
+  border: 1px solid var(--mmos-divider, #e5e7eb);
+  border-radius: var(--mmos-radius, 8px);
+}
+
+@media (max-width: 959px) {
+  .org-departments-split {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .org-tree-panel {
+    width: 100%;
+  }
+
+  .org-tree-panel__scroll {
+    max-height: 320px;
+    min-height: 0;
+  }
+}

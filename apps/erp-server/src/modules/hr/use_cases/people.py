@@ -119,6 +119,14 @@ def save_person(actor, data, *, person_id=None):
         before=before,
         after=data,
     )
+    identity_fields = {"name", "employee_no", "company", "company_id", "person_type", "status"}
+    if not before or set(data) & identity_fields:
+        from modules.integration import services as integration_services
+
+        person_pk = person.pk
+        transaction.on_commit(
+            lambda: integration_services.request_auto_person_link([person_pk]), robust=True
+        )
     return person
 
 

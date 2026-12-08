@@ -12,6 +12,7 @@ import { errorLabel, statusLabel } from './labels';
 import './batch-editor.css';
 
 type Capabilities = NonNullable<Schema['Capabilities']['position_costs']>;
+const DAILY_COST_RE = /^(?:0|[1-9]\d{0,15})(?:\.\d{1,2})?$/;
 export function PositionCostBatchEditor({ caps, onClose, onSaved, onDenied }: {
   caps: Capabilities;
   onClose: () => void;
@@ -108,7 +109,8 @@ export function PositionCostBatchEditor({ caps, onClose, onSaved, onDenied }: {
   };
   async function runPreview() {
     setAttempted(true);
-    if (!positions.length || !month || !mode || !duplicate || !/^\d+(\.\d{1,2})?$/.test(amount) || lock.current) return;
+    const trimmedAmount = amount.trim();
+    if (!positions.length || !month || !mode || !duplicate || !DAILY_COST_RE.test(trimmedAmount) || lock.current) return;
     lock.current = true;
     setBusy(true);
     setError('');
@@ -128,7 +130,7 @@ export function PositionCostBatchEditor({ caps, onClose, onSaved, onDenied }: {
       const rows = await loadExplicitMonths(months, positionCostApi.list, controller.signal);
       if (!active.current || token !== revision.current || controller.signal.aborted) return;
       const next = positions.flatMap(position => makeCommands(
-        position, months, amount, mode, duplicate, rows.filter(row => row.position_id === position),
+        position, months, trimmedAmount, mode, duplicate, rows.filter(row => row.position_id === position),
       ));
       if (!next.length) {
         setError('所选月份均已存在，已按选择跳过。');
@@ -153,7 +155,7 @@ export function PositionCostBatchEditor({ caps, onClose, onSaved, onDenied }: {
   }
   async function repreviewEdited() {
     const invalid = commands.some(command =>
-      !/^\d+(\.\d{1,2})?$/.test(command.daily_cost ?? '') ||
+      !DAILY_COST_RE.test((command.daily_cost ?? '').trim()) ||
       !['FORWARD', 'MONTH_ONLY'].includes(command.mode ?? ''),
     );
     if (lock.current || !commands.length || invalid) {
@@ -266,7 +268,7 @@ export function PositionCostBatchEditor({ caps, onClose, onSaved, onDenied }: {
   const fieldIssues = {
     positions: positions.length ? undefined : '请至少选择一个岗位',
     month: month ? undefined : '请选择适用月份',
-    amount: !amount ? '请填写日成本' : /^\d+(\.\d{1,2})?$/.test(amount) ? undefined : '请输入非负金额，最多保留两位小数',
+    amount: !amount.trim() ? '请填写日成本' : DAILY_COST_RE.test(amount.trim()) ? undefined : '请输入非负金额，不支持前导零，最多 16 位整数和 2 位小数',
     mode: mode ? undefined : '请选择调整方式',
     duplicate: duplicate ? undefined : '请选择已有标准的处理方式',
   };
@@ -338,7 +340,14 @@ export function PositionCostBatchEditor({ caps, onClose, onSaved, onDenied }: {
           <h3 id="cost-settings-heading">调整设置</h3>
           <Form layout="vertical" component="div">
             <Form.Item label="适用月份" required validateStatus={issue('month') ? 'error' : undefined} help={issue('month')}>
-              <Radio.Group disabled={busy} value={period} onChange={event => { invalidate(); setPeriod(event.target.value); }}
+              <Radio.Group disabled={busy} value={period} onChange={event => {
+                const nextPeriod = event.target.value as 'month' | 'quarter';
+                invalidate();
+                setPeriod(nextPeriod);
+                if (nextPeriod === 'quarter' && month && quarterMonths(month).some(value => value > '2026-11')) {
+                  setMonth('2026-07');
+                }
+              }}
                 options={[{ label: '单月', value: 'month' }, { label: '季度', value: 'quarter' }]} />
               <DatePicker id="batch-month" aria-label="月份或季度" disabled={busy}
                 picker={period === 'quarter' ? 'quarter' : 'month'}

@@ -1,7 +1,8 @@
 """Cash inputs enforce currency precision; outputs transmit decimal strings."""
 
+import re
 from datetime import date, datetime
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -11,17 +12,46 @@ from pydantic import BeforeValidator, Field, model_validator
 from erp_server.business import StrictSchema
 from modules.iam.types import FinanceFieldAccessMap
 
+MAX_BUSINESS_MONEY = Decimal("999999999999.99")
+_SIGNED_MONEY_RE = re.compile(r"^-?(?:0|[1-9]\d{0,11})(?:\.\d{1,2})?$")
+_NEG_ZERO_RE = re.compile(r"^-0(?:\.0{1,2})?$")
+
 
 def cash_money(value):
     if isinstance(value, (bool, float)) or not isinstance(value, (str, int, Decimal)):
         raise ValueError("金额必须是十进制字符串")
-    return value
+    if isinstance(value, str):
+        text = value.strip()
+        if _NEG_ZERO_RE.fullmatch(text):
+            raise ValueError("不能输入负零，请输入 0")
+        if not _SIGNED_MONEY_RE.fullmatch(text):
+            raise ValueError("金额格式无效，不支持前导零且最多 12 位整数和 2 位小数")
+        value = text
+    try:
+        amount = Decimal(value)
+    except InvalidOperation as exc:
+        raise ValueError("金额无效") from exc
+    if not amount.is_finite():
+        raise ValueError("金额无效")
+    if amount == 0 and amount.is_signed():
+        raise ValueError("不能输入负零，请输入 0")
+    if amount.as_tuple().exponent < -2:
+        raise ValueError("金额最多两位小数")
+    if abs(amount) > MAX_BUSINESS_MONEY:
+        raise ValueError("金额超出业务上限（最大 999999999999.99）")
+    return amount
 
 
 CashAmount = Annotated[
     Decimal,
     BeforeValidator(cash_money),
-    Field(ge=0, max_digits=18, decimal_places=2, allow_inf_nan=False),
+    Field(
+        ge=0,
+        le=MAX_BUSINESS_MONEY,
+        max_digits=14,
+        decimal_places=2,
+        allow_inf_nan=False,
+    ),
 ]
 Version = Annotated[int, Field(gt=0)]
 

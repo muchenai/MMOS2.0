@@ -157,7 +157,9 @@ def test_finance_fields_carry_backend_labels_for_every_resource():
 
 def test_descriptions_moved_from_frontend_overlay_are_served():
     items = items_by_code()
-    assert len(DESCRIPTIONS) == 48
+    assert len(DESCRIPTIONS) == 52
+    assert items["hr.record_renewal_salary"]["page_key"] == "renewals"
+    assert items["hr.view_person_bank_details"]["page_key"] == "people"
     for code in DESCRIPTIONS:
         assert items[code]["description"] == DESCRIPTIONS[code]
     assert items["annotation.view_acceptance_history"]["description"].startswith("独立查看")

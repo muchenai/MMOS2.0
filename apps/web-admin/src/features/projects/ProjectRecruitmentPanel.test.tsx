@@ -36,3 +36,19 @@ it("discards the previous project's late list response when switching projects",
   complete({ items: [record], total: 1 });
   await waitFor(() => expect(screen.queryByText("标注员")).not.toBeInTheDocument());
 });
+
+it("shows 待分配 only when status is PENDING_ASSIGNMENT", async () => {
+  list.mockResolvedValue({
+    items: [
+      { ...record, id: 4, position_name: "待审批岗", status: "PENDING_REVIEW", hr_name: "" },
+      { ...record, id: 5, position_name: "待分配岗", status: "PENDING_ASSIGNMENT", hr_name: "" },
+    ],
+    total: 2,
+  });
+  render(<AppProviders><ProjectRecruitmentPanel projectId={12} /></AppProviders>);
+  const pendingReviewRow = (await screen.findByText("待审批岗")).closest("tr")!;
+  expect(pendingReviewRow).toHaveTextContent("—");
+  expect(pendingReviewRow).not.toHaveTextContent("待分配");
+  const pendingAssignRow = screen.getByText("待分配岗").closest("tr")!;
+  expect(pendingAssignRow).toHaveTextContent("待分配");
+});

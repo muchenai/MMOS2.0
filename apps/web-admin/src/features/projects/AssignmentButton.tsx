@@ -1,4 +1,5 @@
 import { formatAssignmentEndDate } from "../../shared/presentation/dateTime";
+import { createUuid } from "../../shared/api/idempotencyKey";
 import { useCallback, useRef, useState } from "react";
 import { Alert, Button, Form, Input, Modal, Select, Space, Table } from "antd";
 import { api, ApiError, type Schema } from "./api";
@@ -38,7 +39,7 @@ function AssignmentDialog({ person, canHistory, canChange, onChanged, onDenied, 
     const command = request.current ?? {
       ...values, position_id: values.position_id ?? null, manager_id: values.manager_id ?? null,
       company_id: context.company_id, expected_version: context.assignment_version,
-      idempotency_key: crypto.randomUUID(),
+      idempotency_key: createUuid(),
     };
     request.current = command;
     void mutation.run(() => api.previewAssignment(person.id, command), (impact) => setPrepared({ command, impact }));

@@ -13,7 +13,7 @@ import { EnumTag } from "../../shared/presentation/EnumTag";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import type { Schema } from "../projects/api";
 import { OutputBackfillTodo } from "./OutputBackfillTodo";
-import { TodoList } from "./TodoList";
+import { TodoList, type TodoListProps } from "./TodoList";
 import "./todos.css";
 
 import { SubprojectInheritance } from "../projects/SubprojectInheritance";
@@ -187,8 +187,8 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
   </ReviewWorkspace>;
 }
 
-export default function TodoPage({ path, navigate, canManageSigning = false, canViewInvoiceTasks = false, canProcessInvoices = false }: { path: string; navigate: (path: string) => void; canManageSigning?: boolean; canViewInvoiceTasks?: boolean; canProcessInvoices?: boolean }) {
-  if (path === "/todos") return <TodoList navigate={navigate} canManageSigning={canManageSigning} canViewInvoiceTasks={canViewInvoiceTasks} canProcessInvoices={canProcessInvoices} />;
+export default function TodoPage({ path, navigate, ...access }: TodoListProps & { path: string }) {
+  if (path === "/todos") return <TodoList navigate={navigate} {...access} />;
 
   const match = /^\/todos\/(\d+)$/.exec(path);
   return match ? <TodoDetail key={match[1]} id={Number(match[1])} navigate={navigate} /> : <PageState state="forbidden" />;

@@ -64,7 +64,7 @@ export function AcceptanceTaxFields({
               </div>
             )}
           </div>
-        ) : "不含税时不自动计算税额，可留空或手动填写非负实际税额；经营汇总的不含税金额仍按验收金额计入。";
+        ) : "不含税时不自动计算税额，可留空或手动填写非负实际税额（不超过原单验收金额）；经营汇总的不含税金额仍按验收金额计入。";
 
         const taxItem = (
           <Form.Item
@@ -86,19 +86,20 @@ export function AcceptanceTaxFields({
                   }
                   const taxCents = parseMoneyCents(raw);
                   if (taxCents == null) {
-                    return Promise.reject(new Error("税额须为非负金额，最多两位小数"));
+                    return Promise.reject(new Error("税额须为非负金额，不支持前导零，最多 12 位整数和 2 位小数"));
                   }
-                  if (currentBasis === "INCLUSIVE") {
-                    const currentAmount = amount !== undefined ? amount : form.getFieldValue("amount");
-                    const amountCents = parseMoneyCents(currentAmount);
-                    if (amountCents != null) {
-                      if (amountCents === 0n && taxCents !== 0n) {
-                        return Promise.reject(new Error("零元含税验收的实际税额须为 0"));
-                      }
-                      if (amountCents > 0n && taxCents >= amountCents) {
-                        return Promise.reject(new Error("本批实际税额须大于等于零且小于原单金额"));
-                      }
+                  const currentAmount = amount !== undefined ? amount : form.getFieldValue("amount");
+                  const amountCents = parseMoneyCents(currentAmount);
+                  if (currentBasis === "INCLUSIVE" && amountCents != null) {
+                    if (amountCents === 0n && taxCents !== 0n) {
+                      return Promise.reject(new Error("零元含税验收的实际税额须为 0"));
                     }
+                    if (amountCents > 0n && taxCents >= amountCents) {
+                      return Promise.reject(new Error("本批实际税额须大于等于零且小于原单金额"));
+                    }
+                  }
+                  if (currentBasis === "EXCLUSIVE" && amountCents != null && taxCents > amountCents) {
+                    return Promise.reject(new Error("本批实际税额不能超过原单验收金额"));
                   }
                   return Promise.resolve();
                 },
@@ -141,8 +142,8 @@ export function AcceptanceTaxCorrection({ batch, onChanged, onDenied }: { batch:
   if (!batch.can_correct_tax) return null;
   const title = batch.tax_confirmed_at ? "更正验收税额" : "补录验收税额";
   const initialValues = initialTaxFields(batch);
-  return <><Button onClick={() => { form.resetFields(); form.setFieldsValue(initialValues); setOpen(true); }}>{title}</Button>
-    <Modal title={title} open={open} destroyOnHidden confirmLoading={mutation.pending} onCancel={() => !mutation.pending && setOpen(false)} onOk={() => form.submit()}>
+  return <><Button onClick={() => { mutation.reset(); form.resetFields(); form.setFieldsValue(initialValues); setOpen(true); }}>{title}</Button>
+    <Modal title={title} open={open} destroyOnHidden confirmLoading={mutation.pending} onCancel={() => { if (!mutation.pending) { mutation.reset(); setOpen(false); } }} onOk={() => form.submit()}>
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
       <Form
         form={form}

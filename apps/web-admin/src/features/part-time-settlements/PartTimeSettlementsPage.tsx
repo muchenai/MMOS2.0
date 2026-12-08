@@ -201,7 +201,7 @@ function PaymentRecords({ capabilities, navigate, slots, notices }: Omit<Props, 
   return <>
     {ledgerSlot(slots.filters, <div className="payment-list-filters" role="search" aria-label="付款记录筛选">
       {searchable && <ControlledSearchInput role="searchbox" aria-label="搜索结算" placeholder="项目名称、编号、审批单号或事由"
-        value={effectiveQuery.search ?? ''} maxLength={128} enterButton={<Button aria-label="搜索">搜索</Button>}
+        allowClear value={effectiveQuery.search ?? ''} maxLength={128} enterButton={<Button aria-label="搜索">搜索</Button>}
         onSearch={value => apply({ search: value })} />}
       {mayFilterConclusion && <Select aria-label="审批状态" placeholder="审批状态" allowClear value={effectiveQuery.approval_status}
         onChange={value => apply({ approval_status: value })} options={options(conclusionLabels)} />}

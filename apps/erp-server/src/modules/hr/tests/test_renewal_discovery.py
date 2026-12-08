@@ -95,7 +95,9 @@ def test_discovery_covers_threshold_today_and_overdue(discovery_setup, days, cre
     "kind,stage,contract_type",
     [
         ("在校实习生", "待员工确认", "实习生协议"),
+        ("STUDENT_INTERN", "待员工确认", "实习生协议"),
         ("往届实习生", "待员工确认", "兼职劳务合同"),
+        ("FORMER_INTERN", "待员工确认", "兼职劳务合同"),
         ("FULL_TIME", "待人事办理", "劳动合同"),
         ("INTERN", "待人事核对", None),
         ("", "待人事核对", None),
@@ -114,7 +116,10 @@ def test_discovery_uses_confirmed_employee_type(discovery_setup, kind, stage, co
         assert row.details["renewal_starts_on"] is None
         assert row.details["renewal_ends_on"] is None
     page = services.contract_renewals_page(f.actor, employee_type="INTERN")
-    if not kind:
+    if kind in {"在校实习生", "STUDENT_INTERN", "往届实习生", "FORMER_INTERN"}:
+        assert page["count"] == 1
+        assert page["items"][0]["id"] == row.pk
+    elif not kind:
         assert page["count"] == 0
         assert page["review_count"] == 1
         assert page["review_items"][0]["id"] == row.pk

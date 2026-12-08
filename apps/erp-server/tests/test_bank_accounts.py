@@ -464,3 +464,26 @@ def test_bank_reads_bound_repeated_identity_queries(actor, query, record_propert
     User.objects.filter(pk=actor.pk).update(is_active=False)
     with pytest.raises(PermissionDenied):
         query(actor)
+
+
+@pytest.mark.parametrize("bad_number", ["ABC-!@#中文账号", "123", "A" * 65, "   "])
+def test_bank_account_number_rejects_invalid_format(actor, bad_number):
+    bank = services.bank_create(actor, {"name": "格式校验银行", "is_active": True})
+    with pytest.raises(HttpError) as exc:
+        services.bank_account_create(
+            actor,
+            {
+                "bank_id": bank["id"],
+                "name": "非法账号",
+                "holder_name": "测试公司",
+                "branch_name": "",
+                "account_number": bad_number,
+                "currency": "CNY",
+            },
+        )
+    assert exc.value.status_code == 422
+
+
+def test_bank_account_number_preserves_leading_zeros_and_hyphens(actor):
+    row = account(actor, number=" 0000-1234-ABCD ")
+    assert row["account_number"] == "0000-1234-ABCD"

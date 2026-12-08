@@ -40,14 +40,17 @@
           "amount": {
             "anyOf": [
               {
-                "minimum": 0.0,
                 "type": "number"
               },
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,16}|(?=[\\d.]{1,19}0*$)\\d{0,16}\\.\\d{0,2}0*$)",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               }
             ],
+            "decimal_places": 2,
+            "ge": 0,
+            "le": "999999999999.99",
+            "max_digits": 14,
             "title": "Amount"
           },
           "delivery_scope": {
@@ -146,12 +149,19 @@
           "tax_amount": {
             "anyOf": [
               {
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,16}|(?=[\\d.]{1,19}0*$)\\d{0,16}\\.\\d{0,2}0*$)",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  }
+                ],
+                "decimal_places": 2,
+                "ge": 0,
+                "le": "999999999999.99",
+                "max_digits": 14
               },
               {
                 "type": "null"
@@ -1411,12 +1421,19 @@
           "tax_amount": {
             "anyOf": [
               {
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,16}|(?=[\\d.]{1,19}0*$)\\d{0,16}\\.\\d{0,2}0*$)",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  }
+                ],
+                "decimal_places": 2,
+                "ge": 0,
+                "le": "999999999999.99",
+                "max_digits": 14
               },
               {
                 "type": "null"
@@ -1484,12 +1501,19 @@
           "tax_amount": {
             "anyOf": [
               {
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,16}|(?=[\\d.]{1,19}0*$)\\d{0,16}\\.\\d{0,2}0*$)",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  }
+                ],
+                "decimal_places": 2,
+                "ge": 0,
+                "le": "999999999999.99",
+                "max_digits": 14
               },
               {
                 "type": "null"
@@ -1811,14 +1835,17 @@
           "amount": {
             "anyOf": [
               {
-                "minimum": 0.0,
                 "type": "number"
               },
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,16}|(?=[\\d.]{1,19}0*$)\\d{0,16}\\.\\d{0,2}0*$)",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               }
             ],
+            "decimal_places": 2,
+            "ge": 0,
+            "le": "999999999999.99",
+            "max_digits": 14,
             "title": "Amount"
           },
           "delivery_scope": {
@@ -1899,12 +1926,19 @@
           "tax_amount": {
             "anyOf": [
               {
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,16}|(?=[\\d.]{1,19}0*$)\\d{0,16}\\.\\d{0,2}0*$)",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  }
+                ],
+                "decimal_places": 2,
+                "ge": 0,
+                "le": "999999999999.99",
+                "max_digits": 14
               },
               {
                 "type": "null"
@@ -3520,6 +3554,13 @@
             "title": "Count",
             "type": "integer"
           },
+          "form_kind_options": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Form Kind Options",
+            "type": "array"
+          },
           "history_read_state": {
             "anyOf": [
               {
@@ -3645,6 +3686,18 @@
               }
             ],
             "title": "Feishu Status"
+          },
+          "form_kind": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Form Kind"
           },
           "limit": {
             "default": 50,
@@ -8793,8 +8846,8 @@
         "additionalProperties": false,
         "properties": {
           "account_number": {
-            "maxLength": 100,
-            "minLength": 1,
+            "maxLength": 64,
+            "minLength": 4,
             "title": "Account Number",
             "type": "string"
           },
@@ -9150,8 +9203,8 @@
           "account_number": {
             "anyOf": [
               {
-                "maxLength": 100,
-                "minLength": 1,
+                "maxLength": 64,
+                "minLength": 4,
                 "type": "string"
               },
               {
@@ -9900,7 +9953,9 @@
               }
             ],
             "decimal_places": 2,
-            "max_digits": 18,
+            "ge": "-999999999999.99",
+            "le": "999999999999.99",
+            "max_digits": 14,
             "title": "Opening Amount"
           },
           "opening_date": {
@@ -10156,7 +10211,9 @@
               }
             ],
             "decimal_places": 2,
-            "max_digits": 18,
+            "ge": "-999999999999.99",
+            "le": "999999999999.99",
+            "max_digits": 14,
             "title": "Actual Balance"
           },
           "as_of_date": {
@@ -12122,12 +12179,18 @@
           "quantity": {
             "anyOf": [
               {
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,14}|(?=[\\d.]{1,19}0*$)\\d{0,14}\\.\\d{0,4}0*$)",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  }
+                ],
+                "decimal_places": 4,
+                "gt": 0,
+                "max_digits": 18
               },
               {
                 "type": "null"
@@ -12155,12 +12218,18 @@
           "unit_price": {
             "anyOf": [
               {
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,14}|(?=[\\d.]{1,19}0*$)\\d{0,14}\\.\\d{0,4}0*$)",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  }
+                ],
+                "decimal_places": 4,
+                "gt": 0,
+                "max_digits": 18
               },
               {
                 "type": "null"
@@ -15013,6 +15082,8 @@
                 "enum": [
                   "pending",
                   "training",
+                  "pre_abandoned",
+                  "abandoned",
                   "passed",
                   "eliminated"
                 ],
@@ -16174,7 +16245,8 @@
             ],
             "decimal_places": 2,
             "ge": 0,
-            "max_digits": 18,
+            "le": "999999999999.99",
+            "max_digits": 14,
             "title": "Amount"
           },
           "finance_approval_id": {
@@ -16225,7 +16297,8 @@
             ],
             "decimal_places": 2,
             "ge": 0,
-            "max_digits": 18,
+            "le": "999999999999.99",
+            "max_digits": 14,
             "title": "Amount"
           },
           "category": {
@@ -16748,7 +16821,8 @@
             ],
             "decimal_places": 2,
             "ge": 0,
-            "max_digits": 18,
+            "le": "999999999999.99",
+            "max_digits": 14,
             "title": "Expense"
           },
           "idempotency_key": {
@@ -16769,7 +16843,8 @@
             ],
             "decimal_places": 2,
             "ge": 0,
-            "max_digits": 18,
+            "le": "999999999999.99",
+            "max_digits": 14,
             "title": "Income"
           },
           "is_opening": {
@@ -17367,7 +17442,8 @@
                 ],
                 "decimal_places": 2,
                 "ge": 0,
-                "max_digits": 18
+                "le": "999999999999.99",
+                "max_digits": 14
               },
               {
                 "type": "null"
@@ -17389,7 +17465,8 @@
                 ],
                 "decimal_places": 2,
                 "ge": 0,
-                "max_digits": 18
+                "le": "999999999999.99",
+                "max_digits": 14
               },
               {
                 "type": "null"
@@ -17735,7 +17812,9 @@
               }
             ],
             "decimal_places": 2,
-            "max_digits": 18,
+            "ge": "-999999999999.99",
+            "le": "999999999999.99",
+            "max_digits": 14,
             "title": "Opening Amount"
           },
           "opening_date": {
@@ -18015,7 +18094,9 @@
               }
             ],
             "decimal_places": 2,
-            "max_digits": 18,
+            "ge": "-999999999999.99",
+            "le": "999999999999.99",
+            "max_digits": 14,
             "title": "Actual Balance"
           },
           "as_of_date": {
@@ -18214,7 +18295,8 @@
             ],
             "decimal_places": 2,
             "ge": 0,
-            "max_digits": 18,
+            "le": "999999999999.99",
+            "max_digits": 14,
             "title": "Amount"
           },
           "bank_account_id": {
@@ -18308,7 +18390,8 @@
             ],
             "decimal_places": 2,
             "ge": 0,
-            "max_digits": 18,
+            "le": "999999999999.99",
+            "max_digits": 14,
             "title": "Amount"
           },
           "original_allocation_id": {
@@ -24959,7 +25042,7 @@
           "payment_terms_days": {
             "anyOf": [
               {
-                "maximum": 2147483647,
+                "maximum": 3650,
                 "minimum": 0,
                 "type": "integer"
               },
@@ -25275,7 +25358,7 @@
           "payment_terms_days": {
             "anyOf": [
               {
-                "maximum": 2147483647,
+                "maximum": 3650,
                 "minimum": 0,
                 "type": "integer"
               },
@@ -28482,7 +28565,8 @@
             ],
             "decimal_places": 2,
             "ge": 0,
-            "max_digits": 18,
+            "le": "999999999999.99",
+            "max_digits": 14,
             "title": "Amount"
           },
           "loan_allocation_id": {
@@ -34082,7 +34166,8 @@
             ],
             "decimal_places": 2,
             "ge": 0,
-            "max_digits": 18,
+            "le": "999999999999.99",
+            "max_digits": 14,
             "title": "Cumulative Amount"
           },
           "idempotency_key": {
@@ -35225,6 +35310,18 @@
             "pattern": "^MCE[0-9]+$",
             "title": "Employee No",
             "type": "string"
+          },
+          "employment_type": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employment Type"
           },
           "identity_confirmed": {
             "const": true,
@@ -38124,6 +38221,17 @@
       },
       "OnboardingPreparation": {
         "properties": {
+          "contract_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contract Type"
+          },
           "department": {
             "anyOf": [
               {
@@ -38133,6 +38241,17 @@
                 "type": "null"
               }
             ]
+          },
+          "employment_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employment Type"
           },
           "fields_to_review": {
             "items": {
@@ -38210,6 +38329,18 @@
               }
             ],
             "title": "Department Id"
+          },
+          "employment_type": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employment Type"
           },
           "expected_version": {
             "format": "date-time",
@@ -42818,6 +42949,25 @@
       },
       "OutingQuery": {
         "properties": {
+          "feishu_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "PENDING",
+                  "APPROVED",
+                  "REJECTED",
+                  "CANCELED",
+                  "DELETED",
+                  "REVERTED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feishu Status"
+          },
           "limit": {
             "default": 20,
             "maximum": 100,
@@ -42830,6 +42980,30 @@
             "minimum": 0,
             "title": "Offset",
             "type": "integer"
+          },
+          "q": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Q",
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "READ",
+                  "FAILED",
+                  "NOT_READ",
+                  "LOCAL_RECORDED",
+                  "LOCAL_FAILED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
           }
         },
         "title": "OutingQuery",
@@ -68664,12 +68838,18 @@
           "quantity": {
             "anyOf": [
               {
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,14}|(?=[\\d.]{1,19}0*$)\\d{0,14}\\.\\d{0,4}0*$)",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  }
+                ],
+                "decimal_places": 4,
+                "gt": 0,
+                "max_digits": 18
               },
               {
                 "type": "null"
@@ -68697,12 +68877,18 @@
           "unit_price": {
             "anyOf": [
               {
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,14}|(?=[\\d.]{1,19}0*$)\\d{0,14}\\.\\d{0,4}0*$)",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  }
+                ],
+                "decimal_places": 4,
+                "gt": 0,
+                "max_digits": 18
               },
               {
                 "type": "null"
@@ -68960,12 +69146,18 @@
           "quantity": {
             "anyOf": [
               {
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,14}|(?=[\\d.]{1,19}0*$)\\d{0,14}\\.\\d{0,4}0*$)",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  }
+                ],
+                "decimal_places": 4,
+                "gt": 0,
+                "max_digits": 18
               },
               {
                 "type": "null"
@@ -68993,12 +69185,18 @@
           "unit_price": {
             "anyOf": [
               {
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,14}|(?=[\\d.]{1,19}0*$)\\d{0,14}\\.\\d{0,4}0*$)",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  }
+                ],
+                "decimal_places": 4,
+                "gt": 0,
+                "max_digits": 18
               },
               {
                 "type": "null"
@@ -86130,6 +86328,16 @@
             "schema": {
               "default": false,
               "title": "Effective Only",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "unallocated_only",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Unallocated Only",
               "type": "boolean"
             }
           },
@@ -120993,6 +121201,8 @@
                   "enum": [
                     "pending",
                     "training",
+                    "pre_abandoned",
+                    "abandoned",
                     "passed",
                     "eliminated"
                   ],
@@ -139863,6 +140073,23 @@
           },
           {
             "in": "query",
+            "name": "form_kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Form Kind"
+            }
+          },
+          {
+            "in": "query",
             "name": "feishu_status",
             "required": false,
             "schema": {
@@ -142511,6 +142738,64 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 128,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "feishu_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "PENDING",
+                    "APPROVED",
+                    "REJECTED",
+                    "CANCELED",
+                    "DELETED",
+                    "REVERTED"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Feishu Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "READ",
+                    "FAILED",
+                    "NOT_READ",
+                    "LOCAL_RECORDED",
+                    "LOCAL_FAILED"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
             }
           }
         ],

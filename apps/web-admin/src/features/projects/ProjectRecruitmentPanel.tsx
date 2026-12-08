@@ -41,7 +41,7 @@ function ProjectRecruitmentContent({ projectId }: { projectId: number }) {
       columns={[
         { title: "编号", render: (_, row) => <Button type="link" onClick={() => setDetailId(row.id)}>#{row.id}</Button> },
         { title: "岗位", dataIndex: "position_name" }, { title: "需求人数", dataIndex: "headcount" },
-        { title: "对接HR", dataIndex: "hr_name", render: value => value || "待分配" },
+        { title: "对接HR", dataIndex: "hr_name", render: (value, row) => value || (row.status === "PENDING_ASSIGNMENT" ? "待分配" : "—") },
         { title: "截止日期", dataIndex: "deadline" },
         { title: "状态", dataIndex: "status", render: value => <Tag color={statusColors[value]}>{statuses[value] ?? value}</Tag> },
         { title: "操作", render: (_, row) => <Button type="link" onClick={() => setDetailId(row.id)}>查看</Button> },

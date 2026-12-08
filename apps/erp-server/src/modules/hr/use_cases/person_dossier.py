@@ -9,7 +9,12 @@ from modules.iam import services as iam
 
 from ..material_intake_form import CONTACT_FIELDS, EDUCATION_FIELDS, effective_material_fields
 from ..models import OnboardingMaterialIntake, OnboardingMaterialReceipt, PendingOnboarding, Person
-from .onboarding_access import readable_material_attachments
+from .onboarding_access import (
+    can_view_person_bank_attachment,
+    can_view_person_material_attachments,
+    material_attachment_exists,
+    readable_material_attachments,
+)
 from .onboarding_registration_receipts import RECEIPT, original_registered_person
 
 
@@ -62,6 +67,8 @@ def _verified_intake(person_id):
             "education_overrides",
             "personal_overrides",
             "bank_overrides",
+            "attachment_paths",
+            "receipt__bound_person_id",
             "receipt__candidate_id",
             "receipt__source_submission_key",
         )
@@ -95,13 +102,7 @@ def person_dossier(actor, person_id):
         ).exists()
     except PermissionDenied:
         can_sensitive = False
-    try:
-        attachment_scope = iam.business_object_scope(actor, "hr.view_person_material_attachments")
-        can_attachments = Person.objects.filter(
-            attachment_scope.people_filter(), pk=person_id
-        ).exists()
-    except PermissionDenied:
-        can_attachments = False
+    can_attachments = can_view_person_material_attachments(actor, person_id)
     documents = (
         [
             attachment
@@ -142,7 +143,6 @@ def person_dossier(actor, person_id):
             values[key] = value
         else:
             values[key] = None
-    attachment_fields = readable_material_attachments(actor, intake) if intake else ()
     return {
         "state": "AVAILABLE",
         "submitted_at": intake.submitted_at if intake else None,
@@ -151,57 +151,43 @@ def person_dossier(actor, person_id):
         "approval_attachments": documents,
         "values": values,
         "intake_id": intake.pk if intake and can_attachments else None,
-        "attachment_fields": [
-            key
-            for key in ("identity_file", "education_file", "bank_file")
-            if can_attachments and key in attachment_fields
-        ],
+        "attachment_fields": readable_material_attachments(actor, intake)
+        if intake and can_attachments
+        else [],
     }
 
 
 @sensitive_variables()
 def person_benefits(actor, person_id):
     """Return only authorized bank facts and explicit pending benefit sources."""
-    try:
-        people_scope = iam.business_read_scope(actor, "hr.view_people")
-        if not Person.objects.filter(people_scope.people_filter(), pk=person_id).exists():
-            return None
-    except PermissionDenied:
-        return None
-    try:
-        can_bank = iam.business_permission_scope(actor, "annotation.view_bank_accounts") == "all"
-    except PermissionDenied:
-        can_bank = False
-    try:
-        can_payroll = (
-            iam.business_permission_scope(actor, "payroll.view_current_position_costs") == "all"
-        )
-    except PermissionDenied:
-        can_payroll = False
-    result = {"bank": None, "bank_accounts": None, "benefits": None}
-    if can_bank:
-        from .person_bank_accounts import person_bank_accounts
+    from ..services import can_access_person_sensitive_field
+    from .person_bank_accounts import bank_summary_text, person_bank_accounts
 
-        result["bank_accounts"] = person_bank_accounts(actor, person_id) or []
-        state, intake = _verified_intake(person_id)
+    accounts = person_bank_accounts(actor, person_id)
+    can_salary = can_access_person_sensitive_field(actor, person_id, "hr.view_person_salary")
+    if accounts is None and not can_salary:
+        return None
+    result = {"bank": None, "bank_accounts": accounts, "benefits": None}
+    if accounts is not None:
+        _, intake = _verified_intake(person_id)
         if intake is not None:
             fields = effective_material_fields(intake)
             account = fields.get("bank_account")
+            has_attachment = can_view_person_bank_attachment(
+                actor, person_id
+            ) and material_attachment_exists(intake, "bank_file")
             result["bank"] = {
-                "bank_name": fields.get("bank"),
+                "bank_name": bank_summary_text(fields.get("bank")),
                 "account_number": (
                     f"{'*' * max(0, len(account) - 4)}{account[-4:]}"
                     if isinstance(account, str) and len(account) > 4
                     else None
                 ),
-                "branch_name": fields.get("bank_branch"),
-                "attachment": "已提交"
-                if isinstance(intake.attachment_paths, dict)
-                and "bank_file" in intake.attachment_paths
-                else "待接入",
+                "branch_name": bank_summary_text(fields.get("bank_branch")),
+                "attachment": "已提交" if has_attachment else "待接入",
                 "source": "入职资料",
             }
-            if "bank_file" in readable_material_attachments(actor, intake):
+            if has_attachment:
                 result["bank"]["attachment_url"] = (
                     f"/api/v1/hr/onboarding-materials/{intake.pk}/attachments/bank_file/"
                 )
@@ -213,7 +199,7 @@ def person_benefits(actor, person_id):
                 "attachment": "待接入",
                 "source": "待接入",
             }
-    if can_payroll:
+    if can_salary:
         result["benefits"] = {
             "source": "待接入或待核对",
             **{
@@ -231,10 +217,4 @@ def person_benefits(actor, person_id):
                 )
             },
         }
-    return (
-        result
-        if result["bank"] is not None
-        or result["bank_accounts"] is not None
-        or result["benefits"] is not None
-        else None
-    )
+    return result

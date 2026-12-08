@@ -128,7 +128,7 @@ it('opens approval configuration without directory reads for a configure-only op
   get.mockResolvedValue(ok({ items: [] }));
   const onlyConfigure = { ...EMPTY_CAPABILITIES, operations: { 'integration.configure_hr_approvals': true } };
   render(<AppProviders><SyncCenterPage capabilities={onlyConfigure} navigate={vi.fn()} /></AppProviders>);
-  expect(await screen.findByRole('heading', { name: '人事审批自动生效' })).toBeInTheDocument();
+  expect(await screen.findByLabelText('人事审批自动生效')).toBeInTheDocument();
   expect(await screen.findByText('暂无可配置的 HR 审批公司')).toBeInTheDocument();
   expect(get).toHaveBeenCalledWith('/api/v1/integrations/feishu/approval-execution/configurations', expect.anything());
   expect(get.mock.calls.some(([path]) => path.includes('/directory/') || path.endsWith('/configs'))).toBe(false);
@@ -136,7 +136,7 @@ it('opens approval configuration without directory reads for a configure-only op
 
 it('uses the unified center and never displays legacy JSON snapshots', async () => {
   page();
-  expect(await screen.findByRole('heading', { name: '飞书同步中心' })).toBeInTheDocument();
+  expect(await screen.findByLabelText('飞书同步中心')).toBeInTheDocument();
   await open();
   expect(screen.getByText('E001')).toBeInTheDocument();
   expect(screen.queryByText(/自动建立飞书登录关联/)).not.toBeInTheDocument();
@@ -235,7 +235,7 @@ it('disables preparation while a decision is still being saved', async () => {
     expect(screen.getByRole('button', { name: /导入检查/ })).toBeDisabled();
   } finally {
     complete?.(ok({ batch_id: 3, version: 4, preview_digest: batch.preview_digest, item }));
-    await waitFor(() => expect(screen.getByRole('heading', { name: '飞书同步中心' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByLabelText('飞书同步中心')).toBeInTheDocument());
   }
 });
 
@@ -330,4 +330,25 @@ it('requires an explicit source when several configurations exist', async () => 
   fireEvent.click(await screen.findByText('测试公司 · 第二通讯录', { selector: '.ant-select-item-option-content' }));
   fireEvent.click(screen.getByRole('button', { name: '生成预览' }));
   await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringMatching(/batches$/), expect.objectContaining({ body: expect.objectContaining({ config_id: 2 }) })));
+});
+
+it('exposes work-locations mapping on approval sync configs and translates item error codes into Chinese', async () => {
+  const approvalCfg = { ...config, approval_enabled: true };
+  const erroredItem = { ...item, status: 'FAILED', error_code: 'primary_department_ambiguous' };
+  get.mockImplementation((path: string) => Promise.resolve(ok(
+    path.endsWith('/configs') ? [approvalCfg] :
+    path.endsWith('/batches') ? [batch] :
+    path.endsWith('/items') ? { items: [erroredItem], total: 1 } :
+    path.includes('/mappings/') ? { items: [], total: 0 } :
+    batch,
+  )));
+  page();
+  fireEvent.click(await screen.findByRole('button', { name: '配置' }));
+  fireEvent.click(await screen.findByRole('tab', { name: '审批映射' }));
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: '映射类型' }));
+  expect(await screen.findByText('工作地点映射')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '同步记录' }));
+  fireEvent.click(await screen.findByRole('button', { name: '继续处理' }));
+  expect(await screen.findByText('飞书主部门归属不唯一')).toBeInTheDocument();
+  expect(screen.queryByText('primary_department_ambiguous')).not.toBeInTheDocument();
 });

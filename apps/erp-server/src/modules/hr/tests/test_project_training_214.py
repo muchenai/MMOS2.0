@@ -1025,3 +1025,63 @@ def test_pending_checkout_can_be_corrected_until_matched_and_session_can_reset(
         HTTP_X_CSRFTOKEN=cookie,
     )
     assert reset.status_code == 200 and reset.json()["submission"] is None
+
+
+@pytest.mark.django_db
+def test_candidate_page_first_day_filter_respects_project_training_state(training_setup, settings):
+    from modules.hr.candidate_schemas import CandidatePageQuery
+
+    settings.HR_ONBOARDING_BUSINESS_OWNER_USER_ID = training_setup.hr.pk
+    training_setup.hr.user_permissions.add(
+        *Permission.objects.filter(
+            content_type__app_label="hr",
+            codename__in=["view_candidate", "change_candidate"],
+        )
+    )
+    f = training_setup
+    c_train = f.candidate("t1", name="在培丁", phone="13800009011")
+    services.submit_training_checkout(
+        f.principal("t1"),
+        name="在培丁",
+        phone="13800009011",
+        training_location="线上培训",
+        intention="participate",
+    )
+    c_pass = f.candidate("t2", name="通过戊", phone="13800009012")
+    services.submit_training_checkout(
+        f.principal("t2"),
+        name="通过戊",
+        phone="13800009012",
+        training_location="线上培训",
+        intention="participate",
+    )
+    e_pass = ProjectTrainingEnrollment.objects.get(candidate=c_pass)
+    services.assess_project_training(
+        f.pm, c_pass.pk, outcome="passed", expected_version=e_pass.version
+    )
+    c_elim = f.candidate("t3", name="淘汰己", phone="13800009013")
+    services.submit_training_checkout(
+        f.principal("t3"),
+        name="淘汰己",
+        phone="13800009013",
+        training_location="线上培训",
+        intention="participate",
+    )
+    e_elim = ProjectTrainingEnrollment.objects.get(candidate=c_elim)
+    services.assess_project_training(
+        f.pm, c_elim.pk, outcome="eliminated", expected_version=e_elim.version, subsidy_days=1
+    )
+
+    def ids(key):
+        return {
+            row["id"]
+            for row in services.candidate_page(f.hr, query=CandidatePageQuery(first_day=key))[
+                "items"
+            ]
+        }
+
+    assert c_train.pk in ids("training")
+    assert c_pass.pk not in ids("training")
+    assert c_pass.pk in ids("passed")
+    assert c_elim.pk in ids("eliminated")
+    assert {c_train.pk, c_pass.pk, c_elim.pk}.isdisjoint(ids("pending"))

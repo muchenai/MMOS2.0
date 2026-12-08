@@ -131,3 +131,33 @@ it("persists active tab and department search across unmount and mirrors ?depart
   view.rerender(renderOrg(true, 2));
   expect(await screen.findByRole("tab", { name: "部门" })).toHaveAttribute("aria-selected", "true");
 });
+
+it("renders departments in a left-tree right-table split, shows company column, and filters subtree in place", async () => {
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/departments") ? [
+    { organization_id: 1, organization_code: "D1", organization_name: "总经办", parent_id: 100, company_id: 1, company_name: "重庆沐晨人工智能科技有限公司", status: "ACTIVE", version: 0 },
+    { organization_id: 2, organization_code: "D2", organization_name: "人才中心", parent_id: 100, company_id: 1, company_name: "重庆沐晨人工智能科技有限公司", status: "ACTIVE", version: 0 },
+    { organization_id: 3, organization_code: "D3", organization_name: "人才开发部", parent_id: 2, company_id: 1, company_name: "重庆沐晨人工智能科技有限公司", status: "ACTIVE", version: 0 },
+  ] : [])));
+  render(<AppProviders><OrganizationPage capabilities={{ ...capabilities, operations: { "organization.view_departments": true } }} /></AppProviders>);
+
+  expect(await screen.findByRole("columnheader", { name: "所属公司" })).toBeInTheDocument();
+  expect(screen.getAllByText("重庆沐晨人工智能科技有限公司").length).toBe(3);
+
+  const treePanel = screen.getByRole("complementary", { name: "部门结构树" });
+  expect(treePanel).toContainElement(screen.getByRole("tree", { name: "部门树" }));
+
+  fireEvent.click(within(treePanel).getByText("人才中心"));
+  expect(await screen.findByText("当前选中：人才中心")).toBeInTheDocument();
+  expect(screen.getByRole("cell", { name: "人才中心" })).toBeInTheDocument();
+  expect(screen.getByRole("cell", { name: "人才开发部" })).toBeInTheDocument();
+  expect(screen.queryByRole("cell", { name: "总经办" })).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("checkbox", { name: "含子部门" }));
+  expect(screen.queryByRole("cell", { name: "人才开发部" })).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "查看全部部门" }));
+  expect(screen.getByRole("cell", { name: "总经办" })).toBeInTheDocument();
+
+  fireEvent.click(within(treePanel).getByRole("button", { name: "全部收起" }));
+  expect(await within(treePanel).findByRole("button", { name: "全部展开" })).toBeInTheDocument();
+});

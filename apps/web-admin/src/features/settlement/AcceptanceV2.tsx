@@ -52,7 +52,7 @@ export function AcceptanceV2Editor({ autoOpen = false, onCancel, canViewSummary 
     const start = values.period?.[0]?.format("YYYY-MM-DD") || null;
     const end = values.period?.[1]?.format("YYYY-MM-DD") || null;
     if (start && end && end < start) { form.setFields([{ name: "period", errors: ["结束日期不能早于开始日期"] }]); return; }
-    const fields = { ...taxValues(values), amount: String(values.amount), period_start: start, period_end: end, quantity_description: values.quantity_description?.trim() || "", acceptance_url: values.acceptance_url?.trim() || "", remarks: values.remarks || "", is_final: values.acceptance_type === "FINAL", evidence_file_id: evidenceId, acceptance_file_id: attachmentId };
+    const fields = { ...taxValues(values), amount: String(values.amount).trim(), period_start: start, period_end: end, quantity_description: values.quantity_description?.trim() || "", acceptance_url: values.acceptance_url?.trim() || "", remarks: values.remarks || "", is_final: values.acceptance_type === "FINAL", evidence_file_id: evidenceId, acceptance_file_id: attachmentId };
     const content = JSON.stringify({ ...fields, project_id: projectId });
     if (!saved.current && creationIntent.current?.content !== content) {
       creationIntent.current = { content, key: createIdempotencyKey() };
@@ -71,6 +71,7 @@ export function AcceptanceV2Editor({ autoOpen = false, onCancel, canViewSummary 
     quantity_description: target.quantity_description, acceptance_url: target.acceptance_url, remarks: target.remarks,
   } : { amount: "0", ...initialTaxFields(undefined, "0") };
   const openEditor = () => {
+    mutation.reset();
     saved.current = batch; requireSubmit.current = false; setMissingEvidence(false);
     setEvidenceId(batch?.evidence_file_id ?? null); setAttachmentId(batch?.acceptance_file_id ?? null);
     form.resetFields();
@@ -80,7 +81,7 @@ export function AcceptanceV2Editor({ autoOpen = false, onCancel, canViewSummary 
   if (open && !saveAllowed) setOpen(false);
   if (!saveAllowed) return null;
   return <>{!autoOpen && <Button type={triggerType} onClick={openEditor}>{triggerLabel ?? (batch ? "编辑批次" : "新增验收批次")}</Button>}
-    <Modal title={batch ? `编辑第 ${batch.sequence} 批验收` : "发起验收"} open={open} destroyOnHidden width="min(1080px, calc(100vw - 32px))" footer={null} closable={!mutation.pending && !uploading} mask={{ closable: !mutation.pending && !uploading }} keyboard={!mutation.pending && !uploading} onCancel={() => { if (!mutation.pending && !uploading) { setOpen(false); onCancel?.(); } }}>
+    <Modal title={batch ? `编辑第 ${batch.sequence} 批验收` : "发起验收"} open={open} destroyOnHidden width="min(1080px, calc(100vw - 32px))" footer={null} closable={!mutation.pending && !uploading} mask={{ closable: !mutation.pending && !uploading }} keyboard={!mutation.pending && !uploading} onCancel={() => { if (!mutation.pending && !uploading) { mutation.reset(); setOpen(false); onCancel?.(); } }}>
       {mutation.error && <Alert showIcon type="error" title={mutation.error.message} style={{ marginBottom: 12 }} />}
       {contextError && <Alert type="warning" showIcon title="项目计价信息加载失败" description={contextError.message} />}
       {(projectSource || contextSource) && <Descriptions size="small" column={{ xs: 1, sm: 2 }} items={[{ key: "project", label: "项目", children: `${String(contextSource?.project_code ?? projectSource?.project_code ?? "") } · ${String(contextSource?.project_name ?? projectSource?.project_name ?? "")}` }, { key: "customer", label: "客户", children: String(contextSource?.customer_name ?? projectSource?.customer_name ?? "—") }, { key: "pm", label: "PM", children: String(contextSource?.pm_name ?? projectSource?.pm_name ?? "—") }, { key: "pricing", label: "计价方式", children: String(contextSource?.pricing_method || "暂无可用计价信息") }, { key: "unit-price", label: "报价单价", children: contextSource?.unit_price == null ? "暂无可用报价单价" : `${String(contextSource.unit_price)} ${String(contextSource.currency || "CNY")}` }]} />}

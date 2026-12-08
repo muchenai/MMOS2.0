@@ -180,6 +180,27 @@ it.each(['cancel', 'oversize', 'error'] as const)('drops the old payload after r
   expect(post).not.toHaveBeenCalled();
 });
 
+it.each(['txt', 'oversize', 'unreadable'])('allows a fresh text preview and confirmation after a %s file in the same dialog', async kind => {
+  mount(); fireEvent.click(screen.getByRole('button', { name: '导入历史数据' }));
+  const file = new File(['x'], kind === 'txt' ? 'not-csv.txt' : 'bad.csv');
+  if (kind === 'oversize') Object.defineProperty(file, 'size', { value: 1024 * 1024 + 1 });
+  Object.defineProperty(file, 'text', { value: async () => { throw new Error('读取失败'); } });
+  const picker = screen.getByLabelText('选择 CSV 文件（最大 1 MiB）');
+  fireEvent.change(picker, { target: { files: [file] } });
+  await screen.findByText(kind === 'txt' ? '请选择 CSV 文件' : kind === 'oversize' ? 'CSV 文件不能超过 1 MiB' : '文件读取失败，请重新选择');
+  const content = '生效月份,岗位名称,日成本（元/人天）,小时成本展示值（元/小时）\n2026-09,测试岗位,80,10';
+  fireEvent.change(screen.getByLabelText('CSV内容'), { target: { value: content } });
+  expect(screen.getByRole('button', { name: '确认导入' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: '预览导入' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: '确认导入' })).toBeEnabled());
+  fireEvent.click(screen.getByRole('button', { name: '确认导入' }));
+  await screen.findByText('导入回执');
+  expect(post.mock.calls).toEqual([
+    ['/api/v1/payroll/position-costs/import', { body: { content, apply: false } }],
+    ['/api/v1/payroll/position-costs/import', { body: { content, apply: true, preview_digest: 'digest-1' } }],
+  ]);
+});
+
 it('keeps selected source identity through edits and retains receipt file links', async () => {
   mount(); fireEvent.click(screen.getByRole('button', { name: '导入历史数据' }));
   const file = new File(['raw'], 'source.csv');
@@ -344,4 +365,15 @@ it.each([401, 403])('clears change history when a retry is denied with %s', asyn
   fireEvent.click(await screen.findByRole('button', { name: /重\s*试/ }));
   expect(await screen.findByText(accessDeniedMessage(status))).toBeInTheDocument();
   expect(screen.queryByText('重算失败')).not.toBeInTheDocument();
+});
+
+it('shows the active position filter banner in change history and lets the user return to all positions', async () => {
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/changes') ? { items: [], total: 0, offset: 0, limit: 20 } : { items: [row], total: 1, offset: 0, limit: 20 })));
+  mount();
+  await screen.findByText('测试岗位');
+  fireEvent.click(screen.getByRole('button', { name: '查看变更记录' }));
+  expect(await screen.findByText(/当前仅查看岗位：测试岗位/)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '查看全部岗位' }));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith('/api/v1/payroll/position-costs/changes', expect.objectContaining({ params: { query: { position_id: undefined, offset: 0, limit: 20 } } })));
+  expect(screen.queryByText(/当前仅查看岗位/)).not.toBeInTheDocument();
 });

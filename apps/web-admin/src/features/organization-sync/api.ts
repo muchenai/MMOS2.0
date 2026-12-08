@@ -3,7 +3,7 @@ import { erpApi } from '../../shared/api/client';
 import { api as domain, result } from '../projects/api';
 
 export type SyncSchema = components['schemas'];
-export type MappingKind = 'persons' | 'departments' | 'positions';
+export type MappingKind = 'persons' | 'departments' | 'positions' | 'work-locations';
 const batchParams = (batch_id: number) => ({ path: { batch_id } });
 export const syncApi = {
   configs: (signal: AbortSignal) => result(erpApi.GET('/api/v1/integrations/feishu/configs', { signal })),
@@ -29,6 +29,10 @@ export const syncApi = {
       return rows.items.filter(row => row.status === 'ACTIVE').map(row => ({ id: row.person_id, label: `${row.name} · ${row.employee_no ?? '无工号'}`, version: row.assignment_version, employeeNo: row.employee_no }));
     }
     if (kind === 'departments') return (await domain.departments(signal)).filter(row => row.status === 'ACTIVE' && row.organization_name.includes(q)).map(row => ({ id: row.organization_id, label: row.organization_name, version: row.version, employeeNo: null }));
+    if (kind === 'work-locations') {
+      const rows = await result(erpApi.GET('/api/v1/organization/work-locations', { signal }));
+      return rows.items.filter(row => row.status === 'IN_USE' && row.name.includes(q)).map(row => ({ id: row.id, label: row.name, version: row.version, employeeNo: null }));
+    }
     return (await domain.positions(signal)).filter(row => row.status === 'ACTIVE' && row.position_name.includes(q)).map(row => ({ id: row.position_id, label: row.position_name, version: row.version, employeeNo: null }));
   },
 };

@@ -11007,7 +11007,7 @@ export interface components {
              */
             remarks: string;
             /** Tax Amount */
-            tax_amount?: number | string | null;
+            tax_amount?: (number | string) | null;
             /** Tax Basis */
             tax_basis?: ("INCLUSIVE" | "EXCLUSIVE") | null;
             /** Title */
@@ -11411,7 +11411,7 @@ export interface components {
              */
             reason: string;
             /** Tax Amount */
-            tax_amount?: number | string | null;
+            tax_amount?: (number | string) | null;
             /** Tax Basis */
             tax_basis?: ("INCLUSIVE" | "EXCLUSIVE") | null;
             /** Version */
@@ -11429,7 +11429,7 @@ export interface components {
             /** Reason */
             reason: string;
             /** Tax Amount */
-            tax_amount?: number | string | null;
+            tax_amount?: (number | string) | null;
             /**
              * Tax Basis
              * @enum {string}
@@ -11554,7 +11554,7 @@ export interface components {
              */
             remarks: string;
             /** Tax Amount */
-            tax_amount?: number | string | null;
+            tax_amount?: (number | string) | null;
             /** Tax Basis */
             tax_basis?: ("INCLUSIVE" | "EXCLUSIVE") | null;
             /** Title */
@@ -12068,6 +12068,8 @@ export interface components {
         ApprovalDisplayPage: {
             /** Count */
             count: number;
+            /** Form Kind Options */
+            form_kind_options?: string[];
             /** History Read State */
             history_read_state?: ("NOT_READ" | "READING" | "FAILED" | "COMPLETED") | null;
             /** Items */
@@ -12096,6 +12098,8 @@ export interface components {
             erp_status?: ("OBSERVED" | "RECEIVED" | "PROCESSING" | "PROCESSED" | "FAILED" | "IGNORED_STALE" | "CONFLICT" | "WAITING" | "APPLIED" | "REVIEW_REQUIRED" | "CANCELED" | "COMPENSATION_REQUIRED" | "UNCHANGED" | "BEFORE_CUTOFF" | "PENDING_APPROVAL") | null;
             /** Feishu Status */
             feishu_status?: ("PENDING" | "APPROVED" | "REJECTED" | "CANCELED" | "DELETED" | "REVERTED") | null;
+            /** Form Kind */
+            form_kind?: string | null;
             /**
              * Limit
              * @default 50
@@ -14948,11 +14952,11 @@ export interface components {
              */
             issued_on: string;
             /** Quantity */
-            quantity?: number | string | null;
+            quantity?: (number | string) | null;
             /** Tax Rate */
             tax_rate?: number | string | null;
             /** Unit Price */
-            unit_price?: number | string | null;
+            unit_price?: (number | string) | null;
             /** Version */
             version: number;
         };
@@ -15836,7 +15840,7 @@ export interface components {
             /** Arrival To */
             arrival_to?: string | null;
             /** First Day */
-            first_day?: ("pending" | "training" | "passed" | "eliminated") | null;
+            first_day?: ("pending" | "training" | "pre_abandoned" | "abandoned" | "passed" | "eliminated") | null;
             /**
              * Page
              * @default 1
@@ -22026,6 +22030,8 @@ export interface components {
             department_id: number;
             /** Employee No */
             employee_no: string;
+            /** Employment Type */
+            employment_type?: string | null;
             /**
              * Identity Confirmed
              * @constant
@@ -22936,7 +22942,11 @@ export interface components {
         };
         /** OnboardingPreparation */
         OnboardingPreparation: {
+            /** Contract Type */
+            contract_type?: string | null;
             department: components["schemas"]["LocalRegistrationOption"] | null;
+            /** Employment Type */
+            employment_type?: string | null;
             /** Fields To Review */
             fields_to_review: string[];
             /**
@@ -22954,6 +22964,8 @@ export interface components {
         OnboardingPreparationInput: {
             /** Department Id */
             department_id?: number | null;
+            /** Employment Type */
+            employment_type?: string | null;
             /**
              * Expected Version
              * Format: date-time
@@ -24498,6 +24510,8 @@ export interface components {
         };
         /** OutingQuery */
         OutingQuery: {
+            /** Feishu Status */
+            feishu_status?: ("PENDING" | "APPROVED" | "REJECTED" | "CANCELED" | "DELETED" | "REVERTED") | null;
             /**
              * Limit
              * @default 20
@@ -24508,6 +24522,13 @@ export interface components {
              * @default 0
              */
             offset: number;
+            /**
+             * Q
+             * @default
+             */
+            q: string;
+            /** Status */
+            status?: ("READ" | "FAILED" | "NOT_READ" | "LOCAL_RECORDED" | "LOCAL_FAILED") | null;
         };
         /** OutingReceipt */
         OutingReceipt: {
@@ -33255,11 +33276,11 @@ export interface components {
              */
             issued_on: string;
             /** Quantity */
-            quantity?: number | string | null;
+            quantity?: (number | string) | null;
             /** Tax Rate */
             tax_rate?: number | string | null;
             /** Unit Price */
-            unit_price?: number | string | null;
+            unit_price?: (number | string) | null;
         };
         /** SettlementGroupInvoiceLine */
         SettlementGroupInvoiceLine: {
@@ -33333,11 +33354,11 @@ export interface components {
             /** Project Id */
             project_id: number;
             /** Quantity */
-            quantity?: number | string | null;
+            quantity?: (number | string) | null;
             /** Tax Rate */
             tax_rate?: number | string | null;
             /** Unit Price */
-            unit_price?: number | string | null;
+            unit_price?: (number | string) | null;
         };
         /** SettlementInvoiceLine */
         SettlementInvoiceLine: {
@@ -42429,6 +42450,7 @@ export interface operations {
                 unassigned?: boolean;
                 legacy_funds_kind?: ("UNASSIGNED" | "CASH" | "PLATFORM") | null;
                 effective_only?: boolean;
+                unallocated_only?: boolean;
                 offset?: number;
                 limit?: number;
             };
@@ -64803,7 +64825,7 @@ export interface operations {
                 work_location?: string;
                 project?: string;
                 recruiter?: string;
-                first_day?: ("pending" | "training" | "passed" | "eliminated") | null;
+                first_day?: ("pending" | "training" | "pre_abandoned" | "abandoned" | "passed" | "eliminated") | null;
                 result?: ("pending" | "passed" | "eliminated" | "reserve") | null;
                 arrival_from?: string | null;
                 arrival_to?: string | null;
@@ -77910,6 +77932,7 @@ export interface operations {
                 limit?: number;
                 person_id?: number | null;
                 approval_type?: ("RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER" | "BUSINESS_TRIP" | "SALARY_ADJUSTMENT" | "REMOTE_WORK" | "PERSONAL_INFO_CHANGE" | "LEAVE" | "OVERTIME") | null;
+                form_kind?: string | null;
                 feishu_status?: ("PENDING" | "APPROVED" | "REJECTED" | "CANCELED" | "DELETED" | "REVERTED") | null;
                 erp_status?: ("OBSERVED" | "RECEIVED" | "PROCESSING" | "PROCESSED" | "FAILED" | "IGNORED_STALE" | "CONFLICT" | "WAITING" | "APPLIED" | "REVIEW_REQUIRED" | "CANCELED" | "COMPENSATION_REQUIRED" | "UNCHANGED" | "BEFORE_CUTOFF" | "PENDING_APPROVAL") | null;
                 received_from?: string | null;
@@ -79659,6 +79682,9 @@ export interface operations {
             query?: {
                 offset?: number;
                 limit?: number;
+                q?: string;
+                feishu_status?: ("PENDING" | "APPROVED" | "REJECTED" | "CANCELED" | "DELETED" | "REVERTED") | null;
+                status?: ("READ" | "FAILED" | "NOT_READ" | "LOCAL_RECORDED" | "LOCAL_FAILED") | null;
             };
             header?: never;
             path?: never;

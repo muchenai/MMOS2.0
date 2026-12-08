@@ -248,6 +248,28 @@ def test_finance_work_items_project_nested_values_and_hide_tax_originals(setting
     assert row["members"][0]["field_access"]["amount"]["read"] == "hidden"
 
 
+def test_invoice_todo_list_and_keyword_search_require_different_fields(settings):
+    ctx = create_settlement_context(settings)
+    grant(ctx, "view_settlement_invoice")
+    application = application_fact(ctx)
+    grant_operation(ctx.person, "iam.access_finance")
+
+    def inbox(**filters):
+        return services.project_work_items(ctx.actor, category="INVOICE_PENDING", **filters)
+
+    with pytest.raises(PermissionDenied):
+        inbox()
+    grant_operation(ctx.person, "iam.fin_invoice_status_view")
+    assert [row["id"] for row in inbox()["items"]] == [application.finance_work_item_id]
+    with pytest.raises(PermissionDenied):
+        inbox(search=ctx.project.project_code)
+    for field in ("project_code", "project_name", "customer_name", "acceptance_no"):
+        grant_operation(ctx.person, f"iam.fin_invoice_{field}_view")
+    rows = inbox(search=ctx.project.project_code)["items"]
+    assert [row["id"] for row in rows] == [application.finance_work_item_id]
+    assert rows[0]["current_target_total_amount"] is None
+
+
 def test_customer_create_only_uses_capability_field_metadata_without_list_access(settings):
     ctx = create_settlement_context(settings)
     grant(ctx, "create_customer")

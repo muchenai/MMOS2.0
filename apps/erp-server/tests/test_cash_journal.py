@@ -187,3 +187,85 @@ def test_allocation_only_actor_appends_without_creating_new_cash(settings, finan
     assert appended["unallocated_amount"] == "3000.00"
     assert CashJournalEntry.objects.count() == 1
     assert appended["history"][-1]["actor_id"] == actor.pk
+
+
+def test_cash_entries_unallocated_only_filters_effective_entries_and_checks_permissions(
+    settings, finance, debts
+):
+    from granular_helpers import activate_granular_permissions, create_ready_actor, grant_operation
+    from modules.annotation.models.banking import Bank, BankAccount
+    from modules.iam.models import PermissionScope
+
+    bank = Bank.objects.create(name="未关联筛选银行")
+    bank_account = BankAccount.objects.create(
+        bank=bank,
+        name="筛选户",
+        holder_name="测试公司",
+        account_number="00011223344",
+        opening_date=timezone.localdate(),
+        opening_amount="1000.00",
+    )
+    partial_income = services.cash_create_entry(
+        finance,
+        payload(debts[0], bank_account_id=bank_account.pk, idempotency_key="unalloc-inc-partial"),
+    )
+    services.cash_create_entry(
+        finance,
+        payload(
+            debts[1],
+            bank_account_id=bank_account.pk,
+            income=str(debts[1].amount),
+            allocations=[{"receivable_id": debts[1].pk, "amount": str(debts[1].amount)}],
+            idempotency_key="unalloc-inc-full",
+        ),
+    )
+    unalloc_expense = CashJournalEntry.objects.create(
+        bank_account=bank_account,
+        business_date=timezone.localdate(),
+        payer="供应商",
+        summary="待关联支出",
+        income="0.00",
+        expense="500.00",
+        purpose="UNCLASSIFIED",
+        source_kind="BANK_IMPORT",
+        inclusion_state="POSTED",
+        created_by=finance,
+        idempotency_key="unalloc-exp",
+        request_hash="test",
+    )
+    legacy(
+        finance,
+        key="unalloc-pending",
+        bank_account=bank_account,
+        income="200.00",
+        expense="0.00",
+        inclusion_state="PENDING_REVIEW",
+    )
+    inc = services.cash_entries(finance, direction="income", unallocated_only=True)
+    assert [row["id"] for row in inc["items"]] == [partial_income["id"]]
+    assert inc["total"] == 1
+    exp = services.cash_entries(finance, direction="expense", unallocated_only=True)
+    assert [row["id"] for row in exp["items"]] == [unalloc_expense.pk]
+    assert exp["total"] == 1
+
+    activate_granular_permissions()
+    reader, person = create_ready_actor(settings, suffix="unalloc-perm")
+    grant_finance(person, "cash")
+    grant_operation(person, "annotation.view_cash_journal", "all")
+    assert services.cash_entries(reader, direction="income", unallocated_only=True)["total"] == 1
+    PermissionScope.objects.filter(
+        person=person, permission__codename="fin_cash_allocation_amount_view"
+    ).delete()
+    with pytest.raises(PermissionDenied):
+        services.cash_entries(reader, direction="income", unallocated_only=True)
+
+
+@pytest.mark.parametrize(
+    "bad_amount", ["00010.50", "9999999999999999.99", "1000000000000.00", "-0.00"]
+)
+def test_cash_create_entry_rejects_leading_zeros_and_over_business_cap(finance, debts, bad_amount):
+    with pytest.raises(HttpError) as exc:
+        services.cash_create_entry(
+            finance, payload(debts[0], income=bad_amount, idempotency_key=f"bad-{bad_amount}")
+        )
+    assert exc.value.status_code == 422
