@@ -1,7 +1,19 @@
+/** Maximum single business input amount: 12 integer digits + 2 decimals (999,999,999,999.99). */
+export const MAX_BUSINESS_MONEY_CENTS = 999_999_999_999_99n;
+
 /** Parse CNY strings exactly; invalid or unknown values never become zero. */
 export function cashCents(value: unknown): bigint | null {
-  if (typeof value !== "string" || !/^\d{1,16}(?:\.\d{1,2})?$/.test(value)) return null;
+  if (typeof value !== "string" || !/^(?:0|[1-9]\d{0,15})(?:\.\d{1,2})?$/.test(value)) return null;
   const [whole, fraction = ""] = value.split(".");
+  return BigInt(whole) * 100n + BigInt(fraction.padEnd(2, "0"));
+}
+
+/** Parse user-entered non-negative CNY inputs with the 12-digit business cap and no leading zeros. */
+export function cashInputCents(value: unknown): bigint | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!/^(?:0|[1-9]\d{0,11})(?:\.\d{1,2})?$/.test(trimmed)) return null;
+  const [whole, fraction = ""] = trimmed.split(".");
   return BigInt(whole) * 100n + BigInt(fraction.padEnd(2, "0"));
 }
 

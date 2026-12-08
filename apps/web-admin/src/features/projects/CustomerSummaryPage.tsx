@@ -21,7 +21,7 @@ export function CustomerSummaryPage() {
   })), [page, search]), { refreshOnPermissionsChanged: true });
   const selected = state.data?.items.find(row => row.customer_id === selectedId);
   return <><ScrollableListPage title="客户台账" showTitle={false} filters={<FilterPanel>
-    <Input.Search aria-label="搜索客户" placeholder="搜索客户编号或名称" onSearch={value => { setSelectedId(undefined); setSearch(value); setPage(1); }} style={{ width: 300 }} />
+    <Input.Search aria-label="搜索客户" placeholder="搜索客户编号或名称" allowClear onSearch={value => { setSelectedId(undefined); setSearch(value); setPage(1); }} style={{ width: 300 }} />
     <Typography.Text type="secondary">客户资料只读。</Typography.Text>
   </FilterPanel>}
     footer={state.data ? <>

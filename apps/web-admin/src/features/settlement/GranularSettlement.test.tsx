@@ -149,9 +149,18 @@ it("does not preload a second authorized ledger before its tab is selected", asy
   expect(get.mock.calls.map(([path]) => path)).toEqual(["/api/v1/annotation-projects/projects/{project_id}/settlement/invoices", "/api/v1/annotation-projects/projects/{project_id}/settlement/receipts"]);
 });
 
-it("exposes a precisely permitted invoice reversal without invoice creation", async () => {
-  get.mockResolvedValue(ok({ count: 1, items: [{ id: 9, project_id: 7, project_name: "验收项目", invoice_no: "I9", issued_on: "2026-10-08", amount: "10.00", status: "POSTED", currency: "CNY", version: 2, evidence_url: "", reason: "", reversal_evidence_url: "", can_reverse: true, allocations: [] }] }));
-  render(<InvoiceLedger canManage={false} projectId={7} embedded capabilities={{ ...FINANCE_CAPABILITIES, operations: { "annotation.reverse_settlement_invoice": true } }} />);
+it("keeps project-scoped invoice list read-only while exposing permitted reversal in the workspace ledger", async () => {
+  const row = { id: 9, project_id: 7, project_name: "验收项目", invoice_no: "I9", issued_on: "2026-10-08", amount: "10.00", status: "POSTED", currency: "CNY", version: 2, evidence_url: "", reason: "", reversal_evidence_url: "", can_reverse: true, allocations: [] };
+  get.mockResolvedValue(ok({ count: 1, items: [row] }));
+  const caps = { ...FINANCE_CAPABILITIES, operations: { "annotation.reverse_settlement_invoice": true } };
+  const scoped = render(<InvoiceLedger canManage={false} projectId={7} embedded capabilities={caps} />);
+  await screen.findByText("I9");
+  expect(screen.queryByRole("button", { name: /^冲\s*销$/ })).not.toBeInTheDocument();
+  expect(screen.queryByText("登记发票")).not.toBeInTheDocument();
+  scoped.unmount();
+
+  get.mockResolvedValue(invoiceOk({ count: 1, items: [row] }));
+  render(<InvoiceLedger canManage={false} embedded capabilities={caps} />);
   expect(await screen.findByRole("button", { name: /^冲\s*销$/ })).toBeInTheDocument();
   expect(screen.queryByText("登记发票")).not.toBeInTheDocument();
 });

@@ -113,7 +113,7 @@ export function TodoList({ navigate, canManageSigning = false, canViewInvoiceTas
   const [work, setWork] = useTodoChoice('work', 'ALL', ['ALL', 'STARTUP']);
   const active = (category === 'SIGNING' && !canManageSigning) || (category === 'OPERATING' && !canOperate) || (category === 'INVOICE' && !canViewInvoiceTasks) ? 'APPROVAL' : category;
   const supervising = scope === 'managers' && canSupervise && active !== 'INVOICE';
-  const loadSummary = !supervising && active !== 'INVOICE';
+  const loadSummary = !supervising;
   const summaryState = useResource(
     useCallback(
       (signal: AbortSignal) => (loadSummary ? todoApi.countSummary(signal) : Promise.resolve(null)),

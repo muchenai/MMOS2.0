@@ -14,7 +14,7 @@ function InvoiceReverseButton({ id, version, allowed = true, onChanged, onDenied
   useLayoutEffect(() => { saveAuthority.current = allowed; return () => { saveAuthority.current = false; }; }, [allowed]);
   if (open && !allowed) setOpen(false);
   if (!allowed) return null;
-  return <><Button danger onClick={() => { form.resetFields(); setOpen(true); }}>冲销</Button><Modal title="冲销记录" open={open && allowed} destroyOnHidden confirmLoading={mutation.pending} okText="确认冲销" cancelText="取消" onCancel={() => setOpen(false)} onOk={() => form.submit()}>
+  return <><Button danger onClick={() => { mutation.reset(); form.resetFields(); setOpen(true); }}>冲销</Button><Modal title="冲销记录" open={open && allowed} destroyOnHidden confirmLoading={mutation.pending} closable={!mutation.pending} keyboard={!mutation.pending} mask={{ closable: !mutation.pending }} okText="确认冲销" cancelText="取消" onCancel={() => { if (!mutation.pending) { mutation.reset(); setOpen(false); } }} onOk={() => form.submit()}>
     {mutation.error && <Alert type="error" title={mutation.error.message} />}<Form form={form} layout="vertical" onFinish={values => { if (saveAuthority.current) void mutation.run(() => settlementApi.reverseInvoice(id, { version, ...values }), () => { setOpen(false); onChanged(); }); }}>
       <Form.Item name="reason" label="冲销原因" rules={[{ required: true, whitespace: true, message: "请填写冲销原因" }]}><Input.TextArea showCount maxLength={1000} /></Form.Item><Form.Item name="evidence_url" label="冲销凭证链接" rules={[{ required: true }, { type: "url" }]}><Input /></Form.Item>
     </Form></Modal></>;

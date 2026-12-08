@@ -1,3 +1,4 @@
+import re
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Annotated, Literal
@@ -8,24 +9,56 @@ from pydantic import BeforeValidator, Field
 from erp_server.business import PositiveId, StrictSchema
 from modules.iam.types import FinanceFieldAccessMap
 
-from .cash_schemas import CashAmount
+from .cash_schemas import MAX_BUSINESS_MONEY, CashAmount
+
+_POSITIVE_MONEY_RE = re.compile(r"^(?:0|[1-9]\d{0,11})(?:\.\d{1,2})?$")
+_POSITIVE_MEASURE_RE = re.compile(r"^(?:0|[1-9]\d{0,13})(?:\.\d{1,4})?$")
 
 
 def settlement_money(value):
     if isinstance(value, (float, bool)) or not isinstance(value, (str, int, Decimal)):
         raise ValueError("金额必须是十进制字符串")
+    if isinstance(value, str):
+        text = value.strip()
+        if not _POSITIVE_MONEY_RE.fullmatch(text):
+            raise ValueError("金额格式无效，不支持前导零且最多 12 位整数和 2 位小数")
+        value = text
     try:
         amount = Decimal(value)
     except InvalidOperation as exc:
         raise ValueError("金额无效") from exc
-    if not amount.is_finite() or amount <= 0 or amount >= Decimal("10000000000000000"):
-        raise ValueError("金额必须大于零且在有效范围")
+    if not amount.is_finite() or amount <= 0 or amount > MAX_BUSINESS_MONEY:
+        raise ValueError("金额必须大于零且不超过业务上限（999999999999.99）")
     if amount.as_tuple().exponent < -2:
         raise ValueError("金额最多两位小数")
     return amount.quantize(Decimal("0.01"))
 
 
+def invoice_positive_measure(value):
+    if isinstance(value, (float, bool)) or not isinstance(value, (str, int, Decimal)):
+        raise ValueError("数值必须是十进制字符串")
+    if isinstance(value, str):
+        text = value.strip()
+        if not _POSITIVE_MEASURE_RE.fullmatch(text):
+            raise ValueError("数值格式无效，须大于 0，不支持前导零，最多 14 位整数和 4 位小数")
+        value = text
+    try:
+        number = Decimal(value)
+    except InvalidOperation as exc:
+        raise ValueError("数值无效") from exc
+    if not number.is_finite() or number <= 0 or number >= Decimal("100000000000000"):
+        raise ValueError("数值必须大于零且不超过 14 位整数")
+    if number.as_tuple().exponent < -4:
+        raise ValueError("数值最多四位小数")
+    return number
+
+
 SettlementMoney = Annotated[Decimal, BeforeValidator(settlement_money)]
+InvoiceMeasure = Annotated[
+    Decimal,
+    BeforeValidator(invoice_positive_measure),
+    Field(gt=0, max_digits=18, decimal_places=4, allow_inf_nan=False),
+]
 SettlementText = Annotated[str, Field(min_length=1, max_length=128)]
 SettlementEvidence = Annotated[str, Field(min_length=1, max_length=2000)]
 
@@ -63,8 +96,8 @@ class SettlementInvoiceCreate(StrictSchema):
     invoice_file_id: PositiveId
     invoice_type: str = Field(default_factory=str, max_length=32)
     invoice_serial_number: str = Field(default_factory=str, max_length=128)
-    quantity: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=4)
-    unit_price: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=4)
+    quantity: InvoiceMeasure | None = None
+    unit_price: InvoiceMeasure | None = None
     is_tax_inclusive: bool | None = None
     tax_rate: Decimal | None = Field(default=None, ge=0, le=100, max_digits=5, decimal_places=2)
 
@@ -80,8 +113,8 @@ class SettlementGroupInvoiceCreate(StrictSchema):
     invoice_file_id: PositiveId
     invoice_type: str = Field(default_factory=str, max_length=32)
     invoice_serial_number: str = Field(default_factory=str, max_length=128)
-    quantity: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=4)
-    unit_price: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=4)
+    quantity: InvoiceMeasure | None = None
+    unit_price: InvoiceMeasure | None = None
     is_tax_inclusive: bool | None = None
     tax_rate: Decimal | None = Field(default=None, ge=0, le=100, max_digits=5, decimal_places=2)
 
@@ -95,8 +128,8 @@ class BillingApplicationInvoiceCreate(StrictSchema):
     idempotency_key: SettlementText
     invoice_type: str = Field(default_factory=str, max_length=32)
     invoice_serial_number: str = Field(default_factory=str, max_length=128)
-    quantity: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=4)
-    unit_price: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=4)
+    quantity: InvoiceMeasure | None = None
+    unit_price: InvoiceMeasure | None = None
     is_tax_inclusive: bool | None = None
     tax_rate: Decimal | None = Field(default=None, ge=0, le=100, max_digits=5, decimal_places=2)
 

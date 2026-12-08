@@ -122,6 +122,7 @@ function MasterForm({
             });
           }
           const changed = Object.fromEntries(Object.entries(values).filter(([key]) => customerForm.isFieldTouched(key as keyof MasterValues)));
+          if (typeof changed.customer_name === "string") changed.customer_name = changed.customer_name.trim();
           return api.updateCustomer(row.id, { ...editablePayload(fieldAccess, changed), version: row.version! });
         }, onSaved)
       }
@@ -146,7 +147,7 @@ function MasterForm({
       )}
       {people && row && <Form.Item label="当前职位"><Input aria-label="当前职位" value={row.positionName ?? "未分配"} disabled /></Form.Item>}
       {people && row && <Form.Item label="在职状态"><Input aria-label="在职状态" value={employmentStatusLabel(row.employmentStatus)} disabled /></Form.Item>}
-      <FieldInputs fields={people ? row ? category === "status" ? personFields.slice(2) : personFields.slice(0, 2) : canSetStatus ? personFields : personFields.slice(0, 2) : customerFields.filter(field => canEditField(fieldAccess, field.name)).filter(field => category === "status" ? field.name === "status" : field.name !== "status" || canSetStatus && row?.status !== "INACTIVE")} />
+      <FieldInputs rejectBlankText fields={people ? row ? category === "status" ? personFields.slice(2) : personFields.slice(0, 2) : canSetStatus ? personFields : personFields.slice(0, 2) : customerFields.filter(field => canEditField(fieldAccess, field.name)).filter(field => category === "status" ? field.name === "status" : field.name !== "status" || canSetStatus && row?.status !== "INACTIVE")} />
       {!people && !row && <Form.Item name="project_prefix" label="项目编号前缀" extra="1–16 位字母或数字，统一大写；创建后不可修改。" rules={[
         { required: true, whitespace: true, message: "请填写项目编号前缀" },
         { validator: (_, value: unknown) => typeof value === "string" && /^[A-Za-z0-9]{1,16}$/.test(value.trim()) ? Promise.resolve() : Promise.reject(new Error("前缀须为1至16位英文字母或数字")) },
@@ -154,7 +155,7 @@ function MasterForm({
       {!people && category !== "status" && canEditField(fieldAccess, "requires_quotation_signing") && <Form.Item name="requires_quotation_signing" valuePropName="checked" extra="勾选后，新立项项目须签单后启动。"><Checkbox>是否需要签单</Checkbox></Form.Item>}
       {mutation.error && !confirmDelete && <Alert type="error" title={mutation.error.message} />}
       <Space>
-        {!people && row && canDelete && <Button danger disabled={mutation.pending || confirmDelete} onClick={() => setConfirmDelete(true)}>删除客户</Button>}
+        {!people && row && canDelete && <Button danger disabled={mutation.pending || confirmDelete} onClick={() => { mutation.reset(); setConfirmDelete(true); }}>删除客户</Button>}
         <Button type="primary" htmlType="submit" disabled={mutation.pending || confirmDelete} loading={mutation.pending}>
           {people ? "保存人员" : "保存客户"}
         </Button>
@@ -191,7 +192,7 @@ function MasterForm({
       closable={!mutation.pending}
       keyboard={!mutation.pending}
       mask={{ closable: false }}
-      onCancel={() => { if (!mutation.pending) setConfirmDelete(false); }}
+      onCancel={() => { if (!mutation.pending) { mutation.reset(); setConfirmDelete(false); } }}
       onOk={() => void mutation.run(() => api.deleteCustomer(row.id, row.version!), onDeleted)}
     >
       <p>即将删除客户“{row.name}”（{row.code}）。</p>
@@ -624,5 +625,5 @@ function FrameContent({ children }: { title: string; actions?: ReactNode; childr
 function CustomerDeleteButton({ row, onDeleted, deny }: { row: Row; onDeleted: () => void; deny: (error: Error) => void }) {
   const [open, setOpen] = useState(false);
   const mutation = useMutation(deny);
-  return <><Button danger onClick={() => setOpen(true)}>删除客户</Button><Modal title="确认删除客户" open={open} okText="确认删除" cancelText="取消" okButtonProps={{ danger: true }} confirmLoading={mutation.pending} onCancel={() => { if (!mutation.pending) setOpen(false); }} onOk={() => void mutation.run(() => api.deleteCustomer(row.id, row.version!), () => { setOpen(false); onDeleted(); })}><p>即将删除客户“{row.name}”（{row.code}）。已有业务引用的客户不能删除。</p>{mutation.error && <Alert type="error" title={mutation.error.message} />}</Modal></>;
+  return <><Button danger onClick={() => { mutation.reset(); setOpen(true); }}>删除客户</Button><Modal title="确认删除客户" open={open} okText="确认删除" cancelText="取消" okButtonProps={{ danger: true }} confirmLoading={mutation.pending} onCancel={() => { if (!mutation.pending) { mutation.reset(); setOpen(false); } }} onOk={() => void mutation.run(() => api.deleteCustomer(row.id, row.version!), () => { setOpen(false); onDeleted(); })}><p>即将删除客户“{row.name}”（{row.code}）。已有业务引用的客户不能删除。</p>{mutation.error && <Alert type="error" title={mutation.error.message} />}</Modal></>;
 }

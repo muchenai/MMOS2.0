@@ -68,6 +68,7 @@ def entries(
     unassigned: bool = False,
     legacy_funds_kind: Literal["UNASSIGNED", "CASH", "PLATFORM"] | None = None,
     effective_only: bool = False,
+    unallocated_only: bool = False,
     offset: Offset = 0,
     limit: Limit = 50,
 ):
@@ -84,6 +85,7 @@ def entries(
         unassigned=unassigned,
         legacy_funds_kind=legacy_funds_kind,
         effective_only=effective_only,
+        unallocated_only=unallocated_only,
         offset=offset,
         limit=limit,
     )

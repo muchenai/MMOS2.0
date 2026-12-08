@@ -89,6 +89,9 @@ export function useMutation(onDenied?: (error: Error) => void) {
       active.current = false;
     };
   }, []);
+  const reset = useCallback(() => {
+    if (!lock.current) setError(undefined);
+  }, []);
   async function run<T>(work: () => Promise<T>, success: (data: T) => void) {
     if (lock.current) return;
     lock.current = true;
@@ -110,5 +113,5 @@ export function useMutation(onDenied?: (error: Error) => void) {
       if (active.current) setPending(false);
     }
   }
-  return { pending, error, run };
+  return { pending, error, run, reset };
 }

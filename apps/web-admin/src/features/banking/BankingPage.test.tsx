@@ -186,3 +186,34 @@ it.each([500, 403])('distinguishes balance request failure from denied permissio
   await waitFor(() => expect(container.querySelector('.banking-status')).toHaveTextContent(status === 403 ? '无权限' : '加载失败'));
   if (status === 500) expect(container.querySelector('.banking-status')).not.toHaveTextContent('无权限');
 });
+
+it('rejects negative zero, oversized balance, invalid account number and formats opening history time', async () => {
+  const originalGet = get.getMockImplementation()!;
+  get.mockImplementation(async (path: string, options: unknown) => path.endsWith('/opening-history')
+    ? ok({ items: [{ id: 1, opening_date: '2026-11-01', opening_amount: '100.00', reason: '初始化', evidence_reference: '回单', created_at: '2026-11-02T01:05:00Z' }], count: 1 })
+    : originalGet(path, options));
+  openPage();
+  fireEvent.click(await screen.findByRole('tab', { name: '银行账户' }));
+  fireEvent.click((await screen.findAllByRole('button', { name: '确认期初' }))[0]);
+  const balanceDialog = within(await screen.findByRole('dialog'));
+  fireEvent.change(balanceDialog.getByLabelText('期初余额'), { target: { value: '-0.00' } });
+  fireEvent.click(balanceDialog.getByRole('button', { name: /^确\s*认$/ }));
+  expect(await balanceDialog.findByText('不能输入负零，请输入 0')).toBeInTheDocument();
+  fireEvent.change(balanceDialog.getByLabelText('期初余额'), { target: { value: '9999999999999999.99' } });
+  fireEvent.click(balanceDialog.getByRole('button', { name: /^确\s*认$/ }));
+  expect(await balanceDialog.findByText(/最多 12 位整数/)).toBeInTheDocument();
+  fireEvent.click(balanceDialog.getByRole('button', { name: /^取\s*消$/ }));
+
+  fireEvent.click(screen.getByRole('button', { name: '新增账户' }));
+  const accountDialog = within(await screen.findByRole('dialog'));
+  fireEvent.change(accountDialog.getByLabelText('银行账号'), { target: { value: 'ABC-!@#中文账号' } });
+  fireEvent.click(accountDialog.getByRole('button', { name: /^保\s*存$/ }));
+  expect(await accountDialog.findByText('银行账号仅支持 4–64 位字母、数字或连字符')).toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.click(accountDialog.getByRole('button', { name: /^取\s*消$/ }));
+
+  fireEvent.click((await screen.findAllByRole('button', { name: '账户详情' }))[0]);
+  const historyDialog = within(await screen.findByRole('dialog'));
+  fireEvent.click(historyDialog.getByRole('tab', { name: '期初记录' }));
+  expect(await historyDialog.findByText('2026-11-02 09:05')).toBeInTheDocument();
+});

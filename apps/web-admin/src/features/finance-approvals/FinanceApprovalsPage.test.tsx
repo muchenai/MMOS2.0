@@ -540,3 +540,45 @@ it('calls fully offset expenses settled without claiming a cash payment', async 
   expect(screen.getByText('已结清')).toBeVisible();
   expect(screen.queryByText('已付款')).not.toBeInTheDocument();
 });
+
+it('renders the flat all-types approval list for grouped accounts when scope=all is requested', async () => {
+  window.history.replaceState(null, '', '/finance/approvals?scope=all');
+  get.mockResolvedValue(ok(listed));
+  page('/finance/approvals', viewer);
+  expect(await screen.findByRole('columnheader', { name: '审批类型' })).toBeVisible();
+  expect(get.mock.calls[0][1].params.query.approval_type).toBeUndefined();
+});
+
+it('preserves original attachment indices after filtering hidden rows and uses a sanitized filename', async () => {
+  const hiddenAccess = { ...fullFinanceAccess('finance_approval'), attachments: { read: 'hidden' as const, editable: false, exportable: false } };
+  const fullAccess = fullFinanceAccess('finance_approval');
+  const downloads = vi.fn().mockResolvedValue(new Blob(['pdf']));
+  const { financeApprovalApi } = await import('./api');
+  const spy = vi.spyOn(financeApprovalApi, 'download').mockImplementation(downloads);
+  const createUrl = vi.fn(() => 'blob:test');
+  const revokeUrl = vi.fn();
+  vi.stubGlobal('URL', { ...URL, createObjectURL: createUrl, revokeObjectURL: revokeUrl });
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+  const originalCreateElement = document.createElement.bind(document);
+  let anchorRef: HTMLAnchorElement | undefined;
+  const createEl = vi.spyOn(document, 'createElement').mockImplementation(((tag: string) => {
+    const el = originalCreateElement(tag);
+    if (tag === 'a') anchorRef = el as HTMLAnchorElement;
+    return el;
+  }) as typeof document.createElement);
+  try {
+    get.mockResolvedValue(ok({
+      ...detail,
+      attachments: [
+        { field_access: hiddenAccess, name: '隐藏附件.pdf', source_reference: 'ref-0', source_field_id: 'f0', status: 'CONTROLLED', reason: '', download_path: '/api/v1/integrations/finance-approvals/7/attachments/0/download' },
+        { field_access: fullAccess, name: '结算单_2026.pdf', source_reference: 'ref-1', source_field_id: 'f1', status: 'CONTROLLED', reason: '', download_path: '/api/v1/integrations/finance-approvals/7/attachments/1/download' },
+      ],
+    }));
+    page('/finance/approvals/records/7', viewer);
+    fireEvent.click(await screen.findByRole('button', { name: '下载附件' }));
+    await waitFor(() => expect(spy).toHaveBeenCalledWith(7, 1));
+    expect(anchorRef?.download).toBe('结算单_2026.pdf');
+  } finally {
+    spy.mockRestore(); click.mockRestore(); createEl.mockRestore(); vi.unstubAllGlobals();
+  }
+});

@@ -282,3 +282,12 @@ it("carries the current company when creating a contact from subject detail", as
   fireEvent.click(screen.getByRole("button", { name: "保存联系人" }));
   await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ company_id: 12, name: "新联系人" })));
 });
+
+it("provides an explicit cancel button in the contact editor modal", async () => {
+  vi.spyOn(customerContactsApi, "capabilities").mockResolvedValue({ ...capabilities, can_manage: true });
+  render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}><CustomerContacts customerId={7} customerName="客户甲" companyId={12} /></ConfigProvider></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "新增联系人" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(screen.getByRole("button", { name: /^取\s*消$/ }));
+  await waitFor(() => expect(dialog).not.toBeInTheDocument());
+});

@@ -226,7 +226,7 @@ it("creates one actual income with a controlled allocation and retains the unall
 it.each([[false, ''], [false, '   '], [true, ''], [true, '   ']] as const)('only requires and submits a source for a nonblank voucher (%s, %j)', async (hasVoucher, source) => {
   const saved = vi.fn();
   render(<AppProviders><CashJournalEditor fieldAccess={fullFinanceAccess('cash')} open canManage canAllocate={false} onClose={vi.fn()} onSaved={saved} /></AppProviders>);
-  input('实际收付日期', '2026-10-25'); input('摘要', '合成收入'); input('付款人', '合成客户'); input('本次实际收入（元）', '00010.50'); input('收付依据', '合成回单');
+  input('实际收付日期', '2026-10-25'); input('摘要', '合成收入'); input('付款人', '合成客户'); input('本次实际收入（元）', '10.50'); input('收付依据', '合成回单');
   await waitFor(() => expect(screen.getByLabelText('银行账户')).toBeEnabled());
   fireEvent.mouseDown(screen.getByLabelText('银行账户')); fireEvent.click(await screen.findByText(/测试账户/));
   input('交易凭证号', hasVoucher ? '  REF-01  ' : '   ');
@@ -240,13 +240,13 @@ it.each([[false, ''], [false, '   '], [true, ''], [true, '   ']] as const)('only
   }
   await waitFor(() => expect(saved).toHaveBeenCalledOnce());
   const body = post.mock.calls[0][1].body;
-  expect(body.income).toBe('00010.50');
+  expect(body.income).toBe('10.50');
   if (hasVoucher) expect(body).toMatchObject({ transaction_reference: 'REF-01', reference_scope: '银行回单' });
   else { expect(body).not.toHaveProperty('transaction_reference'); expect(body).not.toHaveProperty('reference_scope'); }
 });
 
 it.each([
-  ['REFUND', 'full', '9999999999999999.98', '9999999999999999.99', true],
+  ['REFUND', 'full', '999999999999.98', '999999999999.99', true],
   ['LOAN_REPAYMENT', 'full', '0.00', '0.01', true],
   ['REFUND', 'full', '0.01', '0.01', false],
   ['REFUND', 'masked', '0.01', '9.99', false],
@@ -277,6 +277,19 @@ it("rejects over-allocation before sending a request", async () => {
   await selectTarget(); input("本次关联金额（元）", "4000.01");
   fireEvent.click(screen.getByRole("button", { name: "保存追加关联" }));
   expect(await screen.findByText("关联金额合计不能超过本次可用金额")).toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+});
+
+it("blocks empty amount with a single required error and rejects leading zeros or >12-digit amounts", async () => {
+  render(<AppProviders><CashJournalEditor fieldAccess={fullFinanceAccess("cash")} open canManage canAllocate={false} onClose={vi.fn()} onSaved={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "保存日记账" }));
+  expect(await screen.findByText("请输入金额")).toBeInTheDocument();
+  expect(screen.queryByText(/金额必须大于零/)).not.toBeInTheDocument();
+  for (const invalid of ["00010.50", "9999999999999999.99"]) {
+    input("本次实际收入（元）", invalid);
+    fireEvent.click(screen.getByRole("button", { name: "保存日记账" }));
+    expect(await screen.findByText(/不支持前导零，最多 12 位整数/)).toBeInTheDocument();
+  }
   expect(post).not.toHaveBeenCalled();
 });
 

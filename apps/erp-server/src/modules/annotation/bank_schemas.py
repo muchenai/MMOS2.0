@@ -1,22 +1,38 @@
 """Finite CNY bank DTOs."""
 
+import re
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
 from ninja import Schema
-from pydantic import BeforeValidator, Field
+from pydantic import BeforeValidator, Field, field_validator
 
 from erp_server.business import StrictSchema
 from modules.iam.types import FinanceFieldAccessMap
 
-from .cash_schemas import cash_money
+from .cash_schemas import MAX_BUSINESS_MONEY, cash_money
+
+_ACCOUNT_NUMBER_RE = re.compile(r"^[0-9A-Za-z-]{4,64}$")
 
 BankMoney = Annotated[
     Decimal,
     BeforeValidator(cash_money),
-    Field(max_digits=18, decimal_places=2, allow_inf_nan=False),
+    Field(
+        ge=-MAX_BUSINESS_MONEY,
+        le=MAX_BUSINESS_MONEY,
+        max_digits=14,
+        decimal_places=2,
+        allow_inf_nan=False,
+    ),
 ]
+
+
+def _validate_account_number(value: str) -> str:
+    stripped = value.strip()
+    if not _ACCOUNT_NUMBER_RE.fullmatch(stripped):
+        raise ValueError("银行账号仅支持 4–64 位字母、数字或连字符")
+    return stripped
 
 
 class BankInput(StrictSchema):
@@ -49,8 +65,13 @@ class BankAccountInput(StrictSchema):
     name: str = Field(min_length=1, max_length=200)
     holder_name: str = Field(min_length=1, max_length=200)
     branch_name: str = Field(default="", max_length=300)
-    account_number: str = Field(min_length=1, max_length=100)
+    account_number: str = Field(min_length=4, max_length=64)
     currency: Literal["CNY"] = "CNY"
+
+    @field_validator("account_number")
+    @classmethod
+    def valid_account_number(cls, value: str) -> str:
+        return _validate_account_number(value)
 
 
 class BankAccountPatch(StrictSchema):
@@ -59,9 +80,16 @@ class BankAccountPatch(StrictSchema):
     name: str | None = Field(default=None, min_length=1, max_length=200)
     holder_name: str | None = Field(default=None, min_length=1, max_length=200)
     branch_name: str | None = Field(default=None, max_length=300)
-    account_number: str | None = Field(default=None, min_length=1, max_length=100)
+    account_number: str | None = Field(default=None, min_length=4, max_length=64)
     currency: Literal["CNY"] | None = None
     status: Literal["ACTIVE", "DISABLED", "CLOSED"] | None = None
+
+    @field_validator("account_number")
+    @classmethod
+    def valid_account_number(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return _validate_account_number(value)
 
 
 class BankAccountOut(Schema):

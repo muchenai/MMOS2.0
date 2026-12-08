@@ -107,3 +107,34 @@ it("keeps an existing journal entry immutable in the append form", async () => {
   expect(screen.queryByRole("button", { name: "作废" })).not.toBeInTheDocument();
   expect(patch).not.toHaveBeenCalled();
 });
+
+it("translates approval category enums to Chinese labels while drilling with raw enum code", async () => {
+  get.mockImplementation(async (path: string) => ok(path.endsWith("cash-overview")
+    ? { ...overview, composition: [{ category: "LOAN_REQUEST", amount: "120.00" }, { category: "PROJECT_PAYMENT", amount: "80.05" }] }
+    : { items: [{ ...entry, selected_category_amount: "120.00" }], total: 1 }));
+  render(<CashOverview cashAccess={fullFinanceAccess("cash")} overviewAccess={fullFinanceAccess("cash_overview")} canManage={false} navigate={vi.fn()} />);
+  const loanLegend = await screen.findByRole("button", { name: /借款/ });
+  expect(loanLegend).toBeVisible();
+  expect(screen.queryByText("LOAN_REQUEST")).not.toBeInTheDocument();
+  fireEvent.click(loanLegend);
+  expect(await screen.findByRole("dialog", { name: "借款明细" })).toBeInTheDocument();
+  await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringContaining("cash-journal"), expect.objectContaining({ params: { query: expect.objectContaining({ category: "LOAN_REQUEST", direction: "expense" }) } })));
+});
+
+it("keeps custom period selected and blocks inverted dates locally without issuing an overview request", async () => {
+  render(<CashOverview cashAccess={fullFinanceAccess("cash")} overviewAccess={fullFinanceAccess("cash_overview")} canManage={false} navigate={vi.fn()} />);
+  await screen.findByText("800.05");
+  const initialCalls = get.mock.calls.filter(([path]) => String(path).endsWith("cash-overview")).length;
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "统计期间" }));
+  fireEvent.click(await screen.findByText("自定义日期", { selector: ".ant-select-item-option-content" }));
+  expect(screen.getByRole("combobox", { name: "统计期间" }).closest(".ant-select")).toHaveTextContent("自定义日期");
+  fireEvent.change(screen.getByLabelText("财务开始日期"), { target: { value: "2026-12-31" } });
+  fireEvent.keyDown(screen.getByLabelText("财务开始日期"), { key: "Enter", code: "Enter" });
+  fireEvent.blur(screen.getByLabelText("财务开始日期"));
+  await waitFor(() => expect(get.mock.calls.filter(([path]) => String(path).endsWith("cash-overview")).length).toBe(initialCalls + 1));
+  fireEvent.change(screen.getByLabelText("财务结束日期"), { target: { value: "2026-01-01" } });
+  fireEvent.keyDown(screen.getByLabelText("财务结束日期"), { key: "Enter", code: "Enter" });
+  fireEvent.blur(screen.getByLabelText("财务结束日期"));
+  expect(await screen.findByText("开始日期不能晚于结束日期")).toBeVisible();
+  expect(get.mock.calls.filter(([path]) => String(path).endsWith("cash-overview")).length).toBe(initialCalls + 1);
+});

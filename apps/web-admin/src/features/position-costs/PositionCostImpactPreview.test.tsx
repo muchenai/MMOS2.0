@@ -46,3 +46,12 @@ it('shows an unchanged next restore as the forward change boundary', () => {
   expect(within(november).getByText('恢复 2026-09 前的标准')).toBeInTheDocument();
   expect(screen.queryByRole('row', { name: /^2026-09/ })).not.toBeInTheDocument();
 });
+
+it('renders only the error alert for failed preview groups without misleading diff rows or delete labels', () => {
+  const command: Schema['PositionCostPreviewCommand'] = { field_access: fullFinanceAccess('position_cost'), position_id: 1, month: '2026-10', operation: 'CREATE', expected_version: 0, daily_cost: '300', mode: 'FORWARD' };
+  render(<AppProviders><PositionCostImpactPreview names={{ 1: '异常岗位' }} preview={{ field_access: fullFinanceAccess('position_cost'), commands: [command], digest: 'd', groups: [{ field_access: fullFinanceAccess('position_cost'), position_id: 1, before: [], after: [], before_version: 'v', error: 'VERSION_CONFLICT', intervals: [] }] }} /></AppProviders>);
+  expect(screen.getByText('异常岗位')).toBeVisible();
+  expect(screen.queryByText(/影响区间/)).not.toBeInTheDocument();
+  expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  expect(screen.queryByText('删除')).not.toBeInTheDocument();
+});

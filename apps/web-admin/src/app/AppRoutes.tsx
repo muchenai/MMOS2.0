@@ -107,12 +107,13 @@ export function AppRoutes({
       : <PageState state="forbidden" />;
   }
   const legacyPayment = legacyProjectPaymentPath(path);
+  const allApprovalsScope = path === '/finance/approvals' && new URLSearchParams(window.location.search).get('scope') === 'all';
   if (legacyPayment || path === projectPaymentPath || path.startsWith(projectPaymentPath + '/') || path === '/finance/approvals') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
     if (canViewSettlements(capabilities)) {
       if (legacyPayment) return <ProjectPaymentRedirect to={legacyPayment} navigate={navigate} />;
       if (path !== '/finance/approvals') return <PartTimeSettlementsPage key={`project-payment:${user.id}`} path={path} capabilities={capabilities} navigate={navigate} />;
-      if (canGroupFinanceApprovals(capabilities) || !canViewFinanceApprovals(capabilities)) return <ProjectPaymentRedirect to={projectPaymentPath} navigate={navigate} />;
+      if (!(allApprovalsScope && canViewFinanceApprovals(capabilities)) && (canGroupFinanceApprovals(capabilities) || !canViewFinanceApprovals(capabilities))) return <ProjectPaymentRedirect to={projectPaymentPath} navigate={navigate} />;
     }
     if (legacyPayment) return <PageState state="forbidden" />;
   }

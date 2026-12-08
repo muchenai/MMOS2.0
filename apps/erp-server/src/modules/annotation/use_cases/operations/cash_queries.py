@@ -433,6 +433,7 @@ def cash_entries(
     unassigned=False,
     legacy_funds_kind=None,
     effective_only=False,
+    unallocated_only=False,
     offset=0,
     limit=50,
 ):
@@ -453,6 +454,8 @@ def cash_entries(
         fields.append("payer")
     if direction != "all" or effective_only or category is not None:
         fields += ["income", "expense", "status", "is_opening"]
+    if unallocated_only:
+        fields += list(UNALLOCATED_FIELDS)
     if category is not None:
         fields += ["category", "allocation_amount", "expense"]
     if fields:
@@ -491,7 +494,7 @@ def cash_entries(
         rows = rows.filter(income__gt=ZERO, expense=ZERO)
     elif direction == "expense":
         rows = rows.filter(expense__gt=ZERO, income=ZERO)
-    if effective_only:
+    if effective_only or unallocated_only:
         rows = rows.filter(status="ACTIVE", inclusion_state="POSTED", is_opening=False)
     if category is not None and category != "未关联支出":
         from ...models.cash_journal import CashJournalAllocation
@@ -501,7 +504,7 @@ def cash_entries(
                 "entry_id"
             )
         )
-    if direction == "all" and category is None and not effective_only:
+    if direction == "all" and category is None and not effective_only and not unallocated_only:
         return {
             "items": enrich_cash_links(
                 actor,
@@ -514,6 +517,8 @@ def cash_entries(
     items = cash_drilldown(
         [serialize_entry(entry) for entry in rows], direction=direction, category=category
     )
+    if unallocated_only:
+        items = [item for item in items if Decimal(item["unallocated_amount"]) > ZERO]
     return {
         "items": enrich_cash_links(actor, enrich_balances(actor, items[offset : offset + limit])),
         "total": len(items),

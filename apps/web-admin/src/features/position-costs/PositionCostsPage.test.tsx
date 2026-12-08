@@ -366,3 +366,14 @@ it.each([401, 403])('clears change history when a retry is denied with %s', asyn
   expect(await screen.findByText(accessDeniedMessage(status))).toBeInTheDocument();
   expect(screen.queryByText('重算失败')).not.toBeInTheDocument();
 });
+
+it('shows the active position filter banner in change history and lets the user return to all positions', async () => {
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/changes') ? { items: [], total: 0, offset: 0, limit: 20 } : { items: [row], total: 1, offset: 0, limit: 20 })));
+  mount();
+  await screen.findByText('测试岗位');
+  fireEvent.click(screen.getByRole('button', { name: '查看变更记录' }));
+  expect(await screen.findByText(/当前仅查看岗位：测试岗位/)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '查看全部岗位' }));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith('/api/v1/payroll/position-costs/changes', expect.objectContaining({ params: { query: { position_id: undefined, offset: 0, limit: 20 } } })));
+  expect(screen.queryByText(/当前仅查看岗位/)).not.toBeInTheDocument();
+});

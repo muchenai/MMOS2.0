@@ -33,6 +33,13 @@ export function CashJournalEditor({ allocation, unlink = false, approvalContext,
   const allocations = Form.useWatch("allocations", form) as CashAllocationValues[] | undefined;
   const available = entry ? (cashCents(entry.unallocated_amount) ?? 0n) + (allocation ? cashCents(allocation.amount) ?? 0n : 0n) : cashCents(amount);
   const total = allocationTotal((allocations ?? []).map(line => line?.amount ?? ""));
+  const sessionKey = open ? `${entry?.id ?? "new"}:${direction}:${allocation?.id ?? ""}:${unlink ? "u" : ""}` : "";
+  const [lastSession, setLastSession] = useState(sessionKey);
+  if (lastSession !== sessionKey) {
+    setLastSession(sessionKey);
+    if (validation) setValidation("");
+  }
+  const { reset: resetMutation } = mutation;
   useLayoutEffect(() => { authority.current = canManage; return () => { authority.current = false; }; }, [canManage]);
   useEffect(() => {
     if (!open) return;
@@ -41,18 +48,21 @@ export function CashJournalEditor({ allocation, unlink = false, approvalContext,
       // an already-running form validation can finish with the previous grant.
       authority.current = false;
       attempt.current = undefined;
+      resetMutation();
+      setValidation("");
       form.resetFields();
       onClose();
     };
     window.addEventListener(PERMISSIONS_CHANGED_EVENT, invalidate);
     return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, invalidate);
-  }, [form, open, onClose]);
+  }, [form, open, onClose, resetMutation]);
   useEffect(() => {
     if (!open || !canManage) return;
     attempt.current = undefined;
+    resetMutation();
     form.resetFields();
     form.setFieldsValue({ payer: "", summary: "", remarks: "", purpose: defaultPurpose, evidence_reference: "", transaction_reference: "", reference_scope: "", allocations: canLink ? [allocation ? { target: { value: `FINANCE_APPROVAL:${allocation.finance_approval_id}`, label: allocation.business?.label ?? "财务审批" }, amount: allocation.amount ?? "" } : approvalContext && direction === "expense" ? { target: { value: `FINANCE_APPROVAL:${approvalContext.id}`, label: approvalContext.label }, amount: "" } : {} as CashAllocationValues] : [] });
-  }, [open, entry?.id, form, canManage, defaultPurpose, canLink, allocation, approvalContext, direction]);
+  }, [open, entry?.id, form, canManage, defaultPurpose, canLink, allocation, approvalContext, direction, resetMutation]);
   if (!canManage || (entry && !["MANUAL", "INVOICE_LEDGER", "BANK_IMPORT"].includes(entry.source_kind ?? ""))) return null;
   const title = allocation ? unlink ? "解除关联" : "修改关联" : entry ? `追加业务关联 · 日记账 #${entry.id}` : direction === "income" ? "登记收入" : "登记支出";
   return <Modal
@@ -67,7 +77,7 @@ export function CashJournalEditor({ allocation, unlink = false, approvalContext,
     cancelButtonProps={{ disabled: mutation.pending }}
     closable={!mutation.pending}
     onOk={() => form.submit()}
-    onCancel={() => { if (!mutation.pending) onClose(); }}
+    onCancel={() => { if (!mutation.pending) { resetMutation(); setValidation(""); onClose(); } }}
     styles={{ body: { maxHeight: "65vh", overflowY: "auto", paddingRight: 8 } }}
   >
     {(mutation.error || validation) && <Alert type="error" showIcon title={validation || mutation.error?.message} style={{ marginBottom: 16 }} />}
@@ -123,7 +133,7 @@ export function CashJournalEditor({ allocation, unlink = false, approvalContext,
         <Form.Item name="business_date" label="实际收付日期" rules={[{ required: true, message: "请选择实际收付日期" }]}><DateInput disabled={mutation.pending} /></Form.Item>
         <Form.Item name="summary" label="摘要" rules={[{ required: true, whitespace: true, message: "请填写摘要" }]}><Input maxLength={1000} disabled={mutation.pending} /></Form.Item>
         <Form.Item name="payer" label={direction === "income" ? "付款人" : "收款人"} rules={[{ required: true, whitespace: true, message: "请填写收付款方" }]}><Input maxLength={200} disabled={mutation.pending} /></Form.Item>
-        <Form.Item name="amount" label={direction === "income" ? "本次实际收入（元）" : "本次实际支出（元）"} rules={moneyRules}><Input inputMode="decimal" disabled={mutation.pending} /></Form.Item>
+        <Form.Item name="amount" label={direction === "income" ? "本次实际收入（元）" : "本次实际支出（元）"} validateFirst rules={moneyRules}><Input inputMode="decimal" disabled={mutation.pending} /></Form.Item>
       </>}
       {isBusiness && !unlink && <CashBusinessAllocations maxRows={allocation ? 1 : undefined} direction={direction} disabled={mutation.pending} onDenied={onDenied} />}
       {isBusiness && !unlink && <Typography.Paragraph className="cash-allocation-total" role="status">本次关联：{total === null ? "待填写" : `${cashMoney(total)} 元`}；保存后未关联：{available === null || total === null || total > available ? "—" : `${cashMoney(available - total)} 元`}</Typography.Paragraph>}

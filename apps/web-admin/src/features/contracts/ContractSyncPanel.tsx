@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Button, Empty, Input, Modal, Pagination, Select, Space, Table, Tabs, Tag } from 'antd';
+import { Alert, Button, Empty, Form, Input, Modal, Pagination, Select, Space, Switch, Table, Tabs, Tag, TimePicker } from 'antd';
+import dayjs from 'dayjs';
+import customParseFormat from 'dayjs/plugin/customParseFormat';
 import { ApiError, type Schema } from '../projects/api';
 import { useMutation, useResource } from '../projects/useResource';
 import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
@@ -8,6 +10,7 @@ import { contractsApi } from './api';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 
 type Caps = Record<string, boolean>;
+dayjs.extend(customParseFormat);
 
 export function ContractSyncPanel({ caps, onDenied }: { caps: Caps; onDenied: (error: Error) => void }) {
   const canReadConfiguration = caps.configure || caps.delete;
@@ -148,6 +151,7 @@ export function ContractSyncPanel({ caps, onDenied }: { caps: Caps; onDenied: (e
     });
   };
   const editSchedule = (source: Schema['ContractSourceConfiguration']) => {
+    mutation.reset();
     setEditing(source);
     setEnabled(source.sync_enabled);
     setWeekday(source.weekday ?? undefined);
@@ -194,7 +198,7 @@ export function ContractSyncPanel({ caps, onDenied }: { caps: Caps; onDenied: (e
   const sourceTab = <section aria-label="合同来源">
     <div className="contract-sync-toolbar"><span>管理合同同步，合同台账保留最近成功读取的数据。</span><Space wrap>
       <Button onClick={() => { sources.reload(); options.reload(); }}>刷新配置</Button>
-      {caps.configure && sources.data?.count === 0 && <Button type="primary" onClick={() => setCreating(true)}>配置同步</Button>}
+      {caps.configure && sources.data?.count === 0 && <Button type="primary" onClick={() => { mutation.reset(); setCreating(true); }}>配置同步</Button>}
     </Space></div>
     <Table rowKey="id" size="small" dataSource={sourceRows?.items ?? []} loading={canReadConfiguration ? sources.loading : options.loading}
       scroll={{ x: 640 }} pagination={{ current: (canReadConfiguration ? configOffset : syncOffset) / 20 + 1, pageSize: 20,
@@ -212,7 +216,7 @@ export function ContractSyncPanel({ caps, onDenied }: { caps: Caps; onDenied: (e
         { title: '操作', render: (_, row) => { const source = sources.data?.items.find(item => item.id === row.id); return <Space wrap>
           {caps.sync && options.data?.items.some(item => item.id === row.id) && <Button onClick={() => request(row.id)} loading={mutation.pending}>手动同步</Button>}
           {source && caps.configure && <><Button onClick={() => editSchedule(source)}>编辑调度</Button><Button onClick={() => setDetail(source)}>配置详情</Button></>}
-          {source && caps.delete && <Button danger onClick={() => { setDeleteReason(''); setDeleting(source); }}>删除配置</Button>}
+          {source && caps.delete && <Button danger onClick={() => { mutation.reset(); setDeleteReason(''); setDeleting(source); }}>删除配置</Button>}
         </Space>; } },
       ]} />
   </section>;
@@ -248,7 +252,7 @@ export function ContractSyncPanel({ caps, onDenied }: { caps: Caps; onDenied: (e
     </section>}
   </section>;
   return <section className="contract-sync">
-    {mutation.error && !creating && !editing && <Alert type="error" showIcon title={mutation.error.message} />}
+    {mutation.error && !creating && !editing && !deleting && <Alert type="error" showIcon title={mutation.error.message} />}
     {[companies, sources, options, historySources, retryOptions, history].map((resource, index) =>
       resource.error && <Alert key={index} type="error" title={resource.error.message}
         action={<Button onClick={resource.reload}>重试读取</Button>} />)}
@@ -257,14 +261,14 @@ export function ContractSyncPanel({ caps, onDenied }: { caps: Caps; onDenied: (e
       ...(canReadConfiguration || caps.sync ? [{ key: 'sources', label: '同步设置', children: sourceTab }] : []),
       ...(caps.history || caps.retry ? [{ key: 'history', label: '同步记录', children: historyTab }] : []),
     ]} />
-    {caps.delete && <Modal title="删除同步配置" open={Boolean(deleting)} onCancel={() => setDeleting(undefined)}
+    {caps.delete && <Modal title="删除同步配置" open={Boolean(deleting)} onCancel={() => { if (!mutation.pending) { mutation.reset(); setDeleting(undefined); } }}
       onOk={remove} okText="删除配置" cancelText="取消" okButtonProps={{ danger: true }} confirmLoading={mutation.pending} destroyOnHidden>
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
       <p>删除后停止同步，已同步合同和附件保留。</p>
       {deleting && <p>表格：{deleting.base_id} / {deleting.table_id}</p>}
       <Input.TextArea aria-label="删除原因" placeholder="删除原因（选填）" value={deleteReason} onChange={event => setDeleteReason(event.target.value)} maxLength={1000} showCount />
     </Modal>}
-    {caps.configure && <><Modal title="配置合同同步" open={creating} onCancel={() => { presetAbort.current?.abort(); setCreating(false); }} footer={null} destroyOnHidden>
+    {caps.configure && <><Modal title="配置合同同步" open={creating} onCancel={() => { if (!mutation.pending) { presetAbort.current?.abort(); mutation.reset(); setCreating(false); } }} footer={null} destroyOnHidden>
       <div className="contract-source-form">
         {mutation.error && <Alert type="error" showIcon title={mutation.error.message} />}
       <p>选择预设并确认后才会配置；5 个未提供字段保留缺失标记。周同步默认关闭。</p>
@@ -285,22 +289,40 @@ export function ContractSyncPanel({ caps, onDenied }: { caps: Caps; onDenied: (e
       </Space>
       </div>
     </Modal>
-    <Modal title="编辑调度（北京时间）" open={Boolean(editing)} onCancel={() => setEditing(undefined)} footer={null} destroyOnHidden>
-      <div className="contract-source-form">
+    <Modal title="编辑调度（北京时间）" open={Boolean(editing)} onCancel={() => { if (!mutation.pending) { mutation.reset(); setEditing(undefined); } }} footer={null} destroyOnHidden>
+      <Form layout="vertical" component="div" className="contract-source-form">
         {mutation.error && <Alert type="error" showIcon title={mutation.error.message} />}
-        <label><input type="checkbox" checked={enabled} onChange={event => setEnabled(event.target.checked)} />启用每周同步</label>
-        <label>星期 <select aria-label="星期" value={weekday ?? ''}
-          onChange={event => setWeekday(event.target.value === '' ? undefined : Number(event.target.value))}>
-          <option value="">请选择</option>
-          {['一', '二', '三', '四', '五', '六', '日'].map((day, index) =>
-            <option key={day} value={index}>星期{day}</option>)}
-        </select></label>
-        <label>时间 <input type="time" aria-label="时间" value={scheduledTime}
-          onChange={event => setScheduledTime(event.target.value)} /></label>
-        <Button onClick={saveSchedule} loading={mutation.pending}
-          disabled={enabled && (weekday === undefined || !scheduledTime)}>保存调度</Button>
-        <Button onClick={() => setEditing(undefined)}>取消</Button>
-      </div>
+        <Form.Item label="启用每周同步">
+          <Switch aria-label="启用每周同步" checked={enabled} disabled={mutation.pending} onChange={setEnabled} />
+        </Form.Item>
+        <Form.Item label="星期">
+          <Select
+            aria-label="星期"
+            allowClear
+            placeholder="请选择"
+            disabled={mutation.pending}
+            value={weekday}
+            onChange={value => setWeekday(value)}
+            options={['一', '二', '三', '四', '五', '六', '日'].map((day, index) => ({ value: index, label: `星期${day}` }))}
+          />
+        </Form.Item>
+        <Form.Item label="时间">
+          <TimePicker
+            aria-label="时间"
+            format="HH:mm"
+            needConfirm={false}
+            disabled={mutation.pending}
+            style={{ width: '100%' }}
+            value={scheduledTime ? dayjs(scheduledTime, 'HH:mm') : null}
+            onChange={value => setScheduledTime(value ? value.format('HH:mm') : '')}
+          />
+        </Form.Item>
+        <Space>
+          <Button type="primary" onClick={saveSchedule} loading={mutation.pending}
+            disabled={enabled && (weekday === undefined || !scheduledTime)}>保存调度</Button>
+          <Button disabled={mutation.pending} onClick={() => { mutation.reset(); setEditing(undefined); }}>取消</Button>
+        </Space>
+      </Form>
     </Modal>
     <Modal title="配置详情" open={Boolean(detail)} onCancel={() => setDetail(undefined)} footer={null} destroyOnHidden>
       {detail && <div className="contract-source-detail"><p>映射版本 {detail.mapping_version}</p>

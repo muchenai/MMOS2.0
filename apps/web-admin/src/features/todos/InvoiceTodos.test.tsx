@@ -107,3 +107,14 @@ it("clears the list when invoice processing has completed", async () => {
   render(<AppProviders><InvoiceTodos navigate={vi.fn()} /></AppProviders>);
   expect(await screen.findByText("暂无待开票申请")).toBeInTheDocument();
 });
+
+it("keeps the same search input element mounted and focused after submitting a search", async () => {
+  render(<AppProviders><InvoiceTodos canSearch canProcess navigate={vi.fn()} /></AppProviders>);
+  const searchInput = await screen.findByRole("searchbox", { name: "搜索待开票" });
+  searchInput.focus();
+  fireEvent.change(searchInput, { target: { value: "P7" } });
+  fireEvent.keyDown(searchInput, { key: "Enter", code: "Enter" });
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ params: { query: expect.objectContaining({ search: "P7" }) } })));
+  expect(screen.getByRole("searchbox", { name: "搜索待开票" })).toBe(searchInput);
+  expect(document.activeElement).toBe(searchInput);
+});

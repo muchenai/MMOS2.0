@@ -42,7 +42,7 @@ function LinkTarget({ excludedId, disabled, value, onChange, onDenied }: { exclu
     if (state.error instanceof ApiError && [401, 403, 404].includes(state.error.status)) onDenied(state.error);
   }, [state.error, onDenied]);
   return <Form.Item label="目标档案" required>
-    <Input.Search disabled={disabled} aria-label="搜索关联目标" placeholder="按编号或姓名搜索后，明确选择目标" onSearch={search => setQuery({ search, offset: 0, limit: 10 })} style={{ marginBottom: 12 }} />
+    <Input.Search disabled={disabled} aria-label="搜索关联目标" placeholder="按编号或姓名搜索后，明确选择目标" allowClear onSearch={search => setQuery({ search, offset: 0, limit: 10 })} style={{ marginBottom: 12 }} />
     {value && <Alert type="info" title={`已选：${value.subject_code} ${value.display_name}`} style={{ marginBottom: 12 }} />}
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<ExternalPersonRow> size="small" rowKey="id" dataSource={state.data.items.filter(row => row.id !== excludedId)} scroll={{ x: 480 }}
       rowSelection={{ type: "radio", selectedRowKeys: value ? [value.id] : [], onSelect: row => onChange(row), getCheckboxProps: row => ({ disabled: disabled || !row.can_manage }) }}
