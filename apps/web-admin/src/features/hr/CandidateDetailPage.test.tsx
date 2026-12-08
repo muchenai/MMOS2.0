@@ -2,6 +2,8 @@ import { ConfigProvider } from "antd";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
+import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
+import { clearAllPersistedPageStates } from "../../shared/navigation/pageStateStore";
 import { CandidateDetailPage } from "./CandidateDetailPage";
 import fixture from "../../test/candidateProfileFixture.json";
 import { ApiError } from "../projects/api";
@@ -19,6 +21,7 @@ const candidate = fixture;
 
 beforeEach(() => {
   vi.resetAllMocks();
+  clearAllPersistedPageStates();
   api.candidateDetail.mockResolvedValue(candidate);
 });
 
@@ -128,4 +131,24 @@ it.each([
     <CandidateDetailPage id={42} navigate={vi.fn()} />
   </ConfigProvider></AppProviders>);
   expect(await screen.findByText(expectedLabel)).toBeVisible();
+});
+
+it("returns to person detail when opened from a person page", async () => {
+  const navigate = vi.fn();
+  const view = render(
+    <AppProviders>
+      <PilotNavigationProvider path="/people/7" userId={1}>
+        <CandidateDetailPage id={42} navigate={navigate} />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  view.rerender(
+    <AppProviders>
+      <PilotNavigationProvider path="/hr/candidates/42" userId={1}>
+        <CandidateDetailPage id={42} navigate={navigate} />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "返回人员详情" }));
+  expect(navigate).toHaveBeenCalledWith("/people/7");
 });

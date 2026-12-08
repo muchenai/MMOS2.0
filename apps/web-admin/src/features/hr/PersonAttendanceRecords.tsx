@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Alert, Button, DatePicker, Descriptions, Flex, Segmented, Space, Table, Tabs, Tag } from "antd";
 import dayjs from "dayjs";
 import { hrApi } from "./api";
@@ -6,6 +6,62 @@ import { useMutation, useResource } from "../projects/useResource";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { AttendanceApprovalBackfillModal } from "./AttendanceApprovalBackfillModal";
 import type { Schema } from "../projects/api";
+import { useClampPage, usePersistedEntityState } from "../../shared/navigation/usePersistedState";
+
+export type PersonAttendanceMode = "month" | "range";
+export type PersonAttendanceSubTab = "daily" | "LEAVE" | "OVERTIME";
+export type PersonAttendanceViewState = {
+  month: string;
+  mode: PersonAttendanceMode;
+  range: [string, string];
+  subTab: PersonAttendanceSubTab;
+};
+
+function defaultShanghaiMonth(): string {
+  return new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+  }).format(new Date());
+}
+
+function defaultAttendanceViewState(): PersonAttendanceViewState {
+  const month = defaultShanghaiMonth();
+  const parsed = dayjs(`${month}-01`).startOf("month");
+  return {
+    month,
+    mode: "month",
+    range: [parsed.format("YYYY-MM-DD"), parsed.endOf("month").format("YYYY-MM-DD")],
+    subTab: "daily",
+  };
+}
+
+function isIsoDate(value: unknown): value is string {
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && dayjs(value).isValid();
+}
+
+function isAttendanceSubTab(value: unknown): value is PersonAttendanceSubTab {
+  return value === "daily" || value === "LEAVE" || value === "OVERTIME";
+}
+
+function normalizeAttendanceViewState(
+  raw: unknown,
+  fallback: PersonAttendanceViewState,
+): PersonAttendanceViewState {
+  if (!raw || typeof raw !== "object") return fallback;
+  const candidate = raw as Partial<PersonAttendanceViewState>;
+  const month =
+    typeof candidate.month === "string" && /^\d{4}-\d{2}$/.test(candidate.month) && dayjs(`${candidate.month}-01`).isValid()
+      ? candidate.month
+      : fallback.month;
+  const mode: PersonAttendanceMode = candidate.mode === "range" ? "range" : "month";
+  const range: [string, string] =
+    Array.isArray(candidate.range) && candidate.range.length === 2 && isIsoDate(candidate.range[0]) && isIsoDate(candidate.range[1])
+      ? [candidate.range[0], candidate.range[1]]
+      : fallback.range;
+  const subTab: PersonAttendanceSubTab = isAttendanceSubTab(candidate.subTab) ? candidate.subTab : fallback.subTab;
+  return { month, mode, range, subTab };
+}
 
 const readModeLabels: Record<string, string> = {
   MANUAL: "本月手动同步",
@@ -185,6 +241,7 @@ function PersonalApprovals({
     ),
     { refreshOnPermissionsChanged: true },
   );
+  useClampPage(state.data?.count, page, 20, setPage);
   return (
     <Space orientation="vertical" style={{ width: "100%" }}>
       {state.error && <Alert type="error" title={state.error.message} />}
@@ -268,22 +325,37 @@ function PersonalApprovals({
   );
 }
 
-export function PersonAttendanceRecords({ personId }: { personId: number }) {
-  const [month, setMonth] = useState(() =>
-    dayjs(
-      new Intl.DateTimeFormat("sv-SE", {
-        timeZone: "Asia/Shanghai",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-      }).format(new Date()),
-    ).startOf("month"),
+export function PersonAttendanceRecords({
+  personId,
+  persistedState,
+  onPersistChange,
+}: {
+  personId: number;
+  persistedState?: Partial<PersonAttendanceViewState>;
+  onPersistChange?: (next: PersonAttendanceViewState) => void;
+}) {
+  const [defaultView] = useState<PersonAttendanceViewState>(defaultAttendanceViewState);
+  const [localView, setLocalView] = usePersistedEntityState<PersonAttendanceViewState>(
+    "detail.person.attendance",
+    personId,
+    defaultView,
+    { enabled: !onPersistChange, normalize: normalizeAttendanceViewState },
   );
-  const [mode, setMode] = useState("month");
-  const [range, setRange] = useState<[string, string]>([
-    month.format("YYYY-MM-DD"),
-    month.endOf("month").format("YYYY-MM-DD"),
-  ]);
+  const view = onPersistChange
+    ? normalizeAttendanceViewState(persistedState, defaultView)
+    : localView;
+  const updateView = useCallback(
+    (updater: (prev: PersonAttendanceViewState) => PersonAttendanceViewState) => {
+      if (onPersistChange) {
+        onPersistChange(updater(view));
+      } else {
+        setLocalView(updater);
+      }
+    },
+    [onPersistChange, setLocalView, view],
+  );
+  const month = useMemo(() => dayjs(`${view.month}-01`).startOf("month"), [view.month]);
+  const { mode, range, subTab } = view;
   const from = mode === "month" ? month.format("YYYY-MM-DD") : range[0];
   const through = mode === "month" ? month.endOf("month").format("YYYY-MM-DD") : range[1];
   const state = useResource<Schema["PersonAttendance"] | Schema["PersonDailyRecords"]>(
@@ -310,7 +382,7 @@ export function PersonAttendanceRecords({ personId }: { personId: number }) {
         <Segmented
           aria-label="出勤日期筛选方式"
           value={mode}
-          onChange={setMode}
+          onChange={(value) => updateView((prev) => ({ ...prev, mode: value === "range" ? "range" : "month" }))}
           options={[
             { value: "month", label: "按月" },
             { value: "range", label: "自定义日期" },
@@ -324,7 +396,11 @@ export function PersonAttendanceRecords({ personId }: { personId: number }) {
               picker="month"
               value={month}
               allowClear={false}
-              onChange={(value) => value && setMonth(value.startOf("month"))}
+              onChange={(value) => {
+                if (!value) return;
+                const nextMonth = value.startOf("month");
+                updateView((prev) => ({ ...prev, month: nextMonth.format("YYYY-MM") }));
+              }}
             />
             {monthly?.can_refresh === true && (
               <Button
@@ -348,7 +424,10 @@ export function PersonAttendanceRecords({ personId }: { personId: number }) {
             onChange={(value) =>
               value?.[0] &&
               value[1] &&
-              setRange([value[0].format("YYYY-MM-DD"), value[1].format("YYYY-MM-DD")])
+              updateView((prev) => ({
+                ...prev,
+                range: [value[0]!.format("YYYY-MM-DD"), value[1]!.format("YYYY-MM-DD")],
+              }))
             }
           />
         )}
@@ -373,6 +452,8 @@ export function PersonAttendanceRecords({ personId }: { personId: number }) {
       )}
       <Tabs
         destroyOnHidden
+        activeKey={subTab}
+        onChange={(key) => updateView((prev) => ({ ...prev, subTab: isAttendanceSubTab(key) ? key : "daily" }))}
         items={[
           {
             key: "daily",

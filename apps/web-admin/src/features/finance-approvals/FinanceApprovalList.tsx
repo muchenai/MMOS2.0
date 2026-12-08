@@ -1,12 +1,14 @@
 const Table = financeTable("finance_approval");
 import { financeTable } from "../../shared/finance/FinanceTable";
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import { ScrollableListPage, SummaryCards, clickableRow } from "@mmos/ui";
-import { Alert, Button, Input, Pagination, Select, Tag } from "antd";
+import { Alert, Button, Pagination, Select, Tag } from "antd";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 import { formatDateTime } from "../../shared/presentation/dateTime";
-import { financePage, updateFinanceQuery, withFinanceReturnTo } from "../../shared/navigation/financeNavigation";
+import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
+import { financePageFromParams, withFinanceReturnTo } from "../../shared/navigation/financeNavigation";
+import { useClampPage, useUrlSyncedPersistedState } from "../../shared/navigation/usePersistedState";
 import { financeApprovalApi, type FinanceApprovalQuery, type FinanceApprovalRecord, type FinanceApprovalSummary } from "./api";
 import { conclusionLabels, financeApprovalSectionPath, financeApprovalSections, hasProjectFields, paymentStatusLabel, readStatusLabels, sourceDiagnostic } from "./presentation";
 import { approvalMoney, compactApprovalColumns } from "./compactColumns";
@@ -34,32 +36,73 @@ function ApprovalTotals({ section, totals }: { section?: Section; totals: { data
   ]} />;
 }
 
+const APPROVAL_OWNED_PARAMS = ["approval_search", "approval_read_status", "approval_page"] as const;
+
+type ApprovalListFilters = {
+  search: string;
+  readStatus: FinanceApprovalQuery["read_status"];
+  page: number;
+};
+
+const defaultApprovalFilters: ApprovalListFilters = { search: "", readStatus: undefined, page: 1 };
+
+function normalizeApprovalFilters(raw: unknown, fallback: ApprovalListFilters): ApprovalListFilters {
+  if (!raw || typeof raw !== "object") return fallback;
+  const obj = raw as Record<string, unknown>;
+  const readStatus =
+    obj.readStatus === "PENDING" || obj.readStatus === "READ" || obj.readStatus === "FAILED"
+      ? obj.readStatus
+      : undefined;
+  return {
+    search: typeof obj.search === "string" ? obj.search : fallback.search,
+    readStatus,
+    page: typeof obj.page === "number" && Number.isInteger(obj.page) && obj.page >= 1 ? obj.page : fallback.page,
+  };
+}
+
 export function FinanceApprovalList({ section, access, navigate }: { section?: Section; access?: FieldAccessMap; navigate: (path: string) => void }) {
   const projects = hasProjectFields(section?.type);
   const loan = section?.type === "LOAN_REQUEST";
   const title = section?.label ?? "审批记录";
   const canSearch = canSearchFinanceApprovals(access);
-  const [page, setPage] = useState(() => financePage("approval_page"));
-  const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get("approval_search") ?? "");
-  const [readStatus, setReadStatus] = useState<FinanceApprovalQuery["read_status"]>(() => {
-    const value = new URLSearchParams(window.location.search).get("approval_read_status");
-    return value === "PENDING" || value === "READ" || value === "FAILED" ? value : undefined;
+  const [filters, setFilters, resetFilters] = useUrlSyncedPersistedState<ApprovalListFilters>({
+    slotKey: `finance.approvals.${section?.type ?? "all"}`,
+    defaultValue: defaultApprovalFilters,
+    ownedParams: APPROVAL_OWNED_PARAMS,
+    readFromUrl: params => {
+      const value = params.get("approval_read_status");
+      return {
+        search: (params.get("approval_search") ?? "").trim(),
+        readStatus: value === "PENDING" || value === "READ" || value === "FAILED" ? value : undefined,
+        page: financePageFromParams(params, "approval_page"),
+      };
+    },
+    writeToUrl: (value, params) => {
+      if (value.search) params.set("approval_search", value.search);
+      if (value.page > 1) params.set("approval_page", String(value.page));
+      if (value.readStatus) params.set("approval_read_status", value.readStatus);
+    },
+    normalize: normalizeApprovalFilters,
   });
+  const { page, search, readStatus } = filters;
   const openRecord = (id: number) => navigate(withFinanceReturnTo(`${financeApprovalSectionPath(section?.type)}/records/${id}`));
   const state = useResource(useCallback((signal: AbortSignal) => financeApprovalApi.list({ ...(section ? { approval_type: section.type } : {}), ...(canSearch ? { q: search } : {}), ...(readStatus ? { read_status: readStatus } : {}), offset: (page - 1) * 20, limit: 20 }, signal), [section, canSearch, search, readStatus, page]), { refreshOnPermissionsChanged: true });
   // Declared after the list so the list request still goes out first.
   const totals = useResource(useCallback((signal: AbortSignal) => financeApprovalApi.summary(section ? { approval_type: section.type } : {}, signal), [section]));
   const connection = state.data?.connection;
-  const changePage = (value: number) => { setPage(value); updateFinanceQuery({ approval_page: value === 1 ? undefined : value }); };
+  const changePage = useCallback((value: number) => setFilters(prev => ({ ...prev, page: value })), [setFilters]);
+  useClampPage(state.data?.count, page, 20, changePage);
+  const hasFilters = (canSearch && Boolean(search)) || Boolean(readStatus);
   const refresh = () => { state.reload(); totals.reload(); };
   return <ScrollableListPage title={title} showTitle={false}
     summary={<ApprovalTotals section={section} totals={totals} />}
     filters={<div role="search" aria-label={`${title}筛选`} className="commercial-toolbar">
-      {canSearch && <Input.Search aria-label="搜索审批记录" placeholder={projects ? "审批单号、事由、项目编号或名称" : "审批单号、事由"} maxLength={128} defaultValue={search}
-        onSearch={value => { const next = value.trim(); setSearch(next); setPage(1); updateFinanceQuery({ approval_search: next, approval_page: undefined }); }} />}
+      {canSearch && <ControlledSearchInput aria-label="搜索审批记录" placeholder={projects ? "审批单号、事由、项目编号或名称" : "审批单号、事由"} maxLength={128} value={search}
+        onSearch={value => setFilters(prev => ({ ...prev, search: value, page: 1 }))} />}
       <Select aria-label="同步状态" placeholder="同步状态" value={readStatus} allowClear style={{ minWidth: 150 }}
         options={Object.entries(readStatusLabels).map(([value, label]) => ({ value, label }))}
-        onChange={value => { setReadStatus(value); setPage(1); updateFinanceQuery({ approval_read_status: value, approval_page: undefined }); }} />
+        onChange={value => setFilters(prev => ({ ...prev, readStatus: value, page: 1 }))} />
+      {hasFilters && <Button onClick={resetFilters}>清除条件</Button>}
       <Button onClick={refresh}>刷新</Button>
     </div>}
     footer={state.data ? <>

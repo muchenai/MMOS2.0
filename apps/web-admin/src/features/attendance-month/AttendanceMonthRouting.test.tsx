@@ -18,6 +18,7 @@ const caps = {
   selectable_months: ["2026-11", "2026-10"],
 };
 beforeEach(() => {
+  sessionStorage.clear();
   window.history.replaceState(null, "", "/attendance");
   vi.resetAllMocks();
   api.capabilities.mockResolvedValue(caps);

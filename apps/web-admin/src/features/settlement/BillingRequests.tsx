@@ -8,7 +8,7 @@ import type { Schema } from "../projects/api";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 import { formatDateTime } from "../../shared/presentation/dateTime";
-import { financeReturnTo } from "../../shared/navigation/financeNavigation";
+import { financeReturnPathname, financeReturnTo } from "../../shared/navigation/financeNavigation";
 import { settlementApi } from "./api";
 import { InvoiceWorkFacts } from "./InvoiceWorkFacts";
 
@@ -31,9 +31,9 @@ function BillingRequestDetail({ id, projectId, navigate }: Props) {
     const end = projectId || canReadField(row.field_access, "period_end") ? row.period_end ?? "—" : "无权限";
     return `${start} 至 ${end}`;
   };
-  const source = new URLSearchParams(window.location.search).get("return_to")?.split(/[?#]/, 1)[0];
+  const source = financeReturnPathname();
   const back = () => {
-    if (projectId) { navigate(`/projects/${projectId}/finance?finance_tab=requests`); return; }
+    if (projectId) { navigate(financeReturnTo(`/projects/${projectId}/finance?finance_tab=requests`, [`/projects/${projectId}/finance`])); return; }
     const allowed = ["/invoices", "/todos", ...(source && /^\/projects\/[1-9]\d*\/finance$/.test(source) ? [source] : [])];
     navigate(financeReturnTo("/invoices?invoice_tab=matters", allowed));
   };

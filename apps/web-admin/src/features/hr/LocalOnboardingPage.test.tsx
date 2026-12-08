@@ -1,8 +1,14 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { ApiError } from "../projects/api";
+import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
+import { clearAllPersistedPageStates } from "../../shared/navigation/pageStateStore";
 import { hrApi, type LocalOnboardingRow, type LocalTrainingRow, type OnboardingPreparation } from "./api";
 import { LocalOnboardingPage } from "./LocalOnboardingPage";
+
+beforeEach(() => {
+  clearAllPersistedPageStates();
+});
 
 vi.mock("./api", () => ({ hrApi: { localOnboardingAccounts: vi.fn(), simulateLocalContractLaunch: vi.fn(),
   localTrainingCandidates: vi.fn(), simulateLocalOnboardingAccount: vi.fn(), localRegistrationOptions: vi.fn(),
@@ -455,4 +461,80 @@ it("keeps verified recruitment link and complete materials in 已完成 when num
   expect(panel.getByText("其他前置条件")).toBeInTheDocument();
   expect(panel.getByText(/原员工编号的预留归属待核对/)).toBeInTheDocument();
   expect(panel.getByText(/正式候选身份或归属待核对/)).toBeInTheDocument();
+});
+
+it("persists onboarding filters and pagination per account, syncs initialId, and returns to external origin on modal close", async () => {
+  const rows: LocalOnboardingRow[] = Array.from({ length: 12 }, (_, index) => ({
+    id: 100 + index,
+    recruitment_number: `ONB-${100 + index}`,
+    person_name: `新人${index}`,
+    employee_no: null,
+    project: index === 0 ? "项目甲" : "项目乙",
+    training_passed_date: null,
+    hiring_confirmed: true,
+    registration_completed: index === 0,
+    account: { status: "activated" },
+    contract_status: index === 0 ? "signed" : "unsigned",
+    contract_launch: { status: "pending", task_id: null, missing: [] },
+    registration_blockers: [],
+    recruitment_link_verified: true,
+    training_account_followup_required: false,
+    can_manage: false,
+    can_simulate: false,
+    formal_registration: index === 0 ? { state: "registered", version: "v1", can_retry: false, person_id: 84 } : undefined,
+  }));
+  vi.mocked(hrApi.localOnboardingAccounts).mockReset().mockResolvedValue(rows);
+
+  const first = render(
+    <PilotNavigationProvider path="/hr/onboarding" userId={1}>
+      <LocalOnboardingPage />
+    </PilotNavigationProvider>,
+  );
+  await screen.findByText("ONB-100");
+  fireEvent.click(screen.getByTitle("2"));
+  expect(await screen.findByText("ONB-110")).toBeInTheDocument();
+  fireEvent.change(screen.getByRole("textbox", { name: "搜索姓名或编号" }), { target: { value: "ONB-100" } });
+  expect(screen.getByText("共 1 条")).toBeInTheDocument();
+  first.unmount();
+
+  const restored = render(
+    <PilotNavigationProvider path="/hr/onboarding" userId={1}>
+      <LocalOnboardingPage />
+    </PilotNavigationProvider>,
+  );
+  await screen.findByText("ONB-100");
+  expect(screen.getByRole("textbox", { name: "搜索姓名或编号" })).toHaveValue("ONB-100");
+  expect(screen.getByText("共 1 条")).toBeInTheDocument();
+  restored.unmount();
+
+  // Different user starts with clean filters.
+  const other = render(
+    <PilotNavigationProvider path="/hr/onboarding" userId={2}>
+      <LocalOnboardingPage />
+    </PilotNavigationProvider>,
+  );
+  await screen.findByText("ONB-100");
+  expect(screen.getByRole("textbox", { name: "搜索姓名或编号" })).toHaveValue("");
+  expect(screen.getByText("共 12 条")).toBeInTheDocument();
+  other.unmount();
+
+  // External origin navigation + stable prop sync + SPA person link.
+  const navigate = vi.fn();
+  const onCloseInitial = vi.fn();
+  const routed = render(
+    <PilotNavigationProvider path="/people/7" userId={1}>
+      <LocalOnboardingPage navigate={navigate} onCloseInitial={onCloseInitial} />
+    </PilotNavigationProvider>,
+  );
+  routed.rerender(
+    <PilotNavigationProvider path="/hr/onboarding/100" userId={1}>
+      <LocalOnboardingPage initialId={100} navigate={navigate} onCloseInitial={onCloseInitial} />
+    </PilotNavigationProvider>,
+  );
+  const dialog = within(await screen.findByRole("dialog"));
+  fireEvent.click(dialog.getByRole("link", { name: "查看人员档案" }));
+  expect(navigate).toHaveBeenCalledWith("/people/84");
+  fireEvent.click(dialog.getByRole("button", { name: /close|关闭/i }));
+  expect(navigate).toHaveBeenLastCalledWith("/people/7");
+  expect(onCloseInitial).not.toHaveBeenCalled();
 });

@@ -4,12 +4,13 @@ import { PageHeader, PageState } from "@mmos/ui";
 import { ApiError, type Capabilities, type Schema } from "../projects/api";
 import { outputAttendanceAccess } from "../output-attendance/access";
 import { formatDateTime } from "../../shared/presentation/dateTime";
+import { spaLinkProps } from "../../shared/navigation/spaLink";
 import { runtimeStatus } from "./api";
 import { componentSources, reasonLabel, stateLabels, versionVerdict } from "./presentation";
 import "./system-status.css";
 import { AttendanceTestClockPanel } from "../attendance-test-clock/AttendanceTestClock";
 
-export function SystemStatusPage({ capabilities }: { capabilities: Capabilities }) {
+export function SystemStatusPage({ capabilities, navigate }: { capabilities: Capabilities; navigate?: (path: string) => void }) {
   const [data, setData] = useState<Schema["SystemRuntimeStatus"] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<"network" | "denied" | null>(null);
@@ -171,8 +172,8 @@ export function SystemStatusPage({ capabilities }: { capabilities: Capabilities 
               </table>
             </div>
             <div className="system-status-links">
-              {access.output && <a href="/outputs">查看产出收集</a>}
-              {access.attendance && <a href="/attendance">查看出勤提报</a>}
+              {access.output && <a {...spaLinkProps("/outputs", navigate)}>查看产出收集</a>}
+              {access.attendance && <a {...spaLinkProps("/attendance", navigate)}>查看出勤提报</a>}
             </div>
           </section>
         </>

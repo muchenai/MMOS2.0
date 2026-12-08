@@ -1,10 +1,11 @@
-import { usePilotFilters, type PilotFilters } from "../../shared/navigation/pilotNavigation";
+import { usePilotFilters } from "../../shared/navigation/pilotNavigation";
+import { useClampPage, usePersistedState } from "../../shared/navigation/usePersistedState";
+import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
   Button,
   Card,
-  Input,
   Modal,
   Select,
   Space,
@@ -42,6 +43,19 @@ type SyncDraft = {
   project: Schema["OutputProjectDetail"];
   dates: [string, string];
 };
+type OutputProjectOption = { value: number; label: string };
+
+function normalizeOutputProjectOption(
+  raw: unknown,
+  fallback: OutputProjectOption | undefined,
+): OutputProjectOption | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return fallback;
+  const obj = raw as { value?: unknown; label?: unknown };
+  return typeof obj.value === "number" && typeof obj.label === "string"
+    ? { value: obj.value, label: obj.label }
+    : fallback;
+}
+
 function BindingPicker({ select }: { select: (row: Item) => void }) {
   const [search, setSearch] = useState(""),
     [page, setPage] = useState(1);
@@ -56,11 +70,13 @@ function BindingPicker({ select }: { select: (row: Item) => void }) {
     ),
     { refreshOnPermissionsChanged: true },
   );
+  useClampPage(state.data?.count, page, 20, setPage);
   return (
     <>
-      <Input.Search
+      <ControlledSearchInput
         aria-label="搜索绑定项目"
         placeholder="项目编号、名称或 PM"
+        value={search}
         onSearch={(value) => {
           setSearch(value);
           setPage(1);
@@ -116,13 +132,10 @@ function Workspace({
   const root = useRef<HTMLDivElement>(null);
   useStickyStack(root, workspaceLayers);
   const { search, source, syncStatus, projectId, page, dates } = filters;
-  const changeFilter = <K extends keyof PilotFilters["outputs"]>(key: K, value: PilotFilters["outputs"][K]) => setFilters(previous => ({ ...previous, [key]: value }));
-  const setSearch = (value: string) => changeFilter("search", value);
-  const setSource = (value: string) => changeFilter("source", value);
-  const setSyncStatus = (value: string) => changeFilter("syncStatus", value);
-  const setProjectId = (value: number | undefined) => changeFilter("projectId", value);
-  const setPage = (value: number) => changeFilter("page", value);
-  const setDates = (value: [string, string]) => changeFilter("dates", value);
+  const setPage = useCallback(
+    (value: number) => setFilters((previous) => ({ ...previous, page: value })),
+    [setFilters],
+  );
   const [selected, setSelected] = useState<Item>(),
     [sync, setSync] = useState<SyncDraft>(),
     [picker, setPicker] = useState(false);
@@ -167,15 +180,20 @@ function Workspace({
   );
   const [optionSearch, setOptionSearch] = useState("");
   const [optionOffset, setOptionOffset] = useState(0);
-  const [selectedOption, setSelectedOption] = useState<{ value: number; label: string }>();
+  const [selectedOption, setSelectedOption, resetSelectedOption] = usePersistedState<OutputProjectOption | undefined>(
+    "outputs.projectOption",
+    undefined,
+    { normalize: normalizeOutputProjectOption },
+  );
   const projectOptions = useResource(useCallback((signal: AbortSignal) =>
     outputApi.workspace({ search: optionSearch, offset: optionOffset, limit: 20 }, signal).catch((error: unknown) => {
       if (!signal.aborted && error instanceof ApiError && [401, 403, 404].includes(error.status)) setSelectedOption(undefined);
       throw error;
     }),
-  [optionSearch, optionOffset]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
+  [optionSearch, optionOffset, setSelectedOption]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
   const optionRows = (projectOptions.data?.items ?? []).map(row => ({ value: row.project_id, label: `${row.project_code} · ${row.project_name}` }));
-  if (projectOptions.data && selectedOption && selectedOption.value === projectId && !optionRows.some(row => row.value === projectId)) optionRows.unshift(selectedOption);
+  if (selectedOption && selectedOption.value === projectId && !optionRows.some(row => row.value === projectId)) optionRows.unshift(selectedOption);
+  useClampPage(state.data?.count, page, 20, setPage);
   const runtimeHealth = state.data?.runtime_health;
   const healthIssues = outputRuntimeIssues(runtimeHealth);
   const denyState = state.deny;
@@ -196,7 +214,7 @@ function Workspace({
     };
     window.addEventListener(PERMISSIONS_CHANGED_EVENT, clear);
     return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, clear);
-  }, []);
+  }, [setSelectedOption]);
   const deny = useCallback(
     (error: Error) => {
       setSelected(undefined);
@@ -240,8 +258,10 @@ function Workspace({
       ],
     });
   };
-  const change = () => {
-    setPage(1);
+  const hasFilters = Boolean(search || source || syncStatus || projectId !== undefined || dates);
+  const clearFilters = () => {
+    setFilters({ search: "", source: "", syncStatus: "", projectId: undefined, dates: undefined, page: 1 });
+    resetSelectedOption();
   };
   const metric = (row: Item, field: string) =>
     row.incomplete_metrics?.includes(field)
@@ -250,14 +270,12 @@ function Workspace({
   return (
     <Card ref={root} className="oa-work-card" variant="borderless">
       <div className="oa-toolbar">
-        <Input.Search
+        <ControlledSearchInput
           aria-label="产出项目搜索"
           placeholder="搜索项目编号、名称或 PM"
-          defaultValue={search}
-          allowClear
+          value={search}
           onSearch={(value) => {
-            setSearch(value);
-            change();
+            setFilters((previous) => ({ ...previous, search: value, page: 1 }));
           }}
           style={{ width: 260 }}
         />
@@ -278,8 +296,7 @@ function Workspace({
           </Space></>}
           onChange={(value) => {
             setSelectedOption(optionRows.find(row => row.value === value));
-            setProjectId(value);
-            change();
+            setFilters((previous) => ({ ...previous, projectId: value, page: 1 }));
           }}
         />
         <DateRangePicker
@@ -295,11 +312,11 @@ function Workspace({
           allowClear={false}
           onChange={(value) => {
             if (value?.[0] && value[1]) {
-              setDates([
-                value[0].format("YYYY-MM-DD"),
-                value[1].format("YYYY-MM-DD"),
-              ]);
-              change();
+              setFilters((previous) => ({
+                ...previous,
+                dates: [value[0]!.format("YYYY-MM-DD"), value[1]!.format("YYYY-MM-DD")],
+                page: 1,
+              }));
             }
           }}
           presets={
@@ -332,8 +349,7 @@ function Workspace({
             })),
           ]}
           onChange={(value) => {
-            setSource(value);
-            change();
+            setFilters((previous) => ({ ...previous, source: value, page: 1 }));
           }}
         />
         <Select
@@ -348,10 +364,12 @@ function Workspace({
             })),
           ]}
           onChange={(value) => {
-            setSyncStatus(value);
-            change();
+            setFilters((previous) => ({ ...previous, syncStatus: value, page: 1 }));
           }}
         />
+        {hasFilters && (
+          <Button onClick={clearFilters}>清除条件</Button>
+        )}
         {canEdit && (
           <Button type="primary" onClick={() => setPicker(true)}>
             绑定产出表

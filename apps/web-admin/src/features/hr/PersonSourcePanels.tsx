@@ -5,7 +5,7 @@ import { useResource } from '../projects/useResource';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { hrApi, type LocalOnboardingRow } from './api';
 import type { Schema } from '../projects/api';
-import { PersonAttendanceRecords } from './PersonAttendanceRecords';
+import { PersonAttendanceRecords, type PersonAttendanceViewState } from './PersonAttendanceRecords';
 import { PersonnelAttachmentLink } from './PersonnelAttachmentLink';
 import { TrainingSubsidySummary } from './TrainingSubsidySummary';
 import { isSourceAttachmentList, personnelSourceValue, readableSourceValue } from './personnelSourceValues';
@@ -125,12 +125,25 @@ export function PersonRecruitmentPanel({ personId, source, navigate, readOnly = 
   </Flex>;
 }
 
-export function PersonAttendancePanel({ personId }: {
+export function PersonAttendancePanel({
+  personId,
+  attendanceState,
+  onAttendanceChange,
+}: {
   personId: number;
   canReadApprovalRecords: boolean;
   navigate: (path: string) => void;
+  attendanceState?: Partial<PersonAttendanceViewState>;
+  onAttendanceChange?: (next: PersonAttendanceViewState) => void;
 }) {
-  return <PersonAttendanceRecords key={personId} personId={personId} />;
+  return (
+    <PersonAttendanceRecords
+      key={personId}
+      personId={personId}
+      persistedState={attendanceState}
+      onPersistChange={onAttendanceChange}
+    />
+  );
 }
 
 const sourceStateLabels: Record<Schema['PersonFeishuSource']['state'], string> = {

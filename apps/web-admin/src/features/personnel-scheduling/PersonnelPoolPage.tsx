@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { Tabs } from 'antd';
 import { PageState } from '@mmos/ui';
+import { useUrlSyncedPersistedState } from '../../shared/navigation/usePersistedState';
 import { PersonnelLists } from './PersonnelLists';
 import { useLocationSearch, useSchedulingWorkspace } from './useSchedulingWorkspace';
 import { WorkspaceFrame } from './WorkspaceFrame';
@@ -29,17 +30,39 @@ function PoolRedirect({ to, navigate }: { to: string; navigate: Navigate }) {
   return <PageState state="loading" />;
 }
 
+const POOL_OWNED_PARAMS = ['view'] as const;
+
+function readPoolView(params: URLSearchParams): PoolView {
+  return params.get('view') === 'fulltime' ? 'fulltime' : 'intern';
+}
+
+function writePoolView(value: PoolView, params: URLSearchParams): void {
+  if (value === 'fulltime') params.set('view', 'fulltime');
+}
+
+function normalizePoolView(raw: unknown): PoolView {
+  return raw === 'fulltime' ? 'fulltime' : 'intern';
+}
+
 /** 可用人员：只有人员池，分调休实习生和已释放全职两类。 */
 export default function PersonnelPoolPage(props: Props) {
   const search = useLocationSearch();
   const to = recordRedirect(search);
   if (to) return <PoolRedirect to={to} navigate={props.navigate} />;
-  return <PersonnelPool key={search} {...props} search={search} />;
+  return <PersonnelPool {...props} search={search} />;
 }
 
 function PersonnelPool({ navigate, canReadPerson = false, search }: Props & { search: string }) {
   const params = new URLSearchParams(search);
-  const [view, setView] = useState<PoolView>(params.get('view') === 'fulltime' ? 'fulltime' : 'intern');
+  const projectId = Number(params.get('project_id')) || undefined;
+  const [view, setView] = useUrlSyncedPersistedState<PoolView>({
+    slotKey: 'scheduling.pool.view',
+    defaultValue: 'intern',
+    ownedParams: POOL_OWNED_PARAMS,
+    readFromUrl: readPoolView,
+    writeToUrl: writePoolView,
+    normalize: normalizePoolView,
+  });
   const ws = useSchedulingWorkspace(navigate);
   return (
     <WorkspaceFrame ws={ws}>
@@ -55,7 +78,7 @@ function PersonnelPool({ navigate, canReadPerson = false, search }: Props & { se
         ]}
       />
       <PersonnelLists
-        key={`${view}:${ws.permissionsRevision}`}
+        key={`${view}:${projectId ?? ''}:${ws.permissionsRevision}`}
         workspaceReady={!!ws.state.data}
         revision={ws.revision}
         view={view}
@@ -63,7 +86,7 @@ function PersonnelPool({ navigate, canReadPerson = false, search }: Props & { se
         navigate={ws.go}
         open={ws.setOperation}
         onDenied={ws.deny}
-        initialProject={Number(params.get('project_id')) || undefined}
+        initialProject={projectId}
         canReadPerson={canReadPerson}
       />
     </WorkspaceFrame>

@@ -1,7 +1,7 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { EntityListPage } from "@mmos/ui";
 import { Alert, Button, Collapse, DatePicker, Descriptions, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Typography } from "antd";
-import type { Dayjs } from "dayjs";
+import dayjs, { type Dayjs } from "dayjs";
 import { CandidateArrivals, CandidateCheckouts, TrainingCheckoutCode } from "./CandidateActivities";
 import { useMutation, useResource } from "../projects/useResource";
 import { CandidateSyncDialog, type CandidateSyncPermissions } from "./CandidateSyncDialog";
@@ -11,6 +11,7 @@ import { TrainingScopeDialog } from "./TrainingScopeDialog";
 import { hrApi, type CandidateQuery } from "./api";
 import { candidateIssue, candidateTrainingPhase, candidateTrainingResult, formatSourceTime } from "./candidateSourceLabels";
 import { readableSourceValue } from "./personnelSourceValues";
+import { useClampPage, useUrlSyncedPersistedState } from "../../shared/navigation/usePersistedState";
 import "./formal-candidates.css";
 
 const candidateStickyLayers = [":scope > .erp-page-header"] as const;
@@ -104,22 +105,137 @@ function candidatePendingActions(row: CandidateActionTarget): PendingAction[] {
 }
 
 type CandidateFilterValues = CandidateQuery & { arrival_range?: [Dayjs | null, Dayjs | null] | null };
+type CandidateTab = "candidates" | "arrivals" | "unsigned" | "checkouts";
+type CandidatesPageState = {
+  tab: CandidateTab;
+  query: CandidateQuery;
+  arrivalsDay: string;
+  unsignedDay: string;
+  checkoutsPage: number;
+};
+
+const CANDIDATE_TABS = new Set<CandidateTab>(["candidates", "arrivals", "unsigned", "checkouts"]);
+const CANDIDATE_URL_PARAMS = ["recruitment_number"] as const;
+
+function isIsoDateString(value: unknown): value is string {
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && dayjs(value).isValid();
+}
+
+function defaultCandidatesState(): CandidatesPageState {
+  const today = dayjs().format("YYYY-MM-DD");
+  return {
+    tab: "candidates",
+    query: { page: 1, page_size: 20 },
+    arrivalsDay: today,
+    unsignedDay: today,
+    checkoutsPage: 1,
+  };
+}
+
+function normalizeCandidateQuery(raw: unknown): CandidateQuery {
+  if (!raw || typeof raw !== "object") return { page: 1, page_size: 20 };
+  const candidate = raw as CandidateQuery;
+  const next: CandidateQuery = {
+    page: typeof candidate.page === "number" && Number.isInteger(candidate.page) && candidate.page >= 1 ? candidate.page : 1,
+    page_size: typeof candidate.page_size === "number" && Number.isInteger(candidate.page_size) && candidate.page_size >= 1 ? candidate.page_size : 20,
+  };
+  if (typeof candidate.q === "string" && candidate.q) next.q = candidate.q;
+  if (typeof candidate.role === "string" && candidate.role) next.role = candidate.role;
+  if (typeof candidate.work_location === "string" && candidate.work_location) next.work_location = candidate.work_location;
+  if (typeof candidate.project === "string" && candidate.project) next.project = candidate.project;
+  if (typeof candidate.recruiter === "string" && candidate.recruiter) next.recruiter = candidate.recruiter;
+  if (typeof candidate.first_day === "string" && candidate.first_day) next.first_day = candidate.first_day;
+  if (typeof candidate.result === "string" && candidate.result) next.result = candidate.result;
+  if (isIsoDateString(candidate.arrival_from)) next.arrival_from = candidate.arrival_from;
+  if (isIsoDateString(candidate.arrival_to)) next.arrival_to = candidate.arrival_to;
+  return next;
+}
+
+function normalizeCandidatesState(raw: unknown, fallback: CandidatesPageState): CandidatesPageState {
+  if (!raw || typeof raw !== "object") return fallback;
+  const candidate = raw as Partial<CandidatesPageState>;
+  return {
+    tab: typeof candidate.tab === "string" && CANDIDATE_TABS.has(candidate.tab as CandidateTab) ? (candidate.tab as CandidateTab) : fallback.tab,
+    query: normalizeCandidateQuery(candidate.query),
+    arrivalsDay: isIsoDateString(candidate.arrivalsDay) ? candidate.arrivalsDay : fallback.arrivalsDay,
+    unsignedDay: isIsoDateString(candidate.unsignedDay) ? candidate.unsignedDay : fallback.unsignedDay,
+    checkoutsPage: typeof candidate.checkoutsPage === "number" && Number.isInteger(candidate.checkoutsPage) && candidate.checkoutsPage >= 1 ? candidate.checkoutsPage : 1,
+  };
+}
+
+function queryToFormValues(query: CandidateQuery): CandidateFilterValues {
+  return {
+    q: query.q,
+    role: query.role,
+    work_location: query.work_location,
+    project: query.project,
+    recruiter: query.recruiter,
+    first_day: query.first_day,
+    result: query.result,
+    arrival_range:
+      query.arrival_from || query.arrival_to
+        ? [
+            query.arrival_from ? dayjs(query.arrival_from) : null,
+            query.arrival_to ? dayjs(query.arrival_to) : null,
+          ]
+        : undefined,
+  };
+}
+
+function stripCandidateUrlParams() {
+  if (typeof window === "undefined") return;
+  const params = new URLSearchParams(window.location.search);
+  let changed = false;
+  for (const key of ["recruitment_number", "onboarding_id"]) {
+    if (params.has(key)) {
+      params.delete(key);
+      changed = true;
+    }
+  }
+  if (!changed) return;
+  const nextSearch = params.toString();
+  const nextUrl = window.location.pathname + (nextSearch ? `?${nextSearch}` : "") + window.location.hash;
+  window.history.replaceState(window.history.state, "", nextUrl);
+}
 
 export function FormalCandidatesPage({ syncPermissions, navigate }: {
   syncPermissions: CandidateSyncPermissions;
   navigate?: (path: string) => void;
 }) {
-  const initialSearch = new URLSearchParams(window.location.search).get("recruitment_number")?.trim();
+  const [defaultState] = useState<CandidatesPageState>(defaultCandidatesState);
+  const [pageState, setPageState] = useUrlSyncedPersistedState<CandidatesPageState>({
+    slotKey: "hr.candidates",
+    defaultValue: defaultState,
+    ownedParams: CANDIDATE_URL_PARAMS,
+    hasExplicitUrl: (params) => Boolean(params.get("recruitment_number")?.trim()),
+    readFromUrl: (params, fallback) => ({
+      ...fallback,
+      tab: "candidates",
+      query: { q: params.get("recruitment_number")?.trim() || undefined, page: 1, page_size: 20 },
+    }),
+    writeToUrl: () => {},
+    normalize: normalizeCandidatesState,
+    mirrorUrl: false,
+  });
   const [form] = Form.useForm<CandidateFilterValues>();
-  const [query, setQuery] = useState<CandidateQuery>({ q: initialSearch, page: 1, page_size: 20 });
+  const { tab, query, arrivalsDay, unsignedDay, checkoutsPage } = pageState;
   const [detailId, setDetailId] = useState<number>();
   const [detailOpen, setDetailOpen] = useState(false);
   const [syncOpen, setSyncOpen] = useState(false);
-  const [tab, setTab] = useState("candidates");
   const load = useCallback((signal: AbortSignal) => hrApi.candidatePage(query, signal), [query]);
   const records = useResource(load, {
     refreshOnPermissionsChanged: true, preserveDataOnReload: true, preserveDataOnError: true,
   });
+  const handleClampCandidatesPage = useCallback((nextPage: number) => {
+    setPageState(prev => (prev.query.page === nextPage ? prev : { ...prev, query: { ...prev.query, page: nextPage } }));
+  }, [setPageState]);
+  useClampPage(records.data?.total, query.page ?? 1, query.page_size ?? 20, handleClampCandidatesPage, tab === "candidates");
+
+  useEffect(() => {
+    if (tab !== "candidates") return;
+    form.setFieldsValue(queryToFormValues(query));
+  }, [form, tab, query]);
+
   const canUseSync = Object.values(syncPermissions).some(Boolean);
 
   function returnToRow() {
@@ -129,6 +245,7 @@ export function FormalCandidatesPage({ syncPermissions, navigate }: {
   }
 
   function resetFilters() {
+    stripCandidateUrlParams();
     form.resetFields();
     form.setFieldsValue({
       q: undefined,
@@ -142,7 +259,7 @@ export function FormalCandidatesPage({ syncPermissions, navigate }: {
       arrival_from: undefined,
       arrival_to: undefined,
     });
-    setQuery({ page: 1, page_size: query.page_size });
+    setPageState(prev => ({ ...prev, query: { page: 1, page_size: prev.query.page_size ?? 20 } }));
   }
 
   return <EntityListPage
@@ -154,7 +271,11 @@ export function FormalCandidatesPage({ syncPermissions, navigate }: {
       {canUseSync && <Button onClick={() => setSyncOpen(true)}>从飞书同步</Button>}
     </Space>}
   >
-    <Tabs className="formal-candidates-tabs" activeKey={tab} onChange={setTab} items={[
+    <Tabs className="formal-candidates-tabs" activeKey={tab} onChange={nextTab => {
+      if (CANDIDATE_TABS.has(nextTab as CandidateTab)) {
+        setPageState(prev => ({ ...prev, tab: nextTab as CandidateTab }));
+      }
+    }} items={[
       { key: "candidates", label: "候选人" }, { key: "arrivals", label: "应到名单" },
       { key: "unsigned", label: "未签退跟进" }, { key: "checkouts", label: "已签退人员" },
     ]} />
@@ -163,19 +284,22 @@ export function FormalCandidatesPage({ syncPermissions, navigate }: {
       form={form}
       className="formal-candidates-filter-form"
       layout="vertical"
-      initialValues={{ q: initialSearch }}
+      initialValues={queryToFormValues(query)}
       onFinish={values => {
         const { arrival_range, ...rest } = values;
         const fields = Object.fromEntries(queryFields.map(([key]) => [key, rest[key]?.trim()]));
-        setQuery({
-          ...rest,
-          ...fields,
-          q: rest.q?.trim(),
-          arrival_from: arrival_range?.[0]?.format("YYYY-MM-DD"),
-          arrival_to: arrival_range?.[1]?.format("YYYY-MM-DD"),
-          page: 1,
-          page_size: query.page_size,
-        });
+        setPageState(prev => ({
+          ...prev,
+          query: {
+            ...rest,
+            ...fields,
+            q: rest.q?.trim(),
+            arrival_from: arrival_range?.[0]?.format("YYYY-MM-DD"),
+            arrival_to: arrival_range?.[1]?.format("YYYY-MM-DD"),
+            page: 1,
+            page_size: prev.query.page_size ?? 20,
+          },
+        }));
       }}
     >
       <section className="formal-candidates-filter-card" aria-label="筛选条件">
@@ -207,7 +331,8 @@ export function FormalCandidatesPage({ syncPermissions, navigate }: {
     <Table rowKey="id" sticky loading={records.loading} dataSource={records.data?.items ?? []} scroll={{ x: 1382 }}
       pagination={{
         current: query.page, pageSize: query.page_size, total: records.data?.total ?? 0,
-        showSizeChanger: true, onChange: (page, page_size) => setQuery({ ...query, page, page_size }),
+        showSizeChanger: true,
+        onChange: (page, page_size) => setPageState(prev => ({ ...prev, query: { ...prev.query, page, page_size } })),
       }}
       columns={[
         { title: "员工编号", dataIndex: "employee_no", width: 136, render: textOrDash },
@@ -258,16 +383,30 @@ export function FormalCandidatesPage({ syncPermissions, navigate }: {
       ]}
     />
     </>}
-    {(tab === "arrivals" || tab === "unsigned") && <CandidateArrivals key={tab} unsigned={tab === "unsigned"} navigate={navigate} />}
-    {tab === "checkouts" && <CandidateCheckouts navigate={navigate} />}
+    {(tab === "arrivals" || tab === "unsigned") && (
+      <CandidateArrivals
+        key={tab}
+        unsigned={tab === "unsigned"}
+        day={tab === "unsigned" ? unsignedDay : arrivalsDay}
+        onDayChange={nextDay => setPageState(prev => (tab === "unsigned" ? { ...prev, unsignedDay: nextDay } : { ...prev, arrivalsDay: nextDay }))}
+        navigate={navigate}
+      />
+    )}
+    {tab === "checkouts" && (
+      <CandidateCheckouts
+        page={checkoutsPage}
+        onPageChange={nextPage => setPageState(prev => ({ ...prev, checkoutsPage: nextPage }))}
+        navigate={navigate}
+      />
+    )}
     {detailId !== undefined && <CandidateDialog key={detailId} id={detailId} open={detailOpen}
-      onClose={() => setDetailOpen(false)} afterClose={returnToRow} refresh={records.reload} />}
+      onClose={() => setDetailOpen(false)} afterClose={returnToRow} refresh={records.reload} navigate={navigate} />}
     {syncOpen && canUseSync && <CandidateSyncDialog permissions={syncPermissions} close={() => setSyncOpen(false)} refreshCandidates={records.reload} />}
   </EntityListPage>;
 }
 
-function CandidateDialog({ id, open, onClose, afterClose, refresh }: {
-  id: number; open: boolean; onClose: () => void; afterClose: () => void; refresh: () => void;
+function CandidateDialog({ id, open, onClose, afterClose, refresh, navigate }: {
+  id: number; open: boolean; onClose: () => void; afterClose: () => void; refresh: () => void; navigate?: (path: string) => void;
 }) {
   const [trainingBusy, setTrainingBusy] = useState(false);
   const [assignScope, setAssignScope] = useState(false);
@@ -305,7 +444,7 @@ function CandidateDialog({ id, open, onClose, afterClose, refresh }: {
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
       {link && candidate.can_issue_material_link && <Typography.Paragraph copyable style={{ marginBottom: 0 }}>{link}</Typography.Paragraph>}
       <CandidateTrainingPanel row={candidate} busy={trainingBusy} setBusy={setTrainingBusy}
-        loading={mutation.pending} saved={saved} />
+        loading={mutation.pending} saved={saved} navigate={navigate} />
       <Descriptions size="small" column={2} items={[
         { key: "employee", label: "当前员工编号", children: candidate.employee_no ?? "待核验或发号" },
         { key: "effective", label: "当前第一天状态", children: candidate.first_day_status || "待确定" },

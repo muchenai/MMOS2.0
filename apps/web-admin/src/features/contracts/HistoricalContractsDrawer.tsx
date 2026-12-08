@@ -1,6 +1,8 @@
 import { useCallback, useState } from "react";
 import { Alert, Button, Checkbox, Drawer, Form, Input, Modal, Pagination, Select, Space, Table, Tag } from "antd";
 import { formatDateTime } from "../../shared/presentation/dateTime";
+import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
+import { useClampPage, usePersistedState } from "../../shared/navigation/usePersistedState";
 import { hrApi, type HistoricalContractDraft, type HistoricalContractRow } from "../hr/api";
 import { ResourceState } from "../projects/ResourceState";
 import { useMutation, useResource } from "../projects/useResource";
@@ -8,27 +10,70 @@ import { executionLabels } from "./contractExecution";
 
 const pageSize = 25;
 
+type HistoricalContractsFiltersState = {
+  search: string;
+  page: number;
+  includeDeleted: boolean;
+  contractType: string | undefined;
+  signingStatus: "unknown" | "unsigned" | "signed" | undefined;
+  executionState: string | undefined;
+};
+
+const initialHistoricalContractsState: HistoricalContractsFiltersState = {
+  search: "",
+  page: 1,
+  includeDeleted: false,
+  contractType: undefined,
+  signingStatus: undefined,
+  executionState: undefined,
+};
+
+function normalizeHistoricalContractsState(
+  raw: unknown,
+  fallback: HistoricalContractsFiltersState,
+): HistoricalContractsFiltersState {
+  if (!raw || typeof raw !== "object") return fallback;
+  const obj = raw as Record<string, unknown>;
+  return {
+    search: typeof obj.search === "string" ? obj.search : fallback.search,
+    page: typeof obj.page === "number" && Number.isInteger(obj.page) && obj.page >= 1 ? obj.page : fallback.page,
+    includeDeleted: typeof obj.includeDeleted === "boolean" ? obj.includeDeleted : fallback.includeDeleted,
+    contractType: typeof obj.contractType === "string" && obj.contractType ? obj.contractType : undefined,
+    signingStatus:
+      obj.signingStatus === "unknown" || obj.signingStatus === "unsigned" || obj.signingStatus === "signed"
+        ? obj.signingStatus
+        : undefined,
+    executionState:
+      typeof obj.executionState === "string" && Object.hasOwn(executionLabels, obj.executionState)
+        ? obj.executionState
+        : undefined,
+  };
+}
+
 export function HistoricalContractsDrawer({ close }: { close: () => void }) {
-  const [search, setSearch] = useState("");
-  const [page, setPage] = useState(1);
+  const [filters, setFilters, resetFilters] = usePersistedState<HistoricalContractsFiltersState>(
+    "hr.contracts.history",
+    initialHistoricalContractsState,
+    { normalize: normalizeHistoricalContractsState },
+  );
+  const { search, page, includeDeleted, contractType, signingStatus, executionState } = filters;
   const [adding, setAdding] = useState(false);
   const [editingId, setEditingId] = useState<number>();
   const [historyId, setHistoryId] = useState<number>();
-  const [includeDeleted, setIncludeDeleted] = useState(false);
   const [stateAction, setStateAction] = useState<{ id: number; deleted: boolean; revision: number }>();
-  const [contractType, setContractType] = useState("");
-  const [signingStatus, setSigningStatus] = useState<"unknown" | "unsigned" | "signed">();
-  const [executionState, setExecutionState] = useState("");
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const exporting = useMutation();
   const load = useCallback(
     (signal: AbortSignal) => hrApi.historicalContractsWithDeleted({
       search: search.trim(), offset: (page - 1) * pageSize, include_deleted: includeDeleted,
-      contract_type: contractType.trim(), signing_status: signingStatus, execution_state: executionState,
+      contract_type: (contractType ?? "").trim(), signing_status: signingStatus, execution_state: executionState ?? "",
     }, signal),
     [contractType, executionState, includeDeleted, page, search, signingStatus],
   );
   const state = useResource(load, { refreshOnPermissionsChanged: true });
+  const clampPage = useCallback((nextPage: number) => setFilters(prev => ({ ...prev, page: nextPage })), [setFilters]);
+  useClampPage(state.data?.count, page, pageSize, clampPage);
+  const hasFilters = Boolean(search) || includeDeleted || Boolean(contractType) || Boolean(signingStatus) || Boolean(executionState);
 
   const editing = state.data?.items.find(row => row.id === editingId && row.can_edit);
   const history = state.data?.items.find(row => row.id === historyId && (row.can_edit || row.can_restore));
@@ -52,19 +97,20 @@ export function HistoricalContractsDrawer({ close }: { close: () => void }) {
       {state.data?.can_add && <Button type="primary" onClick={() => setAdding(true)}>补录合同</Button>}
     </Space>}>
     <Space wrap>
-      <Input.Search aria-label="姓名或员工编号" placeholder="姓名或员工编号" allowClear
-        onSearch={value => { setPage(1); setSearch(value); }} />
-      <Checkbox checked={includeDeleted} onChange={event => { setPage(1); setIncludeDeleted(event.target.checked); }}>
+      <ControlledSearchInput aria-label="姓名或员工编号" placeholder="姓名或员工编号" value={search}
+        onSearch={value => setFilters(prev => ({ ...prev, page: 1, search: value }))} />
+      <Checkbox checked={includeDeleted} onChange={event => setFilters(prev => ({ ...prev, page: 1, includeDeleted: event.target.checked }))}>
         显示已删除
       </Checkbox>
-      <Input aria-label="合同类型" placeholder="合同类型" allowClear value={contractType}
-        onChange={event => { setPage(1); setContractType(event.target.value); }} />
+      <Input aria-label="合同类型" placeholder="合同类型" allowClear value={contractType ?? ""}
+        onChange={event => setFilters(prev => ({ ...prev, page: 1, contractType: event.target.value || undefined }))} />
       <Select aria-label="签署状态" placeholder="签署状态" allowClear value={signingStatus}
-        onChange={value => { setPage(1); setSigningStatus(value); }} style={{ width: 130 }}
+        onChange={value => setFilters(prev => ({ ...prev, page: 1, signingStatus: value }))} style={{ width: 130 }}
         options={[{ value: "unknown", label: "待确认" }, { value: "unsigned", label: "未签署" }, { value: "signed", label: "已签署" }]} />
-      <Select aria-label="执行状态" placeholder="执行状态" allowClear value={executionState || undefined}
-        onChange={value => { setPage(1); setExecutionState(value || ""); }} style={{ width: 150 }}
+      <Select aria-label="执行状态" placeholder="执行状态" allowClear value={executionState}
+        onChange={value => setFilters(prev => ({ ...prev, page: 1, executionState: value }))} style={{ width: 150 }}
         options={Object.entries(executionLabels).map(([value, label]) => ({ value, label }))} />
+      {hasFilters && <Button onClick={resetFilters}>清除条件</Button>}
     </Space>
     {state.error ? <ResourceState error={state.error} reload={state.reload} /> : <>
       {exporting.error && <Alert type="error" title={exporting.error.message} />}
@@ -101,10 +147,10 @@ export function HistoricalContractsDrawer({ close }: { close: () => void }) {
           }] : []),
         ]} />
       <Pagination current={page} pageSize={pageSize} total={state.data?.count ?? 0}
-        showSizeChanger={false} onChange={setPage} />
+        showSizeChanger={false} onChange={nextPage => setFilters(prev => ({ ...prev, page: nextPage }))} />
     </>}
     {adding && state.data?.can_add && <HistoricalContractForm close={() => setAdding(false)}
-      saved={() => { setAdding(false); setPage(1); state.reload(); }} />}
+      saved={() => { setAdding(false); setFilters(prev => ({ ...prev, page: 1 })); state.reload(); }} />}
     {editing && <HistoricalContractForm key={editing.id} editing={editing} close={() => setEditingId(undefined)}
       saved={() => { setEditingId(undefined); state.reload(); }} />}
     {history && <HistoricalChangesDialog key={history.id} contractId={history.id} close={() => setHistoryId(undefined)} />}

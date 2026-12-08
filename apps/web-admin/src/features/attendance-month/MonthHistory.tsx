@@ -1,9 +1,17 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useState } from "react";
 import { Button, Table } from "antd";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 import { formatDateTime } from "../../shared/presentation/dateTime";
-import { monthQueryId, setMonthQuery } from "./navigation";
+import { PilotNavigationContext } from "../../shared/navigation/pilotNavigation";
+import { useClampPage } from "../../shared/navigation/usePersistedState";
+import {
+  monthQueryId,
+  parsePositiveMonthId,
+  resolveAttendanceSnapshot,
+  setMonthQuery,
+  syncAttendanceStoreFromUrl,
+} from "./navigation";
 import { monthApi } from "./api";
 import { monthChangeKind, monthStatus } from "./presentation";
 export function MonthHistory({
@@ -13,7 +21,27 @@ export function MonthHistory({
   monthId: number;
   navigate: (path: string) => void;
 }) {
-  const [page, setPage] = useState(() => Math.min(monthQueryId("history_page") || 1, 1000000));
+  const store = useContext(PilotNavigationContext)?.store ?? null;
+  const [initialSnapshot] = useState(() => resolveAttendanceSnapshot(store));
+  const [page, setPage] = useState(() =>
+    Math.min(parsePositiveMonthId(initialSnapshot.params.history_page) || 1, 1000000),
+  );
+  useEffect(() => {
+    if (!store) return;
+    if (initialSnapshot.explicit) {
+      syncAttendanceStoreFromUrl(store);
+    } else if (Object.keys(initialSnapshot.params).length > 0) {
+      setMonthQuery(initialSnapshot.params, store);
+    }
+  }, [initialSnapshot, store]);
+  useEffect(() => {
+    const onPopState = () => {
+      setPage(Math.min(monthQueryId("history_page") || 1, 1000000));
+      syncAttendanceStoreFromUrl(store);
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [store]);
   const state = useResource(
     useCallback(
       (signal: AbortSignal) =>
@@ -22,6 +50,14 @@ export function MonthHistory({
     ),
     { refreshOnPermissionsChanged: true, preserveDataOnReload: true },
   );
+  const changePage = useCallback(
+    (nextPage: number) => {
+      setPage(nextPage);
+      setMonthQuery({ history_page: nextPage }, store);
+    },
+    [store],
+  );
+  useClampPage(state.data?.total, page, 20, changePage);
   const reload = state.reload;
   useEffect(() => {
     if (state.loading || state.error || !state.data?.items.some((item) => ["QUEUED", "RUNNING"].includes(item.status))) return;
@@ -46,7 +82,7 @@ export function MonthHistory({
         pageSize: 20,
         total: state.data.total,
         showSizeChanger: false,
-        onChange: (value) => { setPage(value); setMonthQuery({ history_page: value }); },
+        onChange: changePage,
       }}
       columns={[
         { title: "提交编号", dataIndex: "id" },

@@ -13,6 +13,8 @@ import { formatDateTime } from "../../shared/presentation/dateTime";
 import { amendmentApi } from "./amendmentApi";
 import { BankAccountField } from "../banking/BankAccountField";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
+import { useClampPage, usePersistedEntityState } from "../../shared/navigation/usePersistedState";
+import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
 
 const status: Record<string, string> = { OPEN: "差额待处理", RESOLVED: "已核实完成", SUPERSEDED: "已由后续调整替代" };
 const methods = { RECONCILE: "核实票款已匹配", REFUND: "实际退款", TRANSFER_ADVANCE: "转其他项目预收" };
@@ -20,10 +22,31 @@ type Adjustment = Schema["QuotationAdjustmentOut"];
 export function QuotationAdjustmentPage({ projectId, navigate }: { projectId: number; navigate: (path: string) => void }) {
   return <CommercialDetail title="报价财务差额" onBack={() => navigate(`/quotations/${projectId}`)}><QuotationAdjustmentPanel projectId={projectId} /></CommercialDetail>;
 }
-export function QuotationAdjustmentPanel({ projectId, onDenied, onChanged }: { projectId: number; onDenied?: (error: Error) => void; onChanged?: () => void }) {
-  const [page, setPage] = useState(1);
+function normalizeAdjustmentState(raw: unknown, fallback: { page: number }): { page: number } {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return fallback;
+  const page = (raw as { page?: unknown }).page;
+  return { page: typeof page === "number" && Number.isInteger(page) && page >= 1 ? page : 1 };
+}
+
+export function QuotationAdjustmentPanel(props: { projectId: number; onDenied?: (error: Error) => void; onChanged?: () => void }) {
+  return <QuotationAdjustmentPanelContent key={props.projectId} {...props} />;
+}
+
+function QuotationAdjustmentPanelContent({ projectId, onDenied, onChanged }: { projectId: number; onDenied?: (error: Error) => void; onChanged?: () => void }) {
+  const [panelState, setPanelState] = usePersistedEntityState<{ page: number }>(
+    "detail.quotationAdjustments",
+    projectId,
+    { page: 1 },
+    { normalize: normalizeAdjustmentState },
+  );
+  const { page } = panelState;
+  const setPage = useCallback(
+    (nextPage: number) => setPanelState({ page: nextPage }),
+    [setPanelState],
+  );
   const [selected, setSelected] = useState<number>();
   const state = useResource(useCallback(async (signal: AbortSignal) => { try { return await amendmentApi.adjustments(projectId, (page - 1) * 20, signal); } catch (e) { if (!signal.aborted && e instanceof ApiError && [401, 403, 404].includes(e.status)) onDenied?.(e); throw e; } }, [projectId, page, onDenied]), { refreshOnPermissionsChanged: true });
+  useClampPage(state.data?.count, page, 20, setPage);
   const { deny: denyState } = state;
   const deny = useCallback((e: Error) => { denyState(e); onDenied?.(e); }, [denyState, onDenied]);
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
@@ -39,7 +62,7 @@ export function QuotationAdjustmentPanel({ projectId, onDenied, onChanged }: { p
 function ResolutionContext({ id, onChanged, onCancel, onDenied }: { id: number; onChanged: () => void; onCancel: () => void; onDenied: (error: Error) => void }) {
   const [query, setQuery] = useState({ search: "", page: 1 });
   const state = useResource(useCallback(async (signal: AbortSignal) => { try { return await amendmentApi.resolutionContext(id, query.search, (query.page - 1) * 20, signal); } catch (e) { if (!signal.aborted && e instanceof ApiError && [401, 403, 404].includes(e.status)) onDenied(e); throw e; } }, [id, query, onDenied]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
-  return <section className="stage-detail-section" aria-label="登记差额处理"><h2>登记差额处理</h2>{state.data ? <ResolutionForm context={state.data} loading={state.loading} onChanged={onChanged} onDenied={onDenied} refresh={state.reload} onCancel={onCancel} search={<><Input.Search aria-label="搜索同客户目标项目" placeholder="搜索同客户目标项目名称或编号" onSearch={search => setQuery({ search, page: 1 })} /><Pagination current={query.page} pageSize={20} showSizeChanger={false} total={Math.max(state.data.receipt_count, state.data.transfer_project_count)} onChange={page => setQuery({ ...query, page })} /></>} /> : <ResourceState error={state.error} reload={state.reload} />}</section>;
+  return <section className="stage-detail-section" aria-label="登记差额处理"><h2>登记差额处理</h2>{state.data ? <ResolutionForm context={state.data} loading={state.loading} onChanged={onChanged} onDenied={onDenied} refresh={state.reload} onCancel={onCancel} search={<><ControlledSearchInput aria-label="搜索同客户目标项目" placeholder="搜索同客户目标项目名称或编号" value={query.search} onSearch={search => setQuery({ search, page: 1 })} /><Pagination current={query.page} pageSize={20} showSizeChanger={false} total={Math.max(state.data.receipt_count, state.data.transfer_project_count)} onChange={page => setQuery({ ...query, page })} /></>} /> : <ResourceState error={state.error} reload={state.reload} />}</section>;
 }
 function ResolutionForm({ context, loading, onChanged, onDenied, refresh, onCancel, search }: { context: FinancialResolutionContext; loading: boolean; onChanged: () => void; onDenied: (e: Error) => void; refresh: () => void; onCancel: () => void; search: React.ReactNode }) {
   const [form] = Form.useForm<Schema["QuotationAdjustmentResolve"]>();

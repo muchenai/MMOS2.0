@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { DetailPageHeader, EntityListPage, FilterPanel } from "@mmos/ui";
-import { Alert, Button, Descriptions, Flex, Input, Segmented, Select, Space, Table, Typography, Tag } from "antd";
+import { Alert, Button, Descriptions, Flex, Segmented, Select, Space, Table, Typography, Tag } from "antd";
 import { api, ApiError } from "../projects/api";
 import { ResourceState } from "../projects/ResourceState";
 import { useResource } from "../projects/useResource";
+import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
+import { useClampPage, useUrlSyncedPersistedState } from "../../shared/navigation/usePersistedState";
 import { externalPeopleApi, type ExternalPerson, type ExternalPersonRow } from "./api";
 import { ExternalPersonCommand, type Command } from "./ExternalPersonCommand";
 
@@ -13,38 +15,125 @@ const dates = [
   { title: "最近参与日期", dataIndex: "last_work_date", width: 130, render: (value: string | null) => value || "—" },
 ];
 
+type ExternalPeopleFilters = {
+  projectId?: number;
+  projectLabel?: string;
+  search: string;
+  current_only: boolean;
+  offset: number;
+};
+
+const DEFAULT_EXTERNAL_FILTERS: ExternalPeopleFilters = {
+  projectId: undefined,
+  projectLabel: undefined,
+  search: "",
+  current_only: true,
+  offset: 0,
+};
+const EXTERNAL_URL_PARAMS = ["project_id"] as const;
+
+function parsePositiveId(raw: string | null): number | undefined {
+  const num = Number(raw);
+  return Number.isSafeInteger(num) && num > 0 ? num : undefined;
+}
+
+function normalizeExternalFilters(raw: unknown, fallback: ExternalPeopleFilters): ExternalPeopleFilters {
+  if (!raw || typeof raw !== "object") return fallback;
+  const candidate = raw as Partial<ExternalPeopleFilters>;
+  const projectId =
+    typeof candidate.projectId === "number" && Number.isSafeInteger(candidate.projectId) && candidate.projectId > 0
+      ? candidate.projectId
+      : undefined;
+  return {
+    projectId,
+    projectLabel: projectId && typeof candidate.projectLabel === "string" && candidate.projectLabel ? candidate.projectLabel : undefined,
+    search: typeof candidate.search === "string" ? candidate.search : "",
+    current_only: typeof candidate.current_only === "boolean" ? candidate.current_only : true,
+    offset: typeof candidate.offset === "number" && Number.isInteger(candidate.offset) && candidate.offset >= 0 ? candidate.offset : 0,
+  };
+}
+
+function clearExternalProjectQueryParam() {
+  if (typeof window === "undefined") return;
+  const params = new URLSearchParams(window.location.search);
+  if (!params.has("project_id")) return;
+  params.delete("project_id");
+  const nextSearch = params.toString();
+  const nextUrl = window.location.pathname + (nextSearch ? `?${nextSearch}` : "") + window.location.hash;
+  window.history.replaceState(window.history.state, "", nextUrl);
+}
+
 export function ExternalPeoplePage({ navigate }: { navigate: (path: string) => void }) {
-  const [projectId, setProjectId] = useState<number | undefined>(() =>
-    Number(new URLSearchParams(window.location.search).get("project_id")) || undefined);
-  const [searchInput, setSearchInput] = useState("");
+  const [filters, setFilters, resetFilters] = useUrlSyncedPersistedState<ExternalPeopleFilters>({
+    slotKey: "hr.externalPeople",
+    defaultValue: DEFAULT_EXTERNAL_FILTERS,
+    ownedParams: EXTERNAL_URL_PARAMS,
+    hasExplicitUrl: (params) => parsePositiveId(params.get("project_id")) !== undefined,
+    readFromUrl: (params, fallback) => ({
+      ...fallback,
+      projectId: parsePositiveId(params.get("project_id")),
+      projectLabel: undefined,
+      offset: 0,
+    }),
+    writeToUrl: () => {},
+    normalize: normalizeExternalFilters,
+    mirrorUrl: false,
+  });
+  const { projectId, projectLabel, search, current_only, offset } = filters;
   const [projectSearch, setProjectSearch] = useState("");
   const [pickerOpened, setPickerOpened] = useState(false);
   const projects = useResource(useCallback(async (signal: AbortSignal) =>
     pickerOpened ? (await api.projects({ search: projectSearch, offset: 0, limit: 30 }, signal)).items : [],
   [pickerOpened, projectSearch]), { refreshOnPermissionsChanged: true });
-  const [query, setQuery] = useState({ search: "", current_only: true, offset: 0, limit: 20 });
+  const query = useMemo(() => ({ search, current_only, offset, limit: 20 }), [search, current_only, offset]);
   const state = useResource(useCallback(async (signal: AbortSignal) => ({
     ...await externalPeopleApi.list({ ...query, ...(projectId ? { project_id: projectId } : {}) }, signal),
     query,
     projectId,
   }), [query, projectId]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true, preserveDataOnError: true });
+  const handleClampPage = useCallback((nextPage: number) => {
+    const nextOffset = (nextPage - 1) * 20;
+    setFilters(prev => (prev.offset === nextOffset ? prev : { ...prev, offset: nextOffset }));
+  }, [setFilters]);
+  useClampPage(state.data?.count, Math.floor(offset / 20) + 1, 20, handleClampPage);
   const currentProjectsAvailable = query.current_only && state.data?.query === query &&
     state.data.projectId === projectId && !state.loading && !state.error;
+  const projectOptions = useMemo(() => {
+    const loaded = (projects.data ?? []).map(project => ({ value: project.project_id, label: project.project_name }));
+    if (projectId && projectLabel && !loaded.some(option => option.value === projectId)) {
+      return [{ value: projectId, label: projectLabel }, ...loaded];
+    }
+    return loaded;
+  }, [projects.data, projectId, projectLabel]);
   return <EntityListPage title="外部人员库" description="查看当前在项的外部人员，或切换到参与历史。" filters={<FilterPanel>
-    <Input.Search aria-label="搜索外部人员" placeholder="人员编号或来源姓名" maxLength={128} value={searchInput} allowClear onChange={event => setSearchInput(event.target.value)} onSearch={search => setQuery(value => ({ ...value, search, offset: 0 }))} />
+    <ControlledSearchInput
+      aria-label="搜索外部人员"
+      placeholder="人员编号或来源姓名"
+      maxLength={128}
+      value={search}
+      onSearch={nextSearch => setFilters(prev => ({ ...prev, search: nextSearch, offset: 0 }))}
+    />
     <Segmented aria-label="人员范围" options={["当前在项", "参与历史"]} value={query.current_only ? "当前在项" : "参与历史"}
-      onChange={value => setQuery(previous => ({ ...previous, current_only: value === "当前在项", offset: 0 }))} />
+      onChange={value => setFilters(previous => ({ ...previous, current_only: value === "当前在项", offset: 0 }))} />
     <Select aria-label="筛选项目" placeholder="全部项目" allowClear showSearch filterOption={false}
       style={{ minWidth: 200 }} value={projectId} onOpenChange={open => { if (open) setPickerOpened(true); }} onSearch={setProjectSearch}
       loading={pickerOpened && projects.loading} notFoundContent={projects.error ? "项目读取失败" : "无匹配项目"}
-      options={(projects.data ?? []).map(project => ({ value: project.project_id, label: project.project_name }))}
-      labelRender={({ value, label }) => label ?? `项目 #${value}`}
-      onChange={value => { setProjectId(value); setQuery(previous => ({ ...previous, offset: 0 })); }} />
+      options={projectOptions}
+      labelRender={({ value, label }) => label ?? (value === projectId && projectLabel ? projectLabel : `项目 #${value}`)}
+      onChange={(value, option) => {
+        if (value === undefined) clearExternalProjectQueryParam();
+        const pickedLabel = Array.isArray(option) ? undefined : option?.label;
+        setFilters(previous => ({
+          ...previous,
+          projectId: value,
+          projectLabel: typeof pickedLabel === "string" ? pickedLabel : undefined,
+          offset: 0,
+        }));
+      }} />
     <Button onClick={() => {
-      setSearchInput("");
-      setProjectId(undefined);
+      clearExternalProjectQueryParam();
       setProjectSearch("");
-      setQuery(previous => ({ ...previous, search: "", offset: 0 }));
+      resetFilters();
     }}>重置筛选</Button>
     <Button onClick={state.reload} loading={state.loading}>刷新名单</Button>
     {state.data && !state.loading && !state.error && <Typography.Text type="secondary">
@@ -54,7 +143,7 @@ export function ExternalPeoplePage({ navigate }: { navigate: (path: string) => v
     {state.data && state.error && <Alert type="warning" title="名单刷新失败，显示上次结果"
       action={<Button onClick={state.reload}>重试</Button>} />}
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<ExternalPersonRow> sticky bordered rowKey="id" dataSource={state.data.items} scroll={{ x: 1160 }}
-      pagination={{ current: query.offset / query.limit + 1, pageSize: query.limit, total: state.data.count, showSizeChanger: false, onChange: page => setQuery(value => ({ ...value, offset: (page - 1) * value.limit })) }}
+      pagination={{ current: Math.floor(query.offset / query.limit) + 1, pageSize: query.limit, total: state.data.count, showSizeChanger: false, onChange: page => setFilters(value => ({ ...value, offset: (page - 1) * 20 })) }}
       columns={[
         { title: "人员编号", dataIndex: "subject_code", width: 240, render: (value, row) => <Button type="link" style={{ paddingInline: 0, height: "auto", whiteSpace: "normal", textAlign: "left" }} onClick={() => navigate(`/external-people/${row.id}`)}>{value}</Button> },
         { title: "来源姓名", dataIndex: "display_name", width: 120 },

@@ -2,6 +2,7 @@ import { fullFinanceAccess } from "../../test/financeFixtures";
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { AppProviders } from '../../app/AppProviders';
+import { PilotNavigationProvider } from '../../shared/navigation/PilotNavigationProvider';
 import { legacyCapabilities } from '../../test/fixtures';
 import ContractsPage, { OnboardingContracts } from './ContractsPage';
 import { ContractDetail } from './ContractDetail';
@@ -13,7 +14,7 @@ vi.mock('../../shared/api/client', () => ({
   AUTH_EXPIRED_EVENT: 'erp:auth-expired', csrfCookie: () => '', erpApi: { GET: get, POST: post, PUT: put },
 }));
 vi.mock('@mmos/api-client', () => ({ createErpApiClient: () => ({ GET: get }) }));
-beforeEach(() => { get.mockReset(); post.mockReset(); put.mockReset(); });
+beforeEach(() => { get.mockReset(); post.mockReset(); put.mockReset(); window.sessionStorage.clear(); });
 
 it('opens the matching onboarding record from a refreshed local contract', async () => {
   const navigate = vi.fn();
@@ -759,4 +760,77 @@ it('shows actor_name in historical contract change history modal', async () => {
   expect(await modal.findByText('刘欣炆')).toBeInTheDocument();
   expect(modal.queryByText('操作人编号')).not.toBeInTheDocument();
   expect(modal.queryByText('1427')).not.toBeInTheDocument();
+});
+
+it('persists OnboardingContracts filters and controlled pagination across unmount and remount', async () => {
+  const rows = Array.from({ length: 15 }, (_, index) => ({
+    id: index + 1,
+    onboarding_id: index + 100,
+    recruitment_number: `REC-${String(index + 1).padStart(3, '0')}`,
+    person_name: `筛选员工-${index + 1}`,
+    task_id: `task-${index + 1}`,
+    launch_status: 'launched',
+    contract_status: 'signed',
+    execution: { state: 'in_effect' },
+  }));
+  get.mockResolvedValue({ data: rows, response: new Response() });
+
+  const first = render(
+    <AppProviders>
+      <PilotNavigationProvider path="/hr/contracts" userId={1}>
+        <OnboardingContracts navigate={vi.fn()} />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  await screen.findByText('筛选员工-1');
+  fireEvent.change(screen.getByRole('textbox', { name: '搜索姓名、招聘编号或签署任务编号' }), { target: { value: '筛选员工' } });
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: '筛选签署状态' }));
+  fireEvent.click(await screen.findByText('已签署', { selector: '.ant-select-item-option-content' }));
+  fireEvent.click(screen.getByTitle('2'));
+  expect(await screen.findByText('筛选员工-11')).toBeInTheDocument();
+  first.unmount();
+
+  render(
+    <AppProviders>
+      <PilotNavigationProvider path="/hr/contracts" userId={1}>
+        <OnboardingContracts navigate={vi.fn()} />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  expect(await screen.findByText('筛选员工-11')).toBeInTheDocument();
+  expect(screen.getByRole('textbox', { name: '搜索姓名、招聘编号或签署任务编号' })).toHaveValue('筛选员工');
+  expect(screen.getByTitle('2')).toHaveClass('ant-pagination-item-active');
+
+  fireEvent.click(screen.getByRole('button', { name: '清除条件' }));
+  expect(await screen.findByText('筛选员工-1')).toBeInTheDocument();
+  expect(screen.getByTitle('1')).toHaveClass('ant-pagination-item-active');
+});
+
+it('persists HistoricalContractsDrawer filters across close and reopen', async () => {
+  get.mockImplementation((path: string) =>
+    Promise.resolve({
+      data: path === '/api/v1/hr/historical-contracts'
+        ? { count: 1, can_add: false, items: [{ id: 15, person_name: '历史人员', execution: { state: 'in_effect' }, contract_number: 'H-15', has_original: false }] }
+        : [],
+      response: new Response(),
+    }),
+  );
+  render(
+    <AppProviders>
+      <PilotNavigationProvider path="/hr/contracts" userId={1}>
+        <OnboardingContracts navigate={vi.fn()} canReadHistory />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: '历史合同' }));
+  const drawer = await screen.findByRole('dialog');
+  const search = await within(drawer).findByRole('searchbox', { name: '姓名或员工编号' });
+  fireEvent.change(search, { target: { value: '历史人员' } });
+  fireEvent.keyDown(search, { key: 'Enter', code: 'Enter' });
+  await waitFor(() => expect(get).toHaveBeenCalledWith('/api/v1/hr/historical-contracts', expect.objectContaining({ params: { query: expect.objectContaining({ search: '历史人员' }) } })));
+
+  fireEvent.click(within(drawer).getByRole('button', { name: /^(Close|关闭)$/i }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  fireEvent.click(screen.getByRole('button', { name: '历史合同' }));
+  expect(await screen.findByRole('searchbox', { name: '姓名或员工编号' })).toHaveValue('历史人员');
 });

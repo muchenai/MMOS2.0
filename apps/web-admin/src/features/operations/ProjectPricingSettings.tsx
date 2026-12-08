@@ -3,6 +3,7 @@ import { useCallback, useState } from "react";
 import { Alert, Button, Form, Input, Modal, Select, Table } from "antd";
 import { DateInput, DetailPageHeader } from "@mmos/ui";
 import { Typography } from "antd";
+import { useReturnOrigin } from "../../shared/navigation/pilotNavigation";
 import type { Schema } from "../projects/api";
 import { useMutation, useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
@@ -30,11 +31,15 @@ export function ProjectPricingSettings(props: Props) {
   return <PricingLoader key={props.projectId} {...props} />;
 }
 function PricingLoader(props: Props) {
+  const origin = useReturnOrigin(props.standalone ? `project:${props.projectId}` : null);
+  const backTarget = origin && /^\/workbench\/reports\/[1-9]\d*$/.test(origin.pathname)
+    ? { label: "返回周报详情", onClick: () => props.navigate(origin.path) }
+    : { label: "返回工作台", onClick: () => props.navigate("/") };
   const state = useResource(useCallback((signal) => sourceApi.get(props.projectId, signal), [props.projectId]), { refreshOnPermissionsChanged: true });
   const [saved, setSaved] = useState(false);
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   return <>
-    {props.standalone && <DetailPageHeader title={`${state.data.project_name} · 项目计费参数`} back={{ label: "返回工作台", onClick: () => props.navigate("/") }} description={`${state.data.project_code} · 此入口仅展示经营权限内的参数，不开放其他项目资料。`} />}
+    {props.standalone && <DetailPageHeader title={`${state.data.project_name} · 项目计费参数`} back={backTarget} description={`${state.data.project_code} · 此入口仅展示经营权限内的参数，不开放其他项目资料。`} />}
     <PricingContents {...props} data={state.data} saved={saved} onSaved={() => { setSaved(true); state.reload(); }} onDenied={state.deny} />
   </>;
 }

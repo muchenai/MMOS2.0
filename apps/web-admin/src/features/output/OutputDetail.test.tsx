@@ -9,6 +9,7 @@ import {
 import { beforeEach, expect, it, vi } from "vitest";
 import { ConfigProvider } from "antd";
 import { AppProviders } from "../../app/AppProviders";
+import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
 import { OutputDetail } from "./OutputDetail";
 import { OutputPersonDetail } from "./OutputPersonDetail";
 import { OutputFacts } from "./OutputFacts";
@@ -77,6 +78,7 @@ it("keeps same-person same-day rows separate and exposes task and support notes"
   expect(screen.getAllByText("金融质检").length).toBeGreaterThan(0);
 });
 beforeEach(() => {
+  sessionStorage.clear();
   vi.clearAllMocks();
   localStorage.clear();
   mocks.project.mockResolvedValue(project);
@@ -453,3 +455,59 @@ it.each([401, 403, 404])(
     ).not.toBeInTheDocument();
   },
 );
+
+it("persists active tab and filters across drill-down return and respects return origin", async () => {
+  const navigate = vi.fn();
+  const view = render(
+    <AppProviders>
+      <PilotNavigationProvider path="/project-people" userId={7}>
+        <div>People</div>
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  view.rerender(
+    <AppProviders>
+      <PilotNavigationProvider path="/outputs/projects/12" userId={7}>
+        <OutputDetail projectId={12} navigate={navigate} />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  await screen.findByText("张三");
+  expect(screen.getByRole("button", { name: "返回在项人员" })).toBeVisible();
+
+  fireEvent.change(screen.getByLabelText("工作类型筛选"), { target: { value: "质检" } });
+  await waitFor(() =>
+    expect(mocks.records).toHaveBeenLastCalledWith(
+      12,
+      expect.objectContaining({ work_type: "质检" }),
+      expect.any(AbortSignal),
+    ),
+  );
+  fireEvent.click(screen.getByRole("tab", { name: "同步任务" }));
+  expect(screen.getByRole("tab", { name: "同步任务" })).toHaveAttribute("aria-selected", "true");
+
+  // Drill into job detail and return to OutputDetail.
+  view.rerender(
+    <AppProviders>
+      <PilotNavigationProvider path="/outputs/jobs/3" userId={7}>
+        <div>Job</div>
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  view.rerender(
+    <AppProviders>
+      <PilotNavigationProvider path="/outputs/projects/12" userId={7}>
+        <OutputDetail projectId={12} navigate={navigate} />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  await waitFor(() =>
+    expect(screen.getByRole("tab", { name: "同步任务" })).toHaveAttribute("aria-selected", "true"),
+  );
+  fireEvent.click(screen.getByRole("tab", { name: "产出记录" }));
+  expect(screen.getByLabelText("工作类型筛选")).toHaveValue("质检");
+  fireEvent.click(screen.getByRole("button", { name: "清除条件" }));
+  expect(screen.getByLabelText("工作类型筛选")).toHaveValue("");
+  fireEvent.click(screen.getByRole("button", { name: "返回在项人员" }));
+  expect(navigate).toHaveBeenCalledWith("/project-people");
+});

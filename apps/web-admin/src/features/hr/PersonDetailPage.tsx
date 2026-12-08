@@ -25,6 +25,40 @@ import { PersonBankPanel, PersonBenefitsPanel } from './PersonBenefitsPanel';
 import { PersonProjectsPanel } from './PersonProjectsPanel';
 import { PersonAttendancePanel, PersonFeishuSourcePanel, PersonRecruitmentPanel } from './PersonSourcePanels';
 import { HistoricalAssignments } from './HistoricalAssignments';
+import type { PersonAttendanceViewState } from './PersonAttendanceRecords';
+import { useReturnOrigin, type ReturnOrigin } from '../../shared/navigation/pilotNavigation';
+import { usePersistedEntityState } from '../../shared/navigation/usePersistedState';
+
+type PersonDetailViewState = {
+  tab: string;
+  attendance?: PersonAttendanceViewState;
+};
+
+const DEFAULT_PERSON_DETAIL_STATE: PersonDetailViewState = { tab: 'basic' };
+
+function normalizePersonDetailState(raw: unknown, fallback: PersonDetailViewState): PersonDetailViewState {
+  if (!raw || typeof raw !== 'object') return fallback;
+  const candidate = raw as Partial<PersonDetailViewState>;
+  return {
+    tab: typeof candidate.tab === 'string' && candidate.tab ? candidate.tab : fallback.tab,
+    attendance: candidate.attendance && typeof candidate.attendance === 'object' ? candidate.attendance : undefined,
+  };
+}
+
+function resolvePersonBackTarget(origin: ReturnOrigin | undefined): { label: string; path: string } {
+  if (origin) {
+    if (origin.pathname === '/project-people') return { label: '返回在项人员', path: origin.path };
+    if (origin.pathname === '/project-intern-pool') return { label: '返回可用人员', path: origin.path };
+    if (origin.pathname.startsWith('/hr-approvals/')) return { label: '返回审批详情', path: origin.path };
+    if (/^\/personnel-changes\/[1-9]\d*$/.test(origin.pathname)) return { label: '返回人事异动', path: origin.path };
+    if (origin.pathname === '/hr/onboarding' || /^\/hr\/onboarding\/[1-9]\d*$/.test(origin.pathname)) {
+      return { label: '返回入职清单', path: '/hr/onboarding' };
+    }
+    if (/^\/hr\/candidates\/[1-9]\d*$/.test(origin.pathname)) return { label: '返回候选人详情', path: origin.path };
+    if (origin.pathname === '/directory-sync') return { label: '返回飞书同步中心', path: '/directory-sync' };
+  }
+  return { label: '返回人员主库', path: '/people' };
+}
 
 class PersonDetailTabBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -60,13 +94,28 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
   const readSensitiveDossier = hasBusinessAccess(capabilities, 'hr.view_person_sensitive_profile');
   const readDossierAttachments = hasBusinessAccess(capabilities, 'hr.view_person_material_attachments');
   const readApprovalRecords = canReadApprovals(capabilities);
-  const [selectedTab, setSelectedTab] = useState('basic');
+  const [viewState, setViewState] = usePersistedEntityState<PersonDetailViewState>(
+    'detail.person',
+    id,
+    DEFAULT_PERSON_DETAIL_STATE,
+    { normalize: normalizePersonDetailState },
+  );
+  const selectedTab = viewState.tab;
+  const setSelectedTab = useCallback(
+    (nextTab: string) => setViewState(prev => (prev.tab === nextTab ? prev : { ...prev, tab: nextTab })),
+    [setViewState],
+  );
+  const handleAttendanceChange = useCallback(
+    (attendance: PersonAttendanceViewState) => setViewState(prev => ({ ...prev, attendance })),
+    [setViewState],
+  );
+  const backTarget = resolvePersonBackTarget(useReturnOrigin(`person:${id}`));
   const tabs = [
     { key: 'basic', label: '基本资料', children: row && <PersonBasicPanel row={row} monthlyCostLabel={row.monthly_cost_label &&
       <MonthlyCostLabel key={`${id}-${row.monthly_cost_label.version}`} personId={id} record={row.monthly_cost_label}
         options={row.monthly_cost_label_options ?? []} editable={!!row.can_edit_monthly_cost_label} reload={state.reload} deny={state.deny} />} /> },
     ...(dossier ? [{ key: 'dossier', label: '人员档案', children: <PersonDossierPanel dossier={dossier} source={source}
-      canViewSensitive={readSensitiveDossier} canViewAttachments={readDossierAttachments} /> }] : []),
+      canViewSensitive={readSensitiveDossier} canViewAttachments={readDossierAttachments} navigate={navigate} /> }] : []),
     ...(row && hasBusinessAccess(capabilities, 'annotation.view_project') ? [{ key: 'projects', label: '项目关联', children: <PersonProjectsPanel projects={row.projects ?? []} /> }] : []),
     ...(hasBusinessAccess(capabilities, 'annotation.view_bank_accounts') ? [{ key: 'bank', label: '银行资料', children: <PersonBankPanel data={row?.benefits} /> }] : []),
     ...(hasBusinessAccess(capabilities, 'payroll.view_current_position_costs') ? [{ key: 'benefits', label: '薪资与保障', children: <PersonBenefitsPanel data={row?.benefits} source={source} /> }] : []),
@@ -76,14 +125,14 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
       <HistoricalAssignments personId={id} canImport={hasBusinessAccess(capabilities, 'hr.import_assignment_history')} onSaved={state.reload} />
     </> }] : []),
     ...(readApprovalRecords ? [{ key: 'approvals', label: '关联审批', children: <ApprovalListPage key={identityRevision} embedded personId={id} navigate={navigate} /> }] : []),
-    ...(canReadChanges(capabilities) ? [{ key: 'changes', label: '人事变动', children: <PersonnelChangesPage personId={id} navigate={navigate} capabilities={capabilities} /> }] : []),
+    ...(canReadChanges(capabilities) ? [{ key: 'changes', label: '人事变动', children: <PersonnelChangesPage embedded personId={id} navigate={navigate} capabilities={capabilities} /> }] : []),
     ...(readOnboardingCases || readHistoricalContracts ? [{
       key: 'contracts', label: '合同管理', children: <PersonContractsPanel key={id} personId={id}
         readOnboarding={readOnboardingCases} readHistorical={readHistoricalContracts} />,
     }] : []),
     {
       key: 'attendance', label: '飞书出勤记录',
-      children: <PersonAttendancePanel key={id} personId={id} canReadApprovalRecords={readApprovalRecords} navigate={navigate} />,
+      children: <PersonAttendancePanel key={id} personId={id} canReadApprovalRecords={readApprovalRecords} navigate={navigate} attendanceState={viewState.attendance} onAttendanceChange={handleAttendanceChange} />,
     },
     ...(readOnboardingCases ? [{
       key: 'recruitment', label: '招聘来源', children: <PersonRecruitmentPanel personId={id} source={source} navigate={navigate} />,
@@ -98,7 +147,7 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
     <DetailPageHeader
       className="person-detail__header"
       title={row?.name ?? '人员详情'}
-      back={{ label: '返回人员主库', onClick: () => navigate('/people') }}
+      back={{ label: backTarget.label, onClick: () => navigate(backTarget.path) }}
       status={row && <EnumTag domain="employment" value={row.employment_status} />}
       description={row && <div className="person-detail__number"><span>工号</span> <Typography.Text copyable={row.employee_no ? { text: row.employee_no } : false}>{row.employee_no ?? '未匹配'}</Typography.Text></div>}
       actions={row && (history || change) && <AssignmentButton person={{ id: row.person_id, name: row.name }} canHistory={history} canChange={change} onChanged={state.reload} onDenied={state.deny} />}

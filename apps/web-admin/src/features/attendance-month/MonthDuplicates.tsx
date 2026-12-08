@@ -4,8 +4,13 @@ import { Alert, Button, Input, Select, Space, Table } from "antd";
 import type { Schema } from "../projects/api";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
+import { useClampPage, usePersistedState } from "../../shared/navigation/usePersistedState";
 
 import { monthApi } from "./api";
+
+function normalizePage(raw: unknown): number {
+  return typeof raw === "number" && Number.isInteger(raw) && raw >= 1 ? raw : 1;
+}
 function Reconcile({
   row,
   done,
@@ -72,7 +77,7 @@ function Reconcile({
   );
 }
 export function MonthDuplicates({ month }: { month: string }) {
-  const [page, setPage] = useState(1);
+  const [page, setPage] = usePersistedState("attendance.duplicates.page", 1, { normalize: normalizePage });
   const state = useResource(
     useCallback(
       (signal: AbortSignal) =>
@@ -81,6 +86,7 @@ export function MonthDuplicates({ month }: { month: string }) {
     ),
     { refreshOnPermissionsChanged: true },
   );
+  useClampPage(state.data?.total, page, 20, setPage);
   return (
     <>
       <Alert

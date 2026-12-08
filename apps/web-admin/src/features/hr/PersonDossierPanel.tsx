@@ -1,6 +1,7 @@
 import { Alert, Button, Descriptions, Space, Tag, Typography } from 'antd';
 import type { Schema } from '../projects/api';
 import { formatDateTime } from '../../shared/presentation/dateTime';
+import { spaLinkProps } from '../../shared/navigation/spaLink';
 import { PersonnelAttachmentLink } from './PersonnelAttachmentLink';
 import { personnelSourceAttachments, personnelSourceValue } from './personnelSourceValues';
 
@@ -27,24 +28,25 @@ const education = [
 const resume = [['resume_supplement', '简历补充', '简历补充']] as const;
 const ability = [['english', '英语水平', '英语水平'], ['ability_tags', '能力标签', '能力标签']] as const;
 
-export function PersonDossierPanel({ dossier, source, canViewSensitive = true, canViewAttachments = true, projectView = false }: {
+export function PersonDossierPanel({ dossier, source, canViewSensitive = true, canViewAttachments = true, projectView = false, navigate }: {
   dossier: Schema['PersonDossier'];
   source?: Schema['PersonFeishuSource'] | null;
   canViewSensitive?: boolean;
   canViewAttachments?: boolean;
   projectView?: boolean;
+  navigate?: (path: string) => void;
 }) {
   const canReadSource = source?.state === 'AVAILABLE' || source?.state === 'STALE';
   if (dossier.state === 'NOT_CONNECTED' && !canReadSource) {
     return <Alert type="info" showIcon title="人员档案来源待接入"
       description="该人员暂无核验通过的入职资料关联。请先到入职资料表核对招聘编号和资料来源。"
-      action={!projectView && <Button type="link" href="/hr/onboarding-materials">去入职资料表核对来源</Button>} />;
+      action={!projectView && <Button type="link" {...spaLinkProps('/hr/onboarding-materials', navigate)}>去入职资料表核对来源</Button>} />;
   }
   const values = dossier.values;
   if ((dossier.state === 'NEEDS_REVIEW' || !values) && !canReadSource) {
     return <Alert type="warning" showIcon title="入职资料关联待核对"
       description="建档回执与入职资料关联未能核对，请到入职资料表查验原入职清单。"
-      action={!projectView && <Button type="link" href="/hr/onboarding-materials">去入职资料表处理</Button>} />;
+      action={!projectView && <Button type="link" {...spaLinkProps('/hr/onboarding-materials', navigate)}>去入职资料表处理</Button>} />;
   }
   const display = (key: string, value: unknown): string => {
     if (value === null || value === undefined || value === '') return '暂无资料';

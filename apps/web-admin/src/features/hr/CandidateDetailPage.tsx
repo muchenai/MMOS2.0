@@ -9,6 +9,7 @@ import { candidateIssue, candidateTrainingPhase, candidateTrainingResult, format
 import { useMutation } from "../projects/useResource";
 import { useResource } from "../projects/useResource";
 import { CandidateProfileGroups } from "./CandidateProfileGroups";
+import { useReturnOrigin } from "../../shared/navigation/pilotNavigation";
 
 function displayValue(value: unknown): string {
   if (value === null || value === undefined || value === "") return "—";
@@ -32,11 +33,16 @@ export function CandidateDetailPage({ id, navigate }: { id: number; navigate: (p
   const mutation = useMutation(record.deny);
   const busy = trainingBusy || mutation.pending;
   const save = () => { setLink(undefined); record.reload(); };
+  const origin = useReturnOrigin(`candidate:${id}`);
+  const backTarget =
+    origin && /^\/people\/[1-9]\d*$/.test(origin.pathname)
+      ? { label: "返回人员详情", path: origin.path }
+      : { label: "返回候选人库", path: "/hr/candidates" };
 
   return <div className="hr-detail-page" style={{ overflowWrap: "anywhere" }}>
     <DetailPageHeader
       title={candidate?.name || "候选人详情"}
-      back={{ label: "返回候选人库", onClick: () => navigate("/hr/candidates") }}
+      back={{ label: backTarget.label, onClick: () => navigate(backTarget.path) }}
       description={candidate && <Space wrap>
         <Typography.Text>招聘编号 {displayValue(candidate.recruitment_number)}</Typography.Text>
         <Typography.Text type="secondary">培训阶段 {candidateTrainingPhase(candidate)}</Typography.Text>
@@ -72,9 +78,9 @@ export function CandidateDetailPage({ id, navigate }: { id: number; navigate: (p
         </Space>
         {mutation.error && <Alert type="error" showIcon title={mutation.error.message} />}
         {link && <Typography.Paragraph copyable>{link}</Typography.Paragraph>}
-        <CandidateProfileGroups groups={candidate.detail_groups} />
+        <CandidateProfileGroups groups={candidate.detail_groups} navigate={navigate} />
         <CandidateTrainingPanel row={candidate} busy={trainingBusy} setBusy={setTrainingBusy}
-          loading={record.loading} saved={save} />
+          loading={record.loading} saved={save} navigate={navigate} />
       </Space>
       {assignScope && candidate.can_assign_scope && <TrainingScopeDialog candidate={candidate}
         expectedVersion={candidate.training_scope_version}

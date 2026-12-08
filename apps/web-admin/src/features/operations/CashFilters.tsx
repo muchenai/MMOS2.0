@@ -1,7 +1,8 @@
 import dayjs from "dayjs";
-import { Input, Select } from "antd";
+import { Button, Select } from "antd";
 import { useRef, useState, type ReactNode } from "react";
 import { DateInput, DateRangePicker } from "@mmos/ui";
+import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
 import type { CashQuery } from "./cashApi";
 import { BankAccountSelect } from '../banking/BankAccountField';
 
@@ -12,6 +13,10 @@ type CashFiltersProps = {
   canFilterDates?: boolean;
   showGrain?: boolean;
   showPresets?: boolean;
+  presetName?: string;
+  onPresetChange?: (preset: string) => void;
+  showClear?: boolean;
+  onClear?: () => void;
   showBank?: boolean;
   children?: ReactNode;
   actions?: ReactNode;
@@ -20,8 +25,13 @@ type CashFiltersProps = {
   compact?: boolean;
 };
 
-export function CashFilters({ value, onChange, canFilterPayer = false, canFilterDates = false, showGrain = true, showPresets = false, showBank = false, children, actions, actionsLabel, compact = false }: CashFiltersProps) {
-  const [presetName, setPresetName] = useState("custom");
+export function CashFilters({ value, onChange, canFilterPayer = false, canFilterDates = false, showGrain = true, showPresets = false, presetName: controlledPreset, onPresetChange, showClear = false, onClear, showBank = false, children, actions, actionsLabel, compact = false }: CashFiltersProps) {
+  const [localPreset, setLocalPreset] = useState("custom");
+  const presetName = controlledPreset ?? localPreset;
+  const setPresetName = (next: string) => {
+    if (onPresetChange) onPresetChange(next);
+    else setLocalPreset(next);
+  };
   const startField = useRef<HTMLDivElement>(null);
   function changeDate(field: "date_from" | "date_to", date: string | null) {
     setPresetName("custom");
@@ -44,9 +54,10 @@ export function CashFilters({ value, onChange, canFilterPayer = false, canFilter
     {canFilterDates && showPresets && <div className="cash-filter-field">{label("结束日期")}<DateInput aria-label="财务结束日期" placeholder="不限结束日期" value={value.date_to} onChange={date => changeDate("date_to", date)} /></div>}
     {/* Clearing the range drops both bounds, which the journal API reads as all dates. */}
     {canFilterDates && !showPresets && <div className="cash-filter-field cash-filter-dates">{label("收付日期")}<DateRangePicker aria-label="财务日期范围" allowEmpty={[true, true]} value={[value.date_from ? dayjs(value.date_from) : null, value.date_to ? dayjs(value.date_to) : null]} onChange={dates => onChange({ ...value, date_from: dates?.[0]?.format("YYYY-MM-DD") || undefined, date_to: dates?.[1]?.format("YYYY-MM-DD") || undefined })} /></div>}
-    {canFilterPayer && <div className="cash-filter-field cash-filter-payer">{label("收付款方")}<Input.Search aria-label="筛选收付款方" placeholder={compact ? "收付款方" : "全部收付款方，按完整名称筛选"} title={compact ? "按完整名称筛选收付款方" : undefined} allowClear onSearch={(payer) => onChange({ ...value, payer: payer.trim() || undefined })} /></div>}
+    {canFilterPayer && <div className="cash-filter-field cash-filter-payer">{label("收付款方")}<ControlledSearchInput value={value.payer ?? ""} aria-label="筛选收付款方" placeholder={compact ? "收付款方" : "全部收付款方，按完整名称筛选"} title={compact ? "按完整名称筛选收付款方" : undefined} onSearch={(payer) => onChange({ ...value, payer: payer || undefined })} /></div>}
     {showGrain && <div className="cash-filter-field cash-filter-grain">{label("趋势粒度")}<Select aria-label="现金趋势粒度" value={value.grain ?? "day"} onChange={(grain) => onChange({ ...value, grain })} options={[{ value: "day", label: "按日" }, { value: "month", label: "按自然月" }]} /></div>}
     {children}
+    {showClear && onClear && <Button onClick={onClear}>清除条件</Button>}
     {actions && <div className="cash-filter-actions" role={actionsLabel ? "toolbar" : undefined} aria-label={actionsLabel}>{actions}</div>}
   </div>;
 }

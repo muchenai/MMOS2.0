@@ -141,22 +141,29 @@ it("does not expose the retired project void action", async () => {
   render(<AppProviders><ProjectDetail id={1} manageAll={false} navigate={vi.fn()} capabilities={{ ...caps, operations: { "annotation.view_project": true } }} /></AppProviders>);
   await waitFor(() => expect(screen.queryByRole("button", { name: "更多操作" })).not.toBeInTheDocument());
 });
-it("marks deprecated catalog actions read-only and shows actual integration", async () => {
+it("hides deprecated historical actions from role picker while keeping them auditable and shows actual integration", async () => {
   get.mockResolvedValue(ok({ ...baseState, catalog: [
     { code: "annotation.manage_all_projects", name: "旧全量管理", module: "标注", object: "项目", action: "manage", supported_scopes: ["all"], integration_status: "historical", deprecated: true },
     { code: "annotation.update_project_progress", name: "更新项目进展", module: "标注", object: "项目", action: "progress", supported_scopes: ["self", "all"], integration_status: "integrated", deprecated: false },
   ] }));
   mount(<PermissionManagementPage canManage />);
-  // 找权限 is now the default tab; role creation lives under 角色管理.
-  fireEvent.click(await screen.findByRole("tab", { name: "角色管理" }));
+  // 找权限 hides historical read-only permissions until opted in.
+  expect(await screen.findByRole("tab", { name: "找权限", selected: true })).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "旧全量管理" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("checkbox", { name: "显示历史权限" }));
+  expect(screen.getByRole("link", { name: "旧全量管理" })).toBeInTheDocument();
+  expect(screen.getByText("历史权限 · 只读")).toBeInTheDocument();
+  // Role creation hides deprecated historical items from the permission picker.
+  fireEvent.click(screen.getByRole("tab", { name: "角色管理" }));
   fireEvent.click(await screen.findByRole("button", { name: "新建角色" }));
   fireEvent.change(screen.getByLabelText("角色名称"), { target: { value: "测试角色" } });
   fireEvent.change(screen.getByLabelText("变更原因"), { target: { value: "核对目录只读状态" } });
   fireEvent.click(screen.getByRole("button", { name: "下一步：配置权限" }));
   fireEvent.click(await screen.findByRole("button", { name: "添加权限" }));
-  expect(screen.getByRole("checkbox", { name: "旧全量管理" })).toBeDisabled();
-  expect(screen.getByRole("checkbox", { name: "更新项目进展" })).toBeEnabled();
-  expect(screen.getByText("已接入")).toBeInTheDocument();
+  const picker = within(screen.getByRole("dialog", { name: "添加角色权限" }));
+  expect(picker.queryByRole("checkbox", { name: "旧全量管理" })).not.toBeInTheDocument();
+  expect(picker.getByRole("checkbox", { name: "更新项目进展" })).toBeEnabled();
+  expect(picker.getByText("已接入")).toBeInTheDocument();
 });
 it("allows return-only reviewers to return without approving", async () => {
   const task: Schema["TodoDetail"] = { routing_mode: "LEGACY", assignment_version: 0, can_reassign: false, id: 1, application_id: 1, title: "待审核", type: "PROJECT_INITIATION", customer_name: "客户", initiator_id: 2, round: 1, status: "PENDING", initiator_name: "PM", initiator_department_name: "部门", created_at: "2026-09-30T00:00:00Z", handled_at: null,

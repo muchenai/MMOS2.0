@@ -8,6 +8,7 @@ import { ApiError, result, type Schema } from "../projects/api";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 import { ResourceState } from "../projects/ResourceState";
 import { useMutation, useResource } from "../projects/useResource";
+import { useClampPage, usePersistedState } from "../../shared/navigation/usePersistedState";
 
 const base = "/api/v1/integrations/feishu/outing-approvals";
 const labels: Record<string, string> = {
@@ -248,12 +249,20 @@ function FeishuOutingPanel({ official = false }: { official?: boolean }) {
 }
 
 export function OutingApprovalPage() {
-  const [offset, setOffset] = useState(0);
+  const [offset, setOffset] = usePersistedState<number>("hr.approvals.OUTING_REQUEST", 0, {
+    normalize: (raw, fallback) =>
+      typeof raw === "number" && Number.isInteger(raw) && raw >= 0 ? raw : fallback,
+  });
   const [draftOpen, setDraftOpen] = useState(false);
   const [detail, setDetail] = useState<number>();
   const state = useResource(useCallback((signal: AbortSignal) => result(erpApi.GET(base, {
     params: { query: { offset, limit: 20 } }, signal,
   })), [offset]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
+  const handleClampPage = useCallback((nextPage: number) => {
+    const nextOffset = (nextPage - 1) * 20;
+    setOffset(prev => (prev === nextOffset ? prev : nextOffset));
+  }, [setOffset]);
+  useClampPage(state.data?.count, Math.floor(offset / 20) + 1, 20, handleClampPage);
   const sync = useMutation(state.deny);
   useEffect(() => {
     const close = () => { setDraftOpen(false); setDetail(undefined); };

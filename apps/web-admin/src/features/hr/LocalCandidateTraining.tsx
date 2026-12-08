@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Alert, Button, Input, Modal, Select, Space, Tag, Typography } from "antd";
 import { ApiError } from "../projects/api";
 import { formatDateTime } from "../../shared/presentation/dateTime";
+import { spaLinkProps } from "../../shared/navigation/spaLink";
 import { hrApi, type LegacyTrainingHistoryCorrection, type LocalTrainingAction } from "./api";
 
 type CorrectionAction = LegacyTrainingHistoryCorrection["action"];
@@ -56,23 +57,25 @@ function InfoItem({ label, value }: { label: string; value: string }) {
   </div>;
 }
 
-export function CandidateTrainingPanel({ row, busy, setBusy, loading = false, saved }: {
+export function CandidateTrainingPanel({ row, busy, setBusy, loading = false, saved, navigate }: {
   row: TrainingRecord;
   busy: boolean;
   setBusy: (value: boolean) => void;
   loading?: boolean;
   saved: () => void;
+  navigate?: (path: string) => void;
 }) {
-  if (row.training_flow === "project_v1") return <ProjectTrainingPanel row={{ ...row, project_training: row.project_training ?? null }} saved={saved} />;
-  return <LegacyCandidateTrainingPanel row={row} busy={busy} setBusy={setBusy} loading={loading} saved={saved} />;
+  if (row.training_flow === "project_v1") return <ProjectTrainingPanel row={{ ...row, project_training: row.project_training ?? null }} saved={saved} navigate={navigate} />;
+  return <LegacyCandidateTrainingPanel row={row} busy={busy} setBusy={setBusy} loading={loading} saved={saved} navigate={navigate} />;
 }
 
-function LegacyCandidateTrainingPanel({ row, busy, setBusy, loading = false, saved }: {
+function LegacyCandidateTrainingPanel({ row, busy, setBusy, loading = false, saved, navigate }: {
   row: TrainingRecord;
   busy: boolean;
   setBusy: (value: boolean) => void;
   loading?: boolean;
   saved: () => void;
+  navigate?: (path: string) => void;
 }) {
   const [error, setError] = useState("");
   const [numberReviewOpen, setNumberReviewOpen] = useState(false);
@@ -231,7 +234,7 @@ function LegacyCandidateTrainingPanel({ row, busy, setBusy, loading = false, sav
           ? <Button disabled={disabled} onClick={() => void submitAction({ action: "retry_link" })}>重试入职关联</Button>
           : row.recruitment_number && canVerify &&
             <Button disabled={disabled} onClick={() => { setError(""); setNumberReviewOpen(true); }}>核验招聘编号</Button>} />}
-      {row.onboarding_id && <Button type="primary" href={`/hr/onboarding/${row.onboarding_id}`}>查看入职清单</Button>}
+      {row.onboarding_id && <Button type="primary" {...spaLinkProps(`/hr/onboarding/${row.onboarding_id}`, navigate)}>查看入职清单</Button>}
       {row.training_subsidy && <TrainingSubsidySummary subsidy={row.training_subsidy}
         candidateId={row.id} reload={saved} busy={disabled} />}
 

@@ -1,13 +1,14 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
+import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
 import { invoiceWorkFixture as row } from "../../test/invoiceWorkFixture";
 import { InvoiceTodos } from "./InvoiceTodos";
 
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get } }));
 const ok = (data: unknown) => ({ data, response: new Response() });
-beforeEach(() => { get.mockReset(); window.history.replaceState(null, "", "/todos"); get.mockResolvedValue(ok({ count: 1, items: [row] })); });
+beforeEach(() => { get.mockReset(); sessionStorage.clear(); window.history.replaceState(null, "", "/todos"); get.mockResolvedValue(ok({ count: 1, items: [row] })); });
 afterEach(() => window.history.replaceState(null, "", "/"));
 
 it("shows a concise row and opens the historical request without inline invoice fields", async () => {
@@ -71,4 +72,45 @@ it("clears the list when invoice processing has completed", async () => {
   get.mockResolvedValue(ok({ count: 0, items: [] }));
   render(<AppProviders><InvoiceTodos navigate={vi.fn()} /></AppProviders>);
   expect(await screen.findByText("暂无待开票申请")).toBeInTheDocument();
+});
+
+it("triggers a single navigation on action button click and restores search and page on bare /todos return", async () => {
+  get.mockResolvedValue(ok({ count: 25, items: [row] }));
+  const navigate = vi.fn();
+  const view = render(
+    <AppProviders>
+      <PilotNavigationProvider userId={1} path="/todos">
+        <InvoiceTodos canProcess navigate={navigate} />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  await screen.findByText("客户简称");
+  const searchBox = screen.getByRole("searchbox", { name: "搜索待开票" });
+  fireEvent.change(searchBox, { target: { value: "客户" } });
+  fireEvent.keyDown(searchBox, { key: "Enter", code: "Enter" });
+  await waitFor(() => expect(new URLSearchParams(window.location.search).get("invoice_todo_search")).toBe("客户"));
+  fireEvent.click(screen.getByTitle("2"));
+  await waitFor(() => expect(new URLSearchParams(window.location.search).get("invoice_todo_page")).toBe("2"));
+  fireEvent.click(screen.getByRole("button", { name: "去处理" }));
+  expect(navigate).toHaveBeenCalledTimes(1);
+  view.unmount();
+
+  // Bare /todos return restores persisted search & page and mirrors URL.
+  window.history.replaceState(null, "", "/todos");
+  render(
+    <AppProviders>
+      <PilotNavigationProvider userId={1} path="/todos">
+        <InvoiceTodos canProcess navigate={vi.fn()} />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({
+    params: { query: expect.objectContaining({ offset: 20, search: "客户" }) },
+  })));
+  expect(screen.getByRole("searchbox", { name: "搜索待开票" })).toHaveValue("客户");
+  expect(new URLSearchParams(window.location.search).get("invoice_todo_search")).toBe("客户");
+  expect(new URLSearchParams(window.location.search).get("invoice_todo_page")).toBe("2");
+  fireEvent.click(screen.getByRole("button", { name: "清除条件" }));
+  await waitFor(() => expect(screen.getByRole("searchbox", { name: "搜索待开票" })).toHaveValue(""));
+  expect(new URLSearchParams(window.location.search).get("invoice_todo_search")).toBeNull();
 });

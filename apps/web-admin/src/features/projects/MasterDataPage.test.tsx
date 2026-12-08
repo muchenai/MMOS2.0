@@ -2,6 +2,8 @@ import { legacyCapabilities as baseCapabilities } from "../../test/fixtures";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
+import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
+import { clearAllPersistedPageStates } from "../../shared/navigation/pageStateStore";
 import { MasterDataPage } from "./MasterDataPage";
 import { HistoricalPersonImport } from "../hr/HistoricalPersonImport";
 
@@ -17,7 +19,11 @@ vi.mock("../../shared/api/client", async () => {
   }, POST: post, PATCH: patch, DELETE: remove } };
 });
 
-beforeEach(() => { window.history.replaceState(null, "", "/"); remove.mockReset(); });
+beforeEach(() => {
+  window.history.replaceState(null, "", "/");
+  clearAllPersistedPageStates();
+  remove.mockReset();
+});
 
 it("opens customer details from the name and keyboard while keeping management actions separate", async () => {
   get.mockResolvedValue({ data: { count: 1, items: [{ customer_id: 7, customer_code: "KH7", customer_name: "详情客户", status: "ACTIVE" }] }, response: new Response() });
@@ -531,4 +537,127 @@ it("triggers batch Feishu personnel source sync from the personnel master header
   fireEvent.click(await screen.findByRole("button", { name: "同步飞书人员来源" }));
   await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/hr/people/feishu-source/sync", {}));
   expect(await screen.findByText(/飞书人员来源同步完成：已同步 9 人/)).toBeVisible();
+});
+
+it("persists people filters per account, supports explicit URL override, clears conditions and uses SPA sync link", async () => {
+  const navigate = vi.fn();
+  const caps = { ...legacyCapabilities, permissions_mode: "GRANULAR" as const, operations: { "hr.view_people": true } };
+  get.mockResolvedValue({
+    data: {
+      count: 25,
+      items: [{ person_id: 8, employee_no: "E8", name: "持久化员工", status: "ACTIVE", employment_status: "LEAVING" }],
+      filter_options: { departments: [], positions: [], work_locations: [], employment_types: [] },
+    },
+    response: new Response(),
+  });
+  const first = render(
+    <AppProviders>
+      <PilotNavigationProvider path="/people" userId={1}>
+        <MasterDataPage kind="people" capabilities={caps} manageDirectorySync navigate={navigate} />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  await screen.findByText("持久化员工");
+  expect(screen.queryByRole("button", { name: "清除条件" })).not.toBeInTheDocument();
+  const syncLink = screen.getByRole("link", { name: "飞书同步中心" });
+  fireEvent.click(syncLink);
+  expect(navigate).toHaveBeenCalledWith("/directory-sync");
+
+  const search = screen.getByRole("searchbox", { name: "搜索人员" });
+  fireEvent.change(search, { target: { value: "E8" } });
+  fireEvent.keyDown(search, { key: "Enter", code: "Enter", charCode: 13 });
+  fireEvent.mouseDown(await screen.findByRole("combobox", { name: "筛选在职状态" }));
+  fireEvent.click(await screen.findByText("离职中", { selector: ".ant-select-item-option-content" }));
+  fireEvent.click(await screen.findByTitle("2"));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith("/api/v1/hr/people", expect.objectContaining({
+    params: { query: expect.objectContaining({ search: "E8", employment_status: "LEAVING", offset: 20 }) },
+  })));
+  expect(screen.getByRole("button", { name: "清除条件" })).toBeInTheDocument();
+  first.unmount();
+
+  // Remount under same account restores search, filter, and page.
+  const second = render(
+    <AppProviders>
+      <PilotNavigationProvider path="/people" userId={1}>
+        <MasterDataPage kind="people" capabilities={caps} navigate={navigate} />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  await screen.findByText("持久化员工");
+  expect(screen.getByRole("searchbox", { name: "搜索人员" })).toHaveValue("E8");
+  expect(screen.getByTitle("2")).toHaveClass("ant-pagination-item-active");
+  expect(get).toHaveBeenLastCalledWith("/api/v1/hr/people", expect.objectContaining({
+    params: { query: expect.objectContaining({ search: "E8", employment_status: "LEAVING", offset: 20 }) },
+  }));
+  second.unmount();
+
+  // Explicit URL search overrides cached session state.
+  window.history.replaceState(null, "", "/people?search=URL-OVERRIDE");
+  const third = render(
+    <AppProviders>
+      <PilotNavigationProvider path="/people" userId={1}>
+        <MasterDataPage kind="people" capabilities={caps} navigate={navigate} />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  await screen.findByText("持久化员工");
+  expect(screen.getByRole("searchbox", { name: "搜索人员" })).toHaveValue("URL-OVERRIDE");
+  expect(get).toHaveBeenLastCalledWith("/api/v1/hr/people", expect.objectContaining({
+    params: { query: expect.objectContaining({ search: "URL-OVERRIDE", offset: 0 }) },
+  }));
+  fireEvent.click(screen.getByRole("button", { name: "清除条件" }));
+  await waitFor(() => expect(screen.getByRole("searchbox", { name: "搜索人员" })).toHaveValue(""));
+  expect(window.location.search).toBe("");
+  third.unmount();
+
+  // Different account starts clean (account isolation).
+  const other = render(
+    <AppProviders>
+      <PilotNavigationProvider path="/people" userId={2}>
+        <MasterDataPage kind="people" capabilities={caps} navigate={navigate} />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  await screen.findByText("持久化员工");
+  expect(screen.getByRole("searchbox", { name: "搜索人员" })).toHaveValue("");
+  expect(screen.queryByRole("button", { name: "清除条件" })).not.toBeInTheDocument();
+  other.unmount();
+});
+
+it("persists customer search and page across bare-path return and isolates accounts", async () => {
+  window.history.replaceState(null, "", "/finance/customers");
+  get.mockResolvedValue({ data: { count: 41, items: [{ customer_id: 7, customer_code: "KH7", customer_name: "详情客户", status: "ACTIVE" }] }, response: new Response() });
+  const first = render(
+    <AppProviders>
+      <PilotNavigationProvider path="/finance/customers" userId={1}>
+        <MasterDataPage kind="customers" capabilities={{ ...legacyCapabilities, manage_customers: true }} />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  await screen.findByText("详情客户");
+  const search = screen.getByRole("searchbox", { name: "搜索客户" });
+  fireEvent.change(search, { target: { value: "详情" } });
+  fireEvent.keyDown(search, { key: "Enter", code: "Enter", charCode: 13 });
+  fireEvent.click(await screen.findByTitle("2"));
+  await waitFor(() => expect(window.location.search).toContain("customer_search="));
+  expect(window.location.search).toContain("customer_page=2");
+  first.unmount();
+
+  // Bare breadcrumb/sidebar return restores from session cache and mirrors URL.
+  window.history.replaceState(null, "", "/finance/customers");
+  const restored = render(
+    <AppProviders>
+      <PilotNavigationProvider path="/finance/customers" userId={1}>
+        <MasterDataPage kind="customers" capabilities={{ ...legacyCapabilities, manage_customers: true }} />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  await screen.findByText("详情客户");
+  expect(screen.getByRole("searchbox", { name: "搜索客户" })).toHaveValue("详情");
+  expect(screen.getByTitle("2")).toHaveClass("ant-pagination-item-active");
+  await waitFor(() => expect(window.location.search).toContain("customer_page=2"));
+  fireEvent.click(screen.getByRole("button", { name: "清除条件" }));
+  await waitFor(() => expect(screen.getByRole("searchbox", { name: "搜索客户" })).toHaveValue(""));
+  expect(window.location.search).toBe("");
+  restored.unmount();
 });

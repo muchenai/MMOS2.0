@@ -14,6 +14,7 @@ import {
   employmentStructure, eventLabels, foldStructure, granularityFor, hireColor, issueObjectText, leaveColor, percent, periodLabel,
   presetRange, scopeText, stateLabel, type EventType,
 } from "./peopleDashboardPresentation";
+import { usePersistedState } from "../../shared/navigation/usePersistedState";
 import "./people-dashboard.css";
 
 const presetOptions = [
@@ -47,14 +48,57 @@ const shanghaiDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai
 
 type Preset = PeopleDashboardQuery["preset"];
 type StructureGroup = { key: string; label: string };
+type PeopleDashboardFilters = {
+  preset: Preset;
+  range?: [string, string];
+  dimension: PeopleDashboardQuery["dimension"];
+};
+
+const VALID_PRESETS = new Set<Preset>(["today", "week", "month", "year", "all", "custom"]);
+const VALID_DIMENSIONS = new Set<PeopleDashboardQuery["dimension"]>(["department", "employment_type", "position"]);
+const DEFAULT_DASHBOARD_FILTERS: PeopleDashboardFilters = {
+  preset: "month",
+  range: undefined,
+  dimension: "department",
+};
+
+function isIsoDay(value: unknown): value is string {
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && dayjs(value).isValid();
+}
+
+function normalizeDashboardFilters(raw: unknown, fallback: PeopleDashboardFilters): PeopleDashboardFilters {
+  if (!raw || typeof raw !== "object") return fallback;
+  const candidate = raw as Partial<PeopleDashboardFilters>;
+  const preset: Preset =
+    typeof candidate.preset === "string" && VALID_PRESETS.has(candidate.preset as Preset)
+      ? (candidate.preset as Preset)
+      : fallback.preset;
+  const dimension: PeopleDashboardQuery["dimension"] =
+    typeof candidate.dimension === "string" && VALID_DIMENSIONS.has(candidate.dimension as PeopleDashboardQuery["dimension"])
+      ? (candidate.dimension as PeopleDashboardQuery["dimension"])
+      : fallback.dimension;
+  const range: [string, string] | undefined =
+    Array.isArray(candidate.range) &&
+    candidate.range.length === 2 &&
+    isIsoDay(candidate.range[0]) &&
+    isIsoDay(candidate.range[1]) &&
+    candidate.range[0] <= candidate.range[1]
+      ? [candidate.range[0], candidate.range[1]]
+      : undefined;
+  return { preset, range, dimension };
+}
+
 const day = (value: Dayjs) => value.format("YYYY-MM-DD");
 
 export function PeopleDashboardPage() {
-  const [preset, setPreset] = useState<Preset>("month");
-  const [range, setRange] = useState<[string, string]>();
+  const [filters, setFilters] = usePersistedState<PeopleDashboardFilters>(
+    "workbench.peopleDashboard",
+    DEFAULT_DASHBOARD_FILTERS,
+    { normalize: normalizeDashboardFilters },
+  );
+  const { preset, range, dimension } = filters;
   // A reversed pick stays on screen as an error; it never replaces the queried range.
   const [invalidRange, setInvalidRange] = useState<[string, string]>();
-  const [dimension, setDimension] = useState<PeopleDashboardQuery["dimension"]>("department");
   const [detailsRequest, setDetailsRequest] = useState<DetailsRequest>();
   const [noticesOpen, setNoticesOpen] = useState(false);
   const [structureOpen, setStructureOpen] = useState(false);
@@ -99,14 +143,15 @@ export function PeopleDashboardPage() {
 
   const changePreset = (value: Preset) => {
     setInvalidRange(undefined);
-    setPreset(value);
-    if (value !== "custom") setRange(undefined);
-    else if (!range && shownRange) setRange(shownRange);
+    setFilters(prev => ({
+      ...prev,
+      preset: value,
+      range: value !== "custom" ? undefined : (prev.range ?? shownRange),
+    }));
   };
   const applyRange = (next: [string, string]) => {
     setInvalidRange(undefined);
-    setRange(next);
-    setPreset("custom");
+    setFilters(prev => ({ ...prev, preset: "custom", range: next }));
   };
   const changeDate = (index: 0 | 1, value: Dayjs | null) => {
     if (!value || !pickerRange) return;
@@ -287,7 +332,7 @@ export function PeopleDashboardPage() {
               {employment && data.source_field_status.employment_type === "NEEDS_CONFIRMATION" && <Tag>按档案现有取值归类，员工类型来源待核实</Tag>}
               <span>{data.period.date_to} · 按{dimensionLabel}统计 · 点击图形查看该分组的在职明细</span>
             </div>
-            <Segmented aria-label="结构维度" options={dimensions} value={dimension} onChange={value => setDimension(value as PeopleDashboardQuery["dimension"])} />
+            <Segmented aria-label="结构维度" options={dimensions} value={dimension} onChange={value => setFilters(prev => ({ ...prev, dimension: value as PeopleDashboardQuery["dimension"] }))} />
           </header>
           <Spin spinning={structureRefreshing} description="正在切换统计维度">
           {!data.structure.length ? <div className="people-dashboard-panel"><Empty description="暂无结构数据" /></div> : (

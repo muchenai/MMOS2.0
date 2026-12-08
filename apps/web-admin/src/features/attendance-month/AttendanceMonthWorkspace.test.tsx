@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
+import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
 import { fillDateInput } from "../../test/dateInput";
 import { AttendanceMonthWorkspace } from "./AttendanceMonthWorkspace";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
@@ -33,6 +34,7 @@ const caps = {
   selectable_months: ["2026-11", "2026-10"],
 };
 beforeEach(() => {
+  sessionStorage.clear();
   window.history.replaceState({}, "", "/attendance");
   vi.clearAllMocks();
   api.owners.mockResolvedValue({
@@ -340,4 +342,73 @@ it("keeps another selected PM across months and never substitutes an unavailable
  fillDateInput(screen.getByLabelText("出勤月份"), "2026-09");
  expect(await screen.findByText("请选择归属 PM")).toBeVisible();
  expect(api.months).not.toHaveBeenCalled();
+});
+
+it("restores persisted month, PM and effective table filters on bare /attendance return while explicit URL overrides", async () => {
+  api.months.mockResolvedValue({ items: [{ id: 11, totals: null }], total: 1 });
+  api.effective.mockResolvedValue({ items: [], total: 45 });
+  api.effectiveTargets.mockResolvedValue({ items: [], total: 0 });
+  const renderWorkspace = () => (
+    <AppProviders>
+      <PilotNavigationProvider path="/attendance" userId={7}>
+        <AttendanceMonthWorkspace capabilities={caps} navigate={vi.fn()} />
+      </PilotNavigationProvider>
+    </AppProviders>
+  );
+  const view = render(renderWorkspace());
+  await screen.findByLabelText("搜索出勤明细");
+
+  fireEvent.mouseDown(screen.getByLabelText("归属 PM"));
+  fireEvent.click(await screen.findByText("赵PM", { selector: ".ant-select-item-option-content" }));
+  const search = await screen.findByLabelText("搜索出勤明细");
+  fireEvent.change(search, { target: { value: "员工甲" } });
+  fireEvent.keyDown(search, { key: "Enter", code: "Enter", keyCode: 13 });
+  await waitFor(() =>
+    expect(api.effective).toHaveBeenLastCalledWith(
+      11,
+      0,
+      expect.any(AbortSignal),
+      expect.objectContaining({ search: "员工甲" }),
+    ),
+  );
+  view.unmount();
+
+  // Simulate returning to bare /attendance from /outputs tab.
+  window.history.replaceState({}, "", "/attendance");
+  api.months.mockClear();
+  api.effective.mockClear();
+  const restored = render(renderWorkspace());
+  await waitFor(() =>
+    expect(api.months).toHaveBeenCalledWith(4, "2026-11", 0, expect.any(AbortSignal)),
+  );
+  await waitFor(() =>
+    expect(api.effective).toHaveBeenCalledWith(
+      11,
+      0,
+      expect.any(AbortSignal),
+      expect.objectContaining({ search: "员工甲" }),
+    ),
+  );
+  expect(new URLSearchParams(window.location.search).get("owner")).toBe("4");
+  expect(new URLSearchParams(window.location.search).get("search")).toBe("员工甲");
+
+  // Clear button resets effective filters cleanly.
+  fireEvent.click(screen.getByRole("button", { name: "清除条件" }));
+  await waitFor(() =>
+    expect(api.effective).toHaveBeenLastCalledWith(
+      11,
+      0,
+      expect.any(AbortSignal),
+      { search: "", target_type: "" },
+    ),
+  );
+  restored.unmount();
+
+  // Explicit URL params override cached state.
+  window.history.replaceState({}, "", "/attendance?month=2026-08");
+  api.months.mockClear();
+  render(renderWorkspace());
+  await waitFor(() =>
+    expect(api.months).toHaveBeenCalledWith(3, "2026-08", 0, expect.any(AbortSignal)),
+  );
 });

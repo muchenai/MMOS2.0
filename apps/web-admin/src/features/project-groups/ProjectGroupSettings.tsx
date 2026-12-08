@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Button, Empty, Form, Select, Space, Switch, Tabs } from 'antd';
 import { PageState } from '@mmos/ui';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
+import { usePersistedState } from '../../shared/navigation/usePersistedState';
 import { ApiError, type Capabilities, type Schema } from '../projects/api';
 import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
 import { ResourceState } from '../projects/ResourceState';
@@ -22,7 +23,11 @@ export default function ProjectGroupSettings({ capabilities }: { capabilities: C
   const viewTypes = canViewOutputPersonTypes(capabilities);
   const incentive = canOpenIncentiveSettings(capabilities);
   const trainingPolicy = capabilities.operations?.['hr.configure_project_training'] === true;
-  const [selected, setSelected] = useState('approval');
+  const [selected, setSelected] = usePersistedState<string>(
+    'settings.projectGroups.tab',
+    'approval',
+    { normalize: (raw) => (typeof raw === 'string' && raw ? raw : 'approval') },
+  );
   const items = [
     ...(configure ? [{ key: 'approval', label: '立项审批', children: <ApprovalRoutingSettings /> }] : []),
     ...(configure ? [{ key: 'quotation', label: '报价审批', children: <QuotationPolicySettings /> }] : []),

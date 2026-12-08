@@ -1,4 +1,5 @@
 import { requirementReturnTo } from "./requirementFilters";
+import { useReturnOrigin } from "../../shared/navigation/pilotNavigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
@@ -293,6 +294,16 @@ export function RequirementDetail({
   canClaim: boolean;
   canPmoInitiate?: boolean;
 }) {
+  const origin = useReturnOrigin(`requirement:${id}`);
+  const hasExplicitReturnTo =
+    typeof window !== "undefined" && new URLSearchParams(window.location.search).has("return_to");
+  const backTarget = hasExplicitReturnTo
+    ? { label: "返回需求列表", path: requirementReturnTo() }
+    : origin?.pathname === "/applications"
+      ? { label: "返回立项申请", path: "/applications" }
+      : origin && /^\/projects\/[1-9]\d*(?:\/.*)?$/.test(origin.pathname)
+        ? { label: "返回项目详情", path: origin.path }
+        : { label: "返回需求列表", path: "/requirements" };
   const loader = useCallback(
     (signal: AbortSignal) => api.requirement(id, signal),
     [id],
@@ -318,7 +329,7 @@ export function RequirementDetail({
     <div className="requirement-detail-page">
     <ObjectDetailPage
       title={row.name}
-      back={{ label: "返回需求列表", onClick: () => navigate(requirementReturnTo()) }}
+      back={{ label: backTarget.label, onClick: () => navigate(backTarget.path) }}
       status={<EnumTag domain="requirement" value={row.status === "ACTIVE" ? "DRAFT" : row.status} />}
       description={`需求 ID ${row.requirement_code ?? row.id}`}
       actions={

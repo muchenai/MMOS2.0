@@ -1,7 +1,9 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { Alert, Button, Descriptions, Form, Grid, Input, Modal, Select, Space, type TableProps } from 'antd';
 import { clickableRow } from '@mmos/ui';
+import { ControlledSearchInput } from '../../shared/navigation/ControlledSearchInput';
 import { withFinanceReturnTo } from '../../shared/navigation/financeNavigation';
+import { useClampPage } from '../../shared/navigation/usePersistedState';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
 import type { Capabilities } from '../projects/api';
 import { useResource, useMutation } from '../projects/useResource';
@@ -35,7 +37,6 @@ export function PartTimeSettlementPeople({ recordId, attachmentOccurrence, capab
   const [localQuery, setLocalQuery] = useState(emptyQuery);
   const { search, status, offset } = savedQuery ?? localQuery;
   const setQuery = onQueryChange ?? setLocalQuery;
-  const [draft, setDraft] = useState(search);
   const [detailId, setDetailId] = useState<number>();
   const [linkId, setLinkId] = useState<number>();
   const full = (field: string) => capabilities.operations?.['annotation.view_part_time_settlements_all'] === true ||
@@ -44,6 +45,12 @@ export function PartTimeSettlementPeople({ recordId, attachmentOccurrence, capab
     const query = { record_id: recordId, attachment_occurrence: attachmentOccurrence || undefined, search, association_status: status, offset, limit: 20 };
     return settlementApi.lines(query, signal);
   }, [recordId, attachmentOccurrence, search, status, offset]), { refreshOnPermissionsChanged: true });
+  const currentPage = Math.floor(offset / 20) + 1;
+  const clampPage = useCallback((nextPage: number) => {
+    setQuery({ search, status, offset: (nextPage - 1) * 20 });
+  }, [search, status, setQuery]);
+  useClampPage(state.data?.total, currentPage, 20, clampPage);
+  const hasFilters = Boolean(search) || Boolean(status);
   const detail = state.data?.items.find(row => row.id === detailId);
   const link = state.data?.items.find(row => row.id === linkId && row.can_link && row.association_status !== 'MATCHED');
   const openSource = (row: SettlementLine) => navigate(withFinanceReturnTo(projectPaymentRecordPath(row.record_id)));
@@ -56,11 +63,11 @@ export function PartTimeSettlementPeople({ recordId, attachmentOccurrence, capab
   ];
   const content = <>
     {ledgerSlot(slots?.filters, <div className="payment-list-filters" role="search" aria-label="人员明细筛选">
-      <Input.Search aria-label="搜索人员" placeholder="姓名或人员编号" enterButton="搜索" maxLength={128} value={draft}
-        onChange={event => setDraft(event.target.value)} onSearch={value => setQuery({ search: value.trim(), status, offset: 0 })} />
+      <ControlledSearchInput aria-label="搜索人员" placeholder="姓名或人员编号" enterButton="搜索" maxLength={128} value={search}
+        onSearch={value => setQuery({ search: value, status, offset: 0 })} />
       <Select aria-label="关联状态" placeholder="关联状态" allowClear value={status} onChange={value => setQuery({ search, status: value, offset: 0 })}
         options={[{ value: 'MATCHED', label: '已关联' }, { value: 'PENDING', label: '待关联' }]} />
-      <Button onClick={() => { setDraft(''); setQuery(emptyQuery); }}>重置</Button>
+      {hasFilters && <Button onClick={() => setQuery(emptyQuery)}>清除条件</Button>}
     </div>)}
     {slots ? <ScrollListNotices>{notices}</ScrollListNotices> : notices}
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <PaymentListTable<SettlementLine>

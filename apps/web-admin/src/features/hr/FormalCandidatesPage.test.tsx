@@ -1,6 +1,8 @@
 import type { ReactElement } from "react";
 import { ConfigProvider } from "antd";
 import { AppProviders } from "../../app/AppProviders";
+import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
+import { clearAllPersistedPageStates } from "../../shared/navigation/pageStateStore";
 import { fireEvent, render as renderPage, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { FormalCandidatesPage } from "./FormalCandidatesPage";
@@ -40,6 +42,8 @@ const projectTraining = {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  clearAllPersistedPageStates();
+  window.history.replaceState(null, "", "/hr/candidates");
   api.candidatePage.mockResolvedValue({ items: [candidate], total: 25, page: 1, page_size: 20 });
   api.candidateDetail.mockResolvedValue({
     ...candidate, mapping_version: 1, source: { name: candidate.name, first_day_status: "通过" },
@@ -537,4 +541,66 @@ it("auto-previews matching Feishu candidates on typing name and confirms sync", 
   await waitFor(() => expect(api.requestCandidateSync).toHaveBeenCalledWith(
     expect.objectContaining({ kind: "supplement", name: "蛋小黄" }),
   ));
+});
+
+it("persists candidate filters, arrival range, tab and page per account and honors URL recruitment_number", async () => {
+  const first = render(
+    <PilotNavigationProvider path="/hr/candidates" userId={1}>
+      <FormalCandidatesPage syncPermissions={closedActions} />
+    </PilotNavigationProvider>,
+  );
+  await screen.findByRole("button", { name: "查看 候选甲" });
+  fireEvent.change(screen.getByPlaceholderText("姓名、员工编号或招聘编号"), { target: { value: "RC-42" } });
+  fireEvent.change(screen.getByPlaceholderText("工作地点"), { target: { value: "线上" } });
+  const startInput = screen.getByPlaceholderText("到岗日期起");
+  const endInput = screen.getByPlaceholderText("到岗日期止");
+  fireEvent.mouseDown(startInput);
+  fireEvent.change(startInput, { target: { value: "2026-12-01" } });
+  fireEvent.keyDown(startInput, { key: "Enter", code: "Enter" });
+  fireEvent.change(endInput, { target: { value: "2026-12-05" } });
+  fireEvent.keyDown(endInput, { key: "Enter", code: "Enter" });
+  fireEvent.click(screen.getByRole("button", { name: "查询候选人" }));
+  fireEvent.click(await screen.findByTitle("2"));
+  await waitFor(() => expect(api.candidatePage).toHaveBeenLastCalledWith(
+    expect.objectContaining({ q: "RC-42", work_location: "线上", arrival_from: "2026-12-01", arrival_to: "2026-12-05", page: 2 }),
+    expect.any(AbortSignal),
+  ));
+  first.unmount();
+
+  const restored = render(
+    <PilotNavigationProvider path="/hr/candidates" userId={1}>
+      <FormalCandidatesPage syncPermissions={closedActions} />
+    </PilotNavigationProvider>,
+  );
+  await screen.findByRole("button", { name: "查看 候选甲" });
+  expect(screen.getByPlaceholderText("姓名、员工编号或招聘编号")).toHaveValue("RC-42");
+  expect(screen.getByPlaceholderText("工作地点")).toHaveValue("线上");
+  expect(screen.getByPlaceholderText("到岗日期起")).toHaveValue("2026-12-01");
+  expect(screen.getByPlaceholderText("到岗日期止")).toHaveValue("2026-12-05");
+  expect(screen.getByTitle("2")).toHaveClass("ant-pagination-item-active");
+  restored.unmount();
+
+  // Explicit URL query overrides cached filter and reset clears URL params.
+  window.history.replaceState(null, "", "/hr/candidates?recruitment_number=RC-99&onboarding_id=5");
+  const fromUrl = render(
+    <PilotNavigationProvider path="/hr/candidates" userId={1}>
+      <FormalCandidatesPage syncPermissions={closedActions} />
+    </PilotNavigationProvider>,
+  );
+  await screen.findByRole("button", { name: "查看 候选甲" });
+  expect(screen.getByPlaceholderText("姓名、员工编号或招聘编号")).toHaveValue("RC-99");
+  fireEvent.click(screen.getByRole("button", { name: /重\s*置/ }));
+  await waitFor(() => expect(window.location.search).toBe(""));
+  fromUrl.unmount();
+
+  // Another user does not inherit previous account's candidate filters.
+  const other = render(
+    <PilotNavigationProvider path="/hr/candidates" userId={2}>
+      <FormalCandidatesPage syncPermissions={closedActions} />
+    </PilotNavigationProvider>,
+  );
+  await screen.findByRole("button", { name: "查看 候选甲" });
+  expect(screen.getByPlaceholderText("姓名、员工编号或招聘编号")).toHaveValue("");
+  expect(screen.getByPlaceholderText("工作地点")).toHaveValue("");
+  other.unmount();
 });

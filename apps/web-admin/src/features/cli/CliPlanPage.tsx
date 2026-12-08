@@ -4,6 +4,7 @@ import { ObjectDetailPage, PageState } from '@mmos/ui';
 import type { components } from '@mmos/api-client';
 import { erpApi } from '../../shared/api/client';
 import { formatDateTime } from '../../shared/presentation/dateTime';
+import { spaLinkProps } from '../../shared/navigation/spaLink';
 
 type Plan = NonNullable<components['schemas']['CliEnvelope_dict_']['data']>;
 const labels: Record<string, string> = {
@@ -22,7 +23,7 @@ function Facts({ value }: { value: unknown }) {
   }))} />;
   return <span style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{String(value)}</span>;
 }
-export function CliPlanPage({ planId }: { planId: string }) {
+export function CliPlanPage({ planId, navigate }: { planId: string; navigate?: (path: string) => void }) {
   const valid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(planId);
   const [plan, setPlan] = useState<Plan>();
   const [error, setError] = useState('');
@@ -85,7 +86,7 @@ export function CliPlanPage({ planId }: { planId: string }) {
           <Button aria-label="确认此计划" type="primary" loading={busy} disabled={!pending || !checked} onClick={() => void confirm()}>确认此计划</Button>
         </>}
       </>}
-      <Typography.Link href="/account">取消并返回我的账号</Typography.Link>
+      <Typography.Link {...spaLinkProps('/account', navigate)}>取消并返回我的账号</Typography.Link>
     </Space>
   </ObjectDetailPage>;
 }

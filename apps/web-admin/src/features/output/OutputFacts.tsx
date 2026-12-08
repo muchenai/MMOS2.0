@@ -10,9 +10,10 @@ import {
   Tooltip,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { useState } from "react";
+import { useContext, useState } from "react";
 import type { OutputFact } from "./api";
 import { formatDateTime } from "../../shared/presentation/dateTime";
+import { PilotNavigationContext } from "../../shared/navigation/pilotNavigation";
 import { outputColumns, outputValue } from "./presentation";
 import "../output-attendance/workspace.css";
 const preferenceKey = "mmos.output.columns.v1";
@@ -41,11 +42,14 @@ const defaults = [
   "来源",
   "更新时间",
 ];
-function initialColumns() {
+function columnStorageKey(accountKey: string | null): string {
+  return accountKey ? `${preferenceKey}.${accountKey}` : preferenceKey;
+}
+function initialColumns(accountKey: string | null) {
   try {
-    const saved: unknown = JSON.parse(
-      localStorage.getItem(preferenceKey) || "null",
-    );
+    const scopedKey = columnStorageKey(accountKey);
+    const raw = localStorage.getItem(scopedKey) ?? (accountKey ? localStorage.getItem(preferenceKey) : null);
+    const saved: unknown = JSON.parse(raw || "null");
     return Array.isArray(saved)
       ? saved.filter(
           (key): key is string =>
@@ -73,12 +77,14 @@ export function OutputFacts({
   onPerson?: (person: string, source: string) => void;
   projects?: ReadonlyMap<number, { name: string; logical_source_id?: string | null }>;
 }) {
+  const accountKey = useContext(PilotNavigationContext)?.store.accountKey ?? null;
+  const storageKey = columnStorageKey(accountKey);
   const [selected, setSelected] = useState<OutputFact>();
-  const [visible, setVisible] = useState(initialColumns);
+  const [visible, setVisible] = useState(() => initialColumns(accountKey));
   const setColumns = (next: string[]) => {
     setVisible(next);
     try {
-      localStorage.setItem(preferenceKey, JSON.stringify(next));
+      localStorage.setItem(storageKey, JSON.stringify(next));
     } catch {
       /* Column choices remain usable when browser storage is unavailable. */
     }

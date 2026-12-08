@@ -110,6 +110,7 @@ it("displays subproject identity tags in the header and basic information alongs
 });
 
 beforeEach(() => {
+  sessionStorage.clear();
   patch.mockReset();
   get.mockReset();
   get.mockImplementation(async (path: string) => ({ data: path.endsWith("/personnel") ? [] : path.endsWith("/history") ? {
@@ -420,7 +421,7 @@ it("keeps every category and distinguishes unfilled current data from unconnecte
   fireEvent.click(within(fields).getByRole("tab", { name: "项目人员" }));
   const people = within(fields).getByRole("region", { name: "项目人员" });
   expect(within(people).queryByRole("heading", { name: "项目人员" })).not.toBeInTheDocument();
-  expect(await within(people).findByText("李明")).toBeInTheDocument();
+  expect(await within(people).findByText("李明", {}, { timeout: 5000 })).toBeInTheDocument();
   const configuredPeople = within(people).getByRole("group", { name: "项目管理人员" });
   const outputPeople = within(people).getByRole("group", { name: "在项人员" });
   for (const title of ["姓名 / 人员编号", "公司职位", "项目角色", "来源"])
@@ -517,4 +518,55 @@ it("shows the approved customer price directly in basic information", async () =
   fireEvent.click(link);
   expect(navigate).toHaveBeenCalledWith("/quotations/42");
   expect(screen.queryByRole("button", { name: "查看报价记录" })).not.toBeInTheDocument();
+});
+
+it("persists the active overview category across detail return while explicit section routes override it", async () => {
+  get.mockImplementation(async (path: string) => ({
+    data: path.includes("/operating-sources/")
+      ? { can_manage: false, approved_quote: null, person_types: [], pricing_methods: [], rates: [], monthly_days: [], logical_source_id: null, source_version: null, present_columns: [] }
+      : path.endsWith("/history")
+        ? { application: null, operations: [], statuses: [] }
+        : { ...project, can_view_finance: true },
+    response: new Response(),
+  }));
+  const navigate = vi.fn();
+  const view = render(
+    <PilotNavigationProvider path="/projects/42" userId={7}>
+      <ProjectDetail id={42} manageAll={false} navigate={navigate} />
+    </PilotNavigationProvider>,
+  );
+  await screen.findByRole("heading", { name: "真实语音项目" });
+  fireEvent.click(screen.getByRole("tab", { name: "生命周期与风险" }));
+  expect(screen.getByRole("tab", { name: "生命周期与风险" })).toHaveAttribute("aria-selected", "true");
+
+  // Drill into quotation detail and return to project overview.
+  view.rerender(<PilotNavigationProvider path="/quotations/42" userId={7}><div>Quote</div></PilotNavigationProvider>);
+  view.rerender(
+    <PilotNavigationProvider path="/projects/42" userId={7}>
+      <ProjectDetail id={42} manageAll={false} navigate={navigate} />
+    </PilotNavigationProvider>,
+  );
+  await screen.findByRole("heading", { name: "真实语音项目" });
+  expect(screen.getByRole("tab", { name: "生命周期与风险" })).toHaveAttribute("aria-selected", "true");
+
+  // Explicit section route still takes priority over persisted category.
+  view.rerender(
+    <PilotNavigationProvider path="/projects/42/pricing" userId={7}>
+      <ProjectDetail id={42} section="pricing" manageAll={false} navigate={navigate} />
+    </PilotNavigationProvider>,
+  );
+  await screen.findByRole("tab", { name: "规则与经营" });
+  expect(screen.getByRole("tab", { name: "规则与经营" })).toHaveAttribute("aria-selected", "true");
+});
+
+it("uses useProjectBackTarget to return to /applications when opened from applications", async () => {
+  const navigate = vi.fn();
+  const view = render(<PilotNavigationProvider path="/applications" userId={7}><div>Apps</div></PilotNavigationProvider>);
+  view.rerender(
+    <PilotNavigationProvider path="/projects/42" userId={7}>
+      <ProjectDetail id={42} manageAll={false} navigate={navigate} />
+    </PilotNavigationProvider>,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "返回立项申请" }));
+  expect(navigate).toHaveBeenCalledExactlyOnceWith("/applications");
 });

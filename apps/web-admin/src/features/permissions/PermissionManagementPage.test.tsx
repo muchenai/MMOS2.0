@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
+import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
 import { OperationTable, PermissionManagementPage } from "./PermissionManagementPage";
 import type { State } from "./api";
 import { AuthorizationHistory } from "./AuthorizationHistory";
@@ -33,6 +34,7 @@ const catalog: State["catalog"] = [
 const openRoles = async () => fireEvent.click(await screen.findByRole("tab", { name: "角色管理" }));
 beforeEach(() => {
   vi.clearAllMocks();
+  sessionStorage.clear();
   // Tabs and locator filters are deep-linked; start every test from the plain page URL.
   window.history.replaceState(null, "", "/permissions");
   get.mockResolvedValue(ok(base));
@@ -690,4 +692,50 @@ it("still opens a deep-linked historical permission detail drawer while hidden i
   expect(await screen.findByRole("region", { name: "使用情况" })).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: retired.name })).not.toBeInTheDocument();
   expect(screen.getByText("历史权限 · 只读")).toBeInTheDocument();
+});
+
+it("preserves role workspace filters across opening and closing the role editor and restores tab on bare return", async () => {
+  get.mockResolvedValue(ok({
+    ...base,
+    roles: [
+      { id: 1, name: "项目查看角色", description: "查看说明", is_active: true, permission_codes: [], version: 1 },
+      { id: 2, name: "财务审计角色", description: "审计说明", is_active: true, permission_codes: [], version: 1 },
+    ],
+  }));
+  const view = render(
+    <AppProviders>
+      <PilotNavigationProvider userId={1} path="/permissions">
+        <PermissionManagementPage canManage />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  await openRoles();
+  const roleSearch = await screen.findByRole("searchbox", { name: "搜索角色" });
+  fireEvent.change(roleSearch, { target: { value: "财务" } });
+  expect(screen.getByRole("button", { name: "财务审计角色" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "项目查看角色" })).not.toBeInTheDocument();
+
+  // Opening and closing the inline role editor keeps RoleWorkspace mounted & preserves search.
+  fireEvent.click(screen.getByRole("button", { name: /^编\s*辑$/ }));
+  const editorDialog = await screen.findByRole("dialog", { name: "角色配置" });
+  fireEvent.click(within(editorDialog).getByRole("button", { name: "返回角色列表" }));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "角色配置" })).not.toBeInTheDocument());
+  expect(screen.getByRole("searchbox", { name: "搜索角色" })).toHaveValue("财务");
+  expect(screen.queryByRole("button", { name: "项目查看角色" })).not.toBeInTheDocument();
+  view.unmount();
+
+  // Bare /permissions remount restores the saved roles tab and RoleWorkspace search.
+  window.history.replaceState(null, "", "/permissions");
+  render(
+    <AppProviders>
+      <PilotNavigationProvider userId={1} path="/permissions">
+        <PermissionManagementPage canManage />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  expect(await screen.findByRole("tab", { name: "角色管理", selected: true })).toBeInTheDocument();
+  expect(screen.getByRole("searchbox", { name: "搜索角色" })).toHaveValue("财务");
+  fireEvent.click(screen.getByRole("button", { name: "清除条件" }));
+  expect(screen.getByRole("searchbox", { name: "搜索角色" })).toHaveValue("");
+  expect(screen.getByRole("button", { name: "项目查看角色" })).toBeInTheDocument();
 });

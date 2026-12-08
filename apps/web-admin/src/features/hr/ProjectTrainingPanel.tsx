@@ -15,6 +15,7 @@ import type { CandidateDetail } from "./api";
 import { hrApi } from "./api";
 import { projectTrainingApi } from "./projectTrainingApi";
 import { useMutation, useResource } from "../projects/useResource";
+import { spaLinkProps } from "../../shared/navigation/spaLink";
 
 const CN_DAYS = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十"] as const;
 const MAX_RENDERED_DAYS = 31;
@@ -66,10 +67,12 @@ export function ProjectTrainingAssessmentDialog({
   candidateId,
   close,
   saved,
+  navigate,
 }: {
   candidateId: number;
   close: () => void;
   saved: () => void;
+  navigate?: (path: string) => void;
 }) {
   const candidate = useResource(
     useCallback(
@@ -89,6 +92,7 @@ export function ProjectTrainingAssessmentDialog({
       {candidate.data && (
         <ProjectTrainingPanel
           row={candidate.data}
+          navigate={navigate}
           saved={() => {
             candidate.reload();
             saved();
@@ -102,6 +106,7 @@ export function ProjectTrainingAssessmentDialog({
 export function ProjectTrainingPanel({
   row,
   saved,
+  navigate,
 }: {
   row: Pick<CandidateDetail, "id" | "project_training" | "first_day_status" | "onboarding_id"> & {
     configured_training_days?: number | null;
@@ -109,6 +114,7 @@ export function ProjectTrainingPanel({
     can_retry_training_link?: boolean;
   };
   saved: () => void;
+  navigate?: (path: string) => void;
 }) {
   const [confirmingDay, setConfirmingDay] = useState<number>();
   const [eliminatingDay, setEliminatingDay] = useState<number>();
@@ -405,7 +411,7 @@ export function ProjectTrainingPanel({
         />
       )}
       {row.onboarding_id && (
-        <Button href={`/hr/onboarding/${row.onboarding_id}`}>查看入职清单</Button>
+        <Button {...spaLinkProps(`/hr/onboarding/${row.onboarding_id}`, navigate)}>查看入职清单</Button>
       )}
       {mutation.error && confirmingDay === undefined && eliminatingDay === undefined && (
         <Alert type="error" title={mutation.error.message} />

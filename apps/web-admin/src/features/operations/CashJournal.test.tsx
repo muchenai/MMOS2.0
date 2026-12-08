@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { beforeEach, expect, it, vi } from "vitest";
 import { ConfigProvider } from "antd";
 import { AppProviders } from "../../app/AppProviders";
+import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
 import type { CashEntry } from "./cashApi";
 import { CashJournalEditor } from "./CashJournalEditor";
 import { CashJournalPage } from "./CashJournalPage";
@@ -15,7 +16,7 @@ vi.mock("@mmos/ui", async importOriginal => ({ ...await importOriginal<typeof im
 const ok = (data: unknown) => ({ data: withFinanceFields(data, "cash"), response: new Response() });
 const target = { id: 21, kind: "RECEIVABLE", label: "发票 INV-A 验收 A", project_name: "甲项目", invoice_id: 10, invoice_no: "INV-A", currency: "CNY", available_amount: "10000.00", approval_type: "" };
 const entry: CashEntry = { can_manage_transfer: false, can_correct: false, can_refund: false, can_repay: false, can_review_history: false, id: 1, version: 3, source_kind: "MANUAL", business_date: "2026-10-25", payer: "客户甲", summary: "合同回款", income: "10000.00", expense: "0.00", is_opening: false, remarks: "", status: "ACTIVE", allocations: [], created_at: "2026-10-30T01:00:00Z", updated_at: "2026-10-30T02:00:00Z", allocation_status: "partial", history: [], allocated_amount: "6000.00", unallocated_amount: "4000.00", balance: null, balance_status: "OPENING_UNCONFIRMED" };
-beforeEach(() => { vi.clearAllMocks(); get.mockImplementation(async (path: string) => ok(path.endsWith("/bank-account-options") ? { items: [{ id: 1, name: "测试账户", status: "ACTIVE", field_access: fullFinanceAccess("bank") }], count: 1 } : path.endsWith("/targets") ? { items: [target], total: 1 } : path.includes("{entry_id}") ? entry : { items: [entry], total: 1 })); post.mockResolvedValue(ok(entry)); patch.mockResolvedValue(ok(entry)); });
+beforeEach(() => { vi.clearAllMocks(); sessionStorage.clear(); window.history.replaceState(null, "", "/"); get.mockImplementation(async (path: string) => ok(path.endsWith("/bank-account-options") ? { items: [{ id: 1, name: "测试账户", status: "ACTIVE", field_access: fullFinanceAccess("bank") }], count: 1 } : path.endsWith("/targets") ? { items: [target], total: 1 } : path.includes("{entry_id}") ? entry : { items: [entry], total: 1 })); post.mockResolvedValue(ok(entry)); patch.mockResolvedValue(ok(entry)); });
 
 it('shows signed cash amounts in one journal column and respects each row’s field access', async () => {
   const incomeOnly = { ...fullFinanceAccess('cash'), expense: { read: 'hidden' as const, editable: false, exportable: false } };
@@ -485,4 +486,61 @@ it.each([1, null])('offers allocation corrections only for bank-owned expense fa
     expect(screen.queryByRole('button', { name: '修改关联' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '解除关联' })).not.toBeInTheDocument();
   }
+});
+
+it("persists cash journal filters across bare-path return, honors explicit URL overrides and popstate, and clears cleanly", async () => {
+  const base = get.getMockImplementation()!;
+  get.mockImplementation(async (path: string, ...rest: unknown[]) =>
+    path === "/api/v1/annotation-projects/cash-journal" ? ok({ items: [entry], total: 41 }) : base(path, ...rest),
+  );
+  const journalQuery = () => get.mock.calls.filter(([path]) => path === "/api/v1/annotation-projects/cash-journal").at(-1)?.[1].params.query;
+  window.history.replaceState(null, "", "/workbench/cash");
+  const view = render(
+    <AppProviders>
+      <PilotNavigationProvider userId={1} path="/workbench/cash">
+        <CashJournalPage fieldAccess={fullFinanceAccess("cash")} canCreate />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  await screen.findByText("合同回款");
+  const payerInput = screen.getByRole("searchbox", { name: "筛选收付款方" });
+  fireEvent.change(payerInput, { target: { value: "客户甲" } });
+  fireEvent.keyDown(payerInput, { key: "Enter", code: "Enter" });
+  await waitFor(() => expect(journalQuery()).toEqual(expect.objectContaining({ payer: "客户甲" })));
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "筛选记账状态" }));
+  fireEvent.click(await screen.findByText("已记账", { selector: ".ant-select-item-option-content" }));
+  await waitFor(() => expect(journalQuery()).toEqual(expect.objectContaining({ inclusion_state: "POSTED", payer: "客户甲" })));
+  fireEvent.click(screen.getByTitle("2"));
+  await waitFor(() => expect(journalQuery()).toEqual(expect.objectContaining({ offset: 20, inclusion_state: "POSTED", payer: "客户甲" })));
+  expect(new URLSearchParams(window.location.search).get("state")).toBe("POSTED");
+  expect(new URLSearchParams(window.location.search).get("payer")).toBe("客户甲");
+  expect(new URLSearchParams(window.location.search).get("cash_page")).toBe("2");
+  view.unmount();
+
+  // Bare path restores saved filters and mirrors them into the URL.
+  window.history.replaceState(null, "", "/workbench/cash");
+  const restored = render(
+    <AppProviders>
+      <PilotNavigationProvider userId={1} path="/workbench/cash">
+        <CashJournalPage fieldAccess={fullFinanceAccess("cash")} canCreate />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  await waitFor(() => expect(journalQuery()).toEqual(expect.objectContaining({ offset: 20, inclusion_state: "POSTED", payer: "客户甲" })));
+  expect(screen.getByRole("searchbox", { name: "筛选收付款方" })).toHaveValue("客户甲");
+  expect(new URLSearchParams(window.location.search).get("state")).toBe("POSTED");
+  expect(new URLSearchParams(window.location.search).get("cash_page")).toBe("2");
+
+  // Same-path popstate deep link overrides filters immediately.
+  window.history.replaceState(null, "", "/workbench/cash?state=EXCLUDED&payer=%E5%AE%A2%E6%88%B7%E4%B9%99");
+  act(() => { window.dispatchEvent(new PopStateEvent("popstate")); });
+  await waitFor(() => expect(journalQuery()).toEqual(expect.objectContaining({ inclusion_state: "EXCLUDED", payer: "客户乙", offset: 0 })));
+  expect(screen.getByRole("searchbox", { name: "筛选收付款方" })).toHaveValue("客户乙");
+
+  // Clear filters resets ControlledSearchInput visible value and URL params.
+  fireEvent.click(screen.getByRole("button", { name: "清除条件" }));
+  await waitFor(() => expect(screen.getByRole("searchbox", { name: "筛选收付款方" })).toHaveValue(""));
+  expect(new URLSearchParams(window.location.search).get("state")).toBeNull();
+  expect(new URLSearchParams(window.location.search).get("payer")).toBeNull();
+  restored.unmount();
 });

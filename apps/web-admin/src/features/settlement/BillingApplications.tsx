@@ -5,7 +5,9 @@ import { erpApi } from "../../shared/api/client";
 import { ControlledFileUpload } from "../../shared/components/ControlledFileUpload";
 import { FilePreviewLink } from "../../shared/files/FilePreviewLink";
 import { canEditField, canReadField, editablePayload, type FieldAccessMap } from "../../shared/finance/fieldAccess";
-import { financePage, financeReturnTo, updateFinanceQuery, withFinanceReturnTo } from "../../shared/navigation/financeNavigation";
+import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
+import { financePageFromParams, financeReturnTo, withFinanceReturnTo } from "../../shared/navigation/financeNavigation";
+import { useClampPage, useUrlSyncedPersistedState } from "../../shared/navigation/usePersistedState";
 import { result } from "../projects/api";
 import { companyLabel } from "../projects/customerContactDefinitions";
 import { ResourceState } from "../projects/ResourceState";
@@ -37,15 +39,55 @@ export const billingArrangementPath = "/billing-applications";
 const arrangementTabs = ["candidates", "applications"] as const;
 type ArrangementTab = typeof arrangementTabs[number];
 const arrangementTabLayer = [":scope > .ant-tabs > .ant-tabs-nav"];
+const ARRANGEMENT_TAB_PARAMS = ["billing_tab"] as const;
+const CANDIDATE_PARAMS = ["candidate_search", "candidate_page"] as const;
+const APPLICATION_PARAMS = ["application_search", "application_status", "application_page"] as const;
+
+type CandidateListState = { search: string; page: number };
+type ApplicationListState = { search: string; status: BillingApplicationStatus | undefined; page: number };
+
+const defaultCandidateState: CandidateListState = { search: "", page: 1 };
+
+function normalizeCandidateState(raw: unknown, fallback: CandidateListState): CandidateListState {
+  if (!raw || typeof raw !== "object") return fallback;
+  const obj = raw as Record<string, unknown>;
+  return {
+    search: typeof obj.search === "string" ? obj.search : fallback.search,
+    page: typeof obj.page === "number" && Number.isInteger(obj.page) && obj.page >= 1 ? obj.page : fallback.page,
+  };
+}
+
+function normalizeApplicationState(raw: unknown, fallback: ApplicationListState): ApplicationListState {
+  if (!raw || typeof raw !== "object") return fallback;
+  const obj = raw as Record<string, unknown>;
+  const status =
+    obj.status === undefined
+      ? undefined
+      : typeof obj.status === "string" && Object.hasOwn(labels, obj.status)
+        ? (obj.status as BillingApplicationStatus)
+        : fallback.status;
+  return {
+    search: typeof obj.search === "string" ? obj.search : fallback.search,
+    status,
+    page: typeof obj.page === "number" && Number.isInteger(obj.page) && obj.page >= 1 ? obj.page : fallback.page,
+  };
+}
 
 export function BillingArrangementPage({ navigate }: { navigate: (path: string) => void }) {
-  const [active, setActive] = useState<ArrangementTab>(() => {
-    const value = new URLSearchParams(window.location.search).get("billing_tab");
-    return arrangementTabs.find(tab => tab === value) ?? "candidates";
+  const [active, setActive] = useUrlSyncedPersistedState<ArrangementTab>({
+    slotKey: "finance.billingArrangement.tab",
+    defaultValue: "candidates",
+    ownedParams: ARRANGEMENT_TAB_PARAMS,
+    readFromUrl: (params, fallback) => arrangementTabs.find(tab => tab === params.get("billing_tab")) ?? fallback,
+    writeToUrl: (value, params) => {
+      if (value !== "candidates") params.set("billing_tab", value);
+    },
+    normalize: (raw, fallback) =>
+      typeof raw === "string" && arrangementTabs.includes(raw as ArrangementTab) ? (raw as ArrangementTab) : fallback,
   });
   const root = useRef<HTMLDivElement>(null);
   useStickyStack(root, arrangementTabLayer);
-  return <div ref={root} className="erp-sticky-list"><Tabs className="erp-control-tabs" activeKey={active} onChange={key => { const tab = arrangementTabs.find(item => item === key) ?? "candidates"; setActive(tab); updateFinanceQuery({ billing_tab: tab }); }} destroyOnHidden items={[
+  return <div ref={root} className="erp-sticky-list"><Tabs className="erp-control-tabs" activeKey={active} onChange={key => { setActive(arrangementTabs.find(item => item === key) ?? "candidates"); }} destroyOnHidden items={[
     { key: "candidates", label: "待安排开票", children: <BillingCandidates allowed navigate={navigate} /> },
     { key: "applications", label: "已提交申请", children: <BillingApplications navigate={navigate} /> },
   ]} /></div>;
@@ -56,13 +98,28 @@ export function BillingCandidates({ allowed, navigate }: { allowed: boolean; nav
   return <CandidateList navigate={navigate} />;
 }
 function CandidateList({ navigate }: { navigate: (path: string) => void }) {
-  const [page, setPage] = useState(() => financePage("candidate_page"));
-  const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get("candidate_search") ?? "");
+  const [query, setQuery, resetQuery] = useUrlSyncedPersistedState<CandidateListState>({
+    slotKey: "finance.billingArrangement.candidates",
+    defaultValue: defaultCandidateState,
+    ownedParams: CANDIDATE_PARAMS,
+    readFromUrl: params => ({
+      search: (params.get("candidate_search") ?? "").trim(),
+      page: financePageFromParams(params, "candidate_page"),
+    }),
+    writeToUrl: (value, params) => {
+      if (value.search) params.set("candidate_search", value.search);
+      if (value.page > 1) params.set("candidate_page", String(value.page));
+    },
+    normalize: normalizeCandidateState,
+  });
+  const { page, search } = query;
   const [selected, setSelected] = useState<BillingCandidate[]>([]);
   const [preview, setPreview] = useState(false);
   const [reason, setReason] = useState("");
   const attempt = useRef({ content: "", key: "" });
   const state = useResource(useCallback((signal: AbortSignal) => billingApplicationApi.candidates({ search, offset: (page - 1) * 20, limit: 20 }, signal), [page, search]), { refreshOnPermissionsChanged: true });
+  const clampPage = useCallback((nextPage: number) => setQuery(prev => ({ ...prev, page: nextPage })), [setQuery]);
+  useClampPage(state.data?.count, page, 20, clampPage);
   const mutation = useMutation(error => { setPreview(false); setSelected([]); state.deny(error); });
   const incompatible = selected.some(row => row.customer_id !== selected[0].customer_id);
   const submit = () => {
@@ -74,7 +131,8 @@ function CandidateList({ navigate }: { navigate: (path: string) => void }) {
   };
   return <EntityListPage title="待安排开票" showHeader={false} className="billing-candidates-list">
     <FilterPanel>
-      <Input.Search aria-label="搜索待安排开票" placeholder="搜索项目或验收编号" defaultValue={search} onSearch={value => { setSearch(value); setPage(1); setSelected([]); updateFinanceQuery({ candidate_search: value, candidate_page: undefined }); }} />
+      <ControlledSearchInput aria-label="搜索待安排开票" placeholder="搜索项目或验收编号" value={search} onSearch={value => { setQuery({ search: value, page: 1 }); setSelected([]); }} />
+      {Boolean(search) && <Button onClick={() => { resetQuery(); setSelected([]); }}>清除条件</Button>}
       <Button type="primary" disabled={!state.data || !selected.length || incompatible} onClick={() => setPreview(true)}>预览开票申请</Button>
     </FilterPanel>
     {incompatible && <Alert type="warning" showIcon title="只能合并同一客户的验收批次" />}
@@ -97,7 +155,7 @@ function CandidateList({ navigate }: { navigate: (path: string) => void }) {
           { title: "本次开票金额（元）", dataIndex: "target_amount" },
         ]}
       />
-      <Pagination current={page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={value => { setPage(value); updateFinanceQuery({ candidate_page: value }); }} />
+      <Pagination current={page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={value => setQuery(prev => ({ ...prev, page: value }))} />
     </>}
     <Modal title="确认 PMO 开票申请" open={preview && !!state.data} onCancel={() => !mutation.pending && setPreview(false)} onOk={submit} okText="确认提交申请" cancelText="取消" confirmLoading={mutation.pending} width={800}>
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
@@ -112,17 +170,51 @@ function CandidateList({ navigate }: { navigate: (path: string) => void }) {
 export function BillingApplications({ finance = false, navigate, access }: { finance?: boolean; navigate?: (path: string) => void; access?: FieldAccessMap }) {
   const canFilterStatus = !finance || access?.status?.read === "full";
   const canSearch = !finance || ["project_name", "project_code", "acceptance_no", "customer_name"].every(key => access?.[key]?.read === "full");
-  const [page, setPage] = useState(() => financePage("application_page"));
-  const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get("application_search") ?? "");
-  const [status, setStatus] = useState<BillingApplicationStatus | undefined>(() => { const value = new URLSearchParams(window.location.search).get("application_status"); return value === "ALL" ? undefined : value && Object.hasOwn(labels, value) ? value as BillingApplicationStatus : finance ? "SUBMITTED" : undefined; });
+  const defaultStatus: BillingApplicationStatus | undefined = finance ? "SUBMITTED" : undefined;
+  const [query, setQuery, resetQuery] = useUrlSyncedPersistedState<ApplicationListState>({
+    slotKey: finance ? "finance.billingApplications.finance" : "finance.billingArrangement.applications",
+    defaultValue: { search: "", status: defaultStatus, page: 1 },
+    ownedParams: APPLICATION_PARAMS,
+    readFromUrl: (params, fallback) => {
+      const value = params.get("application_status");
+      const status =
+        value === "ALL"
+          ? undefined
+          : value && Object.hasOwn(labels, value)
+            ? (value as BillingApplicationStatus)
+            : fallback.status;
+      return {
+        search: (params.get("application_search") ?? "").trim(),
+        status,
+        page: financePageFromParams(params, "application_page"),
+      };
+    },
+    writeToUrl: (value, params) => {
+      if (value.search) params.set("application_search", value.search);
+      if (value.status !== undefined) {
+        if (!finance || value.status !== "SUBMITTED") params.set("application_status", value.status);
+      } else if (finance) {
+        params.set("application_status", "ALL");
+      }
+      if (value.page > 1) params.set("application_page", String(value.page));
+    },
+    normalize: normalizeApplicationState,
+  });
+  const { page, search, status } = query;
   const state = useResource(useCallback((signal: AbortSignal) => billingApplicationApi.list(finance, { status: canFilterStatus ? status : undefined, search: canSearch ? search : undefined, offset: (page - 1) * 20, limit: 20 }, signal), [finance, status, search, page, canFilterStatus, canSearch]), { refreshOnPermissionsChanged: true });
+  const clampPage = useCallback((nextPage: number) => setQuery(prev => ({ ...prev, page: nextPage })), [setQuery]);
+  useClampPage(state.data?.count, page, 20, clampPage);
+  const hasFilters = (canSearch && Boolean(search)) || (canFilterStatus && status !== defaultStatus);
   return <EntityListPage title={finance ? canFilterStatus && status === "SUBMITTED" ? "待开票申请" : "开票申请" : "已提交申请"} showHeader={finance} className={finance ? undefined : "erp-split-list"} filters={<FilterPanel>
-    {canSearch && <Input.Search aria-label="搜索开票申请" placeholder="搜索客户、项目、验收编号" defaultValue={search} onSearch={value => { setSearch(value); setPage(1); updateFinanceQuery({ application_search: value, application_page: undefined }); }} />}{canFilterStatus && <Select<BillingApplicationStatus> aria-label="开票申请状态" allowClear placeholder="全部状态" value={status} style={{ width: 170 }} options={Object.entries(labels).map(([value, label]) => ({ value, label }))} onChange={value => { setStatus(value); setPage(1); updateFinanceQuery({ application_status: value ?? "ALL", application_page: undefined }); }} />}{finance && <Button onClick={state.reload}>刷新</Button>}
+    {canSearch && <ControlledSearchInput aria-label="搜索开票申请" placeholder="搜索客户、项目、验收编号" value={search} onSearch={value => setQuery(prev => ({ ...prev, search: value, page: 1 }))} />}
+    {canFilterStatus && <Select<BillingApplicationStatus> aria-label="开票申请状态" allowClear placeholder="全部状态" value={status} style={{ width: 170 }} options={Object.entries(labels).map(([value, label]) => ({ value, label }))} onChange={value => setQuery(prev => ({ ...prev, status: value, page: 1 }))} />}
+    {hasFilters && <Button onClick={resetQuery}>清除条件</Button>}
+    {finance && <Button onClick={state.reload}>刷新</Button>}
   </FilterPanel>}>
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <><Typography.Paragraph>当前条件共 {state.data.count} 份申请</Typography.Paragraph><Table<BillingApplication> sticky={!finance} rowKey="id" dataSource={state.data.items} pagination={false} scroll={{ x: 1000 }} columns={[
       { title: "申请编号", render: (_, row) => `#${row.id}` }, { title: "客户", dataIndex: "customer_name", render: textValue }, { title: "公司主体", render: (_, row) => applicationCompanyLabel(row) }, { title: "验收批次", render: (_, row) => row.members.length }, { title: "金额（元）", dataIndex: "total_amount", render: textValue }, { title: "状态", render: (_, row) => <Space><Tag>{row.status ? labels[row.status] : "无权查看"}</Tag>{row.needs_reconfirmation && <Tag color="warning">需要重新安排</Tag>}</Space> },
       { title: "操作", render: (_, row) => <Button type="link" onClick={() => go(navigate, withFinanceReturnTo(`${finance ? "/finance" : ""}/billing-applications/${row.id}`))}>查看申请</Button> },
-    ]} /><Pagination current={page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={value => { setPage(value); updateFinanceQuery({ application_page: value }); }} /></>}
+    ]} /><Pagination current={page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={value => setQuery(prev => ({ ...prev, page: value }))} /></>}
   </EntityListPage>;
 }
 
@@ -148,7 +240,7 @@ export function BillingApplicationDetail({ id, projectId, finance = false, canMa
   const actions = [
     canManage && (finance ? application.can_return : application.can_cancel) && <Button key="close" danger={finance} onClick={() => openClosing(false)}>{finance ? "驳回申请" : "取消申请"}</Button>,
     finance && canManage && !application.needs_reconfirmation && application.can_complete_zero && <Button key="zero" onClick={() => openClosing(true)}>无需开票</Button>,
-    finance && application.invoice_id && <Button key="invoice" onClick={() => navigate(projectId !== undefined ? `/projects/${projectId}/finance/invoices/${application.invoice_id}` : `/invoices/${application.invoice_id}`)}>查看真实发票</Button>,
+    finance && application.invoice_id && <Button key="invoice" onClick={() => navigate(withFinanceReturnTo(projectId !== undefined ? `/projects/${projectId}/finance/invoices/${application.invoice_id}` : `/invoices/${application.invoice_id}`, back))}>查看真实发票</Button>,
     finance && canManage && !application.needs_reconfirmation && (application.can_create_invoice || (!application.company_confirmed && application.can_confirm_company && !application.can_complete_zero)) && <ApplicationInvoiceEditor key={`register:${id}:${application.version}`} application={application} onChanged={changed} onDenied={state.deny} />,
   ].filter(Boolean);
   const status = <Space size={6} wrap>{application.status ? <Tag color={statusColors[application.status]}>{labels[application.status]}</Tag> : <Tag>无权查看</Tag>}{application.needs_reconfirmation && <Tag color="warning">需要重新安排</Tag>}</Space>;

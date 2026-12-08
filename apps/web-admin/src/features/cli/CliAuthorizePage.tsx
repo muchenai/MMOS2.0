@@ -3,11 +3,12 @@ import { Alert, Button, Checkbox, Descriptions, Space, Typography } from 'antd';
 import { ObjectDetailPage, PageState } from '@mmos/ui';
 import { erpApi } from '../../shared/api/client';
 import { formatDateTime } from '../../shared/presentation/dateTime';
+import { spaLinkProps } from '../../shared/navigation/spaLink';
 import { cliFailure, scopeLabels, type DeviceInfo } from './presentation';
 
-interface Props { user: { display_name: string; employee_no: string }; requestId: string }
+interface Props { user: { display_name: string; employee_no: string }; requestId: string; navigate?: (path: string) => void }
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export function CliAuthorizePage({ user, requestId }: Props) {
+export function CliAuthorizePage({ user, requestId, navigate }: Props) {
   const validId = uuid.test(requestId);
   const [device, setDevice] = useState<DeviceInfo>();
   const [scopes, setScopes] = useState<string[]>([]);
@@ -74,7 +75,7 @@ export function CliAuthorizePage({ user, requestId }: Props) {
             title={device.status === 'APPROVED' || device.status === 'CLAIMED' ? '已授权，请返回终端继续。' : device.status === 'DENIED' ? '已拒绝此授权请求。' : expired || device.status === 'EXPIRED' ? '请求已过期，请在终端重新登录。' : '此请求已结束，请返回终端核实。'} />}
         </>}
       </>}
-      <Typography.Link href="/cli/devices">管理我的 CLI 委托</Typography.Link>
+      <Typography.Link {...spaLinkProps('/cli/devices', navigate)}>管理我的 CLI 委托</Typography.Link>
     </Space>
   </ObjectDetailPage>;
 }

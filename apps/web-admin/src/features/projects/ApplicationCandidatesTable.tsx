@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { Alert, Button, Table, Typography } from "antd";
 import { ProjectNameCell } from "@mmos/ui";
 import { FileTextOutlined } from "@ant-design/icons";
+import { useClampPage } from "../../shared/navigation/usePersistedState";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { CodeValue } from "../../shared/presentation/DataValue";
 import { formatDateTime } from "../../shared/presentation/dateTime";
@@ -15,20 +16,27 @@ export function ApplicationCandidatesTable({
   search,
   canClaim,
   pmoInitiation = false,
+  page: controlledPage,
+  onPageChange,
   navigate,
 }: {
   search: string;
   canClaim: boolean;
   pmoInitiation?: boolean;
+  page?: number;
+  onPageChange?: (page: number) => void;
   navigate: (path: string) => void;
 }) {
-  const [page, setPage] = useState(1);
+  const [localPage, setLocalPage] = useState(1);
+  const page = controlledPage ?? localPage;
+  const setPage = onPageChange ?? setLocalPage;
   const loader = useCallback(
     (signal: AbortSignal) =>
       api.applicationCandidates({ search, offset: (page - 1) * 20, limit: 20 }, signal),
     [search, page],
   );
-  const state = useResource(loader, { refreshOnPermissionsChanged: true });
+  const state = useResource(loader, { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
+  useClampPage(state.data?.count, page, 20, setPage);
 
   return (
     <>
@@ -48,10 +56,7 @@ export function ApplicationCandidatesTable({
             pageSize: 20,
             total: state.data.count,
             showSizeChanger: false,
-            onChange: (value) => {
-              setPage(value);
-              state.reload();
-            },
+            onChange: setPage,
           }}
           columns={[
             { title: "立项类型", width: 110, dataIndex: "project_type", render: value => value === "SUBPROJECT" ? "子项目立项" : "普通立项" },

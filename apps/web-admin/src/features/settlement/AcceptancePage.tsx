@@ -1,8 +1,10 @@
 import { FilePreviewLink } from "../../shared/files/FilePreviewLink";
 import { useCallback, useState } from "react";
-import { Alert, Button, Descriptions, Input, Modal, Pagination, Select, Space, Table, Tag } from "antd";
+import { Alert, Button, Descriptions, Modal, Pagination, Select, Space, Table, Tag } from "antd";
 import { CommercialListPage, ProjectNameCell, clickableRow } from "@mmos/ui";
+import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
 import { usePilotFilters } from "../../shared/navigation/pilotNavigation";
+import { useClampPage } from "../../shared/navigation/usePersistedState";
 import { FileTextOutlined, PlusOutlined } from "@ant-design/icons";
 import { useResource } from "../projects/useResource";
 import { useProjectTableDrag } from "../projects/useProjectTableDrag";
@@ -93,11 +95,13 @@ function AcceptanceReviewList({ capabilities, navigate, canCreate, canView = tru
   const [filters, setFilters] = usePilotFilters("acceptances");
   const dragHandlers = useProjectTableDrag();
   const { page, search, status, stage } = filters;
-  const [searchInput, setSearchInput] = useState(search);
   const [selected, setSelected] = useState<number>();
   const [creating, setCreating] = useState(false);
   const [createProject, setCreateProject] = useState<number>();
   const state = useResource(useCallback((signal: AbortSignal) => canView ? settlementApi.acceptances({ search, status, stage, offset: (page - 1) * 20, limit: 20 }, signal) : Promise.resolve(null), [search, status, stage, page, canView]), { refreshOnPermissionsChanged: true });
+  const clampPage = useCallback((nextPage: number) => setFilters(previous => ({ ...previous, page: nextPage })), [setFilters]);
+  useClampPage(state.data?.count, page, 20, clampPage, canView);
+  const hasFilters = Boolean(search) || Boolean(status) || stage !== "ALL";
   const [authority, setAuthority] = useState(capabilities);
   if (authority !== capabilities && !state.error) { setAuthority(capabilities); setSelected(undefined); setCreating(false); state.reload(); }
   if ((state.error && (selected !== undefined || creating)) || (!canView && selected !== undefined)) { setSelected(undefined); setCreating(false); setCreateProject(undefined); }
@@ -105,12 +109,12 @@ function AcceptanceReviewList({ capabilities, navigate, canCreate, canView = tru
   return <CommercialListPage label="验收管理"
     tabs={{ className: "acceptance-status-tabs", activeKey: stage, onChange: key => { setFilters(previous => ({ ...previous, stage: key as typeof stage, status: undefined, page: 1 })); }, items: [{ key: "ALL", label: "全部" }, { key: "REVIEW", label: "待审核" }, { key: "CHANGES", label: "待修改" }, { key: "ACCEPTED", label: "已通过" }] }}
     toolbar={<>
-      <Input.Search aria-label="搜索验收" placeholder="搜索验收编号、项目、客户、PM" allowClear value={searchInput}
-        onChange={event => setSearchInput(event.target.value)}
-        onSearch={value => { setSearchInput(value.trim()); setFilters(previous => ({ ...previous, search: value.trim(), page: 1 })); }} />
+      <ControlledSearchInput aria-label="搜索验收" placeholder="搜索验收编号、项目、客户、PM" value={search}
+        onSearch={value => setFilters(previous => ({ ...previous, search: value, page: 1 }))} />
       <Select aria-label="验收状态" placeholder="全部状态" allowClear value={status} style={{ minWidth: 140 }}
         onChange={value => setFilters(previous => ({ ...previous, status: value, stage: "ALL", page: 1 }))}
         options={Object.entries(labels).map(([value, label]) => ({ value, label }))} />
+      {hasFilters && <Button onClick={() => setFilters({ search: "", status: undefined, stage: "ALL", page: 1 })}>清除条件</Button>}
       {canCreate && !state.error && (!canView || state.data) && <Button className="commercial-toolbar-action" type="primary" icon={<PlusOutlined aria-hidden />}
         onClick={() => { setCreateProject(undefined); setCreating(true); }}>发起验收</Button>}
     </>}>

@@ -4,13 +4,23 @@ import type { Schema } from "../projects/api";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 import { formatDateTime } from "../../shared/presentation/dateTime";
+import { usePersistedState } from "../../shared/navigation/usePersistedState";
 import { routingApi } from "./api";
 import { RoutingEditor } from "./RoutingEditor";
 import { CandidateTable } from "./CandidateTable";
 import { quotationPolicyKinds, quotationPolicyModes } from "./policyLabels";
 export function QuotationPolicySettings() {
   const state = useResource(routingApi.quotationPolicies, { refreshOnPermissionsChanged: true });
-  const [selected, setSelected] = useState<Schema["QuotationPolicyOut"]["kind"]>("ORDINARY_QUOTATION");
+  const [selected, setSelected] = usePersistedState<Schema["QuotationPolicyOut"]["kind"]>(
+    "settings.quotationPolicy.kind",
+    "ORDINARY_QUOTATION",
+    {
+      normalize: (raw) =>
+        typeof raw === "string" && raw in quotationPolicyKinds
+          ? (raw as Schema["QuotationPolicyOut"]["kind"])
+          : "ORDINARY_QUOTATION",
+    },
+  );
   const [published, setPublished] = useState(false);
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const policy = state.data.items.find(row => row.kind === selected);

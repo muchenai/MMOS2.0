@@ -19,6 +19,34 @@ import { CommercialDetail } from "@mmos/ui";
 import { QuotationAmendmentRecords } from "./QuotationAmendmentReview";
 import { amendmentApi } from "./amendmentApi";
 import { QuotationPolicyNotice } from "../approval-routing/QuotationPolicyNotice";
+import { usePersistedEntityState } from "../../shared/navigation/usePersistedState";
+
+type QuotationDetailPersistedState = {
+  activeTab: string;
+  amendmentPage: number;
+};
+
+const DEFAULT_QUOTATION_DETAIL_STATE: QuotationDetailPersistedState = {
+  activeTab: "content",
+  amendmentPage: 1,
+};
+
+const VALID_QUOTATION_TABS = new Set(["content", "events", "history", "amendments", "source"]);
+
+function normalizeQuotationDetailState(
+  raw: unknown,
+  fallback: QuotationDetailPersistedState,
+): QuotationDetailPersistedState {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return fallback;
+  const obj = raw as Record<string, unknown>;
+  const activeTab = typeof obj.activeTab === "string" && VALID_QUOTATION_TABS.has(obj.activeTab)
+    ? obj.activeTab
+    : "content";
+  const amendmentPage = typeof obj.amendmentPage === "number" && Number.isInteger(obj.amendmentPage) && obj.amendmentPage >= 1
+    ? obj.amendmentPage
+    : 1;
+  return { activeTab, amendmentPage };
+}
 
 const actionLabels: Record<string, string> = { CREATE: "创建报价", EDIT: "修改草稿", SUBMIT: "提交报价", APPROVE: "通过报价", RETURN: "退回报价", AMEND: "报价修改生效", SIGNING_CONFIRMED: "签单确认" };
 
@@ -63,11 +91,27 @@ function Content({ projectId, onChanged, navigate }: { projectId: number; onChan
     return { context, project };
   }, [projectId]), { refreshOnPermissionsChanged: true });
   const [editing, setEditing] = useState(false);
-  const [activeTab, setActiveTab] = useState("content");
+  const [detailState, setDetailState] = usePersistedEntityState<QuotationDetailPersistedState>(
+    "detail.quotation",
+    projectId,
+    DEFAULT_QUOTATION_DETAIL_STATE,
+    { normalize: normalizeQuotationDetailState },
+  );
+  const setActiveTab = useCallback(
+    (activeTab: string) => setDetailState((current) => ({ ...current, activeTab })),
+    [setDetailState],
+  );
+  const setAmendmentPage = useCallback(
+    (amendmentPage: number) => setDetailState((current) => ({ ...current, amendmentPage })),
+    [setDetailState],
+  );
   const [historyId, setHistoryId] = useState<number | null>(null);
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const { context, project } = state.data;
   const quote = context.latest_quote;
+  const activeTab = detailState.activeTab === "amendments" && quote?.status !== "SUCCEEDED"
+    ? "content"
+    : detailState.activeTab;
   const changed = () => { setActiveTab("content"); setEditing(false); setHistoryId(null); refreshTodos(); state.reload(); onChanged(); };
   const canWrite = context.capabilities.can_create || context.capabilities.can_edit || context.capabilities.can_requote;
   const source = context.source;
@@ -108,7 +152,7 @@ function Content({ projectId, onChanged, navigate }: { projectId: number; onChan
         { key: "content", label: "报价内容", children: content },
         { key: "events", label: "处理记录", children: <section className="stage-detail-section">{quote ? <QuotationEvents quote={quote} /> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无处理记录" />}</section> },
         { key: "history", label: `历史报价（${context.history.length}）`, children: history },
-        ...(quote?.status === "SUCCEEDED" ? [{ key: "amendments", label: "报价修改记录", children: <section className="stage-detail-section"><QuotationAmendmentRecords projectId={projectId} navigate={navigate} onDenied={state.deny} />{navigate && <AdjustmentLink projectId={projectId} navigate={navigate} onDenied={state.deny} />}</section> }] : []),
+        ...(quote?.status === "SUCCEEDED" ? [{ key: "amendments", label: "报价修改记录", children: <section className="stage-detail-section"><QuotationAmendmentRecords projectId={projectId} page={detailState.amendmentPage} onPageChange={setAmendmentPage} navigate={navigate} onDenied={state.deny} />{navigate && <AdjustmentLink projectId={projectId} navigate={navigate} onDenied={state.deny} />}</section> }] : []),
         { key: "source", label: "关联信息", children: <section className="stage-detail-section" aria-label="项目关联字段">
           <h2>项目关联字段</h2>
           <dl className="quotation-source-grid">{[

@@ -24,11 +24,23 @@ export function financePage(key: string): number {
   const value = new URLSearchParams(window.location.search).get(key) || "1";
   return /^[1-9]\d{0,4}$/.test(value) ? Number(value) : 1;
 }
+export function financePageFromParams(params: URLSearchParams, key: string): number {
+  const value = params.get(key) || "1";
+  return /^[1-9]\d{0,4}$/.test(value) ? Number(value) : 1;
+}
+export function financeReturnPathname(): string | undefined {
+  const raw = new URLSearchParams(window.location.search).get("return_to");
+  return raw ? localUrl(raw)?.pathname : undefined;
+}
 export function updateFinanceQuery(values: Record<string, string | number | undefined>): void {
   const query = new URLSearchParams(window.location.search);
   for (const [key, value] of Object.entries(values)) {
     if (value == null || value === "") query.delete(key); else query.set(key, String(value));
   }
   const search = query.toString();
-  window.history.replaceState(window.history.state, "", window.location.pathname + (search ? `?${search}` : "") + window.location.hash);
+  const nextUrl = window.location.pathname + (search ? `?${search}` : "") + window.location.hash;
+  const currentUrl = window.location.pathname + window.location.search + window.location.hash;
+  if (nextUrl !== currentUrl) {
+    window.history.replaceState(window.history.state, "", nextUrl);
+  }
 }

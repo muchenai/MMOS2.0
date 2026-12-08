@@ -9,6 +9,7 @@ import { ResourceState } from "../projects/ResourceState";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { personName } from "../../shared/presentation/personName";
+import { updateFinanceQuery } from "../../shared/navigation/financeNavigation";
 import { ProjectSigningTodos } from "./ProjectSigningTodos";
 import { ProjectWorkItems } from "./ProjectWorkItems";
 import { InvoiceTodos } from "./InvoiceTodos";
@@ -92,16 +93,39 @@ function ApprovalList({ tab, navigate }: { tab: TodoTab; navigate: (path: string
   </>;
 }
 
+const TODO_CATEGORIES = ['APPROVAL', 'INVOICE', 'OPERATING', 'PROJECT_WORK', 'SIGNING'] as const;
+type TodoCategory = (typeof TODO_CATEGORIES)[number];
+
+function readExplicitTodoCategory(): TodoCategory | null {
+  if (typeof window === 'undefined') return null;
+  const value = new URLSearchParams(window.location.search).get('todo_category');
+  return value && (TODO_CATEGORIES as readonly string[]).includes(value) ? (value as TodoCategory) : null;
+}
+
 export function TodoList({ navigate, canManageSigning = false, canViewInvoiceTasks = false, canProcessInvoices = false }: { navigate: (path: string) => void; canManageSigning?: boolean; canViewInvoiceTasks?: boolean; canProcessInvoices?: boolean }) {
   const permissions = useResource(useCallback((signal: AbortSignal) => operatingTodoApi.capabilities(signal), []), { refreshOnPermissionsChanged: true });
   const caps = permissions.data;
   const canOperate = !!caps?.can_view && !(caps.is_finance && !(caps.can_submit || caps.can_comment));
   const canSupervise = canOperate && !!caps?.can_supervise;
-  const [scope, setScope] = useTodoChoice('scope', 'mine', ['mine', 'managers']);
+  const hasExplicitCategory = readExplicitTodoCategory() !== null;
+  const [scope, setScope] = useTodoChoice('scope', 'mine', ['mine', 'managers'], undefined, { forceInitial: hasExplicitCategory });
   const [managerTab, setManagerTab] = useTodoChoice('supervision', 'operating', ['operating', 'business']);
-  const [category, setCategory] = useTodoChoice('category', 'APPROVAL', ['APPROVAL', 'INVOICE', 'OPERATING', 'PROJECT_WORK', 'SIGNING'], 'todo_category');
+  const [category, setCategory] = useTodoChoice<TodoCategory>('category', 'APPROVAL', TODO_CATEGORIES, 'todo_category');
   const [tab, setTab] = useTodoChoice<TodoTab>('approval', 'PENDING', ['PENDING', 'HANDLED', 'INITIATED']);
   const [work, setWork] = useTodoChoice('work', 'ALL', ['ALL', 'STARTUP']);
+  useEffect(() => {
+    const onPopState = () => {
+      if (readExplicitTodoCategory() !== null) setScope('mine');
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [setScope]);
+  const changeCategory = useCallback((next: TodoCategory) => {
+    if (next !== 'INVOICE') {
+      updateFinanceQuery({ invoice_todo_search: undefined, invoice_todo_page: undefined });
+    }
+    setCategory(next);
+  }, [setCategory]);
   const active = (category === 'SIGNING' && !canManageSigning) || (category === 'OPERATING' && !canOperate) || (category === 'INVOICE' && !canViewInvoiceTasks) ? 'APPROVAL' : category;
   const supervising = scope === 'managers' && canSupervise && active !== 'INVOICE';
   const loadSummary = !supervising && active !== 'INVOICE';
@@ -124,19 +148,19 @@ export function TodoList({ navigate, canManageSigning = false, canViewInvoiceTas
     {hasSummaryCounts && !supervising && (
       <div className="todo-distribution" role="region" aria-label="待办分类分布">
         <span className="todo-distribution-total">当前待办共 {summary.count} 项：</span>
-        <Button type={active === 'APPROVAL' ? 'primary' : 'default'} size="small" onClick={() => setCategory('APPROVAL')}>
+        <Button type={active === 'APPROVAL' ? 'primary' : 'default'} size="small" onClick={() => changeCategory('APPROVAL')}>
           审批待办 {summary.approval}
         </Button>
         {canOperate && (
-          <Button type={active === 'OPERATING' ? 'primary' : 'default'} size="small" onClick={() => setCategory('OPERATING')}>
+          <Button type={active === 'OPERATING' ? 'primary' : 'default'} size="small" onClick={() => changeCategory('OPERATING')}>
             经营核对 {summary.operating}
           </Button>
         )}
-        <Button type={active === 'PROJECT_WORK' ? 'primary' : 'default'} size="small" onClick={() => setCategory('PROJECT_WORK')}>
+        <Button type={active === 'PROJECT_WORK' ? 'primary' : 'default'} size="small" onClick={() => changeCategory('PROJECT_WORK')}>
           项目事项 {summary.project_work}
         </Button>
         {canManageSigning && (
-          <Button type={active === 'SIGNING' ? 'primary' : 'default'} size="small" onClick={() => setCategory('SIGNING')}>
+          <Button type={active === 'SIGNING' ? 'primary' : 'default'} size="small" onClick={() => changeCategory('SIGNING')}>
             签单待办 {summary.signing}
           </Button>
         )}
@@ -156,7 +180,7 @@ export function TodoList({ navigate, canManageSigning = false, canViewInvoiceTas
       activeKey={supervising ? managerTab : active}
       onChange={value => {
         if (supervising) setManagerTab(value as typeof managerTab);
-        else setCategory(value as typeof category);
+        else changeCategory(value as TodoCategory);
       }}
       tabBarExtraContent={canSupervise && <Segmented
         aria-label="待办范围"
@@ -164,7 +188,7 @@ export function TodoList({ navigate, canManageSigning = false, canViewInvoiceTas
         options={[{ value: 'mine', label: '我的待办' }, { value: 'managers', label: '项目经理督办' }]}
         onChange={value => {
           setScope(value === 'managers' ? 'managers' : 'mine');
-          if (value === 'managers') setCategory('APPROVAL');
+          if (value === 'managers') changeCategory('APPROVAL');
         }}
       />}
       items={supervising ? [{ key: 'operating', label: '经营核对' }, { key: 'business', label: '业务待办' }] : [

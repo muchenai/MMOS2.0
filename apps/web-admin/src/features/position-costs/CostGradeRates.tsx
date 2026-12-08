@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, DatePicker, Form, Input, Modal, Table } from 'antd';
 import dayjs from 'dayjs';
 import { FilterPanel, ScrollableListPage } from '@mmos/ui';
+import { usePersistedState } from '../../shared/navigation/usePersistedState';
 import { ApiError, type Schema } from '../projects/api';
 import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
 import { ResourceState } from '../projects/ResourceState';
@@ -36,7 +37,10 @@ function GradeRateEditor({ grade, month, close, reload, deny }: {
 export function CostGradeRates({ allowMonthSelection, openHistory }: {
   allowMonthSelection: boolean; openHistory?: () => void;
 }) {
-  const [month, setMonth] = useState<string>();
+  const [month, setMonth] = usePersistedState<string | undefined>('finance.positionCosts.gradeMonth', undefined, {
+    enabled: allowMonthSelection,
+    normalize: (raw, fallback) => (typeof raw === 'string' && /^\d{4}-\d{2}$/.test(raw) ? raw : fallback),
+  });
   const [editing, setEditing] = useState<Grade>();
   useEffect(() => {
     const close = () => setEditing(undefined);

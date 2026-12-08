@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Card, Segmented } from 'antd';
+import { usePersistedState } from '../../shared/navigation/usePersistedState';
 import type { Project, Query, Row, View } from './api';
 import type { Operation } from './SchedulingActionModal';
 import { ProjectSidebar, type ProjectScope } from './ProjectSidebar';
@@ -30,22 +31,88 @@ type Props = {
   onDenied: (e: Error) => void;
 };
 
+type PersistedSchedulingViewState = {
+  projectScope: ProjectScope;
+  filters: Partial<Query>;
+  todo: RequestTodo | undefined;
+  page: number;
+  pageSize: number;
+};
+
+const VALID_PAGE_SIZES = new Set([10, 20, 50]);
+
+function normalizeSchedulingViewState(
+  raw: unknown,
+  fallback: PersistedSchedulingViewState,
+): PersistedSchedulingViewState {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return fallback;
+  const obj = raw as Record<string, unknown>;
+  const projectScope: ProjectScope =
+    obj.projectScope === 'published' ||
+    (typeof obj.projectScope === 'number' && Number.isSafeInteger(obj.projectScope) && obj.projectScope > 0)
+      ? obj.projectScope
+      : undefined;
+  const filters =
+    obj.filters && typeof obj.filters === 'object' && !Array.isArray(obj.filters)
+      ? (obj.filters as Partial<Query>)
+      : {};
+  const todo: RequestTodo | undefined =
+    obj.todo === 'confirm' || obj.todo === 'return' ? obj.todo : undefined;
+  const page =
+    typeof obj.page === 'number' && Number.isInteger(obj.page) && obj.page >= 1 ? obj.page : 1;
+  const pageSize =
+    typeof obj.pageSize === 'number' && VALID_PAGE_SIZES.has(obj.pageSize) ? obj.pageSize : 10;
+  return { projectScope, filters, todo, page, pageSize };
+}
+
 /** 单个视图的项目栏、筛选与列表；页签由所在页面负责。 */
 export function PersonnelLists(props: Props) {
-  const { view, projects } = props;
-  const [projectScope, setProjectScope] = useState<ProjectScope>(props.initialProject);
-  const [filters, setFilters] = useState<Partial<Query>>({});
+  const { view, projects, initialProject, initialTodo } = props;
+  const isDeepLink = props.arrangementId !== undefined || props.caseId !== undefined;
+  const [viewState, setViewState] = usePersistedState<PersistedSchedulingViewState>(
+    `scheduling.view.${view}`,
+    () => ({
+      projectScope: initialProject,
+      filters: {},
+      todo: initialTodo,
+      page: 1,
+      pageSize: 10,
+    }),
+    {
+      enabled: !isDeepLink,
+      normalize: (raw, fallback) => {
+        const normalized = normalizeSchedulingViewState(raw, fallback);
+        return {
+          ...normalized,
+          ...(initialProject !== undefined ? { projectScope: initialProject, page: 1 } : {}),
+          ...(initialTodo !== undefined ? { todo: initialTodo, page: 1 } : {}),
+        };
+      },
+    },
+  );
+  const { projectScope, filters, todo, page, pageSize } = viewState;
   const [drag, setDrag] = useState<Row[]>([]);
   const [managers, setManagers] = useState<{ id: number; name: string }[]>([]);
-  const [todo, setTodo] = useState<RequestTodo | undefined>(props.initialTodo);
   // 单条记录深链只查这一条，不叠加待办筛选。
   const todoFilter = view === 'requests' && !props.arrangementId;
+  const setPage = useCallback(
+    (nextPage: number) => setViewState((current) => ({ ...current, page: nextPage })),
+    [setViewState],
+  );
+  const setPageSize = useCallback(
+    (nextSize: number) => setViewState((current) => ({ ...current, pageSize: nextSize })),
+    [setViewState],
+  );
   const update = (patch: Partial<Query>) => {
-    setFilters((f) => ({ ...f, ...patch }));
+    setViewState((current) => ({
+      ...current,
+      filters: { ...current.filters, ...patch },
+      page: 1,
+    }));
     setDrag([]);
   };
   const selectProjectScope = (scope?: number | 'published') => {
-    setProjectScope(scope);
+    setViewState((current) => ({ ...current, projectScope: scope, page: 1 }));
     setDrag([]);
   };
   const project = typeof projectScope === 'number' ? projectScope : undefined;
@@ -88,7 +155,11 @@ export function PersonnelLists(props: Props) {
               options={todoOptions}
               value={todo ?? 'all'}
               onChange={(value) => {
-                setTodo(value === 'all' ? undefined : value);
+                setViewState((current) => ({
+                  ...current,
+                  todo: value === 'all' ? undefined : value,
+                  page: 1,
+                }));
                 setDrag([]);
               }}
             />
@@ -101,8 +172,12 @@ export function PersonnelLists(props: Props) {
           status={query.status}
           update={update}
           reset={() => {
-            clearShortcut();
-            setFilters({});
+            setViewState((current) => ({
+              ...current,
+              projectScope: current.projectScope === 'published' ? undefined : current.projectScope,
+              filters: {},
+              page: 1,
+            }));
             setDrag([]);
           }}
           managers={managers}
@@ -114,10 +189,13 @@ export function PersonnelLists(props: Props) {
         />
         <div className="ps-records">
           <ScheduleTable
-            key={JSON.stringify(query)}
             revision={props.revision}
             workspaceReady={props.workspaceReady}
             query={query}
+            page={page}
+            onPageChange={setPage}
+            pageSize={pageSize}
+            onPageSizeChange={setPageSize}
             projects={projects}
             open={props.open}
             navigate={props.navigate}

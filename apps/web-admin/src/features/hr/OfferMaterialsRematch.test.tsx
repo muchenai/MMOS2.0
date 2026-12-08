@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
+import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
+import { clearAllPersistedPageStates } from "../../shared/navigation/pageStateStore";
 import { ApiError, type Schema } from "../projects/api";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 import { OfferMaterialsPage } from "./OfferMaterialsPage";
@@ -39,6 +41,7 @@ it("shows the submitted identity, employee number and account association in the
   expect(within(identityRow).getByText("已关联")).toBeVisible();
 });
 beforeEach(() => {
+  clearAllPersistedPageStates();
   load.mockReset().mockResolvedValue({ count: 2, offer_sync_available: true, items: rows });
   issueManualLink.mockReset();
   retry.mockReset();
@@ -104,7 +107,9 @@ it("keeps the receipt visible after the record leaves a searched, paged pending 
   await screen.findByText("测试资料-2"); fireEvent.click(button(2));
   await waitFor(() => expect(screen.queryByText("测试资料-2")).not.toBeInTheDocument());
   expect(screen.getByRole("status")).toHaveTextContent("资料 #2 · 关联已更新。资料已按招聘编号关联到入职清单");
-  expect(load).toHaveBeenLastCalledWith("PENDING", "R", 25, expect.any(AbortSignal));
+  expect(load).toHaveBeenCalledWith("PENDING", "R", 25, expect.any(AbortSignal));
+  await waitFor(() => expect(load).toHaveBeenLastCalledWith("PENDING", "R", 0, expect.any(AbortSignal)));
+  expect(screen.getByRole("status")).toHaveTextContent("资料 #2 · 关联已更新");
 });
 it("keeps the confirmed row result if refreshing its list is temporarily unavailable", async () => {
   load.mockResolvedValueOnce({ count: 2, offer_sync_available: true, items: rows }).mockRejectedValueOnce(new Error("列表暂不可用"));
@@ -185,4 +190,36 @@ it("clips multi-item missing fields cell within its column without overflowing i
   expect(container).toHaveStyle({ overflow: "hidden", width: "100%" });
   expect(within(container).getByText("证件附件、学历证明附件 等")).toBeInTheDocument();
   expect(container.closest("td")).toHaveStyle({ overflow: "hidden" });
+});
+
+it("persists review search, status, page and active tab per account", async () => {
+  load.mockResolvedValue({ count: 30, offer_sync_available: true, items: rows });
+  const first = render(
+    <AppProviders>
+      <PilotNavigationProvider path="/hr/onboarding-materials" userId={1}>
+        <OfferMaterialsPage canReview canIssue />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  await screen.findByText("测试资料-2");
+  const search = screen.getByPlaceholderText("姓名、资料编号、招聘编号、员工编号或 Offer 来源");
+  fireEvent.change(search, { target: { value: "R-2" } });
+  fireEvent.keyDown(search, { key: "Enter", code: "Enter", keyCode: 13 });
+  fireEvent.click(await screen.findByTitle("2"));
+  await waitFor(() => expect(load).toHaveBeenLastCalledWith("all", "R-2", 25, expect.any(AbortSignal)));
+  first.unmount();
+
+  const restored = render(
+    <AppProviders>
+      <PilotNavigationProvider path="/hr/onboarding-materials" userId={1}>
+        <OfferMaterialsPage canReview canIssue />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  await screen.findByText("测试资料-2");
+  expect(screen.getByPlaceholderText("姓名、资料编号、招聘编号、员工编号或 Offer 来源")).toHaveValue("R-2");
+  expect(screen.getByTitle("2")).toHaveClass("ant-pagination-item-active");
+  fireEvent.click(screen.getByRole("button", { name: "清除条件" }));
+  await waitFor(() => expect(load).toHaveBeenLastCalledWith("all", "", 0, expect.any(AbortSignal)));
+  restored.unmount();
 });

@@ -70,6 +70,7 @@ const capabilities = {
   },
 };
 beforeEach(() => {
+  sessionStorage.clear();
   vi.clearAllMocks();
   mocks.workspace.mockResolvedValue({
     count: 21,
@@ -504,4 +505,41 @@ it("ignores older option searches and clears options on permission revocation", 
   mocks.workspace.mockRejectedValue(new ApiError(403, "denied"));
   await act(async () => { window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)); });
   await waitFor(() => expect(screen.queryByText("P99 · new-result")).not.toBeInTheDocument());
+});
+
+it("persists selected project option label across remount and clears all filters", async () => {
+  const renderPage = () => (
+    <AppProviders>
+      <PilotNavigationProvider path="/outputs" userId={7}>
+        <OutputPage capabilities={capabilities} navigate={vi.fn()} />
+      </PilotNavigationProvider>
+    </AppProviders>
+  );
+  const view = render(renderPage());
+  await screen.findByText("语音标注");
+  fireEvent.mouseDown(screen.getByLabelText("产出项目筛选"));
+  fireEvent.click(
+    await screen.findByText("P12 · 语音标注", {
+      selector: ".ant-select-item-option-content",
+    }),
+  );
+  await waitFor(() =>
+    expect(mocks.workspace).toHaveBeenLastCalledWith(
+      expect.objectContaining({ project_id: 12, offset: 0 }),
+      expect.any(AbortSignal),
+    ),
+  );
+  view.unmount();
+
+  // Remount with empty workspace option page — persisted selectedOption keeps label intact.
+  mocks.workspace.mockResolvedValue({ count: 0, items: [] });
+  render(renderPage());
+  expect(await screen.findByText("P12 · 语音标注")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "清除条件" }));
+  await waitFor(() =>
+    expect(mocks.workspace).toHaveBeenLastCalledWith(
+      expect.objectContaining({ project_id: undefined, search: "", source_status: "", sync_status: "", offset: 0 }),
+      expect.any(AbortSignal),
+    ),
+  );
 });

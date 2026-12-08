@@ -2,7 +2,13 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { expect, it } from "vitest";
 import { PilotNavigationProvider } from "./PilotNavigationProvider";
-import { usePilotFilters, useProjectListReturn, useQuotationReturn } from "./pilotNavigation";
+import {
+  usePilotFilters,
+  useProjectBackTarget,
+  useProjectListReturn,
+  useQuotationReturn,
+  useReturnOrigin,
+} from "./pilotNavigation";
 import { initialPilotFilters } from "./pilotNavigation";
 import { BEFORE_NAVIGATE, canLeavePage } from "../navigationGuard";
 
@@ -109,4 +115,53 @@ it.each(["/trials", "/trials/12"])("returns a quotation to its trial source %s",
   const view = render(<PilotNavigationProvider path={path}><QuotationReturn /></PilotNavigationProvider>);
   view.rerender(<PilotNavigationProvider path="/quotations/12"><QuotationReturn /></PilotNavigationProvider>);
   expect(screen.getByRole("status")).toHaveTextContent(path);
+});
+
+function PersonOrigin({ id }: { id: number }) {
+  const origin = useReturnOrigin(`person:${id}`);
+  return <output>{origin?.path ?? "/people"}</output>;
+}
+
+function ProjectBack({ id }: { id: number }) {
+  const target = useProjectBackTarget(id);
+  return <output>{`${target.label}:${target.path}`}</output>;
+}
+
+it("preserves return origins across nested detail round-trips without bounce-back loops", () => {
+  sessionStorage.clear();
+  const view = render(
+    <PilotNavigationProvider userId={11} path="/project-people">
+      <PersonOrigin id={42} />
+    </PilotNavigationProvider>,
+  );
+  view.rerender(
+    <PilotNavigationProvider userId={11} path="/people/42" previousLocation="/project-people?view=requests">
+      <PersonOrigin id={42} />
+    </PilotNavigationProvider>,
+  );
+  expect(screen.getByRole("status")).toHaveTextContent("/project-people?view=requests");
+
+  // Drill into approval detail from person detail, then return back to person detail.
+  view.rerender(
+    <PilotNavigationProvider userId={11} path="/hr-approvals/CODE-1" previousLocation="/people/42">
+      <PersonOrigin id={42} />
+    </PilotNavigationProvider>,
+  );
+  view.rerender(
+    <PilotNavigationProvider userId={11} path="/people/42" previousLocation="/hr-approvals/CODE-1">
+      <PersonOrigin id={42} />
+    </PilotNavigationProvider>,
+  );
+  expect(screen.getByRole("status")).toHaveTextContent("/project-people?view=requests");
+  sessionStorage.clear();
+});
+
+it("keeps project list return origin through uppercase startup and nested finance paths", () => {
+  const view = render(<PilotNavigationProvider path="/applications"><ProjectBack id={12} /></PilotNavigationProvider>);
+  view.rerender(<PilotNavigationProvider path="/projects/12" previousLocation="/applications"><ProjectBack id={12} /></PilotNavigationProvider>);
+  expect(screen.getByRole("status")).toHaveTextContent("返回立项申请:/applications");
+  view.rerender(<PilotNavigationProvider path="/projects/12/startup/OUTPUT" previousLocation="/projects/12"><ProjectBack id={12} /></PilotNavigationProvider>);
+  expect(screen.getByRole("status")).toHaveTextContent("返回立项申请:/applications");
+  view.rerender(<PilotNavigationProvider path="/projects/12/finance/invoices/99" previousLocation="/projects/12/startup/OUTPUT"><ProjectBack id={12} /></PilotNavigationProvider>);
+  expect(screen.getByRole("status")).toHaveTextContent("返回立项申请:/applications");
 });

@@ -2,6 +2,8 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { beforeEach, expect, it, vi } from "vitest";
 import { ConfigProvider } from "antd";
 import type { ReactNode } from "react";
+import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
+import { clearAllPersistedPageStates } from "../../shared/navigation/pageStateStore";
 import { ExternalPeoplePage, ExternalPersonDetail } from "./ExternalPeople";
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
@@ -12,6 +14,8 @@ const detail = { ...person, sources: [{ id: 8, project_id: 1, project_code: "P00
 const managedDetail = { ...detail, can_manage: true, can_verify: true, can_merge: true, can_split: true };
 const mount = (component: ReactNode) => render(<ConfigProvider theme={{ token: { motion: false } }}>{component}</ConfigProvider>);
 beforeEach(() => {
+  clearAllPersistedPageStates();
+  window.history.replaceState(null, "", "/external-people");
   get.mockReset(); post.mockReset();
   get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/facts") ? { count: 1, items: detail.facts } : path.endsWith("/{subject_id}") ? detail : { count: 1, items: [person] })));
 });
@@ -202,4 +206,62 @@ it("resolves a visible project conflict with the displayed version and preserves
     params: { path: { subject_id: 3 } }, body: { version: 4, project_id: 1, reason: '已核对当前实际工作项目' },
   });
   expect(dialog.getByRole('textbox', { name: '操作原因' })).toHaveValue('已核对当前实际工作项目');
+});
+
+it("persists filters and cached project label across unmount, respects explicit URL project_id, isolates accounts, and resets cleanly", async () => {
+  get.mockImplementation(async (path: string) => ok(
+    path.endsWith("/projects")
+      ? { count: 1, items: [{ project_id: 42, project_name: "可见项目" }] }
+      : { count: 25, items: [person] },
+  ));
+  const renderPage = (userId: number, showList: boolean) => (
+    <ConfigProvider theme={{ token: { motion: false } }}>
+      <PilotNavigationProvider key={userId} path={showList ? "/external-people" : "/external-people/3"} userId={userId}>
+        {showList ? <ExternalPeoplePage navigate={vi.fn()} /> : <div data-testid="detail" />}
+      </PilotNavigationProvider>
+    </ConfigProvider>
+  );
+  const view = render(renderPage(1, true));
+  await screen.findByText("EXT0003");
+  fireEvent.change(screen.getByRole("searchbox", { name: "搜索外部人员" }), { target: { value: "张三" } });
+  fireEvent.keyDown(screen.getByRole("searchbox", { name: "搜索外部人员" }), { key: "Enter" });
+  fireEvent.click(screen.getByText("参与历史", { exact: true }));
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "筛选项目" }));
+  fireEvent.click(await screen.findByText("可见项目"));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(
+    "/api/v1/annotation-projects/external-people",
+    expect.objectContaining({ params: { query: { search: "张三", current_only: false, offset: 0, limit: 20, project_id: 42 } } }),
+  ));
+
+  // Unmount to detail and remount -> cached label "可见项目" renders without flashing "项目 #42"
+  view.rerender(renderPage(1, false));
+  expect(screen.getByTestId("detail")).toBeInTheDocument();
+  view.rerender(renderPage(1, true));
+  await waitFor(() => expect(screen.getByRole("searchbox", { name: "搜索外部人员" })).toHaveValue("张三"));
+  expect(screen.getByText("可见项目")).toBeInTheDocument();
+  expect(screen.queryByText("项目 #42")).not.toBeInTheDocument();
+  expect(get).toHaveBeenLastCalledWith(
+    "/api/v1/annotation-projects/external-people",
+    expect.objectContaining({ params: { query: { search: "张三", current_only: false, offset: 0, limit: 20, project_id: 42 } } }),
+  );
+
+  // Account switch isolates persisted filters
+  view.rerender(renderPage(2, true));
+  await waitFor(() => expect(screen.getByRole("searchbox", { name: "搜索外部人员" })).toHaveValue(""));
+  expect(screen.queryByText("可见项目")).not.toBeInTheDocument();
+
+  // Explicit URL ?project_id=99 overrides persisted state, and 重置筛选 resets current_only=true and clears URL param
+  view.unmount();
+  window.history.replaceState(null, "", "/external-people?project_id=99");
+  render(renderPage(1, true));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(
+    "/api/v1/annotation-projects/external-people",
+    expect.objectContaining({ params: { query: expect.objectContaining({ project_id: 99, offset: 0 }) } }),
+  ));
+  fireEvent.click(screen.getByRole("button", { name: "重置筛选" }));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(
+    "/api/v1/annotation-projects/external-people",
+    expect.objectContaining({ params: { query: { search: "", current_only: true, offset: 0, limit: 20 } } }),
+  ));
+  expect(window.location.search).toBe("");
 });

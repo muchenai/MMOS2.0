@@ -1,8 +1,9 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { Alert, Button, DatePicker, Descriptions, Drawer, Empty, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Typography } from 'antd';
-import type { Dayjs } from 'dayjs';
+import dayjs, { type Dayjs } from 'dayjs';
 import { EntityListPage, FilterPanel } from '@mmos/ui';
 import { formatDateTime } from '../../shared/presentation/dateTime';
+import { useClampPage, usePersistedState } from '../../shared/navigation/usePersistedState';
 import { employmentTypeLabel } from './employmentTypeLabels';
 import { ResourceState } from '../projects/ResourceState';
 import { useMutation, useResource } from '../projects/useResource';
@@ -10,6 +11,54 @@ import { hrApi, type ContractRenewalDiscoveryResult, type ContractRenewalPage, t
 import { RenewalExecutionActions } from './RenewalExecutionActions';
 
 type RenewalTab = 'intern' | 'full-time';
+type RenewalDates = [string | null, string | null] | null;
+type RenewalTabFilters = {
+  search: string;
+  stage: string;
+  dates: RenewalDates;
+  page: number;
+};
+type RenewalsPageState = {
+  activeTab: RenewalTab;
+  intern: RenewalTabFilters;
+  'full-time': RenewalTabFilters;
+};
+
+const DEFAULT_TAB_FILTERS: RenewalTabFilters = { search: '', stage: '', dates: null, page: 1 };
+const DEFAULT_RENEWALS_STATE: RenewalsPageState = {
+  activeTab: 'intern',
+  intern: DEFAULT_TAB_FILTERS,
+  'full-time': DEFAULT_TAB_FILTERS,
+};
+
+function isOptionalDate(value: unknown): value is string | null {
+  return value === null || (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && dayjs(value).isValid());
+}
+
+function normalizeRenewalTabFilters(raw: unknown): RenewalTabFilters {
+  if (!raw || typeof raw !== 'object') return DEFAULT_TAB_FILTERS;
+  const candidate = raw as Partial<RenewalTabFilters>;
+  const dates: RenewalDates =
+    Array.isArray(candidate.dates) && candidate.dates.length === 2 && isOptionalDate(candidate.dates[0]) && isOptionalDate(candidate.dates[1])
+      ? [candidate.dates[0], candidate.dates[1]]
+      : null;
+  return {
+    search: typeof candidate.search === 'string' ? candidate.search : '',
+    stage: typeof candidate.stage === 'string' ? candidate.stage : '',
+    dates,
+    page: typeof candidate.page === 'number' && Number.isInteger(candidate.page) && candidate.page >= 1 ? candidate.page : 1,
+  };
+}
+
+function normalizeRenewalsState(raw: unknown, fallback: RenewalsPageState): RenewalsPageState {
+  if (!raw || typeof raw !== 'object') return fallback;
+  const candidate = raw as Partial<RenewalsPageState>;
+  return {
+    activeTab: candidate.activeTab === 'full-time' ? 'full-time' : 'intern',
+    intern: normalizeRenewalTabFilters(candidate.intern),
+    'full-time': normalizeRenewalTabFilters(candidate['full-time']),
+  };
+}
 
 const stageOptions = [
   ['待人事核对', '待人事核对'],
@@ -92,26 +141,46 @@ const reminderRecipientLabels: Record<string, string> = {
   EMPLOYEE: '员工',
 };
 
-function RenewalList({ tab, canManage, canViewOriginal }: { tab: RenewalTab; canManage: boolean; canViewOriginal: boolean }) {
-  const [search, setSearch] = useState('');
-  const [stage, setStage] = useState('');
-  const [dates, setDates] = useState<[Dayjs | null, Dayjs | null] | null>(null);
-  const [page, setPage] = useState(1);
+function RenewalList({
+  tab,
+  filters,
+  onFiltersChange,
+  onClearFilters,
+  canManage,
+  canViewOriginal,
+}: {
+  tab: RenewalTab;
+  filters: RenewalTabFilters;
+  onFiltersChange: (patch: Partial<RenewalTabFilters>) => void;
+  onClearFilters: () => void;
+  canManage: boolean;
+  canViewOriginal: boolean;
+}) {
+  const { search, stage, dates, page } = filters;
+  const pickerDates = useMemo<[Dayjs | null, Dayjs | null] | null>(
+    () => (dates && (dates[0] || dates[1]) ? [dates[0] ? dayjs(dates[0]) : null, dates[1] ? dayjs(dates[1]) : null] : null),
+    [dates],
+  );
   const query = useMemo<ContractRenewalQuery>(() => ({
     search,
     employee_type: tab === 'intern' ? 'INTERN' : 'FULL_TIME',
     stage: stage || undefined,
-    original_ends_from: dates?.[0]?.format('YYYY-MM-DD'),
-    original_ends_to: dates?.[1]?.format('YYYY-MM-DD'),
+    original_ends_from: dates?.[0] ?? undefined,
+    original_ends_to: dates?.[1] ?? undefined,
     offset: (page - 1) * 20,
     limit: 20,
   }), [dates, page, search, stage, tab]);
   const load = useCallback((signal: AbortSignal) => hrApi.contractRenewals(query, signal), [query]);
   const state = useResource(load, { refreshOnPermissionsChanged: true });
   const data = state.data;
+  const handleClampPage = useCallback((nextPage: number) => {
+    onFiltersChange({ page: nextPage });
+  }, [onFiltersChange]);
+  useClampPage(data?.count, page, 20, handleClampPage);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const discovery = useMutation();
   const [discoveryResult, setDiscoveryResult] = useState<ContractRenewalDiscoveryResult>();
+  const hasFilters = Boolean(search || stage || dates?.[0] || dates?.[1]);
 
   return <>
     <Alert
@@ -134,12 +203,13 @@ function RenewalList({ tab, canManage, canViewOriginal }: { tab: RenewalTab; can
         {item.person_name || item.employee_no || `记录 ${item.id}`}
       </Button>)}{data.review_count > (data.review_items?.length ?? 0) && <span>可按姓名或员工编号搜索其余记录</span>}</Space>}
       style={{ marginBottom: 16 }} />}
-    <FilterPanel>
+    <FilterPanel onClear={hasFilters ? onClearFilters : undefined}>
       <Input
+        allowClear
         aria-label="姓名或员工编号"
         placeholder="姓名或员工编号"
         value={search}
-        onChange={event => { setPage(1); setSearch(event.target.value); }}
+        onChange={event => onFiltersChange({ page: 1, search: event.target.value })}
       />
       <Select
         allowClear
@@ -147,13 +217,19 @@ function RenewalList({ tab, canManage, canViewOriginal }: { tab: RenewalTab; can
         placeholder="办理状态"
         value={stage || undefined}
         options={stageOptions.map(([value, label]) => ({ value, label }))}
-        onChange={value => { setPage(1); setStage(value || ''); }}
+        onChange={value => onFiltersChange({ page: 1, stage: value || '' })}
         style={{ minWidth: 140 }}
       />
       <DatePicker.RangePicker
         aria-label="原合同到期日期"
-        value={dates}
-        onChange={value => { setPage(1); setDates(value as [Dayjs | null, Dayjs | null] | null); }}
+        value={pickerDates}
+        onChange={value => {
+          const next: RenewalDates =
+            value && (value[0] || value[1])
+              ? [value[0]?.format('YYYY-MM-DD') ?? null, value[1]?.format('YYYY-MM-DD') ?? null]
+              : null;
+          onFiltersChange({ page: 1, dates: next });
+        }}
         placeholder={['原合同到期起', '原合同到期止']}
       />
     </FilterPanel>
@@ -163,7 +239,7 @@ function RenewalList({ tab, canManage, canViewOriginal }: { tab: RenewalTab; can
       rowKey="id"
       loading={state.loading}
       dataSource={data.items}
-      pagination={{ current: page, pageSize: 20, total: data.count, showSizeChanger: false, onChange: setPage }}
+      pagination={{ current: page, pageSize: 20, total: data.count, showSizeChanger: false, onChange: nextPage => onFiltersChange({ page: nextPage }) }}
       scroll={{ x: 1050 }}
       columns={[
         {
@@ -551,10 +627,58 @@ function RenewalDetailDrawer({ renewalId, onClose, onChanged, canManage, canView
 }
 
 export default function ContractRenewalsPage({ canManage = true, canViewOriginal = true }: { canManage?: boolean; canViewOriginal?: boolean }) {
+  const [pageState, setPageState] = usePersistedState<RenewalsPageState>(
+    'hr.renewals',
+    DEFAULT_RENEWALS_STATE,
+    { normalize: normalizeRenewalsState },
+  );
+  const updateTabFilters = useCallback(
+    (tab: RenewalTab, patch: Partial<RenewalTabFilters>) => {
+      setPageState(prev => ({ ...prev, [tab]: { ...prev[tab], ...patch } }));
+    },
+    [setPageState],
+  );
+  const clearTabFilters = useCallback(
+    (tab: RenewalTab) => {
+      setPageState(prev => ({ ...prev, [tab]: DEFAULT_TAB_FILTERS }));
+    },
+    [setPageState],
+  );
   return <EntityListPage title="续签管理">
-    <Tabs defaultActiveKey="intern" destroyOnHidden items={[
-      { key: 'intern', label: '实习生续签', children: <RenewalList tab="intern" canManage={canManage} canViewOriginal={canViewOriginal} /> },
-      { key: 'full-time', label: '全职员工续签', children: <RenewalList tab="full-time" canManage={canManage} canViewOriginal={canViewOriginal} /> },
-    ]} />
+    <Tabs
+      activeKey={pageState.activeTab}
+      onChange={key => setPageState(prev => ({ ...prev, activeTab: key === 'full-time' ? 'full-time' : 'intern' }))}
+      destroyOnHidden
+      items={[
+        {
+          key: 'intern',
+          label: '实习生续签',
+          children: (
+            <RenewalList
+              tab="intern"
+              filters={pageState.intern}
+              onFiltersChange={patch => updateTabFilters('intern', patch)}
+              onClearFilters={() => clearTabFilters('intern')}
+              canManage={canManage}
+              canViewOriginal={canViewOriginal}
+            />
+          ),
+        },
+        {
+          key: 'full-time',
+          label: '全职员工续签',
+          children: (
+            <RenewalList
+              tab="full-time"
+              filters={pageState['full-time']}
+              onFiltersChange={patch => updateTabFilters('full-time', patch)}
+              onClearFilters={() => clearTabFilters('full-time')}
+              canManage={canManage}
+              canViewOriginal={canViewOriginal}
+            />
+          ),
+        },
+      ]}
+    />
   </EntityListPage>;
 }
