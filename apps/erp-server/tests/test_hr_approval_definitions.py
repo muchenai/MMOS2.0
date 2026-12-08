@@ -163,6 +163,8 @@ def test_directory_keeps_authorized_legacy_history_readable(catalog_roster, dire
     response = catalog_roster.client.get(CATALOG)
     assert response.status_code == 200
     items = response.json()["items"]
-    assert {row["records_query_type"] for row in items if row["can_read_records"]} == QUERY_TYPES
+    assert {row["records_query_type"] for row in items if row["can_read_records"]} == (
+        QUERY_TYPES - {"LEAVE", "OVERTIME"}
+    )
     records = catalog_roster.client.get(BASE, {"approval_type": "RESIGNATION"}).json()
     assert [row["latest_event_id"] for row in records["items"]] == [older.pk]

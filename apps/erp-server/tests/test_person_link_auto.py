@@ -286,13 +286,13 @@ def test_scan_auto_reconciles_review_required_without_mutating_conflict(case, se
     )
 
 
-def test_auto_link_isolates_name_mismatch_applies_cooldown_and_retries_after_hr_edit(
+def test_auto_link_isolates_duplicate_employee_no_applies_cooldown_and_retries_after_hr_edit(
     case, settings, django_capture_on_commit_callbacks
 ):
     settings.FEISHU_PERSON_AUTO_LINK_ENABLED = True
     _mark_linked(case, case.owner)
-    case.person.name = "Alice-Old"
-    case.person.save(update_fields=["name"])
+    case.person.employee_no = "E-DUP"
+    case.person.save(update_fields=["employee_no"])
     charlie = Person.objects.create(company=case.company, employee_no="E-003", name="Charlie")
 
     calls = []
@@ -305,6 +305,20 @@ def test_auto_link_isolates_name_mismatch_applies_cooldown_and_retries_after_hr_
                     employee_no="E-001",
                     name="Alice",
                     open_id="ou_l_alice",
+                ),
+                _feishu_user(
+                    "granular-tests",
+                    user_id="u-dup-1",
+                    employee_no="E-DUP",
+                    name="Dup One",
+                    open_id="ou_l_dup1",
+                ),
+                _feishu_user(
+                    "granular-tests",
+                    user_id="u-dup-2",
+                    employee_no="E-DUP",
+                    name="Dup Two",
+                    open_id="ou_l_dup2",
                 ),
                 _feishu_user(
                     "granular-tests",
@@ -321,6 +335,20 @@ def test_auto_link_isolates_name_mismatch_applies_cooldown_and_retries_after_hr_
                     employee_no="E-001",
                     name="Alice",
                     open_id="ou_h_alice",
+                ),
+                _feishu_user(
+                    "hr-tests",
+                    user_id="u-dup-1",
+                    employee_no="E-DUP",
+                    name="Dup One",
+                    open_id="ou_h_dup1",
+                ),
+                _feishu_user(
+                    "hr-tests",
+                    user_id="u-dup-2",
+                    employee_no="E-DUP",
+                    name="Dup Two",
+                    open_id="ou_h_dup2",
                 ),
                 _feishu_user(
                     "hr-tests",
@@ -342,7 +370,8 @@ def test_auto_link_isolates_name_mismatch_applies_cooldown_and_retries_after_hr_
         "UNLINKED"
     )
     alice_item = PersonIdentityLinkItem.objects.filter(person=case.person).order_by("-pk").first()
-    assert alice_item.classification == "BLOCKED" and alice_item.error_code == "NAME_MISMATCH"
+    assert alice_item.classification == "BLOCKED"
+    assert alice_item.error_code == "DUPLICATE_EMPLOYEE_NO"
 
     # Immediate second scan skips blocked Alice within cooldown (0 HTTP calls).
     calls_before = len(calls)
@@ -350,10 +379,10 @@ def test_auto_link_isolates_name_mismatch_applies_cooldown_and_retries_after_hr_
     assert second["state"] == "idle"
     assert len(calls) == calls_before
 
-    # When HR fixes Alice's name via save_person, on_commit requests auto-link and digest changes.
+    # When HR fixes Alice's employee_no via save_person, on_commit queues auto-link.
     grant_operation(case.owner, "hr.edit_person")
     with django_capture_on_commit_callbacks(execute=False) as callbacks:
-        hr_services.save_person(case.actor, {"name": "Alice"}, person_id=case.person.pk)
+        hr_services.save_person(case.actor, {"employee_no": "E-001"}, person_id=case.person.pk)
     assert len(callbacks) == 1
     third = services.auto_link_people([case.person.pk], transport=transport)
     assert third["applied"] == 1

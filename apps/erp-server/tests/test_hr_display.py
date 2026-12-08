@@ -760,11 +760,14 @@ class FormDetailClient:
         return self.payload
 
 
-def test_leave_detail_is_read_only_and_reaches_the_person_approval_list(roster):
+def test_leave_detail_is_read_only_and_reaches_the_person_approval_list(roster, settings):
     from modules.integration.feishu.attendance_forms import LEAVE_CODE
     from modules.integration.models import ApprovalDisplayMetadata
 
     r = roster
+    settings.FEISHU_APPROVAL_APP_PROFILE = "hr"
+    settings.FEISHU_HR_APP_ID = r.config.app_id
+    settings.FEISHU_HR_APP_SECRET = "synthetic-secret"
     allow(r)
     row = event(r, instance="leave-1", approval_code=LEAVE_CODE)
     map_person(r)
@@ -808,10 +811,13 @@ def test_leave_detail_is_read_only_and_reaches_the_person_approval_list(roster):
     assert not PersonnelChange.objects.exists()
 
 
-def test_overtime_without_a_worker_widget_belongs_to_the_initiator(roster):
+def test_overtime_without_a_worker_widget_belongs_to_the_initiator(roster, settings):
     from modules.integration.feishu.attendance_forms import OVERTIME_CODE
 
     r = roster
+    settings.FEISHU_APPROVAL_APP_PROFILE = "hr"
+    settings.FEISHU_HR_APP_ID = r.config.app_id
+    settings.FEISHU_HR_APP_SECRET = "synthetic-secret"
     allow(r)
     row = event(r, instance="overtime-1", approval_code=OVERTIME_CODE)
     map_person(r)
@@ -829,10 +835,13 @@ def test_overtime_without_a_worker_widget_belongs_to_the_initiator(roster):
     assert detail["form_detail"]["duration"] == "2"
 
 
-def test_overtime_uses_the_declared_worker_contact_when_present(roster):
+def test_overtime_uses_the_declared_worker_contact_when_present(roster, settings):
     from modules.integration.feishu.approval_field_mapping import DISPLAY_MAPPINGS
 
     r = roster
+    settings.FEISHU_APPROVAL_APP_PROFILE = "hr"
+    settings.FEISHU_HR_APP_ID = r.config.app_id
+    settings.FEISHU_HR_APP_SECRET = "synthetic-secret"
     allow(r)
     map_person(r)
     code = DISPLAY_MAPPINGS["OVERTIME"].approval_code
@@ -858,10 +867,13 @@ def test_overtime_uses_the_declared_worker_contact_when_present(roster):
     assert r.client.get(f"{BASE}/overtime-2").json()["person_id"] == r.person.pk
 
 
-def test_failed_detail_read_hides_form_fields_without_blocking_the_record(roster):
+def test_failed_detail_read_hides_form_fields_without_blocking_the_record(roster, settings):
     from modules.integration.feishu.attendance_forms import LEAVE_CODE
 
     r = roster
+    settings.FEISHU_APPROVAL_APP_PROFILE = "hr"
+    settings.FEISHU_HR_APP_ID = r.config.app_id
+    settings.FEISHU_HR_APP_SECRET = "synthetic-secret"
     allow(r)
     row = event(r, instance="leave-2", approval_code=LEAVE_CODE)
     map_person(r)
