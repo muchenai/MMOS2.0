@@ -191,7 +191,6 @@ def _expected_subject(event, payload, receipt):
             union_id=receipt["union_id"],
             employee_no_snapshot=receipt["employee_no"],
             person__employee_no=receipt["employee_no"],
-            person__name=receipt["name"],
             person__company_id=receipt["company_id"],
             person__person_type=receipt["person_type"],
         ).exists()
