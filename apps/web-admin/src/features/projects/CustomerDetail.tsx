@@ -10,6 +10,7 @@ import { useMutation, useResource } from "./useResource";
 import { CodeValue } from "../../shared/presentation/DataValue";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { financeReturnTo } from "../../shared/navigation/financeNavigation";
+import { usePersistedEntityState } from "../../shared/navigation/usePersistedState";
 
 import { CustomerCompanies } from "./CustomerCompanies";
 import { CustomerContacts, CustomerProjects } from "./CustomerContacts";
@@ -23,8 +24,18 @@ export function CustomerDetail({ id, capabilities, navigate }: { id: number; cap
   return <LoadedCustomer key={id} customer={state.data} capabilities={capabilities} onBack={onBack} reload={state.reload} deny={state.deny} />;
 }
 
+const CUSTOMER_DETAIL_TABS = new Set(["details", "companies", "contacts", "projects"]);
+
 function LoadedCustomer({ customer, capabilities, onBack, reload, deny }: { customer: Customer; capabilities: Capabilities; onBack: () => void; reload: () => void; deny: (error: Error) => void }) {
   const [editing, setEditing] = useState(false);
+  const [activeTab, setActiveTab] = usePersistedEntityState<string>(
+    "detail.customer",
+    customer.customer_id,
+    "details",
+    {
+      normalize: (raw, fallback) => (typeof raw === "string" && CUSTOMER_DETAIL_TABS.has(raw) ? raw : fallback),
+    },
+  );
   const canEdit = hasBusinessAccess(capabilities, "annotation.edit_customer") && ["customer_name", "requires_quotation_signing"].some(key => canEditField(customer.field_access, key));
   if (editing && !canEdit) setEditing(false);
   return <ObjectDetailPage title={customer.customer_name ?? "客户详情"} back={{ label: "返回客户台账", onClick: onBack }} actions={<Space wrap>
@@ -35,7 +46,7 @@ function LoadedCustomer({ customer, capabilities, onBack, reload, deny }: { cust
       { key: "prefix", label: "项目编号前缀", children: <CodeValue value={customer.project_prefix} /> },
       { key: "created", label: "创建时间", children: formatDateTime(customer.created_at) },
     ])} />
-    <Tabs destroyOnHidden items={[{ key: "details", label: "客户信息", children: <>
+    <Tabs activeKey={activeTab} onChange={setActiveTab} items={[{ key: "details", label: "客户信息", children: <>
     {editing && canEdit ? <CustomerEditor customer={customer} deny={deny} onCancel={() => setEditing(false)} onSaved={() => { setEditing(false); reload(); }} />
       : <Descriptions title="客户信息" bordered column={{ xs: 1, sm: 2 }} items={financeItems(customer.field_access, { code: "customer_code", prefix: "project_prefix", status: "status", name: "customer_name", full: "customer_full_name", tax: "taxpayer_id", invoiceProject: "invoice_project_name", taxCode: "tax_classification_code", terms: "payment_terms_days", signing: "requires_quotation_signing" }, [
         { key: "name", label: "客户名称", children: customer.customer_name },

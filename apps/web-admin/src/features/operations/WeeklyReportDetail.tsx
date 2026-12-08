@@ -1,13 +1,16 @@
 import { amountAllowed, quoteAllowed } from './amountVisibility';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Alert, Button, Descriptions, Form, Input, Space, Table, Tabs, Tag } from 'antd';
 import { DetailPageHeader, useStickyStack } from '@mmos/ui';
+import { PilotNavigationContext, useReturnOrigin } from '../../shared/navigation/pilotNavigation';
+import { usePersistedEntityState } from '../../shared/navigation/usePersistedState';
 import { ResourceState } from '../projects/ResourceState';
 import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
 import { useMutation } from '../projects/useResource';
 import { useWeeklyResource } from './useWeeklyResource';
 import { WeeklyRefreshWarning } from './WeeklyRefreshWarning';
 import { reportApi, type WeeklyReport } from './reportApi';
+import { legacyWeeklyReturnPath, resolveWeeklyReturnTarget } from './reportLink';
 import WeeklySupplementDrawer from './WeeklySupplementDrawer';
 import './weekly-reports.css';
 import { WeeklyAmount, WeeklyCalculationTables, WeeklyCostBreakdown, WeeklyMetricAmount, WeeklyReportStatus, WeeklySourceVerification, WeeklyStaffing } from './WeeklyCalculation';
@@ -19,21 +22,24 @@ const pricingNames: Record<string, string> = { 计件: '计件', 包时: '包时
 const timestamp = (value: string | null) => value ? new Date(value).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '—';
 const display = (value: string | null | undefined) => value === null || value === undefined || value === '' ? '—' : value;
 const reportLayers = [':scope > .weekly-report-header', '.weekly-report-tabs > .ant-tabs-nav'];
-function returnPath() {
-  try {
-    const raw: unknown = JSON.parse(sessionStorage.getItem('mmos:operating-report-return') ?? '{}');
-    if (raw && typeof raw === 'object' && 'query' in raw && typeof raw.query === 'string' && raw.query.startsWith('?')) return '/' + raw.query;
-  } catch { /* A direct detail URL has no stored return location. */ }
-  return '/?tab=reports';
-}
+const REPORT_TABS = ['overview', 'calculation', 'sources', 'finance'];
 
 export default function WeeklyReportDetail({ id, navigate }: { id: number; navigate: (path: string) => void }) {
+  const inPilot = useContext(PilotNavigationContext) !== null;
+  const origin = useReturnOrigin(`weekly-report:${id}`);
+  const backTarget = resolveWeeklyReturnTarget(
+    origin,
+    inPilot ? '/?tab=reports' : legacyWeeklyReturnPath('/?tab=reports'),
+    '返回周报列表',
+  );
   const state = useWeeklyResource(useCallback((signal: AbortSignal) => reportApi.detail(id, signal), [id]));
   const { data, reload } = state;
   const root = useRef<HTMLElement>(null);
   useStickyStack(root, data ? reportLayers : undefined);
   const [editing, setEditing] = useState(false);
-  const [tab, setTab] = useState('overview');
+  const [tab, setTab] = usePersistedEntityState<string>('detail.weeklyReport', id, 'overview', {
+    normalize: (raw, fallback) => (typeof raw === 'string' && REPORT_TABS.includes(raw) ? raw : fallback),
+  });
   const [commentDirty, setCommentDirty] = useState(false);
   useEffect(() => {
     const close = () => { setEditing(false); setCommentDirty(false); };
@@ -57,7 +63,7 @@ export default function WeeklyReportDetail({ id, navigate }: { id: number; navig
     <DetailPageHeader
       className="weekly-report-header"
       title={report.project_name}
-      back={{ label: '返回周报列表', onClick: () => navigate(returnPath()) }}
+      back={{ label: backTarget.label, onClick: () => navigate(backTarget.path) }}
       status={<WeeklyReportStatus report={report} submitted />}
       description={<>
         <span>经营周报</span>

@@ -1,12 +1,40 @@
 import { usePilotFilters } from "../../shared/navigation/pilotNavigation";
-import { useState } from "react";
-import { Button, Dropdown, Input } from "antd";
+import { usePersistedState } from "../../shared/navigation/usePersistedState";
+import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
+import { useCallback, useState } from "react";
+import { Button, Dropdown } from "antd";
 import { PlusOutlined } from "@ant-design/icons";
 import { CommercialListPage } from "@mmos/ui";
 import { ApplicationStageTable } from "./ApplicationStageTable";
 import { ApplicationCandidatesTable } from "./ApplicationCandidatesTable";
 import { ApplicationRequirementPicker } from "./ApplicationRequirementPicker";
 import { PmoApplicationPicker } from "./PmoApplicationPicker";
+
+type ApplicationPages = {
+  available: number;
+  pending: number;
+  approved: number;
+};
+
+const DEFAULT_APPLICATION_PAGES: ApplicationPages = {
+  available: 1,
+  pending: 1,
+  approved: 1,
+};
+
+function positivePage(raw: unknown): number {
+  return typeof raw === "number" && Number.isInteger(raw) && raw >= 1 ? raw : 1;
+}
+
+function normalizeApplicationPages(raw: unknown, fallback: ApplicationPages): ApplicationPages {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return fallback;
+  const obj = raw as Record<string, unknown>;
+  return {
+    available: positivePage(obj.available),
+    pending: positivePage(obj.pending),
+    approved: positivePage(obj.approved),
+  };
+}
 
 export function ApplicationList({
   navigate,
@@ -20,8 +48,32 @@ export function ApplicationList({
   canPmoInitiate?: boolean;
 }) {
   const [{ stage: activeStage, search }, setFilters] = usePilotFilters("applications");
-  const [typedSearch, setTypedSearch] = useState(search);
+  const [pages, setPages, resetPages] = usePersistedState<ApplicationPages>(
+    "applications.pages",
+    DEFAULT_APPLICATION_PAGES,
+    { normalize: normalizeApplicationPages },
+  );
   const [creating, setCreating] = useState<"PM" | "PMO" | null>(null);
+  const setAvailablePage = useCallback(
+    (page: number) => setPages((current) => ({ ...current, available: page })),
+    [setPages],
+  );
+  const setPendingPage = useCallback(
+    (page: number) => setPages((current) => ({ ...current, pending: page })),
+    [setPages],
+  );
+  const setApprovedPage = useCallback(
+    (page: number) => setPages((current) => ({ ...current, approved: page })),
+    [setPages],
+  );
+  const handleSearch = (value: string) => {
+    setFilters((current) => ({ ...current, search: value }));
+    setPages(DEFAULT_APPLICATION_PAGES);
+  };
+  const clearFilters = () => {
+    setFilters((current) => ({ ...current, search: "" }));
+    resetPages();
+  };
   const openCreation = () => setCreating(canPmoInitiate ? "PMO" : "PM");
   const openSubproject = () => navigate(canPmoInitiate ? "/applications/pmo/subprojects/new" : "/applications/subprojects/new");
   const canCreateOrdinary = canPmoInitiate || canClaim;
@@ -43,14 +95,13 @@ export function ApplicationList({
     <CommercialListPage
       label="立项申请"
       toolbar={<>
-        <Input.Search
+        <ControlledSearchInput
           aria-label="搜索立项申请"
           placeholder="搜索项目名称、客户、PM 或项目编号"
-          allowClear
-          value={typedSearch}
-          onChange={event => setTypedSearch(event.target.value)}
-          onSearch={value => setFilters(current => ({ ...current, search: value.trim() }))}
+          value={search}
+          onSearch={handleSearch}
         />
+        {search && <Button onClick={clearFilters}>清除条件</Button>}
         {createAction}
       </>}
       tabs={{ activeKey: activeStage, onChange: stage => setFilters(current => ({ ...current, stage })), items: [
@@ -60,10 +111,11 @@ export function ApplicationList({
             children: (
               <div className="application-stage-content">
                 <ApplicationCandidatesTable
-                  key={`candidates-${search}`}
                   canClaim={canClaim && !canPmoInitiate}
                   pmoInitiation={canPmoInitiate}
                   search={search}
+                  page={pages.available}
+                  onPageChange={setAvailablePage}
                   navigate={navigate}
                 />
               </div>
@@ -75,9 +127,10 @@ export function ApplicationList({
             children: (
               <div className="application-stage-content">
                 <ApplicationStageTable
-                  key={`pending-${search}`}
                   stage="PENDING"
                   search={search}
+                  page={pages.pending}
+                  onPageChange={setPendingPage}
                   navigate={navigate}
                 />
               </div>
@@ -89,9 +142,10 @@ export function ApplicationList({
             children: (
               <div className="application-stage-content">
                 <ApplicationStageTable
-                  key={`approved-${search}`}
                   stage="APPROVED"
                   search={search}
+                  page={pages.approved}
+                  onPageChange={setApprovedPage}
                   navigate={navigate}
                 />
               </div>

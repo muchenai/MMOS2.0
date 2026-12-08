@@ -49,35 +49,50 @@ export function ScheduleFilters({
   clearShortcut: () => void;
 }) {
   const [batch, setBatch] = useState<string | null>(null);
-  const [dateDraft, setDateDraft] = useState<{ from?: string; to?: string }>({
-    from: filters.starts_from ?? undefined,
-    to: filters.starts_to ?? undefined,
+  const committedFrom = filters.starts_from ?? undefined;
+  const committedTo = filters.starts_to ?? undefined;
+  const [dateDraftState, setDateDraftState] = useState<{
+    committedFrom?: string;
+    committedTo?: string;
+    from?: string;
+    to?: string;
+    error: string;
+  }>({
+    committedFrom,
+    committedTo,
+    from: committedFrom,
+    to: committedTo,
+    error: '',
   });
-  const [dateError, setDateError] = useState('');
+  const dateSynced =
+    dateDraftState.committedFrom === committedFrom &&
+    dateDraftState.committedTo === committedTo;
+  const dateDraft = dateSynced
+    ? { from: dateDraftState.from, to: dateDraftState.to }
+    : { from: committedFrom, to: committedTo };
+  const dateError = dateSynced ? dateDraftState.error : '';
   const list = isListView(view);
   const poolSearch = view === 'intern' || view === 'fulltime';
   const pm = pmTitle(view);
   const applyDateDraft = (nextFrom?: string, nextTo?: string) => {
-    setDateDraft({ from: nextFrom, to: nextTo });
     if (!nextFrom && !nextTo) {
-      setDateError('');
+      setDateDraftState({ committedFrom: undefined, committedTo: undefined, from: undefined, to: undefined, error: '' });
       if (filters.starts_from || filters.starts_to) update({ starts_from: undefined, starts_to: undefined });
       return;
     }
     if (!nextFrom || !nextTo) {
-      setDateError('请同时选择起始与结束日期');
+      setDateDraftState({ committedFrom, committedTo, from: nextFrom, to: nextTo, error: '请同时选择起始与结束日期' });
       return;
     }
     if (nextTo < nextFrom) {
-      setDateError('结束日期不能早于开始日期，请修正');
+      setDateDraftState({ committedFrom, committedTo, from: nextFrom, to: nextTo, error: '结束日期不能早于开始日期，请修正' });
       return;
     }
-    setDateError('');
+    setDateDraftState({ committedFrom: nextFrom, committedTo: nextTo, from: nextFrom, to: nextTo, error: '' });
     update({ starts_from: nextFrom, starts_to: nextTo });
   };
   const resetAll = () => {
-    setDateDraft({});
-    setDateError('');
+    setDateDraftState({ committedFrom: undefined, committedTo: undefined, from: undefined, to: undefined, error: '' });
     reset();
   };
   return (

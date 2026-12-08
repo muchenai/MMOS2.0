@@ -1,5 +1,7 @@
 import { useCallback, useState } from "react";
-import { Button, Collapse, Input, Modal, Select, Space, Table, Tag } from "antd";
+import { Button, Collapse, Modal, Select, Space, Table, Tag } from "antd";
+import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
+import { useClampPage } from "../../shared/navigation/usePersistedState";
 import { RecruitmentEntry } from "../recruitment/RecruitmentEntry";
 import { RecruitmentRequestDetail } from "../recruitment/RecruitmentRequestDetail";
 import { recruitmentApi, type RecruitmentRequest } from "../recruitment/api";
@@ -23,10 +25,14 @@ function ProjectRecruitmentContent({ projectId }: { projectId: number }) {
   const state = useResource(useCallback((signal: AbortSignal) => recruitmentApi.list({
     project_id: projectId, search, status, offset: (page - 1) * 20, limit: 20,
   }, signal), [projectId, search, status, page]), { refreshOnPermissionsChanged: true });
+  useClampPage(state.data?.total, page, 20, setPage);
+  const hasFilters = Boolean(search || status);
+  const clearFilters = () => { setSearch(""); setStatus(undefined); setPage(1); };
   return <section aria-label="项目招聘">
     <Space wrap style={{ marginBottom: 16 }}>
-      <Input.Search aria-label="搜索招聘岗位" placeholder="岗位" allowClear onSearch={value => { setSearch(value); setPage(1); }} />
+      <ControlledSearchInput aria-label="搜索招聘岗位" placeholder="岗位" value={search} onSearch={value => { setSearch(value); setPage(1); }} />
       <Select aria-label="招聘状态" placeholder="全部状态" allowClear value={status} style={{ width: 140 }} options={Object.entries(statuses).map(([value, label]) => ({ value, label }))} onChange={value => { setStatus(value); setPage(1); }} />
+      {hasFilters && <Button onClick={clearFilters}>清除条件</Button>}
       <RecruitmentEntry source="PROJECT" projectId={projectId} label="发起提报" onSaved={request => { state.reload(); setDetailId(request.id); }} />
     </Space>
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<RecruitmentRequest>

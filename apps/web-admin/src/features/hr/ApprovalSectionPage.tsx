@@ -23,7 +23,7 @@ const recordsLabels: Record<ApprovalDefinition['records_status'], string> = {
 export function ApprovalSectionPage({ path, directory, navigate }: {
   path: string;
   directory: ApprovalDirectory;
-  navigate: (path: string) => void;
+  navigate: (path: string, options?: { replace?: boolean }) => void;
 }) {
   const items = directory.data?.items ?? [];
   const lastPath = lastApprovalReturnPath();
@@ -36,7 +36,7 @@ export function ApprovalSectionPage({ path, directory, navigate }: {
     if (!resolvedItem) return;
     rememberApprovalReturnPath(resolvedItem.route);
     if (path === HR_APPROVAL_ROOT) {
-      navigate(resolvedItem.route);
+      navigate(resolvedItem.route, { replace: true });
     }
   }, [path, resolvedItem, navigate]);
 

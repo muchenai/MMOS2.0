@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Button, Drawer, Space, Table, Typography } from 'antd';
 import { HolderOutlined } from '@ant-design/icons';
 import type { TableColumnsType } from 'antd';
 import { formatDateTime } from '../../shared/presentation/dateTime';
+import { useClampPage } from '../../shared/navigation/usePersistedState';
 import { outputSyncErrorLabel } from '../output/presentation';
 import { ResourceState } from '../projects/ResourceState';
 import { useResource } from '../projects/useResource';
@@ -28,6 +29,10 @@ export type ScheduleTableProps = {
   revision: number;
   workspaceReady: boolean;
   query: Query;
+  page?: number;
+  onPageChange?: (page: number) => void;
+  pageSize?: number;
+  onPageSizeChange?: (size: number) => void;
   projects: Project[];
   open: (op: Operation) => void;
   navigate: (url: string) => void;
@@ -39,9 +44,13 @@ export type ScheduleTableProps = {
 
 /** 分页、每页条数与详情抽屉跨办理结果刷新保留；列表本身随 revision 保留旧数据原地重查。 */
 export function ScheduleTable(props: ScheduleTableProps) {
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const [localPage, setLocalPage] = useState(1);
+  const [localPageSize, setLocalPageSize] = useState(10);
   const [detail, setDetail] = useState<Row | null>(null);
+  const page = props.page ?? localPage;
+  const setPage = props.onPageChange ?? setLocalPage;
+  const pageSize = props.pageSize ?? localPageSize;
+  const setPageSize = props.onPageSizeChange ?? setLocalPageSize;
   return (
     <ListResults
       {...props}
@@ -80,7 +89,20 @@ function ListResults({
   detail: Row | null;
   setDetail: (row: Row | null) => void;
 }) {
-  const [selected, setSelected] = useState<Row[]>([]);
+  const queryKey = JSON.stringify(query);
+  const normalizedQuery = useMemo(() => JSON.parse(queryKey) as Query, [queryKey]);
+  const [selectedState, setSelectedState] = useState<{ key: string; rows: Row[] }>({ key: queryKey, rows: [] });
+  const selected = selectedState.key === queryKey ? selectedState.rows : [];
+  const setSelected = useCallback(
+    (action: Row[] | ((prev: Row[]) => Row[])) => {
+      setSelectedState((current) => {
+        const prevRows = current.key === queryKey ? current.rows : [];
+        const nextRows = typeof action === 'function' ? action(prevRows) : action;
+        return { key: queryKey, rows: nextRows };
+      });
+    },
+    [queryKey],
+  );
   const [selectError, setSelectError] = useState(''),
     [selecting, setSelecting] = useState(false);
   const [retryingNoticeId, setRetryingNoticeId] = useState<number | null>(null);
@@ -88,13 +110,11 @@ function ListResults({
   const [failedProjectsExpanded, setFailedProjectsExpanded] = useState(false);
   const selectController = useRef<AbortController | null>(null);
   useEffect(() => () => selectController.current?.abort(), []);
-  const queryKey = JSON.stringify(query);
-  const stableQuery = useRef(query);
   const state = useResource(
     useCallback(
       (signal) =>
-        schedulingApi.rows({ ...stableQuery.current, offset: (page - 1) * pageSize, limit: pageSize }, signal),
-      [page, pageSize],
+        schedulingApi.rows({ ...normalizedQuery, offset: (page - 1) * pageSize, limit: pageSize }, signal),
+      [normalizedQuery, page, pageSize],
     ),
     { refreshOnPermissionsChanged: true, preserveDataOnReload: true, preserveDataOnError: true },
   );
@@ -105,19 +125,14 @@ function ListResults({
     lastRevision.current = revision;
     setSelected([]);
     reload();
-  }, [revision, reload]);
+  }, [revision, reload, setSelected]);
   useEffect(() => {
     if (state.error && 'status' in state.error && [401, 403].includes(Number(state.error.status))) onDenied(state.error);
   }, [state.error, onDenied]);
   useEffect(() => {
     if (state.data) setManagers(state.data.managers ?? []);
   }, [state.data, setManagers]);
-  useEffect(() => {
-    const total = state.data?.total ?? 0;
-    if (total > 0 && (page - 1) * pageSize >= total) {
-      setPage(Math.max(1, Math.ceil(total / pageSize)));
-    }
-  }, [state.data?.total, page, pageSize, setPage]);
+  useClampPage(state.data?.total, page, pageSize, setPage);
   if (!workspaceReady) return null;
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const { items, total } = state.data,

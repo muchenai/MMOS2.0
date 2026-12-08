@@ -22,6 +22,7 @@ import { formatSourceTime } from "./candidateSourceLabels";
 import { hrApi } from "./api";
 import { copyNameText } from "@mmos/ui";
 import { CandidateProfileValue } from "./CandidateProfileGroups";
+import { useClampPage } from "../../shared/navigation/usePersistedState";
 
 export function TrainingCheckoutCode() {
   const code = useRef<HTMLDivElement>(null);
@@ -94,12 +95,18 @@ export function TrainingCheckoutCode() {
 
 export function CandidateArrivals({
   unsigned,
+  day: controlledDay,
+  onDayChange,
   navigate,
 }: {
   unsigned: boolean;
+  day?: string;
+  onDayChange?: (day: string) => void;
   navigate?: (path: string) => void;
 }) {
-  const [day, setDay] = useState(dayjs().format("YYYY-MM-DD"));
+  const [localDay, setLocalDay] = useState(() => dayjs().format("YYYY-MM-DD"));
+  const day = controlledDay ?? localDay;
+  const setDay = onDayChange ?? setLocalDay;
   const state = useResource(
     useCallback(
       (signal: AbortSignal) => projectTrainingApi.arrivals(day, unsigned, signal),
@@ -215,13 +222,24 @@ function CandidateChoice({
     />
   );
 }
-export function CandidateCheckouts({ navigate }: { navigate?: (path: string) => void }) {
-  const [page, setPage] = useState(1);
+export function CandidateCheckouts({
+  page: controlledPage,
+  onPageChange,
+  navigate,
+}: {
+  page?: number;
+  onPageChange?: (page: number) => void;
+  navigate?: (path: string) => void;
+}) {
+  const [localPage, setLocalPage] = useState(1);
+  const page = controlledPage ?? localPage;
+  const setPage = onPageChange ?? setLocalPage;
   const [resolving, setResolving] = useState<Checkout>();
   const state = useResource(
     useCallback((signal: AbortSignal) => projectTrainingApi.checkouts(page, signal), [page]),
     { refreshOnPermissionsChanged: true },
   );
+  useClampPage(state.data?.total, page, 20, setPage);
   const mutation = useMutation(state.deny);
   return (
     <>

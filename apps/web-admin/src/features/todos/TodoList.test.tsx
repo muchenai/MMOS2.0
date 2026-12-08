@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { TodoList } from "./TodoList";
+import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 import { invoiceWorkFixture } from "../../test/invoiceWorkFixture";
 import { pendingApproval } from "../../test/pendingInboxFixture";
@@ -213,6 +214,49 @@ it("renders quotation todos in pending inbox and navigates to quotation page", a
   expect(await screen.findByText(/含待报价 1/)).toBeVisible();
   fireEvent.click(quoteRow.getByRole("button", { name: "去报价" }));
   expect(navigate).toHaveBeenLastCalledWith("/quotations/42");
+});
+
+it("honors explicit ?todo_category=OPERATING over persisted managers scope and cleans invoice URL params on tab switch", async () => {
+  window.history.replaceState(null, "", "/todos");
+  get.mockImplementation(async (path: string) => ok(
+    path.endsWith("capabilities")
+      ? { can_view: true, can_supervise: true, can_submit: true }
+      : path.endsWith("/operations/managers")
+        ? { items: [{ pm_id: 3, pm_name: "张经理" }] }
+        : path.endsWith("/operations/issues")
+          ? { count: 0, items: [] }
+          : { count: 1, items: [invoiceWorkFixture] },
+  ));
+  const first = render(
+    <PilotNavigationProvider userId={1} path="/todos">
+      <TodoList navigate={vi.fn()} canViewInvoiceTasks canSearchInvoiceTasks canProcessInvoices />
+    </PilotNavigationProvider>,
+  );
+  fireEvent.click(await screen.findByRole("radio", { name: "项目经理督办" }));
+  await screen.findByRole("tab", { name: "业务待办" });
+  first.unmount();
+
+  // Explicit OPERATING category link must not be swallowed by saved managers scope.
+  window.history.replaceState(null, "", "/todos?todo_category=OPERATING");
+  const second = render(
+    <PilotNavigationProvider userId={1} path="/todos">
+      <TodoList navigate={vi.fn()} canViewInvoiceTasks canSearchInvoiceTasks canProcessInvoices />
+    </PilotNavigationProvider>,
+  );
+  expect(await screen.findByRole("tab", { name: "经营核对" })).toHaveAttribute("aria-selected", "true");
+  fireEvent.click(screen.getByRole("tab", { name: "待开票" }));
+  await screen.findByRole("table", { name: "待开票申请" });
+  const searchBox = screen.getByRole("searchbox", { name: "搜索待开票" });
+  fireEvent.change(searchBox, { target: { value: "客户" } });
+  fireEvent.keyDown(searchBox, { key: "Enter", code: "Enter" });
+  await waitFor(() => expect(new URLSearchParams(window.location.search).get("invoice_todo_search")).toBe("客户"));
+
+  // Leaving INVOICE clears orphaned invoice params from URL while retaining persisted state.
+  fireEvent.click(screen.getByRole("tab", { name: "审批待办" }));
+  expect(new URLSearchParams(window.location.search).get("invoice_todo_search")).toBeNull();
+  fireEvent.click(screen.getByRole("tab", { name: "待开票" }));
+  expect(await screen.findByRole("searchbox", { name: "搜索待开票" })).toHaveValue("客户");
+  second.unmount();
 });
 
 it("displays REJECTED and CANCELED/CANCELLED handled todos in Chinese instead of unknown status", async () => {

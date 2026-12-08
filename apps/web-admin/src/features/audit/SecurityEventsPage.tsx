@@ -3,6 +3,7 @@ import { Button, Table } from "antd";
 import { EntityListPage, PageState } from "@mmos/ui";
 import type { components } from "@mmos/api-client";
 import { erpApi } from "../../shared/api/client";
+import { useClampPage, usePersistedState } from "../../shared/navigation/usePersistedState";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { CodeValue } from "../../shared/presentation/DataValue";
 import { formatDateTime } from "../../shared/presentation/dateTime";
@@ -18,10 +19,15 @@ const labels: Record<string, string> = {
   access_disabled: "停用访问",
 };
 
+function normalizeAuditPage(raw: unknown, fallback: number): number {
+  return typeof raw === "number" && Number.isSafeInteger(raw) && raw > 0 ? raw : fallback;
+}
+
 export function SecurityEventsPage() {
   const [items, setItems] = useState<Event[]>([]);
-  const [page, setPage] = useState(1);
+  const [page, setPage] = usePersistedState<number>("system.audit.page", 1, { normalize: normalizeAuditPage });
   const [total, setTotal] = useState(0);
+  const [loaded, setLoaded] = useState(false);
   const [state, setState] = useState<
     "ready" | "loading" | "error" | "forbidden"
   >("loading");
@@ -41,12 +47,16 @@ export function SecurityEventsPage() {
         );
         if (controller.signal.aborted) return;
         if (response.status === 403) {
+          setItems([]);
+          setTotal(0);
+          setLoaded(false);
           setState("forbidden");
           return;
         }
         if (!response.ok || !data) throw new Error("load");
         setItems(data.items);
         setTotal(data.total);
+        setLoaded(true);
         setState("ready");
       } catch {
         if (!controller.signal.aborted) setState("error");
@@ -55,15 +65,17 @@ export function SecurityEventsPage() {
     void load();
     return () => controller.abort();
   }, [page, retry]);
+  useClampPage(loaded ? total : undefined, page, 20, setPage, loaded && state === "ready");
+  const showTable = loaded && (state === "ready" || state === "loading");
   return (
     <EntityListPage
       title="安全审计"
       description="登录与授权操作记录，仅展示权限范围内的事件。"
 
     >
-      {state !== "ready" ? (
+      {!showTable ? (
         <PageState
-          state={state}
+          state={state === "ready" ? "loading" : state}
           action={
             state === "error" ? (
               <Button onClick={reload}>重试</Button>
@@ -74,6 +86,7 @@ export function SecurityEventsPage() {
         <Table<Event>
           sticky
           rowKey="id"
+          loading={state === "loading"}
           dataSource={items}
           scroll={{ x: 680 }}
           pagination={{

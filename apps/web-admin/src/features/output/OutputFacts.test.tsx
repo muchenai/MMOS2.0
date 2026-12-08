@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
+import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
 import type { OutputFact } from "./api";
 import { OutputFacts } from "./OutputFacts";
 
@@ -157,4 +158,23 @@ it("shows business effective quantity separately from the original source value"
   expect(dialog).toHaveTextContent("原始有效产出量");
   expect(dialog).toHaveTextContent("200");
   expect(dialog).toHaveTextContent("60");
+});
+
+it("scopes column preferences by accountKey with fallback migration from legacy key", async () => {
+  localStorage.setItem(preferenceKey, JSON.stringify(["质检通过量"]));
+  const view = render(
+    <AppProviders>
+      <PilotNavigationProvider path="/outputs/projects/12" userId={7}>
+        <OutputFacts rows={[row]} count={1} page={1} onPage={vi.fn()} currentSource="current" />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  // Migrates initial state from legacy key when account-scoped key is absent.
+  expect(headers()).toEqual(["日期", "姓名", "工号", "质检通过量", "操作"]);
+  await openColumns();
+  fireEvent.click(screen.getByLabelText("显示列：备注"));
+  expect(JSON.parse(localStorage.getItem(`${preferenceKey}.7`) || "[]")).toEqual(["质检通过量", "备注"]);
+  // Legacy key was not overwritten by account 7's writes.
+  expect(JSON.parse(localStorage.getItem(preferenceKey) || "[]")).toEqual(["质检通过量"]);
+  view.unmount();
 });

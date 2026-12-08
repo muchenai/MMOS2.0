@@ -1,7 +1,17 @@
-import { monthQuery, monthQueryId, setMonthQuery } from "./navigation";
+import {
+  monthQuery,
+  monthQueryId,
+  parsePositiveMonthId,
+  resolveAttendanceSnapshot,
+  setMonthQuery,
+  syncAttendanceStoreFromUrl,
+} from "./navigation";
 import { useMonthMutation as useMutation } from "./useMonthMutation";
-import { useCallback, useRef, useState } from "react";
-import { Alert, Button, Input, Modal, Select, Table } from "antd";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { Alert, Button, Modal, Select, Table } from "antd";
+import { PilotNavigationContext } from "../../shared/navigation/pilotNavigation";
+import { useClampPage } from "../../shared/navigation/usePersistedState";
+import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
@@ -22,14 +32,54 @@ export function MonthEffectiveTable({
   writable: boolean;
   changed: (id: number) => void;
 }) {
-  const [page, setPage] = useState(Math.min(monthQueryId("page") || 1, 1000000)),
-    [editing, setEditing] = useState<MonthEditableRow>();
-  const [validation, setValidation] = useState("");
-  const [search, setSearch] = useState(monthQuery("search"));
-  const [targetType, setTargetType] = useState<"" | "PROJECT" | "DEPARTMENT">(
-    monthQuery("target_type") === "PROJECT" ? "PROJECT" : monthQuery("target_type") === "DEPARTMENT" ? "DEPARTMENT" : "",
+  const store = useContext(PilotNavigationContext)?.store ?? null;
+  const [initialSnapshot] = useState(() => resolveAttendanceSnapshot(store));
+  const [page, setPage] = useState(() =>
+    Math.min(parsePositiveMonthId(initialSnapshot.params.page) || 1, 1000000),
   );
-  const [targetId, setTargetId] = useState<number | undefined>(targetType ? monthQueryId("target_id") : undefined);
+  const [editing, setEditing] = useState<MonthEditableRow>();
+  const [validation, setValidation] = useState("");
+  const [search, setSearch] = useState(() => initialSnapshot.params.search ?? "");
+  const [targetType, setTargetType] = useState<"" | "PROJECT" | "DEPARTMENT">(() =>
+    initialSnapshot.params.target_type === "PROJECT"
+      ? "PROJECT"
+      : initialSnapshot.params.target_type === "DEPARTMENT"
+        ? "DEPARTMENT"
+        : "",
+  );
+  const [targetId, setTargetId] = useState<number | undefined>(() => {
+    const initialType =
+      initialSnapshot.params.target_type === "PROJECT" ||
+      initialSnapshot.params.target_type === "DEPARTMENT"
+        ? initialSnapshot.params.target_type
+        : "";
+    return initialType ? parsePositiveMonthId(initialSnapshot.params.target_id) : undefined;
+  });
+  useEffect(() => {
+    if (!store) return;
+    if (initialSnapshot.explicit) {
+      syncAttendanceStoreFromUrl(store);
+    } else if (Object.keys(initialSnapshot.params).length > 0) {
+      setMonthQuery(initialSnapshot.params, store);
+    }
+  }, [initialSnapshot, store]);
+  useEffect(() => {
+    const onPopState = () => {
+      const nextType =
+        monthQuery("target_type") === "PROJECT"
+          ? "PROJECT"
+          : monthQuery("target_type") === "DEPARTMENT"
+            ? "DEPARTMENT"
+            : "";
+      setPage(Math.min(monthQueryId("page") || 1, 1000000));
+      setSearch(monthQuery("search"));
+      setTargetType(nextType);
+      setTargetId(nextType ? monthQueryId("target_id") : undefined);
+      syncAttendanceStoreFromUrl(store);
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [store]);
   const targets = useResource(useCallback((signal: AbortSignal) => monthApi.effectiveTargets(monthId, signal), [monthId]), { refreshOnPermissionsChanged: true });
   const state = useResource(
     useCallback(
@@ -43,6 +93,22 @@ export function MonthEffectiveTable({
     ),
     { refreshOnPermissionsChanged: true },
   );
+  const changePage = useCallback(
+    (nextPage: number) => {
+      setMonthQuery({ page: nextPage }, store);
+      setPage(nextPage);
+    },
+    [store],
+  );
+  useClampPage(state.data?.total, page, 20, changePage);
+  const hasFilters = Boolean(search || targetType || targetId !== undefined);
+  const clearFilters = () => {
+    setMonthQuery({ search: undefined, target_type: undefined, target_id: undefined, page: 1 }, store);
+    setSearch("");
+    setTargetType("");
+    setTargetId(undefined);
+    setPage(1);
+  };
   const mutation = useMutation((error) => {
     setEditing(undefined);
     state.deny(error);
@@ -64,24 +130,24 @@ export function MonthEffectiveTable({
             { value: "DEPARTMENT", label: "部门 / 交付线" },
           ]}
           onChange={(value) => {
-            setMonthQuery({target_type: value, target_id: undefined, page: 1});
+            setMonthQuery({ target_type: value, target_id: undefined, page: 1 }, store);
             setTargetType(value);
             setTargetId(undefined);
             setPage(1);
           }}
         />
-        <Select id={`attendance-effective-object-${monthId}`} aria-label="归集对象" value={targetId} disabled={!targetType} allowClear placeholder="全部对象" loading={targets.loading} options={(targets.data?.items || []).filter((item) => item.target_type === targetType).map((item) => ({value: item.target_id, label: item.name}))} onChange={(value) => {setMonthQuery({target_id: value, page: 1}); setTargetId(value); setPage(1);}} />
-        <Input.Search
+        <Select id={`attendance-effective-object-${monthId}`} aria-label="归集对象" value={targetId} disabled={!targetType} allowClear placeholder="全部对象" loading={targets.loading} options={(targets.data?.items || []).filter((item) => item.target_type === targetType).map((item) => ({value: item.target_id, label: item.name}))} onChange={(value) => { setMonthQuery({ target_id: value, page: 1 }, store); setTargetId(value); setPage(1); }} />
+        <ControlledSearchInput
           aria-label="搜索出勤明细"
           placeholder="姓名或工号"
-          defaultValue={search}
-          allowClear
+          value={search}
           onSearch={(value) => {
-            setMonthQuery({search: value.trim(), page: 1});
-            setSearch(value.trim());
+            setMonthQuery({ search: value, page: 1 }, store);
+            setSearch(value);
             setPage(1);
           }}
         />
+        {hasFilters && <Button onClick={clearFilters}>清除条件</Button>}
         {targets.error && <ResourceState error={targets.error} reload={targets.reload} />}
       </div>
       {!state.data ? (
@@ -105,7 +171,7 @@ export function MonthEffectiveTable({
             pageSize: 20,
             total: state.data.total,
             showSizeChanger: false,
-            onChange: (value) => { setMonthQuery({page: value}); setPage(value); },
+            onChange: changePage,
           }}
           columns={[
             {

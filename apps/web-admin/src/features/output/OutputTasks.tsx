@@ -6,7 +6,6 @@ import {
   Descriptions,
   Modal,
   Select,
-  Input,
   Table,
   Tag,
   Tooltip,
@@ -14,6 +13,9 @@ import {
 } from "antd";
 import { ReloadOutlined } from "@ant-design/icons";
 import { DetailPageHeader, useStickyStack } from "@mmos/ui";
+import { useReturnOrigin } from "../../shared/navigation/pilotNavigation";
+import { useClampPage } from "../../shared/navigation/usePersistedState";
+import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
 import type { Schema } from "../projects/api";
 import "./OutputTasks.css";
 import { diagnosticCategories, diagnosticLocation } from "./diagnostics";
@@ -49,12 +51,18 @@ function JobCounts({ job, compact = false, unread = false }: { job: Schema["Outp
 }
 export function OutputTasks({
   projectId,
+  page: controlledPage,
+  onPageChange,
   navigate,
 }: {
   projectId: number;
+  page?: number;
+  onPageChange?: (page: number) => void;
   navigate: (path: string) => void;
 }) {
-  const [page, setPage] = useState(1);
+  const [localPage, setLocalPage] = useState(1);
+  const page = controlledPage ?? localPage;
+  const setPage = onPageChange ?? setLocalPage;
   const state = useResource(
     useCallback(
       (signal: AbortSignal) =>
@@ -67,6 +75,7 @@ export function OutputTasks({
     ),
     { refreshOnPermissionsChanged: true },
   );
+  useClampPage(state.data?.count, page, 20, setPage);
   const running = state.data?.items.some((job) =>
     ["QUEUED", "RUNNING"].includes(job.status),
   );
@@ -130,10 +139,10 @@ export function OutputJobDetail({
   jobId: number;
   navigate: (path: string) => void;
 }) {
+  const origin = useReturnOrigin(`output-job:${jobId}`);
   const [page, setPage] = useState(1);
   const [category, setCategory] = useState("");
   const [field, setField] = useState("");
-  const [fieldInput, setFieldInput] = useState("");
   const [fields, setFields] = useState<Record<string, unknown>>();
   const state = useResource(
     useCallback(
@@ -144,6 +153,7 @@ export function OutputJobDetail({
     ),
     { refreshOnPermissionsChanged: true },
   );
+  useClampPage(state.data?.error_count, page, 20, setPage);
   useEffect(() => {
     const clear = () => setFields(undefined);
     window.addEventListener(PERMISSIONS_CHANGED_EVENT, clear);
@@ -163,11 +173,16 @@ export function OutputJobDetail({
   const attempts = state.data.schema_attempts || [];
   const latestAttempt = [...attempts].sort((a, b) => b.attempt - a.attempt)[0];
   const schemaFailed = latestAttempt?.status === "FAILED";
+  const backTarget = origin?.pathname === "/outputs"
+    ? { label: "返回产出收集", path: "/outputs" }
+    : origin && /^\/workbench\/reports\/[1-9]\d*$/.test(origin.pathname)
+      ? { label: "返回周报详情", path: origin.path }
+      : { label: "返回项目产出", path: `/outputs/projects/${job.project_id}` };
   return (
     <section className="output-job-detail" aria-label="同步任务详情">
       <DetailPageHeader
         title={`同步任务 #${job.id}`}
-        back={{ label: "返回项目产出", onClick: () => navigate(`/outputs/projects/${job.project_id}`) }}
+        back={{ label: backTarget.label, onClick: () => navigate(backTarget.path) }}
         status={<JobStatus job={job} />}
         description={job.project_name}
         actions={<Button icon={<ReloadOutlined aria-hidden />} onClick={state.reload}>刷新状态</Button>}
@@ -215,7 +230,8 @@ export function OutputJobDetail({
             { value: "", label: "全部异常类别" },
             ...(state.data.diagnostics?.categories || []).map(item => ({ value: item.category, label: `${diagnosticCategories[item.category] || item.category}（${item.count}）` })),
           ]} onChange={value => { setCategory(value); setPage(1); }} />
-          <Input.Search aria-label="异常字段筛选" placeholder="按字段筛选" value={fieldInput} onChange={event => setFieldInput(event.target.value)} allowClear style={{ width: 180 }} onSearch={value => { setField(value.trim()); setPage(1); }} />
+          <ControlledSearchInput aria-label="异常字段筛选" placeholder="按字段筛选" value={field} style={{ width: 180 }} onSearch={value => { setField(value); setPage(1); }} />
+          {(category || field) && <Button onClick={() => { setCategory(""); setField(""); setPage(1); }}>清除条件</Button>}
           <OutputErrorExport job={job} category={category} field={field} onDenied={state.deny} />
         </div>}
       </div>

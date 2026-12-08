@@ -184,21 +184,24 @@ export function AppRoutes({
     return <OutputAttendancePage path={path} navigate={navigate} capabilities={capabilities} />;
   }
   const cliPlan = /^\/cli\/plans\/([^/]+)$/.exec(path);
-  if (cliPlan) return <CliPlanPage key={`${user.id}:${cliPlan[1]}`} planId={cliPlan[1]} />;
+  if (cliPlan) return <CliPlanPage key={`${user.id}:${cliPlan[1]}`} planId={cliPlan[1]} navigate={navigate} />;
   if (path === '/cli/authorize') {
     const requestId = new URLSearchParams(window.location.search).get('request_id') ?? '';
-    return <CliAuthorizePage key={requestId} user={user} requestId={requestId} />;
+    return <CliAuthorizePage key={requestId} user={user} requestId={requestId} navigate={navigate} />;
   }
-  if (path === '/cli/devices') return <CliDevicesPage />;
-  if (path === '/cli/files') return <CliFilesPage />;
+  if (path === '/cli/devices') return <CliDevicesPage navigate={navigate} />;
+  if (path === '/cli/files') return <CliFilesPage navigate={navigate} />;
   if (import.meta.env.DEV && path === "/dev/scrollable-list" && ScrollableListDemoPage) return <ScrollableListDemoPage />;
-  if (path === "/account") return <AccountPage user={user} />;
+  if (path === "/account") return <AccountPage user={user} navigate={navigate} />;
   if (path === "/settings") return <PersonalSettingsPage />;
   if (path === "/system-status") {
     if (!capabilities) return <PageState state={capabilitiesFailed ? "error" : "loading"} />;
-    return capabilities.operations?.["iam.view_system_status"] === true ? <SystemStatusPage key={`runtime:${user.id}`} capabilities={capabilities} /> : <PageState state="forbidden" />;
+    return capabilities.operations?.["iam.view_system_status"] === true ? <SystemStatusPage key={`runtime:${user.id}`} capabilities={capabilities} navigate={navigate} /> : <PageState state="forbidden" />;
   }
-  if (path === "/audit" && canReadAudit) return <SecurityEventsPage />;
+  if (path === "/audit") {
+    if (!capabilities) return <PageState state={capabilitiesFailed ? "error" : "loading"} />;
+    return canReadAudit ? <SecurityEventsPage /> : <PageState state="forbidden" />;
+  }
   if (/^\/quotations(?:\/|$)/.test(path)) {
     if (!capabilities) return <PageState state={capabilitiesFailed ? "error" : "loading"} />;
     return (capabilities.permissions_mode === "LEGACY" ? capabilities.can_view_projects : capabilities.operations?.["annotation.view_quotation"]) ? <QuotationPage path={path} navigate={navigate} /> : <PageState state="forbidden" />;
@@ -206,7 +209,7 @@ export function AppRoutes({
   if (path === "/permissions") {
     if (!capabilities) return <PageState state={capabilitiesFailed ? "error" : "loading"} />;
     return capabilities.view_permission_management
-      ? <PermissionManagementPage key={`permissions:${user.id}`} canManage={Boolean(capabilities.manage_permission_management)} canDiagnose={capabilities.operations?.["iam.diagnose_object_permissions"] === true} permissionsMode={capabilities.permissions_mode} />
+      ? <PermissionManagementPage key={`permissions:${user.id}`} canManage={Boolean(capabilities.manage_permission_management)} canDiagnose={capabilities.operations?.["iam.diagnose_object_permissions"] === true} permissionsMode={capabilities.permissions_mode} navigate={navigate} />
       : <PageState state="forbidden" />;
   }
 

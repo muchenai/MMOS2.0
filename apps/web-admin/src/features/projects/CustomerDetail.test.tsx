@@ -2,6 +2,8 @@ import { withFinanceFields } from "../../test/financeFixtures";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
+import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
+import { clearAllPersistedPageStates } from "../../shared/navigation/pageStateStore";
 import { legacyCapabilities } from "../../test/fixtures";
 import BusinessPages from "./BusinessPages";
 import { PERMISSIONS_CHANGED_EVENT } from "./permissions";
@@ -9,7 +11,7 @@ import { PERMISSIONS_CHANGED_EVENT } from "./permissions";
 const { get, patch, post } = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, PATCH: patch, POST: post } }));
 const customer = withFinanceFields({ customer_id: 7, customer_code: "KH000007", customer_name: "客户简称", customer_full_name: "客户有限公司", taxpayer_id: "TAX001", invoice_project_name: "", tax_classification_code: "", payment_terms_days: null, project_prefix: "C0007", status: "ACTIVE", requires_quotation_signing: true, version: 1, created_at: "2026-11-03T02:30:00Z" }, "customer");
-beforeEach(() => { window.history.replaceState(null, "", "/"); vi.resetAllMocks(); get.mockResolvedValue({ data: withFinanceFields(customer, "customer"), response: new Response() }); });
+beforeEach(() => { clearAllPersistedPageStates(); window.history.replaceState(null, "", "/"); vi.resetAllMocks(); get.mockResolvedValue({ data: withFinanceFields(customer, "customer"), response: new Response() }); });
 function open(allowed = true, navigate = vi.fn()) {
   render(<AppProviders><BusinessPages path="/finance/customers/7" navigate={navigate} userId={1} capabilities={{ ...legacyCapabilities, manage_customers: allowed }} /></AppProviders>);
   return navigate;
@@ -93,4 +95,31 @@ it("does not offer reactivation for an inactive customer", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "编辑客户信息" }));
   expect(screen.queryByRole("combobox", { name: "状态" })).not.toBeInTheDocument();
   expect(screen.queryByRole("option", { name: "启用" })).not.toBeInTheDocument();
+});
+
+it("persists active sub-tab per customer id across unmount and isolates other customers", async () => {
+  get.mockImplementation(async (path: string, options?: { params?: { path?: { customer_id?: number } } }) => {
+    if (path.includes("/companies") || path.includes("/contacts") || path.includes("/projects")) {
+      return { data: { items: [], count: 0 }, response: new Response() };
+    }
+    const customerId = options?.params?.path?.customer_id ?? 7;
+    return { data: withFinanceFields({ ...customer, customer_id: customerId, customer_name: `客户${customerId}` }, "customer"), response: new Response() };
+  });
+  const renderPath = (path: string) => (
+    <AppProviders>
+      <PilotNavigationProvider path={path} userId={1}>
+        <BusinessPages path={path} navigate={vi.fn()} userId={1} capabilities={{ ...legacyCapabilities, manage_customers: true }} />
+      </PilotNavigationProvider>
+    </AppProviders>
+  );
+  const view = render(renderPath("/finance/customers/7"));
+  await screen.findByRole("heading", { name: "客户7" });
+  fireEvent.click(screen.getByRole("tab", { name: "客户联系人" }));
+  expect(screen.getByRole("tab", { name: "客户联系人" })).toHaveAttribute("aria-selected", "true");
+  view.rerender(renderPath("/finance/customers/8"));
+  await screen.findByRole("heading", { name: "客户8" });
+  expect(screen.getByRole("tab", { name: "客户信息" })).toHaveAttribute("aria-selected", "true");
+  view.rerender(renderPath("/finance/customers/7"));
+  await screen.findByRole("heading", { name: "客户7" });
+  expect(screen.getByRole("tab", { name: "客户联系人" })).toHaveAttribute("aria-selected", "true");
 });

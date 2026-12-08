@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ConfigProvider } from 'antd';
+import { PilotNavigationProvider } from '../../shared/navigation/PilotNavigationProvider';
 import { ReconciliationEvidence } from './ReconciliationPanel';
 import ProjectPeoplePage from './ProjectPeoplePage';
 import { schedulingApi, type Row } from './api';
@@ -23,6 +24,7 @@ const readOnlyWorkspace = {
   reviews: 0,
 };
 beforeEach(() => {
+  sessionStorage.clear();
   vi.clearAllMocks();
   window.history.replaceState(null, '', '/project-people');
   vi.mocked(schedulingApi.workspace).mockResolvedValue(readOnlyWorkspace);
@@ -619,6 +621,48 @@ it('身份未匹配异常跳转到产出同步诊断路由', () => {
   render(<ReconciliationEvidence row={{ ...base, project_id: 7, reason: 'IDENTITY_UNVERIFIED', details: [] }} navigate={navigate} />);
   fireEvent.click(screen.getByRole('button', { name: '查看产出同步诊断' }));
   expect(navigate).toHaveBeenCalledExactlyOnceWith('/outputs/projects/7');
+});
+
+it('persists view, filters, page and pageSize across remount and keeps pageSize when filters change', async () => {
+  const rows = publishedRows();
+  vi.mocked(schedulingApi.rows).mockImplementation(async () => ({ items: rows.slice(0, 1), total: 45, scope_total: 45 }));
+  const renderPage = () => (
+    <PilotNavigationProvider path="/project-people" userId={7}>
+      <ProjectPeoplePage {...schedulingProps} />
+    </PilotNavigationProvider>
+  );
+  const view = render(renderPage());
+  await screen.findByText('甲');
+
+  // Switch page size to 20, advance to page 2, then filter — page resets to 1 while pageSize stays 20!
+  const sizeChanger = document.querySelector<HTMLElement>('.ant-pagination-options-size-changer')!;
+  fireEvent.mouseDown(within(sizeChanger).getByRole('combobox'));
+  fireEvent.click(await screen.findByText(/^20\s*(\/|条)/, { selector: '.ant-select-item-option-content' }));
+  await waitFor(() => expect(vi.mocked(schedulingApi.rows).mock.lastCall?.[0]).toMatchObject({ limit: 20, offset: 0 }));
+
+  fireEvent.click(await screen.findByText('2', { selector: '.ant-pagination-item a' }));
+  await waitFor(() => expect(vi.mocked(schedulingApi.rows).mock.lastCall?.[0]).toMatchObject({ limit: 20, offset: 20 }));
+
+  fireEvent.change(screen.getByRole('textbox', { name: '搜索姓名或员工编号' }), { target: { value: 'A0' } });
+  await waitFor(() => expect(vi.mocked(schedulingApi.rows).mock.lastCall?.[0]).toMatchObject({ search: 'A0', limit: 20, offset: 0 }));
+
+  // Switch tab to requests so view persistence is also exercised.
+  fireEvent.click(screen.getByRole('tab', { name: '申请记录' }));
+  await waitFor(() => expect(vi.mocked(schedulingApi.rows).mock.lastCall?.[0]).toMatchObject({ view: 'requests' }));
+  view.unmount();
+
+  // Remount at bare /project-people -> restores view=requests and mirrors URL.
+  window.history.replaceState(null, '', '/project-people');
+  vi.mocked(schedulingApi.rows).mockClear();
+  const remounted = render(renderPage());
+  expect(await screen.findByRole('tab', { name: '申请记录' })).toHaveAttribute('aria-selected', 'true');
+  await waitFor(() => expect(window.location.search).toBe('?view=requests'));
+
+  // Switch back to roster -> previously persisted search + pageSize=20 are restored!
+  fireEvent.click(screen.getByRole('tab', { name: '人员调配' }));
+  await waitFor(() => expect(vi.mocked(schedulingApi.rows).mock.lastCall?.[0]).toMatchObject({ view: 'roster', search: 'A0', limit: 20, offset: 0 }));
+  expect(screen.getByRole('textbox', { name: '搜索姓名或员工编号' })).toHaveValue('A0');
+  remounted.unmount();
 });
 
 it('出勤未确认与产出来源失效等异常展示处理指引并可直达项目产出配置页', async () => {

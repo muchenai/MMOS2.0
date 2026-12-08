@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { components } from "@mmos/api-client";
 import { AUTH_EXPIRED_EVENT, erpApi } from "../../shared/api/client";
+import { clearAllPersistedPageStates } from "../../shared/navigation/pageStateStore";
+import { clearApprovalReturnPath } from "../hr/approvalSections";
 
 export type Session = components["schemas"]["SessionInfo"];
 
@@ -79,6 +81,8 @@ export function useAuthSession() {
     const expire = () => {
       generation.current += 1;
       writeCachedSession(null);
+      clearAllPersistedPageStates();
+      clearApprovalReturnPath();
       setSession((value) =>
         value ? { ...value, authenticated: false, user: null } : null,
       );
@@ -109,6 +113,8 @@ export function useAuthSession() {
       if (!response.ok && response.status !== 401) throw new Error("logout");
       generation.current += 1;
       writeCachedSession(null);
+      clearAllPersistedPageStates();
+      clearApprovalReturnPath();
       setSession((value) =>
         value ? { ...value, authenticated: false, user: null } : null,
       );

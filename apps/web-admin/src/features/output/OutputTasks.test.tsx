@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
+import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
 import { outputJobFixture } from "../../test/outputFixtures";
 import type { Schema } from "../projects/api";
 import { OutputJobDetail, OutputTasks } from "./OutputTasks";
@@ -343,4 +344,30 @@ it("shows the source failure instead of labeling an unread attempt as field vali
   expect(await screen.findByText("飞书来源授权不足，请检查应用权限与表格授权后重新同步")).toBeVisible();
   expect(screen.queryByText("字段校验失败，历史产出保留")).not.toBeInTheDocument();
   expect(screen.queryByText(/本次缺失列/)).not.toBeInTheDocument();
+});
+
+it.each([
+  ["/outputs", "返回产出收集", "/outputs"],
+  ["/workbench/reports/9", "返回周报详情", "/workbench/reports/9"],
+])("returns OutputJobDetail to its %s origin when entered from there", async (origin, label, expected) => {
+  sessionStorage.clear();
+  job.mockReset();
+  job.mockResolvedValue({ job: outputJobFixture, errors: [], error_count: 0 });
+  const navigate = vi.fn();
+  const view = render(
+    <AppProviders>
+      <PilotNavigationProvider path={origin} userId={7}>
+        <div>Origin</div>
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  view.rerender(
+    <AppProviders>
+      <PilotNavigationProvider path="/outputs/jobs/3" userId={7}>
+        <OutputJobDetail jobId={3} navigate={navigate} />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: label }));
+  expect(navigate).toHaveBeenCalledWith(expected);
 });

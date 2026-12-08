@@ -5,6 +5,7 @@ import { isChunkLoadError, tryReloadOnceForStaleChunk } from "../runtime/chunkRe
 export interface AppErrorBoundaryProps {
   children: ReactNode;
   scope?: "route" | "app";
+  resetKey?: string;
   onRetry?: () => void;
   onReload?: () => void;
   reloadForStaleChunk?: () => boolean;
@@ -12,6 +13,7 @@ export interface AppErrorBoundaryProps {
 
 interface AppErrorBoundaryState {
   error: Error | null;
+  prevResetKey?: string;
 }
 
 /**
@@ -19,10 +21,20 @@ interface AppErrorBoundaryState {
  * so an unexpected failure never leaves the viewport blank.
  */
 export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorBoundaryState> {
-  state: AppErrorBoundaryState = { error: null };
+  state: AppErrorBoundaryState = { error: null, prevResetKey: this.props.resetKey };
 
-  static getDerivedStateFromError(error: Error): AppErrorBoundaryState {
+  static getDerivedStateFromError(error: Error): Partial<AppErrorBoundaryState> {
     return { error };
+  }
+
+  static getDerivedStateFromProps(
+    props: AppErrorBoundaryProps,
+    state: AppErrorBoundaryState,
+  ): Partial<AppErrorBoundaryState> | null {
+    if (props.resetKey !== state.prevResetKey) {
+      return { error: null, prevResetKey: props.resetKey };
+    }
+    return null;
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo): void {

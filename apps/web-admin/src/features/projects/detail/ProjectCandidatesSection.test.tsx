@@ -2,6 +2,7 @@ import { ConfigProvider } from "antd";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../../app/AppProviders";
+import { PilotNavigationProvider } from "../../../shared/navigation/PilotNavigationProvider";
 import { ApiError } from "../api";
 import { ProjectCandidatesSection } from "./ProjectCandidatesSection";
 import type { ProjectCandidateItem, ProjectCandidatePage } from "../../hr/projectTrainingApi";
@@ -98,6 +99,7 @@ function pagePayload(items: ProjectCandidateItem[]): ProjectCandidatePage {
 }
 
 beforeEach(() => {
+  sessionStorage.clear();
   vi.clearAllMocks();
 });
 
@@ -226,4 +228,146 @@ it("filters, searches, opens assessment maintenance dialog, and retries failed w
       expect.any(AbortSignal),
     ),
   );
+});
+
+it("persists status, search, page, and pageSize per project & account, supports clear, and clamps stale pages", async () => {
+  const item = makeCandidate();
+  let totalForProject9 = 45;
+
+  projectCandidates.mockImplementation((pid: number, query: { page?: number; page_size?: number }) =>
+    Promise.resolve({
+      ...pagePayload([item]),
+      project_id: pid,
+      total: pid === 9 ? totalForProject9 : 1,
+      page: query.page ?? 1,
+      page_size: query.page_size ?? 10,
+    }),
+  );
+
+  const renderSection = (projectId: number, userId: number) => (
+    <AppProviders>
+      <ConfigProvider theme={{ token: { motion: false } }}>
+        <PilotNavigationProvider path={`/projects/${projectId}`} userId={userId}>
+          <ProjectCandidatesSection projectId={projectId} />
+        </PilotNavigationProvider>
+      </ConfigProvider>
+    </AppProviders>
+  );
+
+  const view = render(renderSection(9, 7));
+  const section = within(await screen.findByRole("group", { name: "项目候选人" }));
+  expect(section.queryByRole("button", { name: "清除条件" })).not.toBeInTheDocument();
+
+  // Select status, search, switch pageSize to 20, advance to page 2.
+  fireEvent.click(section.getByRole("radio", { name: /待签退\/未到岗/ }));
+  await waitFor(() =>
+    expect(projectCandidates).toHaveBeenLastCalledWith(
+      9,
+      expect.objectContaining({ status: "pending", page: 1, page_size: 10 }),
+      expect.any(AbortSignal),
+    ),
+  );
+
+  fireEvent.change(section.getByRole("textbox", { name: "搜索项目候选人" }), {
+    target: { value: "R-PRJ-02" },
+  });
+  await waitFor(() =>
+    expect(projectCandidates).toHaveBeenLastCalledWith(
+      9,
+      expect.objectContaining({ status: "pending", q: "R-PRJ-02", page: 1, page_size: 10 }),
+      expect.any(AbortSignal),
+    ),
+  );
+
+  const sizeChanger = document.querySelector<HTMLElement>(".ant-pagination-options-size-changer")!;
+  fireEvent.mouseDown(within(sizeChanger).getByRole("combobox"));
+  fireEvent.click(await screen.findByText(/^20\s*(\/|条)/, { selector: ".ant-select-item-option-content" }));
+  await waitFor(() =>
+    expect(projectCandidates).toHaveBeenLastCalledWith(
+      9,
+      expect.objectContaining({ status: "pending", q: "R-PRJ-02", page: 1, page_size: 20 }),
+      expect.any(AbortSignal),
+    ),
+  );
+
+  fireEvent.click(await screen.findByText("2", { selector: ".ant-pagination-item a" }));
+  await waitFor(() =>
+    expect(projectCandidates).toHaveBeenLastCalledWith(
+      9,
+      expect.objectContaining({ status: "pending", q: "R-PRJ-02", page: 2, page_size: 20 }),
+      expect.any(AbortSignal),
+    ),
+  );
+  view.unmount();
+
+  // Remount same project & user -> restores all filters, page, and pageSize.
+  projectCandidates.mockClear();
+  const restored = render(renderSection(9, 7));
+  const restoredSection = within(await screen.findByRole("group", { name: "项目候选人" }));
+  await waitFor(() =>
+    expect(projectCandidates).toHaveBeenCalledWith(
+      9,
+      expect.objectContaining({ status: "pending", q: "R-PRJ-02", page: 2, page_size: 20 }),
+      expect.any(AbortSignal),
+    ),
+  );
+  expect(restoredSection.getByRole("radio", { name: /待签退\/未到岗/ })).toBeChecked();
+  expect(restoredSection.getByRole("textbox", { name: "搜索项目候选人" })).toHaveValue("R-PRJ-02");
+
+  // Clear filters resets status/search/page while keeping pageSize=20.
+  fireEvent.click(restoredSection.getByRole("button", { name: "清除条件" }));
+  await waitFor(() =>
+    expect(projectCandidates).toHaveBeenLastCalledWith(
+      9,
+      expect.objectContaining({ status: undefined, q: undefined, page: 1, page_size: 20 }),
+      expect.any(AbortSignal),
+    ),
+  );
+  expect(restoredSection.queryByRole("button", { name: "清除条件" })).not.toBeInTheDocument();
+
+  // Move to page 2 again, unmount, then shrink total so clampPage pulls page back to 1.
+  fireEvent.click(await screen.findByText("2", { selector: ".ant-pagination-item a" }));
+  await waitFor(() =>
+    expect(projectCandidates).toHaveBeenLastCalledWith(
+      9,
+      expect.objectContaining({ page: 2, page_size: 20 }),
+      expect.any(AbortSignal),
+    ),
+  );
+  restored.unmount();
+
+  totalForProject9 = 5;
+  projectCandidates.mockClear();
+  const clamped = render(renderSection(9, 7));
+  await screen.findByRole("group", { name: "项目候选人" });
+  await waitFor(() =>
+    expect(projectCandidates).toHaveBeenLastCalledWith(
+      9,
+      expect.objectContaining({ page: 1, page_size: 20 }),
+      expect.any(AbortSignal),
+    ),
+  );
+  clamped.unmount();
+
+  // Another project under same account stays isolated.
+  projectCandidates.mockClear();
+  const otherProject = render(renderSection(10, 7));
+  await screen.findByRole("group", { name: "项目候选人" });
+  expect(projectCandidates).toHaveBeenLastCalledWith(
+    10,
+    expect.objectContaining({ status: undefined, q: undefined, page: 1, page_size: 10 }),
+    expect.any(AbortSignal),
+  );
+  otherProject.unmount();
+
+  // Another account under project 9 stays isolated.
+  projectCandidates.mockClear();
+  const otherUser = render(renderSection(9, 8));
+  await screen.findByRole("group", { name: "项目候选人" });
+  expect(projectCandidates).toHaveBeenLastCalledWith(
+    9,
+    expect.objectContaining({ status: undefined, q: undefined, page: 1, page_size: 10 }),
+    expect.any(AbortSignal),
+  );
+  otherUser.unmount();
 });

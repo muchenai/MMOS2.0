@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import OperationsWorkbench from './OperationsWorkbench';
 import { EMPTY_CAPABILITIES } from '../projects/permissions';
+import { PilotNavigationProvider } from '../../shared/navigation/PilotNavigationProvider';
 
 vi.mock('./OperatingDashboard', () => ({ OperatingDashboard: ({ navigate }: { navigate: (url: string) => void }) => <><button onClick={() => navigate('/workbench?tab=reports')}>same-path</button><button onClick={() => navigate('/workbench/reports/1')}>cross-path</button></> }));
 vi.mock('./CashOverview', () => ({ CashOverview: () => null }));
@@ -19,6 +20,7 @@ function ok<T>(data: T) {
   return { response: new Response(), data };
 }
 beforeEach(() => {
+  sessionStorage.clear();
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-10-30T04:00:00Z'));
   window.history.replaceState({}, '', '/workbench');
@@ -224,4 +226,39 @@ it('notifies mounted workbench only for same-path query navigation', async () =>
   } finally {
     window.removeEventListener('popstate', popstate);
   }
+});
+
+it('avoids operating URL pollution on finance/people tabs and restores tab & operating scope on bare return', async () => {
+  window.history.replaceState({}, '', '/?tab=dashboard&kind=custom&start=2026-10-01&end=2026-10-29&project=7&pm=9');
+  get.mockImplementation(async (path: string) => ok(path.endsWith('capabilities')
+    ? { can_view: true, can_view_cash: true, finance_access: true, scope: 'all', can_submit: false }
+    : { total: 0, items: [] }));
+  const view = render(
+    <PilotNavigationProvider userId={1} path="/">
+      <OperationsWorkbench path="/" navigate={vi.fn()} capabilities={financeCapabilities} canViewPeopleDashboard canViewFinanceHome />
+    </PilotNavigationProvider>,
+  );
+  await screen.findByPlaceholderText('开始日期');
+  fireEvent.click(screen.getByRole('tab', { name: '财务首页' }));
+  await screen.findByText('finance-home-content');
+  await waitFor(() => expect(window.location.search).toBe('?tab=finance'));
+
+  fireEvent.click(screen.getByRole('tab', { name: '经营看板' }));
+  await screen.findByPlaceholderText('开始日期');
+  await waitFor(() => expect(new URLSearchParams(window.location.search).get('project')).toBe('7'));
+  expect(new URLSearchParams(window.location.search).get('pm')).toBe('9');
+  expect(new URLSearchParams(window.location.search).get('start')).toBe('2026-10-01');
+  view.unmount();
+
+  // Returning to bare "/" restores persisted operating filters.
+  window.history.replaceState({}, '', '/');
+  render(
+    <PilotNavigationProvider userId={1} path="/">
+      <OperationsWorkbench path="/" navigate={vi.fn()} capabilities={financeCapabilities} canViewPeopleDashboard canViewFinanceHome />
+    </PilotNavigationProvider>,
+  );
+  expect(await screen.findByPlaceholderText('开始日期')).toHaveValue('2026-10-01');
+  expect(screen.getByPlaceholderText('结束日期')).toHaveValue('2026-10-29');
+  expect(new URLSearchParams(window.location.search).get('project')).toBe('7');
+  expect(new URLSearchParams(window.location.search).get('pm')).toBe('9');
 });

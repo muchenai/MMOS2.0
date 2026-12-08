@@ -7,6 +7,11 @@ import { ApiError, result, type Capabilities, type Schema } from '../projects/ap
 import { hasBusinessAccess } from '../projects/permissions';
 import { ResourceState } from '../projects/ResourceState';
 import { useMutation, useResource } from '../projects/useResource';
+import { ControlledSearchInput } from '../../shared/navigation/ControlledSearchInput';
+import { useClampPage, usePersistedState } from '../../shared/navigation/usePersistedState';
+
+type WorkLocationsFilters = { search: string; page: number };
+const DEFAULT_WORK_LOCATIONS_FILTERS: WorkLocationsFilters = { search: '', page: 1 };
 
 // 使用后端生成的类型，字段变化时由TypeScript帮助发现前后端不一致。
 type Location = Schema['WorkLocationOut'];
@@ -50,7 +55,21 @@ function WorkLocationsContent({ capabilities }: { capabilities: Capabilities }) 
     refreshOnPermissionsChanged: true,
   });
   const [editor, setEditor] = useState<{ row?: Location }>();
-  const [search, setSearch] = useState('');
+  const [filters, setFilters, resetFilters] = usePersistedState<WorkLocationsFilters>(
+    'org.workLocations',
+    DEFAULT_WORK_LOCATIONS_FILTERS,
+    {
+      normalize: (raw, fallback) => {
+        if (!raw || typeof raw !== 'object') return fallback;
+        const candidate = raw as Partial<WorkLocationsFilters>;
+        return {
+          search: typeof candidate.search === 'string' ? candidate.search : '',
+          page: typeof candidate.page === 'number' && Number.isInteger(candidate.page) && candidate.page >= 1 ? candidate.page : 1,
+        };
+      },
+    },
+  );
+  const { search, page } = filters;
   const [deleting, setDeleting] = useState<Location>();
   // 一旦撤权或列表失效，关闭删除确认，不能继续使用旧权限。
   if (deleting && (!state.data || !canDelete)) setDeleting(undefined);
@@ -59,21 +78,26 @@ function WorkLocationsContent({ capabilities }: { capabilities: Capabilities }) 
   // 搜索只过滤已获授权的列表，不改变服务器的数据访问范围。
   const term = search.trim().toLowerCase();
   const items = state.data?.items.filter(row => !term || row.name.toLowerCase().includes(term) || row.code.toLowerCase().includes(term)) ?? [];
+  const handleClampPage = useCallback((nextPage: number) => {
+    setFilters(prev => (prev.page === nextPage ? prev : { ...prev, page: nextPage }));
+  }, [setFilters]);
+  useClampPage(state.data ? items.length : undefined, page, 10, handleClampPage);
   return <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
     <Space wrap>
-      <Input.Search
-        allowClear
+      <ControlledSearchInput
         aria-label="搜索工作地点"
         placeholder="地点名称或编号"
-        onChange={event => { if (!event.target.value) setSearch(''); }}
-        onSearch={setSearch}
+        value={search}
+        submitOnEmptyChange
+        onSearch={nextSearch => setFilters({ search: nextSearch, page: 1 })}
       />
+      {search && <Button onClick={resetFilters}>清除条件</Button>}
       <Button aria-label="刷新列表" loading={state.loading} onClick={state.reload}>刷新列表</Button>
       {canCreate && <Button type="primary" disabled={state.loading || !!state.error} onClick={() => setEditor({})}>新增地点</Button>}
     </Space>
     {state.error && state.data && <Alert type="error" title="地点更新失败，保留上次读取结果" action={<Button onClick={state.reload}>重试</Button>} />}
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<Location>
-      rowKey="id" dataSource={items} scroll={{ x: 1118 }} pagination={{ pageSize: 10 }} columns={[
+      rowKey="id" dataSource={items} scroll={{ x: 1118 }} pagination={{ current: page, pageSize: 10, showSizeChanger: false, onChange: nextPage => setFilters(prev => ({ ...prev, page: nextPage })) }} columns={[
         { title: '编号', dataIndex: 'code', width: 100, ellipsis: true },
         { title: '工作地点', dataIndex: 'name', width: 116, ellipsis: true },
         { title: '地址', dataIndex: 'address', width: 140, ellipsis: true },

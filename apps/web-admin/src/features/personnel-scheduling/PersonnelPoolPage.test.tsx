@@ -1,12 +1,14 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ConfigProvider } from 'antd';
+import { PilotNavigationProvider } from '../../shared/navigation/PilotNavigationProvider';
 import PersonnelPoolPage from './PersonnelPoolPage';
 import { schedulingApi, type Row } from './api';
 import { ApiError } from '../projects/api';
 
 vi.mock('./api', () => ({ schedulingApi: { workspace: vi.fn(), rows: vi.fn(), action: vi.fn() } }));
 beforeEach(() => {
+  sessionStorage.clear();
   vi.clearAllMocks();
   window.history.replaceState(null, '', '/project-intern-pool');
   vi.mocked(schedulingApi.workspace).mockResolvedValue({
@@ -150,4 +152,29 @@ it('从已释放全职详情成功取消预计释放后收起抽屉并保留当�
   expect(await screen.findByText('暂无符合条件的记录')).toBeVisible();
   expect(screen.getByRole('textbox', { name: '搜索姓名、员工编号或工作经历' })).toHaveValue(row.employee_no);
   expect(screen.queryByText('安排详情')).toBeNull();
+});
+
+it('persists fulltime pool tab and search across returning from person detail', async () => {
+  const renderPool = () => (
+    <PilotNavigationProvider path="/project-intern-pool" userId={7}>
+      <PersonnelPoolPage navigate={vi.fn()} canReadPerson />
+    </PilotNavigationProvider>
+  );
+  const view = render(renderPool());
+  fireEvent.click(await screen.findByRole('tab', { name: '已释放全职' }));
+  const search = screen.getByRole('textbox', { name: '搜索姓名、员工编号或工作经历' });
+  fireEvent.change(search, { target: { value: '语音转写' } });
+  expect(await screen.findByRole('tab', { name: '已释放全职' })).toHaveAttribute('aria-selected', 'true');
+  view.unmount();
+
+  // Bare URL return from /people/:id restores fulltime tab and its search query.
+  window.history.replaceState(null, '', '/project-intern-pool');
+  vi.mocked(schedulingApi.rows).mockClear();
+  render(renderPool());
+  expect(await screen.findByRole('tab', { name: '已释放全职' })).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByRole('textbox', { name: '搜索姓名、员工编号或工作经历' })).toHaveValue('语音转写');
+  expect(schedulingApi.rows).toHaveBeenCalledWith(
+    expect.objectContaining({ view: 'fulltime', search: '语音转写' }),
+    expect.any(AbortSignal),
+  );
 });

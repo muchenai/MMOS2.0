@@ -7,7 +7,7 @@ import { projectFixture } from "../../test/fixtures";
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get } }));
 
-beforeEach(() => { get.mockReset(); localStorage.clear(); });
+beforeEach(() => { get.mockReset(); localStorage.clear(); sessionStorage.clear(); });
 
 it("keeps permitted master list actions visible with the project search", async () => {
   get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
@@ -354,4 +354,51 @@ it("allows hiding and restoring the is_subproject column in column preferences",
   fireEvent.click(screen.getByRole("button", { name: "恢复默认" }));
   fireEvent.click(screen.getByRole("button", { name: "应用配置" }));
   expect(screen.getByRole("columnheader", { name: "是否子项目" })).toBeInTheDocument();
+});
+
+it("persists modal filters, search and pagination across remount and resets everything on clear", async () => {
+  get.mockResolvedValue({ data: { count: 45, items: [projectFixture] }, response: new Response() });
+  const renderList = () => (
+    <PilotNavigationProvider path="/projects" userId={7}>
+      <ProjectList manageAll navigate={vi.fn()} userId={7} />
+    </PilotNavigationProvider>
+  );
+  const view = render(renderList());
+  await screen.findByText(projectFixture.project_name);
+
+  fireEvent.click(screen.getByRole("button", { name: "筛选" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "有待处理验收" }));
+  fireEvent.click(screen.getByRole("button", { name: "应用筛选" }));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(
+    "/api/v1/annotation-projects/projects",
+    expect.objectContaining({ params: { query: expect.objectContaining({ pending_acceptance: true, offset: 0 }) } }),
+  ));
+
+  fireEvent.click(screen.getByTitle("2"));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(
+    "/api/v1/annotation-projects/projects",
+    expect.objectContaining({ params: { query: expect.objectContaining({ pending_acceptance: true, offset: 20 }) } }),
+  ));
+
+  view.unmount();
+  get.mockClear();
+  const remounted = render(renderList());
+  await waitFor(() => expect(get).toHaveBeenCalledWith(
+    "/api/v1/annotation-projects/projects",
+    expect.objectContaining({ params: { query: expect.objectContaining({ pending_acceptance: true, offset: 20 }) } }),
+  ));
+  expect(screen.getByRole("button", { name: "筛选" })).toHaveTextContent("筛选（1）");
+
+  fireEvent.click(screen.getByRole("button", { name: "清除筛选" }));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(
+    "/api/v1/annotation-projects/projects",
+    expect.objectContaining({ params: { query: expect.objectContaining({ pending_acceptance: undefined, search: "", offset: 0 }) } }),
+  ));
+  remounted.unmount();
+  get.mockClear();
+  render(renderList());
+  await waitFor(() => expect(get).toHaveBeenCalledWith(
+    "/api/v1/annotation-projects/projects",
+    expect.objectContaining({ params: { query: expect.objectContaining({ pending_acceptance: undefined, search: "", offset: 0 }) } }),
+  ));
 });

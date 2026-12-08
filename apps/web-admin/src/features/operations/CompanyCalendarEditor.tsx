@@ -3,15 +3,38 @@ import { Alert, Button, Select, Space, Table, Tag, Typography } from "antd";
 import { DatePicker } from "@mmos/ui";
 import dayjs from "dayjs";
 import type { Key } from "react";
+import { usePersistedState } from "../../shared/navigation/usePersistedState";
 import { ApiError } from "../projects/api";
 import { useMutation, useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 import { sourceApi, type SourceOptions } from "./sourceApi";
 import { CompanyCalendarAutomation } from "./CompanyCalendarAutomation";
 
+type CalendarViewState = { companyId?: number; month: string };
+const MONTH_PATTERN = /^\d{4}-\d{2}$/;
+
+function normalizeCalendarView(raw: unknown, fallback: CalendarViewState): CalendarViewState {
+  if (!raw || typeof raw !== "object") return fallback;
+  const candidate = raw as Record<string, unknown>;
+  const companyId = typeof candidate.companyId === "number" && Number.isSafeInteger(candidate.companyId) && candidate.companyId > 0
+    ? candidate.companyId
+    : undefined;
+  const month = typeof candidate.month === "string" && MONTH_PATTERN.test(candidate.month) && dayjs(`${candidate.month}-01`).isValid()
+    ? candidate.month
+    : fallback.month;
+  return { companyId, month };
+}
+
 export function CompanyCalendarEditor({ companies }: { companies: SourceOptions["companies"] }) {
-  const [companyId, setCompanyId] = useState<number>();
-  const [month, setMonth] = useState(() => dayjs().format("YYYY-MM"));
+  const [calendarView, setCalendarView] = usePersistedState<CalendarViewState>(
+    "org.companyCalendar",
+    () => ({ companyId: undefined, month: dayjs().format("YYYY-MM") }),
+    { normalize: normalizeCalendarView },
+  );
+  const companyId = companies.some((item) => item.id === calendarView.companyId) ? calendarView.companyId : undefined;
+  const month = calendarView.month;
+  const setCompanyId = (value: number | undefined) => setCalendarView((prev) => ({ ...prev, companyId: value }));
+  const setMonth = (value: string) => setCalendarView((prev) => ({ ...prev, month: value }));
   const [calendarRevision, setCalendarRevision] = useState(0);
   const [manualRevision, setManualRevision] = useState(0);
   const [denied, setDenied] = useState<Error>();

@@ -16,6 +16,8 @@ import {
   companyLabel,
 } from "./customerContactDefinitions";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
+import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
+import { useClampPage } from "../../shared/navigation/usePersistedState";
 
 type Contact = Schema["CustomerContactOut"];
 export function CustomerContacts({
@@ -71,21 +73,28 @@ function ContactList({
     ),
     { refreshOnPermissionsChanged: true, preserveDataOnReload: true },
   );
+  useClampPage(state.data?.count, page, 20, setPage);
   if (!state.data)
     return <ResourceState error={state.error} reload={state.reload} />;
+  const hasFilter = Boolean(search || (!companyId && companyFilter !== undefined));
   return (
     <Space orientation="vertical" style={{ width: "100%" }}>
       <Space wrap style={{ width: "100%" }}>
         {!companyId && <div style={{ width: 300, maxWidth: "100%" }}><CompanySelect customerId={customerId} value={companyFilter} onChange={value => { setCompanyFilter(value); setPage(1); }} /></div>}
-        <Input.Search
+        <ControlledSearchInput
           aria-label="搜索客户联系人"
           placeholder="按姓名搜索联系人"
-          allowClear
+          value={search}
           onSearch={(value) => {
             setSearch(value);
             setPage(1);
           }}
         />
+        {hasFilter && (
+          <Button onClick={() => { setSearch(""); setCompanyFilter(undefined); setPage(1); }}>
+            清除条件
+          </Button>
+        )}
         {capabilities.can_manage && (
           <Button type="primary" onClick={() => setEditing("new")}>
             新增联系人
@@ -410,19 +419,27 @@ export function CustomerProjects({ customerId, companyId }: { customerId: number
     ),
     { refreshOnPermissionsChanged: true },
   );
+  useClampPage(state.data?.count, page, 20, setPage);
   if (!state.data)
     return <ResourceState error={state.error} reload={state.reload} />;
   return (
     <>
-      <Input.Search
-        aria-label="搜索客户项目"
-        placeholder="搜索项目编号或名称"
-        allowClear
-        onSearch={(value) => {
-          setSearch(value);
-          setPage(1);
-        }}
-      />
+      <Space wrap style={{ marginBottom: 16 }}>
+        <ControlledSearchInput
+          aria-label="搜索客户项目"
+          placeholder="搜索项目编号或名称"
+          value={search}
+          onSearch={(value) => {
+            setSearch(value);
+            setPage(1);
+          }}
+        />
+        {search && (
+          <Button onClick={() => { setSearch(""); setPage(1); }}>
+            清除条件
+          </Button>
+        )}
+      </Space>
       <Table
         rowKey="project_id"
         dataSource={state.data.items}

@@ -26,8 +26,8 @@ export function ProjectChildren({ projectId, navigate, onDenied }: { projectId: 
       ]} />
       <Space wrap style={{ marginTop: 12 }}>
         <Typography.Text type="secondary">可查看共 {state.data.count} 个 · 第 {Math.floor(offset / 20) + 1} 页</Typography.Text>
-        <Button aria-label="上一页子项目" disabled={offset === 0 || state.loading} onClick={() => { setOffset(Math.max(0, offset - 20)); state.reload(); }}>上一页</Button>
-        <Button aria-label="下一页子项目" disabled={offset + 20 >= state.data.count || state.loading} onClick={() => { setOffset(offset + 20); state.reload(); }}>下一页</Button>
+        <Button aria-label="上一页子项目" disabled={offset === 0 || state.loading} onClick={() => setOffset(Math.max(0, offset - 20))}>上一页</Button>
+        <Button aria-label="下一页子项目" disabled={offset + 20 >= state.data.count || state.loading} onClick={() => setOffset(offset + 20)}>下一页</Button>
       </Space>
     </>}
   </section>;

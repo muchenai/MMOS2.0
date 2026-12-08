@@ -1,5 +1,15 @@
-import { monthQuery, monthQueryId, setMonthQuery, clearMonthDetailFilters, validAttendanceMonth } from "./navigation";
-import { useCallback, useRef, useEffect, useState } from "react";
+import {
+  clearMonthDetailFilters,
+  monthQuery,
+  monthQueryId,
+  parsePositiveMonthId,
+  resolveAttendanceSnapshot,
+  setMonthQuery,
+  syncAttendanceStoreFromUrl,
+  validAttendanceMonth,
+} from "./navigation";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { PilotNavigationContext } from "../../shared/navigation/pilotNavigation";
 import {
   Alert,
   Button,
@@ -54,6 +64,8 @@ function SelectedMonth({
   submitting: boolean;
   closeSubmit: () => void;
 }) {
+  const store = useContext(PilotNavigationContext)?.store ?? null;
+  const [initialSnapshot] = useState(() => resolveAttendanceSnapshot(store));
   const state = useResource(
     useCallback(
       (signal: AbortSignal) => monthApi.months(ownerId, month, 0, signal),
@@ -62,15 +74,25 @@ function SelectedMonth({
     { refreshOnPermissionsChanged: true, preserveDataOnReload: true },
   );
   useAttendanceClockRefresh(state.reload);
+  const defaultTab = capabilities.can_read ? "effective" : "history";
   const [tab, setTab] = useState(
-    monthQuery("tab") || (capabilities.can_read ? "effective" : "history"),
+    () => initialSnapshot.params.tab || defaultTab,
   );
   const [method, setMethod] = useState("source");
   const [submitPending, setSubmitPending] = useState(false);
   const editable =
     capabilities.can_submit &&
     capabilities.selectable_months.includes(month);
-  useEffect(() => { setMonthQuery({owner: ownerId, month}); }, [ownerId, month]);
+  useEffect(() => {
+    setMonthQuery({ owner: ownerId, month }, store);
+  }, [ownerId, month, store]);
+  useEffect(() => {
+    const onPopState = () => {
+      setTab(monthQuery("tab") || defaultTab);
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [defaultTab]);
   const created = (id: number) => navigate(`/attendance/month-changes/${id}${window.location.search}`);
   if (!state.data)
     return <ResourceState error={state.error} reload={state.reload} />;
@@ -118,7 +140,7 @@ function SelectedMonth({
       </div>
       <MonthTabs
         value={activeTab}
-        onChange={(value) => { setTab(value); setMonthQuery({tab: value}); }}
+        onChange={(value) => { setTab(value); setMonthQuery({tab: value}, store); }}
         items={tabs}
         label="月表内容"
       />
@@ -211,18 +233,57 @@ export function AttendanceMonthWorkspace({
   capabilities: Schema["AttendanceMonthCapabilities"];
   navigate: (path: string) => void;
 }) {
+  const store = useContext(PilotNavigationContext)?.store ?? null;
   const canOpenMonth = capabilities.can_read || capabilities.can_submit;
   const root = useRef<HTMLDivElement>(null);
   useStickyStack(root, monthLayers);
-  const [month, setMonth] = useState(() => validAttendanceMonth(monthQuery("month")) || capabilities.selectable_months[0] || "");
-  const [linkedProject, setLinkedProject] = useState(() => monthQuery("target_type") === "PROJECT" ? monthQueryId("target_id") : undefined);
-  const [chosenOwner, setChosenOwner] = useState<number | undefined>(() =>
-    monthQueryId("owner") ?? (linkedProject ? undefined : capabilities.default_owner_pm_id ?? undefined),
+  const [initialSnapshot] = useState(() => resolveAttendanceSnapshot(store));
+  const [month, setMonth] = useState(
+    () => validAttendanceMonth(initialSnapshot.params.month) || capabilities.selectable_months[0] || "",
   );
+  const [linkedProject, setLinkedProject] = useState(() =>
+    initialSnapshot.params.target_type === "PROJECT"
+      ? parsePositiveMonthId(initialSnapshot.params.target_id)
+      : undefined,
+  );
+  const [chosenOwner, setChosenOwner] = useState<number | undefined>(() => {
+    const initialLinked =
+      initialSnapshot.params.target_type === "PROJECT"
+        ? parsePositiveMonthId(initialSnapshot.params.target_id)
+        : undefined;
+    return (
+      parsePositiveMonthId(initialSnapshot.params.owner) ??
+      (initialLinked ? undefined : capabilities.default_owner_pm_id ?? undefined)
+    );
+  });
   // The view lives in the URL so a refresh or a shared link reopens it.
-  const [section, setSection] = useState(monthQuery("view") || "month");
+  const [section, setSection] = useState(() => initialSnapshot.params.view || "month");
   const [submitting, setSubmitting] = useState(false);
   const [revision, setRevision] = useState(0);
+
+  useEffect(() => {
+    if (!store) return;
+    if (initialSnapshot.explicit) {
+      syncAttendanceStoreFromUrl(store);
+    } else if (Object.keys(initialSnapshot.params).length > 0) {
+      setMonthQuery(initialSnapshot.params, store);
+    }
+  }, [initialSnapshot, store]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      const nextMonth = validAttendanceMonth(monthQuery("month")) || capabilities.selectable_months[0] || "";
+      const nextLinked = monthQuery("target_type") === "PROJECT" ? monthQueryId("target_id") : undefined;
+      const nextOwner = monthQueryId("owner") ?? (nextLinked ? undefined : capabilities.default_owner_pm_id ?? undefined);
+      setMonth(nextMonth);
+      setLinkedProject(nextLinked);
+      setChosenOwner(nextOwner);
+      setSection(monthQuery("view") || "month");
+      syncAttendanceStoreFromUrl(store);
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [capabilities.default_owner_pm_id, capabilities.selectable_months, store]);
   const available = [
     ...(canOpenMonth ? [{ key: "month", label: "PM 月度出勤" }] : []),
     ...(capabilities.can_view_summary
@@ -305,7 +366,7 @@ export function AttendanceMonthWorkspace({
             const key = String(value);
             setSection(key);
             setSubmitting(false);
-            setMonthQuery({ view: key === "month" ? undefined : key });
+            setMonthQuery({ view: key === "month" ? undefined : key }, store);
           }}
         />
       )}
@@ -323,9 +384,11 @@ export function AttendanceMonthWorkspace({
                 if (!value) return;
                 const next = value.format("YYYY-MM");
                 setMonth(next);
-                setMonthQuery({month: next});
+                setMonthQuery({ month: next }, store);
                 setLinkedProject(undefined);
-                clearMonthDetailFilters();
+                clearMonthDetailFilters(store);
+                store?.remove("attendance.summary.page");
+                store?.remove("attendance.duplicates.page");
               }}
             />
           </label>
@@ -347,14 +410,14 @@ export function AttendanceMonthWorkspace({
                 onChange={(value) => {
                   if (ownerId !== undefined) {
                     if (linkedProject && monthQuery("target_type") === "PROJECT" && monthQueryId("target_id") === linkedProject) {
-                      setMonthQuery({ search: undefined, page: undefined, history_page: undefined });
+                      setMonthQuery({ search: undefined, page: undefined, history_page: undefined }, store);
                     } else {
                       setLinkedProject(undefined);
-                      clearMonthDetailFilters();
+                      clearMonthDetailFilters(store);
                     }
                   }
                   setChosenOwner(value);
-                  setMonthQuery({owner: value});
+                  setMonthQuery({ owner: value }, store);
                 }}
               />}
             </label>

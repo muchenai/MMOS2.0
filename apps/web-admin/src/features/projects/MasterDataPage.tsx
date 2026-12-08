@@ -28,7 +28,10 @@ import { LINK_ACCESS_LOST, personLinksApi, type LinkPerson, type LinkSchema } fr
 import { linkLabels, accessLabels } from '../person-links/presentation';
 import { PersonLinkPreview } from '../person-links/PersonLinkPreview';
 import { usePersonLinkResource } from '../person-links/hooks';
-import { financePage, updateFinanceQuery, withFinanceReturnTo } from "../../shared/navigation/financeNavigation";
+import { financePageFromParams, withFinanceReturnTo } from "../../shared/navigation/financeNavigation";
+import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
+import { spaLinkProps } from "../../shared/navigation/spaLink";
+import { useClampPage, useUrlSyncedPersistedState } from "../../shared/navigation/usePersistedState";
 import "./master-people.css";
 
 const personFields: Field[] = [
@@ -206,13 +209,115 @@ function MasterForm({
   );
 }
 type PeopleFilters = Pick<PeopleQuery, "department_id" | "position_id" | "work_location_id" | "employment_type" | "employment_status" | "personnel_stage" | "onboarding_contract_status" | "hire_from" | "hire_to" | "cost_label_pending">;
+type LinkFilters = Pick<LinkSchema["PersonLinkPeopleQuery"], "login_state" | "hr_state">;
+type PeopleViewState = {
+  search: string;
+  page: number;
+  identityMode: boolean;
+  linkFilters: LinkFilters;
+  peopleFilters: PeopleFilters;
+};
+type CustomerViewState = {
+  search: string;
+  page: number;
+};
+
+const DEFAULT_PEOPLE_STATE: PeopleViewState = {
+  search: "",
+  page: 1,
+  identityMode: false,
+  linkFilters: { login_state: "", hr_state: "" },
+  peopleFilters: {},
+};
+const DEFAULT_CUSTOMER_STATE: CustomerViewState = {
+  search: "",
+  page: 1,
+};
+const PEOPLE_URL_PARAMS = ["search", "identity_links"] as const;
+const CUSTOMER_URL_PARAMS = ["customer_search", "customer_page"] as const;
+
+function normalizePeopleViewState(raw: unknown, fallback: PeopleViewState): PeopleViewState {
+  if (!raw || typeof raw !== "object") return fallback;
+  const candidate = raw as Partial<PeopleViewState>;
+  const page = typeof candidate.page === "number" && Number.isInteger(candidate.page) && candidate.page >= 1 ? candidate.page : 1;
+  const rawLinks = candidate.linkFilters && typeof candidate.linkFilters === "object" ? candidate.linkFilters : undefined;
+  const rawPeople = candidate.peopleFilters && typeof candidate.peopleFilters === "object" ? candidate.peopleFilters : {};
+  return {
+    search: typeof candidate.search === "string" ? candidate.search : "",
+    page,
+    identityMode: typeof candidate.identityMode === "boolean" ? candidate.identityMode : false,
+    linkFilters: {
+      login_state: typeof rawLinks?.login_state === "string" ? rawLinks.login_state : "",
+      hr_state: typeof rawLinks?.hr_state === "string" ? rawLinks.hr_state : "",
+    },
+    peopleFilters: { ...rawPeople },
+  };
+}
+
+function normalizeCustomerViewState(raw: unknown, fallback: CustomerViewState): CustomerViewState {
+  if (!raw || typeof raw !== "object") return fallback;
+  const candidate = raw as Partial<CustomerViewState>;
+  const page = typeof candidate.page === "number" && Number.isInteger(candidate.page) && candidate.page >= 1 ? candidate.page : 1;
+  return {
+    search: typeof candidate.search === "string" ? candidate.search : "",
+    page,
+  };
+}
+
+function stripQueryParams(keys: readonly string[]) {
+  if (typeof window === "undefined") return;
+  const params = new URLSearchParams(window.location.search);
+  let changed = false;
+  for (const key of keys) {
+    if (params.has(key)) {
+      params.delete(key);
+      changed = true;
+    }
+  }
+  if (!changed) return;
+  const nextSearch = params.toString();
+  const nextUrl = window.location.pathname + (nextSearch ? `?${nextSearch}` : "") + window.location.hash;
+  window.history.replaceState(window.history.state, "", nextUrl);
+}
 
 export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manageAssignments = false, manageDirectorySync = false, navigate }: { kind: "people" | "customers"; capabilities?: Capabilities; manageAssignments?: boolean; manageDirectorySync?: boolean; navigate?: (path: string) => void }) {
-  const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get(kind === "people" ? "search" : "customer_search") ?? "");
-  const [page, setPage] = useState(() => kind === "customers" ? financePage("customer_page") : 1);
-  const [identityMode, setIdentityMode] = useState(() => new URLSearchParams(window.location.search).get('identity_links') === '1');
-  const [linkFilters, setLinkFilters] = useState<Pick<LinkSchema['PersonLinkPeopleQuery'], 'login_state' | 'hr_state'>>({ login_state: '', hr_state: '' });
-  const [peopleFilters, setPeopleFilters] = useState<PeopleFilters>({});
+  const [peopleState, setPeopleState] = useUrlSyncedPersistedState<PeopleViewState>({
+    slotKey: "hr.people",
+    defaultValue: DEFAULT_PEOPLE_STATE,
+    ownedParams: PEOPLE_URL_PARAMS,
+    hasExplicitUrl: (params) => params.has("search") || params.get("identity_links") === "1",
+    readFromUrl: (params) => ({
+      search: params.get("search") ?? "",
+      page: 1,
+      identityMode: params.get("identity_links") === "1",
+      linkFilters: { login_state: "", hr_state: "" },
+      peopleFilters: {},
+    }),
+    writeToUrl: () => {},
+    normalize: normalizePeopleViewState,
+    enabled: kind === "people",
+    mirrorUrl: false,
+  });
+  const [customerState, setCustomerState, resetCustomerState] = useUrlSyncedPersistedState<CustomerViewState>({
+    slotKey: "finance.customers",
+    defaultValue: DEFAULT_CUSTOMER_STATE,
+    ownedParams: CUSTOMER_URL_PARAMS,
+    readFromUrl: (params) => ({
+      search: params.get("customer_search") ?? "",
+      page: financePageFromParams(params, "customer_page"),
+    }),
+    writeToUrl: (value, params) => {
+      if (value.search) params.set("customer_search", value.search);
+      if (value.page > 1) params.set("customer_page", String(value.page));
+    },
+    normalize: normalizeCustomerViewState,
+    enabled: kind === "customers",
+  });
+  const search = kind === "people" ? peopleState.search : customerState.search;
+  const page = kind === "people" ? peopleState.page : customerState.page;
+  const identityMode = kind === "people" ? peopleState.identityMode : false;
+  const linkFilters = peopleState.linkFilters;
+  const peopleFilters = peopleState.peopleFilters;
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const scopedMode = kind === 'people' && canReadLinks(capabilities) && identityMode;
   const showPeopleFilters = kind === "people" && capabilities.permissions_mode === "GRANULAR" && !scopedMode;
@@ -292,6 +397,14 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
   );
   const state = usePersonLinkResource<{ basis: string; count: number; items: Row[]; filterOptions?: Schema["PeopleFilterOptions"] | null }>(loader, { refreshOnPermissionsChanged: true, preserveDataOnReload: true, notifyDenied: scopedMode });
   const reload = () => { filterMetadata.reload(); state.reload(); };
+  const handleClampPage = useCallback((nextPage: number) => {
+    if (kind === "people") {
+      setPeopleState((prev) => (prev.page === nextPage ? prev : { ...prev, page: nextPage }));
+    } else {
+      setCustomerState((prev) => (prev.page === nextPage ? prev : { ...prev, page: nextPage }));
+    }
+  }, [kind, setPeopleState, setCustomerState]);
+  useClampPage(state.data?.basis === basis ? state.data.count : undefined, page, 20, handleClampPage);
   const deny = state.deny;
   useEffect(() => {
     if (!scopedMode) return;
@@ -319,21 +432,41 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
       peopleFilters={peopleFilters}
       advancedOpen={advancedOpen}
       onAdvancedOpen={setAdvancedOpen}
-      onPeopleFilters={value => { setPeopleFilters(value); setPage(1); }}
-      onIdentityMode={value => { setIdentityMode(value); setPage(1); setLinkFilters({ login_state: '', hr_state: '' }); }}
-      onLinkFilters={value => { setLinkFilters(value); setPage(1); }}
+      onPeopleFilters={value => setPeopleState(prev => ({ ...prev, peopleFilters: value, page: 1 }))}
+      onIdentityMode={value => {
+        if (!value) stripQueryParams(["identity_links"]);
+        setPeopleState(prev => ({ ...prev, identityMode: value, page: 1, linkFilters: { login_state: '', hr_state: '' } }));
+      }}
+      onLinkFilters={value => setPeopleState(prev => ({ ...prev, linkFilters: value, page: 1 }))}
+      onClearFilters={() => {
+        if (kind === "people") {
+          stripQueryParams(["search"]);
+          setPeopleState(prev => ({
+            ...DEFAULT_PEOPLE_STATE,
+            identityMode: prev.identityMode,
+          }));
+        } else {
+          resetCustomerState();
+        }
+      }}
       search={search}
       page={page}
       state={{ data: { ...state.data, filterOptions: showPeopleFilters && filterMetadata.data?.permissions === metadataPermissions ? filterMetadata.data.options : undefined }, reload, deny: state.deny }}
       onSearch={(value) => {
-        setSearch(value);
-        setPage(1);
-        if (kind === "customers") updateFinanceQuery({ customer_search: value, customer_page: undefined });
+        if (kind === "people") {
+          stripQueryParams(["search"]);
+          setPeopleState(prev => ({ ...prev, search: value, page: 1 }));
+        } else {
+          setCustomerState(prev => ({ ...prev, search: value, page: 1 }));
+        }
         state.reload();
       }}
       onPageChange={(value) => {
-        setPage(value);
-        if (kind === "customers") updateFinanceQuery({ customer_page: value === 1 ? undefined : value });
+        if (kind === "people") {
+          setPeopleState(prev => ({ ...prev, page: value }));
+        } else {
+          setCustomerState(prev => ({ ...prev, page: value }));
+        }
         state.reload();
       }}
     />
@@ -361,6 +494,7 @@ function LoadedMasterDataPage({
   onPeopleFilters,
   onIdentityMode,
   onLinkFilters,
+  onClearFilters,
 }: {
   kind: "people" | "customers";
   capabilities: Capabilities;
@@ -381,12 +515,12 @@ function LoadedMasterDataPage({
   advancedOpen: boolean;
   onAdvancedOpen: (open: boolean) => void;
   onPeopleFilters: (value: PeopleFilters) => void;
-  linkFilters: Pick<LinkSchema['PersonLinkPeopleQuery'], 'login_state' | 'hr_state'>;
+  linkFilters: LinkFilters;
   onIdentityMode: (value: boolean) => void;
-  onLinkFilters: (value: Pick<LinkSchema['PersonLinkPeopleQuery'], 'login_state' | 'hr_state'>) => void;
+  onLinkFilters: (value: LinkFilters) => void;
+  onClearFilters: () => void;
 }) {
   const [edit, setEdit] = useState<Row | null | undefined>();
-  const [searchInput, setSearchInput] = useState(search);
   const [category, setCategory] = useState<"data" | "status">("data");
   const [selected, setSelected] = useState<number[]>([]);
   const [preview, setPreview] = useState(false);
@@ -413,7 +547,7 @@ function LoadedMasterDataPage({
   const peopleToolItems: MenuProps["items"] = kind === "people" ? [
     ...(can("edit_person") ? [{ key: "maintenance", label: "数据维护同步", onClick: () => setMaintenanceOpen(true) }] : []),
     ...(canCheckHistorical ? [{ key: "historical", label: "历史人员补录预检", onClick: () => setHistoricalCheck(true) }] : []),
-    ...(manageDirectorySync ? [{ key: "sync-center", label: <a href="/directory-sync">飞书同步中心</a> }] : []),
+    ...(manageDirectorySync ? [{ key: "sync-center", label: <a {...spaLinkProps("/directory-sync", navigate)}>飞书同步中心</a> }] : []),
     ...(canReadLinks(capabilities) && !identityMode ? [{ key: "identity-links", label: "身份批量关联", onClick: () => onIdentityMode(true) }] : []),
   ] : [];
   const peopleActions = (
@@ -515,16 +649,11 @@ function LoadedMasterDataPage({
       {ledgerSlot(slots?.filters, standardPeople ? (
         <section className="erp-filter-panel master-people-filter-panel" aria-label="筛选条件">
           <div className="master-people-filter-primary">
-            <Input.Search
-              allowClear
+            <ControlledSearchInput
               aria-label="搜索人员"
               placeholder="搜索人员编号或名称"
-              value={searchInput}
-              onChange={event => {
-                const value = event.target.value;
-                setSearchInput(value);
-                if (!value && search) onSearch("");
-              }}
+              value={search}
+              submitOnEmptyChange
               onSearch={onSearch}
             />
             {([
@@ -549,7 +678,7 @@ function LoadedMasterDataPage({
             <Button onClick={() => onAdvancedOpen(!advancedOpen)} aria-expanded={advancedOpen}>
               {advancedFilterCount ? `高级筛选（${advancedFilterCount}）` : "高级筛选"} {advancedOpen ? <UpOutlined /> : <DownOutlined />}
             </Button>
-            <Button onClick={() => { setSearchInput(""); onSearch(""); onPeopleFilters({}); }}>重置</Button>
+            <Button onClick={onClearFilters}>重置</Button>
           </div>
           {advancedOpen && (
             <div className="master-people-filter-advanced">
@@ -584,17 +713,18 @@ function LoadedMasterDataPage({
           )}
         </section>
       ) : (
-        <FilterPanel>
-          <Input.Search
-            allowClear
+        <FilterPanel onClear={
+          (kind === "people"
+            ? Boolean(search || linkFilters.login_state || linkFilters.hr_state)
+            : Boolean(search))
+            ? onClearFilters
+            : undefined
+        }>
+          <ControlledSearchInput
             aria-label={`搜索${title}`}
             placeholder={kind === "customers" ? "搜索客户编号、名称、全称或税号" : `搜索${title}编号或名称`}
-            value={searchInput}
-            onChange={event => {
-              const value = event.target.value;
-              setSearchInput(value);
-              if (!value && search) onSearch("");
-            }}
+            value={search}
+            submitOnEmptyChange
             onSearch={onSearch}
           />
           {identityMode && (['login_state', 'hr_state'] as const).map(field => <Select key={field} aria-label={field === 'login_state' ? '通讯录关联状态' : '审批关联状态'} value={linkFilters[field]} onChange={value => onLinkFilters({ ...linkFilters, [field]: value })} style={{ minWidth: 160 }} options={[{ value: '', label: field === 'login_state' ? '全部通讯录关联状态' : '全部审批关联状态' }, ...Object.entries(linkLabels).map(([value, label]) => ({ value, label }))]} />)}

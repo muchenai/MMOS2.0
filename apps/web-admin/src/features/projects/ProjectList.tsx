@@ -1,9 +1,11 @@
 import { usePilotFilters } from "../../shared/navigation/pilotNavigation";
+import { useClampPage, usePersistedState } from "../../shared/navigation/usePersistedState";
+import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
 import { contactNames, customerTypeLabel } from "./customerContactDefinitions";
 import { useCallback, useState } from "react";
 import { FileTextOutlined, FilterOutlined, SlidersOutlined } from "@ant-design/icons";
-import { Button, Checkbox, Input, Modal, Select, Space, Table, Typography, type TableProps } from "antd";
-import type { Dayjs } from "dayjs";
+import { Button, Checkbox, Modal, Select, Space, Table, Typography, type TableProps } from "antd";
+import dayjs, { type Dayjs } from "dayjs";
 import { DateRangePicker, EntityListPage, FilterPanel, ProjectNameCell, StageProgress, StageProgressLegend, ValueTag } from "@mmos/ui";
 import { projectStageItems } from "./projectStages";
 import { api, type Project, type ProjectQuery } from "./api";
@@ -63,6 +65,58 @@ type Filters = {
 };
 
 type ProjectOptionSelections = Partial<Record<"customer" | "pm" | "risk" | "security", ProjectFilterOption[]>>;
+type StoredDates = [string | null, string | null] | null;
+type DayjsRange = [Dayjs | null, Dayjs | null] | null;
+
+type PersistedProjectListState = {
+  page: number;
+  filters: Filters;
+  filterOptions: ProjectOptionSelections;
+  dates: StoredDates;
+};
+
+const DEFAULT_PROJECT_LIST_STATE: PersistedProjectListState = {
+  page: 1,
+  filters: {},
+  filterOptions: {},
+  dates: null,
+};
+
+function toDayjsRange(dates: StoredDates): DayjsRange {
+  if (!dates || (!dates[0] && !dates[1])) return null;
+  const start = dates[0] ? dayjs(dates[0]) : null;
+  const end = dates[1] ? dayjs(dates[1]) : null;
+  if ((!start || !start.isValid()) && (!end || !end.isValid())) return null;
+  return [start && start.isValid() ? start : null, end && end.isValid() ? end : null];
+}
+
+function fromDayjsRange(dates: DayjsRange): StoredDates {
+  if (!dates || (!dates[0] && !dates[1])) return null;
+  return [
+    dates[0] ? dates[0].format("YYYY-MM-DD") : null,
+    dates[1] ? dates[1].format("YYYY-MM-DD") : null,
+  ];
+}
+
+function normalizeProjectListState(raw: unknown, fallback: PersistedProjectListState): PersistedProjectListState {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return fallback;
+  const obj = raw as Record<string, unknown>;
+  const page = typeof obj.page === "number" && Number.isInteger(obj.page) && obj.page >= 1 ? obj.page : 1;
+  const filters = obj.filters && typeof obj.filters === "object" && !Array.isArray(obj.filters)
+    ? (obj.filters as Filters)
+    : {};
+  const filterOptions = obj.filterOptions && typeof obj.filterOptions === "object" && !Array.isArray(obj.filterOptions)
+    ? (obj.filterOptions as ProjectOptionSelections)
+    : {};
+  const rawDates = obj.dates;
+  const dates: StoredDates = Array.isArray(rawDates) && rawDates.length === 2
+    ? [
+        typeof rawDates[0] === "string" ? rawDates[0] : null,
+        typeof rawDates[1] === "string" ? rawDates[1] : null,
+      ]
+    : null;
+  return { page, filters, filterOptions, dates };
+}
 
 const masterStickyLayers = [
   ":scope > .erp-filter-panel",
@@ -76,15 +130,19 @@ export function ProjectList({ manageAll, navigate, userId, canViewFinance = fals
   userId: number;
 }) {
   const [search, setSearch] = usePilotFilters("projectSearch", true);
+  const [listState, setListState, resetListState] = usePersistedState<PersistedProjectListState>(
+    "projects.list",
+    DEFAULT_PROJECT_LIST_STATE,
+    { normalize: normalizeProjectListState },
+  );
+  const { page, filters, filterOptions, dates } = listState;
+  const setPage = useCallback((nextPage: number) => {
+    setListState((current) => ({ ...current, page: nextPage }));
+  }, [setListState]);
   const dragHandlers = useProjectTableDrag();
-  const [typedSearch, setTypedSearch] = useState(search);
-  const [page, setPage] = useState(1);
-  const [filters, setFilters] = useState<Filters>({});
-  const [filterOptions, setFilterOptions] = useState<ProjectOptionSelections>({});
-  const [dates, setDates] = useState<[Dayjs | null, Dayjs | null] | null>(null);
   const [draftFilters, setDraftFilters] = useState<Filters>({});
   const [draftFilterOptions, setDraftFilterOptions] = useState<ProjectOptionSelections>({});
-  const [draftDates, setDraftDates] = useState<[Dayjs | null, Dayjs | null] | null>(null);
+  const [draftDates, setDraftDates] = useState<DayjsRange>(null);
   const [showFilters, setShowFilters] = useState(false);
   const [visibleKeys, setVisibleKeys] = useState<ProjectColumnKey[]>(() => readProjectColumns(userId));
   const [draftKeys, setDraftKeys] = useState<ProjectColumnKey[]>(visibleKeys);
@@ -100,14 +158,16 @@ export function ProjectList({ manageAll, navigate, userId, canViewFinance = fals
   const openFilters = () => {
     setDraftFilters(filters);
     setDraftFilterOptions(filterOptions);
-    setDraftDates(dates);
+    setDraftDates(toDayjsRange(dates));
     setShowFilters(true);
   };
   const applyDraftFilters = () => {
-    setFilters(draftFilters);
-    setFilterOptions(draftFilterOptions);
-    setDates(draftDates);
-    setPage(1);
+    setListState({
+      page: 1,
+      filters: draftFilters,
+      filterOptions: draftFilterOptions,
+      dates: fromDayjsRange(draftDates),
+    });
     setShowFilters(false);
   };
   const resetDraftFilters = () => {
@@ -116,16 +176,12 @@ export function ProjectList({ manageAll, navigate, userId, canViewFinance = fals
     setDraftDates(null);
   };
   const clear = () => {
-    setTypedSearch("");
     setSearch("");
-    setFilters({});
-    setFilterOptions({});
-    setDates(null);
+    resetListState();
     setDraftFilters({});
     setDraftFilterOptions({});
     setDraftDates(null);
     setShowFilters(false);
-    setPage(1);
   };
   const loader = useCallback((signal: AbortSignal) => {
     const query: ProjectQuery = { search, offset: (page - 1) * 20, limit: 20 };
@@ -146,11 +202,12 @@ export function ProjectList({ manageAll, navigate, userId, canViewFinance = fals
     else if (filters.risk?.length) query.risk_levels = filters.risk;
     if (filters.security?.length === 1) query.confidentiality_level = filters.security[0];
     else if (filters.security?.length) query.confidentiality_levels = filters.security;
-    query.date_from = dates?.[0]?.format("YYYY-MM-DD");
-    query.date_to = dates?.[1]?.format("YYYY-MM-DD");
+    query.date_from = dates?.[0] ?? undefined;
+    query.date_to = dates?.[1] ?? undefined;
     return api.projects(query, signal);
   }, [search, page, filters, dates, canViewFinance]);
   const state = useResource(loader, { refreshOnPermissionsChanged: true });
+  useClampPage(state.data?.count, page, 20, setPage);
 
   const projectNameColumn = {
     key: "project_name", title: "项目名称", dataIndex: "project_name", fixed: "left" as const,
@@ -199,13 +256,11 @@ export function ProjectList({ manageAll, navigate, userId, canViewFinance = fals
     className="erp-split-list erp-sticky-list"
     stickyLayers={masterStickyLayers}
     filters={<FilterPanel>
-      <Input.Search
+      <ControlledSearchInput
         aria-label="搜索项目"
         placeholder="搜索编号、名称、客户或 PM"
-        allowClear
-        value={typedSearch}
-        onChange={(event) => setTypedSearch(event.target.value)}
-        onSearch={(value) => { setSearch(value.trim()); setPage(1); }}
+        value={search}
+        onSearch={(value) => { setSearch(value); setPage(1); }}
       />
       <Button icon={<FilterOutlined aria-hidden />} aria-label="筛选" aria-expanded={showFilters} onClick={openFilters}>{filterCount ? `筛选（${filterCount}）` : "筛选"}</Button>
       {(filterCount > 0 || search) && <Button onClick={clear}>清除筛选</Button>}

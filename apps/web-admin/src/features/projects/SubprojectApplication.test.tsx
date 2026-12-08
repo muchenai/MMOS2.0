@@ -7,6 +7,7 @@ import { PERMISSIONS_CHANGED_EVENT } from "./permissions";
 import { SubprojectApplication, SubprojectCreate } from "./SubprojectApplication";
 import { ProjectDetail } from "./ProjectDetail";
 import { AppProviders } from "../../app/AppProviders";
+import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
@@ -503,4 +504,21 @@ it("shows frozen L2 and submitted L3 read-only to the PMO reviewer", async () =>
   expect(screen.getByRole("textbox", { name: "固定主项目" })).toHaveValue(child.parent_name);
   expect(get.mock.calls.some(([path]) => path.includes("/inheritance"))).toBe(false);
   expect(post).not.toHaveBeenCalled();
+});
+
+it("returns to the parent project detail when opened from /projects/:parentId", async () => {
+  sessionStorage.clear();
+  const navigate = vi.fn();
+  const view = render(
+    <PilotNavigationProvider path="/projects/20" userId={7}>
+      <div>Parent</div>
+    </PilotNavigationProvider>,
+  );
+  view.rerender(
+    <PilotNavigationProvider path="/applications/subprojects/new/parent/20" userId={7}>
+      <SubprojectApplication parentId={20} navigate={navigate} deny={vi.fn()} />
+    </PilotNavigationProvider>,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "返回项目详情" }));
+  expect(navigate).toHaveBeenCalledWith("/projects/20");
 });

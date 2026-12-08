@@ -9,6 +9,8 @@ import { formatDateTime } from '../../shared/presentation/dateTime';
 import { enumLabel } from '../../shared/presentation/enumPresentation';
 import { EnumTag } from '../../shared/presentation/EnumTag';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
+import { ControlledSearchInput } from '../../shared/navigation/ControlledSearchInput';
+import { useClampPage, usePersistedEntityState } from '../../shared/navigation/usePersistedState';
 import { hrApi } from './api';
 import { ApprovalExecutionMappings } from './ApprovalExecutionMappings';
 
@@ -103,20 +105,48 @@ type ExecutionJob = Awaited<ReturnType<typeof hrApi.executionJobs>>['items'][num
 
 const jobLayers = [':scope > .approval-job-filters'];
 
+type ExecutionJobsViewState = { q: string; page: number };
+const DEFAULT_EXECUTION_JOBS_VIEW: ExecutionJobsViewState = { q: '', page: 1 };
+
 function ExecutionJobs({ configId, onDenied }: { configId: number; onDenied: (error: Error) => void }) {
   const list = useRef<HTMLElement>(null);
   useStickyStack(list, jobLayers);
-  const [q, setQ] = useState('');
-  const [page, setPage] = useState(1);
+  const [view, setView, resetView] = usePersistedEntityState<ExecutionJobsViewState>(
+    'hr.directorySync.executionJobs',
+    configId,
+    DEFAULT_EXECUTION_JOBS_VIEW,
+    {
+      normalize: (raw, fallback) => {
+        if (!raw || typeof raw !== 'object') return fallback;
+        const candidate = raw as Partial<ExecutionJobsViewState>;
+        return {
+          q: typeof candidate.q === 'string' ? candidate.q : '',
+          page: typeof candidate.page === 'number' && Number.isInteger(candidate.page) && candidate.page >= 1 ? candidate.page : 1,
+        };
+      },
+    },
+  );
+  const { q, page } = view;
   const state = useResource(useCallback((signal: AbortSignal) => hrApi.executionJobs(configId, q, (page - 1) * 20, signal), [configId, q, page]), { refreshOnPermissionsChanged: true });
+  const handleClampPage = useCallback((nextPage: number) => {
+    setView(prev => (prev.page === nextPage ? prev : { ...prev, page: nextPage }));
+  }, [setView]);
+  useClampPage(state.data?.total, page, 20, handleClampPage);
   function deny(error: Error) { state.deny(error); onDenied(error); }
   return <section ref={list} aria-label="审批执行任务">
     <Typography.Title level={3}>审批执行任务</Typography.Title>
     <Space wrap className="approval-job-filters" style={{ width: '100%', marginBottom: 12 }}>
-      <Input.Search aria-label="搜索审批执行任务" placeholder="搜索审批实例编号" maxLength={128} onSearch={value => { setQ(value); setPage(1); }} />
+      <ControlledSearchInput
+        aria-label="搜索审批执行任务"
+        placeholder="搜索审批实例编号"
+        maxLength={128}
+        value={q}
+        onSearch={value => setView({ q: value, page: 1 })}
+      />
+      {q && <Button onClick={resetView}>清除条件</Button>}
       <Button onClick={state.reload} disabled={state.loading}>刷新执行任务</Button>
     </Space>
-    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table sticky rowKey="job_id" dataSource={state.data.items} scroll={{ x: 1100 }} pagination={{ current: page, pageSize: 20, total: state.data.total, showSizeChanger: false, onChange: setPage }} columns={[
+    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table sticky rowKey="job_id" dataSource={state.data.items} scroll={{ x: 1100 }} pagination={{ current: page, pageSize: 20, total: state.data.total, showSizeChanger: false, onChange: nextPage => setView(prev => ({ ...prev, page: nextPage })) }} columns={[
       { title: '审批实例编号', dataIndex: 'instance_code' },
       { title: '审批类型', dataIndex: 'approval_type', render: value => <EnumTag domain="hrApprovalType" value={value} /> },
       { title: '系统生效状态', dataIndex: 'state', render: value => <EnumTag domain="hrExecution" value={value} /> },

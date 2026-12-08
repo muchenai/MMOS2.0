@@ -1,8 +1,8 @@
-import { useState } from "react";
 import { Collapse, Segmented, Table, Tag } from "antd";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 import { formatDateTime } from "../../shared/presentation/dateTime";
+import { usePersistedState } from "../../shared/navigation/usePersistedState";
 import { routingApi } from "./api";
 import { RoutingEditor } from "./RoutingEditor";
 import { CandidateTable } from "./CandidateTable";
@@ -10,7 +10,11 @@ import "./approval-routing-settings.css";
 
 export function ApprovalRoutingSettings() {
   const state = useResource(routingApi.policies, { refreshOnPermissionsChanged: true });
-  const [selected, setSelected] = useState("ORDINARY");
+  const [selected, setSelected] = usePersistedState<"ORDINARY" | "SUBPROJECT">(
+    "settings.approvalRouting.kind",
+    "ORDINARY",
+    { normalize: (raw) => (raw === "SUBPROJECT" ? "SUBPROJECT" : "ORDINARY") },
+  );
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const policy = state.data.items.find(row => row.project_type === selected);
 
@@ -21,7 +25,7 @@ export function ApprovalRoutingSettings() {
         <p className="group-note">设置立项申请的审批人员，预览确认后发布。PM 发起、需要审批的子项目使用“子项目”配置。</p>
       </header>
       <div className="routing-settings-toolbar">
-        <Segmented
+        <Segmented<"ORDINARY" | "SUBPROJECT">
           aria-label="项目类型"
           value={selected}
           onChange={setSelected}

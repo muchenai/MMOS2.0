@@ -4,6 +4,7 @@ import { DetailPageHeader } from '@mmos/ui';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
 import { canOpenOriginal, canReadField } from '../../shared/finance/fieldAccess';
 import { financeReturnTo } from '../../shared/navigation/financeNavigation';
+import { usePersistedEntityState } from '../../shared/navigation/usePersistedState';
 import type { Capabilities } from '../projects/api';
 import { ResourceState } from '../projects/ResourceState';
 import { useMutation, useResource } from '../projects/useResource';
@@ -22,6 +23,7 @@ import { AttachmentDownload, SettlementCommission } from './SettlementCommission
 import { attachmentLabel, attachmentStates } from './presentation';
 import { paymentMoney } from './paymentAmounts';
 import { SettlementBankPayments } from './SettlementBankPayments';
+import type { PeopleQuery } from './PartTimeSettlementPeople';
 import './project-payment-detail.css';
 
 interface DetailProps {
@@ -30,15 +32,61 @@ interface DetailProps {
   navigate: (path: string) => void;
 }
 
+type SettlementDetailViewState = {
+  tab?: string;
+  occurrence?: string;
+  peopleQuery: PeopleQuery;
+};
+
+const defaultSettlementDetailState: SettlementDetailViewState = {
+  tab: undefined,
+  occurrence: undefined,
+  peopleQuery: { search: '', status: undefined, offset: 0 },
+};
+
+function normalizeSettlementDetailState(
+  raw: unknown,
+  fallback: SettlementDetailViewState,
+): SettlementDetailViewState {
+  if (!raw || typeof raw !== 'object') return fallback;
+  const obj = raw as Record<string, unknown>;
+  const rawQuery = obj.peopleQuery && typeof obj.peopleQuery === 'object' ? (obj.peopleQuery as Record<string, unknown>) : undefined;
+  const offset = rawQuery && typeof rawQuery.offset === 'number' && Number.isInteger(rawQuery.offset) && rawQuery.offset >= 0 ? rawQuery.offset : 0;
+  return {
+    tab: obj.tab === 'lines' || obj.tab === 'cash' || obj.tab === 'approval' ? obj.tab : undefined,
+    occurrence: typeof obj.occurrence === 'string' && obj.occurrence ? obj.occurrence : undefined,
+    peopleQuery: {
+      search: rawQuery && typeof rawQuery.search === 'string' ? rawQuery.search : '',
+      status: rawQuery && (rawQuery.status === 'PENDING' || rawQuery.status === 'MATCHED') ? rawQuery.status : undefined,
+      offset,
+    },
+  };
+}
+
 export function PartTimeSettlementDetail(props: DetailProps) {
   return <PaymentRecord key={props.recordId} {...props} />;
 }
 
 function PaymentRecord({ recordId, capabilities, navigate }: DetailProps) {
   const state = useResource(useCallback((signal: AbortSignal) => settlementApi.detail(recordId, signal), [recordId]), { refreshOnPermissionsChanged: true });
-  const [tab, setTab] = useState<string | undefined>(() => new URLSearchParams(window.location.search).get('detail_tab') === 'approval' ? 'approval' : undefined);
-  const [occurrence, setOccurrence] = useState<string>();
-  const [peopleQuery, setPeopleQuery] = useState({ search: '', status: undefined as string | undefined, offset: 0 });
+  const [viewState, setViewState] = usePersistedEntityState<SettlementDetailViewState>(
+    'detail.settlement',
+    recordId,
+    defaultSettlementDetailState,
+    { normalize: normalizeSettlementDetailState },
+  );
+  const [tabOverride, setTabOverride] = useState<string | undefined>(() =>
+    new URLSearchParams(window.location.search).get('detail_tab') === 'approval' ? 'approval' : undefined,
+  );
+  const tab = tabOverride ?? viewState.tab;
+  const { occurrence, peopleQuery } = viewState;
+  const setTab = (next: string) => {
+    setTabOverride(undefined);
+    setViewState(prev => ({ ...prev, tab: next }));
+  };
+  const setPeopleQuery = useCallback((next: PeopleQuery) => {
+    setViewState(prev => ({ ...prev, peopleQuery: next }));
+  }, [setViewState]);
   const retryRequest = useRef<{ version: number; key: string } | null>(null);
   const [queued, setQueued] = useState(false);
   const mutation = useMutation(state.deny);
@@ -62,7 +110,7 @@ function PaymentRecord({ recordId, capabilities, navigate }: DetailProps) {
       <Tabs className="project-payment-tabs" activeKey={activeTab} onChange={setTab} destroyOnHidden items={[
         ...(canViewLines ? [{ key: 'lines', label: '发佣明细', children: <SettlementCommission row={row} capabilities={capabilities}
           navigate={navigate} savedQuery={peopleQuery} onQueryChange={setPeopleQuery} onChanged={state.reload} deny={state.deny}
-          occurrence={occurrence} onSelectOccurrence={next => { setOccurrence(next); setPeopleQuery(query => ({ ...query, offset: 0 })); }}
+          occurrence={occurrence} onSelectOccurrence={next => setViewState(prev => ({ ...prev, occurrence: next, peopleQuery: { ...prev.peopleQuery, offset: 0 } }))}
           canRetry={Boolean(approved && retryAllowed)} /> }] : []),
         { key: 'cash', label: '银行流水', children: <SettlementBankPayments row={row} capabilities={capabilities} onChanged={state.reload} /> },
         { key: 'approval', label: '审批资料', children: <ApprovalMaterials row={row} recordId={recordId} deny={state.deny} diagnostics={diagnostics}

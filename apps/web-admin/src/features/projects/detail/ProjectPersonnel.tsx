@@ -128,7 +128,7 @@ export function ProjectPersonnel({ projectId, onDenied, configuredActions, navig
       <Select aria-label="工作类型" allowClear placeholder="全部工作类型" style={{ width: 160 }} value={workType} onChange={setWorkType} options={[...new Set(state.data.flatMap(row => (row.work_types ?? []).map(workTypeLabel)).filter(Boolean))].map(value => ({ value, label: value }))} />
     </Flex>} />
     <PersonnelSection className="project-personnel-config" title="项目管理人员" rows={configured} columns={withDetail(configuredColumns)} actions={configuredActions} width={572} />
-    <ProjectCandidatesSection projectId={projectId} onTrainingSaved={state.reload} />
+    <ProjectCandidatesSection projectId={projectId} onTrainingSaved={state.reload} navigate={navigate} />
     </Flex>
     <Modal title={selected ? `${selected.name} · 项目人员详情` : "项目人员详情"} open={Boolean(selected)} width={1020} centered styles={{ body: { maxHeight: "min(72vh, 760px)", overflow: "auto" } }}
       footer={null} destroyOnHidden onCancel={() => selectMember(undefined)}>
@@ -151,7 +151,7 @@ export function ProjectPersonnel({ projectId, onDenied, configuredActions, navig
           pagination={{ defaultPageSize: 10, pageSizeOptions: [10, 20, 50], showSizeChanger: true, hideOnSinglePage: historyRows.length <= 10, showTotal: total => `共 ${total} 人` }} />
       </Flex>
     </Modal>
-    {trainingCandidateId !== undefined && <ProjectTrainingAssessmentDialog candidateId={trainingCandidateId} close={() => setTrainingCandidateId(undefined)} saved={() => { setTrainingCandidateId(undefined); state.reload(); }} />}
+    {trainingCandidateId !== undefined && <ProjectTrainingAssessmentDialog candidateId={trainingCandidateId} navigate={navigate} close={() => setTrainingCandidateId(undefined)} saved={() => { setTrainingCandidateId(undefined); state.reload(); }} />}
     {participationPerson && <ProjectPersonnelDetails projectId={projectId} row={participationPerson} fromProject close={() => setParticipationPerson(undefined)} navigate={navigate} />}
   </>;
 }

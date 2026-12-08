@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Button, Collapse, Select, Space, Table, Tag, Typography } from "antd";
 import { useStickyStack } from "@mmos/ui";
+import { spaLinkProps } from "../../shared/navigation/spaLink";
+import { usePersistedState } from "../../shared/navigation/usePersistedState";
 import { ApiError, type Schema } from "../projects/api";
 import { useResource } from "../projects/useResource";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
@@ -56,7 +58,7 @@ function SourceDetails({ source }: { source: Schema["DiagnosisSource"] }) {
 
 export type DiagnosisLocate = { codes: ReadonlySet<string>; open: (code: string) => void };
 
-function DiagnosisResult({ data, locate }: { data: Diagnosis; locate?: DiagnosisLocate }) {
+function DiagnosisResult({ data, locate, navigate }: { data: Diagnosis; locate?: DiagnosisLocate; navigate?: (path: string) => void }) {
   const outcome = { allowed: ["当前条件通过", "success"], blocked: ["当前不可执行", "error"], conditional: ["有条件通过", "warning"] } as const;
   const operation = Object.values(operations).flat().find(item => item.value === data.operation)?.label;
   const blockers = data.checks.filter(check => check.state === "fail" && check.blocking);
@@ -81,7 +83,7 @@ function DiagnosisResult({ data, locate }: { data: Diagnosis; locate?: Diagnosis
         {data.outcome === "conditional" && <section aria-label="待校验事项"><strong>待校验事项</strong>
           <ul>{(pending.length ? messages(pending) : ["执行时需重新校验业务条件"]).map(message => <li key={message}>{message}</li>)}</ul>
         </section>}
-        {!!suggestions.length && <Space wrap>{suggestions.map(link => <Typography.Link key={link.code} href={link.href}>{link.label}</Typography.Link>)}</Space>}
+        {!!suggestions.length && <Space wrap>{suggestions.map(link => <Typography.Link key={link.code} {...spaLinkProps(link.href, navigate)}>{link.label}</Typography.Link>)}</Space>}
       </div>} />
     {!!data.field_access.length && <section aria-label="字段可见性"><Typography.Title level={4}>字段可见性</Typography.Title><Table<Schema["DiagnosisField"]> size="small" rowKey="key" pagination={false} dataSource={data.field_access} columns={[
       { title: "字段", dataIndex: "label" }, { title: "本次可见性", render: (_, row) => <Tag color={row.allowed ? "success" : "default"}>{row.allowed ? "可见" : "不可见"}</Tag> },
@@ -108,9 +110,11 @@ function DiagnosisResult({ data, locate }: { data: Diagnosis; locate?: Diagnosis
   </section>;
 }
 
-function DiagnosisSelection({ personId, operation, objectType, onDenied, locate }: { personId?: number; operation: Input["operation"]; objectType: Input["object_type"]; onDenied: (error: unknown) => void; locate?: DiagnosisLocate }) {
-  const [search, setSearch] = useState("");
-  const [offset, setOffset] = useState(0);
+function DiagnosisSelection({ personId, operation, objectType, search, offset, onSearchChange, onOffsetChange, onDenied, locate, navigate }: {
+  personId?: number; operation: Input["operation"]; objectType: Input["object_type"];
+  search: string; offset: number; onSearchChange: (value: string) => void; onOffsetChange: (value: number) => void;
+  onDenied: (error: unknown) => void; locate?: DiagnosisLocate; navigate?: (path: string) => void;
+}) {
   const [object, setObject] = useState<Schema["PermissionDiagnosisOptions"]["items"][number]>();
   const [result, setResult] = useState<Diagnosis>();
   const [error, setError] = useState<string>();
@@ -131,8 +135,8 @@ function DiagnosisSelection({ personId, operation, objectType, onDenied, locate 
     catch (cause) { if (!signal.aborted && cause instanceof ApiError && [401, 403].includes(cause.status)) onDenied(cause); throw cause; }
   }, [personId, objectType, search, offset, onDenied]);
   const options = useResource(loader, { preserveDataOnReload: true });
-  const changeSearch = (value: string) => { cancel(); setSearch(value); setOffset(0); options.reload(); };
-  const changePage = (value: number) => { cancel(); setObject(undefined); setOffset(value); options.reload(); };
+  const changeSearch = (value: string) => { cancel(); onSearchChange(value); };
+  const changePage = (value: number) => { cancel(); setObject(undefined); onOffsetChange(value); };
   async function diagnose() {
     if (!personId || !object || request.current.locked) return;
     const body: Input = { person_id: personId, object_type: objectType, object_id: object.id, operation };
@@ -167,27 +171,76 @@ function DiagnosisSelection({ personId, operation, objectType, onDenied, locate 
     </div>
     <Button type="primary" aria-label="开始诊断" disabled={!personId || !object || pending} loading={pending} onClick={() => void diagnose()}>开始诊断</Button></div>
     {error && <Alert type="error" showIcon title={error} />}
-    {result && <DiagnosisResult data={result} locate={locate} />}
+    {result && <DiagnosisResult data={result} locate={locate} navigate={navigate} />}
   </>;
 }
 
 const diagnosisLayers = [":scope > .operation-diagnosis-filters"];
 
-export function OperationDiagnosis({ knownPeople, locate }: { knownPeople: State["people"]; locate?: DiagnosisLocate }) {
+type DiagnosisViewState = {
+  personId?: number;
+  direction: Direction;
+  operation: Input["operation"];
+  search: string;
+  offset: number;
+};
+
+const VALID_DIRECTIONS: readonly Direction[] = ["application", "quotation", "cost"];
+const INITIAL_DIAGNOSIS_STATE: DiagnosisViewState = {
+  personId: undefined,
+  direction: "application",
+  operation: "application.approve",
+  search: "",
+  offset: 0,
+};
+
+function normalizeDiagnosisState(raw: unknown, fallback: DiagnosisViewState): DiagnosisViewState {
+  if (!raw || typeof raw !== "object") return fallback;
+  const candidate = raw as Record<string, unknown>;
+  const direction: Direction = typeof candidate.direction === "string" && (VALID_DIRECTIONS as readonly string[]).includes(candidate.direction)
+    ? (candidate.direction as Direction)
+    : fallback.direction;
+  const allowedOps = operations[direction];
+  const operation = typeof candidate.operation === "string" && allowedOps.some(item => item.value === candidate.operation)
+    ? (candidate.operation as Input["operation"])
+    : allowedOps[0].value;
+  return {
+    personId: typeof candidate.personId === "number" && Number.isSafeInteger(candidate.personId) && candidate.personId > 0
+      ? candidate.personId
+      : undefined,
+    direction,
+    operation,
+    search: typeof candidate.search === "string" ? candidate.search : "",
+    offset: typeof candidate.offset === "number" && Number.isSafeInteger(candidate.offset) && candidate.offset >= 0
+      ? candidate.offset
+      : 0,
+  };
+}
+
+export function OperationDiagnosis({ knownPeople, locate, navigate }: { knownPeople: State["people"]; locate?: DiagnosisLocate; navigate?: (path: string) => void }) {
   const panel = useRef<HTMLDivElement>(null);
   useStickyStack(panel, diagnosisLayers);
-  const [personId, setPersonId] = useState<number>();
-  const [direction, setDirection] = useState<Direction>("application");
-  const [operation, setOperation] = useState<Input["operation"]>("application.approve");
+  const [diagState, setDiagState] = usePersistedState<DiagnosisViewState>(
+    "system.permissions.diagnosis",
+    INITIAL_DIAGNOSIS_STATE,
+    { normalize: normalizeDiagnosisState },
+  );
+  const { personId, direction, operation, search, offset } = diagState;
   const [denied, setDenied] = useState<string>();
   const onDenied = useCallback((error: unknown) => setDenied(errorMessage(error)), []);
+  const onSearchChange = useCallback((value: string) => {
+    setDiagState(prev => ({ ...prev, search: value, offset: 0 }));
+  }, [setDiagState]);
+  const onOffsetChange = useCallback((value: number) => {
+    setDiagState(prev => ({ ...prev, offset: value }));
+  }, [setDiagState]);
   if (denied) return <Alert showIcon type="error" title={denied} />;
   return <div className="operation-diagnosis" ref={panel}>
     <div className="operation-diagnosis-filters">
-      <div><Typography.Text>诊断人员</Typography.Text><PersonSelect compact label="诊断人员" value={personId} known={knownPeople} onChange={value => setPersonId(value as number)} /></div>
-      <div><label htmlFor="diagnosis-direction">业务场景</label><Select id="diagnosis-direction" aria-label="诊断方向" value={direction} options={[{ value: "application", label: "立项审核" }, { value: "quotation", label: "报价提交" }, { value: "cost", label: "项目成本查看" }]} onChange={(value: Direction) => { setDirection(value); setOperation(operations[value][0].value); }} /></div>
-      <div><label htmlFor="diagnosis-operation">诊断操作</label><Select id="diagnosis-operation" aria-label="诊断操作" value={operation} options={operations[direction]} onChange={setOperation} /></div>
+      <div><Typography.Text>诊断人员</Typography.Text><PersonSelect compact label="诊断人员" value={personId} known={knownPeople} onChange={value => setDiagState(prev => ({ ...prev, personId: value as number | undefined, search: "", offset: 0 }))} /></div>
+      <div><label htmlFor="diagnosis-direction">业务场景</label><Select id="diagnosis-direction" aria-label="诊断方向" value={direction} options={[{ value: "application", label: "立项审核" }, { value: "quotation", label: "报价提交" }, { value: "cost", label: "项目成本查看" }]} onChange={(value: Direction) => setDiagState(prev => ({ ...prev, direction: value, operation: operations[value][0].value, search: "", offset: 0 }))} /></div>
+      <div><label htmlFor="diagnosis-operation">诊断操作</label><Select id="diagnosis-operation" aria-label="诊断操作" value={operation} options={operations[direction]} onChange={value => setDiagState(prev => ({ ...prev, operation: value, search: "", offset: 0 }))} /></div>
     </div>
-    <DiagnosisSelection key={`${personId ?? "none"}:${direction}:${operation}`} personId={personId} operation={operation} objectType={direction === "application" ? "application" : "project"} onDenied={onDenied} locate={locate} />
+    <DiagnosisSelection key={`${personId ?? "none"}:${direction}:${operation}`} personId={personId} operation={operation} objectType={direction === "application" ? "application" : "project"} search={search} offset={offset} onSearchChange={onSearchChange} onOffsetChange={onOffsetChange} onDenied={onDenied} locate={locate} navigate={navigate} />
   </div>;
 }

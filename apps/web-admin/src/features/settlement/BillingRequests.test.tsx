@@ -110,3 +110,21 @@ it("retains the project return action when the standalone request cannot be read
   expect(navigate).toHaveBeenCalledWith(source);
   expect(screen.queryByText("2610000001")).not.toBeInTheDocument();
 });
+
+it("preserves project-scoped matter filters in return_to and rejects foreign projects", async () => {
+  get.mockResolvedValue({ data: request, response: new Response() });
+  const source = "/projects/12/finance?finance_tab=requests&matter_search=A7&matter_status=PENDING&matter_page=2";
+  window.history.replaceState(null, "", `/projects/12/finance/requests/7?return_to=${encodeURIComponent(source)}`);
+  const navigate = vi.fn();
+  const view = render(<BillingRequestRecordPage id={7} projectId={12} navigate={navigate} />);
+  fireEvent.click(await screen.findByRole("button", { name: "返回项目财务" }));
+  expect(navigate).toHaveBeenCalledWith(source);
+  view.unmount();
+
+  navigate.mockReset();
+  const foreign = "/projects/99/finance?finance_tab=requests&matter_search=other";
+  window.history.replaceState(null, "", `/projects/12/finance/requests/7?return_to=${encodeURIComponent(foreign)}`);
+  render(<BillingRequestRecordPage id={7} projectId={12} navigate={navigate} />);
+  fireEvent.click(await screen.findByRole("button", { name: "返回项目财务" }));
+  expect(navigate).toHaveBeenCalledWith("/projects/12/finance?finance_tab=requests");
+});

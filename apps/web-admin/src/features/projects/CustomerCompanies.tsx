@@ -10,6 +10,8 @@ import { useMutation, useResource } from "./useResource";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import { RemoteSelect } from "./RemoteSelect";
 import { formatDateTime } from "../../shared/presentation/dateTime";
+import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
+import { useClampPage } from "../../shared/navigation/usePersistedState";
 import { CustomerContacts, CustomerProjects } from "./CustomerContacts";
 
 type Company = Schema["CustomerCompanyOut"];
@@ -41,6 +43,7 @@ export function CustomerCompanies({ customerId, capabilities }: { customerId: nu
     : customerCompaniesApi.options(customerId, { search, offset: (page - 1) * 20, limit: 20 }, signal), [complete, customerId, search, page]), { refreshOnPermissionsChanged: true });
   const mutation = useMutation(state.deny);
   const data = state.data;
+  useClampPage(data?.count, page, 20, setPage);
   const selectedRow = data?.items.find(row => row.company_id === selectedId);
   const selected = selectedRow && "version" in selectedRow ? selectedRow : undefined;
   const editingRow = editing && editing !== "new" ? data?.items.find(row => row.company_id === editing.company_id) : undefined;
@@ -48,7 +51,14 @@ export function CustomerCompanies({ customerId, capabilities }: { customerId: nu
   const saveComplete = () => { setEditing(undefined); setSelected(undefined); state.reload(); };
   return <>
     <Space wrap style={{ marginBottom: 16 }}>
-      <Input.Search aria-label="搜索公司主体" placeholder={complete ? "搜索主体编号、简称、全称或税号" : "搜索主体编号、简称或全称"} allowClear onSearch={value => { setSearch(value); setPage(1); }} style={{ width: 320, maxWidth: "100%" }} />
+      <ControlledSearchInput
+        aria-label="搜索公司主体"
+        placeholder={complete ? "搜索主体编号、简称、全称或税号" : "搜索主体编号、简称或全称"}
+        value={search}
+        onSearch={value => { setSearch(value); setPage(1); }}
+        style={{ width: 320, maxWidth: "100%" }}
+      />
+      {search && <Button onClick={() => { setSearch(""); setPage(1); }}>清除条件</Button>}
       {complete && allowed("create_customer") && <Button type="primary" onClick={() => setEditing("new")}>新增公司主体</Button>}
     </Space>
     {!data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<Company | Basic>

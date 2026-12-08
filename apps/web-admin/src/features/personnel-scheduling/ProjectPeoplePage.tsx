@@ -1,6 +1,7 @@
-import { lazy, Suspense, useEffect, type ReactNode } from 'react';
+import { lazy, Suspense, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Tabs } from 'antd';
 import { PageState } from '@mmos/ui';
+import { PilotNavigationContext } from '../../shared/navigation/pilotNavigation';
 import { PersonnelLists, type RequestTodo } from './PersonnelLists';
 import type { View } from './api';
 import { useLocationSearch, useSchedulingWorkspace } from './useSchedulingWorkspace';
@@ -29,9 +30,19 @@ type SchedulePanelProps = {
 
 const recordViews: ScheduleView[] = ['requests', 'rests', 'cases', 'history'];
 const requestTodos: RequestTodo[] = ['confirm', 'return'];
+type PeopleView = ScheduleView | 'directory';
+const VALID_PEOPLE_VIEWS: readonly PeopleView[] = ['roster', 'directory', 'requests', 'rests', 'cases', 'history'];
+const PROJECT_PEOPLE_VIEW_SLOT = 'scheduling.projectPeople.view';
+
+function parsePeopleView(raw: unknown): PeopleView | undefined {
+  return typeof raw === 'string' && (VALID_PEOPLE_VIEWS as readonly string[]).includes(raw)
+    ? (raw as PeopleView)
+    : undefined;
+}
 
 /** 名册和调配有独立的授权及数据源，只有当前选中的业务视图会发起查询。 */
 export default function ProjectPeoplePage({ navigate, canReadSchedule, canViewDirectory, canReadPerson }: Props) {
+  const store = useContext(PilotNavigationContext)?.store ?? null;
   const search = useLocationSearch();
   const params = new URLSearchParams(search);
   const arrangementId = Number(params.get('arrangement_id')) || undefined;
@@ -39,18 +50,55 @@ export default function ProjectPeoplePage({ navigate, canReadSchedule, canViewDi
   const projectId = Number(params.get('project_id')) || undefined;
   const linked = params.get('view');
   const todo = requestTodos.find((t) => t === params.get('todo'));
+  const hasExplicitUrl = Boolean(linked || arrangementId || caseId || projectId || todo);
+
+  // Only consult session cache when landing on a bare URL on initial mount (not on in-page back/forward popstate).
+  const [mountRestoredView, setMountRestoredView] = useState<PeopleView | undefined>(() => {
+    if (hasExplicitUrl || !store) return undefined;
+    const saved = store.read<PeopleView | undefined>(PROJECT_PEOPLE_VIEW_SLOT, undefined, parsePeopleView);
+    if (!saved || saved === 'roster') return undefined;
+    const permitted = saved === 'directory' ? canViewDirectory : canReadSchedule;
+    return permitted ? saved : undefined;
+  });
+  if (mountRestoredView !== undefined && search !== '') {
+    setMountRestoredView(undefined);
+  }
+  const effectiveRestored = !hasExplicitUrl ? mountRestoredView : undefined;
+
   const record = recordViews.find((v) => v === linked);
-  let view: ScheduleView | 'directory';
+  let view: PeopleView;
   if (caseId || linked === 'cases') view = 'cases';
   else if (arrangementId) view = linked === 'rests' ? 'rests' : 'requests';
   else if (linked === 'directory') view = 'directory';
   else if (record) view = record;
-  else if (linked === 'roster' || projectId || todo || canReadSchedule) view = 'roster';
+  else if (linked === 'roster' || projectId || todo) view = 'roster';
+  else if (effectiveRestored) view = effectiveRestored;
+  else if (canReadSchedule) view = 'roster';
   else view = 'directory';
 
-  if (view === 'directory' ? !canViewDirectory : !canReadSchedule) return <PageState state="forbidden" />;
+  const permitted = view === 'directory' ? canViewDirectory : canReadSchedule;
+
+  useEffect(() => {
+    if (!store || !permitted) return;
+    if (effectiveRestored && effectiveRestored !== 'roster') {
+      const target = `/project-people?view=${effectiveRestored}`;
+      if (window.location.pathname + window.location.search !== target) {
+        window.history.replaceState(window.history.state, '', target);
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      }
+      return;
+    }
+    if (!arrangementId && !caseId) {
+      store.write(PROJECT_PEOPLE_VIEW_SLOT, view);
+    }
+  }, [store, permitted, effectiveRestored, view, arrangementId, caseId]);
+
+  if (!permitted) return <PageState state="forbidden" />;
 
   const changeTab = (key: string) => {
+    setMountRestoredView(undefined);
+    const nextView = parsePeopleView(key);
+    if (nextView) store?.write(PROJECT_PEOPLE_VIEW_SLOT, nextView);
     const path = key === 'roster' ? '/project-people' : '/project-people?view=' + key;
     navigate(path);
     if (window.location.pathname + window.location.search === path) window.dispatchEvent(new PopStateEvent('popstate'));

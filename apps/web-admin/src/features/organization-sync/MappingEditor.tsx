@@ -5,25 +5,79 @@ import { ApiError } from '../projects/api';
 import { ResourceState } from '../projects/ResourceState';
 import { useMutation, useResource } from '../projects/useResource';
 import { syncApi, type MappingKind, type SyncSchema } from './api';
+import { ControlledSearchInput } from '../../shared/navigation/ControlledSearchInput';
+import { spaLinkProps } from '../../shared/navigation/spaLink';
+import { useClampPage, usePersistedEntityState } from '../../shared/navigation/usePersistedState';
 
 const mappingLayers = [':scope > .sync-mapping-filters'];
 
 type Mapping = SyncSchema['MappingOut'];
-export function MappingEditor({ config, enabled, onChanged, onDenied, approval = false }: { config: SyncSchema['SyncConfigurationOut']; enabled: boolean; onChanged: () => void; onDenied: (error: Error) => void; approval?: boolean }) {
+type MappingViewState = { kind: MappingKind; page: number; q: string };
+
+export function MappingEditor({
+  config,
+  enabled,
+  onChanged,
+  onDenied,
+  approval = false,
+  navigate,
+}: {
+  config: SyncSchema['SyncConfigurationOut'];
+  enabled: boolean;
+  onChanged: () => void;
+  onDenied: (error: Error) => void;
+  approval?: boolean;
+  navigate?: (path: string) => void;
+}) {
   const list = useRef<HTMLDivElement>(null);
   useStickyStack(list, mappingLayers);
-  const [kind, setKind] = useState<MappingKind>(approval ? 'departments' : 'persons');
-  const [page, setPage] = useState(1);
-  const [q, setQ] = useState('');
+  const [view, setView] = usePersistedEntityState<MappingViewState>(
+    approval ? 'hr.directorySync.approvalMapping' : 'hr.directorySync.mapping',
+    config.id,
+    () => ({ kind: approval ? 'departments' : 'persons', page: 1, q: '' }),
+    {
+      normalize: (raw, fallback) => {
+        if (!raw || typeof raw !== 'object') return fallback;
+        const candidate = raw as Partial<MappingViewState>;
+        const validKind: MappingKind =
+          candidate.kind === 'departments' ||
+          candidate.kind === 'positions' ||
+          (!approval && candidate.kind === 'persons') ||
+          (approval && candidate.kind === 'work-locations')
+            ? candidate.kind
+            : fallback.kind;
+        return {
+          kind: validKind,
+          page: typeof candidate.page === 'number' && Number.isInteger(candidate.page) && candidate.page >= 1 ? candidate.page : 1,
+          q: typeof candidate.q === 'string' ? candidate.q : '',
+        };
+      },
+    },
+  );
+  const { kind, page, q } = view;
   const [editing, setEditing] = useState<Mapping | null | undefined>();
   const rows = useResource(useCallback((signal: AbortSignal) => (approval ? syncApi.approvalMappings : syncApi.mappings)(config.id, kind, signal, (page - 1) * 20, q), [config.id, kind, page, q, approval]), { refreshOnPermissionsChanged: true });
+  const handleClampPage = useCallback((nextPage: number) => {
+    setView(prev => (prev.page === nextPage ? prev : { ...prev, page: nextPage }));
+  }, [setView]);
+  useClampPage(rows.data?.total, page, 20, handleClampPage);
   useEffect(() => {
     if (rows.error instanceof ApiError && [401, 403, 404].includes(rows.error.status)) onDenied(rows.error);
   }, [rows.error, onDenied]);
   const person = kind === 'persons' && !approval;
-  return <div ref={list}><Space wrap className="sync-mapping-filters" style={{ width: '100%' }}><Select aria-label="映射类型" value={kind} onChange={value => { setKind(value); setPage(1); setEditing(undefined); }} options={[...(!approval ? [{ value: 'persons', label: '人员映射' }] : []), { value: 'departments', label: '部门映射' }, { value: 'positions', label: '职位映射' }, ...(approval ? [{ value: 'work-locations', label: '工作地点映射' }] : [])]} /><Input.Search aria-label="搜索映射" placeholder={approval ? '搜索审批选项原文' : '搜索目标名称或外部标识'} onSearch={value => { setQ(value); setPage(1); }} />{person ? <Button href="/people?identity_links=1">前往人员关联预检</Button> : enabled && <Button onClick={() => setEditing(null)}>新建明确映射</Button>}</Space>
+  return <div ref={list}><Space wrap className="sync-mapping-filters" style={{ width: '100%' }}>
+    <Select aria-label="映射类型" value={kind} onChange={value => { setView(prev => ({ ...prev, kind: value, page: 1 })); setEditing(undefined); }} options={[...(!approval ? [{ value: 'persons', label: '人员映射' }] : []), { value: 'departments', label: '部门映射' }, { value: 'positions', label: '职位映射' }, ...(approval ? [{ value: 'work-locations', label: '工作地点映射' }] : [])]} />
+    <ControlledSearchInput
+      aria-label="搜索映射"
+      placeholder={approval ? '搜索审批选项原文' : '搜索目标名称或外部标识'}
+      value={q}
+      onSearch={value => setView(prev => ({ ...prev, q: value, page: 1 }))}
+    />
+    {q && <Button onClick={() => setView(prev => ({ ...prev, q: '', page: 1 }))}>清除条件</Button>}
+    {person ? <Button {...spaLinkProps('/people?identity_links=1', navigate)}>前往人员关联预检</Button> : enabled && <Button onClick={() => setEditing(null)}>新建明确映射</Button>}
+  </Space>
     {person && <Alert type="info" title="人员身份请从主库预检后确认关联；仅关联身份，不开通登录。" />}
-    {!rows.data ? <ResourceState error={rows.error} reload={rows.reload} /> : <Table sticky rowKey="id" dataSource={rows.data.items} pagination={{ current: page, pageSize: 20, total: rows.data.total, showSizeChanger: false, onChange: setPage }} scroll={{ x: 680 }} columns={approval ? [{ title: '审批选项原文', dataIndex: 'external_value' }, { title: '主库目标', dataIndex: 'target_name' }, { title: '映射版本', dataIndex: 'version' }, { title: '操作', render: (_, row) => enabled && <Button type="link" onClick={() => setEditing(row)}>编辑映射</Button> }] : [{ title: '主库对象', dataIndex: 'target_name' }, { title: '员工编号', dataIndex: 'employee_no' }, { title: '外部标识', dataIndex: 'external_value' }, { title: '版本', dataIndex: 'version' }, { title: '操作', render: (_, row) => person ? <Button type="link" href={`/people/${row.target_id}`}>查看人员关联</Button> : enabled && <Button type="link" onClick={() => setEditing(row)}>编辑映射</Button> }]} />}
+    {!rows.data ? <ResourceState error={rows.error} reload={rows.reload} /> : <Table sticky rowKey="id" dataSource={rows.data.items} pagination={{ current: page, pageSize: 20, total: rows.data.total, showSizeChanger: false, onChange: nextPage => setView(prev => ({ ...prev, page: nextPage })) }} scroll={{ x: 680 }} columns={approval ? [{ title: '审批选项原文', dataIndex: 'external_value' }, { title: '主库目标', dataIndex: 'target_name' }, { title: '映射版本', dataIndex: 'version' }, { title: '操作', render: (_, row) => enabled && <Button type="link" onClick={() => setEditing(row)}>编辑映射</Button> }] : [{ title: '主库对象', dataIndex: 'target_name' }, { title: '员工编号', dataIndex: 'employee_no' }, { title: '外部标识', dataIndex: 'external_value' }, { title: '版本', dataIndex: 'version' }, { title: '操作', render: (_, row) => person ? <Button type="link" {...spaLinkProps(`/people/${row.target_id}`, navigate)}>查看人员关联</Button> : enabled && <Button type="link" onClick={() => setEditing(row)}>编辑映射</Button> }]} />}
     {!person && enabled && editing !== undefined && <MappingForm key={`${kind}:${editing?.id ?? 'new'}`} config={config} kind={kind} row={editing} approval={approval} onClose={() => setEditing(undefined)} onSaved={() => { setEditing(undefined); rows.reload(); onChanged(); }} onDenied={onDenied} />}
   </div>;
 }

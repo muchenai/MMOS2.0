@@ -19,6 +19,7 @@ const quote: Schema["QuotationOut"] = { ...quotationFixture, source_type: "ORDIN
 const context: Schema["QuotationContext"] = { flow_revision: 1, requires_signing_confirmation: false, project_id: 12, commercial_workflow_version: 2, eligible: true, blocked_reason: "", source, latest_quote: null, history: [], pricing_methods: ["包时", "包天", "包月", "计件"], capabilities: caps };
 let current: Schema["QuotationContext"];
 beforeEach(() => {
+  sessionStorage.clear();
   vi.resetAllMocks(); current = structuredClone(context);
   get.mockImplementation(async (path: string) => path.endsWith("quotation-context") ? ok(current) : path.endsWith("projects/{project_id}") ? ok({ status: "WAITING_QUOTE" }) : path.endsWith("quotations/{quote_id}") ? ok(quote) : ok({ count: 25, summary: { WAITING_QUOTE: 3, DRAFT: 2, RETURNED: 1, SUBMITTED: 4, SUCCEEDED: 5 }, items: [row] }));
   post.mockImplementation(async () => { current = { ...current, latest_quote: quote, capabilities: quote.capabilities }; return ok(quote); });
@@ -545,4 +546,43 @@ it("formats trailing zero unit prices cleanly on the quotation list while preser
   expect(await screen.findByText("234.00")).toBeInTheDocument();
   expect(screen.getByText("0.123456")).toBeInTheDocument();
   expect(screen.queryByText("234.000000")).not.toBeInTheDocument();
+});
+
+it("persists QuotationDetailPage activeTab across remount and clears QuotationList filters", async () => {
+  current = { ...context, latest_quote: quote, capabilities: quote.capabilities };
+  const detail = render(
+    <AppProviders>
+      <PilotNavigationProvider path="/quotations/12" userId={7}>
+        <QuotationPage path="/quotations/12" navigate={vi.fn()} />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  fireEvent.click(await screen.findByRole("tab", { name: "关联信息" }));
+  expect(screen.getByRole("tab", { name: "关联信息" })).toHaveAttribute("aria-selected", "true");
+  detail.unmount();
+
+  const remounted = render(
+    <AppProviders>
+      <PilotNavigationProvider path="/quotations/12" userId={7}>
+        <QuotationPage path="/quotations/12" navigate={vi.fn()} />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  expect(await screen.findByRole("tab", { name: "关联信息" })).toHaveAttribute("aria-selected", "true");
+  remounted.unmount();
+
+  // Clear conditions on QuotationList resets stage, search, and page.
+  render(
+    <AppProviders>
+      <PilotNavigationProvider path="/quotations" userId={7}>
+        <QuotationPage path="/quotations" navigate={vi.fn()} />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  fireEvent.click(await screen.findByRole("tab", { name: "待审核" }));
+  fireEvent.change(screen.getByLabelText("搜索报价项目"), { target: { value: "AC" } });
+  fireEvent.keyDown(screen.getByLabelText("搜索报价项目"), { key: "Enter", code: "Enter", keyCode: 13 });
+  fireEvent.click(await screen.findByRole("button", { name: "清除条件" }));
+  expect(screen.getByLabelText("搜索报价项目")).toHaveValue("");
+  expect(screen.getByRole("tab", { name: "全部" })).toHaveAttribute("aria-selected", "true");
 });

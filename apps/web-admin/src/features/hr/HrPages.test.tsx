@@ -7,6 +7,7 @@ import { EMPTY_CAPABILITIES, PERMISSIONS_CHANGED_EVENT } from '../projects/permi
 import type { Capabilities, Schema } from '../projects/api';
 import { buildNavigation } from '../../app/navigation';
 import { PilotNavigationProvider } from '../../shared/navigation/PilotNavigationProvider';
+import { clearAllPersistedPageStates } from '../../shared/navigation/pageStateStore';
 import { ApprovalListPage } from './ApprovalListPage';
 import { OfferMaterialsPage } from './OfferMaterialsPage';
 import { PersonnelChangesPage } from './PersonnelChangesPage';
@@ -54,7 +55,7 @@ function rememberedPage(path: string, account = 'a') {
   return <AppProviders><PilotNavigationProvider key={account} path={path}><BusinessPages path={path} capabilities={capabilities} navigate={navigate} userId={1} approvalDirectory={directory} /></PilotNavigationProvider></AppProviders>;
 }
 function page(path: string, caps: Capabilities = capabilities, approvalDirectory = directory) { return render(<AppProviders><BusinessPages path={path} capabilities={caps} navigate={navigate} userId={1} approvalDirectory={approvalDirectory} /></AppProviders>); }
-beforeEach(() => { vi.clearAllMocks(); get.mockReset(); get.mockImplementation((path: string) => Promise.resolve(ok((path.endsWith('/approvals') || path.endsWith('/attendance-approvals')) ? { items: [approval], count: 41, summary: { OBSERVED: 41 }, statistics: { pending: 40, approved: 1, waiting: 0, needs_attention: 0, observed: 41 } } : path.endsWith('/assignments') ? { items: [], count: 0 } : path.endsWith('/personnel-changes') ? { items: [change], count: 1 } : path.endsWith('/personnel-changes/{change_id}') ? { ...change, before: { ...summary, department_name: '原部门', work_location_name: '历史办公点' }, after: { ...summary, department_name: '新部门', work_location_name: '新办公点' }, result_available: true, unprocessed_reason: null } : path.includes('/approvals/') ? { ...approval, target: {}, timeline: [{ id: 1, event_version: 1, feishu_status: 'PENDING', erp_status: 'OBSERVED', transport: 'SDK', occurred_at: null, received_at: approval.received_at }], unprocessed_reason: 'observed_only' } : path.includes('/person-links/') ? identity : person))); });
+beforeEach(() => { clearAllPersistedPageStates(); vi.clearAllMocks(); get.mockReset(); get.mockImplementation((path: string) => Promise.resolve(ok((path.endsWith('/approvals') || path.endsWith('/attendance-approvals')) ? { items: [approval], count: 41, summary: { OBSERVED: 41 }, statistics: { pending: 40, approved: 1, waiting: 0, needs_attention: 0, observed: 41 } } : path.endsWith('/assignments') ? { items: [], count: 0 } : path.endsWith('/personnel-changes') ? { items: [change], count: 1 } : path.endsWith('/personnel-changes/{change_id}') ? { ...change, before: { ...summary, department_name: '原部门', work_location_name: '历史办公点' }, after: { ...summary, department_name: '新部门', work_location_name: '新办公点' }, result_available: true, unprocessed_reason: null } : path.includes('/approvals/') ? { ...approval, target: {}, timeline: [{ id: 1, event_version: 1, feishu_status: 'PENDING', erp_status: 'OBSERVED', transport: 'SDK', occurred_at: null, received_at: approval.received_at }], unprocessed_reason: 'observed_only' } : path.includes('/person-links/') ? identity : person))); });
 
 it('displays verified personnel file values and distinguishes empty and unconnected sources', async () => {
   const dossier: Schema['PersonDossier'] = {
@@ -540,7 +541,7 @@ it('redirects the retired /hr-approvals root directly to the last visited or fir
   rememberApprovalReturnPath(approvalCategoryPath('PROBATION_CONVERSION'));
   page('/hr-approvals');
   await screen.findByLabelText('转正申请');
-  expect(navigate).toHaveBeenCalledWith(approvalCategoryPath('PROBATION_CONVERSION'));
+  expect(navigate).toHaveBeenCalledWith(approvalCategoryPath('PROBATION_CONVERSION'), { replace: true });
 });
 
 it('guides the old onboarding approval link only to a permitted onboarding checklist', async () => {
@@ -1065,6 +1066,182 @@ it('keeps full 10-column approval table within 1110px and syncs breadcrumbs from
   await waitFor(() => expect(lastApprovalReturnPath()).toBe('/hr-approvals/types/OVERTIME_REQUEST'));
   expect(notified).toBeGreaterThan(0);
   window.removeEventListener(APPROVAL_RETURN_PATH_CHANGED_EVENT, onChanged);
+});
+
+it.each([
+  'BUSINESS_TRIP',
+  'SALARY_ADJUSTMENT',
+  'REMOTE_WORK',
+  'PERSONAL_INFO_CHANGE',
+  'LEAVE',
+  'OVERTIME',
+] as const)('persists standalone %s approval filters per account without cross-user leakage and supports clear', async approvalType => {
+  const renderAccount = (userId: number, path: string, type?: typeof approvalType) => (
+    <AppProviders>
+      <PilotNavigationProvider key={userId} path={path} userId={userId}>
+        {type ? <ApprovalListPage key={type} approvalType={type} navigate={navigate} /> : <div data-testid="other-page" />}
+      </PilotNavigationProvider>
+    </AppProviders>
+  );
+  const routePath = approvalCategoryPath(approvalType);
+  const view = render(renderAccount(101, routePath, approvalType));
+  await screen.findByLabelText('搜索审批');
+  expect(screen.queryByRole('button', { name: '清除条件' })).not.toBeInTheDocument();
+
+  fireEvent.change(screen.getByLabelText('搜索审批'), { target: { value: `kw-${approvalType}` } });
+  fireEvent.keyDown(screen.getByLabelText('搜索审批'), { key: 'Enter' });
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(
+    '/api/v1/integrations/feishu/approvals',
+    expect.objectContaining({ params: { query: expect.objectContaining({ approval_type: approvalType, q: `kw-${approvalType}` }) } }),
+  ));
+  expect(screen.getByRole('button', { name: '清除条件' })).toBeInTheDocument();
+
+  // Unmount to another page and return under same account -> restored
+  view.rerender(renderAccount(101, '/hr-approvals/instance-A'));
+  expect(screen.getByTestId('other-page')).toBeInTheDocument();
+  view.rerender(renderAccount(101, routePath, approvalType));
+  await waitFor(() => expect(screen.getByLabelText('搜索审批')).toHaveValue(`kw-${approvalType}`));
+
+  // Different approval category stays isolated
+  const otherType = approvalType === 'BUSINESS_TRIP' ? 'REMOTE_WORK' : 'BUSINESS_TRIP';
+  view.rerender(renderAccount(101, approvalCategoryPath(otherType), otherType));
+  expect(screen.getByLabelText('搜索审批')).toHaveValue('');
+
+  // Account switch -> zero cross-user leakage (module-level cache is gone)
+  view.rerender(renderAccount(202, routePath, approvalType));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(
+    '/api/v1/integrations/feishu/approvals',
+    expect.objectContaining({ params: { query: expect.objectContaining({ approval_type: approvalType, q: '', offset: 0 }) } }),
+  ));
+  expect(screen.getByLabelText('搜索审批')).toHaveValue('');
+
+  // Clear button resets persisted query
+  fireEvent.change(screen.getByLabelText('搜索审批'), { target: { value: 'temp' } });
+  fireEvent.keyDown(screen.getByLabelText('搜索审批'), { key: 'Enter' });
+  fireEvent.click(await screen.findByRole('button', { name: '清除条件' }));
+  await waitFor(() => expect(screen.getByLabelText('搜索审批')).toHaveValue(''));
+  expect(screen.queryByRole('button', { name: '清除条件' })).not.toBeInTheDocument();
+});
+
+it('does not overwrite lastApprovalReturnPath when opening an approval from embedded person detail', async () => {
+  clearApprovalReturnPath();
+  rememberApprovalReturnPath(approvalCategoryPath('PROBATION_CONVERSION'));
+  get.mockResolvedValue(ok({
+    items: [leaveApproval],
+    count: 1,
+    statistics: { pending: 0, approved: 1, waiting: 0, needs_attention: 0, observed: 0 },
+  }));
+  render(
+    <AppProviders>
+      <PilotNavigationProvider path="/people/7" userId={1}>
+        <ApprovalListPage embedded personId={7} navigate={navigate} />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  const cell = await screen.findByRole('cell', { name: '请假' });
+  fireEvent.click(cell.closest('tr')!);
+  expect(navigate).toHaveBeenCalledWith('/hr-approvals/leave-1');
+  expect(lastApprovalReturnPath()).toBe(approvalCategoryPath('PROBATION_CONVERSION'));
+});
+
+it('persists PersonDetailPage selected tab and nested attendance sub-tab per person and account', async () => {
+  const originalGet = get.getMockImplementation()!;
+  get.mockImplementation((path: string, options?: { params?: { path?: { person_id?: number } } }) =>
+    path.endsWith('/attendance')
+      ? Promise.resolve(ok({ state: 'NOT_CONNECTED', month: '2026-11', source: 'FEISHU_PERSONAL_ATTENDANCE', daily: [], history: [], can_refresh: true }))
+      : path === '/api/v1/hr/people/{person_id}'
+        ? Promise.resolve(ok({ ...person, person_id: options?.params?.path?.person_id ?? person.person_id }))
+        : originalGet(path, options));
+  const renderPerson = (path: string, userId = 1) => (
+    <AppProviders>
+      <PilotNavigationProvider key={userId} path={path} userId={userId}>
+        <BusinessPages path={path} capabilities={capabilities} navigate={navigate} userId={userId} approvalDirectory={directory} />
+      </PilotNavigationProvider>
+    </AppProviders>
+  );
+  const view = render(renderPerson('/people/7', 1));
+  fireEvent.click(await screen.findByRole('tab', { name: '飞书出勤记录' }));
+  fireEvent.click(await screen.findByRole('tab', { name: '请假记录' }));
+  await waitFor(() => expect(screen.getByRole('tab', { name: '请假记录' })).toHaveAttribute('aria-selected', 'true'));
+
+  // Navigate away and return to /people/7 -> restores both outer tab and inner attendance sub-tab
+  view.rerender(renderPerson('/hr-approvals/instance-A', 1));
+  await screen.findByRole('heading', { name: '事件时间线' });
+  view.rerender(renderPerson('/people/7', 1));
+  expect(await screen.findByRole('tab', { name: '飞书出勤记录' })).toHaveAttribute('aria-selected', 'true');
+  expect(await screen.findByRole('tab', { name: '请假记录' })).toHaveAttribute('aria-selected', 'true');
+
+  // Different person starts on basic tab
+  view.rerender(renderPerson('/people/8', 1));
+  expect(await screen.findByRole('tab', { name: '基本资料' })).toHaveAttribute('aria-selected', 'true');
+
+  // Different account starts on basic tab
+  view.rerender(renderPerson('/people/7', 2));
+  expect(await screen.findByRole('tab', { name: '基本资料' })).toHaveAttribute('aria-selected', 'true');
+});
+
+it.each([
+  ['/project-people', '返回在项人员', '/project-people'],
+  ['/project-intern-pool', '返回可用人员', '/project-intern-pool'],
+  ['/hr-approvals/instance-A', '返回审批详情', '/hr-approvals/instance-A'],
+  ['/personnel-changes/9', '返回人事异动', '/personnel-changes/9'],
+  ['/hr/onboarding/77', '返回入职清单', '/hr/onboarding'],
+  ['/hr/candidates/42', '返回候选人详情', '/hr/candidates/42'],
+  ['/directory-sync', '返回飞书同步中心', '/directory-sync'],
+])('shows cross-module back button on PersonDetailPage when entered from %s', async (fromPath, expectedLabel, expectedTarget) => {
+  const renderPath = (path: string) => (
+    <AppProviders>
+      <PilotNavigationProvider path={path} userId={1}>
+        {path === '/people/7'
+          ? <BusinessPages path={path} capabilities={capabilities} navigate={navigate} userId={1} approvalDirectory={directory} />
+          : <div data-testid="origin" />}
+      </PilotNavigationProvider>
+    </AppProviders>
+  );
+  const view = render(renderPath(fromPath));
+  expect(screen.getByTestId('origin')).toBeInTheDocument();
+  view.rerender(renderPath('/people/7'));
+  const backButton = await screen.findByRole('button', { name: expectedLabel });
+  fireEvent.click(backButton);
+  expect(navigate).toHaveBeenLastCalledWith(expectedTarget);
+});
+
+it.each([
+  ['/people/7', '返回人员详情', '/people/7'],
+  ['/personnel-changes/9', '返回人事异动', '/personnel-changes/9'],
+])('shows cross-module back button on ApprovalDetailPage when entered from %s', async (fromPath, expectedLabel, expectedTarget) => {
+  const renderPath = (path: string) => (
+    <AppProviders>
+      <PilotNavigationProvider path={path} userId={1}>
+        {path === '/hr-approvals/instance-A'
+          ? <BusinessPages path={path} capabilities={capabilities} navigate={navigate} userId={1} approvalDirectory={directory} />
+          : <div data-testid="origin" />}
+      </PilotNavigationProvider>
+    </AppProviders>
+  );
+  const view = render(renderPath(fromPath));
+  view.rerender(renderPath('/hr-approvals/instance-A'));
+  const backButton = await screen.findByRole('button', { name: expectedLabel });
+  fireEvent.click(backButton);
+  expect(navigate).toHaveBeenLastCalledWith(expectedTarget);
+});
+
+it('shows cross-module back button to person detail on PersonnelChangeDetailPage when entered from /people/7', async () => {
+  get.mockResolvedValue(ok({ ...change, before: summary, after: summary, source_instance_code: 'instance-A', result_available: true, unprocessed_reason: null }));
+  const renderPath = (path: string) => (
+    <AppProviders>
+      <PilotNavigationProvider path={path} userId={1}>
+        {path === '/personnel-changes/9'
+          ? <BusinessPages path={path} capabilities={capabilities} navigate={navigate} userId={1} approvalDirectory={directory} />
+          : <div data-testid="origin" />}
+      </PilotNavigationProvider>
+    </AppProviders>
+  );
+  const view = render(renderPath('/people/7'));
+  view.rerender(renderPath('/personnel-changes/9'));
+  const backButton = await screen.findByRole('button', { name: '返回人员详情' });
+  fireEvent.click(backButton);
+  expect(navigate).toHaveBeenLastCalledWith('/people/7');
 });
 
 it('shows attendance subject mismatch warning even when metadata_status is READ and translates metadata read errors', async () => {

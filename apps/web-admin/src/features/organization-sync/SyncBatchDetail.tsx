@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Button, Descriptions, Flex, Input, Popconfirm, Segmented, Space } from 'antd';
+import { Alert, Button, Descriptions, Flex, Popconfirm, Segmented, Space } from 'antd';
 import { useStickyStack } from '@mmos/ui';
 import type { Capabilities } from '../projects/api';
 import { ApiError } from '../projects/api';
@@ -12,16 +12,69 @@ import { SyncItemTable } from './SyncItemTable';
 import { SyncSteps } from './SyncSteps';
 import { AccountConfirmation } from './AccountConfirmation';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
+import { ControlledSearchInput } from '../../shared/navigation/ControlledSearchInput';
+import { useClampPage, usePersistedEntityState } from '../../shared/navigation/usePersistedState';
 
 const batchLayers = [":scope > .ant-flex > .sync-batch-filters, :scope > .ant-flex > details[open] > .sync-batch-filters"];
 
-export function SyncBatchDetail({ batch, config, capabilities, error, retry, refreshing = false, onClose, onChanged, onDenied, navigate }: { batch?: SyncSchema['DirectoryBatchOut'] | null; config?: SyncSchema['SyncConfigurationOut']; capabilities: Capabilities; error?: Error; retry: () => void; refreshing?: boolean; onClose: () => void; onChanged: () => void; onDenied: (error: Error) => void; navigate: (path: string) => void }) {
+type BatchFilter = 'ALL' | 'CONFLICT' | 'FAILED';
+type SyncBatchViewState = {
+  page: number;
+  q: string;
+  selectedFilter?: BatchFilter;
+};
+
+const DEFAULT_BATCH_VIEW: SyncBatchViewState = { page: 1, q: '', selectedFilter: undefined };
+
+function normalizeBatchView(raw: unknown, fallback: SyncBatchViewState): SyncBatchViewState {
+  if (!raw || typeof raw !== 'object') return fallback;
+  const candidate = raw as Partial<SyncBatchViewState>;
+  const selectedFilter: BatchFilter | undefined =
+    candidate.selectedFilter === 'ALL' || candidate.selectedFilter === 'CONFLICT' || candidate.selectedFilter === 'FAILED'
+      ? candidate.selectedFilter
+      : undefined;
+  return {
+    page: typeof candidate.page === 'number' && Number.isInteger(candidate.page) && candidate.page >= 1 ? candidate.page : 1,
+    q: typeof candidate.q === 'string' ? candidate.q : '',
+    selectedFilter,
+  };
+}
+
+export function SyncBatchDetail({
+  batchId: explicitBatchId,
+  batch,
+  config,
+  capabilities,
+  error,
+  retry,
+  refreshing = false,
+  onClose,
+  onChanged,
+  onDenied,
+  navigate,
+}: {
+  batchId?: number;
+  batch?: SyncSchema['DirectoryBatchOut'] | null;
+  config?: SyncSchema['SyncConfigurationOut'];
+  capabilities: Capabilities;
+  error?: Error;
+  retry: () => void;
+  refreshing?: boolean;
+  onClose: () => void;
+  onChanged: () => void;
+  onDenied: (error: Error) => void;
+  navigate: (path: string) => void;
+}) {
   const batchSection = useRef<HTMLElement>(null);
   useStickyStack(batchSection, batch ? batchLayers : undefined);
-  const [page, setPage] = useState(1);
-  const [q, setQ] = useState('');
+  const [batchView, setBatchView, resetBatchView] = usePersistedEntityState<SyncBatchViewState>(
+    'hr.directorySync.batch',
+    explicitBatchId ?? batch?.id,
+    DEFAULT_BATCH_VIEW,
+    { normalize: normalizeBatchView },
+  );
+  const { page, q, selectedFilter } = batchView;
   const [preflight, setPreflight] = useState<SyncSchema['DirectoryPreflightOut']>();
-  const [selectedFilter, setSelectedFilter] = useState<'ALL' | 'CONFLICT' | 'FAILED'>();
   const filter = selectedFilter ?? (batch?.summary?.CONFLICT ? 'CONFLICT' : batch?.summary?.FAILED ? 'FAILED' : 'ALL');
   const can = (code: string) => canOperate(capabilities, code);
   const mutation = useMutation(onDenied);
@@ -31,6 +84,10 @@ export function SyncBatchDetail({ batch, config, capabilities, error, retry, ref
   const itemBasis = useMemo(() => ({ id: batchId, version: batchVersion }), [batchId, batchVersion]);
   const items = useResource(useCallback(async (signal: AbortSignal) => itemBasis.id ? { ...await syncApi.items(itemBasis.id, signal, (page - 1) * 20, q, filter === 'ALL' ? {} : { status: filter }), basis: itemBasis, page, q, filter } : null, [itemBasis, page, q, filter]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
   const currentItems = items.data?.basis === itemBasis && items.data.page === page && items.data.q === q && items.data.filter === filter ? items.data : undefined;
+  const handleClampPage = useCallback((nextPage: number) => {
+    setBatchView(prev => (prev.page === nextPage ? prev : { ...prev, page: nextPage }));
+  }, [setBatchView]);
+  useClampPage(currentItems?.total, page, 20, handleClampPage);
   const currentPreflight = preflight?.version === batchVersion && preflight?.preview_digest === batch?.preview_digest ? preflight : undefined;
   useEffect(() => {
     if (items.error instanceof ApiError && [401, 403, 404].includes(items.error.status)) onDenied(items.error);
@@ -61,16 +118,23 @@ export function SyncBatchDetail({ batch, config, capabilities, error, retry, ref
     conflicts_unresolved: '还有冲突待处理', decisions_incomplete: '还有变更待核对', no_changes: '没有可导入的变更',
     confirm_permission_missing: '缺少确认权限', domain_permission_missing: '缺少资料写入权限', import_disabled: '资料导入未启用',
   };
+  const hasBatchFilters = Boolean(q || selectedFilter !== undefined);
   const list = <>
     <Space wrap className="sync-batch-filters" style={{ width: '100%' }}>
-      {(batch.summary?.CONFLICT || batch.summary?.FAILED || filter !== 'ALL') ? <Segmented aria-label="明细筛选" value={filter} onChange={value => { setSelectedFilter(value as typeof filter); setPage(1); }}
+      {(batch.summary?.CONFLICT || batch.summary?.FAILED || filter !== 'ALL') ? <Segmented aria-label="明细筛选" value={filter} onChange={value => setBatchView(prev => ({ ...prev, selectedFilter: value as BatchFilter, page: 1 }))}
         options={[{ label: '全部', value: 'ALL' }, ...(batch.summary?.CONFLICT || filter === 'CONFLICT' ? [{ label: `冲突 ${batch.summary?.CONFLICT ?? 0}`, value: 'CONFLICT' }] : []),
           ...(batch.summary?.FAILED || filter === 'FAILED' ? [{ label: `失败 ${batch.summary?.FAILED ?? 0}`, value: 'FAILED' }] : [])]} /> : null}
-      <Input.Search aria-label="搜索目录明细" placeholder="搜索人员或部门" onSearch={value => { setQ(value); setPage(1); }} />
+      <ControlledSearchInput
+        aria-label="搜索目录明细"
+        placeholder="搜索人员或部门"
+        value={q}
+        onSearch={value => setBatchView(prev => ({ ...prev, q: value, page: 1 }))}
+      />
+      {hasBatchFilters && <Button onClick={resetBatchView}>清除条件</Button>}
     </Space>
     {!currentItems ? <ResourceState error={items.error} reload={items.reload} /> :
       <SyncItemTable items={currentItems.items} total={currentItems.total} page={page} loading={mutation.pending}
-        review={review && !conflict} onPage={setPage} decide={decide} navigate={navigate} />}
+        review={review && !conflict} onPage={nextPage => setBatchView(prev => ({ ...prev, page: nextPage }))} decide={decide} navigate={navigate} />}
   </>;
   return <section ref={batchSection} aria-label="同步流程"><Flex vertical gap="middle">
     <SyncSteps current={step} failed={failed} />

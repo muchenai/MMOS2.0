@@ -21,9 +21,66 @@ import { outputTotalLabel, outputValue } from "./presentation";
 import { OutputSyncModal } from "./OutputSyncModal";
 import { OutputTasks } from "./OutputTasks";
 import { ProjectOutputConfig } from "../projects/ProjectOutputConfig";
+import { useReturnOrigin } from "../../shared/navigation/pilotNavigation";
+import { useClampPage, usePersistedEntityState } from "../../shared/navigation/usePersistedState";
 const detailLayers = [":scope > .ant-tabs > .ant-tabs-nav", ".oa-output-filters"];
 
-export function OutputDetail({
+type OutputDetailPersistedState = {
+  tab: string;
+  page: number;
+  tasksPage: number;
+  from: string;
+  to: string;
+  appliedDates: [string, string];
+  confirmation: string;
+  work: string;
+};
+
+const DEFAULT_OUTPUT_DETAIL_STATE: OutputDetailPersistedState = {
+  tab: "facts",
+  page: 1,
+  tasksPage: 1,
+  from: "",
+  to: "",
+  appliedDates: ["", ""],
+  confirmation: "",
+  work: "",
+};
+
+const VALID_OUTPUT_TABS = new Set(["facts", "tasks", "source"]);
+
+function normalizeOutputDetailState(
+  raw: unknown,
+  fallback: OutputDetailPersistedState,
+): OutputDetailPersistedState {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return fallback;
+  const obj = raw as Record<string, unknown>;
+  const tab = typeof obj.tab === "string" && VALID_OUTPUT_TABS.has(obj.tab) ? obj.tab : "facts";
+  const page = typeof obj.page === "number" && Number.isInteger(obj.page) && obj.page >= 1 ? obj.page : 1;
+  const tasksPage = typeof obj.tasksPage === "number" && Number.isInteger(obj.tasksPage) && obj.tasksPage >= 1 ? obj.tasksPage : 1;
+  const from = typeof obj.from === "string" ? obj.from : "";
+  const to = typeof obj.to === "string" ? obj.to : "";
+  const appliedDates: [string, string] =
+    Array.isArray(obj.appliedDates) &&
+    obj.appliedDates.length === 2 &&
+    typeof obj.appliedDates[0] === "string" &&
+    typeof obj.appliedDates[1] === "string"
+      ? [obj.appliedDates[0], obj.appliedDates[1]]
+      : ["", ""];
+  const confirmation = typeof obj.confirmation === "string" ? obj.confirmation : "";
+  const work = typeof obj.work === "string" ? obj.work : "";
+  return { tab, page, tasksPage, from, to, appliedDates, confirmation, work };
+}
+
+export function OutputDetail(props: {
+  projectId: number;
+  navigate: (path: string) => void;
+  canConfigure?: boolean;
+}) {
+  return <OutputDetailContent key={props.projectId} {...props} />;
+}
+
+function OutputDetailContent({
   projectId,
   navigate,
   canConfigure = false,
@@ -32,20 +89,37 @@ export function OutputDetail({
   navigate: (path: string) => void;
   canConfigure?: boolean;
 }) {
-  const [page, setPage] = useState(1);
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [appliedDates, setAppliedDates] = useState<[string, string]>(["", ""]);
-  const [confirmation, setConfirmation] = useState("");
-  const [work, setWork] = useState("");
+  const origin = useReturnOrigin(`output-project:${projectId}`);
+  const backTarget = origin?.pathname === "/project-people"
+    ? { label: "返回在项人员", path: origin.path }
+    : origin && (origin.pathname === "/" || origin.pathname === "/workbench")
+      ? { label: "返回工作台", path: origin.path }
+      : { label: "返回产出收集", path: "/outputs" };
+  const [detailState, setDetailState] = usePersistedEntityState<OutputDetailPersistedState>(
+    "detail.output",
+    projectId,
+    DEFAULT_OUTPUT_DETAIL_STATE,
+    { normalize: normalizeOutputDetailState },
+  );
+  const { tab, page, tasksPage, from, to, appliedDates, confirmation, work } = detailState;
+  const appliedFrom = appliedDates[0];
+  const appliedTo = appliedDates[1];
+  const setPage = useCallback(
+    (nextPage: number) => setDetailState((current) => ({ ...current, page: nextPage })),
+    [setDetailState],
+  );
+  const setTasksPage = useCallback(
+    (nextPage: number) => setDetailState((current) => ({ ...current, tasksPage: nextPage })),
+    [setDetailState],
+  );
   const [open, setOpen] = useState(false);
   const state = useResource(
     useCallback(
       async (signal: AbortSignal) => {
         const project = await outputApi.project(projectId, signal);
         const dateQuery = {
-          date_from: appliedDates[0] || project.today,
-          date_to: appliedDates[1] || project.today,
+          date_from: appliedFrom || project.today,
+          date_to: appliedTo || project.today,
         };
         const [records, summary, workspace] = await Promise.all([
           outputApi.records(
@@ -72,10 +146,11 @@ export function OutputDetail({
           incomplete: workspace.items[0]?.incomplete_metrics || [],
         };
       },
-      [projectId, page, appliedDates, confirmation, work],
+      [projectId, page, appliedFrom, appliedTo, confirmation, work],
     ),
     { refreshOnPermissionsChanged: true },
   );
+  useClampPage(state.data?.records.count, page, 20, setPage);
   useEffect(() => {
     const clear = () => setOpen(false);
     window.addEventListener(PERMISSIONS_CHANGED_EVENT, clear);
@@ -93,20 +168,34 @@ export function OutputDetail({
     return <ResourceState error={state.error} reload={state.reload} />;
   const { project, records, summary } = state.data;
   const invalidRange = (from || project.today) > (to || project.today);
+  const activeTab = tab === "source" && !canConfigure ? "facts" : tab;
+  const hasFilters = Boolean(from || to || confirmation || work);
   const changeDates = (nextFrom: string, nextTo: string) => {
-    setFrom(nextFrom);
-    setTo(nextTo);
-    if ((nextFrom || project.today) <= (nextTo || project.today)) {
-      setAppliedDates([nextFrom, nextTo]);
-      setPage(1);
-    }
+    const valid = (nextFrom || project.today) <= (nextTo || project.today);
+    setDetailState((current) => ({
+      ...current,
+      from: nextFrom,
+      to: nextTo,
+      ...(valid ? { appliedDates: [nextFrom, nextTo] as [string, string], page: 1 } : {}),
+    }));
+  };
+  const clearFilters = () => {
+    setDetailState((current) => ({
+      ...current,
+      from: "",
+      to: "",
+      appliedDates: ["", ""],
+      confirmation: "",
+      work: "",
+      page: 1,
+    }));
   };
   return (
     <Card className="oa-output-detail">
       <div ref={root} className="erp-workspace">
       <DetailPageHeader
         title={`${project.project_code} · ${project.project_name}`}
-        back={{ label: "返回产出收集", onClick: () => navigate("/outputs") }}
+        back={{ label: backTarget.label, onClick: () => navigate(backTarget.path) }}
         actions={
           project.can_sync && project.source_status === "CONFIGURED" && (
             <Button
@@ -131,6 +220,8 @@ export function OutputDetail({
         />
       )}
       <Tabs
+        activeKey={activeTab}
+        onChange={(nextTab) => setDetailState((current) => ({ ...current, tab: nextTab }))}
         items={[
           {
             key: "facts",
@@ -163,8 +254,7 @@ export function OutputDetail({
                       label: value || "全部确认状态",
                     }))}
                     onChange={(value) => {
-                      setConfirmation(value);
-                      setPage(1);
+                      setDetailState((current) => ({ ...current, confirmation: value, page: 1 }));
                     }}
                   />
                   <Input
@@ -172,10 +262,10 @@ export function OutputDetail({
                     placeholder="工作类型"
                     value={work}
                     onChange={(event) => {
-                      setWork(event.target.value);
-                      setPage(1);
+                      setDetailState((current) => ({ ...current, work: event.target.value, page: 1 }));
                     }}
                   />
+                  {hasFilters && <Button onClick={clearFilters}>清除条件</Button>}
                 </Space>
                 {invalidRange ? (
                   <Alert type="warning" title="结束日期不能早于开始日期" />
@@ -229,7 +319,14 @@ export function OutputDetail({
           {
             key: "tasks",
             label: "同步任务",
-            children: <OutputTasks projectId={projectId} navigate={navigate} />,
+            children: (
+              <OutputTasks
+                projectId={projectId}
+                page={tasksPage}
+                onPageChange={setTasksPage}
+                navigate={navigate}
+              />
+            ),
           },
           ...(canConfigure
             ? [
