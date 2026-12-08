@@ -26,6 +26,7 @@ FADADA_APP_SECRET=replace-with-uat-app-secret
 FADADA_OPEN_CORP_ID=replace-with-uat-open-corp-id
 FADADA_OWNER_OPEN_ID=
 FADADA_SIGN_TEMPLATE_ID=replace-with-template-id
+FADADA_ONBOARDING_TEMPLATE_PAYLOADS={"劳动合同":{"signTemplateId":"replace-fulltime-template-id","actors":[...]},"实习生协议":{"signTemplateId":"replace-student-intern-template-id","actors":[...]},"兼职劳务合同":{"signTemplateId":"replace-former-intern-template-id","actors":[...]}}
 FADADA_RESULT_CONTRACT_NUMBER_PATH=
 FADADA_REQUEST_TIMEOUT_SECONDS=15
 FADADA_DOWNLOAD_MAX_BYTES=52428800

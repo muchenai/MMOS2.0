@@ -25,6 +25,7 @@ from .renewal_policy import (
     record_person_id,
     record_version,
     renewal_round,
+    renewal_type,
 )
 from .renewal_signing_basis import signing_context
 
@@ -66,7 +67,7 @@ def _eligible(record, person):
     return (
         confirmation_source_ready(record)
         and details.get("stage") in {"待发放合同", "签署中", "已完成"}
-        and details.get("employee_type") in {"在校实习生", "往届实习生"}
+        and renewal_type(details.get("employee_type")) is not None
         and details.get("employee_decision") == "同意续签"
         and details.get("employee_decision_round") == round_no
         and details.get("pm_decision") == "同意"

@@ -966,3 +966,123 @@ def test_repeated_capped_scans_refresh_every_expired_instance_and_prioritize_new
     )
     assert not PersonnelChange.objects.exists()
     assert not ApprovalEvidence.objects.exists()
+
+
+def test_form_kind_options_and_filtering_respect_scope(roster, settings):
+    from modules.hr.models import EmploymentAssignment, Person
+    from modules.integration.models import ApprovalDisplayMetadata, FeishuPersonMapping
+    from modules.organization.models import Organization, Position
+
+    r = roster
+    settings.FEISHU_APPROVAL_APP_PROFILE = "hr"
+    settings.FEISHU_HR_APP_ID = r.config.app_id
+    settings.FEISHU_HR_APP_SECRET = "synthetic-secret"
+    allow(r, approval_scope="department", people_scope="department")
+    mapping = map_person(r)
+
+    other_dept = Organization.objects.create(
+        organization_code="OTHER-DEPT",
+        organization_name="其他部门",
+        organization_type="DEPARTMENT",
+        company=r.company,
+        parent=r.company,
+    )
+    other_pos = Position.objects.create(
+        position_code="OTHER-POS",
+        position_name="其他岗位",
+        company=r.company,
+        department=other_dept,
+    )
+    outsider = Person.objects.create(
+        employee_no="OUT-1",
+        name="跨部门员工",
+        company=r.company,
+        person_type="INTERNAL",
+    )
+    EmploymentAssignment.objects.create(
+        person=outsider,
+        company=r.company,
+        organization=other_dept,
+        position=other_pos,
+        is_primary=True,
+        status="ACTIVE",
+        effective_from=timezone.localdate() - timedelta(days=10),
+    )
+    outsider_mapping = FeishuPersonMapping.objects.create(
+        app_id=r.config.app_id,
+        tenant=r.tenant,
+        person=outsider,
+        employee_no_snapshot=outsider.employee_no,
+        open_id="ou_outsider",
+        user_id="u_outsider",
+    )
+
+    leave_code = MAPPINGS["LEAVE"].approval_code if "LEAVE" in MAPPINGS else None
+    from modules.integration.feishu.approval_field_mapping import DISPLAY_MAPPINGS
+
+    leave_code = leave_code or DISPLAY_MAPPINGS["LEAVE"].approval_code
+    personal_code = DISPLAY_MAPPINGS["PERSONAL_INFO_CHANGE"].approval_code
+
+    e1 = event(r, instance="leave-personal-1", approval_code=leave_code)
+    e2 = event(r, instance="leave-annual-1", approval_code=leave_code)
+    e3 = event(r, instance="leave-hidden-1", approval_code=leave_code)
+    e4 = event(r, instance="info-1", approval_code=personal_code)
+
+    ApprovalDisplayMetadata.objects.create(
+        config=r.config,
+        config_version=r.config.version,
+        instance_code=e1.instance_code,
+        approval_code=leave_code,
+        source_event=e1,
+        source_event_version=e1.event_version,
+        person_mapping=mapping,
+        mapping_version=mapping.version,
+        status="READ",
+        outing_fields={"leave_type": "事假", "duration": "4"},
+    )
+    ApprovalDisplayMetadata.objects.create(
+        config=r.config,
+        config_version=r.config.version,
+        instance_code=e2.instance_code,
+        approval_code=leave_code,
+        source_event=e2,
+        source_event_version=e2.event_version,
+        person_mapping=mapping,
+        mapping_version=mapping.version,
+        status="READ",
+        outing_fields={"leave_type": "年假", "duration": "8"},
+    )
+    ApprovalDisplayMetadata.objects.create(
+        config=r.config,
+        config_version=r.config.version,
+        instance_code=e3.instance_code,
+        approval_code=leave_code,
+        source_event=e3,
+        source_event_version=e3.event_version,
+        person_mapping=outsider_mapping,
+        mapping_version=outsider_mapping.version,
+        status="READ",
+        outing_fields={"leave_type": "哺乳假", "duration": "1"},
+    )
+    ApprovalDisplayMetadata.objects.create(
+        config=r.config,
+        config_version=r.config.version,
+        instance_code=e4.instance_code,
+        approval_code=personal_code,
+        source_event=e4,
+        source_event_version=e4.event_version,
+        person_mapping=mapping,
+        mapping_version=mapping.version,
+        status="READ",
+        outing_fields={"change_types": "毕业院校、银行卡", "bank_name": "招商银行"},
+    )
+
+    page = r.client.get(BASE, {"approval_type": "LEAVE", "form_kind": "事假"}).json()
+    assert page["form_kind_options"] == ["事假", "年假"]
+    assert [row["instance_code"] for row in page["items"]] == ["leave-personal-1"]
+
+    personal = r.client.get(
+        BASE, {"approval_type": "PERSONAL_INFO_CHANGE", "form_kind": "银行卡"}
+    ).json()
+    assert personal["form_kind_options"] == ["毕业院校", "银行卡"]
+    assert [row["instance_code"] for row in personal["items"]] == ["info-1"]

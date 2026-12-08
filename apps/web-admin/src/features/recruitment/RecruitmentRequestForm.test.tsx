@@ -36,3 +36,28 @@ it("rejects fractional headcount without rounding it into a valid request", asyn
   fireEvent.click(screen.getByRole("button", { name: "提交招聘提报" }));
   expect(await screen.findByText("人数必须为大于零的整数")).toBeInTheDocument();
 });
+
+it("rejects negative and zero headcount with the positive-integer error instead of required prompt", async () => {
+  const submit = vi.fn();
+  render(<AppProviders><RecruitmentRequestForm options={options} onSubmit={submit} pending={false} /></AppProviders>);
+  const input = screen.getByLabelText("人数");
+  fireEvent.change(input, { target: { value: "-5" } });
+  fireEvent.blur(input);
+  fireEvent.click(screen.getByRole("button", { name: "提交招聘提报" }));
+  expect(await screen.findByText("人数必须为大于零的整数")).toBeInTheDocument();
+  expect(screen.queryByText("请填写人数")).not.toBeInTheDocument();
+  fireEvent.change(input, { target: { value: "0" } });
+  fireEvent.blur(input);
+  fireEvent.click(screen.getByRole("button", { name: "提交招聘提报" }));
+  expect(await screen.findByText("人数必须为大于零的整数")).toBeInTheDocument();
+  expect(submit).not.toHaveBeenCalled();
+});
+
+it("rejects whitespace-only required url fields", async () => {
+  const submit = vi.fn();
+  render(<AppProviders><RecruitmentRequestForm options={options} onSubmit={submit} pending={false} /></AppProviders>);
+  fireEvent.change(screen.getByLabelText("项目概览"), { target: { value: "   " } });
+  fireEvent.click(screen.getByRole("button", { name: "提交招聘提报" }));
+  expect(await screen.findByText("请填写项目概览")).toBeInTheDocument();
+  expect(submit).not.toHaveBeenCalled();
+});

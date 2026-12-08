@@ -1052,3 +1052,83 @@ def test_per_task_retry_targets_failed_comment_independently(recruitment_context
     assert comment_job.status == "PENDING"
     assert field_job.status == "SUCCEEDED"
     assert retried["capabilities"]["can_retry"] is False
+
+
+@pytest.mark.django_db
+def test_resubmit_clears_trial_id_only_when_changing_away_from_trial_project(
+    recruitment_context, monkeypatch
+):
+    from modules.annotation.models import Customer, Project, ProjectTrial
+    from modules.hr.models import Person
+    from modules.hr.use_cases import recruitment_requests as domain
+
+    owner, _, manager, _, values = recruitment_context
+    person = Person.objects.get(employee_no="owner")
+    customer = Customer.objects.create(customer_code="TR-SW", customer_name="客户")
+    trial_project = Project.objects.create(
+        project_code="TR-SW-1",
+        project_name="试标项目",
+        customer=customer,
+        status="TRIAL",
+        pm=person,
+        is_legacy=False,
+        project_origin="HISTORICAL_IMPORT",
+        first_started_at=timezone.now(),
+    )
+    other_project = Project.objects.create(
+        project_code="TR-SW-2",
+        project_name="正式项目",
+        customer=customer,
+        status="ESTABLISHED",
+        pm=person,
+        is_legacy=False,
+        project_origin="HISTORICAL_IMPORT",
+        first_started_at=timezone.now(),
+    )
+    trial = ProjectTrial.objects.create(project=trial_project, status="IN_PROGRESS")
+    monkeypatch.setattr(
+        domain,
+        "_projects",
+        lambda actor: Project.objects.filter(pk__in=[trial_project.pk, other_project.pk]),
+    )
+    created = domain.submit_recruitment_request(
+        owner,
+        {
+            "idempotency_key": "trial-resubmit-1",
+            "source": "TRIAL",
+            "context_trial_id": trial.pk,
+            "form": {**values, "ownership_type": "PROJECT", "ownership_id": trial_project.pk},
+        },
+    )
+    assert created["trial_id"] == trial.pk
+    domain.review_recruitment_request(
+        manager,
+        created["id"],
+        {"version": 1, "decision": "REJECTED", "reason": "补资料", "idempotency_key": "rej-1"},
+    )
+    kept = domain.resubmit_recruitment_request(
+        owner,
+        created["id"],
+        {
+            "version": 1,
+            "idempotency_key": "resubmit-same",
+            "form": {**values, "ownership_type": "PROJECT", "ownership_id": trial_project.pk},
+        },
+    )
+    assert kept["trial_id"] == trial.pk
+    domain.review_recruitment_request(
+        manager,
+        created["id"],
+        {"version": 2, "decision": "REJECTED", "reason": "改归属", "idempotency_key": "rej-2"},
+    )
+    switched = domain.resubmit_recruitment_request(
+        owner,
+        created["id"],
+        {
+            "version": 2,
+            "idempotency_key": "resubmit-other",
+            "form": {**values, "ownership_type": "PROJECT", "ownership_id": other_project.pk},
+        },
+    )
+    assert switched["trial_id"] is None
+    assert RecruitmentRequest.objects.get(pk=created["id"]).trial_id is None

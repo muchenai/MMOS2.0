@@ -3520,6 +3520,13 @@
             "title": "Count",
             "type": "integer"
           },
+          "form_kind_options": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Form Kind Options",
+            "type": "array"
+          },
           "history_read_state": {
             "anyOf": [
               {
@@ -3645,6 +3652,18 @@
               }
             ],
             "title": "Feishu Status"
+          },
+          "form_kind": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Form Kind"
           },
           "limit": {
             "default": 50,
@@ -15013,6 +15032,8 @@
                 "enum": [
                   "pending",
                   "training",
+                  "pre_abandoned",
+                  "abandoned",
                   "passed",
                   "eliminated"
                 ],
@@ -35226,6 +35247,18 @@
             "title": "Employee No",
             "type": "string"
           },
+          "employment_type": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employment Type"
+          },
           "identity_confirmed": {
             "const": true,
             "title": "Identity Confirmed",
@@ -38124,6 +38157,17 @@
       },
       "OnboardingPreparation": {
         "properties": {
+          "contract_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contract Type"
+          },
           "department": {
             "anyOf": [
               {
@@ -38133,6 +38177,17 @@
                 "type": "null"
               }
             ]
+          },
+          "employment_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employment Type"
           },
           "fields_to_review": {
             "items": {
@@ -38210,6 +38265,18 @@
               }
             ],
             "title": "Department Id"
+          },
+          "employment_type": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employment Type"
           },
           "expected_version": {
             "format": "date-time",
@@ -42818,6 +42885,25 @@
       },
       "OutingQuery": {
         "properties": {
+          "feishu_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "PENDING",
+                  "APPROVED",
+                  "REJECTED",
+                  "CANCELED",
+                  "DELETED",
+                  "REVERTED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feishu Status"
+          },
           "limit": {
             "default": 20,
             "maximum": 100,
@@ -42830,6 +42916,30 @@
             "minimum": 0,
             "title": "Offset",
             "type": "integer"
+          },
+          "q": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Q",
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "READ",
+                  "FAILED",
+                  "NOT_READ",
+                  "LOCAL_RECORDED",
+                  "LOCAL_FAILED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
           }
         },
         "title": "OutingQuery",
@@ -120926,6 +121036,8 @@
                   "enum": [
                     "pending",
                     "training",
+                    "pre_abandoned",
+                    "abandoned",
                     "passed",
                     "eliminated"
                   ],
@@ -139796,6 +139908,23 @@
           },
           {
             "in": "query",
+            "name": "form_kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Form Kind"
+            }
+          },
+          {
+            "in": "query",
             "name": "feishu_status",
             "required": false,
             "schema": {
@@ -142444,6 +142573,64 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 128,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "feishu_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "PENDING",
+                    "APPROVED",
+                    "REJECTED",
+                    "CANCELED",
+                    "DELETED",
+                    "REVERTED"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Feishu Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "READ",
+                    "FAILED",
+                    "NOT_READ",
+                    "LOCAL_RECORDED",
+                    "LOCAL_FAILED"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
             }
           }
         ],

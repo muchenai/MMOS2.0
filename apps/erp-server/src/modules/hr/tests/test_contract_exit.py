@@ -235,7 +235,15 @@ def test_contract_type_follows_the_employment_type():
         return contract_exit.contract_type_for_person(Person(employment_type=value))
 
     assert contract_type("FULL_TIME") == "劳动合同"
-    assert contract_type("INTERN") == "实习协议"
+    assert contract_type("全职员工") == "劳动合同"
+    assert contract_type("STUDENT_INTERN") == "实习生协议"
+    assert contract_type("在校实习生") == "实习生协议"
+    assert contract_type("FORMER_INTERN") == "兼职劳务合同"
+    assert contract_type("往届实习生") == "兼职劳务合同"
+    assert contract_type("PART_TIME_LABOR") == "兼职劳务合同"
     assert contract_type("CONTRACTOR") == "劳务协议"
     assert contract_type("REEMPLOYED") == "劳务协议"
+    assert contract_type("LABOR_REHIRED") == "劳务协议"
+    assert contract_type("INTERN") == ""
+    assert contract_type("实习生") == ""
     assert contract_type("") == ""

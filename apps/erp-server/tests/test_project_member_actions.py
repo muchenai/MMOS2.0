@@ -319,7 +319,7 @@ def test_unified_recruitment_delegate_is_scoped_to_project_and_own_form(recruitm
     options = pa.get(path + "/options", {"project_id": project.pk})
     assert options.status_code == 200, options.content
     assert options.json()["ownerships"] == [
-        {"type": "PROJECT", "id": project.pk, "name": project.project_name}
+        {"type": "PROJECT", "id": project.pk, "name": project.project_name, "department_id": None}
     ]
     assert options.json()["capabilities"]["can_submit"]
     assert pa.get(path + "/options").status_code == 403
@@ -500,3 +500,18 @@ def test_pa_output_self_reads_honor_read_switch_while_attendance_follows_role():
     assert unrelated.pk not in month_projects()
     grant_operation(person, "annotation.view_attendance_month_summary", "all")
     assert unrelated.pk in month_projects()
+
+
+def test_delegated_recruitment_member_sees_own_initiated_todo(recruitment_member):
+    from modules.approval.use_cases.todos import todos
+
+    pa, pm, project, _, _, _, path, command = recruitment_member
+    delegate(pm, project, "recruitment")
+    created = post(pa, path, command)
+    assert created.status_code == 200, created.content
+    pk = created.json()["id"]
+    actor = get_user_model().objects.get(pk=pa.session["_auth_user_id"])
+    initiated = todos(actor, tab="INITIATED")
+    assert [row["recruitment_request_id"] for row in initiated["items"]] == [pk]
+    delegate(pm, project)
+    assert todos(actor, tab="INITIATED")["items"] == []

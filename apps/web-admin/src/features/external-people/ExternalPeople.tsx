@@ -30,7 +30,7 @@ export function ExternalPeoplePage({ navigate }: { navigate: (path: string) => v
   }), [query, projectId]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true, preserveDataOnError: true });
   const currentProjectsAvailable = query.current_only && state.data?.query === query &&
     state.data.projectId === projectId && !state.loading && !state.error;
-  return <EntityListPage title="外部人员库" description="查看当前在项的外部人员，或切换到参与历史。" filters={<FilterPanel>
+  return <EntityListPage title="外部人员库" showHeader={false} filters={<FilterPanel>
     <Input.Search aria-label="搜索外部人员" placeholder="人员编号或来源姓名" maxLength={128} value={searchInput} allowClear onChange={event => setSearchInput(event.target.value)} onSearch={search => setQuery(value => ({ ...value, search, offset: 0 }))} />
     <Segmented aria-label="人员范围" options={["当前在项", "参与历史"]} value={query.current_only ? "当前在项" : "参与历史"}
       onChange={value => setQuery(previous => ({ ...previous, current_only: value === "当前在项", offset: 0 }))} />

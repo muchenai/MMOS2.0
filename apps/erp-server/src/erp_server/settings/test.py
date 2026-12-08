@@ -15,6 +15,8 @@ CELERY_TASK_ALWAYS_EAGER = True
 # Formula-source tests must exercise the guarded default path. Tests that cover
 # calculated-sheet reads explicitly enable this setting in their own fixture.
 FEISHU_CALCULATED_SHEET_READ_ENABLED = False
+# Existing person-link/HR tests explicitly drive manual previews or enable auto-link per test.
+FEISHU_PERSON_AUTO_LINK_ENABLED = False
 
 # CI uses enterprise_erp as its base database. The test database must have a
 # protected name while distinct POSTGRES_DB values retain distinct test databases.

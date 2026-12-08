@@ -230,7 +230,10 @@ def _dispatch_locked(job_id):
                 job.refresh_from_db()
                 if not _eligible(job, request):
                     return
-                retrying_unknown = job.started_at is not None and not job.external_comment_id
+                retrying_unknown = not job.external_comment_id and (
+                    job.started_at is not None or job.recovery_attempts > 0 or job.attempt_count > 1
+                )
+                known_comment_ids = _known_comment_ids(job.request_id, job.pk)
                 job.payload = {"reason": comment_text, "round": job.round}
                 job.record_id = record_id
                 job.started_at = None
@@ -240,6 +243,7 @@ def _dispatch_locked(job_id):
                 comment_text=comment_text,
                 existing_comment_id=job.external_comment_id,
                 check_existing=retrying_unknown,
+                known_comment_ids=known_comment_ids,
                 before_send=before_send,
                 on_written=on_comment_written,
             )
@@ -483,6 +487,19 @@ def recover_recruitment_deliveries(*, limit=100):
     return len(ids)
 
 
+def _known_comment_ids(request_id, exclude_job_id):
+    return tuple(
+        cid
+        for cid in RecruitmentDelivery.objects.filter(
+            request_id=request_id, operation="REJECT_COMMENT"
+        )
+        .exclude(pk=exclude_job_id)
+        .exclude(external_comment_id="")
+        .values_list("external_comment_id", flat=True)
+        if cid
+    )
+
+
 def _recover_known_delivery(job_id):
     from modules.integration.services import RecruitmentDeliveryError, read_recruitment_delivery
 
@@ -504,12 +521,14 @@ def _recover_known_delivery(job_id):
         job.save(update_fields=["recovery_attempts", "next_attempt_at", "updated_at"])
         if job.operation == "REJECT_COMMENT":
             comment_text = (job.payload or {}).get("reason") or request.rejection_reason
+            known_comment_ids = _known_comment_ids(job.request_id, job.pk)
             try:
                 outcome = send_recruitment_comment(
                     record_id=job.record_id,
                     comment_text=comment_text,
                     existing_comment_id=job.external_comment_id,
                     check_existing=True,
+                    known_comment_ids=known_comment_ids,
                     on_written=lambda cid: RecruitmentDelivery.objects.filter(pk=job.pk).update(
                         external_comment_id=cid
                     ),

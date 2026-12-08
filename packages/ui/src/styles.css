@@ -207,6 +207,10 @@ body {
   z-index: 7;
   background: var(--mmos-surface);
 }
+.erp-workspace:not(:has(> .erp-page-header)) > .erp-filter-panel,
+.erp-workspace:not(:has(> .erp-page-header)) > .ant-tabs > .ant-tabs-nav {
+  top: var(--mmos-header-height, 64px);
+}
 .erp-table-region {
   overflow-x: auto;
   box-shadow: var(--mmos-atmosphere-surfaceShadow);

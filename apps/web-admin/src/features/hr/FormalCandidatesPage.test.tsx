@@ -434,12 +434,56 @@ it.each([
 });
 
 it.each([
+  [{ training_flow: "project_v1", first_day_status: null, project_training: null }, "待确定"],
+  [{ training_flow: "project_v1", first_day_status: "待确定", project_training: null }, "待确定"],
+  [{ training_flow: "project_v1", first_day_status: "培训中", project_training: null }, "培训中"],
   [{ training_flow: "project_v1", first_day_status: "岗前培训中放弃", project_training: null }, "岗前培训中放弃"],
-  [{ training_flow: "project_v1", first_day_status: "培训中", project_training: { ...projectTraining, overdue: true } }, "培训中（逾期未评定）"],
-])("displays merged training progress and result states cleanly: %#", async (overrides, expectedLabel) => {
+  [{ training_flow: "project_v1", first_day_status: "放弃到岗-未签到/失联", project_training: null }, "放弃到岗-未签到/失联"],
+  [{ training_flow: "project_v1", first_day_status: "放弃到岗-个人原因", project_training: null }, "放弃到岗-个人原因"],
+  [{ training_flow: "project_v1", first_day_status: "通过", project_training: { ...projectTraining, state: "passed" } }, "通过"],
+  [{ training_flow: "project_v1", first_day_status: "淘汰", project_training: { ...projectTraining, state: "eliminated" } }, "淘汰"],
+])("displays project_v1 first_day_status and assessment states accurately without 待项目签退: %#", async (overrides, expectedLabel) => {
   useRow(overrides);
   render(<FormalCandidatesPage syncPermissions={closedActions} />);
   expect(await screen.findByRole("cell", { name: expectedLabel })).toBeVisible();
+  expect(screen.queryByText("待项目签退")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "查看 候选甲" }));
+  const dialog = await dialogForTitle("候选甲");
+  expect(within(dialog).queryByText("待项目签退")).not.toBeInTheDocument();
+  expect(within(dialog).getAllByText(expectedLabel).length).toBeGreaterThanOrEqual(1);
+});
+
+it("displays 培训中 as main text with a standalone orange 逾期未评定 tag when overdue", async () => {
+  useRow({ training_flow: "project_v1", first_day_status: "培训中", project_training: { ...projectTraining, overdue: true } });
+  render(<FormalCandidatesPage syncPermissions={closedActions} />);
+  const row = (await screen.findByText("候选甲")).closest("tr")!;
+  expect(screen.queryByText("培训中（逾期未评定）")).not.toBeInTheDocument();
+  expect(within(row).getByText("培训中")).toBeVisible();
+  const overdueTag = within(row).getByText("逾期未评定");
+  expect(overdueTag).toBeVisible();
+  expect(overdueTag.closest(".ant-tag-orange")).not.toBeNull();
+});
+
+it("unifies the top filter with 培训进度与结果 and submits pre_abandoned and abandoned queries", async () => {
+  useRow({ training_flow: "project_v1", first_day_status: "待确定", project_training: null });
+  render(<FormalCandidatesPage syncPermissions={closedActions} />);
+  await screen.findByRole("cell", { name: "待确定" });
+  expect(screen.queryByRole("combobox", { name: "第一天状态" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("combobox", { name: "培训结果评定" })).not.toBeInTheDocument();
+
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "培训进度与结果" }));
+  fireEvent.click(await screen.findByText("岗前培训中放弃"));
+  await waitFor(() => expect(api.candidatePage).toHaveBeenLastCalledWith(
+    expect.objectContaining({ first_day: "pre_abandoned", page: 1 }),
+    expect.any(AbortSignal),
+  ));
+
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "培训进度与结果" }));
+  fireEvent.click(await screen.findByText("放弃到岗-未签到/失联"));
+  await waitFor(() => expect(api.candidatePage).toHaveBeenLastCalledWith(
+    expect.objectContaining({ first_day: "abandoned", page: 1 }),
+    expect.any(AbortSignal),
+  ));
 });
 
 it("displays arrival_date column and submits/resets arrival_from and arrival_to filters", async () => {
@@ -537,4 +581,16 @@ it("auto-previews matching Feishu candidates on typing name and confirms sync", 
   await waitFor(() => expect(api.requestCandidateSync).toHaveBeenCalledWith(
     expect.objectContaining({ kind: "supplement", name: "蛋小黄" }),
   ));
+});
+
+it("omits the redundant page header bar and places sync actions on the tabs row", async () => {
+  const { container } = render(<FormalCandidatesPage syncPermissions={{ view: true, sync: true, supplement: false }} />);
+  await screen.findByRole("button", { name: "查看 候选甲" });
+  expect(container.querySelector(".erp-page-header")).not.toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "候选人库" })).not.toBeInTheDocument();
+  expect(container.querySelector("#page-title")).toHaveAttribute("aria-label", "候选人库");
+  const tabsExtra = container.querySelector<HTMLElement>(".formal-candidates-tabs .ant-tabs-extra-content");
+  expect(tabsExtra).toBeInTheDocument();
+  expect(within(tabsExtra!).getByRole("button", { name: /培训签退二维码/ })).toBeVisible();
+  expect(within(tabsExtra!).getByRole("button", { name: "从飞书同步" })).toBeVisible();
 });

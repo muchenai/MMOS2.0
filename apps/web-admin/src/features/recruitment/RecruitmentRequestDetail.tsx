@@ -11,7 +11,7 @@ import { refreshTodos } from "../todos/api";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 
 import { DetailPageHeader } from "@mmos/ui";
-import { statuses, statusColors, deliveries, deliveryOperations, actions } from "./recruitmentLabels";
+import { statuses, statusColors, deliveries, deliveryOperations, actions, representativeDeliveryStatus } from "./recruitmentLabels";
 
 type TodoTaskOverride = {
   round: number;
@@ -28,26 +28,27 @@ export function RecruitmentRequestDetail({ id, projectId, onChanged, onBack, inD
   const [reject, setReject] = useState(false);
   const [editing, setEditing] = useState(false);
   const [assignment, setAssignment] = useState(false);
-  const [form] = Form.useForm<{ reason: string }>();
   const command = useRef<{ content: string; key: string } | null>(null);
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const request = state.data;
   const changed = () => { refreshTodos(); state.reload(); onChanged?.(); };
   const canReview = Boolean(request.capabilities.can_review && (!todoTask || (todoTask.canReview && request.version === todoTask.round)));
-  const review = (decision: "APPROVED" | "REJECTED", reason = "") => {
-    if (!canReview) return;
+  const submitReview = (decision: "APPROVED" | "REJECTED", reason = "") => {
     const content = JSON.stringify({ decision, reason, version: request.version });
     if (!command.current || command.current.content !== content) command.current = { content, key: createIdempotencyKey() };
-    const submitReview = () => todoTask
-      ? todoTask.review(request.version, decision, reason, command.current!.key)
-      : recruitmentApi.review(id, { version: request.version, decision, reason, idempotency_key: command.current!.key });
-    void mutation.run(submitReview, () => { setReject(false); changed(); });
+    return todoTask
+      ? todoTask.review(request.version, decision, reason, command.current.key)
+      : recruitmentApi.review(id, { version: request.version, decision, reason, idempotency_key: command.current.key });
+  };
+  const approve = () => {
+    if (!canReview) return;
+    void mutation.run(() => submitReview("APPROVED"), changed);
   };
   const failedDeliveries = request.deliveries.filter(d => d.status === "FAILED");
-  const latestDelivery = request.deliveries.at(-1);
+  const deliveryStatusLabel = request.deliveries.length ? representativeDeliveryStatus(request.deliveries) : undefined;
   const status = <Tag color={statusColors[request.status]}>{statuses[request.status] ?? request.status}</Tag>;
   const controls = <Space wrap>
-      {canReview && <><Button type="primary" loading={mutation.pending} onClick={() => review("APPROVED")}>审批通过</Button><Button danger disabled={mutation.pending} onClick={() => setReject(true)}>驳回</Button></>}
+      {canReview && <><Button type="primary" loading={mutation.pending} onClick={approve}>审批通过</Button><Button danger disabled={mutation.pending} onClick={() => setReject(true)}>驳回</Button></>}
       {request.capabilities.can_resubmit && <Button onClick={() => setEditing(true)}>修改并重提</Button>}
       {(request.capabilities.can_assign || request.capabilities.can_reassign) && <Button onClick={() => setAssignment(true)}>{request.capabilities.can_reassign ? "改派HR" : "分配HR"}</Button>}
       {request.capabilities.can_retry && <Button loading={mutation.pending} onClick={() => void mutation.run(() => recruitmentApi.retry(id), changed)}>重试回写</Button>}
@@ -65,7 +66,7 @@ export function RecruitmentRequestDetail({ id, projectId, onChanged, onBack, inD
           {inDialog && <><strong>{request.position_name}</strong>{status}<span>第 {request.version} 版</span></>}
           {request.form.capability_direction && <Tag title="能力方向">{request.form.capability_direction}</Tag>}
           {request.form.priority && <Tag color="blue" title="申请优先级">{request.form.priority}</Tag>}
-          {latestDelivery && <Tag>{`回写：${deliveries[latestDelivery.status] ?? latestDelivery.status}`}</Tag>}
+          {deliveryStatusLabel && <Tag>{`回写：${deliveryStatusLabel}`}</Tag>}
         </Space>
         {inDialog && controls}
       </div>
@@ -121,10 +122,7 @@ export function RecruitmentRequestDetail({ id, projectId, onChanged, onBack, inD
       {summary}
       <section className="requirement-detail-content" aria-label="招聘资料">{tabs}</section>
     </>}
-    <Modal title="驳回招聘提报" open={reject} okText="确认驳回" cancelText="取消" confirmLoading={mutation.pending} onCancel={() => setReject(false)} onOk={() => { void form.validateFields().then(values => review("REJECTED", values.reason.trim())).catch(() => undefined); }}>
-      {reject && mutation.error && <Alert type="error" showIcon title={mutation.error.message} style={{ marginBottom: 12 }} />}
-      <Form form={form} layout="vertical"><Form.Item name="reason" label="驳回原因" rules={[{ required: true, whitespace: true, message: "请填写驳回原因" }]}><Input.TextArea maxLength={1000} rows={4} /></Form.Item></Form>
-    </Modal>
+    {reject && <RejectDialog onDenied={state.deny} onClose={() => setReject(false)} onSubmit={reason => submitReview("REJECTED", reason)} onSuccess={() => { setReject(false); changed(); }} />}
     <Modal title="修改并重提" open={editing} width={960} footer={null} destroyOnHidden onCancel={() => setEditing(false)}>{editing && <RecruitmentEditor projectId={projectId} request={request} onSaved={() => { setEditing(false); changed(); }} />}</Modal>
     {assignment && <AssignmentDialog requests={[request]} reassign={request.capabilities.can_reassign} onClose={() => setAssignment(false)} onChanged={changed} />}
   </section>;
@@ -180,6 +178,19 @@ function displayValue(value: unknown): string {
   return typeof value === "string" ? valueLabels[value] ?? statuses[value] ?? deliveryOperations[value] ?? value : String(value);
 }
 function displaySnapshot(snapshot: { [key: string]: unknown }, key: string, fallback: unknown) { return displayValue(snapshot[key] ?? fallback); }
+
+function RejectDialog({ onDenied, onClose, onSubmit, onSuccess }: { onDenied: (error: Error) => void; onClose: () => void; onSubmit: (reason: string) => Promise<unknown>; onSuccess: () => void }) {
+  const mutation = useMutation(onDenied);
+  const [form] = Form.useForm<{ reason: string }>();
+  return <Modal title="驳回招聘提报" open okText="确认驳回" cancelText="取消" confirmLoading={mutation.pending} onCancel={onClose} onOk={() => {
+    void form.validateFields().then(values => mutation.run(() => onSubmit(values.reason.trim()), onSuccess)).catch(() => undefined);
+  }}>
+    {mutation.error && <Alert type="error" showIcon title={mutation.error.message} style={{ marginBottom: 12 }} />}
+    <Form form={form} layout="vertical" disabled={mutation.pending}>
+      <Form.Item name="reason" label="驳回原因" rules={[{ required: true, whitespace: true, message: "请填写驳回原因" }]}><Input.TextArea maxLength={1000} rows={4} /></Form.Item>
+    </Form>
+  </Modal>;
+}
 
 export function AssignmentDialog({ requests, reassign: initialReassign = false, onClose, onChanged }: { requests: RecruitmentRequest[]; reassign?: boolean; onClose: () => void; onChanged: () => void }) {
   const options = useResource(useCallback((signal: AbortSignal) => recruitmentApi.options(signal), []), { refreshOnPermissionsChanged: true });

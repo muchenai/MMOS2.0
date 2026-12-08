@@ -104,7 +104,12 @@ def prepare_recruitment_delivery(
     values = {}
     full_form = (not operation and not update_only) or operation in {"CREATE", "RESUBMIT"}
     if operation in {"CREATE", "RESUBMIT"}:
-        values["synchronized"] = "否"
+        if operation == "CREATE" and hr_person_id is not None:
+            hr = _person(hr_person_id, frozen=hr_snapshot)
+            values["hr"] = (hr_snapshot or {}).get("name", hr.person.name)
+            values["synchronized"] = "是"
+        else:
+            values["synchronized"] = "否"
     elif operation == "APPROVE":
         values["synchronized"] = "是"
     elif operation == "REJECT_FIELD":
@@ -247,6 +252,7 @@ def send_recruitment_comment(
     comment_text,
     existing_comment_id="",
     check_existing=False,
+    known_comment_ids=(),
     before_send=None,
     on_written=None,
 ):
@@ -256,6 +262,7 @@ def send_recruitment_comment(
         comment_text=comment_text,
         existing_comment_id=existing_comment_id,
         check_existing=check_existing,
+        known_comment_ids=known_comment_ids,
         before_send=before_send,
         on_written=on_written,
     )

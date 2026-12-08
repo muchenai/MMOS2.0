@@ -352,3 +352,13 @@ def recover_personnel_attachments_task():
 @shared_task(max_retries=0)
 def sync_personnel_sources_task():
     return services.sync_all_personnel_sources()
+
+
+@shared_task(max_retries=0)
+def scan_auto_person_links_task():
+    return services.scan_auto_person_links()
+
+
+@shared_task(max_retries=0)
+def auto_link_people_task(person_ids: list[int]):
+    return services.auto_link_people(person_ids)

@@ -199,3 +199,19 @@ it("renders quotation todos in pending inbox and navigates to quotation page", a
   fireEvent.click(quoteRow.getByRole("button", { name: "去报价" }));
   expect(navigate).toHaveBeenLastCalledWith("/quotations/42");
 });
+
+it("displays REJECTED and CANCELED/CANCELLED handled todos in Chinese instead of unknown status", async () => {
+  const handledRows = [
+    { ...row, id: 10, title: "合同续签审批-驳回", status: "REJECTED", handled_at: "2026-10-30T01:00:00Z" },
+    { ...row, id: 11, title: "合同续签审批-取消", status: "CANCELED", handled_at: "2026-10-30T02:00:00Z" },
+    { ...row, id: 12, title: "合同续签审批-重启", status: "CANCELLED", handled_at: "2026-10-30T03:00:00Z" },
+  ];
+  get.mockImplementation(async (path: string) => ok(path.endsWith("/pending-inbox")
+    ? { count: 0, items: [] }
+    : { count: handledRows.length, items: handledRows }));
+  render(<TodoList navigate={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("tab", { name: "我已处理" }));
+  expect(await screen.findByText("已驳回")).toBeVisible();
+  expect(screen.getAllByText("已取消")).toHaveLength(2);
+  expect(screen.queryByText("未知状态")).not.toBeInTheDocument();
+});

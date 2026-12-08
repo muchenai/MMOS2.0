@@ -39,7 +39,7 @@ beforeEach(() => {
 
 it('shows the renewal list and keeps the tab query scoped', async () => {
   render(<AppProviders><ContractRenewalsPage /></AppProviders>);
-  expect(await screen.findByRole('heading', { name: '续签管理' })).toBeInTheDocument();
+  expect(await screen.findByLabelText('续签管理')).toBeInTheDocument();
   expect(screen.getByText('续签到期检查与办理')).toBeInTheDocument();
   expect(screen.getByText(/按当前用工主合同检查到期/)).toBeInTheDocument();
   expect(screen.getByText('测试实习生')).toBeInTheDocument();

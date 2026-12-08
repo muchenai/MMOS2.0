@@ -14,6 +14,12 @@ import { canReadChanges } from './permissions';
 import { approvalCategoryPath, approvalDetailTitle, clearApprovalReturnPath, hasApprovalCategoryPage, HR_APPROVAL_ROOT, lastApprovalReturnPath, rememberApprovalReturnPath } from './approvalSections';
 
 const metadataErrorLabels: Record<string, string> = {
+  approval_detail_invalid: '飞书审批详情格式异常，暂无法解析展示信息',
+  approval_read_unavailable: '飞书审批服务暂不可用，请稍后重试',
+  approval_read_rejected: '飞书审批读取权限或请求被拒绝',
+  approval_read_not_configured: '尚未配置飞书审批读取应用',
+  approval_display_invalid: '审批展示资料字段校验未通过',
+  approval_display_stale: '审批展示资料已过期，请刷新重读',
   approval_subject_unmatched: '飞书身份与人员主库关联待核对',
   approval_subject_missing: '来源业务人员身份待核对',
   approval_subject_ambiguous: '来源包含多名业务人员，归属待核对',
@@ -48,6 +54,15 @@ const EFFECTIVE_DATE_ONLY_TYPES = new Set([
   'PROBATION_CONVERSION',
   'POSITION_TRANSFER',
   'SALARY_ADJUSTMENT',
+]);
+
+const NARRATIVE_FORM_KEYS = new Set([
+  'summary',
+  'values_statement',
+  'career_plan',
+  'reason',
+  'hr_note',
+  'hr_salary_note',
 ]);
 
 function formatEffectiveDetail(row: Schema['ApprovalDisplayDetail']): string {
@@ -109,7 +124,23 @@ export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { i
       {row.erp_status === 'OBSERVED' && <p className="ant-typography-secondary">{isLifecycle ? '仅观察，未变更人事资料。' : '只读审批记录，仅作查看留存，不变更人员主库。'}</p>}
       {row.instance_code.startsWith('LOCAL-TEST-') && <Alert type="info" showIcon title="本地测试数据" description="该记录仅用于本地只读验收，不代表真实飞书审批。" />}
       {row.erp_status === 'PROCESSED' && <p className="ant-typography-secondary">事件已处理；是否生效请查看人事异动结果。</p>}
-      {row.metadata_status !== 'READ' && <Alert type={row.metadata_status === 'FAILED' ? 'warning' : 'info'} showIcon title={row.metadata_status === 'FAILED' ? '审批展示资料读取失败' : '审批展示资料待读取'} description={(row.metadata_error_code && metadataErrorLabels[row.metadata_error_code]) || row.metadata_error_code || '审批编号、人员和生效信息尚未完整读取。'} />}
+      {(row.metadata_status !== 'READ' || Boolean(row.metadata_error_code)) && (
+        <Alert
+          type={row.metadata_status === 'FAILED' || row.metadata_status === 'READ' ? 'warning' : 'info'}
+          showIcon
+          title={
+            row.metadata_status === 'FAILED'
+              ? '审批展示资料读取失败'
+              : row.metadata_status === 'READ'
+                ? '审批人员关联待核对'
+                : '审批展示资料待读取'
+          }
+          description={
+            (row.metadata_error_code && metadataErrorLabels[row.metadata_error_code])
+            || (row.metadata_error_code ? '审批展示资料读取异常，请稍后重试。' : '审批编号、人员和生效信息尚未完整读取。')
+          }
+        />
+      )}
       {!row.person_id && <Alert type="info" showIcon title="审批记录尚未匹配人员"
         description="系统不会按姓名自动绑定人员，请在人事主库中按现有工号或姓名核对。"
         action={<Button type="link" onClick={() => {
@@ -138,7 +169,14 @@ export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { i
       {row.form_detail && <>
         <Typography.Title level={2}>申请内容</Typography.Title>
         <Descriptions bordered size="small" column={{ xs: 1, md: 2 }}
-          items={formDetailRows(row.form_detail).map(item => ({ key: item.key, label: item.label, children: item.value }))} />
+          items={formDetailRows(row.form_detail).map(item => ({
+            key: item.key,
+            label: item.label,
+            span: NARRATIVE_FORM_KEYS.has(item.key) ? { xs: 1, md: 2 } : 1,
+            children: NARRATIVE_FORM_KEYS.has(item.key)
+              ? <span style={{ whiteSpace: 'pre-wrap' }}>{item.value}</span>
+              : item.value,
+          }))} />
       </>}
       {row.unprocessed_reason && (isLifecycle || row.execution_error || row.metadata_status === 'NOT_READ') && (
         <Alert

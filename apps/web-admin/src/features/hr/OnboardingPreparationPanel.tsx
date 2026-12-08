@@ -4,6 +4,7 @@ import { ApiError } from "../projects/api";
 import { ResourceState } from "../projects/ResourceState";
 import { useMutation, useResource } from "../projects/useResource";
 import { hrApi, type OnboardingPreparation, type OnboardingPreparationInput } from "./api";
+import { onboardingContractTypePreview, onboardingEmploymentTypeOptions } from "./employmentTypeLabels";
 import { RegistrationSelect } from "./OnboardingRegistrationOptions";
 
 type FormValues = Omit<OnboardingPreparationInput, "expected_version">;
@@ -42,6 +43,7 @@ function PreparationForm({ onboardingId, current, busy, onSaved, reload, deny }:
 }) {
   const [form] = Form.useForm<FormValues>();
   const departmentId = Form.useWatch("department_id", form) ?? undefined;
+  const employmentType = Form.useWatch("employment_type", form);
   const mutation = useMutation(deny);
   const stale = mutation.error instanceof ApiError && mutation.error.status === 409;
   const disabled = busy || mutation.pending || stale;
@@ -52,6 +54,7 @@ function PreparationForm({ onboardingId, current, busy, onSaved, reload, deny }:
   };
   return <Form<FormValues> form={form} layout="vertical" disabled={disabled} initialValues={{
     hiring_intent: current.hiring_intent,
+    employment_type: current.employment_type ?? undefined,
     department_id: current.department?.id,
     position_id: current.position?.id,
     work_location_id: current.work_location?.id,
@@ -60,6 +63,9 @@ function PreparationForm({ onboardingId, current, busy, onSaved, reload, deny }:
     ...values,
     expected_version: current.version,
     reason: values.reason.trim(),
+    ...(values.employment_type !== undefined || current.employment_type != null
+      ? { employment_type: values.employment_type ?? null }
+      : {}),
     department_id: values.department_id ?? null,
     position_id: values.position_id ?? null,
     work_location_id: values.work_location_id ?? null,
@@ -69,6 +75,13 @@ function PreparationForm({ onboardingId, current, busy, onSaved, reload, deny }:
       title={`原有选项已不可用，请核对 ${current.fields_to_review.join("、")}`} />}
     <Form.Item name="hiring_intent" label="入职意愿" rules={[{ required: true }]}>
       <Select aria-label="入职意愿" options={intents} />
+    </Form.Item>
+    <Form.Item
+      name="employment_type"
+      label="用工类型"
+      extra={`对应合同类型：${onboardingContractTypePreview(employmentType)}`}
+    >
+      <Select aria-label="用工类型" allowClear placeholder="请确认用工类型" options={onboardingEmploymentTypeOptions} />
     </Form.Item>
     <Form.Item name="department_id" label="部门">
       <RegistrationSelect {...options} kind="departments" label="部门" initialOption={current.department}

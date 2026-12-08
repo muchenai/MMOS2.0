@@ -55,6 +55,11 @@ from .candidate_training import (
     recruitment_number_verified,
     training_candidates_in_scope,
 )
+from .employment_types import (
+    contract_template_blocker,
+    normalize_onboarding_employment_type,
+    resolve_contract_type,
+)
 from .onboarding_access import (
     onboarding_simulation_enabled,
     permits_contract_action,
@@ -209,11 +214,62 @@ def _preparation_facts(row):
         intent = "CONFIRMED" if sample_confirmed else "PENDING"
     return {
         "hiring_intent": intent,
+        "employment_type": normalize_onboarding_employment_type(saved.get("employment_type")),
         "department_id": saved.get("department_id"),
         "position_id": saved.get("position_id"),
         "work_location_id": row.work_location_id,
         "manager_id": saved.get("manager_id"),
     }
+
+
+def _suggested_employment_type(row):
+    candidate_id = row.details.get("local_training_candidate_id")
+    if not candidate_id:
+        return None
+    from ..models import Candidate
+
+    candidate = Candidate.objects.select_related("formal_source").filter(pk=candidate_id).first()
+    if candidate is None:
+        return None
+    raw = (candidate.details or {}).get("employment_type")
+    if not raw and getattr(candidate, "formal_source", None):
+        raw = (candidate.formal_source.snapshot or {}).get("employment_type")
+    return normalize_onboarding_employment_type(raw)
+
+
+def _direct_contract_missing(row, *, formal):
+    if formal:
+        block_reason = row.details.get("contract_block_reason")
+        missing_type = row.details.get("contract_missing_type")
+        templates = getattr(settings, "FADADA_ONBOARDING_TEMPLATE_PAYLOADS", None)
+        if not block_reason and row.person_id and isinstance(templates, dict) and templates:
+            person_emp = row.person.employment_type
+            block_reason = contract_template_blocker(person_emp)
+            if not block_reason:
+                contract_type = resolve_contract_type(person_emp)
+                if contract_type not in templates:
+                    block_reason = "contract_template_unconfigured"
+                    missing_type = contract_type
+        if block_reason == "employment_type_unconfirmed":
+            return ["请先在人事维护中确认用工类型后再发起合同"]
+        if block_reason == "intern_type_unconfirmed":
+            return ["请先区分「在校实习生」或「往届实习生」后再发起合同"]
+        if block_reason == "contract_template_unconfigured":
+            return [
+                f"尚未配置「{missing_type}」对应的法大大入职模板"
+                if missing_type
+                else "尚未配置对应法大大入职模板"
+            ]
+        missing_fields = row.details.get("contract_missing_fields")
+        if isinstance(missing_fields, list):
+            fields = [
+                item.get("field")
+                for item in missing_fields
+                if isinstance(item, dict) and item.get("field")
+            ]
+            if fields:
+                return [f"合同模板必填字段待补齐：{'、'.join(fields)}"]
+    return ["尚未取得真实签署任务"]
 
 
 def _preparation_open(row, candidate_details):
@@ -506,7 +562,7 @@ def list_local_onboarding_accounts(actor, *, person_id=None, onboarding_id=None)
         contract_launch = {
             "status": "pending",
             "task_id": None,
-            "missing": ["尚未取得真实签署任务"],
+            "missing": _direct_contract_missing(row, formal=formal),
         }
         if direct:
             contract_status = direct["contract_status"]
@@ -967,10 +1023,13 @@ def onboarding_preparation(actor, onboarding_id):
     row = _preparation_case(actor, onboarding_id)
     facts = _preparation_facts(row)
     options = _preparation_options_for_facts(actor, facts)
+    employment_type = facts["employment_type"] or _suggested_employment_type(row)
     return {
         # Use the full timestamp as the edit token; JSON datetime encoding truncates it.
         "version": row.updated_at.isoformat(timespec="microseconds"),
         "hiring_intent": facts["hiring_intent"],
+        "employment_type": employment_type,
+        "contract_type": resolve_contract_type(employment_type) or None,
         **options,
         "fields_to_review": [
             label
@@ -1003,6 +1062,17 @@ def save_onboarding_preparation(actor, onboarding_id, payload):
         raise HttpError(422, "请填写保存原因")
     before = _preparation_facts(row)
     after = payload.model_dump(exclude={"expected_version", "reason"})
+    raw_employment_type = after.get("employment_type")
+    if isinstance(raw_employment_type, str) and raw_employment_type.strip():
+        normalized_emp = normalize_onboarding_employment_type(raw_employment_type)
+        if not normalized_emp:
+            raise HttpError(
+                422,
+                "请选择明确的用工类型（全职、在校实习生、往届实习生、兼职劳务或返聘）",
+            )
+        after["employment_type"] = normalized_emp
+    else:
+        after["employment_type"] = None
     options = _preparation_options_for_facts(actor, after)
     for field, label in _ASSIGNMENT_LABELS.items():
         if after[f"{field}_id"] is not None and options[field] is None:
@@ -1042,6 +1112,8 @@ def save_onboarding_preparation(actor, onboarding_id, payload):
     return {
         "version": row.updated_at.isoformat(timespec="microseconds"),
         "hiring_intent": after["hiring_intent"],
+        "employment_type": after["employment_type"],
+        "contract_type": resolve_contract_type(after["employment_type"]) or None,
         **options,
         "fields_to_review": [],
     }
@@ -1341,6 +1413,7 @@ def register_local_onboarding_person(actor, onboarding_id, payload):
                 hire_date=training_start,
                 probation_start_date=training_start,
                 first_work_date=training_start,
+                employment_type=normalize_onboarding_employment_type(payload.employment_type) or "",
                 employment_status=(
                     Person.EmploymentStatus.EMPLOYED
                     if row.details.get("local_contract_status") == "signed"

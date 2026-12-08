@@ -16,6 +16,7 @@ from django.http import Http404
 from modules.hr.models import Person
 
 from ..feishu.approval_field_mapping import DISPLAY_MAPPINGS
+from ..feishu.attendance_forms import attendance_codes
 from ..models import (
     ApprovalDisplayMetadata,
     ApprovalEvidence,
@@ -28,6 +29,7 @@ from .approval_display_access import (
     display_events,
     display_metadata,
     full_scope,
+    outing_configs,
 )
 from .approval_display_latest import latest_display_ids
 from .approval_display_metadata import SAFE_ERRORS
@@ -105,6 +107,69 @@ def _without_jit():
 
 FORM_DETAIL_FIELDS = 24
 FORM_DETAIL_CHARS = 4000
+FORM_KIND_KEYS = {
+    "LEAVE": ("leave_type",),
+    "OVERTIME": ("overtime_type",),
+    "BUSINESS_TRIP": ("trip_type",),
+    "REMOTE_WORK": ("outing_type",),
+    "POSITION_TRANSFER": ("application_type", "location_change_mode"),
+    "SALARY_ADJUSTMENT": ("change_kind",),
+    "PROBATION_CONVERSION": ("conversion_type", "probation_result"),
+    "PERSONAL_INFO_CHANGE": ("change_types",),
+}
+
+
+def _form_kind_keys(approval_type):
+    if approval_type:
+        return FORM_KIND_KEYS.get(approval_type, ())
+    return tuple(dict.fromkeys(k for keys in FORM_KIND_KEYS.values() for k in keys))
+
+
+def _form_kind_options(*, approval_type, full, people, person_id):
+    keys = _form_kind_keys(approval_type)
+    if not keys:
+        return []
+    meta_qs = (
+        display_metadata().filter(status="READ")
+        if full
+        else bound_metadata().filter(person_mapping__person_id__in=people)
+    ).filter(~Q(approval_code__in=set(attendance_codes())) | Q(config__in=outing_configs()))
+    if approval_type:
+        meta_qs = meta_qs.filter(approval_code=DISPLAY_MAPPINGS[approval_type].approval_code)
+    if person_id is not None:
+        meta_qs = meta_qs.filter(person_mapping__person_id=person_id)
+    has_key = Q()
+    for key in keys:
+        has_key |= Q(outing_fields__has_key=key)
+    options = set()
+    for fields in meta_qs.filter(has_key).values_list("outing_fields", flat=True).distinct():
+        if not isinstance(fields, dict):
+            continue
+        for key in keys:
+            raw = fields.get(key)
+            if not isinstance(raw, str):
+                continue
+            parts = raw.split("、") if key == "change_types" else (raw,)
+            for part in parts:
+                text = part.strip()
+                if text:
+                    options.add(text)
+    return sorted(options)
+
+
+def _form_kind_condition(form_kind, keys):
+    cond = Q()
+    for key in keys:
+        if key == "change_types":
+            cond |= (
+                Q(outing_fields__change_types=form_kind)
+                | Q(outing_fields__change_types__startswith=f"{form_kind}、")
+                | Q(outing_fields__change_types__endswith=f"、{form_kind}")
+                | Q(outing_fields__change_types__contains=f"、{form_kind}、")
+            )
+        else:
+            cond |= Q(outing_fields__contains={key: form_kind})
+    return cond
 
 
 def _form_detail(projection):
@@ -406,6 +471,7 @@ def approval_display_page(
     limit=50,
     person_id=None,
     approval_type=None,
+    form_kind=None,
     feishu_status=None,
     erp_status=None,
     received_from=None,
@@ -471,6 +537,18 @@ def approval_display_page(
         rows = rows.filter(metadata_id__in=periods.values("pk"))
     if approval_type:
         rows = rows.filter(approval_code=DISPLAY_MAPPINGS[approval_type].approval_code)
+    form_kind = (form_kind or "").strip()
+    if form_kind:
+        keys = _form_kind_keys(approval_type)
+        if keys:
+            matched_meta = (
+                display_metadata()
+                .filter(status="READ")
+                .filter(_form_kind_condition(form_kind, keys))
+            )
+            rows = rows.filter(metadata_id__in=matched_meta.values("pk"))
+        else:
+            rows = rows.none()
     if feishu_status:
         rows = rows.filter(approval_status=feishu_status)
     q = q.strip()
@@ -484,6 +562,16 @@ def approval_display_page(
     if erp_status:
         rows = rows.filter(erp_status=erp_status)
     summary, statistics, page = _summary_page(rows, offset, limit)
+    form_kind_options = (
+        []
+        if _attendance_person
+        else _form_kind_options(
+            approval_type=approval_type,
+            full=scope[1],
+            people=scope[0],
+            person_id=person_id,
+        )
+    )
     history_state = None
     if approval_type in {"LEAVE", "OVERTIME"}:
         from .attendance_approval_reads import attendance_history_state
@@ -516,6 +604,7 @@ def approval_display_page(
         "count": sum(summary.values()),
         "summary": summary,
         "statistics": statistics,
+        "form_kind_options": form_kind_options,
         "items": _entries(actor, page, read=read),
     }
 

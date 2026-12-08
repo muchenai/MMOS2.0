@@ -5,7 +5,12 @@ export type TrainingRecord = LocalTrainingRow & Partial<Pick<CandidateDetail, "f
 
 export function candidateTrainingPhase(row: TrainingRecord) {
   if (row.training_flow === "project_v1") {
-    if (!row.project_training) return row.first_day_status === "岗前培训中放弃" ? "已放弃培训" : "待签退";
+    if (!row.project_training) {
+      if (row.first_day_status === "岗前培训中放弃" || row.first_day_status?.startsWith("放弃到岗")) {
+        return "已放弃培训";
+      }
+      return row.first_day_status === "培训中" ? "项目培训中" : "待签退";
+    }
     return row.project_training.state === "training" ? row.project_training.overdue ? "逾期未评定" : "项目培训中" : "评定结果";
   }
   if (row.has_onboarding || row.onboarding_id || row.day_two_outcome || row.day_one_outcome === "eliminated") return "评定结果";
@@ -77,7 +82,7 @@ export type CandidateTrainingSummary = Pick<
   | "onboarding_link_issue"
   | "training_result"
   | "source_training_result"
->;
+> & Partial<Pick<CandidateDetail, "first_day_status">>;
 
 export function candidateTrainingResult(row: CandidateTrainingSummary): string {
   if (row.training_flow === "project_v1") {
@@ -85,7 +90,7 @@ export function candidateTrainingResult(row: CandidateTrainingSummary): string {
     if (state === "training") return "培训中";
     if (state === "passed") return "通过";
     if (state === "eliminated") return "淘汰";
-    return "待项目签退";
+    return row.first_day_status?.trim() || "待确定";
   }
   if (row.day_two_outcome === "passed" && row.onboarding_link_issue) {
     return "旧版通过 · 入职待核对（历史）";

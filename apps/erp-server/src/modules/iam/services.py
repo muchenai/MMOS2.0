@@ -577,3 +577,8 @@ def complete_training_checkout_oauth(request, *, state, code, error=""):
     from modules.hr import services as hr_services
 
     return hr_services.complete_checkout_oauth(request, state=state, code=code, error=error)
+
+
+from .use_cases.lifecycle_access import (  # noqa: E402
+    access_ended_person_ids as access_ended_person_ids,
+)

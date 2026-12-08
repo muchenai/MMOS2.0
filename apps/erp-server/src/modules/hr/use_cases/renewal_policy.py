@@ -5,8 +5,15 @@ from datetime import date, timedelta
 
 from django.db import connection
 
-FULL_TIME_TYPES = frozenset({"FULL_TIME", "FULLTIME", "全职", "全职员工"})
-INTERN_TYPES = frozenset({"INTERN", "INTERNSHIP", "实习", "实习生", "在校实习生", "往届实习生"})
+from .employment_types import (
+    _FULL_TIME_VALUES,
+    _INTERN_VALUES,
+    normalize_onboarding_employment_type,
+    resolve_contract_type,
+)
+
+FULL_TIME_TYPES = _FULL_TIME_VALUES
+INTERN_TYPES = _INTERN_VALUES
 FINAL_STAGES = frozenset({"已完成", "不续签"})
 ISSUE_LABELS = {
     "main_contract_missing": "缺少已核实签署的用工主合同",
@@ -50,7 +57,9 @@ def employee_group(value):
 
 
 def renewal_type(value):
-    return {"在校实习生": "实习生协议", "往届实习生": "兼职劳务合同"}.get(value)
+    if normalize_onboarding_employment_type(value) in {"STUDENT_INTERN", "FORMER_INTERN"}:
+        return resolve_contract_type(value)
+    return None
 
 
 def renewal_period(original_end):

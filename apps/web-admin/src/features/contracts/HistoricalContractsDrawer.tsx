@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { Alert, Button, Checkbox, Drawer, Form, Input, Modal, Pagination, Select, Space, Table, Tag } from "antd";
+import { createUuid } from "../../shared/api/idempotencyKey";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { hrApi, type HistoricalContractDraft, type HistoricalContractRow } from "../hr/api";
 import { ResourceState } from "../projects/ResourceState";
@@ -188,7 +189,7 @@ function HistoricalContractForm({ close, saved, editing }: {
 }) {
   const [search, setSearch] = useState("");
   const [file, setFile] = useState<File>();
-  const [requestKey] = useState(() => crypto.randomUUID());
+  const [requestKey] = useState(createUuid);
   const [form] = Form.useForm<Values>();
   const termType = Form.useWatch("term_type", form);
   const loadPeople = useCallback((signal: AbortSignal) =>

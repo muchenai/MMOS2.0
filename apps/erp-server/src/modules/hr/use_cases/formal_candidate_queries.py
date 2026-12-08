@@ -299,29 +299,45 @@ def candidate_page(actor, *, query):
             rows = rows.filter(arrival_date_text__lte=query.arrival_to.isoformat())
     if query.first_day:
         first_missing = Q(**{f"details__{DAY_ONE}__isnull": True})
+        has_project_training = Q(
+            details__training_flow="project_v1", project_training__isnull=False
+        )
+        pending_legacy = first_missing & (
+            ~Q(details__first_day_status="培训中") | Q(details__first_day_status__isnull=True)
+        )
         outcomes = {
-            "training": first_missing & Q(details__first_day_status="培训中"),
-            "pending": first_missing & ~Q(details__first_day_status="培训中"),
-            "passed": Q(**{f"details__{DAY_ONE}__has_key": "passed_date"}),
-            "eliminated": Q(**{f"details__{DAY_ONE}__outcome": "eliminated"}),
-        }
-        if query.first_day == "pending":
-            outcomes["pending"] |= first_missing & Q(details__first_day_status__isnull=True)
-            outcomes["pending"] &= (
+            "training": Q(details__training_flow="project_v1", project_training__state="training")
+            | (first_missing & Q(details__first_day_status="培训中") & ~has_project_training),
+            "pending": pending_legacy
+            & ~has_project_training
+            & (
                 Q(details__training_flow__isnull=True)
                 | ~Q(details__training_flow="project_v1")
                 | Q(details__first_day_status="待确定")
                 | Q(details__first_day_status__isnull=True)
                 | Q(details__first_day_status="")
-            )
-        elif query.first_day == "passed":
-            outcomes["passed"] |= Q(
-                details__training_flow="project_v1", details__first_day_status="通过"
-            )
-        elif query.first_day == "eliminated":
-            outcomes["eliminated"] |= Q(
-                details__training_flow="project_v1", details__first_day_status="淘汰"
-            )
+            ),
+            "pre_abandoned": first_missing
+            & Q(details__first_day_status="岗前培训中放弃")
+            & ~has_project_training,
+            "abandoned": first_missing
+            & Q(details__first_day_status__startswith="放弃到岗")
+            & ~has_project_training,
+            "passed": Q(**{f"details__{DAY_ONE}__has_key": "passed_date"})
+            | Q(**{f"details__{DAY_TWO}__has_key": "passed_date"})
+            | Q(details__training_flow="project_v1", project_training__state="passed")
+            | (
+                Q(details__training_flow="project_v1", details__first_day_status="通过")
+                & ~has_project_training
+            ),
+            "eliminated": Q(**{f"details__{DAY_ONE}__outcome": "eliminated"})
+            | Q(**{f"details__{DAY_TWO}__outcome": "eliminated"})
+            | Q(details__training_flow="project_v1", project_training__state="eliminated")
+            | (
+                Q(details__training_flow="project_v1", details__first_day_status="淘汰")
+                & ~has_project_training
+            ),
+        }
         rows = rows.filter(outcomes[query.first_day])
     if query.result:
         if query.result == "pending":

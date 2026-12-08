@@ -129,3 +129,16 @@ it.each([
   </ConfigProvider></AppProviders>);
   expect(await screen.findByText(expectedLabel)).toBeVisible();
 });
+
+it.each([
+  [{ training_flow: "project_v1", first_day_status: null, project_training: null }, "待确定"],
+  [{ training_flow: "project_v1", first_day_status: "岗前培训中放弃", project_training: null }, "岗前培训中放弃"],
+  [{ training_flow: "project_v1", first_day_status: "放弃到岗-未签到/失联", project_training: null }, "放弃到岗-未签到/失联"],
+])("displays project_v1 detail states without 待项目签退: %#", async (overrides, expectedLabel) => {
+  api.candidateDetail.mockResolvedValue({ ...candidate, ...overrides });
+  render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}>
+    <CandidateDetailPage id={42} navigate={vi.fn()} />
+  </ConfigProvider></AppProviders>);
+  expect((await screen.findAllByText(expectedLabel)).length).toBeGreaterThanOrEqual(1);
+  expect(screen.queryByText("待项目签退")).not.toBeInTheDocument();
+});

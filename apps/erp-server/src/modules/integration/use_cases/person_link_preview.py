@@ -7,6 +7,7 @@ from copy import deepcopy
 from datetime import datetime, timedelta
 from time import monotonic
 
+from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import Q
@@ -15,6 +16,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from ninja.errors import HttpError
 
+from modules.hr.models import Person
 from modules.iam import services as iam
 from modules.iam.models import AuthorizationRevision
 
@@ -104,6 +106,10 @@ def _preview_people(actor):
 
 
 def _authorize_batch(batch):
+    if batch.actor_id is None:
+        if not getattr(settings, "FEISHU_PERSON_AUTO_LINK_ENABLED", False):
+            raise PermissionDenied
+        return list(Person.objects.filter(pk__in=batch.items.values("person_id")).order_by("pk"))
     people = list(
         _preview_people(batch.actor).filter(pk__in=batch.items.values("person_id")).order_by("pk")
     )
@@ -143,6 +149,64 @@ def _batch_data(batch):
     )
 
 
+def _create_preview_batch(
+    *,
+    actor,
+    company_id,
+    people,
+    profiles,
+    idempotency_key,
+    request_digest,
+    configs,
+    queue=True,
+    expires_minutes=10,
+):
+    with transaction.atomic():
+        # Unique constraint plus get_or_create serializes concurrent identical keys.
+        batch, created = PersonIdentityLinkBatch.objects.get_or_create(
+            actor=actor,
+            idempotency_key=idempotency_key,
+            defaults=dict(
+                company_id=company_id,
+                profiles=profiles,
+                request_digest=request_digest,
+                expires_at=timezone.now() + timedelta(minutes=expires_minutes),
+                authorization_revision=_revision(),
+                actor_auth_version=actor.auth_version if actor else 1,
+                config_versions=_config_versions(configs),
+            ),
+        )
+        if batch.request_digest != request_digest:
+            raise HttpError(409, "幂等键已用于不同预检内容")
+        if created:
+            PersonIdentityLinkItem.objects.bulk_create(
+                [
+                    PersonIdentityLinkItem(
+                        batch=batch,
+                        person=person,
+                        old_value_digest=_digest(_source(person, configs)),
+                        source_versions={
+                            profile: dict(
+                                config_version=c.version,
+                                config_id=c.pk,
+                                mapping_versions=list(
+                                    FeishuPersonMapping.objects.filter(
+                                        person=person, app_id=c.app_id, tenant_id=c.tenant_id
+                                    ).values("id", "version")
+                                ),
+                            )
+                            for profile, c in configs.items()
+                            if c
+                        },
+                    )
+                    for person in people
+                ]
+            )
+            if queue:
+                transaction.on_commit(lambda: _queue(batch.pk))
+    return batch
+
+
 def create_person_link_preview(actor, *, person_ids, profiles, idempotency_key) -> dict:
     if (
         not isinstance(person_ids, list)
@@ -170,48 +234,15 @@ def create_person_link_preview(actor, *, person_ids, profiles, idempotency_key) 
         dict(actor=actor.pk, company=company_id, person_ids=sorted(person_ids), profiles=profiles)
     )
     configs = _configs(profiles)
-    with transaction.atomic():
-        # Unique constraint plus get_or_create serializes concurrent identical keys.
-        batch, created = PersonIdentityLinkBatch.objects.get_or_create(
-            actor=actor,
-            idempotency_key=idempotency_key,
-            defaults=dict(
-                company_id=company_id,
-                profiles=profiles,
-                request_digest=digest,
-                expires_at=timezone.now() + timedelta(minutes=10),
-                authorization_revision=_revision(),
-                actor_auth_version=actor.auth_version,
-                config_versions=_config_versions(configs),
-            ),
-        )
-        if batch.request_digest != digest:
-            raise HttpError(409, "幂等键已用于不同预检内容")
-        if created:
-            PersonIdentityLinkItem.objects.bulk_create(
-                [
-                    PersonIdentityLinkItem(
-                        batch=batch,
-                        person=person,
-                        old_value_digest=_digest(_source(person, configs)),
-                        source_versions={
-                            profile: dict(
-                                config_version=c.version,
-                                config_id=c.pk,
-                                mapping_versions=list(
-                                    FeishuPersonMapping.objects.filter(
-                                        person=person, app_id=c.app_id, tenant_id=c.tenant_id
-                                    ).values("id", "version")
-                                ),
-                            )
-                            for profile, c in configs.items()
-                            if c
-                        },
-                    )
-                    for person in people
-                ]
-            )
-            transaction.on_commit(lambda: _queue(batch.pk))
+    batch = _create_preview_batch(
+        actor=actor,
+        company_id=company_id,
+        people=people,
+        profiles=profiles,
+        idempotency_key=idempotency_key,
+        request_digest=digest,
+        configs=configs,
+    )
     return _batch_data(batch)
 
 
@@ -336,7 +367,7 @@ def _evaluate(person, candidate, mapping, config):
     )
 
 
-def _read_results(batch, people, configs):
+def _read_results(batch, people, configs, *, transport=None):
     items = {item.person_id: item for item in batch.items.all()}
     sources = {p.pk: _source(p, configs) for p in people}
     previous = {p.pk: deepcopy(items[p.pk].profiles) for p in people}
@@ -399,6 +430,7 @@ def _read_results(batch, people, configs):
                 app=login_app() if profile == "login" else business_app("hr"),
                 tenant_key=config.tenant.tenant_key,
                 deadline=deadline,
+                transport=transport,
             )
             directory_people = [
                 p
@@ -484,13 +516,13 @@ def _fail(batch, code):
     )
 
 
-def read_person_link_preview(batch_id: int) -> None:
+def read_person_link_preview(batch_id: int, *, transport=None) -> None:
     from .person_link_recovery import request_recovery
 
     token = uuid.uuid4()
     with transaction.atomic():
         batch = _expire(
-            PersonIdentityLinkBatch.objects.select_for_update()
+            PersonIdentityLinkBatch.objects.select_for_update(of=("self",))
             .select_related("actor")
             .get(pk=batch_id)
         )
@@ -526,10 +558,10 @@ def read_person_link_preview(batch_id: int) -> None:
     ).exists():
         return
     # No row locks held across HTTP; token/version ownership gates every writeback.
-    results = _read_results(batch, people, configs)
+    results = _read_results(batch, people, configs, transport=transport)
     with transaction.atomic():
         batch = (
-            PersonIdentityLinkBatch.objects.select_for_update()
+            PersonIdentityLinkBatch.objects.select_for_update(of=("self",))
             .select_related("actor")
             .get(pk=batch_id)
         )
@@ -586,11 +618,15 @@ def read_person_link_preview(batch_id: int) -> None:
             item.save()
         batch.lease_token = batch.lease_until = None
         batch.version += 1
-        if retryable and batch.attempt < MAX_ATTEMPTS:
+        if retryable and batch.actor_id is not None and batch.attempt < MAX_ATTEMPTS:
             transaction.on_commit(lambda: _queue(batch.pk, countdown=2**batch.attempt))
         else:
             batch.status = "FAILED" if retryable else "READY"
-            batch.error_code = "READ_RETRIES_EXHAUSTED" if retryable else ""
+            batch.error_code = (
+                ("READ_FAILED" if batch.actor_id is None else "READ_RETRIES_EXHAUSTED")
+                if retryable
+                else ""
+            )
             if batch.status == "READY":
                 # Retrying a peer must not renew retained successful evidence.
                 batch.expires_at = min([checked_at, *candidate_checks]) + timedelta(minutes=10)

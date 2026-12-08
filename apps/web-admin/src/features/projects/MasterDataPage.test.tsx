@@ -57,7 +57,7 @@ it("shows the current position in the personnel master", async () => {
   render(<AppProviders><MasterDataPage kind="people" capabilities={{ ...legacyCapabilities, manage_people: true }} /></AppProviders>);
   expect(await screen.findByText("项目经理")).toBeInTheDocument();
   for (const value of ["全职", "2026-11-10", "5 天", "测试经理", "测试总部"]) expect(screen.getByText(value)).toBeInTheDocument();
-  expect(screen.getByText("人员主库")).toBeInTheDocument();
+  expect(screen.getByLabelText("人员主库")).toBeInTheDocument();
   expect(screen.queryByRole("columnheader", { name: "人员 ID" })).not.toBeInTheDocument();
   expect(screen.getByRole("columnheader", { name: "工号" })).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "编辑人员" }));
@@ -402,18 +402,21 @@ it("restores customer list filters and carries them through row navigation", asy
 });
 
 
-it("shows the standard personnel columns and sends the selected employment filter", async () => {
-  get.mockResolvedValue({ data: { count: 1, items: [{ person_id: 8, employee_no: "E8", name: "筛选员工", employment_status: "EMPLOYED", probation_status: "PROBATION", personnel_stage: "PROBATION" }] }, response: new Response() });
+it("shows the standard personnel columns and switches the employment status tab", async () => {
+  get.mockResolvedValue({ data: { count: 1, items: [{ person_id: 8, employee_no: null, employment_type: "INTERN", name: "筛选员工", employment_status: "EMPLOYED", probation_status: "PROBATION", personnel_stage: "PROBATION" }] }, response: new Response() });
   render(<AppProviders><MasterDataPage kind="people" capabilities={{ ...legacyCapabilities, permissions_mode: "GRANULAR", operations: { "hr.view_people": true } }} /></AppProviders>);
   const row = (await screen.findByText("筛选员工")).closest("tr")!;
+  expect(within(row).getByText("实习生")).toBeInTheDocument();
+  expect(within(row).queryByText("INTERN")).not.toBeInTheDocument();
+  expect(within(row).getAllByText("—")[0].closest(".erp-code-value")).toBeNull();
   expect(within(row).getByText("试用期")).toBeInTheDocument();
   expect(within(row).getByText("待核对")).toBeInTheDocument();
   expect(screen.getAllByRole("columnheader").map(header => header.textContent)).toEqual([
     "员工编号", "员工姓名", "员工类型", "所属部门", "岗位", "人员成本级别", "工作地点", "直属经理",
     "在职状态", "人员阶段", "入职日期", "在岗时长", "入职异常", "操作",
   ]);
-  fireEvent.mouseDown(screen.getByRole("combobox", { name: "筛选在职状态" }));
-  fireEvent.click(await screen.findByText("离职中"));
+  expect(screen.queryByRole("combobox", { name: "筛选在职状态" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("tab", { name: "离职中" }));
   await waitFor(() => expect(get).toHaveBeenLastCalledWith("/api/v1/hr/people", expect.objectContaining({
     params: { query: expect.objectContaining({ employment_status: "LEAVING", offset: 0 }) },
   })));
@@ -441,6 +444,26 @@ it("combines department and employment type filters without clearing the other s
   await waitFor(() => expect(get.mock.calls.filter(([path, options]) => path === "/api/v1/hr/people" && options?.params?.query?.include_filter_options)).toHaveLength(2));
 });
 
+it("collapses advanced personnel filters by default and shows the active filter count badge", async () => {
+  get.mockResolvedValue({
+    data: { count: 0, items: [], filter_options: { departments: [], positions: [], work_locations: [{ id: 3, name: "重庆", code: "CQ" }], employment_types: ["INTERN"] } },
+    response: new Response(),
+  });
+  render(<AppProviders><MasterDataPage kind="people" capabilities={{ ...legacyCapabilities, permissions_mode: "GRANULAR", operations: { "hr.view_people": true } }} /></AppProviders>);
+  await screen.findByRole("button", { name: /高级筛选/ });
+  expect(screen.queryByRole("combobox", { name: "筛选工作地点" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("checkbox", { name: "仅看待补标签" })).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: /高级筛选/ }));
+  fireEvent.click(await screen.findByRole("checkbox", { name: "仅看待补标签" }));
+  fireEvent.mouseDown(await screen.findByRole("combobox", { name: "筛选人员阶段" }));
+  fireEvent.click(await screen.findByText("试用期"));
+
+  expect(await screen.findByRole("button", { name: /高级筛选（2）/ })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /重\s*置/ }));
+  expect(await screen.findByRole("button", { name: /高级筛选/ })).not.toHaveTextContent("（");
+});
+
 
 it("renders confirmed personnel stage and only flags an explicitly unsigned contract", async () => {
   get.mockResolvedValue({ data: { count: 2, items: [
@@ -465,7 +488,8 @@ it("checks a historical employee number without creating a personnel record", as
   render(<AppProviders><MasterDataPage kind="people" capabilities={{
     ...legacyCapabilities, permissions_mode: "GRANULAR", operations: { "hr.view_people": true, "hr.create_person": true },
   }} /></AppProviders>);
-  fireEvent.click(await screen.findByRole("button", { name: "历史人员补录预检" }));
+  fireEvent.click(await screen.findByRole("button", { name: /维护工具/ }));
+  fireEvent.click(await screen.findByText("历史人员补录预检"));
   const dialog = within(await screen.findByRole("dialog"));
   fireEvent.change(dialog.getByLabelText("原员工编号"), { target: { value: "MCE00000123" } });
   fireEvent.click(dialog.getByRole("button", { name: "核对主库" }));
@@ -520,6 +544,19 @@ it("previews a historical record before submitting the confirmed data", async ()
   });
 });
 
+it("offers STUDENT_INTERN, FORMER_INTERN, PART_TIME_LABOR, and CONTRACTOR options in HistoricalPersonImport", async () => {
+  get.mockResolvedValue({
+    data: { companies: [], departments: [], positions: [] },
+    response: new Response(),
+  });
+  render(<AppProviders><HistoricalPersonImport employeeNo="MCE00000999" onImported={vi.fn()} /></AppProviders>);
+  const empSelect = await screen.findByRole("combobox", { name: "原用工类型" });
+  fireEvent.mouseDown(empSelect);
+  for (const label of ["全职", "在校实习生", "往届实习生", "兼职劳务", "外包/劳务", "返聘"]) {
+    expect(await screen.findByText(label, { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
+  }
+});
+
 it("triggers batch Feishu personnel source sync from the personnel master header", async () => {
   post.mockReset();
   get.mockResolvedValue({ data: { count: 1, items: [{ person_id: 1, employee_no: "MCE0001", name: "张一", status: "ACTIVE" }] }, response: new Response() });
@@ -528,7 +565,7 @@ it("triggers batch Feishu personnel source sync from the personnel master header
     response: new Response(),
   });
   render(<AppProviders><MasterDataPage kind="people" capabilities={{ ...legacyCapabilities, permissions_mode: "GRANULAR", operations: { "hr.view_people": true } }} /></AppProviders>);
-  fireEvent.click(await screen.findByRole("button", { name: "同步飞书人员来源" }));
+  fireEvent.click(await screen.findByRole("button", { name: "同步人员" }));
   await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/hr/people/feishu-source/sync", {}));
   expect(await screen.findByText(/飞书人员来源同步完成：已同步 9 人/)).toBeVisible();
 });

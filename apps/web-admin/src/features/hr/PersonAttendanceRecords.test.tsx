@@ -99,7 +99,8 @@ it('HXFP-153/172/175: 展示计算原值、失败保留截至时间与历史批�
 
   render(<PersonAttendanceRecords personId={7} />);
   expect(await screen.findByText('最近一次读取失败，保留上次成功数据')).toBeVisible();
-  expect(screen.getAllByText(/attendance_duration_unmapped/).length).toBeGreaterThanOrEqual(2);
+  expect(screen.getAllByText(/飞书考勤时长字段未映射/).length).toBeGreaterThanOrEqual(2);
+  expect(screen.queryByText(/attendance_duration_unmapped/)).toBeNull();
   expect(screen.getAllByText(/0\.125（原值 0\.125125）/).length).toBeGreaterThanOrEqual(2);
   expect(screen.getByText(/每月3日自动读取 · 3日原始快照/)).toBeVisible();
   expect(screen.getByText('2 天')).toBeVisible();
@@ -207,4 +208,50 @@ it('renders uppercase duration units in Chinese and keeps empty overtime type ou
   fireEvent.click(screen.getByRole('tab', { name: '加班记录' }));
   expect(await screen.findByText('3 小时')).toBeVisible();
   expect(screen.queryByText('3小时')).not.toBeInTheDocument();
+});
+
+it('translates NO_RECORD status and all attendance failure codes into Chinese without raw code leaks', async () => {
+  vi.mocked(hrApi.personAttendance).mockResolvedValue({
+    can_refresh: false,
+    state: 'AVAILABLE',
+    month: '2026-11',
+    total_hours: '0',
+    total_days: '0',
+    raw_total_hours: '0',
+    raw_total_days: '0',
+    read_at: '2026-11-03T05:00:00+08:00',
+    source: 'FEISHU_PERSONAL_ATTENDANCE',
+    failure_reason: 'attendance_user_not_authorized',
+    last_attempt_at: '2026-11-03T07:00:00+08:00',
+    last_success_at: '2026-11-03T05:00:00+08:00',
+    daily: [
+      {
+        date: '2026-11-01',
+        status: 'NO_RECORD',
+        values: {},
+      },
+    ],
+    history: [
+      {
+        read_at: '2026-11-03T07:00:00+08:00',
+        total_hours: null,
+        total_days: null,
+        raw_total_hours: null,
+        raw_total_days: null,
+        source: 'FEISHU_PERSONAL_ATTENDANCE',
+        read_mode: 'REREAD',
+        version: 2,
+        state: 'FAILED',
+        is_original_snapshot: false,
+        failure_reason: 'attendance_person_mapping_incomplete',
+        daily: [],
+      },
+    ],
+  });
+
+  render(<PersonAttendanceRecords personId={7} />);
+  expect(await screen.findByText(/飞书考勤应用未获得该人员权限/)).toBeVisible();
+  expect(screen.getByText(/人员主库档案信息不完整，暂无法同步考勤/)).toBeVisible();
+  expect(screen.getByText('无打卡记录')).toBeVisible();
+  expect(screen.queryByText(/attendance_|NO_RECORD/)).toBeNull();
 });

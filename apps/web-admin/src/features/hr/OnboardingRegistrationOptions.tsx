@@ -2,6 +2,7 @@ import { useCallback, useDeferredValue, useState } from "react";
 import { Form, Select } from "antd";
 import { useResource } from "../projects/useResource";
 import { hrApi, type LocalRegistrationInput, type LocalRegistrationOptionKind } from "./api";
+import { onboardingContractTypePreview, onboardingEmploymentTypeOptions } from "./employmentTypeLabels";
 
 type Option = { value: number; label: string };
 
@@ -49,7 +50,15 @@ export function RegistrationSelect({
 export function OnboardingRegistrationOptions({ onboardingId, busy }: { onboardingId: number; busy: boolean }) {
   const form = Form.useFormInstance<LocalRegistrationInput>();
   const departmentId = Form.useWatch("department_id", form);
+  const employmentType = Form.useWatch("employment_type", form);
   return <>
+    <Form.Item
+      name="employment_type"
+      label="用工类型"
+      extra={`对应合同类型：${onboardingContractTypePreview(employmentType)}`}
+    >
+      <Select aria-label="用工类型" allowClear placeholder="请确认用工类型" options={onboardingEmploymentTypeOptions} />
+    </Form.Item>
     <Form.Item name="department_id" label="部门" rules={[{ required: true, message: "请选择部门" }]}>
       <RegistrationSelect onboardingId={onboardingId} busy={busy} kind="departments" label="部门"
         onChange={() => form.setFieldsValue({ position_id: undefined, manager_id: undefined })} />

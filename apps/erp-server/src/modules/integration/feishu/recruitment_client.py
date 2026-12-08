@@ -294,6 +294,7 @@ class FeishuRecruitmentClient:
         comment_text,
         existing_comment_id="",
         check_existing=False,
+        known_comment_ids=(),
         before_send=None,
         on_written=None,
     ):
@@ -304,6 +305,8 @@ class FeishuRecruitmentClient:
         text = (comment_text or "").strip()
         if not text:
             raise RecruitmentDeliveryError("payload_invalid", "驳回批注内容不能为空")
+        expected_anchor = f"{TABLE_ID}!{record_id}!{VIEW_ID}"
+        known_ids = {str(cid) for cid in known_comment_ids if cid}
         with httpx.Client(
             timeout=HTTP_TIMEOUT_SECONDS, follow_redirects=False, transport=self.transport
         ) as client:
@@ -316,9 +319,18 @@ class FeishuRecruitmentClient:
                     cid = str(item.get("comment_id") or "")
                     if existing_comment_id and cid == existing_comment_id:
                         return {"record_id": record_id, "comment_id": cid}
+                    anchor = item.get("anchor")
+                    anchor_matches = (
+                        not isinstance(anchor, str)
+                        or not anchor
+                        or anchor == expected_anchor
+                        or record_id in anchor.split("!")
+                    )
                     if (
                         not existing_comment_id
                         and check_existing
+                        and cid not in known_ids
+                        and anchor_matches
                         and self._comment_text(item) == text
                     ):
                         if cid and on_written is not None:

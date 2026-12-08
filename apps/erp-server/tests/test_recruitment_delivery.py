@@ -316,3 +316,69 @@ def test_ended_request_delivers_pre_end_approval_when_record_exists(delivery_fix
     recruitment_delivery.dispatch_recruitment_delivery(approve_job.pk)
     approve_job.refresh_from_db()
     assert approve_job.status == "SUCCEEDED"
+
+
+def test_reject_comment_retry_after_recovery_uses_check_existing_and_known_ids(
+    delivery_fixture, monkeypatch
+):
+    from modules.integration import services
+
+    request, create_job, _, _ = delivery_fixture
+    create_job.status = "SUCCEEDED"
+    create_job.record_id = "recCMT"
+    create_job.save()
+    request.external_record_id = "recCMT"
+    request.status = "REJECTED"
+    request.save()
+    RecruitmentDelivery.objects.create(
+        request=request,
+        version=1,
+        round=1,
+        assignment_version=0,
+        event_seq=2,
+        operation="REJECT_COMMENT",
+        status="SUCCEEDED",
+        record_id="recCMT",
+        external_comment_id="cmt-round-1",
+        payload={"reason": "补写内容", "round": 1},
+    )
+    round2 = RecruitmentDelivery.objects.create(
+        request=request,
+        version=2,
+        round=2,
+        assignment_version=0,
+        event_seq=3,
+        operation="REJECT_COMMENT",
+        status="PENDING",
+        recovery_attempts=1,
+        attempt_count=1,
+        started_at=None,
+        record_id="recCMT",
+        payload={"reason": "补写内容", "round": 2},
+    )
+    comment_mock = Mock(return_value={"record_id": "recCMT", "comment_id": "cmt-round-2"})
+    monkeypatch.setattr(services, "send_recruitment_comment", comment_mock)
+    recruitment_delivery.dispatch_recruitment_delivery(round2.pk)
+    round2.refresh_from_db()
+    assert round2.status == "SUCCEEDED"
+    assert round2.external_comment_id == "cmt-round-2"
+    assert comment_mock.call_args.kwargs["check_existing"] is True
+    assert comment_mock.call_args.kwargs["known_comment_ids"] == ("cmt-round-1",)
+
+
+def test_ended_request_stops_failed_started_create_delivery(delivery_fixture):
+    from datetime import timedelta
+
+    from modules.hr.use_cases.recruitment_requests import end_recruitment_request
+
+    request, create_job, _, _ = delivery_fixture
+    request.deadline = timezone.localdate() - timedelta(days=1)
+    request.save()
+    create_job.status = "FAILED"
+    create_job.started_at = timezone.now()
+    create_job.record_id = ""
+    create_job.save()
+    ended = end_recruitment_request(request)
+    create_job.refresh_from_db()
+    assert ended.status == "ENDED"
+    assert create_job.status == "STOPPED"
