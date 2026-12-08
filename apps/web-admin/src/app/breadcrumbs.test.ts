@@ -237,3 +237,27 @@ it("builds breadcrumbs for onboarding detail and external person detail pages", 
     { label: "外部人员详情" },
   ]);
 });
+
+it("builds breadcrumbs for project personnel and external-metrics sections", () => {
+  expect(buildBreadcrumbs("/projects/12/personnel", "MMOS", items)).toEqual([
+    { label: "MMOS", href: "/" },
+    { label: "项目主库", href: "/projects" },
+    { label: "项目详情", href: "/projects/12" },
+    { label: "项目人员" },
+  ]);
+  expect(buildBreadcrumbs("/projects/12/external-metrics", "MMOS", items)).toEqual([
+    { label: "MMOS", href: "/" },
+    { label: "项目主库", href: "/projects" },
+    { label: "项目详情", href: "/projects/12" },
+    { label: "产量" },
+  ]);
+  expect(
+    buildBreadcrumbs("/projects/12/external-metrics", "MMOS", [
+      { key: "/external-people", label: "外部人员库" },
+    ]),
+  ).toEqual([
+    { label: "MMOS", href: "/" },
+    { label: "外部人员库", href: "/external-people" },
+    { label: "产量" },
+  ]);
+});

@@ -235,6 +235,8 @@ def test_trial_detail_obeys_project_scope_and_exposes_no_manual_time_actions():
 
     assert visible.status_code == 200, visible.content
     assert visible.json()["trial_id"] == trial.pk
+    assert visible.json()["project_code"] == project.project_code
+    assert visible.json()["project_name"] == project.project_name
     assert visible.json()["status"] == "IN_PROGRESS"
     assert visible.json()["result"] == ""
     assert visible.json()["first_result_at"] is None

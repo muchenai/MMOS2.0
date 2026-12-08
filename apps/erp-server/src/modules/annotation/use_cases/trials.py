@@ -184,6 +184,8 @@ def _trial_result(trial, actor=None, *, authorization=None):
         "can_correct_failure": False,
         "trial_id": trial.pk,
         "project_id": trial.project_id,
+        "project_code": project.project_code,
+        "project_name": project.project_name,
         "project_status": project.status,
         "can_record_result": can_change
         and project.status == ProjectStatus.TRIAL

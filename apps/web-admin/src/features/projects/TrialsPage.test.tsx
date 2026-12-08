@@ -41,6 +41,8 @@ const trialItem = {
 const trial = {
   trial_id: 8,
   project_id: 12,
+  project_code: "AC202609240012",
+  project_name: "合成试标项目",
   status: "FAILED",
   project_status: "ENDED",
   can_record_result: false,
@@ -344,6 +346,13 @@ it("shows only the project trial GET detail and its revision history", async () 
   render(<TrialDetail id={12} navigate={vi.fn()} />);
 
   expect(await screen.findByText("增加样本预检")).toBeInTheDocument();
+  expect(screen.getByText("AC202609240012 · 合成试标项目")).toBeInTheDocument();
+  expect(screen.queryByText(/项目 #12|试标 #8/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("tab", { name: "试标信息" }));
+  expect(screen.getByText("AC202609240012")).toBeInTheDocument();
+  expect(screen.getByText("合成试标项目")).toBeInTheDocument();
+  expect(screen.queryByText("项目 ID")).not.toBeInTheDocument();
+  expect(screen.queryByText("试标编号")).not.toBeInTheDocument();
   expect(screen.queryByText("复核后更正")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("tab", { name: /结果历史/ }));
   expect(await screen.findByText("复核后更正")).toBeInTheDocument();

@@ -9,7 +9,7 @@ import { ProjectTrainingAssessmentDialog } from "../../hr/ProjectTrainingPanel";
 import { ProjectTrainingPolicy } from "../../hr/ProjectTrainingPolicy";
 import { PersonnelMarkers } from '../PersonnelMarkers';
 import { ProjectPersonnelDetails } from '../ProjectPersonnelDetails';
-import { trainingStageLabels, anomalyLabels } from '../personnelPresentation';
+import { trainingStageLabels, anomalyLabels, formatWorkTypes, workTypeLabel } from '../personnelPresentation';
 import { ProjectCandidatesSection } from "./ProjectCandidatesSection";
 
 type Person = Schema["ProjectPersonnelOut"] & { special_plan?: string | null };
@@ -36,7 +36,7 @@ const outputColumns: TableColumnsType<Person> = [
   { title: "特殊计划", key: "special_plan", width: 124, render: (_, row) =>
     row.special_plans?.length ? row.special_plans.map(plan => <Tag key={plan}>{plan}</Tag>) : row.special_plan && row.special_plan !== "无" ? <Tag>{row.special_plan}</Tag> : row.special_plan || "—" },
   { title: "项目角色", dataIndex: "roles", width: 120, render: (roles: string[]) => roles.join("、") || "—" },
-  { title: "工作类型", dataIndex: "work_types", width: 130, render: (types?: string[]) => types?.join("、") || "—" },
+  { title: "工作类型", dataIndex: "work_types", width: 130, render: (types?: string[]) => formatWorkTypes(types) },
   { title: "来源", dataIndex: "sources", width: 148, render: (values?: string[]) => values?.join("、") || "—" },
   { title: "关系状态", dataIndex: "relation_review_state", width: 110, render: (value?: string) => value === "PENDING_REVIEW" ? <Tag color="orange">待核对</Tag> : value === "HISTORICAL" ? <Tag>历史关系</Tag> : "正常" },
   { title: "参与日期（首次 / 最近）", key: "dates", width: 165, render: (_, row) => <div className="roster-stack roster-dates">
@@ -83,7 +83,7 @@ export function ProjectPersonnel({ projectId, onDenied, configuredActions, navig
     && (!trainingStage || person.training_stage === trainingStage)
     && (!anomaly || person.onboarding_anomalies?.includes(anomaly))
     && (!specialPlan || person.special_plans?.includes(specialPlan))
-    && (!workType || person.work_types?.includes(workType))
+    && (!workType || person.work_types?.some(type => workTypeLabel(type) === workType))
     && `${person.employee_no} ${person.name}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase());
   const current = state.data.filter(person => person.current_member && matches(person));
   const selected: Person | undefined = current.find(person => person.key === selectedKey);
@@ -94,7 +94,7 @@ export function ProjectPersonnel({ projectId, onDenied, configuredActions, navig
         { key: "position", label: "公司职位", children: selected.position || "—" },
         { key: "plan", label: "特殊计划", children: selected.special_plans?.join("、") || selected.special_plan || "—" },
         { key: "role", label: "项目角色", children: selected.roles.join("、") || "—" },
-        { key: "work", label: "工作类型", children: selected.work_types?.join("、") || "—" },
+        { key: "work", label: "工作类型", children: formatWorkTypes(selected.work_types) },
         { key: "first", label: "首次参与日期", children: selected.first_work_date || "—" },
         { key: "last", label: "最近参与日期", children: selected.last_work_date || "—" },
       ]} />;
@@ -111,7 +111,7 @@ export function ProjectPersonnel({ projectId, onDenied, configuredActions, navig
     && `${person.employee_no} ${person.name}`.toLocaleLowerCase().includes(historySearch.trim().toLocaleLowerCase()));
   const withDetail = (columns: TableColumnsType<Person>): TableColumnsType<Person> => columns.map(column =>
     column.key === "identity" ? { ...column, render: (_, row) => <div className="roster-identity">
-      <Button type="link" onClick={() => setParticipationPerson(row)}>{row.name}</Button><small>{row.employee_no || "—"}</small>
+      <Button type="link" style={{ padding: 0, height: "auto", alignSelf: "flex-start" }} onClick={() => setParticipationPerson(row)}>{row.name}</Button><small>{row.employee_no || "—"}</small>
     </div> } : column);
   return <>
     <Flex vertical className="project-personnel-layout" gap={16}>
@@ -125,7 +125,7 @@ export function ProjectPersonnel({ projectId, onDenied, configuredActions, navig
       <Select aria-label="培训阶段" allowClear placeholder="全部培训阶段" style={{ width: 160 }} value={trainingStage} onChange={setTrainingStage} options={Object.entries(trainingStageLabels).map(([value, label]) => ({ value, label }))} />
       <Select aria-label="入职异常" allowClear placeholder="全部入职异常" style={{ width: 170 }} value={anomaly} onChange={setAnomaly} options={Object.entries(anomalyLabels).map(([value, label]) => ({ value, label }))} />
       <Select aria-label="特殊计划" allowClear placeholder="全部特殊计划" style={{ width: 160 }} value={specialPlan} onChange={setSpecialPlan} options={[...new Set(state.data.flatMap(row => row.special_plans ?? []))].map(value => ({ value, label: value }))} />
-      <Select aria-label="工作类型" allowClear placeholder="全部工作类型" style={{ width: 160 }} value={workType} onChange={setWorkType} options={[...new Set(state.data.flatMap(row => row.work_types ?? []))].map(value => ({ value, label: value }))} />
+      <Select aria-label="工作类型" allowClear placeholder="全部工作类型" style={{ width: 160 }} value={workType} onChange={setWorkType} options={[...new Set(state.data.flatMap(row => (row.work_types ?? []).map(workTypeLabel)).filter(Boolean))].map(value => ({ value, label: value }))} />
     </Flex>} />
     <PersonnelSection className="project-personnel-config" title="项目管理人员" rows={configured} columns={withDetail(configuredColumns)} actions={configuredActions} width={572} />
     <ProjectCandidatesSection projectId={projectId} onTrainingSaved={state.reload} />

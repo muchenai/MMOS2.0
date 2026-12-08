@@ -943,6 +943,38 @@ def test_training_policies_list_and_candidate_configured_days(
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("invalid_days", [0, -1, 1.5, 366, 999, True, "5"])
+def test_save_training_policy_rejects_out_of_range_or_non_integer_days(
+    training_setup, invalid_days
+):
+    from pydantic import ValidationError
+
+    from modules.hr.project_training_schemas import TrainingPolicyInput
+
+    f = training_setup
+    with pytest.raises(ValidationError):
+        TrainingPolicyInput(days=invalid_days, expected_version=0)
+    with pytest.raises(HttpError) as exc:
+        services.save_training_policy(f.hr, f.project.pk, days=invalid_days, expected_version=0)
+    assert exc.value.status_code == 422
+    assert "1～365" in str(exc.value)
+    assert services.training_policy(f.hr, f.project.pk)["days"] == 3
+
+
+@pytest.mark.django_db
+def test_save_training_policy_accepts_boundary_days_1_and_365(training_setup):
+    from modules.hr.project_training_schemas import TrainingPolicyInput
+
+    f = training_setup
+    assert TrainingPolicyInput(days=1, expected_version=0).days == 1
+    assert TrainingPolicyInput(days=365, expected_version=1).days == 365
+    saved_min = services.save_training_policy(f.hr, f.project.pk, days=1, expected_version=0)
+    assert saved_min["days"] == 1 and saved_min["version"] == 1
+    saved_max = services.save_training_policy(f.hr, f.project.pk, days=365, expected_version=1)
+    assert saved_max["days"] == 365 and saved_max["version"] == 2
+
+
+@pytest.mark.django_db
 def test_pending_checkout_can_be_corrected_until_matched_and_session_can_reset(
     training_setup, client
 ):

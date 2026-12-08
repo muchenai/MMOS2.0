@@ -2,6 +2,18 @@ import type { components } from "@mmos/api-client";
 import { erpApi } from "../../shared/api/client";
 import { result } from "../projects/api";
 
+export const MAX_TRAINING_POLICY_DAYS = 365;
+export const TRAINING_DAYS_ERROR = `请填写 1～${MAX_TRAINING_POLICY_DAYS} 之间的正整数`;
+
+export function parseTrainingDays(raw: unknown): number | null {
+  const text = String(raw ?? "").trim();
+  if (!/^\d+$/.test(text)) return null;
+  const value = Number(text);
+  return Number.isSafeInteger(value) && value >= 1 && value <= MAX_TRAINING_POLICY_DAYS
+    ? value
+    : null;
+}
+
 export type CheckoutInput = components["schemas"]["TrainingCheckoutInput"];
 export type ProjectAssessmentInput = components["schemas"]["ProjectTrainingAssessment"];
 export type ProjectCandidatePage = components["schemas"]["ProjectCandidatePage"];

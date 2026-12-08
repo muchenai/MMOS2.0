@@ -682,6 +682,25 @@ it("allows an empty revision seven unpublish reason and refreshes relist capabil
     expect.objectContaining({ body: { version: requirementFixture.version, reason: "" } }),
   ));
   expect(await screen.findByRole("button", { name: "重新上架" })).toBeInTheDocument();
+  expect(screen.getByText(/^手动下架$/)).toBeInTheDocument();
+  expect(screen.queryByText(/手动下架：/)).not.toBeInTheDocument();
+});
+
+it("displays customer name and code instead of raw customer_id in requirement edit mode", async () => {
+  get.mockResolvedValue({
+    data: {
+      ...availableDetail,
+      customer_id: 99,
+      customer_name: "杭州星云数据",
+      customer_code: "CUST-099",
+      can_edit: true,
+    },
+    response: new Response(),
+  });
+  render(<RequirementDetail id={2} navigate={vi.fn()} canClaim={false} />);
+  fireEvent.click(await screen.findByRole("button", { name: "编辑需求" }));
+  expect(await screen.findByText("客户：杭州星云数据 · CUST-099（不可修改）")).toBeInTheDocument();
+  expect(screen.queryByText(/客户编号：99/)).not.toBeInTheDocument();
 });
 
 it("rechecks controlled relist through the API and displays refreshed capabilities", async () => {

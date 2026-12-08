@@ -2483,6 +2483,9 @@ from .use_cases.personnel_notices import (  # noqa: E402
     retry_personnel_schedule_notice as retry_personnel_schedule_notice,  # noqa: E402
 )
 from .use_cases.personnel_reconciliation import (  # noqa: E402
+    cleanup_historical_source_inactive_cases as cleanup_historical_source_inactive_cases,
+)
+from .use_cases.personnel_reconciliation import (  # noqa: E402
     personnel_output_case as personnel_output_case,
 )
 from .use_cases.personnel_reconciliation import (  # noqa: E402

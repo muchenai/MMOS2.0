@@ -94,7 +94,7 @@ export function CustomerContactFields({
           ) : (
             <Input
               readOnly
-              disabled={editable}
+              disabled
               value={editable ? "请先选择公司主体" : contactNames(snapshot[role])}
             />
           )}

@@ -37,7 +37,7 @@ def source_rows(actor):
     from modules.hr.models import Person
     from modules.iam.services import active_person_id
 
-    rows = ProjectIncentiveSource.objects.all()
+    rows = ProjectIncentiveSource.objects.select_related("company").all()
     if not actor.is_superuser:
         company = (
             Person.objects.filter(pk=active_person_id(actor))
@@ -87,7 +87,10 @@ def source_out(source):
             "last_poll_at",
             "last_error",
         )
-    } | {"live_verified": bool(settings.PROJECT_INCENTIVE_LIVE_VERIFIED)}
+    } | {
+        "company_name": source.company.organization_name if source.company_id else "",
+        "live_verified": bool(settings.PROJECT_INCENTIVE_LIVE_VERIFIED),
+    }
 
 
 def sources(actor):

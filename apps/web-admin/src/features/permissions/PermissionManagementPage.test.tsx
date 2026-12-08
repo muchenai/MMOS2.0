@@ -113,7 +113,7 @@ it("explains the net scope and preserves both inherited grants and person denies
   expect(screen.getByText("人员明确禁止")).toBeInTheDocument();
 });
 
-it("preserves disabled historical items while editing a mixed live role", async () => {
+it("hides historical items in picker and folds retained ones while editing a mixed live role", async () => {
   get.mockResolvedValue(ok({ ...base,
     roles: [{ id: 3, name: "混合角色", description: "说明", is_active: true, permission_codes: ["annotation.manage_all_projects", "annotation.view_project"], version: 1 }],
     catalog: [
@@ -124,10 +124,13 @@ it("preserves disabled historical items while editing a mixed live role", async 
   render(<AppProviders><PermissionManagementPage canManage permissionsMode="GRANULAR" /></AppProviders>);
   await openRoles();
   fireEvent.click(await screen.findByRole("button", { name: /^编\s*辑$/ }));
+  expect(screen.queryByText("旧全量管理")).not.toBeInTheDocument();
+  expect(screen.getByText("保留的历史权限 · 只读（1 项，保存时原样保留）")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "添加权限" }));
-  expect(screen.getByRole("checkbox", { name: "旧全量管理" })).toBeChecked();
-  expect(screen.getByRole("checkbox", { name: "旧全量管理" })).toBeDisabled();
-  fireEvent.click(within(screen.getByRole("dialog", { name: "添加角色权限" })).getByRole("button", { name: "取消" }));
+  const picker = within(screen.getByRole("dialog", { name: "添加角色权限" }));
+  expect(picker.queryByRole("checkbox", { name: "旧全量管理" })).not.toBeInTheDocument();
+  expect(picker.getByRole("checkbox", { name: "查看项目" })).toBeChecked();
+  fireEvent.click(picker.getByRole("button", { name: "取消" }));
   fireEvent.change(screen.getByLabelText("角色名称"), { target: { value: "维护后的角色" } });
   fireEvent.change(screen.getByLabelText("变更原因"), { target: { value: "合法维护" } });
   fireEvent.click(screen.getByRole("button", { name: "预览影响" }));
@@ -136,7 +139,7 @@ it("preserves disabled historical items while editing a mixed live role", async 
   await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
   for (const [, options] of post.mock.calls) expect(options.body).toMatchObject({ name: "维护后的角色", permission_codes: ["annotation.manage_all_projects", "annotation.view_project"] });
 });
-it("does not copy historical permissions into a new role", async () => {
+it("does not copy or display historical permissions in a copied role", async () => {
   get.mockResolvedValue(ok({ ...base, roles: [{ id: 3, name: "含旧项角色", description: "", is_active: true, permission_codes: ["annotation.manage_all_projects"], version: 1 }], catalog: [{ code: "annotation.manage_all_projects", name: "旧全量管理", module: "annotation", object: "project", action: "manage", integration_status: "historical", deprecated: true, scope_description: "按业务归属限定范围", supported_scopes: ["all"] }] }));
   render(<AppProviders><PermissionManagementPage canManage permissionsMode="GRANULAR" /></AppProviders>);
   await openRoles();
@@ -144,9 +147,9 @@ it("does not copy historical permissions into a new role", async () => {
   fireEvent.change(screen.getByLabelText("变更原因"), { target: { value: "复制角色" } });
   fireEvent.click(screen.getByRole("button", { name: "下一步：配置权限" }));
   expect(post).not.toHaveBeenCalled();
+  expect(screen.queryByText(/保留的历史权限/)).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "添加权限" }));
-  expect(screen.getByRole("checkbox", { name: "旧全量管理" })).toBeDisabled();
-  expect(screen.getByRole("checkbox", { name: "旧全量管理" })).not.toBeChecked();
+  expect(screen.queryByRole("checkbox", { name: "旧全量管理" })).not.toBeInTheDocument();
 });
 
 const record: Schema["AuthorizationRecord"] = {
@@ -505,10 +508,9 @@ it("preserves the exact three historical finance set in a mixed role", async () 
   const dialog = screen.getByRole("dialog", { name: "角色配置" });
   fireEvent.click(within(dialog).getByRole("button", { name: "添加权限" }));
   const picker = within(screen.getByRole("dialog", { name: "添加角色权限" }));
-  for (const name of names) expect(picker.getByRole("checkbox", { name })).toBeDisabled();
-  expect(picker.getByRole("checkbox", { name: names[0] })).toBeChecked();
-  expect(picker.getByRole("checkbox", { name: names[1] })).not.toBeChecked();
-  expect(picker.getByRole("checkbox", { name: names[2] })).toBeChecked();
+  for (const name of names) expect(picker.queryByRole("checkbox", { name })).not.toBeInTheDocument();
+  expect(picker.getByRole("checkbox", { name: "登记回款" })).toBeChecked();
+  expect(picker.getByText("已选择 1 项（另保留 2 项历史权限）")).toBeInTheDocument();
   fireEvent.click(picker.getByRole("button", { name: "取消" }));
   fireEvent.change(within(dialog).getByLabelText("变更原因"), { target: { value: "保留原权限集合" } });
   fireEvent.click(within(dialog).getByRole("button", { name: "预览影响" }));
@@ -643,3 +645,49 @@ it("one-click selects and clears all permissions of a role during person binding
   await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
   expect(post.mock.calls[1][1].body.scopes).toEqual([]);
 }, 30000);
+
+it("hides historical permissions by default across locator, role detail, binding and exception editors", async () => {
+  const retired = catalogPermission({ code: "annotation.manage_all_projects", name: "管理全部项目与立项（历史）", object: "project", action: "legacy_manage_all", integration_status: "historical", deprecated: true, supported_scopes: ["all"], page_key: "projects" });
+  const mixedRole = { id: 10, name: "含历史角色", description: "", version: 1, is_active: true, permission_codes: [catalog[0].code, retired.code] };
+  get.mockImplementation(async (path: string) => ok(path.endsWith("/people-options") ? [] : { ...base, catalog: [...catalog, retired], roles: [mixedRole] }));
+  render(<AppProviders><PermissionManagementPage canManage /></AppProviders>);
+  expect(await screen.findByRole("tab", { name: "找权限", selected: true })).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: retired.name })).not.toBeInTheDocument();
+  expect(screen.queryByText("历史权限 · 只读")).not.toBeInTheDocument();
+  // Opt-in toggle reveals historical permissions for audit lookup.
+  fireEvent.click(screen.getByRole("checkbox", { name: "显示历史权限" }));
+  expect(screen.getByRole("link", { name: retired.name })).toBeInTheDocument();
+  expect(screen.getByText("历史权限 · 只读")).toBeInTheDocument();
+  // Switching tabs clears the historical filter param.
+  await openRoles();
+  expect(new URLSearchParams(window.location.search).get("historical")).toBeNull();
+  // Role list counts active permissions and role detail folds retained historical permissions.
+  const roleRow = (await screen.findByRole("button", { name: "含历史角色" })).closest("tr")!;
+  expect(within(roleRow).getByText("1")).toBeInTheDocument();
+  fireEvent.click(within(roleRow).getByRole("button", { name: "含历史角色" }));
+  expect(screen.getByRole("tab", { name: "角色权限（1）" })).toBeInTheDocument();
+  expect(screen.queryByText(retired.name)).not.toBeInTheDocument();
+  expect(screen.getByText("历史权限 · 只读（1 项）")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("tab", { name: "授权对象" }));
+  fireEvent.click(screen.getByRole("button", { name: "分配此角色" }));
+  const bindingDialog = await modalTitled("授权配置");
+  expect(bindingDialog.queryByRole("checkbox", { name: retired.name })).not.toBeInTheDocument();
+  expect(bindingDialog.getByText(/共 1 项权限（可授予 1 项）/)).toBeInTheDocument();
+  fireEvent.click(bindingDialog.getByRole("button", { name: /^取\s*消$/ }));
+  fireEvent.click(screen.getByRole("tab", { name: "授权管理" }));
+  fireEvent.click(screen.getByText("高级：人员例外"));
+  fireEvent.click(await screen.findByRole("button", { name: "人员额外授予 / 禁止" }));
+  const exceptionDialog = await modalTitled("人员例外配置");
+  expect(exceptionDialog.queryByRole("radio", { name: retired.name })).not.toBeInTheDocument();
+  expect(exceptionDialog.getByRole("radio", { name: "查看本人项目" })).toBeInTheDocument();
+}, 30000);
+
+it("still opens a deep-linked historical permission detail drawer while hidden in the locator table", async () => {
+  const retired = catalogPermission({ code: "annotation.manage_all_projects", name: "管理全部项目与立项（历史）", object: "project", action: "legacy_manage_all", integration_status: "historical", deprecated: true, supported_scopes: ["all"], page_key: "projects" });
+  window.history.replaceState(null, "", "/permissions?tab=locator&code=annotation.manage_all_projects");
+  get.mockResolvedValue(ok({ ...base, catalog: [...catalog, retired] }));
+  render(<AppProviders><PermissionManagementPage canManage={false} /></AppProviders>);
+  expect(await screen.findByRole("region", { name: "使用情况" })).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: retired.name })).not.toBeInTheDocument();
+  expect(screen.getByText("历史权限 · 只读")).toBeInTheDocument();
+});

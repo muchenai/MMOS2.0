@@ -1,5 +1,5 @@
 from contextlib import suppress
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import PermissionDenied
@@ -24,6 +24,7 @@ from ..models import (
 from ..project_roles import operator_filter
 from .personnel_loans import _authorize_historical_project
 from .personnel_reconciliation import (
+    DATA_QUALITY_CASE_REASONS,
     NON_COVERAGE_CASE_REASONS,
     current_anomaly_case_rows,
     current_case_observations,
@@ -33,7 +34,7 @@ from .personnel_reconciliation import (
 from .personnel_routing import with_live_routes
 from .personnel_scheduling import SchedulingVerificationRequired
 from .personnel_scheduling_access import active_schedule_actor
-from .personnel_scheduling_state import day_start, schedule_today
+from .personnel_scheduling_state import BUSINESS_ZONE, day_start, schedule_today, source_dict
 
 COORDINATION_PERMISSIONS = (
     "annotation.view_project",
@@ -48,10 +49,17 @@ def coordination_allowed(actor):
 
 def schedule_target(*, case_id=None, arrangement_id=None, project_id=None, intern=False, view=""):
     """记录类页签统一在在项人员页；调休记录用 view=rests 打开。"""
-    key, value = ("case_id", case_id) if case_id else ("arrangement_id", arrangement_id)
     view = "rests" if intern else view
-    query = (f"view={view}&" if view else "") + f"{key}={value}"
-    return f"/project-people?{query}" + (f"&project_id={project_id}" if project_id else "")
+    parts = []
+    if view:
+        parts.append(f"view={view}")
+    if case_id:
+        parts.append(f"case_id={case_id}")
+    elif arrangement_id is not None or not view:
+        parts.append(f"arrangement_id={arrangement_id}")
+    if project_id:
+        parts.append(f"project_id={project_id}")
+    return f"/project-people?{'&'.join(parts)}"
 
 
 def _schedule_todos(actor, *, counts_only, authorization=None, category=None):
@@ -123,6 +131,21 @@ def _return_todos(actor, person_id, *, counts_only):
         )
 
 
+def _arrangement_created_at(plan, source, created_at_by_request):
+    req_item_id = source.get("request_item_id")
+    if isinstance(req_item_id, int) and not isinstance(req_item_id, bool):
+        created = created_at_by_request.get(req_item_id)
+        if created is not None:
+            return created
+    for key in ("requested_at", "created_at", "confirmed_at", "decided_at"):
+        raw = source.get(key)
+        if isinstance(raw, str) and raw.strip():
+            with suppress(ValueError):
+                parsed = datetime.fromisoformat(raw.strip())
+                return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=BUSINESS_ZONE)
+    return day_start(plan.starts_on)
+
+
 def _arrangement_todos(
     actor,
     person_id,
@@ -190,7 +213,11 @@ def _arrangement_todos(
         # all_except_self the current PM/PA project is excluded and the historical
         # self-read fallback also denies it (see _visible_output_cases).
         allowed_cases &= ~Q(project_id__in=projects)
-    coordination = ~backfill & ~Q(reason__in=NON_COVERAGE_CASE_REASONS, using_pm_id__isnull=False)
+    coordination = (
+        ~backfill
+        & ~Q(reason__in=NON_COVERAGE_CASE_REASONS, using_pm_id__isnull=False)
+        & ~Q(reason__in=DATA_QUALITY_CASE_REASONS)
+    )
     cases = cases.filter((coordination if coord else Q(pk__in=[])) | (backfill & allowed_cases))
     if inbox or counts_only:
         # Avoid loading/checking pending requests per observation when the case's
@@ -216,27 +243,35 @@ def _arrangement_todos(
     created_at_by_request = {}
     if not counts_only and not workspace:
         request_item_ids = {
-            source.get("request_item_id")
+            req_item_id
             for plan in plans
-            for source in [plan.source]
-            if source.get("request_item_id")
+            for source in [source_dict(plan.source)]
+            for req_item_id in [source.get("request_item_id")]
+            if isinstance(req_item_id, int) and not isinstance(req_item_id, bool)
         }
-        created_at_by_request = dict(
-            PersonnelScheduleItem.objects.filter(pk__in=request_item_ids).values_list(
-                "pk", "created_at"
+        created_at_by_request = (
+            dict(
+                PersonnelScheduleItem.objects.filter(pk__in=request_item_ids).values_list(
+                    "pk", "created_at"
+                )
             )
+            if request_item_ids
+            else {}
         )
     for plan in plans:
-        source = plan.source
+        source = source_dict(plan.source)
         project_id = source.get("original_project_id")
         if not project_id or not source.get("original_pm_id"):
             continue
         try:
             if "historical_evidence" in source:
-                dates = (
-                    plan.starts_on,
-                    plan.ends_on or date.fromisoformat(source["verified_through"]),
+                verified_through = source.get("verified_through")
+                end_day = plan.ends_on or (
+                    date.fromisoformat(verified_through)
+                    if isinstance(verified_through, str) and verified_through
+                    else plan.starts_on
                 )
+                dates = (plan.starts_on, end_day)
                 pm = source["original_pm_id"]
                 _authorize_historical_project(actor, project_id, pm, "confirm", dates)
             else:
@@ -264,7 +299,7 @@ def _arrangement_todos(
             project_id=project_id,
             represented_pm_id=pm,
             version=plan.version,
-            created_at=created_at_by_request[source["request_item_id"]],
+            created_at=_arrangement_created_at(plan, source, created_at_by_request),
             historical="historical_evidence" in source,
             target_url=schedule_target(arrangement_id=plan.pk, project_id=project_id),
         )
