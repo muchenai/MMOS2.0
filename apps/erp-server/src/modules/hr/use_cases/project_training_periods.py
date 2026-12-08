@@ -16,6 +16,7 @@ from modules.iam import services as iam
 from modules.organization import services as organization
 
 from ..models import OnboardingHandoff, ProjectTrainingPolicyRevision
+from ..project_training_schemas import MAX_TRAINING_POLICY_DAYS
 
 
 def require_training_actor(actor):
@@ -198,8 +199,8 @@ def training_policy(actor, project_id):
 def save_training_policy(actor, project_id, *, days, expected_version):
     if not training_permission(actor, "hr.configure_project_training"):
         raise PermissionDenied
-    if type(days) is not int or days < 1 or days > 2**63 - 1:
-        raise HttpError(422, "培训天数须为正整数")
+    if type(days) is not int or days < 1 or days > MAX_TRAINING_POLICY_DAYS:
+        raise HttpError(422, f"请填写 1～{MAX_TRAINING_POLICY_DAYS} 之间的正整数")
     project = Project.objects.select_for_update().filter(pk=project_id).first()
     if project is None:
         raise HttpError(404, "未找到项目")

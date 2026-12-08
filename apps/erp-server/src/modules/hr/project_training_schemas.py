@@ -28,8 +28,11 @@ class TrainingPolicyListOut(Schema):
     items: list[TrainingPolicyItem]
 
 
+MAX_TRAINING_POLICY_DAYS = 365
+
+
 class TrainingPolicyInput(StrictSchema):
-    days: StrictInt = Field(ge=1, le=2**63 - 1)
+    days: StrictInt = Field(ge=1, le=MAX_TRAINING_POLICY_DAYS)
     expected_version: int = Field(ge=0)
 
 

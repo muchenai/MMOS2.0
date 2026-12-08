@@ -42,6 +42,7 @@ it('submits row and registry CAS once and preserves edits on conflict without ch
   fireEvent.change(dialog.getByLabelText('类型名称'), { target: { value: '再次改名' } });
   const save = dialog.getByRole('button', { name: '保存类型' }); fireEvent.click(save); fireEvent.click(save);
   await screen.findByText('字典已变更'); expect(patch).toHaveBeenCalledTimes(1);
+  expect(screen.getByText('类型已更新。请记录修改，关闭窗口并刷新后重试。')).toBeInTheDocument();
   expect(patch.mock.calls[0][1]).toMatchObject({ params: { path: { type_id: 1 } }, body: { name: '再次改名', aliases: ['方案一'], enabled: true, notes: '备注', registry_version: 8, version: 3 } });
   expect(dialog.getByLabelText('类型名称')).toHaveValue('再次改名'); expect(patch.mock.calls[0][1].body).not.toHaveProperty('billing_key');
 });
@@ -121,4 +122,13 @@ it('clears the editor on a 401 mutation result', async () => {
 it('closes an editor immediately when its explicit capability prop is revoked', async () => {
   const view = mount(); await edit(); view.rerender(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}><OutputPersonTypeSettings allowManage={false} /></ConfigProvider></AppProviders>);
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument(); expect(screen.queryByRole('button', { name: '新增类型' })).not.toBeInTheDocument();
+});
+it('shows only duplicate-name reason without stale-version guidance on 409 name conflict', async () => {
+  post.mockResolvedValue(fail(409, '名称或别名已被其他类型使用；历史别名不可转移'));
+  mount();
+  fireEvent.click(await screen.findByRole('button', { name: '新增类型' }));
+  fireEvent.change(screen.getByLabelText('类型名称'), { target: { value: '兼职' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存类型' }));
+  expect(await screen.findByText('名称或别名已被其他类型使用；历史别名不可转移')).toBeInTheDocument();
+  expect(screen.queryByText('类型已更新。请记录修改，关闭窗口并刷新后重试。')).not.toBeInTheDocument();
 });

@@ -5,13 +5,25 @@ import { DatePicker } from '@mmos/ui';
 import dayjs from 'dayjs';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
 import { api, ApiError, options, type Schema } from '../../features/projects/api';
-import { pickFields, requirementGroups, type Field } from '../../features/projects/fieldDefinitions';
+import { pickFields, requirementGroups, safeLink, type Field } from '../../features/projects/fieldDefinitions';
 import { recognizeRequirement } from '../../features/projects/recognizeRequirement';
 import styles from './index.module.css';
 
 type Props = { navigate: (path: string) => void; canViewList: boolean; canViewCreatedRecord: boolean };
 type Choice = { id: number; title: string };
 const allFields = requirementGroups.flatMap(group => group.fields);
+const REQUIREMENT_CODE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
+const REQUIREMENT_CODE_MESSAGE = '仅限字母、数字、连字符，以字母或数字开头';
+
+function validHttpUrl(raw: string): boolean {
+  if (!safeLink(raw) || /\s/.test(raw)) return false;
+  try {
+    const { hostname } = new URL(raw);
+    return hostname === 'localhost' || hostname.includes('.') || hostname.startsWith('[');
+  } catch {
+    return false;
+  }
+}
 const sections = [
   { title: '业务信息', fields: ['business_type', 'pricing_method', 'confidentiality_level', 'business_tags', 'languages', 'expires_at', 'domain_knowledge', 'tool_capabilities'] },
   { title: '人员需求', fields: ['headcount', 'personnel_level', 'expected_city', 'accepts_part_time', 'resource_start_date', 'resource_end_date', 'daily_hours', 'personnel_profile'] },
@@ -38,6 +50,7 @@ function CreateForm({ onBack, onSaved, submitRequest }: {
   const [error, setError] = useState('');
   const [recognizing, setRecognizing] = useState(false);
   const recognition = useRef(0);
+  const errorRef = useRef<HTMLDivElement>(null);
   useEffect(() => () => { recognition.current += 1; }, []);
   useEffect(() => {
     const controller = new AbortController();
@@ -85,6 +98,7 @@ function CreateForm({ onBack, onSaved, submitRequest }: {
     try { onSaved(await submitRequest(values)); }
     catch (cause) {
       setError(cause instanceof Error ? cause.message : '创建失败');
+      let mappedToField = false;
       if (cause instanceof ApiError) {
         if (cause.status === 422 && cause.message === '客户已停用，请重新选择') {
           recognition.current += 1;
@@ -97,11 +111,36 @@ function CreateForm({ onBack, onSaved, submitRequest }: {
           name: issue.name,
           errors: [['missing', 'string_too_short'].includes(issue.type)
             ? `请填写${allFields.find(field => field.name === issue.name)?.label ?? issue.name}`
-            : '格式或取值不符合要求'],
+            : issue.name === 'requirement_code' && issue.type === 'string_pattern_mismatch'
+              ? REQUIREMENT_CODE_MESSAGE
+              : '格式或取值不符合要求'],
         }));
         if (cause.message.includes('需求名称')) issues.push({ name: 'name', errors: [cause.message] });
+        if (cause.message.includes('需求 ID')) issues.push({ name: 'requirement_code', errors: [cause.message] });
         if (cause.message.includes('截止时间')) issues.push({ name: 'expires_at', errors: [cause.message] });
-        form.setFields(issues);
+        if (cause.message.includes('文档链接')) issues.push({ name: 'rule_document_url', errors: [cause.message] });
+        if (cause.message.includes('结束日期')) issues.push({ name: 'resource_end_date', errors: [cause.message] });
+        if (cause.message.includes('客户')) issues.push({ name: 'customer_id', errors: [cause.message] });
+        if (issues.length) {
+          form.setFields(issues);
+          const firstField = issues[0].name;
+          mappedToField =
+            firstField === 'requirement_code'
+            || firstField === 'customer_id'
+            || allFields.some(field => field.name === firstField);
+          if (mappedToField) {
+            try {
+              form.scrollToField(firstField, { block: 'center' });
+            } catch {
+              mappedToField = false;
+            }
+          }
+        }
+      }
+      if (!mappedToField) {
+        requestAnimationFrame(() => {
+          errorRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+        });
       }
     } finally { setSaving(false); }
   };
@@ -110,19 +149,37 @@ function CreateForm({ onBack, onSaved, submitRequest }: {
     const full = ['daily_hours', 'personnel_profile', 'rule_document_url'].includes(name);
     const wide = ['domain_knowledge', 'tool_capabilities', 'target_efficiency', 'target_accuracy'].includes(name);
     return <div key={name} data-field-key={name} className={full ? styles.full : wide ? styles.wide : undefined}>
-      <Form.Item name={name} label={field.label} rules={[
-        ...(field.required ? [{ required: true, whitespace: true, message: `请填写${field.label}` }] : []),
-        ...(field.kind === 'number' ? [{ validator: (_: unknown, value: unknown) =>
-          value == null || value === '' || (/^\d+$/.test(String(value)) && Number(value) >= 1 && Number(value) <= 2147483647)
-            ? Promise.resolve() : Promise.reject(new Error('请填写有效人数')) }] : []),
-      ]}>
+      <Form.Item
+        name={name}
+        label={field.label}
+        dependencies={name === 'resource_end_date' ? ['resource_start_date'] : undefined}
+        rules={[
+          ...(field.required ? [{ required: true, whitespace: true, message: `请填写${field.label}` }] : []),
+          ...(field.kind === 'number' ? [{ validator: (_: unknown, value: unknown) =>
+            value == null || value === '' || (/^\d+$/.test(String(value)) && Number(value) >= 1 && Number(value) <= 2147483647)
+              ? Promise.resolve() : Promise.reject(new Error('请填写有效人数')) }] : []),
+          ...(field.kind === 'url' ? [{ validator: (_: unknown, value: unknown) => {
+            const text = String(value ?? '').trim();
+            return !text || validHttpUrl(text)
+              ? Promise.resolve()
+              : Promise.reject(new Error('文档链接须为有效 HTTP(S) 地址'));
+          } }] : []),
+          ...(name === 'resource_end_date' ? [{ validator: (_: unknown, value: unknown) => {
+            const start = form.getFieldValue('resource_start_date');
+            if (!start || !value) return Promise.resolve();
+            return dayjs(value as string).format('YYYY-MM-DD') < dayjs(start as string).format('YYYY-MM-DD')
+              ? Promise.reject(new Error('结束日期不能早于开始日期'))
+              : Promise.resolve();
+          } }] : []),
+        ]}
+      >
         {fieldControl(field)}
       </Form.Item>
     </div>;
   };
   return <div className={styles.page}>
     <header className={styles.header}><Button type="text" icon={<ArrowLeftOutlined />} aria-label="返回" onClick={onBack} /><h1>创建需求</h1></header>
-    {error && <Alert className={styles.error} type="error" showIcon title={error} />}
+    {error && <div ref={errorRef} className={styles.error}><Alert type="error" showIcon title={error} /></div>}
     <Form form={form} name="requirement-create" layout="vertical" onFinish={values => void submit(values)} disabled={saving} requiredMark scrollToFirstError>
       <div className={styles.layout}>
         <aside className={styles.source}>
@@ -132,7 +189,26 @@ function CreateForm({ onBack, onSaved, submitRequest }: {
         </aside>
         <div className={styles.formPanel}>
           <section className={styles.section}><h2>客户与需求</h2><div className={styles.grid}>
-            <div data-field-key="requirement_code"><Form.Item name="requirement_code" label="需求 ID"><Input maxLength={64} /></Form.Item></div>
+            <div data-field-key="requirement_code">
+              <Form.Item
+                name="requirement_code"
+                label="需求 ID"
+                rules={[
+                  {
+                    validator: (_: unknown, value: unknown) => {
+                      const text = String(value ?? '').trim();
+                      if (!text) return Promise.resolve();
+                      if (text.length > 64) return Promise.reject(new Error('需求 ID 最多 64 个字符'));
+                      return REQUIREMENT_CODE_PATTERN.test(text)
+                        ? Promise.resolve()
+                        : Promise.reject(new Error(REQUIREMENT_CODE_MESSAGE));
+                    },
+                  },
+                ]}
+              >
+                <Input maxLength={64} />
+              </Form.Item>
+            </div>
             <div data-field-key="customer_id"><Form.Item name="customer_id" label="客户" rules={[{ required: true, message: '请选择客户' }]}>
               <Select showSearch={{ filterOption: false, onSearch: setQuery }} allowClear placeholder="请选择客户" options={customers.map(item => ({ value: item.id, label: item.title }))} />
             </Form.Item></div>
@@ -161,6 +237,7 @@ export function RequirementCreatePage({ navigate, canViewList, canViewCreatedRec
     }
     normalized.headcount = values.headcount == null || values.headcount === '' ? null : Number(values.headcount);
     normalized.accepts_part_time = values.accepts_part_time === 'yes' || values.accepts_part_time === true ? true : values.accepts_part_time === 'no' || values.accepts_part_time === false ? false : null;
+    if (typeof normalized.rule_document_url === 'string') normalized.rule_document_url = normalized.rule_document_url.trim();
     const body = { ...pickFields(requirementGroups.flatMap(group => group.fields), normalized), customer_id: Number(values.customer_id), source_text: String(values.source_text ?? ''), requirement_code: String(values.requirement_code ?? '').trim() || null, idempotency_key: key.current } as Schema['RequirementCreateInput'];
     inFlight.current = api.saveRequirement(body).catch(cause => {
       // Definitive validation failures permit a corrected request; transport failures retain the key.

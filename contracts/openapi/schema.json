@@ -74163,7 +74163,7 @@
         "additionalProperties": false,
         "properties": {
           "days": {
-            "maximum": 9223372036854775807,
+            "maximum": 365,
             "minimum": 1,
             "title": "Days",
             "type": "integer"
