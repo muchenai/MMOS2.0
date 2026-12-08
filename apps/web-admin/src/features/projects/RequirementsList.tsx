@@ -158,6 +158,8 @@ export function RequirementsList({
                   {
                     title: "操作",
                     key: "actions",
+                    fixed: "right" as const,
+                    width: 150,
                     render: (_: unknown, row: Schema["RequirementListItem"]) =>
                       canPmoInitiate && row.status === "AVAILABLE" ? (
                         <Button onClick={() => setPmoRequirement({ id: row.id, version: row.version, label: row.name })}>发起立项申请</Button>

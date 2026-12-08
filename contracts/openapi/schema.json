@@ -55480,12 +55480,22 @@
             "title": "Instance Code",
             "type": "string"
           },
+          "source_company_name": {
+            "default": "",
+            "title": "Source Company Name",
+            "type": "string"
+          },
           "source_id": {
             "title": "Source Id",
             "type": "integer"
           },
           "source_status": {
             "title": "Source Status",
+            "type": "string"
+          },
+          "source_tenant_key": {
+            "default": "",
+            "title": "Source Tenant Key",
             "type": "string"
           },
           "state": {
@@ -55656,6 +55666,11 @@
           "company_id": {
             "title": "Company Id",
             "type": "integer"
+          },
+          "company_name": {
+            "default": "",
+            "title": "Company Name",
+            "type": "string"
           },
           "enabled": {
             "title": "Enabled",
@@ -65252,10 +65267,32 @@
             "title": "Confidentiality Level",
             "type": "string"
           },
+          "customer_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Code"
+          },
           "customer_id": {
             "exclusiveMinimum": 0,
             "title": "Customer Id",
             "type": "integer"
+          },
+          "customer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Name"
           },
           "daily_hours": {
             "default": "",
@@ -74810,9 +74847,19 @@
             "title": "Output Binding Valid",
             "type": "boolean"
           },
+          "project_code": {
+            "default": "",
+            "title": "Project Code",
+            "type": "string"
+          },
           "project_id": {
             "title": "Project Id",
             "type": "integer"
+          },
+          "project_name": {
+            "default": "",
+            "title": "Project Name",
+            "type": "string"
           },
           "project_status": {
             "title": "Project Status",

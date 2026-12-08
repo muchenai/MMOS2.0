@@ -152,9 +152,11 @@ it('supports several people and departments, preserves searched labels while sea
 });
 
 it('allows both extra selections to be empty while enabled', async () => {
-  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/options') ? { people: [], departments: [] } : [{ ...config, person_ids: [], department_ids: [], people: [], departments: [] }])));
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/options') ? { people: [], departments: [] } : [{ ...config, tenant_name: '', person_ids: [], department_ids: [], people: [], departments: [] }])));
   render(<App><ProjectGroupSettings capabilities={caps} /></App>);
   fireEvent.click(await screen.findByRole('button', { name: '保存配置' }));
+  expect(screen.getByText('合成公司')).toBeVisible();
+  expect(screen.queryByText(/合成公司 \//)).not.toBeInTheDocument();
   await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
   expect(put.mock.calls[0][1].body).toMatchObject({ enabled: true, person_ids: [], department_ids: [] });
 });

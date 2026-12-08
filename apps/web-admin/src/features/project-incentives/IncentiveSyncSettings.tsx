@@ -44,7 +44,7 @@ function SourcePanel() {
     <Space wrap><Typography.Title level={3}>审批来源</Typography.Title><Button onClick={() => setCreating(!creating)}>{creating ? '取消新增' : '新增来源'}</Button></Space>
     {creating && <CreateSource onSaved={() => { setCreating(false); state.reload(); }} onDenied={state.deny} />}
     {!source ? <Typography.Text type="secondary">尚未配置来源，新增后默认停用。</Typography.Text> : <>
-      <Select aria-label="审批来源" value={source.id} onChange={setSelected} options={state.data.map(item => ({ value: item.id, label: `公司 #${item.company_id} / ${item.tenant_key}` }))} />
+      <Select aria-label="审批来源" value={source.id} onChange={setSelected} options={state.data.map(item => ({ value: item.id, label: [item.company_name || '未命名公司', item.tenant_key].filter(Boolean).join(' / ') }))} />
       <SourceEditor key={`${source.id}:${source.generation}`} source={source} onSaved={state.reload} onDenied={state.deny} />
       <IncentiveBackfill key={`backfill:${source.id}:${source.generation}`} source={source} onDenied={state.deny} />
     </>}
@@ -112,8 +112,9 @@ function JobPage({ page, setPage, allowRetry }: { page: number; setPage: (page: 
     {notice && <Alert type="success" showIcon title={notice} />}
     <MutationError error={mutation.error} reload={state.reload} />
     <Space><Typography.Text type="secondary">共 {state.data.total} 条任务</Typography.Text><Button disabled={mutation.pending} onClick={state.reload}>刷新任务</Button></Space>
-    <Table<IncentiveJob> size="small" rowKey="id" dataSource={state.data.items} pagination={false} scroll={{ x: 780 }} columns={[
-      { title: '审批实例', dataIndex: 'instance_code' }, { title: '来源', dataIndex: 'source_id', width: 70 },
+    <Table<IncentiveJob> size="small" rowKey="id" dataSource={state.data.items} pagination={false} scroll={{ x: 880 }} columns={[
+      { title: '审批实例', dataIndex: 'instance_code' },
+      { title: '来源', key: 'source', width: 200, render: (_, row) => [row.source_company_name, row.source_tenant_key].filter(Boolean).join(' / ') || '—' },
       { title: '状态', dataIndex: 'state', render: (value: string) => <Tag color={value === 'FAILED' ? 'error' : 'default'}>{labels[value] ?? '状态待核实'}</Tag> },
       { title: '尝试次数', dataIndex: 'attempt_count', width: 90 }, { title: '异常原因', dataIndex: 'error_code', render: incentiveFailure },
       { title: '更新时间', dataIndex: 'updated_at', render: incentiveTime },

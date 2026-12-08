@@ -16,6 +16,7 @@ router = Router(tags=["project-incentives"])
 class ProjectIncentiveSourceOut(Schema):
     id: int
     company_id: int
+    company_name: str = ""
     app_id: str
     tenant_key: str
     approval_code: str
@@ -58,6 +59,8 @@ def source_options(request):
 class ProjectIncentiveJobOut(Schema):
     id: int
     source_id: int
+    source_company_name: str = ""
+    source_tenant_key: str = ""
     instance_code: str
     state: str
     source_status: str

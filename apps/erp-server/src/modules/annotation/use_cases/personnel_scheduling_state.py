@@ -1,5 +1,7 @@
 """Shared date, eligibility, audit, and occupation rules for personnel scheduling."""
 
+import json
+from contextlib import suppress
 from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
 
@@ -220,12 +222,26 @@ def covering_secondments(query, day):
     )
 
 
+def source_dict(value) -> dict:
+    """Safely normalize PersonnelArrangement.source JSONField to a dict."""
+    if isinstance(value, dict):
+        return value
+    if isinstance(value, str):
+        text = value.strip()
+        if text.startswith("{"):
+            with suppress(ValueError, TypeError):
+                parsed = json.loads(text)
+                if isinstance(parsed, dict):
+                    return parsed
+    return {}
+
+
 def is_overdue_loan(plan, day=None):
     """A current loan whose planned end has passed but which has not been returned."""
     return (
         plan.kind == "SECONDMENT"
         and plan.status == "ACTIVE"
-        and "historical_evidence" not in (plan.source or {})
+        and "historical_evidence" not in source_dict(plan.source)
         and plan.ends_on is not None
         and plan.ends_on < (day or schedule_today())
     )

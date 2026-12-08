@@ -531,3 +531,18 @@ it("renders the dedicated quotation list columns and empty state", async () => {
     "项目编号", "项目名称", "PM", "计价方式", "单价（CNY）", "报价次数", "项目状态", "报价状态", "更新时间", "操作",
   ]);
 });
+
+it("formats trailing zero unit prices cleanly on the quotation list while preserving precision", async () => {
+  get.mockResolvedValue(ok({
+    count: 2,
+    summary: {},
+    items: [
+      { ...row, project_id: 12, unit_price: "234.000000" },
+      { ...row, project_id: 13, project_code: "P-13", unit_price: "0.123456" },
+    ],
+  }));
+  mount("/quotations");
+  expect(await screen.findByText("234.00")).toBeInTheDocument();
+  expect(screen.getByText("0.123456")).toBeInTheDocument();
+  expect(screen.queryByText("234.000000")).not.toBeInTheDocument();
+});

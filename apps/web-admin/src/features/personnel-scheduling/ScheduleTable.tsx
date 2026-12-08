@@ -3,6 +3,7 @@ import { Alert, Button, Drawer, Space, Table, Typography } from 'antd';
 import { HolderOutlined } from '@ant-design/icons';
 import type { TableColumnsType } from 'antd';
 import { formatDateTime } from '../../shared/presentation/dateTime';
+import { outputSyncErrorLabel } from '../output/presentation';
 import { ResourceState } from '../projects/ResourceState';
 import { useResource } from '../projects/useResource';
 import { schedulingApi, type Project, type Query, type Row } from './api';
@@ -84,6 +85,7 @@ function ListResults({
     [selecting, setSelecting] = useState(false);
   const [retryingNoticeId, setRetryingNoticeId] = useState<number | null>(null);
   const [noticeFeedback, setNoticeFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [failedProjectsExpanded, setFailedProjectsExpanded] = useState(false);
   const selectController = useRef<AbortController | null>(null);
   useEffect(() => () => selectController.current?.abort(), []);
   const queryKey = JSON.stringify(query);
@@ -250,23 +252,46 @@ function ListResults({
         />
       )}
       {view === 'cases' && state.data.source_sync && (
-        state.data.source_sync.failed_project_names?.length ? (
-          <Alert
-            className="ps-refresh-banner"
-            type="warning"
-            showIcon
-            title={`产出来源最近一次同步失败（${state.data.source_sync.failed_project_names.join('、')}）`}
-            description={
-              <>
-                已保留上次成功数据
-                {state.data.source_sync.last_success_at
-                  ? `，数据截至 ${formatDateTime(state.data.source_sync.last_success_at)}`
-                  : '（尚无历史成功同步记录）'}
-                {state.data.source_sync.latest_error_code && ` · 失败原因：${state.data.source_sync.latest_error_code}`}
-              </>
-            }
-          />
-        ) : state.data.source_sync.last_success_at ? (
+        state.data.source_sync.failed_project_names?.length ? (() => {
+          const failedNames = state.data.source_sync.failed_project_names;
+          const collapsible = failedNames.length > 3;
+          const visibleNames = collapsible && !failedProjectsExpanded ? failedNames.slice(0, 3) : failedNames;
+          const errorLabel = state.data.source_sync.latest_error_code
+            ? outputSyncErrorLabel(state.data.source_sync.latest_error_code)
+            : '';
+          return (
+            <Alert
+              className="ps-refresh-banner"
+              type="warning"
+              showIcon
+              title={
+                <>
+                  产出来源最近一次同步失败（{visibleNames.join('、')}
+                  {collapsible && !failedProjectsExpanded ? ` 等 ${failedNames.length} 个项目` : ''}）
+                  {collapsible && (
+                    <Button
+                      type="link"
+                      size="small"
+                      style={{ padding: '0 4px', height: 'auto' }}
+                      onClick={() => setFailedProjectsExpanded((value) => !value)}
+                    >
+                      {failedProjectsExpanded ? '收起' : '展开全部'}
+                    </Button>
+                  )}
+                </>
+              }
+              description={
+                <>
+                  已保留上次成功数据
+                  {state.data.source_sync.last_success_at
+                    ? `，数据截至 ${formatDateTime(state.data.source_sync.last_success_at)}`
+                    : '（尚无历史成功同步记录）'}
+                  {errorLabel && ` · 失败原因：${errorLabel}`}
+                </>
+              }
+            />
+          );
+        })() : state.data.source_sync.last_success_at ? (
           <Alert
             className="ps-refresh-banner"
             type="info"

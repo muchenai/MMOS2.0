@@ -50,6 +50,7 @@ it("pins the project header and its data cells on the acceptance list", async ()
   render(<AppProviders><AcceptancePage canCreate={false} navigate={vi.fn()} /></AppProviders>);
   expect(await screen.findByRole("columnheader", { name: "项目" })).toHaveClass("ant-table-cell-fix-start");
   expect(screen.getByRole("button", { name }).closest("td")).toHaveClass("ant-table-cell-fix-start");
+  expect(screen.getByRole("columnheader", { name: "操作" })).toHaveClass("ant-table-cell-fix-end");
 });
 
 it("copies the full project name directly without triggering either navigation", async () => {
@@ -210,4 +211,5 @@ it("exposes tax details and tax correction inside the detail modal in GRANULAR m
   expect(within(modal).getByText("6.79")).toBeInTheDocument();
   expect(within(modal).getByText("113.21")).toBeInTheDocument();
   expect(within(modal).getByRole("button", { name: "更正验收税额" })).toBeInTheDocument();
+  expect(within(modal).queryByText("— 至 —")).not.toBeInTheDocument();
 });

@@ -227,7 +227,7 @@ function RequirementForm({
           </Form.Item>
         )}
         {current ? (
-          <p>客户编号：{current.customer_id}（不可修改）</p>
+          <p>客户：{[current.customer_name, current.customer_code].filter(Boolean).join(" · ") || "已关联客户"}（不可修改）</p>
         ) : (
           <Form.Item
             name="customer_id"
@@ -360,7 +360,7 @@ export function RequirementDetail({
       {canPmoInitiate && pmoRequirement && <PmoApplicationPicker requirement={pmoRequirement} navigate={navigate} onClose={() => { setPmoRequirement(undefined); state.reload(); }} />}
       {relist.error && <Alert type="error" title={relist.error.message} />}
       {row.status === "OFFLINE" && <Alert type="warning" title="需求已下架，无法再承接"
-        description={<>{row.unpublish_source === "DEADLINE" ? "截止自动下架" : "手动下架"}：{row.unpublish_reason}
+        description={<>{row.unpublish_source === "DEADLINE" ? "截止自动下架" : "手动下架"}{row.unpublish_reason?.trim() ? `：${row.unpublish_reason.trim()}` : ""}
           {row.unpublished_at && <> · 下架时间：<DateTimeValue value={row.unpublished_at} /></>}</>} />}
       <Modal title="下架需求" open={unpublishOpen && !!row.can_unpublish} destroyOnHidden
         okText="确认下架" cancelText="取消" confirmLoading={unpublish.pending}
