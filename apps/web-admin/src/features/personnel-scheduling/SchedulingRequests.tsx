@@ -3,6 +3,7 @@ import type { TableColumnsType } from 'antd';
 import { Tag } from 'antd';
 import type { Row } from './api';
 import { inclusiveCalendarDays, label } from './labels';
+import { DATA_QUALITY_CASE_REASONS } from './ReconciliationPanel';
 
 export function renderPersonnelIdentity(row: Row, showKind = false, name?: ReactNode, match?: ReactNode) {
   return (
@@ -99,7 +100,12 @@ export const requestColumns: TableColumnsType<Row> = [
 export const reviewColumns: TableColumnsType<Row> = [
   personnelColumn,
   { title: '核实原因', width: 185, render: (_, r) => label(r.reason_detail || r.reason) },
-  { title: '实际用人 PM', width: 120, render: (_, r) => r.manager_name || '待核实' },
+  {
+    title: '实际用人 PM',
+    width: 120,
+    render: (_, r) =>
+      r.manager_name || (DATA_QUALITY_CASE_REASONS.has(r.reason) ? '待产出有效后核实' : '待核实'),
+  },
   periodColumn,
   {
     title: '未解决明细数',

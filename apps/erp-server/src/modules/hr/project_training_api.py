@@ -18,6 +18,7 @@ from .project_training_schemas import (
     ArrivalCandidatePage,
     CheckoutResolveInput,
     PersonalTrainingCheckout,
+    ProjectCandidatePage,
     ProjectTrainingAssessment,
     ProjectTrainingDetail,
     ProjectTrainingOut,
@@ -142,3 +143,21 @@ def repair_training_schedule(request, candidate_id: int):
 )
 def retry_training_writeback(request, candidate_id: int):
     return services.retry_training_writeback(request.auth, candidate_id)
+
+
+@router.get(
+    "projects/{project_id}/candidates",
+    response={200: ProjectCandidatePage, **ERRORS},
+    operation_id="projectCandidates",
+)
+def project_candidates(
+    request,
+    project_id: int,
+    q: str = "",
+    status: str = "",
+    page: Annotated[int, Field(ge=1)] = 1,
+    page_size: Annotated[int, Field(ge=1, le=100)] = 20,
+):
+    return services.project_candidates(
+        request.auth, project_id, q=q, status=status, page=page, page_size=page_size
+    )

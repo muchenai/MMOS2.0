@@ -93,6 +93,7 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
   const change = hasBusinessAccess(capabilities, 'hr.change_primary_assignment');
   const readHistoricalContracts = hasBusinessAccess(capabilities, 'hr.view_employmentcontract');
   const readOnboardingCases = hasBusinessAccess(capabilities, 'hr.view_onboarding_cases');
+  const readCandidates = hasBusinessAccess(capabilities, 'hr.view_onboarding_candidates');
   const readSensitiveDossier = hasBusinessAccess(capabilities, 'hr.view_person_sensitive_profile');
   const readDossierAttachments = hasBusinessAccess(capabilities, 'hr.view_person_material_attachments');
   const readApprovalRecords = canReadApprovals(capabilities);
@@ -137,7 +138,7 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
       children: <PersonAttendancePanel key={id} personId={id} canReadApprovalRecords={readApprovalRecords} navigate={navigate} attendanceState={viewState.attendance} onAttendanceChange={handleAttendanceChange} />,
     },
     ...(readOnboardingCases ? [{
-      key: 'recruitment', label: '招聘来源', children: <PersonRecruitmentPanel personId={id} source={source} navigate={navigate} />,
+      key: 'recruitment', label: '招聘来源', children: <PersonRecruitmentPanel personId={id} source={source} navigate={navigate} canViewCandidates={readCandidates} />,
     }] : []),
     ...(row?.feishu_source ? [{
       key: 'feishu-source', label: '飞书来源',

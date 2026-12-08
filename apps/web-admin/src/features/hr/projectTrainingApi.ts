@@ -16,7 +16,21 @@ export function parseTrainingDays(raw: unknown): number | null {
 
 export type CheckoutInput = components["schemas"]["TrainingCheckoutInput"];
 export type ProjectAssessmentInput = components["schemas"]["ProjectTrainingAssessment"];
+export type ProjectCandidatePage = components["schemas"]["ProjectCandidatePage"];
+export type ProjectCandidateItem = components["schemas"]["ProjectCandidateItem"];
 export const projectTrainingApi = {
+  projectCandidates: (
+    project_id: number,
+    query: { q?: string; status?: string; page?: number; page_size?: number },
+    signal: AbortSignal,
+  ) =>
+    result(
+      erpApi.GET("/api/v1/hr/projects/{project_id}/candidates", {
+        params: { path: { project_id }, query },
+        signal,
+      }),
+      false,
+    ),
   detail: (candidate_id: number, signal: AbortSignal) =>
     result(
       erpApi.GET("/api/v1/hr/candidates/{candidate_id}/project-training", {

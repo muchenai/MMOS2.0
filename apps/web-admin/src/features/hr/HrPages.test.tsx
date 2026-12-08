@@ -1275,3 +1275,63 @@ it('shows attendance subject mismatch warning even when metadata_status is READ 
   expect(await screen.findByText('飞书审批读取权限或请求被拒绝')).toBeInTheDocument();
   expect(screen.queryByText(/approval_read_rejected|approval_subject_unmatched/)).not.toBeInTheDocument();
 });
+
+it('isolates global candidate navigation, /hr/candidates routes, and person candidate links behind hr.view_onboarding_candidates', async () => {
+  const pmCaps: Capabilities = {
+    ...EMPTY_CAPABILITIES,
+    operations: {
+      'annotation.view_project': true,
+      'hr.view_people': true,
+      'hr.view_onboarding_cases': true,
+      'hr.assess_onboarding_candidates': true,
+      'hr.view_onboarding_candidates': false,
+      'hr.view_formal_candidate_register': false,
+    },
+  };
+  const items = buildNavigation({ capabilities: pmCaps, canReadAudit: false, approvalDefinitions: directoryItems });
+  const hrChildren = items.find(item => item.key === 'hr-management')?.children ?? [];
+  expect(hrChildren.some(item => item.key === '/hr/candidates')).toBe(false);
+
+  const deniedView = page('/hr/candidates', pmCaps);
+  expect(await screen.findByText(/权限|无权|无法访问/)).toBeInTheDocument();
+  deniedView.unmount();
+
+  const detailDenied = page('/hr/candidates/42', pmCaps);
+  expect(await screen.findByText(/权限|无权|无法访问/)).toBeInTheDocument();
+  detailDenied.unmount();
+
+  get.mockImplementation((path: string) => {
+    if (path === '/api/v1/hr/onboarding-samples') {
+      return Promise.resolve(ok([{
+        id: 10,
+        candidate_id: 42,
+        recruitment_number: 'R-42',
+        project: '隔离项目',
+        recruiter: '招聘甲',
+        training_passed_date: '2026-11-18',
+        account: { status: 'activated' },
+        contract_status: 'signed',
+      }]));
+    }
+    return Promise.resolve(ok(person));
+  });
+
+  const withoutCandidatePerm = render(
+    <AppProviders><PersonDetailPage id={7} capabilities={pmCaps} navigate={navigate} /></AppProviders>,
+  );
+  fireEvent.click(await screen.findByRole('tab', { name: '招聘来源' }));
+  expect(await screen.findByText('R-42')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '查看入职办理' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '查看候选记录' })).not.toBeInTheDocument();
+  withoutCandidatePerm.unmount();
+
+  const hrCaps: Capabilities = {
+    ...pmCaps,
+    operations: { ...pmCaps.operations, 'hr.view_onboarding_candidates': true },
+  };
+  render(<AppProviders><PersonDetailPage id={7} capabilities={hrCaps} navigate={navigate} /></AppProviders>);
+  fireEvent.click(await screen.findByRole('tab', { name: '招聘来源' }));
+  const linkBtn = await screen.findByRole('button', { name: '查看候选记录' });
+  fireEvent.click(linkBtn);
+  expect(navigate).toHaveBeenCalledWith('/hr/candidates/42');
+});

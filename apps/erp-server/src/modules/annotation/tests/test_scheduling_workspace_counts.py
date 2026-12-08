@@ -30,7 +30,7 @@ def test_schedule_case_reads_stay_batched_across_observations_and_revisions(rost
         case = PersonnelOutputCase.objects.create(
             project=roster.target,
             person_id=roster.worker.pk,
-            reason="ZERO_HOURS",
+            reason="MANAGEMENT_UNVERIFIED",
             starts_on=TODAY,
             ends_on=TODAY,
         )
@@ -41,12 +41,12 @@ def test_schedule_case_reads_stay_batched_across_observations_and_revisions(rost
                 source_key=key,
                 source_version=str(revision),
                 verified=True,
-                snapshot={"attendance_hours": "0"},
+                snapshot={"attendance_hours": "8"},
             )
             observation = PersonnelOutputObservation.objects.create(
                 project=roster.target,
                 person_id=roster.worker.pk,
-                reason="ZERO_HOURS",
+                reason="MANAGEMENT_UNVERIFIED",
                 work_date=TODAY,
                 source_key=key,
                 current=revision == 2,
@@ -75,3 +75,39 @@ def test_schedule_case_reads_stay_batched_across_observations_and_revisions(rost
         assert result == (1 if i == 0 else 5)
         measured.append(len(queries))
     assert measured[1] <= measured[0] + 1, measured
+
+
+def test_data_quality_cases_stay_in_workspace_reviews_but_leave_coordination_todos(roster):
+    actor = roster.receiver
+    actor.is_superuser = True
+    actor.save(update_fields=["is_superuser"])
+    for idx, reason in enumerate(("UNCONFIRMED", "SOURCE_INACTIVE", "ZERO_HOURS")):
+        case = PersonnelOutputCase.objects.create(
+            project=roster.target,
+            person_id=roster.worker.pk,
+            reason=reason,
+            starts_on=TODAY - timedelta(days=idx),
+            ends_on=TODAY - timedelta(days=idx),
+        )
+        evidence = PersonnelScheduleEvidence.objects.create(
+            source_system="project_output",
+            source_key=f"dq-{idx}",
+            source_version="1",
+            verified=False,
+            snapshot={"attendance_hours": "0" if reason == "ZERO_HOURS" else "8"},
+        )
+        observation = PersonnelOutputObservation.objects.create(
+            project=roster.target,
+            person_id=roster.worker.pk,
+            reason=reason,
+            work_date=TODAY - timedelta(days=idx),
+            source_key=f"dq-{idx}",
+            current=True,
+            evidence=evidence,
+        )
+        case.observations.add(observation)
+
+    assert services.scheduling_workspace(actor)["reviews"] == 3
+    assert services.scheduling_workspace(actor)["coordination"] == 0
+    assert services.personnel_schedule_todo_counts(actor)["coordination"] == 0
+    assert services.personnel_schedule_todos(actor) == []

@@ -373,6 +373,12 @@ def retry_training_writeback(actor, candidate_id):
     return execute(actor, candidate_id)
 
 
+def project_candidates(actor, project_id, *, q="", status="", page=1, page_size=20):
+    from .use_cases.project_training import project_candidates as execute
+
+    return execute(actor, project_id, q=q, status=status, page=page, page_size=page_size)
+
+
 def training_task_ids(actor, *, tab):
     from .use_cases.training_reminders import training_task_ids as execute
 

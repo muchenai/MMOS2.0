@@ -110,6 +110,10 @@ export function ProjectTrainingPanel({
 }: {
   row: Pick<CandidateDetail, "id" | "project_training" | "first_day_status" | "onboarding_id"> & {
     configured_training_days?: number | null;
+    candidate_status?: string | null;
+    writeback_state?: string | null;
+    writeback_error?: string | null;
+    can_retry_writeback?: boolean;
     onboarding_link_issue?: string | null;
     can_retry_training_link?: boolean;
   };
@@ -122,11 +126,27 @@ export function ProjectTrainingPanel({
   const training = row.project_training;
 
   if (!training) {
-    if (row.first_day_status === "岗前培训中放弃") {
-      return <Alert type="info" title="已主动放弃培训" />;
+    if (row.first_day_status === "岗前培训中放弃" || row.candidate_status === "pre_abandoned") {
+      return (
+        <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
+          <Alert type="info" title="已主动放弃培训" />
+          {row.can_retry_writeback && (
+            <Button
+              loading={mutation.pending}
+              onClick={() => void mutation.run(() => projectTrainingApi.retryWriteback(row.id), saved)}
+            >
+              重新同步到飞书
+            </Button>
+          )}
+          {mutation.error && <Alert type="error" title={mutation.error.message} />}
+        </Space>
+      );
     }
-    if (row.first_day_status?.startsWith("放弃到岗")) {
-      return <Alert type="info" title={row.first_day_status} />;
+    if (row.first_day_status?.startsWith("放弃到岗") || row.candidate_status === "abandoned") {
+      return <Alert type="info" title={row.first_day_status || "放弃到岗"} />;
+    }
+    if (row.candidate_status === "terminated") {
+      return <Alert type="warning" title="该候选人本次培训已退出" />;
     }
     const previewCount = Math.min(Math.max(row.configured_training_days ?? 3, 1), MAX_RENDERED_DAYS);
     const previewDays = Array.from({ length: previewCount }, (_, index) => index + 1);

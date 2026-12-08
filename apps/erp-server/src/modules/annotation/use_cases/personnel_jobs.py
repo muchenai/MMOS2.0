@@ -1,5 +1,8 @@
 """Beat discovers durable business facts. Every worker rechecks the fact under its lock."""
 
+from collections import defaultdict
+
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Exists, OuterRef, Q
 
@@ -13,6 +16,7 @@ from ..models import (
     PersonnelScheduleExecution,
     PersonnelScheduleNotice,
     Project,
+    SchedulingProjectManagerPeriod,
 )
 from .intern_rests import resume_intern_rest, start_intern_rest
 from .personnel_loans import expire_personnel_loan, start_personnel_loan
@@ -22,7 +26,11 @@ from .personnel_notices import (
     prepare_schedule_notices,
     system_event,
 )
-from .personnel_reconciliation import CROSS_PROJECT_HOURS, process_personnel_observations
+from .personnel_reconciliation import (
+    DATA_QUALITY_CASE_REASONS,
+    NON_COVERAGE_CASE_REASONS,
+    process_personnel_observations,
+)
 from .personnel_routing import live_route
 from .personnel_scheduling import SchedulingConflict, SchedulingVerificationRequired
 from .personnel_scheduling_state import (
@@ -244,32 +252,35 @@ def recover_personnel_schedules():
         return cached_coordinators
 
     open_cases = list(
-        PersonnelOutputCase.objects.filter(closed_at__isnull=True).exclude(
-            reason=CROSS_PROJECT_HOURS
-        )
+        PersonnelOutputCase.objects.filter(closed_at__isnull=True)
+        .exclude(reason__in=NON_COVERAGE_CASE_REASONS | DATA_QUALITY_CASE_REASONS)
+        .order_by("project_id", "pk")
     )
-    existing_case_keys = (
+    backfill_cases = []
+    coord_cases_by_project = defaultdict(list)
+    for case in open_cases:
+        if case.manager_id and case.using_pm_id and case.reason == "UNCOVERED":
+            backfill_cases.append(case)
+        else:
+            coord_cases_by_project[case.project_id].append(case)
+
+    existing_backfill_keys = (
         set(
             PersonnelScheduleEvent.objects.filter(
-                event_key__in=[f"case:{case.pk}" for case in open_cases]
+                event_key__in=[f"case:{case.pk}" for case in backfill_cases]
             ).values_list("event_key", flat=True)
         )
-        if open_cases
+        if backfill_cases
         else set()
     )
-    for case in open_cases:
+    for case in backfill_cases:
         event_key = f"case:{case.pk}"
-        if event_key in existing_case_keys:
+        if event_key in existing_backfill_keys:
             continue
-        action = (
-            "backfill_due"
-            if case.manager_id and case.using_pm_id and case.reason == "UNCOVERED"
-            else "coordination"
-        )
         with transaction.atomic():
             system_event(
                 event_key,
-                action,
+                "backfill_due",
                 {
                     "case_id": case.pk,
                     "person_id": case.person_id,
@@ -279,6 +290,66 @@ def recover_personnel_schedules():
                 case.using_pm_id,
                 coordinators=get_coordinators,
             )
+
+    push_enabled = getattr(settings, "PERSONNEL_OUTPUT_CASE_FEISHU_PUSH_ENABLED", True)
+    if coord_cases_by_project and push_enabled:
+        initialized_projects = set(
+            SchedulingProjectManagerPeriod.objects.filter(
+                project_id__in=coord_cases_by_project.keys(),
+                superseded_at__isnull=True,
+                evidence__verified=True,
+            ).values_list("project_id", flat=True)
+        )
+        if initialized_projects:
+            today_iso = schedule_today().isoformat()
+            candidate_case_ids = [
+                case.pk for pid in initialized_projects for case in coord_cases_by_project[pid]
+            ]
+            notified_case_ids = {
+                int(key.split(":", 1)[1])
+                for key in PersonnelScheduleEvent.objects.filter(
+                    event_key__in=[f"case:{pk}" for pk in candidate_case_ids]
+                ).values_list("event_key", flat=True)
+            }
+            summary_events = list(
+                PersonnelScheduleEvent.objects.filter(
+                    action="coordination",
+                    event_key__startswith="case_coordination:",
+                ).values_list("event_key", "payload")
+            )
+            existing_summary_keys = {key for key, _ in summary_events}
+            for _, payload in summary_events:
+                for cid in payload.get("case_ids") or ():
+                    if isinstance(cid, int) and not isinstance(cid, bool):
+                        notified_case_ids.add(cid)
+            for project_id in sorted(initialized_projects):
+                event_key = f"case_coordination:{project_id}:{today_iso}"
+                if event_key in existing_summary_keys:
+                    continue
+                unnotified = [
+                    case
+                    for case in coord_cases_by_project[project_id]
+                    if case.pk not in notified_case_ids
+                ]
+                if not unnotified:
+                    continue
+                using_pm_ids = sorted({case.using_pm_id for case in unnotified if case.using_pm_id})
+                represented = using_pm_ids[0] if len(using_pm_ids) == 1 else None
+                with transaction.atomic():
+                    system_event(
+                        event_key,
+                        "coordination",
+                        {
+                            "project_id": project_id,
+                            "case_ids": [case.pk for case in unnotified],
+                            "case_count": len(unnotified),
+                            "using_pm_ids": using_pm_ids,
+                            "starts_on": today_iso,
+                            "summary": True,
+                        },
+                        represented,
+                        coordinators=get_coordinators,
+                    )
     for event_id in PersonnelScheduleEvent.objects.filter(delivery_status="PENDING").values_list(
         "pk", flat=True
     ):
@@ -291,11 +362,18 @@ def recover_personnel_schedules():
     jobs = discover_personnel_jobs()
     for key in jobs:
         transaction.on_commit(lambda key=key: run_personnel_job_task.delay(*key))
-    notices = list(
-        PersonnelScheduleNotice.objects.filter(status__in=["PENDING", "FAILED"])
-        .filter(attempts__lt=4)
-        .values_list("pk", flat=True)
+    notice_qs = PersonnelScheduleNotice.objects.filter(status__in=["PENDING", "FAILED"]).filter(
+        attempts__lt=4
     )
+    if not push_enabled:
+        notice_qs = notice_qs.exclude(
+            Q(event__action="coordination")
+            & (
+                Q(event__event_key__startswith="case:")
+                | Q(event__event_key__startswith="case_coordination:")
+            )
+        )
+    notices = list(notice_qs.values_list("pk", flat=True))
     for pk in notices:
         transaction.on_commit(lambda pk=pk: deliver_personnel_notice_task.delay(pk))
     return {"jobs": len(jobs), "notices": len(notices)}

@@ -3,7 +3,7 @@ import { Alert, Button, Descriptions, Space } from 'antd';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { useResource } from '../projects/useResource';
 import { ResourceState } from '../projects/ResourceState';
-import { ReconciliationEvidence } from './ReconciliationPanel';
+import { DATA_QUALITY_CASE_REASONS, ReconciliationEvidence } from './ReconciliationPanel';
 import { schedulingApi, type Query, type Row } from './api';
 import { inclusiveCalendarDays, label } from './labels';
 import { displayActions } from './access';
@@ -110,7 +110,12 @@ export function SchedulingDetail({
               : query.view === 'intern' || query.view === 'rests'
                 ? '前任 PM'
                 : '所属或办理 PM',
-            record.manager_name || (query.view === 'intern' || query.view === 'rests' ? '未记录' : '待核实'),
+            record.manager_name ||
+              (query.view === 'intern' || query.view === 'rests'
+                ? '未记录'
+                : query.view === 'cases' && DATA_QUALITY_CASE_REASONS.has(record.reason)
+                  ? '待产出有效后核实'
+                  : '待核实'),
           ],
           [query.view === 'roster' ? '预计释放' : '状态', statusLabel],
           ...(query.view === 'cases'

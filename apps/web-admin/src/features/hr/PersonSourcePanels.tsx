@@ -84,11 +84,12 @@ function RecruitmentDetails({ row, reload, readOnly }: { row: LocalOnboardingRow
   </Space>;
 }
 
-export function PersonRecruitmentPanel({ personId, source, navigate, readOnly = false }: {
+export function PersonRecruitmentPanel({ personId, source, navigate, readOnly = false, canViewCandidates = false }: {
   personId: number;
   source?: Schema['PersonFeishuSource'] | null;
   navigate?: (path: string) => void;
   readOnly?: boolean;
+  canViewCandidates?: boolean;
 }) {
   const load = useCallback(
     (signal: AbortSignal) => hrApi.localOnboardingAccounts(signal, personId),
@@ -118,7 +119,7 @@ export function PersonRecruitmentPanel({ personId, source, navigate, readOnly = 
       { title: '培训通过日期', dataIndex: 'training_passed_date', render: value => value || '—' },
       ...(navigate ? [{
         title: '关联记录',
-        render: (_: unknown, row: LocalOnboardingRow) => <Space><Button type="link" onClick={() => navigate(`/hr/onboarding/${row.id}`)}>查看入职办理</Button>{row.candidate_id && <Button type="link" onClick={() => navigate(`/hr/candidates/${row.candidate_id}`)}>查看候选记录</Button>}</Space>,
+        render: (_: unknown, row: LocalOnboardingRow) => <Space><Button type="link" onClick={() => navigate(`/hr/onboarding/${row.id}`)}>查看入职办理</Button>{row.candidate_id && canViewCandidates && <Button type="link" onClick={() => navigate(`/hr/candidates/${row.candidate_id}`)}>查看候选记录</Button>}</Space>,
       }] : []),
     ]}
     />}
