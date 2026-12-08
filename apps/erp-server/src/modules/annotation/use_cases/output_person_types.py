@@ -52,6 +52,17 @@ class PersonClassification:
     reason: str = ""
 
 
+def has_employee_and_name(fact):
+    employee_no = getattr(fact, "employee_no", "")
+    person_name = getattr(fact, "person_name", "")
+    return bool(
+        isinstance(employee_no, str)
+        and employee_no.strip()
+        and isinstance(person_name, str)
+        and person_name.strip()
+    )
+
+
 def classify_output_person(fact, verified_person_type=None, *, registry=None, strict=False):
     kinds = {"内部": "internal", "internal": "internal", "外部": "external", "external": "external"}
     legacy_kinds = {
@@ -88,18 +99,28 @@ def classify_output_person(fact, verified_person_type=None, *, registry=None, st
         )
     )
     category = source_field_value(fact, "外部人员类型")
+    has_category = isinstance(category, str) and bool(category.strip())
     if strict:
-        # Import validation is stricter than historical read-time classification.
-        # An explicit unrecognized value must never inherit a master's type.
-        if normalize_type_alias(fact.person_type) and not explicit:
-            return PersonClassification("unknown", "TYPE_UNRESOLVED")
-        if isinstance(category, str) and category.strip():
+        if has_category:
             category_item = (
                 resolve_type(category, registry, include_disabled=True) if registry else None
             )
             if not category_item and category.strip() not in EXTERNAL_TYPES:
                 return PersonClassification("unknown", "TYPE_UNRESOLVED")
-    if isinstance(category, str) and category.strip():
+        if normalize_type_alias(fact.person_type) and not explicit:
+            # Non-external source labels (e.g. 全职 / 线上实习生 / 线下实习生) with both
+            # employee_no and person_name identify internal personnel via HR master.
+            if has_employee_and_name(fact):
+                if verified == "internal":
+                    return (
+                        PersonClassification("unknown", "IDENTITY_CONFLICT")
+                        if has_category
+                        else PersonClassification("internal")
+                    )
+                if verified == "external" and not has_category:
+                    return PersonClassification("unknown", "IDENTITY_CONFLICT")
+            return PersonClassification("unknown", "TYPE_UNRESOLVED")
+    if has_category:
         category_type = (
             resolve_type(category, registry, include_disabled=True) if registry else None
         )
