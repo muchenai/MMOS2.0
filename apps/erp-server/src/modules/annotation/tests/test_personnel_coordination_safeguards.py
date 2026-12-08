@@ -142,6 +142,12 @@ def test_source_switch_still_invalidates_previously_observed_source_facts(roster
     assert latest.reason == "SOURCE_INACTIVE"
     assert not latest.evidence.verified
 
+    assert services.run_personnel_job(*queued[0])["status"] == "COMPLETE"
+    assert not PersonnelOutputCase.objects.filter(
+        project=f.target, reason="SOURCE_INACTIVE"
+    ).exists()
+    assert not PersonnelOutputCase.objects.filter(project=f.target, closed_at__isnull=True).exists()
+
 
 def test_data_quality_cases_never_trigger_coordination_events_or_notices(
     roster, settings, monkeypatch

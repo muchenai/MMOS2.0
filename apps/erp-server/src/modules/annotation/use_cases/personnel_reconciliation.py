@@ -976,7 +976,8 @@ def refresh_output_cases(person_id, *, source_key=None):
         if row.source_key.startswith("clockin:"):
             continue
         reason, owner, pm = _assess(row)
-        if reason in {"", "SUMMARY", "REPLACED"}:
+        # 汇总、被替代及已停用/更换的旧产出来源仅保留底层观测与证据失效记录，不新建待核实异常单。
+        if reason in {"", "SUMMARY", "REPLACED", "SOURCE_INACTIVE"}:
             continue
         matching = [
             case
