@@ -96,7 +96,11 @@
   z-index: 3;
   background: var(--mmos-atmosphere-tableHead, var(--mmos-subtle));
 }
-.acceptance-list-table .ant-table-thead > tr > th.ant-table-cell-fix-start { z-index: 4; }
+.acceptance-list-table .ant-table-thead > tr > th.ant-table-cell-fix-start,
+.weekly-report-list .ant-table-thead > tr > th.ant-table-cell-fix-start,
+.weekly-report-list .ant-table-thead > tr > th.ant-table-cell-fix-end,
+.weekly-report-detail .ant-table-thead > tr > th.ant-table-cell-fix-start,
+.weekly-report-detail .ant-table-thead > tr > th.ant-table-cell-fix-end { z-index: 4; }
 .weekly-report-list .ant-table-thead > tr > th,
 .weekly-report-workspace .ant-table-thead > tr > th,
 .cash-overview .ant-table-thead > tr > th,
@@ -128,6 +132,7 @@
   top: auto;
 }
 .erp-sticky-list .ant-table-wrapper { isolation: isolate; }
+.erp-sticky-list .ant-table-body { isolation: isolate; }
 [data-table-dragging] { cursor: grabbing; user-select: none; }
 [data-table-dragging] .ant-table-wrapper * { cursor: grabbing; }
 .oa-workspace.erp-sticky-list .erp-detail-header:not([data-sticky-layer]) { position: relative; top: auto; z-index: auto; }

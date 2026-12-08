@@ -1,7 +1,7 @@
 .weekly-report-detail, .weekly-report-list { min-width: 0; }
 .weekly-report-detail { display: grid; gap: 16px; }
 .weekly-report-detail > .erp-detail-header { margin: 0; }
-.weekly-report-detail .ant-table-wrapper { max-width: 100%; overflow-x: auto; }
+.weekly-report-detail .ant-table-wrapper { max-width: 100%; overflow-x: clip; }
 .weekly-report-detail .ant-table-cell-fix { background: var(--mmos-surface); }
 .weekly-report-detail .weekly-calculation-table .ant-table-cell-fix-end { background: var(--mmos-surface); }
 .weekly-report-toolbar { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }

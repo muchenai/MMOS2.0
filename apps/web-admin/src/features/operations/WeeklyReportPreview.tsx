@@ -35,7 +35,7 @@ export default function WeeklyReportPreview({ projectId, weekStart, navigate }: 
     inPilot ? fallbackPath : legacyWeeklyReturnPath(fallbackPath),
     '返回',
   );
-  return <article ref={root} className="weekly-report-detail">
+  return <article ref={root} className="weekly-report-detail erp-sticky-list">
     <WeeklyRefreshWarning error={state.error} />
     <DetailPageHeader
       title={row.project_name}
