@@ -24,6 +24,7 @@ from ..models import (
     ProjectOutputFact,
     SchedulingProjectManagerPeriod,
 )
+from .feishu_historical_output_import import HISTORICAL_LOGICAL_SOURCE_ID
 from .output_person_types import classify_output_person
 from .personnel_loans import _historical_evidence, _historical_project_pm
 from .personnel_scheduling import SchedulingConflict, SchedulingVerificationRequired
@@ -48,6 +49,20 @@ NON_COVERAGE_CASE_REASONS = frozenset(
         SETTLEMENT_EXCEEDS_ATTENDANCE,
         OUTPUT_WITHOUT_CLOCKIN,
         CLOCKIN_WITHOUT_OUTPUT,
+    }
+)
+# 产出源数据质量或来源失效原因：保留核实案件与禁止误恢复调休，但不作为人员归属协调推送。
+DATA_QUALITY_CASE_REASONS = frozenset(
+    {
+        "UNCONFIRMED",
+        "SOURCE_INACTIVE",
+        "SOURCE_UNVERIFIED",
+        "ZERO_HOURS",
+        "MISSING_HOURS",
+        "NEGATIVE_HOURS",
+        "IDENTITY_UNVERIFIED",
+        "FUTURE_ATTENDANCE",
+        "WITHDRAWN",
     }
 )
 _TERMINAL_PROJECT_STATUSES = frozenset(
@@ -156,11 +171,15 @@ def _source_reason(fact):
     return ""
 
 
-def capture_output(fact, *, withdrawal=None, job_id=None):
-    """Caller holds Project lock. Publication never acquires a scheduling/person lock."""
-    key = sha256(
+def _observation_source_key(fact):
+    return sha256(
         f"{fact.project_id}:{len(fact.logical_source_id)}:{fact.logical_source_id}:{fact.source_record_key}".encode()
     ).hexdigest()
+
+
+def capture_output(fact, *, withdrawal=None, job_id=None):
+    """Caller holds Project lock. Publication never acquires a scheduling/person lock."""
+    key = _observation_source_key(fact)
     previous = (
         PersonnelOutputObservation.objects.select_related("evidence")
         .filter(source_key=key, current=True)
@@ -244,7 +263,41 @@ def capture_project_output(project_id, *, job_id=None):
     )
     if job_id:
         facts = facts.filter(last_job_id=job_id)
-    schedule_observations(capture_output(fact) for fact in facts.iterator())
+        schedule_observations(capture_output(fact) for fact in facts.iterator())
+        return
+    # 数据源切换或停用时，只重核当前有效来源事实以及历史上已被观测过的旧来源事实；
+    # 未观测的历史导入归档（historical-feishu-output）或旧源不新建 SOURCE_INACTIVE 案件。
+    config = (
+        ProjectOutputConfiguration.objects.filter(project_id=project_id)
+        .only("source_status", "logical_source_id")
+        .first()
+    )
+    active_source_id = (
+        config.logical_source_id
+        if config
+        and config.source_status == "CONFIGURED"
+        and config.logical_source_id
+        and config.logical_source_id != HISTORICAL_LOGICAL_SOURCE_ID
+        else ""
+    )
+    observed_keys = set(
+        PersonnelOutputObservation.objects.filter(project_id=project_id, current=True).values_list(
+            "source_key", flat=True
+        )
+    )
+    if not active_source_id and not observed_keys:
+        return
+    if not observed_keys:
+        facts = facts.filter(logical_source_id=active_source_id)
+        schedule_observations(capture_output(fact) for fact in facts.iterator())
+        return
+    selected = []
+    for fact in facts.iterator():
+        is_active = bool(active_source_id and fact.logical_source_id == active_source_id)
+        if is_active or _observation_source_key(fact) in observed_keys:
+            selected.append(capture_output(fact))
+    if selected:
+        schedule_observations(selected)
 
 
 def reconcile_personnel_output_fact(fact_id):
@@ -1183,3 +1236,55 @@ def personnel_output_reviews(actor, *, project_id):
         "starts_on", "pk"
     )
     return [result for case in cases if (result := _case_result(case))["status"] != "CLOSED"]
+
+
+def cleanup_historical_source_inactive_cases(*, project_id=None, apply=False):
+    """Close open SOURCE_INACTIVE cases caused strictly by historical-feishu-output backfill."""
+    from ..models import PersonnelScheduleNotice
+
+    obs_qs = PersonnelOutputObservation.objects.filter(
+        current=True,
+        reason="SOURCE_INACTIVE",
+        evidence__snapshot__logical_source_id=HISTORICAL_LOGICAL_SOURCE_ID,
+    )
+    case_qs = PersonnelOutputCase.objects.filter(closed_at__isnull=True, reason="SOURCE_INACTIVE")
+    if project_id is not None:
+        obs_qs = obs_qs.filter(project_id=project_id)
+        case_qs = case_qs.filter(project_id=project_id)
+    historical_obs_ids = set(obs_qs.values_list("pk", flat=True))
+    case_ids = []
+    if historical_obs_ids:
+        for case in case_qs.prefetch_related(
+            Prefetch(
+                "observations",
+                queryset=PersonnelOutputObservation.objects.filter(current=True).only("pk"),
+                to_attr="_current_obs",
+            )
+        ).order_by("pk"):
+            current_ids = {row.pk for row in case._current_obs}
+            if current_ids and current_ids.issubset(historical_obs_ids):
+                case_ids.append(case.pk)
+    pending_notice_qs = PersonnelScheduleNotice.objects.filter(
+        event__event_key__in=[f"case:{pk}" for pk in case_ids],
+        status__in=["PENDING", "FAILED"],
+    )
+    cancelled_notices = pending_notice_qs.count() if case_ids else 0
+    if apply and (historical_obs_ids or case_ids):
+        with transaction.atomic():
+            if historical_obs_ids:
+                PersonnelOutputObservation.objects.filter(
+                    pk__in=historical_obs_ids, current=True
+                ).update(current=False, processed=True)
+            if case_ids:
+                PersonnelOutputCase.objects.filter(pk__in=case_ids, closed_at__isnull=True).update(
+                    closed_at=timezone.now()
+                )
+                cancelled_notices = pending_notice_qs.update(status="CANCELLED")
+    return {
+        "applied": bool(apply),
+        "project_id": project_id,
+        "observation_count": len(historical_obs_ids),
+        "case_count": len(case_ids),
+        "case_ids": case_ids,
+        "cancelled_notice_count": cancelled_notices,
+    }

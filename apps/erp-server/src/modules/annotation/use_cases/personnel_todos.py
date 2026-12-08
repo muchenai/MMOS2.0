@@ -24,6 +24,7 @@ from ..models import (
 from ..project_roles import operator_filter
 from .personnel_loans import _authorize_historical_project
 from .personnel_reconciliation import (
+    DATA_QUALITY_CASE_REASONS,
     NON_COVERAGE_CASE_REASONS,
     current_anomaly_case_rows,
     current_case_observations,
@@ -48,10 +49,17 @@ def coordination_allowed(actor):
 
 def schedule_target(*, case_id=None, arrangement_id=None, project_id=None, intern=False, view=""):
     """记录类页签统一在在项人员页；调休记录用 view=rests 打开。"""
-    key, value = ("case_id", case_id) if case_id else ("arrangement_id", arrangement_id)
     view = "rests" if intern else view
-    query = (f"view={view}&" if view else "") + f"{key}={value}"
-    return f"/project-people?{query}" + (f"&project_id={project_id}" if project_id else "")
+    parts = []
+    if view:
+        parts.append(f"view={view}")
+    if case_id:
+        parts.append(f"case_id={case_id}")
+    elif arrangement_id is not None or not view:
+        parts.append(f"arrangement_id={arrangement_id}")
+    if project_id:
+        parts.append(f"project_id={project_id}")
+    return f"/project-people?{'&'.join(parts)}"
 
 
 def _schedule_todos(actor, *, counts_only, authorization=None, category=None):
@@ -190,7 +198,11 @@ def _arrangement_todos(
         # all_except_self the current PM/PA project is excluded and the historical
         # self-read fallback also denies it (see _visible_output_cases).
         allowed_cases &= ~Q(project_id__in=projects)
-    coordination = ~backfill & ~Q(reason__in=NON_COVERAGE_CASE_REASONS, using_pm_id__isnull=False)
+    coordination = (
+        ~backfill
+        & ~Q(reason__in=NON_COVERAGE_CASE_REASONS, using_pm_id__isnull=False)
+        & ~Q(reason__in=DATA_QUALITY_CASE_REASONS)
+    )
     cases = cases.filter((coordination if coord else Q(pk__in=[])) | (backfill & allowed_cases))
     if inbox or counts_only:
         # Avoid loading/checking pending requests per observation when the case's
