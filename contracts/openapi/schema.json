@@ -54457,6 +54457,357 @@
         "title": "ProjectAttendanceMetrics",
         "type": "object"
       },
+      "ProjectCandidateCounts": {
+        "properties": {
+          "abandoned": {
+            "title": "Abandoned",
+            "type": "integer"
+          },
+          "all": {
+            "title": "All",
+            "type": "integer"
+          },
+          "eliminated": {
+            "title": "Eliminated",
+            "type": "integer"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "integer"
+          },
+          "pending": {
+            "title": "Pending",
+            "type": "integer"
+          },
+          "training": {
+            "title": "Training",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "all",
+          "pending",
+          "training",
+          "passed",
+          "eliminated",
+          "abandoned"
+        ],
+        "title": "ProjectCandidateCounts",
+        "type": "object"
+      },
+      "ProjectCandidateItem": {
+        "properties": {
+          "actual_arrival_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Arrival Date"
+          },
+          "arrival_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Arrival Date"
+          },
+          "assessed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assessed At"
+          },
+          "assessed_outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assessed Outcome"
+          },
+          "can_assess": {
+            "title": "Can Assess",
+            "type": "boolean"
+          },
+          "can_retry_writeback": {
+            "title": "Can Retry Writeback",
+            "type": "boolean"
+          },
+          "can_update_status": {
+            "title": "Can Update Status",
+            "type": "boolean"
+          },
+          "candidate_id": {
+            "title": "Candidate Id",
+            "type": "integer"
+          },
+          "candidate_status": {
+            "title": "Candidate Status",
+            "type": "string"
+          },
+          "checkout_state": {
+            "title": "Checkout State",
+            "type": "string"
+          },
+          "checkout_submitted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checkout Submitted At"
+          },
+          "configured_training_days": {
+            "title": "Configured Training Days",
+            "type": "integer"
+          },
+          "decline_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decline Reason"
+          },
+          "first_day_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Day Status"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "onboarding_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Onboarding Id"
+          },
+          "onboarding_link_issue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Onboarding Link Issue"
+          },
+          "onboarding_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Onboarding Status"
+          },
+          "project_training": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectTrainingOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recruitment_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recruitment Number"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
+          "training_flow": {
+            "title": "Training Flow",
+            "type": "string"
+          },
+          "training_location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Training Location"
+          },
+          "work_location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work Location"
+          },
+          "writeback_error": {
+            "title": "Writeback Error",
+            "type": "string"
+          },
+          "writeback_state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Writeback State"
+          }
+        },
+        "required": [
+          "id",
+          "candidate_id",
+          "name",
+          "recruitment_number",
+          "role",
+          "work_location",
+          "arrival_date",
+          "actual_arrival_date",
+          "checkout_state",
+          "checkout_submitted_at",
+          "training_location",
+          "decline_reason",
+          "candidate_status",
+          "first_day_status",
+          "training_flow",
+          "configured_training_days",
+          "project_training",
+          "assessed_outcome",
+          "assessed_at",
+          "writeback_state",
+          "writeback_error",
+          "onboarding_status",
+          "onboarding_id",
+          "onboarding_link_issue",
+          "can_assess",
+          "can_retry_writeback",
+          "can_update_status"
+        ],
+        "title": "ProjectCandidateItem",
+        "type": "object"
+      },
+      "ProjectCandidatePage": {
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/ProjectCandidateCounts"
+          },
+          "is_terminal": {
+            "title": "Is Terminal",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectCandidateItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "project_status": {
+            "title": "Project Status",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "project_id",
+          "project_status",
+          "is_terminal",
+          "total",
+          "page",
+          "page_size",
+          "counts",
+          "items"
+        ],
+        "title": "ProjectCandidatePage",
+        "type": "object"
+      },
       "ProjectChildOut": {
         "properties": {
           "pm_name": {
@@ -59068,6 +59419,33 @@
             "title": "Can Retry Training Link",
             "type": "boolean"
           },
+          "can_retry_writeback": {
+            "default": false,
+            "title": "Can Retry Writeback",
+            "type": "boolean"
+          },
+          "candidate_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candidate Status"
+          },
+          "configured_training_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Configured Training Days"
+          },
           "first_day_status": {
             "anyOf": [
               {
@@ -59117,14 +59495,36 @@
             "title": "Onboarding Link Issue"
           },
           "project_training": {
-            "$ref": "#/components/schemas/ProjectTrainingOut"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectTrainingOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "writeback_error": {
+            "default": "",
+            "title": "Writeback Error",
+            "type": "string"
+          },
+          "writeback_state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Writeback State"
           }
         },
         "required": [
           "id",
           "name",
           "first_day_status",
-          "project_training",
           "onboarding_id",
           "onboarding_link_issue",
           "can_retry_training_link"
@@ -132337,6 +132737,137 @@
           }
         ],
         "summary": "Save Training Policy",
+        "tags": [
+          "hr",
+          "project-training"
+        ]
+      }
+    },
+    "/api/v1/hr/projects/{project_id}/candidates": {
+      "get": {
+        "operationId": "projectCandidates",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Status",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectCandidatePage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Project Candidates",
         "tags": [
           "hr",
           "project-training"

@@ -26,7 +26,7 @@ from .use_cases.acceptances import (
     acceptance_submit,
     acceptance_update,
 )
-from .use_cases.access import capabilities
+from .use_cases.access import capabilities, project_for_actor, visible_projects
 from .use_cases.application_candidates import application_candidates
 from .use_cases.applications import (
     application_detail,
@@ -2552,3 +2552,11 @@ from .use_cases.scheduling_workspace import (  # noqa: E402
 from .use_cases.scheduling_workspace import (  # noqa: E402
     scheduling_workspace as scheduling_workspace,
 )
+
+project_for_actor = project_for_actor
+
+
+def visible_project_ids(actor, *, include_members=False):
+    return set(
+        visible_projects(actor, include_members=include_members).values_list("pk", flat=True)
+    )

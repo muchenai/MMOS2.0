@@ -72,9 +72,25 @@ def assessment_project_ids(actor):
         else actor.has_perm("hr.change_candidate")
     )
     if pm_may_assess:
-        person_id = iam.active_person_id(actor)
-        if person_id:
-            projects.update(Project.objects.filter(pm_id=person_id).values_list("pk", flat=True))
+        from .onboarding_access import permits_onboarding_action
+
+        if permits_onboarding_action(actor, "hr.manage_candidate_training_scope") and (
+            not iam.business_permissions_enabled()
+            or permits_onboarding_action(actor, "hr.change_candidate")
+        ):
+            projects.update(
+                Project.objects.exclude(status__in=TERMINAL_PROJECT_STATUSES).values_list(
+                    "pk", flat=True
+                )
+            )
+        else:
+            person_id = iam.active_person_id(actor)
+            if person_id:
+                projects.update(
+                    Project.objects.filter(
+                        Q(pm_id=person_id) | Q(deputy_pm_id=person_id) | Q(mentor_pm_id=person_id)
+                    ).values_list("pk", flat=True)
+                )
     active = set(
         Project.objects.filter(pk__in=projects)
         .exclude(status__in=TERMINAL_PROJECT_STATUSES)

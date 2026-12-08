@@ -2,10 +2,25 @@ import { ConfigProvider } from "antd";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { EMPTY_CAPABILITIES } from "../permissions";
+import { ApiError } from "../api";
 import { ProjectPersonnel } from "./ProjectPersonnel";
 
-const { personnel, person, recruitment, getAccess } = vi.hoisted(() => ({ personnel: vi.fn(), person: vi.fn(), recruitment: vi.fn(), getAccess: vi.fn() }));
+const { personnel, person, recruitment, getAccess, projectCandidates } = vi.hoisted(() => ({
+  personnel: vi.fn(),
+  person: vi.fn(),
+  recruitment: vi.fn(),
+  getAccess: vi.fn(),
+  projectCandidates: vi.fn(),
+}));
 vi.mock("../../hr/api", () => ({ hrApi: { person, localOnboardingAccounts: recruitment } }));
+vi.mock("../../hr/projectTrainingApi", async importOriginal => ({
+  ...await importOriginal<typeof import("../../hr/projectTrainingApi")>(),
+  projectTrainingApi: {
+    ...(await importOriginal<typeof import("../../hr/projectTrainingApi")>()).projectTrainingApi,
+    projectCandidates,
+    policy: vi.fn().mockRejectedValue(new ApiError(403, "forbidden")),
+  },
+}));
 vi.mock("../api", async importOriginal => ({
   ...await importOriginal<typeof import("../api")>(),
   api: { projectPersonnel: personnel, capabilities: getAccess },
@@ -18,6 +33,7 @@ const rows = [
 beforeEach(() => {
   personnel.mockReset().mockResolvedValue(rows);
   getAccess.mockReset().mockResolvedValue(EMPTY_CAPABILITIES);
+  projectCandidates.mockReset().mockRejectedValue(new ApiError(403, "无权查看项目候选人"));
   person.mockReset();
   recruitment.mockReset();
 });

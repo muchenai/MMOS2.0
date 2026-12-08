@@ -10,6 +10,7 @@ import { ProjectTrainingPolicy } from "../../hr/ProjectTrainingPolicy";
 import { PersonnelMarkers } from '../PersonnelMarkers';
 import { ProjectPersonnelDetails } from '../ProjectPersonnelDetails';
 import { trainingStageLabels, anomalyLabels } from '../personnelPresentation';
+import { ProjectCandidatesSection } from "./ProjectCandidatesSection";
 
 type Person = Schema["ProjectPersonnelOut"] & { special_plan?: string | null };
 const identityColumns: TableColumnsType<Person> = [
@@ -127,6 +128,7 @@ export function ProjectPersonnel({ projectId, onDenied, configuredActions, navig
       <Select aria-label="工作类型" allowClear placeholder="全部工作类型" style={{ width: 160 }} value={workType} onChange={setWorkType} options={[...new Set(state.data.flatMap(row => row.work_types ?? []))].map(value => ({ value, label: value }))} />
     </Flex>} />
     <PersonnelSection className="project-personnel-config" title="项目管理人员" rows={configured} columns={withDetail(configuredColumns)} actions={configuredActions} width={572} />
+    <ProjectCandidatesSection projectId={projectId} onTrainingSaved={state.reload} />
     </Flex>
     <Modal title={selected ? `${selected.name} · 项目人员详情` : "项目人员详情"} open={Boolean(selected)} width={1020} centered styles={{ body: { maxHeight: "min(72vh, 760px)", overflow: "auto" } }}
       footer={null} destroyOnHidden onCancel={() => selectMember(undefined)}>

@@ -59,7 +59,12 @@ class ProjectTrainingDetail(Schema):
     id: int
     name: str | None
     first_day_status: str | None
-    project_training: ProjectTrainingOut
+    candidate_status: str | None = None
+    configured_training_days: int | None = None
+    project_training: ProjectTrainingOut | None = None
+    writeback_state: str | None = None
+    writeback_error: str = ""
+    can_retry_writeback: bool = False
     onboarding_id: int | None
     onboarding_link_issue: str | None
     can_retry_training_link: bool
@@ -156,3 +161,53 @@ class TrainingReminderDetail(Schema):
     overdue: bool
     remaining_count: int
     items: list[TrainingReminderPerson]
+
+
+class ProjectCandidateCounts(Schema):
+    all: int
+    pending: int
+    training: int
+    passed: int
+    eliminated: int
+    abandoned: int
+
+
+class ProjectCandidateItem(Schema):
+    id: int
+    candidate_id: int
+    name: str | None
+    recruitment_number: str | None
+    role: str | None
+    work_location: str | None
+    arrival_date: str | None
+    actual_arrival_date: str | None
+    checkout_state: str
+    checkout_submitted_at: datetime | None
+    training_location: str | None
+    decline_reason: str | None
+    candidate_status: str
+    first_day_status: str | None
+    training_flow: str
+    configured_training_days: int
+    project_training: ProjectTrainingOut | None
+    assessed_outcome: str | None
+    assessed_at: datetime | None
+    writeback_state: str | None
+    writeback_error: str
+    onboarding_status: str | None
+    onboarding_id: int | None
+    onboarding_link_issue: str | None
+    can_assess: bool
+    can_retry_writeback: bool
+    can_update_status: bool
+
+
+class ProjectCandidatePage(Schema):
+    project_id: int
+    project_status: str
+    is_terminal: bool
+    total: int
+    page: int
+    page_size: int
+    counts: ProjectCandidateCounts
+    items: list[ProjectCandidateItem]
