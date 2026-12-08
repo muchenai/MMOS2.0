@@ -170,7 +170,7 @@ export function AuthenticatedApp({
           style={{ marginBottom: 16 }}
         />
       )}
-      <AppErrorBoundary key={path} scope="route">
+      <AppErrorBoundary resetKey={path} scope="route">
         <Suspense fallback={path === "/" || /^\/workbench(?:\/|$)/.test(path) ? <OperationsWorkbenchLoadingState /> : <PageState state="loading" />}>
           <AppRoutes
             path={path}

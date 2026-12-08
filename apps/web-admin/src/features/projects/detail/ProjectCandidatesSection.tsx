@@ -5,8 +5,44 @@ import { useMutation, useResource } from "../useResource";
 import { ProjectTrainingAssessmentDialog } from "../../hr/ProjectTrainingPanel";
 import { projectTrainingApi, type ProjectCandidateItem, type ProjectCandidatePage } from "../../hr/projectTrainingApi";
 import { formatDateTime } from "../../../shared/presentation/dateTime";
+import { useClampPage, usePersistedEntityState } from "../../../shared/navigation/usePersistedState";
 
 type StatusFilter = "all" | "pending" | "training" | "passed" | "eliminated" | "abandoned";
+const STATUS_FILTERS: readonly StatusFilter[] = ["all", "pending", "training", "passed", "eliminated", "abandoned"];
+const PAGE_SIZE_OPTIONS = [10, 20, 50] as const;
+
+interface ProjectCandidatesPersistedState {
+  statusFilter: StatusFilter;
+  search: string;
+  page: number;
+  pageSize: number;
+}
+
+const DEFAULT_CANDIDATES_STATE: ProjectCandidatesPersistedState = {
+  statusFilter: "all",
+  search: "",
+  page: 1,
+  pageSize: 10,
+};
+
+function normalizeCandidatesState(
+  raw: unknown,
+  fallback: ProjectCandidatesPersistedState,
+): ProjectCandidatesPersistedState {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return fallback;
+  const obj = raw as Record<string, unknown>;
+  const statusFilter =
+    typeof obj.statusFilter === "string" && (STATUS_FILTERS as readonly string[]).includes(obj.statusFilter)
+      ? (obj.statusFilter as StatusFilter)
+      : fallback.statusFilter;
+  const search = typeof obj.search === "string" ? obj.search : fallback.search;
+  const page = typeof obj.page === "number" && Number.isInteger(obj.page) && obj.page >= 1 ? obj.page : fallback.page;
+  const pageSize =
+    typeof obj.pageSize === "number" && (PAGE_SIZE_OPTIONS as readonly number[]).includes(obj.pageSize)
+      ? obj.pageSize
+      : fallback.pageSize;
+  return { statusFilter, search, page, pageSize };
+}
 
 const STATUS_META: Record<string, { label: string; color?: string }> = {
   pending: { label: "待签退 / 未到岗", color: "default" },
@@ -47,17 +83,30 @@ const ONBOARDING_META: Record<string, { label: string; color?: string }> = {
  * Project-scoped candidate visibility & training status maintenance section
  * embedded inside ProjectDetail -> ProjectPersonnel tab.
  */
-export function ProjectCandidatesSection({
+export function ProjectCandidatesSection(props: {
+  projectId: number;
+  onTrainingSaved?: () => void;
+  navigate?: (path: string) => void;
+}) {
+  return <ProjectCandidatesSectionContent key={props.projectId} {...props} />;
+}
+
+function ProjectCandidatesSectionContent({
   projectId,
   onTrainingSaved,
+  navigate,
 }: {
   projectId: number;
   onTrainingSaved?: () => void;
+  navigate?: (path: string) => void;
 }) {
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
-  const [search, setSearch] = useState("");
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const [viewState, setViewState, resetViewState] = usePersistedEntityState<ProjectCandidatesPersistedState>(
+    "detail.projectCandidates",
+    projectId,
+    DEFAULT_CANDIDATES_STATE,
+    { normalize: normalizeCandidatesState },
+  );
+  const { statusFilter, search, page, pageSize } = viewState;
   const [activeCandidateId, setActiveCandidateId] = useState<number>();
   const mutation = useMutation();
 
@@ -87,12 +136,18 @@ export function ProjectCandidatesSection({
     refreshOnPermissionsChanged: true,
   });
 
-  if (state.error instanceof ApiError && [401, 403, 404].includes(state.error.status)) {
-    return null;
-  }
   const activeCached = cachedData?.projectId === projectId ? cachedData.page : undefined;
   const incomingValid =
     state.data && state.data.counts && Array.isArray(state.data.items) ? state.data : undefined;
+  const clampPage = useCallback(
+    (nextPage: number) => setViewState((prev) => (prev.page === nextPage ? prev : { ...prev, page: nextPage })),
+    [setViewState],
+  );
+  useClampPage(incomingValid?.total, page, pageSize, clampPage, !state.loading);
+
+  if (state.error instanceof ApiError && [401, 403, 404].includes(state.error.status)) {
+    return null;
+  }
   const data = incomingValid ?? activeCached;
 
   if (!data && state.loading) {
@@ -287,6 +342,19 @@ export function ProjectCandidatesSection({
   ];
 
   const counts = data.counts;
+  const hasActiveFilters = statusFilter !== "all" || search.trim() !== "";
+  const clearFilters = () => {
+    if (pageSize === DEFAULT_CANDIDATES_STATE.pageSize) {
+      resetViewState();
+    } else {
+      setViewState((prev) => ({
+        ...prev,
+        statusFilter: "all",
+        search: "",
+        page: 1,
+      }));
+    }
+  };
 
   return (
     <Flex vertical gap={12} role="group" aria-label="项目候选人" className="project-candidates-section">
@@ -306,8 +374,11 @@ export function ProjectCandidatesSection({
           size="small"
           value={statusFilter}
           onChange={(event) => {
-            setStatusFilter(event.target.value as StatusFilter);
-            setPage(1);
+            setViewState((prev) => ({
+              ...prev,
+              statusFilter: event.target.value as StatusFilter,
+              page: 1,
+            }));
           }}
           options={[
             { label: `全部（${counts.all}）`, value: "all" },
@@ -318,17 +389,24 @@ export function ProjectCandidatesSection({
             { label: `已放弃/退出（${counts.abandoned}）`, value: "abandoned" },
           ]}
         />
-        <Input
-          aria-label="搜索项目候选人"
-          placeholder="搜索姓名或招聘编号"
-          allowClear
-          value={search}
-          onChange={(event) => {
-            setSearch(event.target.value);
-            setPage(1);
-          }}
-          style={{ maxWidth: 260 }}
-        />
+        <Space size={8} wrap>
+          <Input
+            aria-label="搜索项目候选人"
+            placeholder="搜索姓名或招聘编号"
+            allowClear
+            value={search}
+            onChange={(event) => {
+              const nextSearch = event.target.value;
+              setViewState((prev) => ({ ...prev, search: nextSearch, page: 1 }));
+            }}
+            style={{ maxWidth: 260 }}
+          />
+          {hasActiveFilters && (
+            <Button size="small" onClick={clearFilters}>
+              清除条件
+            </Button>
+          )}
+        </Space>
       </Flex>
       {mutation.error && <Alert type="error" title={mutation.error.message} closable />}
       {state.error && <Alert type="error" title={state.error.message} />}
@@ -342,25 +420,26 @@ export function ProjectCandidatesSection({
         scroll={{ x: 1320 }}
         locale={{ emptyText: "暂无归属本项目的候选人" }}
         pagination={{
-          current: data.page,
-          pageSize: data.page_size,
+          current: page,
+          pageSize,
           total: data.total,
           showSizeChanger: true,
-          pageSizeOptions: [10, 20, 50],
+          pageSizeOptions: [...PAGE_SIZE_OPTIONS],
           hideOnSinglePage: data.total <= 10 && pageSize === 10,
           showTotal: (total) => `共 ${total} 人`,
           onChange: (nextPage, nextPageSize) => {
-            setPage(nextPage);
-            if (nextPageSize !== pageSize) {
-              setPageSize(nextPageSize);
-              setPage(1);
-            }
+            setViewState((prev) =>
+              nextPageSize !== prev.pageSize
+                ? { ...prev, page: 1, pageSize: nextPageSize }
+                : { ...prev, page: nextPage },
+            );
           },
         }}
       />
       {activeCandidateId !== undefined && (
         <ProjectTrainingAssessmentDialog
           candidateId={activeCandidateId}
+          navigate={navigate}
           close={() => setActiveCandidateId(undefined)}
           saved={() => {
             setActiveCandidateId(undefined);
