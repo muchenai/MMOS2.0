@@ -245,17 +245,25 @@ def normalize_identity(project, row, *, source_kind, old=None, registry=None, st
         key = ""
     else:
         person = Person.objects.filter(employee_no=employee).first() if employee else None
+        internal_candidate = bool(employee and name and not category)
         classification = classify_output_person(
             SimpleNamespace(
                 person_type=person_type,
                 person_id=person.pk if person else None,
+                employee_no=employee,
+                person_name=name,
                 normalized_fields={"外部人员类型": category},
             ),
             person.person_type if person else None,
             registry=registry,
             strict=strict_type,
         )
-        if strict_type and (person_type or category) and classification.reason == "TYPE_UNRESOLVED":
+        if (
+            strict_type
+            and (person_type or category)
+            and classification.reason == "TYPE_UNRESOLVED"
+            and not (internal_candidate and person is None)
+        ):
             raise RowError("person_type_unknown")
         if classification.reason in {"IDENTITY_CONFLICT", "SOURCE_TYPE_CONFLICT"}:
             raise RowError("identity_type_conflict")
