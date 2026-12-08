@@ -71,3 +71,22 @@ it('allows preview but disables posting until the individual opening is confirme
   expect(screen.getByRole('button', { name: '确认入账' })).toBeDisabled();
   expect(post).not.toHaveBeenCalled();
 });
+
+it('rejects non-xlsx files in the import wizard and resets file error when stepping back', async () => {
+  const { BankImportWizard } = await import('./BankImports');
+  const { bankingApi } = await import('./api');
+  vi.spyOn(bankingApi, 'accountOptions').mockResolvedValue({ items: [{ id: 1, bank_name: '测试银行', name: '基本户', account_number: '0001', status: 'ACTIVE' }], count: 1, account_mode_active: true } as never);
+  render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}><BankImportWizard canViewBankAccounts onClose={vi.fn()} onConfirmed={vi.fn()} /></ConfigProvider></AppProviders>);
+  const select = await screen.findByRole('combobox', { name: '银行账户' });
+  await waitFor(() => expect(select).toBeEnabled());
+  fireEvent.mouseDown(select);
+  fireEvent.click(await screen.findByText(/基本户/));
+  fireEvent.click(screen.getByRole('button', { name: '下一步' }));
+  fireEvent.change(screen.getByLabelText('流水文件'), { target: { files: [new File(['bad'], 'wrong.txt', { type: 'text/plain' })] } });
+  expect(await screen.findByText('仅支持上传 .xlsx 格式的银行流水文件')).toBeVisible();
+  expect(screen.getByRole('button', { name: /^预\s*览$/ })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: '上一步' }));
+  fireEvent.click(screen.getByRole('button', { name: '下一步' }));
+  expect(screen.queryByText('仅支持上传 .xlsx 格式的银行流水文件')).not.toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+});

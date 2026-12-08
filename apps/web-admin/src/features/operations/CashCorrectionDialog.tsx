@@ -40,7 +40,7 @@ export function CashCorrectionDialog({ entry, onSaved, onClose, onDenied }: Cash
         <BankAccountField disabled={mutation.pending} />
         <Form.Item name="purpose" label="资金用途" rules={[{ required: true }]}><Select options={cashPurposes.filter(item => item.direction === "both" || item.direction === direction).map(item => ({ value: item.value, label: item.label }))} onChange={() => form.setFieldValue("allocations", [])} /></Form.Item>
         <Form.Item name="business_date" label="更正后的实际收付日期" rules={[{ required: true }]}><DateInput /></Form.Item>
-        <Form.Item name="amount" label="更正后的实际金额（元）" rules={moneyRules}><Input inputMode="decimal" /></Form.Item>
+        <Form.Item name="amount" label="更正后的实际金额（元）" validateFirst rules={moneyRules}><Input inputMode="decimal" /></Form.Item>
         <Form.Item name="payer" label="收付款方" rules={[{ required: true, whitespace: true }]}><Input maxLength={200} /></Form.Item>
         <Form.Item name="summary" label="摘要" rules={[{ required: true, whitespace: true }]}><Input maxLength={1000} /></Form.Item>
         {purpose === "BUSINESS" && <CashBusinessAllocations direction={direction} disabled={mutation.pending} onDenied={onDenied} />}

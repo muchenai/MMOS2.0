@@ -60,11 +60,11 @@ function CandidateList({ navigate }: { navigate: (path: string) => void }) {
   const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get("candidate_search") ?? "");
   const [selected, setSelected] = useState<BillingCandidate[]>([]);
   const [reason, setReason] = useState<string | null>(null);
-  const closePreview = () => setReason(null);
-  const select = (rows: BillingCandidate[]) => { closePreview(); setSelected(rows); };
   const attempt = useRef({ content: "", key: "" });
   const state = useResource(useCallback((signal: AbortSignal) => billingApplicationApi.candidates({ search, offset: (page - 1) * 20, limit: 20 }, signal), [page, search]), { refreshOnPermissionsChanged: true });
-  const mutation = useMutation(error => { select([]); state.deny(error); });
+  const mutation = useMutation(error => { setReason(null); setSelected([]); state.deny(error); });
+  const closePreview = () => { mutation.reset(); setReason(null); };
+  const select = (rows: BillingCandidate[]) => { closePreview(); setSelected(rows); };
   const incompatible = selected.some(row => row.customer_id !== selected[0].customer_id);
   const submit = () => {
     if (reason === null || !state.data || !selected.length || incompatible || mutation.pending) return;
@@ -75,8 +75,8 @@ function CandidateList({ navigate }: { navigate: (path: string) => void }) {
   };
   return <EntityListPage title="待安排开票" showHeader={false} className="billing-candidates-list">
     <FilterPanel>
-      <Input.Search aria-label="搜索待安排开票" placeholder="搜索项目或验收编号" defaultValue={search} onSearch={value => { setSearch(value); setPage(1); select([]); updateFinanceQuery({ candidate_search: value, candidate_page: undefined }); }} />
-      <Button type="primary" disabled={!state.data || !selected.length || incompatible} onClick={() => setReason("")}>预览开票申请</Button>
+      <Input.Search aria-label="搜索待安排开票" placeholder="搜索项目或验收编号" allowClear defaultValue={search} onSearch={value => { setSearch(value); setPage(1); select([]); updateFinanceQuery({ candidate_search: value, candidate_page: undefined }); }} />
+      <Button type="primary" disabled={!state.data || !selected.length || incompatible} onClick={() => { mutation.reset(); setReason(""); }}>预览开票申请</Button>
     </FilterPanel>
     {incompatible && <Alert type="warning" showIcon title="只能合并同一客户的验收批次" />}
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <>
@@ -118,7 +118,7 @@ export function BillingApplications({ finance = false, navigate, access }: { fin
   const [status, setStatus] = useState<BillingApplicationStatus | undefined>(() => { const value = new URLSearchParams(window.location.search).get("application_status"); return value === "ALL" ? undefined : value && Object.hasOwn(labels, value) ? value as BillingApplicationStatus : finance ? "SUBMITTED" : undefined; });
   const state = useResource(useCallback((signal: AbortSignal) => billingApplicationApi.list(finance, { status: canFilterStatus ? status : undefined, search: canSearch ? search : undefined, offset: (page - 1) * 20, limit: 20 }, signal), [finance, status, search, page, canFilterStatus, canSearch]), { refreshOnPermissionsChanged: true });
   return <EntityListPage title={finance ? canFilterStatus && status === "SUBMITTED" ? "待开票申请" : "开票申请" : "已提交申请"} showHeader={finance} className={finance ? undefined : "erp-split-list"} filters={<FilterPanel>
-    {canSearch && <Input.Search aria-label="搜索开票申请" placeholder="搜索客户、项目、验收编号" defaultValue={search} onSearch={value => { setSearch(value); setPage(1); updateFinanceQuery({ application_search: value, application_page: undefined }); }} />}{canFilterStatus && <Select<BillingApplicationStatus> aria-label="开票申请状态" allowClear placeholder="全部状态" value={status} style={{ width: 170 }} options={Object.entries(labels).map(([value, label]) => ({ value, label }))} onChange={value => { setStatus(value); setPage(1); updateFinanceQuery({ application_status: value ?? "ALL", application_page: undefined }); }} />}{finance && <Button onClick={state.reload}>刷新</Button>}
+    {canSearch && <Input.Search aria-label="搜索开票申请" placeholder="搜索客户、项目、验收编号" allowClear defaultValue={search} onSearch={value => { setSearch(value); setPage(1); updateFinanceQuery({ application_search: value, application_page: undefined }); }} />}{canFilterStatus && <Select<BillingApplicationStatus> aria-label="开票申请状态" allowClear placeholder="全部状态" value={status} style={{ width: 170 }} options={Object.entries(labels).map(([value, label]) => ({ value, label }))} onChange={value => { setStatus(value); setPage(1); updateFinanceQuery({ application_status: value ?? "ALL", application_page: undefined }); }} />}{finance && <Button onClick={state.reload}>刷新</Button>}
   </FilterPanel>}>
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <><Typography.Paragraph>当前条件共 {state.data.count} 份申请</Typography.Paragraph><Table<BillingApplication> sticky={!finance} rowKey="id" dataSource={state.data.items} pagination={false} scroll={{ x: 1000 }} columns={[
       { title: "申请编号", render: (_, row) => `#${row.id}` }, { title: "客户", dataIndex: "customer_name", render: textValue }, { title: "公司主体", render: (_, row) => applicationCompanyLabel(row) }, { title: "验收批次", render: (_, row) => row.members.length }, { title: "金额（元）", dataIndex: "total_amount", render: textValue }, { title: "状态", render: (_, row) => <Space><Tag>{row.status ? labels[row.status] : "无权查看"}</Tag>{row.needs_reconfirmation && <Tag color="warning">需要重新安排</Tag>}</Space> },
@@ -143,7 +143,7 @@ export function BillingApplicationDetail({ id, projectId, finance = false, canMa
     : <ResourceState reload={state.reload} />;
   const application = state.data;
   const changed = () => { setChangingCompany(false); refreshTodos(); state.reload(); };
-  const openClosing = (zeroAmount: boolean) => { setZero(zeroAmount); form.resetFields(); setClosing(true); };
+  const openClosing = (zeroAmount: boolean) => { mutation.reset(); setZero(zeroAmount); form.resetFields(); setClosing(true); };
   const companyPending = applicationCompanyLabel(application) === "待确认";
   const canEditCompany = finance && canManage && application.can_confirm_company;
   const actions = [
@@ -167,7 +167,7 @@ export function BillingApplicationDetail({ id, projectId, finance = false, canMa
       <ApplicationMembersCard application={application} finance={finance} projectId={projectId} />
       <ApplicationHistoryCard history={application.application_history} />
     </div>
-    <Modal title={zero ? "确认无需开票" : finance ? "驳回申请" : "取消申请"} open={closing} onCancel={() => !mutation.pending && setClosing(false)} onOk={() => form.submit()} okText={zero ? "确认无需开票" : finance ? "确认驳回" : "确认取消"} okButtonProps={{ danger: finance && !zero }} confirmLoading={mutation.pending}>
+    <Modal title={zero ? "确认无需开票" : finance ? "驳回申请" : "取消申请"} open={closing} onCancel={() => { if (!mutation.pending) { mutation.reset(); setClosing(false); } }} onOk={() => form.submit()} okText={zero ? "确认无需开票" : finance ? "确认驳回" : "确认取消"} okButtonProps={{ danger: finance && !zero }} confirmLoading={mutation.pending}>
       {finance && !zero && <Alert type="info" showIcon title="驳回后由 PMO 重新安排开票。" />}
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
       <Form form={form} layout="vertical" onFinish={close}><Form.Item name="reason" label={zero ? "处理原因" : finance ? "驳回原因" : "取消原因"} rules={[{ required: true, whitespace: true, message: "请填写原因" }]}><Input.TextArea maxLength={1000} /></Form.Item></Form>
@@ -298,14 +298,14 @@ function ApplicationInvoiceEditor({ application, onChanged, onDenied }: { applic
     if (attempt.current.content !== content) attempt.current = { content, key: newRequestKey() };
     void mutation.run(() => result(erpApi.POST("/api/v1/annotation-projects/settlement/invoices/from-billing-application", { body: { ...body, idempotency_key: attempt.current.key } })), () => { setOpen(false); onChanged(); });
   };
-  return <><Button type="primary" onClick={() => { form.resetFields(); setFile(null); setValidation(""); setOpen(true); }}>登记发票</Button>
-    <Modal title={`申请 #${application.id} · 登记一张发票`} open={open} width={680} onCancel={() => !mutation.pending && !uploading && setOpen(false)} onOk={() => form.submit()} okText="确认登记" confirmLoading={mutation.pending} okButtonProps={{ disabled: uploading }} destroyOnHidden>
+  return <><Button type="primary" onClick={() => { mutation.reset(); form.resetFields(); setFile(null); setValidation(""); setOpen(true); }}>登记发票</Button>
+    <Modal title={`申请 #${application.id} · 登记一张发票`} open={open} width={680} onCancel={() => { if (!mutation.pending && !uploading) { mutation.reset(); setOpen(false); } }} onOk={() => form.submit()} okText="确认登记" confirmLoading={mutation.pending} okButtonProps={{ disabled: uploading }} destroyOnHidden>
       <Typography.Paragraph>{application.members.length} 个验收批次 · 整票金额 {textValue(application.total_amount)} 元</Typography.Paragraph>
       {(mutation.error || validation) && <Alert type="error" title={validation || mutation.error?.message} />}
       <Form form={form} layout="vertical" onFinish={save} disabled={mutation.pending}>
         <Form.Item name="invoice_no" label="发票号码" rules={[{ required: true, whitespace: true }]}><Input maxLength={128} /></Form.Item>
         <Form.Item name="issued_on" label="开票日期" rules={[{ required: true }]}><DateInput /></Form.Item>
-        {([['invoice_serial_number', '发票流水号'], ['invoice_type', '发票类型'], ['quantity', '数量'], ['unit_price', '单价'], ['tax_rate', '开票税点（%）']] as const).filter(([key]) => canEditField(access, key)).map(([key, label]) => <Form.Item key={key} name={key} label={label} rules={key === 'quantity' || key === 'unit_price' ? [{ pattern: /^\d+(?:\.\d{1,4})?$/, message: "请输入非负数，最多四位小数" }] : key === 'tax_rate' ? [{ validator: (_, value?: string) => !value?.trim() || (/^\d+(?:\.\d{1,2})?$/.test(value) && Number(value) <= 100) ? Promise.resolve() : Promise.reject(new Error("税率须为 0—100")) }] : []}><Input maxLength={128} /></Form.Item>)}
+        {([['invoice_serial_number', '发票流水号'], ['invoice_type', '发票类型'], ['quantity', '数量'], ['unit_price', '单价'], ['tax_rate', '开票税点（%）']] as const).filter(([key]) => canEditField(access, key)).map(([key, label]) => <Form.Item key={key} name={key} label={label} rules={key === 'quantity' || key === 'unit_price' ? [{ validator: (_, value?: string) => { const trimmed = value?.trim() ?? ""; if (!trimmed) return Promise.resolve(); return /^(?:0|[1-9]\d{0,13})(?:\.\d{1,4})?$/.test(trimmed) && /[1-9]/.test(trimmed) ? Promise.resolve() : Promise.reject(new Error("请输入大于 0 的数字，不支持前导零，最多 14 位整数和 4 位小数")); } }] : key === 'tax_rate' ? [{ validator: (_, value?: string) => { const trimmed = value?.trim() ?? ""; if (!trimmed) return Promise.resolve(); return /^(?:0|[1-9]\d{0,2})(?:\.\d{1,2})?$/.test(trimmed) && Number(trimmed) <= 100 ? Promise.resolve() : Promise.reject(new Error("税率须为 0—100")); } }] : []}><Input maxLength={128} /></Form.Item>)}
         {canEditField(access, "is_tax_inclusive") && <Form.Item name="is_tax_inclusive" label="是否含税"><Select allowClear options={[{ label: "含税", value: true }, { label: "不含税", value: false }]} /></Form.Item>}
         {canReadField(access, "invoice_file") && <Form.Item label="真实发票文件" required><ControlledFileUpload projectId={uploadProjectId!} purpose="INVOICE" value={file} disabled={mutation.pending} onPendingChange={setUploading} onDenied={onDenied} onChange={value => { setFile(value); setValidation(""); }} /></Form.Item>}
       </Form>

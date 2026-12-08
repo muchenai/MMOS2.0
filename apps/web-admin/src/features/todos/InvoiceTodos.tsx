@@ -21,6 +21,7 @@ export function InvoiceTodos({ navigate, canProcess = false, canSearch = false, 
 }) {
   const [page, setPage] = useState(() => financePage("invoice_todo_page"));
   const [term, setSearch] = useState(() => canSearch ? new URLSearchParams(window.location.search).get("invoice_todo_search") ?? "" : "");
+  const [draft, setDraft] = useState(term);
   const search = canSearch ? term : undefined;
   useEffect(() => {
     if (!canSearch && new URLSearchParams(window.location.search).has("invoice_todo_search")) updateFinanceQuery({ invoice_todo_search: undefined });
@@ -40,7 +41,7 @@ export function InvoiceTodos({ navigate, canProcess = false, canSearch = false, 
   };
   return <section className="invoice-todos" aria-label="待开票">
     <div className="invoice-todo-toolbar"><Typography.Title level={4}>待开票{state.data && <Typography.Text type="secondary">（{state.data.count} 项）</Typography.Text>}</Typography.Title>
-      {canSearch ? <Input.Search key={search} defaultValue={search} aria-label="搜索待开票" placeholder="搜索客户、项目、验收编号" allowClear onSearch={value => { const term = value.trim(); setSearch(term); setPage(1); updateFinanceQuery({ invoice_todo_search: term || undefined, invoice_todo_page: undefined }); }} /> : <Typography.Text type="secondary">当前可浏览列表；按关键词搜索需完整查看项目编号、项目名称、客户和验收编号。</Typography.Text>}
+      {canSearch ? <Input.Search value={draft} onChange={event => setDraft(event.target.value)} aria-label="搜索待开票" placeholder="搜索客户、项目、验收编号" allowClear onSearch={value => { const next = value.trim(); setDraft(next); setSearch(next); setPage(1); updateFinanceQuery({ invoice_todo_search: next || undefined, invoice_todo_page: undefined }); }} /> : <Typography.Text type="secondary">当前可浏览列表；按关键词搜索需完整查看项目编号、项目名称、客户和验收编号。</Typography.Text>}
     </div>
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<Row>
       aria-label="待开票申请" rowKey="id" dataSource={state.data.items}

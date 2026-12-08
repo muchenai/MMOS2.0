@@ -3,6 +3,9 @@ import { calculateInclusiveTax, initialTaxFields, moneyTotal, newRequestKey, par
 
 it("validates positive CNY values without floating point rounding", () => {
   expect(validMoney("0.01")).toBe(true);
+  expect(validMoney("999999999999.99")).toBe(true);
+  expect(validMoney("00010.50")).toBe(false);
+  expect(validMoney("1000000000000.00")).toBe(false);
   expect(validMoney("1.001")).toBe(false);
   expect(validMoney("0")).toBe(false);
   expect(validMoney("-2")).toBe(false);
@@ -18,7 +21,9 @@ it("parses non-negative money into exact integer cents", () => {
   expect(parseMoneyCents("0")).toBe(0n);
   expect(parseMoneyCents("0.00")).toBe(0n);
   expect(parseMoneyCents("106000.5")).toBe(10600050n);
-  expect(parseMoneyCents("9999999999999999.99")).toBe(999999999999999999n);
+  expect(parseMoneyCents("999999999999.99")).toBe(99999999999999n);
+  expect(parseMoneyCents("9999999999999999.99")).toBeNull();
+  expect(parseMoneyCents("00010.50")).toBeNull();
   expect(parseMoneyCents("-1")).toBeNull();
   expect(parseMoneyCents("1.234")).toBeNull();
   expect(parseMoneyCents("")).toBeNull();
@@ -34,7 +39,8 @@ it("calculates 6% tax-inclusive amount accurately with BigInt rounding", () => {
   expect(calculateInclusiveTax("1")).toBe("0.06");
   expect(calculateInclusiveTax("0.01")).toBe("0.00");
   expect(calculateInclusiveTax("0.09")).toBe("0.01");
-  expect(calculateInclusiveTax("9999999999999999.99")).toBe("566037735849056.60");
+  expect(calculateInclusiveTax("999999999999.99")).toBe("56603773584.91");
+  expect(calculateInclusiveTax("9999999999999999.99")).toBeNull();
   expect(calculateInclusiveTax("")).toBeNull();
   expect(calculateInclusiveTax("-100")).toBeNull();
   expect(calculateInclusiveTax("abc")).toBeNull();

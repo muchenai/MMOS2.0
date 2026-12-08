@@ -316,3 +316,24 @@ it("keeps a pending company visible to PMO viewers who cannot confirm it", async
   expect(screen.queryByRole("button", { name: "登记发票" })).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "取消申请" })).not.toHaveClass("ant-btn-dangerous");
 });
+
+it("rejects zero or oversized quantity/unit price, trims tax rate, and clears stale errors on modal reopen", async () => {
+  post.mockRejectedValueOnce(new Error("开票服务暂时不可用"));
+  render(<AppProviders><BillingApplicationDetail id={9} finance canManage navigate={vi.fn()} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "驳回申请" }));
+  fireEvent.change(screen.getByLabelText("驳回原因"), { target: { value: "首次失败" } });
+  fireEvent.click(screen.getByRole("button", { name: "确认驳回" }));
+  await screen.findByText("开票服务暂时不可用");
+  fireEvent.click(screen.getByRole("button", { name: /^取\s*消$/ }));
+  fireEvent.click(screen.getByRole("button", { name: "驳回申请" }));
+  expect(screen.queryByText("开票服务暂时不可用")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /^取\s*消$/ }));
+
+  fireEvent.click(screen.getByRole("button", { name: "登记发票" }));
+  fireEvent.change(screen.getByLabelText("数量"), { target: { value: "0" } });
+  fireEvent.change(screen.getByLabelText("单价"), { target: { value: "9".repeat(30) } });
+  fireEvent.change(screen.getByLabelText("开票税点（%）"), { target: { value: " 6 " } });
+  fireEvent.click(screen.getByRole("button", { name: "确认登记" }));
+  expect((await screen.findAllByText(/请输入大于 0 的数字/)).length).toBeGreaterThanOrEqual(2);
+  expect(screen.queryByText("税率须为 0—100")).not.toBeInTheDocument();
+});

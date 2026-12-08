@@ -11007,7 +11007,7 @@ export interface components {
              */
             remarks: string;
             /** Tax Amount */
-            tax_amount?: number | string | null;
+            tax_amount?: (number | string) | null;
             /** Tax Basis */
             tax_basis?: ("INCLUSIVE" | "EXCLUSIVE") | null;
             /** Title */
@@ -11411,7 +11411,7 @@ export interface components {
              */
             reason: string;
             /** Tax Amount */
-            tax_amount?: number | string | null;
+            tax_amount?: (number | string) | null;
             /** Tax Basis */
             tax_basis?: ("INCLUSIVE" | "EXCLUSIVE") | null;
             /** Version */
@@ -11429,7 +11429,7 @@ export interface components {
             /** Reason */
             reason: string;
             /** Tax Amount */
-            tax_amount?: number | string | null;
+            tax_amount?: (number | string) | null;
             /**
              * Tax Basis
              * @enum {string}
@@ -11554,7 +11554,7 @@ export interface components {
              */
             remarks: string;
             /** Tax Amount */
-            tax_amount?: number | string | null;
+            tax_amount?: (number | string) | null;
             /** Tax Basis */
             tax_basis?: ("INCLUSIVE" | "EXCLUSIVE") | null;
             /** Title */
@@ -14948,11 +14948,11 @@ export interface components {
              */
             issued_on: string;
             /** Quantity */
-            quantity?: number | string | null;
+            quantity?: (number | string) | null;
             /** Tax Rate */
             tax_rate?: number | string | null;
             /** Unit Price */
-            unit_price?: number | string | null;
+            unit_price?: (number | string) | null;
             /** Version */
             version: number;
         };
@@ -33236,11 +33236,11 @@ export interface components {
              */
             issued_on: string;
             /** Quantity */
-            quantity?: number | string | null;
+            quantity?: (number | string) | null;
             /** Tax Rate */
             tax_rate?: number | string | null;
             /** Unit Price */
-            unit_price?: number | string | null;
+            unit_price?: (number | string) | null;
         };
         /** SettlementGroupInvoiceLine */
         SettlementGroupInvoiceLine: {
@@ -33314,11 +33314,11 @@ export interface components {
             /** Project Id */
             project_id: number;
             /** Quantity */
-            quantity?: number | string | null;
+            quantity?: (number | string) | null;
             /** Tax Rate */
             tax_rate?: number | string | null;
             /** Unit Price */
-            unit_price?: number | string | null;
+            unit_price?: (number | string) | null;
         };
         /** SettlementInvoiceLine */
         SettlementInvoiceLine: {
@@ -42400,6 +42400,7 @@ export interface operations {
                 unassigned?: boolean;
                 legacy_funds_kind?: ("UNASSIGNED" | "CASH" | "PLATFORM") | null;
                 effective_only?: boolean;
+                unallocated_only?: boolean;
                 offset?: number;
                 limit?: number;
             };

@@ -296,8 +296,13 @@ def test_company_terms_recalculate_unpaid_and_partial_but_preserve_paid_dates(le
 
 
 def test_company_term_date_overflow_retains_company_and_failed_sync(ledger_project):
+    from modules.annotation.models import CustomerCompany
     from modules.annotation.models.settlement import SettlementReceivable
-    from modules.annotation.use_cases.company_finance_sync import company_sync_status
+    from modules.annotation.use_cases.company_finance_sync import (
+        company_sync_status,
+        process_company_finance_sync,
+        schedule_company_finance_sync,
+    )
     from modules.audit.models import BusinessOperation
 
     user, project, batches = ledger_project
@@ -306,8 +311,19 @@ def test_company_term_date_overflow_retains_company_and_failed_sync(ledger_proje
     before_dates = list(
         SettlementReceivable.objects.order_by("pk").values_list("due_date", flat=True)
     )
+    # Schema rejects payment terms above the 0-3650 day business limit.
+    for invalid_days in (3651, 2147483647):
+        with pytest.raises(HttpError) as exc:
+            _save_company_terms(user, company, invalid_days)
+        assert exc.value.status_code == 422
+
+    # Defensive overflow handling still records FAILED sync if legacy ORM data overflows dates.
     before_audit = BusinessOperation.objects.count()
-    _save_company_terms(user, company, 2147483647)
+    CustomerCompany.objects.filter(pk=company.pk).update(payment_terms_days=2147483647, version=2)
+    company.refresh_from_db()
+    schedule_company_finance_sync(user, company, recalculate_dates=True)
+    for sync in company.finance_syncs.exclude(status="COMPLETE"):
+        process_company_finance_sync(sync.pk)
     status = company_sync_status(company)
     assert status["sync_status"] == "FAILED"
     assert status["sync_error"]
@@ -320,6 +336,18 @@ def test_company_term_date_overflow_retains_company_and_failed_sync(ledger_proje
     assert BusinessOperation.objects.count() > before_audit
     assert not SettlementReceipt.objects.exists()
     assert not ReceiptAllocation.objects.exists()
+
+
+def test_exclusive_acceptance_tax_cannot_exceed_amount():
+    from decimal import Decimal
+
+    from modules.annotation.use_cases.acceptance_tax import validate_tax
+
+    validate_tax("EXCLUSIVE", None, Decimal("100.00"))
+    validate_tax("EXCLUSIVE", Decimal("100.00"), Decimal("100.00"))
+    with pytest.raises(HttpError, match="不能超过原单验收金额") as exc:
+        validate_tax("EXCLUSIVE", Decimal("100.01"), Decimal("100.00"))
+    assert exc.value.status_code == 422
 
 
 @pytest.mark.parametrize(

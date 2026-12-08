@@ -55,7 +55,7 @@ export function FinanceApprovalList({ section, access, navigate }: { section?: S
   return <ScrollableListPage title={title} showTitle={false}
     summary={<ApprovalTotals section={section} totals={totals} />}
     filters={<div role="search" aria-label={`${title}筛选`} className="commercial-toolbar">
-      {canSearch && <Input.Search aria-label="搜索审批记录" placeholder={projects ? "审批单号、事由、项目编号或名称" : "审批单号、事由"} maxLength={128} defaultValue={search}
+      {canSearch && <Input.Search aria-label="搜索审批记录" placeholder={projects ? "审批单号、事由、项目编号或名称" : "审批单号、事由"} allowClear maxLength={128} defaultValue={search}
         onSearch={value => { const next = value.trim(); setSearch(next); setPage(1); updateFinanceQuery({ approval_search: next, approval_page: undefined }); }} />}
       <Select aria-label="同步状态" placeholder="同步状态" value={readStatus} allowClear style={{ minWidth: 150 }}
         options={Object.entries(readStatusLabels).map(([value, label]) => ({ value, label }))}
@@ -68,6 +68,7 @@ export function FinanceApprovalList({ section, access, navigate }: { section?: S
     </> : undefined}>
     {connection && connectionLabels[connection.state] ? <Alert showIcon type="warning" title={connection.reason ? sourceDiagnostic(connection.reason) : connectionLabels[connection.state]} /> : null}
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<FinanceApprovalRecord> aria-label="审批记录" onRow={row => clickableRow(() => openRecord(row.id))} rowKey="id" dataSource={state.data.items} scroll={{ x: projects ? 1300 : 1900 }} locale={{ emptyText: section ? `暂无${title}审批记录` : "暂无财务审批记录" }} pagination={false} columns={projects ? compactApprovalColumns(section?.type === "EXPENSE_CLAIM", openRecord) : [
+      ...(!section && access?.approval_type?.read === "full" ? [{ title: "审批类型", dataIndex: "approval_type", width: 110, render: (value: string | null) => financeApprovalSections.find(item => item.type === value)?.label ?? value ?? "—" }] : []),
       { title: "飞书审批单号", dataIndex: "serial_number", render: value => value || "—" },
       { title: loan ? "借款事由" : section ? "付款事由" : "申请事由", dataIndex: "reason", ellipsis: true, render: value => value || "—" },
       { title: "审批结果", dataIndex: "conclusion", render: value => conclusionLabels[value] || value || "未提供" },

@@ -40,14 +40,17 @@
           "amount": {
             "anyOf": [
               {
-                "minimum": 0.0,
                 "type": "number"
               },
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,16}|(?=[\\d.]{1,19}0*$)\\d{0,16}\\.\\d{0,2}0*$)",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               }
             ],
+            "decimal_places": 2,
+            "ge": 0,
+            "le": "999999999999.99",
+            "max_digits": 14,
             "title": "Amount"
           },
           "delivery_scope": {
@@ -146,12 +149,19 @@
           "tax_amount": {
             "anyOf": [
               {
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,16}|(?=[\\d.]{1,19}0*$)\\d{0,16}\\.\\d{0,2}0*$)",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  }
+                ],
+                "decimal_places": 2,
+                "ge": 0,
+                "le": "999999999999.99",
+                "max_digits": 14
               },
               {
                 "type": "null"
@@ -1411,12 +1421,19 @@
           "tax_amount": {
             "anyOf": [
               {
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,16}|(?=[\\d.]{1,19}0*$)\\d{0,16}\\.\\d{0,2}0*$)",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  }
+                ],
+                "decimal_places": 2,
+                "ge": 0,
+                "le": "999999999999.99",
+                "max_digits": 14
               },
               {
                 "type": "null"
@@ -1484,12 +1501,19 @@
           "tax_amount": {
             "anyOf": [
               {
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,16}|(?=[\\d.]{1,19}0*$)\\d{0,16}\\.\\d{0,2}0*$)",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  }
+                ],
+                "decimal_places": 2,
+                "ge": 0,
+                "le": "999999999999.99",
+                "max_digits": 14
               },
               {
                 "type": "null"
@@ -1811,14 +1835,17 @@
           "amount": {
             "anyOf": [
               {
-                "minimum": 0.0,
                 "type": "number"
               },
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,16}|(?=[\\d.]{1,19}0*$)\\d{0,16}\\.\\d{0,2}0*$)",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               }
             ],
+            "decimal_places": 2,
+            "ge": 0,
+            "le": "999999999999.99",
+            "max_digits": 14,
             "title": "Amount"
           },
           "delivery_scope": {
@@ -1899,12 +1926,19 @@
           "tax_amount": {
             "anyOf": [
               {
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,16}|(?=[\\d.]{1,19}0*$)\\d{0,16}\\.\\d{0,2}0*$)",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  }
+                ],
+                "decimal_places": 2,
+                "ge": 0,
+                "le": "999999999999.99",
+                "max_digits": 14
               },
               {
                 "type": "null"
@@ -8793,8 +8827,8 @@
         "additionalProperties": false,
         "properties": {
           "account_number": {
-            "maxLength": 100,
-            "minLength": 1,
+            "maxLength": 64,
+            "minLength": 4,
             "title": "Account Number",
             "type": "string"
           },
@@ -9150,8 +9184,8 @@
           "account_number": {
             "anyOf": [
               {
-                "maxLength": 100,
-                "minLength": 1,
+                "maxLength": 64,
+                "minLength": 4,
                 "type": "string"
               },
               {
@@ -9900,7 +9934,9 @@
               }
             ],
             "decimal_places": 2,
-            "max_digits": 18,
+            "ge": "-999999999999.99",
+            "le": "999999999999.99",
+            "max_digits": 14,
             "title": "Opening Amount"
           },
           "opening_date": {
@@ -10156,7 +10192,9 @@
               }
             ],
             "decimal_places": 2,
-            "max_digits": 18,
+            "ge": "-999999999999.99",
+            "le": "999999999999.99",
+            "max_digits": 14,
             "title": "Actual Balance"
           },
           "as_of_date": {
@@ -12122,12 +12160,18 @@
           "quantity": {
             "anyOf": [
               {
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,14}|(?=[\\d.]{1,19}0*$)\\d{0,14}\\.\\d{0,4}0*$)",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  }
+                ],
+                "decimal_places": 4,
+                "gt": 0,
+                "max_digits": 18
               },
               {
                 "type": "null"
@@ -12155,12 +12199,18 @@
           "unit_price": {
             "anyOf": [
               {
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,14}|(?=[\\d.]{1,19}0*$)\\d{0,14}\\.\\d{0,4}0*$)",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  }
+                ],
+                "decimal_places": 4,
+                "gt": 0,
+                "max_digits": 18
               },
               {
                 "type": "null"
@@ -16174,7 +16224,8 @@
             ],
             "decimal_places": 2,
             "ge": 0,
-            "max_digits": 18,
+            "le": "999999999999.99",
+            "max_digits": 14,
             "title": "Amount"
           },
           "finance_approval_id": {
@@ -16225,7 +16276,8 @@
             ],
             "decimal_places": 2,
             "ge": 0,
-            "max_digits": 18,
+            "le": "999999999999.99",
+            "max_digits": 14,
             "title": "Amount"
           },
           "category": {
@@ -16748,7 +16800,8 @@
             ],
             "decimal_places": 2,
             "ge": 0,
-            "max_digits": 18,
+            "le": "999999999999.99",
+            "max_digits": 14,
             "title": "Expense"
           },
           "idempotency_key": {
@@ -16769,7 +16822,8 @@
             ],
             "decimal_places": 2,
             "ge": 0,
-            "max_digits": 18,
+            "le": "999999999999.99",
+            "max_digits": 14,
             "title": "Income"
           },
           "is_opening": {
@@ -17367,7 +17421,8 @@
                 ],
                 "decimal_places": 2,
                 "ge": 0,
-                "max_digits": 18
+                "le": "999999999999.99",
+                "max_digits": 14
               },
               {
                 "type": "null"
@@ -17389,7 +17444,8 @@
                 ],
                 "decimal_places": 2,
                 "ge": 0,
-                "max_digits": 18
+                "le": "999999999999.99",
+                "max_digits": 14
               },
               {
                 "type": "null"
@@ -17735,7 +17791,9 @@
               }
             ],
             "decimal_places": 2,
-            "max_digits": 18,
+            "ge": "-999999999999.99",
+            "le": "999999999999.99",
+            "max_digits": 14,
             "title": "Opening Amount"
           },
           "opening_date": {
@@ -18015,7 +18073,9 @@
               }
             ],
             "decimal_places": 2,
-            "max_digits": 18,
+            "ge": "-999999999999.99",
+            "le": "999999999999.99",
+            "max_digits": 14,
             "title": "Actual Balance"
           },
           "as_of_date": {
@@ -18214,7 +18274,8 @@
             ],
             "decimal_places": 2,
             "ge": 0,
-            "max_digits": 18,
+            "le": "999999999999.99",
+            "max_digits": 14,
             "title": "Amount"
           },
           "bank_account_id": {
@@ -18308,7 +18369,8 @@
             ],
             "decimal_places": 2,
             "ge": 0,
-            "max_digits": 18,
+            "le": "999999999999.99",
+            "max_digits": 14,
             "title": "Amount"
           },
           "original_allocation_id": {
@@ -24959,7 +25021,7 @@
           "payment_terms_days": {
             "anyOf": [
               {
-                "maximum": 2147483647,
+                "maximum": 3650,
                 "minimum": 0,
                 "type": "integer"
               },
@@ -25275,7 +25337,7 @@
           "payment_terms_days": {
             "anyOf": [
               {
-                "maximum": 2147483647,
+                "maximum": 3650,
                 "minimum": 0,
                 "type": "integer"
               },
@@ -28482,7 +28544,8 @@
             ],
             "decimal_places": 2,
             "ge": 0,
-            "max_digits": 18,
+            "le": "999999999999.99",
+            "max_digits": 14,
             "title": "Amount"
           },
           "loan_allocation_id": {
@@ -34082,7 +34145,8 @@
             ],
             "decimal_places": 2,
             "ge": 0,
-            "max_digits": 18,
+            "le": "999999999999.99",
+            "max_digits": 14,
             "title": "Cumulative Amount"
           },
           "idempotency_key": {
@@ -68627,12 +68691,18 @@
           "quantity": {
             "anyOf": [
               {
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,14}|(?=[\\d.]{1,19}0*$)\\d{0,14}\\.\\d{0,4}0*$)",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  }
+                ],
+                "decimal_places": 4,
+                "gt": 0,
+                "max_digits": 18
               },
               {
                 "type": "null"
@@ -68660,12 +68730,18 @@
           "unit_price": {
             "anyOf": [
               {
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,14}|(?=[\\d.]{1,19}0*$)\\d{0,14}\\.\\d{0,4}0*$)",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  }
+                ],
+                "decimal_places": 4,
+                "gt": 0,
+                "max_digits": 18
               },
               {
                 "type": "null"
@@ -68923,12 +68999,18 @@
           "quantity": {
             "anyOf": [
               {
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,14}|(?=[\\d.]{1,19}0*$)\\d{0,14}\\.\\d{0,4}0*$)",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  }
+                ],
+                "decimal_places": 4,
+                "gt": 0,
+                "max_digits": 18
               },
               {
                 "type": "null"
@@ -68956,12 +69038,18 @@
           "unit_price": {
             "anyOf": [
               {
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,14}|(?=[\\d.]{1,19}0*$)\\d{0,14}\\.\\d{0,4}0*$)",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  }
+                ],
+                "decimal_places": 4,
+                "gt": 0,
+                "max_digits": 18
               },
               {
                 "type": "null"
@@ -86083,6 +86171,16 @@
             "schema": {
               "default": false,
               "title": "Effective Only",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "unallocated_only",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Unallocated Only",
               "type": "boolean"
             }
           },

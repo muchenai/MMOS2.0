@@ -17,8 +17,9 @@ it('invalidates a preview on per-month editing and re-previews mixed modes', asy
   fireEvent.click(screen.getByLabelText('从所选月份起持续生效'));
   fireEvent.click(screen.getByLabelText('跳过'));
   fireEvent.click(screen.getByText('预览影响').closest('button')!);
-  const monthMode = await screen.findByLabelText('岗位1 2025-11 调整方式');
-  fireEvent.change(monthMode, { target: { value: 'MONTH_ONLY' } });
+  const monthMode = await screen.findByRole('combobox', { name: '岗位1 2025-11 调整方式' });
+  fireEvent.mouseDown(monthMode);
+  fireEvent.click(await screen.findByText('仅调整某个月', { selector: '.ant-select-item-option-content' }));
   expect(screen.queryByText('确认保存')).not.toBeInTheDocument();
   fireEvent.click(screen.getByText('重新预览逐月调整').closest('button')!);
   await waitFor(() => expect(preview).toHaveBeenCalledTimes(2));
@@ -63,13 +64,14 @@ it('refreshes versions after conflict while preserving staged per-month values a
   fireEvent.change(screen.getByLabelText('日成本（元/人天）'), { target: { value: '10' } }); fireEvent.click(screen.getByLabelText('从所选月份起持续生效')); fireEvent.click(screen.getByLabelText('更新'));
   fireEvent.click(screen.getByText('预览影响').closest('button')!);
   fireEvent.change(await screen.findByLabelText('岗位1 2025-11 日成本'), { target: { value: '55' } });
-  fireEvent.change(screen.getByLabelText('岗位1 2025-11 调整方式'), { target: { value: 'MONTH_ONLY' } });
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: '岗位1 2025-11 调整方式' }));
+  fireEvent.click(await screen.findByText('仅调整某个月', { selector: '.ant-select-item-option-content' }));
   fireEvent.click(screen.getByText('重新预览逐月调整').closest('button')!);
   await waitFor(() => expect(preview).toHaveBeenCalledTimes(2));
   fireEvent.click(await screen.findByText('确认保存')); await screen.findByText('数据已变更，请重新预览。');
   version = 2;
   expect(screen.getByLabelText('岗位1 2025-11 日成本')).toHaveValue('55');
-  expect(screen.getByLabelText('岗位1 2025-11 调整方式')).toHaveValue('MONTH_ONLY');
+  expect(screen.getByRole('combobox', { name: '岗位1 2025-11 调整方式' }).closest('.ant-select')).toHaveTextContent('仅调整某个月');
   fireEvent.click(screen.getByText('重新预览逐月调整').closest('button')!);
   await waitFor(() => expect(preview).toHaveBeenCalledTimes(3));
   expect(preview.mock.calls[2][0].commands[1]).toMatchObject({ month: '2025-11', daily_cost: '55', mode: 'MONTH_ONLY', operation: 'UPDATE', expected_version: 2 });
@@ -111,4 +113,20 @@ it('explains missing fields before preview and shows the actual calendar quarter
   await fillDateInput(screen.getByLabelText('月份或季度'), '2025-11');
   fireEvent.click(screen.getByLabelText('季度'));
   expect(screen.getByText('2025-10 ～ 2025-12')).toBeInTheDocument();
+});
+
+it('clamps 2026-11 to 2026-Q3 when switching to quarter and rejects oversized daily cost', async () => {
+  vi.clearAllMocks();
+  options.mockResolvedValue({ items: [{ id: 1, position_name: '岗位甲', position_code: 'A', company_id: 1, status: 'ACTIVE' }], total: 1, offset: 0, limit: 20 });
+  render(<AppProviders><PositionCostBatchEditor caps={{ create_position_costs: true }} onClose={vi.fn()} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.click(await screen.findByRole('checkbox', { name: '选择岗位 岗位甲' }));
+  await fillDateInput(screen.getByLabelText('月份或季度'), '2026-11');
+  fireEvent.click(screen.getByLabelText('季度'));
+  expect(screen.getByText('2026-07 ～ 2026-09')).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('日成本（元/人天）'), { target: { value: '9'.repeat(30) } });
+  fireEvent.click(screen.getByLabelText('从所选月份起持续生效'));
+  fireEvent.click(screen.getByLabelText('跳过'));
+  fireEvent.click(screen.getByText('预览影响').closest('button')!);
+  expect(await screen.findByText(/不支持前导零，最多 16 位整数/)).toBeInTheDocument();
+  expect(preview).not.toHaveBeenCalled();
 });

@@ -15,6 +15,14 @@ import { useCashResource } from "./useCashResource";
 import "./cash.css";
 
 const compositionColors = ["#3579F6", "#24A6AE", "#7A6DD0", "#8B6DD9", "#6A849E"];
+const categoryLabels: Record<string, string> = {
+  INVOICE: "发票应收",
+  EXPENSE_CLAIM: "费用报销",
+  CORPORATE_PAYMENT: "对公付款",
+  LOAN_REQUEST: "借款",
+  PROJECT_PAYMENT: "项目付款",
+};
+const formatCategoryLabel = (category: string) => categoryLabels[category] ?? category;
 const exclusionLabels: Record<string, string> = { opening: "期初", zero: "零收支", invalid_date: "日期无效", invalid_amount: "金额无效", negative_amount: "负金额", both_directions: "同时有收入与支出", voided: "已作废", pending_review: "待核对", excluded: "不计入资金" };
 
 type CashOverviewProps = { canViewBankAccounts?: boolean; cashAccess?: FieldAccessMap; overviewAccess?: FieldAccessMap; balanceAccess?: FieldAccessMap; canViewBalance?: boolean; canViewJournal?: boolean; canManage: boolean; canAllocate?: boolean; navigate: (path: string) => void };
@@ -57,7 +65,10 @@ function LoadedCashOverview({ canViewBankAccounts = false, cashAccess, overviewA
   const compositionItems = (data?.composition ?? [])
     .filter(item => item.amount != null && item.category != null)
     .map((item, index) => ({
-      name: item.category!, amount: item.amount!, value: Number(item.amount),
+      code: item.category!,
+      name: formatCategoryLabel(item.category!),
+      amount: item.amount!,
+      value: Number(item.amount),
       itemStyle: { color: compositionColors[index % compositionColors.length] },
     }));
   const composition: EChartsOption = {
@@ -78,10 +89,10 @@ function LoadedCashOverview({ canViewBankAccounts = false, cashAccess, overviewA
       <Typography.Paragraph className="cash-source-note" type="secondary">{data.count} 笔有效交易 · 更新于 {new Date(data.computed_at ?? "").toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" })} · <Tooltip title={data.source_note}><button className="cash-info-button" type="button">统计口径</button></Tooltip></Typography.Paragraph>
       {data.exclusions.length > 0 && <Alert showIcon type="warning" title={`有 ${data.exclusions.length} 笔记录未计入实际收支`} description={<Space wrap>{Object.entries(data.exclusions.reduce<Record<string, number>>((totals, row) => ({ ...totals, [row.reason ?? "未知"]: (totals[row.reason ?? "未知"] ?? 0) + 1 }), {})).map(([reason, count]) => <span key={reason}>{exclusionLabels[reason] ?? reason}：{count}笔</span>)}<Button type="link" onClick={() => navigate(journalPath)}>查看原始日记账</Button></Space>} />}
       <div className="cash-trend-grid">{canReadField(data.field_access, "period") && ["income", "expense", "net"].some(key => canReadField(data.field_access, key)) && <Card size="small" title="实际收支趋势" extra={<Select aria-label="现金趋势粒度" value={effectiveQuery.grain ?? "day"} onChange={grain => { setQuery({ ...effectiveQuery, grain }); setDrill(undefined); }} options={[{ value: "day", label: "按日" }, { value: "month", label: "按自然月" }]} />}><OperatingChart title="实际收支趋势" option={trend} onSelect={canList && canFilterDates && data.field_access?.period?.read === "full" ? (period) => openDrill(`${period} 收支明细`, { direction: "net", ...cashPeriodDates(period, effectiveQuery) }) : undefined} /></Card>}</div>
-      <div className="cash-charts">{canReadField(data.field_access, "category_amount") && canReadField(data.field_access, "category") && <Card size="small" title="支出业务构成"><div className="cash-composition"><OperatingChart title="支出业务构成" option={composition} onSelect={canDrill({ category: "", direction: "expense" }) ? (category) => openDrill(`${category}明细`, { category, direction: "expense" })  : undefined} /><ul className="cash-composition-list">{compositionItems.map(item => {
+      <div className="cash-charts">{canReadField(data.field_access, "category_amount") && canReadField(data.field_access, "category") && <Card size="small" title="支出业务构成"><div className="cash-composition"><OperatingChart title="支出业务构成" option={composition} onSelect={canDrill({ category: "", direction: "expense" }) ? (_label, index) => { const item = compositionItems[index]; if (item) openDrill(`${item.name}明细`, { category: item.code, direction: "expense" }); } : undefined} /><ul className="cash-composition-list">{compositionItems.map(item => {
         const total = data.composition.reduce((sum, part) => sum + Number(part.amount ?? 0), 0);
         const percent = total > 0 ? `${(Number(item.amount) / total * 100).toFixed(1)}%` : "—";
-        return <li key={item.name}><button disabled={!canDrill({ category: item.name, direction: "expense" })} onClick={() => openDrill(`${item.name}明细`, { category: item.name, direction: "expense" })}><span className="cash-composition-label"><span className="cash-composition-swatch" aria-hidden="true" style={{ backgroundColor: item.itemStyle.color }} />{item.name}</span><span><strong>{formatCashDisplay(item.amount)}</strong> <small>{percent}</small></span></button></li>;
+        return <li key={item.code}><button disabled={!canDrill({ category: item.code, direction: "expense" })} onClick={() => openDrill(`${item.name}明细`, { category: item.code, direction: "expense" })}><span className="cash-composition-label"><span className="cash-composition-swatch" aria-hidden="true" style={{ backgroundColor: item.itemStyle.color }} />{item.name}</span><span className="cash-composition-value"><strong>{formatCashDisplay(item.amount)}</strong> <small>{percent}</small></span></button></li>;
       })}</ul></div></Card>}{canReadField(data.field_access, "payer_amount") && canReadField(data.field_access, "payer") && <Card size="small" title="付款人收入排行"><OperatingChart title="付款人收入排行" option={payers} onSelect={canDrill({ payer: "", direction: "income" }) ? (_label, index) => { const payer = data.payers[index]; if (payer?.payer != null) openDrill(`${payer.label}收入明细`, { payer: payer.payer, direction: "income" }); } : undefined} /></Card>}</div>
     </>}
     <Drawer title={<span id="cash-drill-title">{drill?.title}</span>} aria-labelledby="cash-drill-title" open={Boolean(drill)} onClose={() => setDrill(undefined)} size={1100} destroyOnHidden>

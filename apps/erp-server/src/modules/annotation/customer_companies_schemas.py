@@ -1,3 +1,4 @@
+import re
 from datetime import datetime
 from typing import Annotated, Literal
 
@@ -6,6 +7,18 @@ from pydantic import Field, StringConstraints, field_validator
 
 from erp_server.business import NonEmpty, PositiveId, StrictSchema
 from modules.iam.types import FinanceFieldAccessMap
+
+MAX_PAYMENT_TERMS_DAYS = 3650
+_TAXPAYER_ID_RE = re.compile(r"^[0-9A-Za-z-]{1,64}$")
+
+
+def _validate_taxpayer_id(value: str) -> str:
+    stripped = value.strip()
+    if not stripped:
+        raise ValueError("纳税人识别号不能为空")
+    if not _TAXPAYER_ID_RE.fullmatch(stripped):
+        raise ValueError("纳税人识别号仅支持字母、数字或连字符")
+    return value
 
 
 class CustomerCompanyCreate(StrictSchema):
@@ -17,15 +30,15 @@ class CustomerCompanyCreate(StrictSchema):
     )
     invoice_project_name: str = Field(default="", max_length=200)
     tax_classification_code: str = Field(default="", max_length=64)
-    payment_terms_days: int | None = Field(default=None, strict=True, ge=0, le=2147483647)
+    payment_terms_days: int | None = Field(
+        default=None, strict=True, ge=0, le=MAX_PAYMENT_TERMS_DAYS
+    )
     idempotency_key: NonEmpty | None = Field(default=None, max_length=128)
 
     @field_validator("taxpayer_id")
     @classmethod
     def nonempty_taxpayer(cls, value):
-        if not value.strip():
-            raise ValueError("纳税人识别号不能为空")
-        return value
+        return _validate_taxpayer_id(value)
 
 
 class CustomerCompanyUpdate(StrictSchema):
@@ -38,8 +51,17 @@ class CustomerCompanyUpdate(StrictSchema):
     )
     invoice_project_name: str | None = Field(default=None, max_length=200)
     tax_classification_code: str | None = Field(default=None, max_length=64)
-    payment_terms_days: int | None = Field(default=None, strict=True, ge=0, le=2147483647)
+    payment_terms_days: int | None = Field(
+        default=None, strict=True, ge=0, le=MAX_PAYMENT_TERMS_DAYS
+    )
     status: Literal["ACTIVE", "INACTIVE"] | None = None
+
+    @field_validator("taxpayer_id")
+    @classmethod
+    def valid_taxpayer(cls, value):
+        if value is None:
+            return None
+        return _validate_taxpayer_id(value)
 
 
 class CustomerCompanyVersion(StrictSchema):

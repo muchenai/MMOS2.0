@@ -158,12 +158,29 @@ def test_reconciliation_checks_signed_difference_before_writing(actor, sign):
     from ninja.errors import HttpError
 
     maximum = Decimal("9999999999999999.99")
-    opening = Decimal("0.01") * sign
-    row = opened(actor, amount=str(opening))
+    row = opened(actor, amount="1.00")
+    # 16-digit reconciliation input is rejected by the business-cap schema.
+    with pytest.raises(HttpError) as capped:
+        services.bank_reconcile(
+            actor,
+            row["id"],
+            dict(
+                version=row["version"],
+                as_of_date="2026-01-02",
+                actual_balance=str(-sign * maximum),
+                reason="核对余额",
+                evidence_reference="测试回单",
+                idempotency_key="signed-difference-capped",
+            ),
+        )
+    assert capped.value.status_code == 422
+
+    # Historical ORM balances near 16 digits still enforce MAX_RECONCILIATION_AMOUNT on difference.
+    BankAccount.objects.filter(pk=row["id"]).update(opening_amount=sign * maximum)
     data = dict(
         version=row["version"],
         as_of_date="2026-01-02",
-        actual_balance=str(-sign * maximum),
+        actual_balance=str(-sign * Decimal("0.01")),
         reason="核对余额",
         evidence_reference="测试回单",
         idempotency_key="signed-difference",
@@ -175,18 +192,37 @@ def test_reconciliation_checks_signed_difference_before_writing(actor, sign):
     assert not CashJournalEntry.objects.exists()
 
     # 同一请求键可在纠正一分钱后重试，两端的合法差额均可精确保存。
-    data["actual_balance"] = str(-sign * maximum + opening)
+    data["actual_balance"] = "0.00"
     result = services.bank_reconcile(actor, row["id"], data)
     assert result["difference"] == str(-sign * maximum)
-    assert result["actual_balance"] == data["actual_balance"]
+    assert result["actual_balance"] == "0.00"
     assert services.bank_reconcile(actor, row["id"], data)["id"] == result["id"]
     assert services.bank_reconciliations(actor, row["id"])["count"] == 1
 
 
 def test_reconciliation_checks_accumulated_system_balance_even_when_difference_fits(actor):
+    from decimal import Decimal
+
     from ninja.errors import HttpError
 
-    row = opened(actor, amount="9999999999999999.99")
+    row = opened(actor, amount="1.00")
+    # Opening balance above 12 integer digits is rejected at the schema boundary.
+    with pytest.raises(HttpError) as capped:
+        services.bank_account_opening(
+            actor,
+            row["id"],
+            dict(
+                version=row["version"],
+                opening_date="2026-01-01",
+                opening_amount="9999999999999999.99",
+                reason="超大期初",
+                evidence_reference="test",
+                idempotency_key="open-capped",
+            ),
+        )
+    assert capped.value.status_code == 422
+
+    BankAccount.objects.filter(pk=row["id"]).update(opening_amount=Decimal("9999999999999999.99"))
     entry = CashJournalEntry.objects.create(
         bank_account_id=row["id"],
         business_date="2026-01-02",
@@ -203,7 +239,7 @@ def test_reconciliation_checks_accumulated_system_balance_even_when_difference_f
             dict(
                 version=row["version"],
                 as_of_date="2026-01-02",
-                actual_balance="9999999999999999.99",
+                actual_balance="0.00",
                 reason="核对余额",
                 evidence_reference="测试回单",
                 idempotency_key="large-ledger",
@@ -212,6 +248,44 @@ def test_reconciliation_checks_accumulated_system_balance_even_when_difference_f
     assert overflow.value.status_code == 409
     assert services.bank_reconciliations(actor, row["id"])["count"] == 0
     assert list(CashJournalEntry.objects.values_list("pk", flat=True)) == [entry.pk]
+
+
+@pytest.mark.parametrize(
+    "bad_amount",
+    ["-0", "-0.0", "-0.00", "00010.50", "-00010.50", "1000000000000.00", "-1000000000000.00"],
+)
+def test_bank_money_rejects_negative_zero_leading_zeros_and_over_business_cap(actor, bad_amount):
+    from ninja.errors import HttpError
+
+    row = opened(actor, amount="100.00")
+    with pytest.raises(HttpError) as opening_exc:
+        services.bank_account_opening(
+            actor,
+            row["id"],
+            dict(
+                version=row["version"],
+                opening_date="2026-01-01",
+                opening_amount=bad_amount,
+                reason="校验边界",
+                evidence_reference="test",
+                idempotency_key=f"bad-open-{bad_amount}",
+            ),
+        )
+    assert opening_exc.value.status_code == 422
+    with pytest.raises(HttpError) as rec_exc:
+        services.bank_reconcile(
+            actor,
+            row["id"],
+            dict(
+                version=row["version"],
+                as_of_date="2026-01-02",
+                actual_balance=bad_amount,
+                reason="校验边界",
+                evidence_reference="test",
+                idempotency_key=f"bad-rec-{bad_amount}",
+            ),
+        )
+    assert rec_exc.value.status_code == 422
 
 
 def test_new_reconciliation_cannot_validate_an_earlier_opening_amount(actor):

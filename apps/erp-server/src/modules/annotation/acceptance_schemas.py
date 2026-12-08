@@ -3,16 +3,25 @@ from decimal import Decimal
 from typing import Annotated, Literal
 
 from ninja import Schema
-from pydantic import Field
+from pydantic import BeforeValidator, Field
 
 from erp_server.business import NonEmpty, PositiveId, StrictSchema
 from modules.iam.types import FinanceFieldAccessMap
 
+from .cash_schemas import MAX_BUSINESS_MONEY, cash_money
 from .models.acceptance import AcceptanceStatus
 from .startup_schemas import InvoiceWorkMemberOut
 
-Amount = Annotated[Decimal, Field(ge=0, max_digits=18, decimal_places=2)]
-V2Amount = Annotated[Decimal, Field(ge=0, max_digits=18, decimal_places=2)]
+Amount = Annotated[
+    Decimal,
+    BeforeValidator(cash_money),
+    Field(ge=0, le=MAX_BUSINESS_MONEY, max_digits=14, decimal_places=2, allow_inf_nan=False),
+]
+V2Amount = Annotated[
+    Decimal,
+    BeforeValidator(cash_money),
+    Field(ge=0, le=MAX_BUSINESS_MONEY, max_digits=14, decimal_places=2, allow_inf_nan=False),
+]
 
 
 class AcceptanceTaxInput(StrictSchema):

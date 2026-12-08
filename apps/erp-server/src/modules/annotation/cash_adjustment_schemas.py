@@ -10,7 +10,7 @@ from erp_server.business import StrictSchema
 from modules.iam.types import FinanceFieldAccessMap
 
 from .cash_balance_schemas import Text
-from .cash_schemas import CashAmount, CashEntryCreate, Version, cash_money
+from .cash_schemas import MAX_BUSINESS_MONEY, CashAmount, CashEntryCreate, Version, cash_money
 
 
 class CashCorrectionInput(StrictSchema):
@@ -60,7 +60,13 @@ class CashReconciliationInput(StrictSchema):
     actual_balance: Annotated[
         Decimal,
         BeforeValidator(cash_money),
-        Field(max_digits=18, decimal_places=2, allow_inf_nan=False),
+        Field(
+            ge=-MAX_BUSINESS_MONEY,
+            le=MAX_BUSINESS_MONEY,
+            max_digits=14,
+            decimal_places=2,
+            allow_inf_nan=False,
+        ),
     ]
     reason: Text
     evidence_reference: Text

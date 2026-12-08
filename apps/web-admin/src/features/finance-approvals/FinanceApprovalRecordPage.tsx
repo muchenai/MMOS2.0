@@ -25,14 +25,36 @@ function RetryRead({ record, onQueued, deny }: { record: FinanceApprovalDetail; 
     {mutation.error && <Alert showIcon type="error" title={mutation.error.message} />}
   </Space>;
 }
-function AttachmentDownload({ recordId, index, deny }: { recordId: number; index: number; deny: (error: Error) => void }) {
+const SAFE_DOWNLOAD_EXTENSIONS = new Set([
+  ".pdf", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp",
+  ".xls", ".xlsx", ".csv", ".doc", ".docx", ".ppt", ".pptx", ".txt", ".zip", ".ofd", ".xml",
+]);
+
+function safeAttachmentDownloadName(name: string | null | undefined, recordId: number, index: number): string {
+  const fallback = `approval-${recordId}-attachment-${index + 1}.bin`;
+  const raw = (name ?? "").trim();
+  if (!raw) return fallback;
+  const base = raw
+    .split(/[\\/]/)
+    .pop()
+    ?.replace(/[^\p{L}\p{N}._\- ]/gu, "_")
+    .trim() ?? "";
+  if (!base || base === "." || base === "..") return fallback;
+  const dot = base.lastIndexOf(".");
+  const ext = dot > 0 ? base.slice(dot).toLowerCase() : "";
+  if (!ext || !SAFE_DOWNLOAD_EXTENSIONS.has(ext)) return fallback;
+  const stem = base.slice(0, dot).replace(/^\.+|\.+$/g, "").slice(0, 120) || `approval-${recordId}-attachment-${index + 1}`;
+  return `${stem}${ext}`;
+}
+
+function AttachmentDownload({ recordId, index, name, deny }: { recordId: number; index: number; name?: string | null; deny: (error: Error) => void }) {
   const mutation = useMutation(deny);
   return <Space orientation="vertical">
     <Button loading={mutation.pending} onClick={() => { void mutation.run(() => financeApprovalApi.download(recordId, index), blob => {
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
-      anchor.download = `approval-${recordId}-attachment-${index + 1}.bin`;
+      anchor.download = safeAttachmentDownloadName(name, recordId, index);
       anchor.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     }); }}>下载附件</Button>
@@ -48,7 +70,13 @@ export function FinanceApprovalRecordPage({ path, recordId, capabilities, naviga
   // Read history and Feishu coordinates are diagnostics for whoever may trigger a re-read;
   // failure and pending notices above stay visible to every viewer.
   const diagnostics = canReadFinanceApprovals(capabilities);
-  const attachments = row?.attachments.filter(attachment => canOpenOriginal(attachment.field_access, "attachments")).map((attachment, index) => ({ ...attachment, index, key: `${attachment.source_field_id}:${index}` })) ?? [];
+  const attachments = row?.attachments
+    .map((attachment, originalIndex) => {
+      const matched = /\/attachments\/(\d+)\/download$/.exec(attachment.download_path ?? "");
+      const index = matched ? Number(matched[1]) : originalIndex;
+      return { ...attachment, index, key: `${attachment.source_field_id}:${originalIndex}` };
+    })
+    .filter(attachment => canOpenOriginal(attachment.field_access, "attachments")) ?? [];
   const recordSection = grouped && row?.field_access?.approval_type?.read === "full" ? financeApprovalSectionPath(row.approval_type) : financeApprovalBase;
   useEffect(() => {
     if (!row) return;
@@ -69,7 +97,7 @@ export function FinanceApprovalRecordPage({ path, recordId, capabilities, naviga
           { title: "附件名称", dataIndex: "name", render: value => value || "未提供" },
           { title: "访问状态", dataIndex: "status", render: value => value === "CONTROLLED" ? "受控下载" : "暂不可访问" }, { title: "原因", dataIndex: "reason", render: value => value || "—" },
           { title: "操作", render: (_, attachment) => attachment.status === "CONTROLLED" && attachment.download_path ? <Space wrap>
-            <AttachmentDownload key={`${row.id}:${row.version}:${attachment.index}`} recordId={row.id} index={attachment.index} deny={state.deny} />
+            <AttachmentDownload key={`${row.id}:${row.version}:${attachment.index}`} recordId={row.id} index={attachment.index} name={attachment.name} deny={state.deny} />
           </Space> : "—" },
         ]} />
       </section>

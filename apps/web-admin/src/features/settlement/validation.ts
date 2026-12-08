@@ -1,8 +1,11 @@
 import type { FormInstance } from "antd";
 
-const NON_NEGATIVE_MONEY = /^(?:0|[1-9]\d{0,15})(?:\.\d{1,2})?$/;
+const NON_NEGATIVE_MONEY = /^(?:0|[1-9]\d{0,11})(?:\.\d{1,2})?$/;
 
-export const validMoney = (value: string) => /^\d{1,16}(\.\d{1,2})?$/.test(value) && /[1-9]/.test(value);
+export const validMoney = (value: string) => {
+  const trimmed = value.trim();
+  return NON_NEGATIVE_MONEY.test(trimmed) && /[1-9]/.test(trimmed);
+};
 
 export function parseMoneyCents(value: string | number | null | undefined): bigint | null {
   if (value == null) return null;
@@ -80,4 +83,15 @@ export function syncTaxFormOnChange(
 }
 
 export const newRequestKey = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (v) => v.toString(16).padStart(2, "0")).join("");
-export const moneyRules = [{ required: true, message: "请输入金额" }, { validator: (_: unknown, value: string) => validMoney(String(value ?? "")) ? Promise.resolve() : Promise.reject(new Error("金额必须大于零，最多两位小数")) }];
+export const moneyRules = [
+  { required: true, message: "请输入金额" },
+  {
+    validator: (_: unknown, value: string) => {
+      const text = value == null ? "" : String(value).trim();
+      if (!text) return Promise.resolve();
+      return validMoney(text)
+        ? Promise.resolve()
+        : Promise.reject(new Error("金额必须大于零，不支持前导零，最多 12 位整数和 2 位小数"));
+    },
+  },
+];

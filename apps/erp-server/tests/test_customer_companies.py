@@ -431,3 +431,29 @@ def test_company_create_only_retry_returns_original_receipt(settings):
     replayed = services.save_customer_company(actor, payload)
     assert replayed["taxpayer_id"] == "  AbC001  "
     assert replayed["version"] == 1
+
+
+def test_company_rejects_invalid_taxpayer_id_and_payment_terms_above_3650(actor):
+    customer = Customer.objects.create(customer_code="VAL", customer_name="校验客户")
+    with pytest.raises(HttpError) as tax_exc:
+        services.save_customer_company(
+            actor, company_payload(customer, taxpayer_id="INVALID-TAX!@#中文")
+        )
+    assert tax_exc.value.status_code == 422
+    with pytest.raises(HttpError) as terms_exc:
+        services.save_customer_company(
+            actor, company_payload(customer, taxpayer_id="US-91-1234567", payment_terms_days=3651)
+        )
+    assert terms_exc.value.status_code == 422
+    saved = services.save_customer_company(
+        actor, company_payload(customer, taxpayer_id="US-91-1234567", payment_terms_days=3650)
+    )
+    assert saved["taxpayer_id"] == "US-91-1234567"
+    assert saved["payment_terms_days"] == 3650
+    with pytest.raises(HttpError) as update_tax_exc:
+        services.save_customer_company(
+            actor,
+            {"version": saved["version"], "taxpayer_id": "BAD 中文"},
+            company_id=saved["company_id"],
+        )
+    assert update_tax_exc.value.status_code == 422

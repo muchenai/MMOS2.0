@@ -532,3 +532,15 @@ it("triggers batch Feishu personnel source sync from the personnel master header
   await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/hr/people/feishu-source/sync", {}));
   expect(await screen.findByText(/飞书人员来源同步完成：已同步 9 人/)).toBeVisible();
 });
+
+it("blocks whitespace-only customer names before sending a create request", async () => {
+  post.mockReset();
+  get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
+  render(<AppProviders><MasterDataPage kind="customers" capabilities={{ ...legacyCapabilities, manage_customers: true }} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "新建客户" }));
+  fireEvent.change(screen.getByLabelText("客户名称"), { target: { value: "   " } });
+  fireEvent.change(screen.getByLabelText("项目编号前缀"), { target: { value: "MC" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存客户" }));
+  expect(await screen.findByText("请填写客户名称")).toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+});

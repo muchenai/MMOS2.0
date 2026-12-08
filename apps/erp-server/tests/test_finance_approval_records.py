@@ -780,3 +780,26 @@ def test_download_discards_bytes_if_access_changes_during_source_request(
     with pytest.raises(PermissionDenied if change == "permission" else HttpError):
         downloads.finance_approval_attachment(actor, row.pk, 0)
     no_money()
+
+
+def test_attachment_download_sanitizes_filename_and_preserves_safe_extension(
+    config, actor, settings, monkeypatch
+):
+    from modules.integration.use_cases import finance_approval_downloads as downloads
+    from test_finance_source_review import normalized_record
+
+    row, src = normalized_record(settings, config)
+    monkeypatch.setattr(downloads.FeishuFinanceApprovalClient, "fetch_instance", lambda *args: src)
+    monkeypatch.setattr(downloads, "download_attachment_bytes", lambda value: b"test-pdf")
+
+    row.attachments[0]["name"] = "结算单_2026.pdf"
+    row.save(update_fields=["attachments"])
+    response = downloads.finance_approval_attachment(actor, row.pk, 0)
+    disposition = response["Content-Disposition"]
+    assert "结算单_2026.pdf" in disposition or "%E7%BB%93%E7%AE%97" in disposition
+    assert ".pdf" in disposition
+
+    row.attachments[0]["name"] = "../../evil.exe"
+    row.save(update_fields=["attachments"])
+    unsafe = downloads.finance_approval_attachment(actor, row.pk, 0)
+    assert f"approval-{row.pk}-attachment-1.bin" in unsafe["Content-Disposition"]

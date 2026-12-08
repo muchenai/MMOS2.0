@@ -56,7 +56,7 @@ export function PartTimeSettlementPeople({ recordId, attachmentOccurrence, capab
   ];
   const content = <>
     {ledgerSlot(slots?.filters, <div className="payment-list-filters" role="search" aria-label="人员明细筛选">
-      <Input.Search aria-label="搜索人员" placeholder="姓名或人员编号" enterButton="搜索" maxLength={128} value={draft}
+      <Input.Search aria-label="搜索人员" placeholder="姓名或人员编号" allowClear enterButton="搜索" maxLength={128} value={draft}
         onChange={event => setDraft(event.target.value)} onSearch={value => setQuery({ search: value.trim(), status, offset: 0 })} />
       <Select aria-label="关联状态" placeholder="关联状态" allowClear value={status} onChange={value => setQuery({ search, status: value, offset: 0 })}
         options={[{ value: 'MATCHED', label: '已关联' }, { value: 'PENDING', label: '待关联' }]} />
@@ -126,8 +126,8 @@ function PersonLink({ line, close, changed, deny }: {
     subject: number | 'new';
     confirmation: string
   }>();
-  return <Modal open title='人员关联' onCancel={close} footer={null} destroyOnHidden>
-    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Form form={form} layout='vertical' onValuesChange={() => {
+  return <Modal open title='人员关联' closable={!mutation.pending} keyboard={!mutation.pending} mask={{ closable: !mutation.pending }} onCancel={() => { if (!mutation.pending) close(); }} footer={null} destroyOnHidden>
+    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Form form={form} layout='vertical' disabled={mutation.pending} onValuesChange={() => {
       submitKey.current = createIdempotencyKey();
     }} onFinish={values => void mutation.run(() => settlementApi.link(line.id, { subject_id: values.subject === 'new' ? null : values.subject, confirmed: true, confirmation_result: values.confirmation, version: line.version, idempotency_key: submitKey.current }), changed)}>
       <Form.Item name='subject' label='关联人员' rules={[{ required: true }]}>
@@ -136,7 +136,11 @@ function PersonLink({ line, close, changed, deny }: {
       <Form.Item name='confirmation' label='确认结果' rules={[{ required: true, whitespace: true }]}>
         <Input.TextArea maxLength={1000} />
       </Form.Item>
-      {mutation.error && <Alert type='error' title={mutation.error.message} />}<Button type='primary' htmlType='submit' loading={mutation.pending}>提交</Button>
+      {mutation.error && <Alert type='error' title={mutation.error.message} style={{ marginBottom: 12 }} />}
+      <Space>
+        <Button type='primary' htmlType='submit' loading={mutation.pending}>提交</Button>
+        <Button disabled={mutation.pending} onClick={close}>取消</Button>
+      </Space>
     </Form>}
   </Modal>;
 }

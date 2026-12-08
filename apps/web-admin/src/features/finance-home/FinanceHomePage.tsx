@@ -22,6 +22,7 @@ type Loaded<T> = { data?: T; error?: Error; reload: () => void };
 
 const PARTIAL_TOTAL = "仅含可查看金额的项目";
 const MATTERS_PENDING = "/invoices?invoice_tab=matters&matter_status=PENDING";
+const UNALLOCATED_FIELDS = ["income", "expense", "allocation_amount", "unallocated_amount", "status", "inclusion_state", "is_opening"] as const;
 const none = () => Promise.resolve(undefined);
 /** Server-side list filters require full reads; a card only opens a filter its list can apply. */
 const fullRead = (access: FieldAccessMap | undefined, key: string) => access?.[key]?.read === "full";
@@ -94,18 +95,18 @@ function FinanceHomeBody({ capabilities, navigate }: { capabilities: Capabilitie
   if (journal) {
     const { pending_review_count: pending, unallocated_income_amount: income, unallocated_expense_amount: expense } = journalTodo.data ?? {};
     const unavailable = withheld(journalTodo);
+    const canFilterUnallocated = UNALLOCATED_FIELDS.every(key => fullRead(fields?.cash, key));
     todos.push(
       { key: "review", label: "待核对流水", unit: "笔", value: pending, unavailable, status: pending ? "warning" : undefined, onClick: pending != null && canReadField(fields?.cash, "inclusion_state") ? () => navigate("/workbench/cash?state=PENDING_REVIEW") : undefined },
-      { key: "unallocated-income", label: "未关联收入", kind: "amount", unit: "元", value: income, unavailable },
-      { key: "unallocated-expense", label: "未关联支出", kind: "amount", unit: "元", value: expense, unavailable },
+      { key: "unallocated-income", label: "未关联收入", kind: "amount", unit: "元", value: income, unavailable, onClick: income != null && canFilterUnallocated ? () => navigate("/workbench/cash?direction=income&unallocated_only=1") : undefined },
+      { key: "unallocated-expense", label: "未关联支出", kind: "amount", unit: "元", value: expense, unavailable, onClick: expense != null && canFilterUnallocated ? () => navigate("/workbench/cash?direction=expense&unallocated_only=1") : undefined },
     );
   }
   if (banks) todos.push(differenceCard(balances, navigate));
   if (approvals) {
     const { unpaid_count: count, unpaid_amount: amount } = payments.data ?? {};
-    // Grouped accounts browse one approval type per page, so an all-type total has no matching list.
     const grouped = canGroupFinanceApprovals(capabilities);
-    todos.push({ key: "payments", label: "待付款审批", unit: "单", value: count, unavailable: withheld(payments), hint: hints(amount != null && `待付 ${yuan(amount)}`, grouped && "各审批类型合计"), status: count ? "warning" : undefined, onClick: grouped ? undefined : () => navigate("/finance/approvals") });
+    todos.push({ key: "payments", label: "待付款审批", unit: "单", value: count, unavailable: withheld(payments), hint: hints(amount != null && `待付 ${yuan(amount)}`, grouped && "各审批类型合计"), status: count ? "warning" : undefined, onClick: () => navigate(grouped ? "/finance/approvals?scope=all" : "/finance/approvals") });
   }
 
   const charts = receivables || invoices || receipts;

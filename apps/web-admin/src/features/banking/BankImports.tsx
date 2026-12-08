@@ -17,21 +17,34 @@ import './banking.css';
 type Decision = Schema['BankImportConfirm']['decisions'][number];
 type ImportRow = BankBatch['rows'][number];
 const states: Record<string, string> = { PREVIEW: '待入账', CONFIRMED: '已入账', CANCELLED: '已撤销', READY: '可入账', ERROR: '错误', CONFLICT: '冲突', DUPLICATE: '重复', SUSPECT: '疑似重复', POSTED: '已入账', MATCHED: '已匹配', SKIPPED: '已跳过' };
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const previewState = (batch: BankBatch) => batch.status === 'PREVIEW';
 export function BankImportWizard({ onClose, onConfirmed, canViewBankAccounts }: { onClose: () => void; onConfirmed: () => void; canViewBankAccounts: boolean }) {
   const [inputStep, setInputStep] = useState<0 | 1>(0);
   const [accountId, setAccountId] = useState<number>();
   const [file, setFile] = useState<File>();
+  const [fileError, setFileError] = useState('');
   const [batch, setBatch] = useState<BankBatch>();
   const step = batch ? (previewState(batch) ? 2 : 3) : inputStep;
   const mutation = useMutation();
   const attempt = useRef<{ content: string; key: string } | undefined>(undefined);
+  const resetUpload = () => { setFile(undefined); setFileError(''); attempt.current = undefined; mutation.reset(); };
   useEffect(() => { const close = () => onClose(); window.addEventListener(PERMISSIONS_CHANGED_EVENT, close); return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, close); }, [onClose]);
   return <Modal open title="导入流水" width={1200} footer={null} onCancel={() => { if (!mutation.pending) onClose(); }} mask={{ closable: false }} styles={{ body: { maxHeight: '76vh', overflowY: 'auto' } }}>
     <Steps className="banking-import-steps" current={step} items={['选择账户', '上传文件', '预览流水', '完成入账'].map(title => ({ title }))} />
     {step >= 2 && canViewBankAccounts && <Typography.Paragraph type="secondary">本次导入可在“银行账户 → 账户详情 → 导入记录”中查看和继续处理。</Typography.Paragraph>}
-    {step === 0 && <><Form layout="vertical"><Form.Item label="银行账户" required><BankAccountSelect value={accountId} onChange={setAccountId} /></Form.Item></Form><Button type="primary" disabled={!accountId} onClick={() => setInputStep(1)}>下一步</Button></>}
-    {step === 1 && <><Form layout="vertical"><Form.Item label="流水文件" required><input type="file" aria-label="流水文件" accept=".xlsx" disabled={mutation.pending} onChange={event => { setFile(event.target.files?.[0]); }} /></Form.Item></Form>{mutation.error && <Alert type="error" title={mutation.error.message} />}<Space><Button disabled={mutation.pending} onClick={() => setInputStep(0)}>上一步</Button><Button type="primary" disabled={!file || !accountId} loading={mutation.pending} onClick={() => void mutation.run(async () => {
+    {step === 0 && <><Form layout="vertical"><Form.Item label="银行账户" required><BankAccountSelect value={accountId} onChange={value => { setAccountId(value); resetUpload(); }} /></Form.Item></Form><Button type="primary" disabled={!accountId} onClick={() => setInputStep(1)}>下一步</Button></>}
+    {step === 1 && <><Form layout="vertical"><Form.Item label="流水文件" required><input type="file" aria-label="流水文件" accept=".xlsx" disabled={mutation.pending} onChange={event => {
+      mutation.reset();
+      attempt.current = undefined;
+      const picked = event.target.files?.[0];
+      if (!picked) { setFile(undefined); setFileError(''); return; }
+      if (!picked.name.toLowerCase().endsWith('.xlsx')) { setFile(undefined); setFileError('仅支持上传 .xlsx 格式的银行流水文件'); event.target.value = ''; return; }
+      if (picked.size <= 0) { setFile(undefined); setFileError('上传文件为空，请重新选择有效的 .xlsx 文件'); event.target.value = ''; return; }
+      if (picked.size > MAX_UPLOAD_BYTES) { setFile(undefined); setFileError('文件大小不能超过 10MB'); event.target.value = ''; return; }
+      setFile(picked);
+      setFileError('');
+    }} /></Form.Item></Form>{(fileError || mutation.error) && <Alert type="error" showIcon title={fileError || mutation.error?.message} style={{ marginBottom: 12 }} />}<Space><Button disabled={mutation.pending} onClick={() => { resetUpload(); setInputStep(0); }}>上一步</Button><Button type="primary" disabled={!file || !accountId || Boolean(fileError)} loading={mutation.pending} onClick={() => void mutation.run(async () => {
       if (!file || !accountId) throw new Error('请选择账户和文件');
       const content = `${accountId}:${file.name}:${file.size}:${file.lastModified}`;
       if (attempt.current?.content !== content) attempt.current = { content, key: createIdempotencyKey() };
@@ -112,6 +125,6 @@ export function BankImportDetail({ id, onClose, onChanged }: { id: number; onClo
   const changed = () => { state.reload(); onChanged(); window.dispatchEvent(new Event('cash-journal:changed')); };
   const batch = state.data;
   return <Modal open title={`导入批次 #${id}`} width={1240} footer={<Button disabled={mutation.pending} onClick={onClose}>关闭</Button>} onCancel={() => { if (!mutation.pending) onClose(); }} styles={{ body: { maxHeight: '76vh', overflowY: 'auto' } }}>
-    {batch ? <><Space>{batch.capabilities.can_download && <Button loading={mutation.pending} onClick={() => void mutation.run(() => bankingApi.source(id), blob => { const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = batch.original_name || 'statement.xlsx'; link.click(); URL.revokeObjectURL(url); })}>下载原件</Button>}{batch.capabilities.can_cancel && batch.status !== 'CANCELLED' && <Button danger onClick={() => setCancel(true)}>撤销批次</Button>}</Space><BankBatchReview key={`${batch.id}:${batch.version}`} batch={batch} onChanged={changed} />{cancel && <Modal open title="撤销批次" okText="撤销" cancelText="取消" okButtonProps={{ disabled: !reason.trim(), danger: true }} confirmLoading={mutation.pending} onCancel={() => { if (!mutation.pending) setCancel(false); }} onOk={() => void mutation.run(async () => { const content = JSON.stringify({ version: batch.version, reason: reason.trim() }); if (attempt.current?.content !== content) attempt.current = { content, key: createIdempotencyKey() }; return bankingApi.cancelBatch(id, { version: batch.version, reason: reason.trim(), idempotency_key: attempt.current.key }); }, () => { setCancel(false); changed(); })}><Input.TextArea aria-label="撤销原因" rows={3} maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} />{mutation.error && <Alert type="error" title={mutation.error.message} />}</Modal>}</> : <ResourceState error={state.error} reload={state.reload} />}{mutation.error && !cancel && <Alert type="error" title={mutation.error.message} />}
+    {batch ? <><Space>{batch.capabilities.can_download && <Button loading={mutation.pending} onClick={() => void mutation.run(() => bankingApi.source(id), blob => { const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = batch.original_name || 'statement.xlsx'; link.click(); URL.revokeObjectURL(url); })}>下载原件</Button>}{batch.capabilities.can_cancel && batch.status !== 'CANCELLED' && <Button danger onClick={() => { mutation.reset(); setReason(''); setCancel(true); }}>撤销批次</Button>}</Space><BankBatchReview key={`${batch.id}:${batch.version}`} batch={batch} onChanged={changed} />{cancel && <Modal open title="撤销批次" okText="撤销" cancelText="取消" okButtonProps={{ disabled: !reason.trim(), danger: true }} confirmLoading={mutation.pending} onCancel={() => { if (!mutation.pending) { mutation.reset(); setCancel(false); } }} onOk={() => void mutation.run(async () => { const content = JSON.stringify({ version: batch.version, reason: reason.trim() }); if (attempt.current?.content !== content) attempt.current = { content, key: createIdempotencyKey() }; return bankingApi.cancelBatch(id, { version: batch.version, reason: reason.trim(), idempotency_key: attempt.current.key }); }, () => { setCancel(false); changed(); })}><Input.TextArea aria-label="撤销原因" rows={3} maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} />{mutation.error && <Alert type="error" title={mutation.error.message} />}</Modal>}</> : <ResourceState error={state.error} reload={state.reload} />}{mutation.error && !cancel && <Alert type="error" title={mutation.error.message} />}
   </Modal>;
 }

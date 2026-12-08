@@ -64,7 +64,7 @@ it("opens an invoice return link ahead of saved categories without stacking othe
   expect(screen.getByRole("tab", { name: "待开票" })).toHaveAttribute("aria-selected", "true");
   expect(screen.queryByRole("tab", { name: "待我处理" })).not.toBeInTheDocument();
   expect(screen.queryByText("启动资料待办")).not.toBeInTheDocument();
-  expect(get.mock.calls.some(([path]) => String(path).includes("/approvals/") || String(path).includes("supervision"))).toBe(false);
+  expect(get.mock.calls.some(([path]) => String(path).endsWith("/pending-inbox") || String(path).endsWith("/approvals") || String(path).includes("supervision"))).toBe(false);
   fireEvent.click(screen.getByRole("tab", { name: "审批待办" }));
   expect(new URLSearchParams(window.location.search).get("todo_category")).toBeNull();
 });
@@ -152,6 +152,21 @@ it("shows category count distribution and personnel scheduling summary details",
   expect(screen.getByRole("button", { name: "审批待办 3" })).toBeVisible();
   expect(screen.getByRole("button", { name: "项目事项 1" })).toBeVisible();
   expect(screen.getByText(/含人员调配：待确认 1 · 待补办 1 · 待归还 0/)).toBeVisible();
+});
+
+it("keeps the top todo distribution bar visible when switching to the INVOICE tab", async () => {
+  get.mockImplementation(async (path: string) => {
+    if (path.endsWith("/count-summary")) {
+      return ok({ count: 4, approval: 2, operating: 1, project_work: 1, signing: 0, personnel_confirm: 0, personnel_backfill: 0, personnel_return: 0, personnel_coordination: 0 });
+    }
+    if (path.endsWith("/pending-inbox")) return ok({ count: 1, items: [pendingApproval(row)] });
+    return ok({ count: 1, items: [invoiceWorkFixture] });
+  });
+  render(<TodoList navigate={vi.fn()} canViewInvoiceTasks canSearchInvoiceTasks />);
+  expect(await screen.findByText(/当前待办共 4 项/)).toBeVisible();
+  fireEvent.click(screen.getByRole("tab", { name: "待开票" }));
+  expect(await screen.findByRole("table", { name: "待开票申请" })).toBeVisible();
+  expect(screen.getByText(/当前待办共 4 项/)).toBeVisible();
 });
 
 it("renders quotation todos in pending inbox and navigates to quotation page", async () => {

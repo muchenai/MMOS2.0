@@ -74,3 +74,19 @@ it('closes the allocation dialog when candidate access is revoked', async () => 
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   expect(api.create).not.toHaveBeenCalled();
 });
+
+it('ignores numeric zero variants like 0.0 and shows over-limit excess without a negative remaining balance', async () => {
+  await open();
+  const a = screen.getByRole('textbox', { name: '借款甲抵扣金额' });
+  const b = screen.getByRole('textbox', { name: '借款乙抵扣金额' });
+  fireEvent.change(a, { target: { value: '0.0' } });
+  fireEvent.change(b, { target: { value: '30' } });
+  expect(screen.getByRole('button', { name: '确认抵扣' })).toBeEnabled();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+  fireEvent.change(a, { target: { value: '40' } });
+  fireEvent.change(b, { target: { value: '60' } });
+  expect(screen.getByRole('button', { name: '确认抵扣' })).toBeDisabled();
+  expect(screen.getByText('0.00 元（已超出 10.00 元）')).toBeInTheDocument();
+  expect(screen.getByText(/本次抵扣合计已超出待结算金额 10\.00 元/)).toBeInTheDocument();
+});

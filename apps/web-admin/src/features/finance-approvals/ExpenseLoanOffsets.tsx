@@ -5,17 +5,10 @@ import { formatDateTime } from '../../shared/presentation/dateTime';
 import { ApiError } from '../projects/api';
 import { ResourceState } from '../projects/ResourceState';
 import { useMutation, useResource } from '../projects/useResource';
+import { cashCents, cashInputCents, cashMoney } from '../operations/cashMoney';
 import { expenseLoanOffsetApi } from './offsetApi';
 
 type Summary = Awaited<ReturnType<typeof expenseLoanOffsetApi.detail>>;
-// Integer cents keep the UI caps exact; the server rechecks under its ledger lock.
-function cents(value: string): number | null {
-  if (!/^\d+(\.\d{1,2})?$/.test(value)) return null;
-  const [whole, fraction = ''] = value.split('.');
-  const amount = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
-  return Number.isSafeInteger(amount) ? amount : null;
-}
-function money(value: number) { return (value / 100).toFixed(2); }
 
 function OffsetForm({ summary, close, changed, deny }: { summary: Summary; close: () => void; changed: () => void; deny: (error: Error) => void }) {
   const [page, setPage] = useState(1);
@@ -32,20 +25,42 @@ function OffsetForm({ summary, close, changed, deny }: { summary: Summary; close
     return key;
   };
   const mutation = useMutation(deny);
-  const selected = Object.entries(values).filter(([, value]) => value.amount !== '' && value.amount !== '0' && value.amount !== '0.00');
-  const total = selected.reduce((sum, [, value]) => sum + (cents(value.amount) ?? 0), 0);
-  const available = cents(summary.unsettled_amount ?? '') ?? 0;
-  const valid = summary.unsettled_amount !== null && selected.length > 0 && selected.every(([, value]) => { const amount = cents(value.amount); return amount !== null && amount > 0 && amount <= (cents(value.cap) ?? 0); }) && total <= available;
+  const parsedEntries = Object.entries(values).flatMap(([loan_allocation_id, value]) => {
+    const trimmed = value.amount.trim();
+    if (!trimmed) return [];
+    const amountCents = cashInputCents(trimmed);
+    if (amountCents === 0n) return [];
+    return [{ loan_allocation_id, amountCents, capCents: cashCents(value.cap) ?? 0n }];
+  });
+  const hasInvalidInput = parsedEntries.some(item => item.amountCents === null);
+  const selected = parsedEntries.filter((item): item is { loan_allocation_id: string; amountCents: bigint; capCents: bigint } => item.amountCents !== null && item.amountCents > 0n);
+  const exceedsRowCap = selected.some(item => item.amountCents > item.capCents);
+  const total = selected.reduce((sum, item) => sum + item.amountCents, 0n);
+  const available = cashCents(summary.unsettled_amount ?? '') ?? 0n;
+  const overflow = total > available ? total - available : 0n;
+  const exceedsTotal = overflow > 0n;
+  const valid = summary.unsettled_amount !== null && !hasInvalidInput && selected.length > 0 && !exceedsRowCap && !exceedsTotal;
+  const validationMessage = hasInvalidInput
+    ? '金额须为正数，不支持前导零，最多 12 位整数和 2 位小数'
+    : exceedsRowCap
+      ? '单笔借款抵扣金额不能超过其未结清金额'
+      : exceedsTotal
+        ? `本次抵扣合计已超出待结算金额 ${cashMoney(overflow)} 元，请调减抵扣金额`
+        : '金额须为正数且不超额度（两位小数）';
   return <Modal open title="抵扣借款" width={900} onCancel={() => { if (!mutation.pending) close(); }} footer={<Space><Button disabled={mutation.pending} onClick={close}>取消</Button><Button type="primary" loading={mutation.pending} disabled={!valid || !candidates.data} onClick={() => {
-    const lines = selected.map(([loan_allocation_id, value]) => ({ loan_allocation_id, amount: money(cents(value.amount)!) }));
+    const lines = selected.map(item => ({ loan_allocation_id: item.loan_allocation_id, amount: cashMoney(item.amountCents) }));
     void mutation.run(() => expenseLoanOffsetApi.create(summary.expense_id, { idempotency_key: requestKey(lines), lines }), changed);
   }}>确认抵扣</Button></Space>}>
-    <Descriptions items={[{ key: 'remaining', label: '待结算', children: `${summary.unsettled_amount ?? "—"} 元` }, { key: 'total', label: '本次抵扣', children: `${money(total)} 元` }, { key: 'after', label: '剩余应付', children: `${money(available - total)} 元` }]} />
+    <Descriptions items={[
+      { key: 'remaining', label: '待结算', children: `${summary.unsettled_amount ?? "—"} 元` },
+      { key: 'total', label: '本次抵扣', children: `${cashMoney(total)} 元` },
+      { key: 'after', label: '剩余应付', children: exceedsTotal ? <Typography.Text type="danger">0.00 元（已超出 {cashMoney(overflow)} 元）</Typography.Text> : `${cashMoney(available - total)} 元` },
+    ]} />
     {!candidates.data ? <ResourceState error={candidates.error} reload={candidates.reload} /> : <Table rowKey="loan_allocation_id" dataSource={candidates.data.items} scroll={{ x: 780 }} locale={{ emptyText: '暂无可抵借款' }} pagination={{ current: page, total: candidates.data.total, pageSize: 20, showSizeChanger: false, onChange: setPage }} columns={[
       { title: '借款', dataIndex: 'label' }, { title: '已放款', dataIndex: 'disbursed_amount' }, { title: '已还款', dataIndex: 'repaid_amount' }, { title: '已抵扣', dataIndex: 'offset_amount' }, { title: '未结清', dataIndex: 'outstanding_amount' },
       { title: '本次抵扣', render: (_, row) => <Input aria-label={`${row.label}抵扣金额`} inputMode="decimal" value={values[row.loan_allocation_id]?.amount ?? ''} disabled={mutation.pending} onChange={event => setValues(current => ({ ...current, [row.loan_allocation_id]: { amount: event.target.value, cap: row.outstanding_amount } }))} /> },
     ]} />}
-    {selected.length > 0 && !valid && <Alert type="error" title="金额须为正数且不超额度（两位小数）" />}
+    {(hasInvalidInput || selected.length > 0) && !valid && <Alert type="error" title={validationMessage} />}
     {mutation.error && <Alert type="error" title={mutation.error.message} />}
   </Modal>;
 }

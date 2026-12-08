@@ -376,7 +376,7 @@ it('requires an explicit weekday and time before enabling a configured source', 
   render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, finance_fields: { contract: fullFinanceAccess("contract") }, contracts: { configure: true } }} /></AppProviders>);
   fireEvent.click(screen.getByRole('button', { name: '同步管理' }));
   fireEvent.click(await screen.findByRole('button', { name: '编辑调度' }));
-  fireEvent.click(screen.getByRole('checkbox', { name: '启用每周同步' }));
+  fireEvent.click(screen.getByRole('switch', { name: '启用每周同步' }));
   expect(screen.getByRole('button', { name: '保存调度' })).toBeDisabled();
 });
 
