@@ -23,8 +23,8 @@ export function TrialOverview({ trial }: { trial: Schema["TrialOut"] }) {
         { key: "overview", label: "试标信息", children: <section className="stage-detail-section">
           <h2>试标记录</h2>
           <Descriptions size="small" colon={false} column={{ xs: 1, sm: 2, lg: 3 }} items={[
-            { key: "id", label: "试标编号", children: trial.trial_id },
-            { key: "project", label: "项目 ID", children: trial.project_id },
+            { key: "project_code", label: "项目编号", children: trial.project_code || "—" },
+            { key: "project_name", label: "项目名称", children: trial.project_name || "—" },
             { key: "completed", label: "复盘完成时间", children: <DateTimeValue value={trial.retrospective_completed_at} /> },
           ]} />
         </section> },

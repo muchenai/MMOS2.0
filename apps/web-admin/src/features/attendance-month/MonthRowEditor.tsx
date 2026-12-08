@@ -3,6 +3,7 @@ import { Alert, Button, Input, Space } from "antd";
 import {
   attendanceFields,
   normalizeAttendanceValues,
+  validateAttendanceRow,
   type AttendanceValues,
 } from "./presentation";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
@@ -38,31 +39,9 @@ export function MonthRowEditor({
   if (revoked)
     return <Alert type="warning" title="权限已变化，请重新打开修改。" />;
   const save = () => {
-    if (!["线上", "线下"].includes(values.employee_type)) {
-      setValidation("员工类型须为线上或线下");
-      return;
-    }
-    if (
-      ["wage_days", "attendance_days"].some((field) => {
-        const value = values[field as keyof AttendanceValues];
-        return (
-          !value.trim() || !Number.isFinite(Number(value)) || Number(value) < 0
-        );
-      })
-    ) {
-      setValidation("工资天数和出勤天数必填且须为非负数");
-      return;
-    }
-    if (values.extra_amount.trim() && !values.remarks.trim()) {
-      setValidation("额外金额须填写备注");
-      return;
-    }
-    if (
-      [values.performance_amount, values.extra_amount].some(
-        (value) => value.trim() && !Number.isFinite(Number(value)),
-      )
-    ) {
-      setValidation("提成/绩效和额外金额须为数字或留空");
+    const result = validateAttendanceRow(values);
+    if (result.messages.length) {
+      setValidation(result.messages[0]);
       return;
     }
     onSave(row.id, row.version, values);

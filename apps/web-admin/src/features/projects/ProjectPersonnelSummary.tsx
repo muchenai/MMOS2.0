@@ -8,7 +8,7 @@ import { ResourceState } from './ResourceState';
 import { ProjectTrainingAssessmentDialog } from '../hr/ProjectTrainingPanel';
 import { PersonnelMarkers } from './PersonnelMarkers';
 import { ProjectPersonnelDetails } from './ProjectPersonnelDetails';
-import { anomalyLabels, trainingStageLabels } from './personnelPresentation';
+import { anomalyLabels, formatWorkTypes, trainingStageLabels } from './personnelPresentation';
 
 type Row = Schema['ProjectPersonnelSummaryRow'];
 
@@ -32,15 +32,15 @@ export default function ProjectPersonnelSummary({ navigate }: { navigate: (path:
   </FilterPanel>}>
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <>
       <Typography.Paragraph>共 {state.data.people_count} 人，{state.data.count} 条项目关系</Typography.Paragraph>
-      <Table<Row> sticky rowKey={row => `${row.project_id}:${row.key}`} dataSource={state.data.items} scroll={{ x: 1100 }} pagination={{ current: query.offset / query.limit + 1, pageSize: query.limit, total: state.data.count, onChange: (page, limit) => setQuery(value => ({ ...value, offset: (page - 1) * limit, limit })) }} columns={[
-        { title: '项目', render: (_, row) => <Button type="link" onClick={() => navigate(`/projects/${row.project_id}/personnel`)}>{row.project_code} {row.project_name}</Button> },
-        { title: '姓名 / 人员编号', render: (_, row) => <><Button type="link" onClick={() => setSelected(row)}>{row.name}</Button><br />{row.employee_no}</> },
-        { title: '类别', render: (_, row) => row.member_type === 'EXTERNAL' ? '外部' : '内部' },
-        { title: '岗位', dataIndex: 'position' },
-        { title: '工作类型', render: (_, row) => row.work_types?.join('、') || '—' },
-        { title: '培训 / 入职 / 计划', render: (_, row) => <PersonnelMarkers row={row} /> },
-        { title: '关系', render: (_, row) => row.relation_review_state === 'PENDING_REVIEW' ? <Tag color="orange">待核对</Tag> : '正常' },
-        { title: '操作', render: (_, row) => row.can_assess_training && row.candidate_id ? <Button type="link" onClick={() => setCandidateId(row.candidate_id!)}>培训评定</Button> : null },
+      <Table<Row> sticky tableLayout="fixed" rowKey={row => `${row.project_id}:${row.key}`} dataSource={state.data.items} scroll={{ x: 1200 }} pagination={{ current: query.offset / query.limit + 1, pageSize: query.limit, total: state.data.count, onChange: (page, limit) => setQuery(value => ({ ...value, offset: (page - 1) * limit, limit })) }} columns={[
+        { title: '项目', width: 260, render: (_, row) => <Button type="link" style={{ padding: 0, height: 'auto', whiteSpace: 'normal', textAlign: 'left', maxWidth: '100%', overflowWrap: 'anywhere' }} onClick={() => navigate(`/projects/${row.project_id}/personnel`)}>{row.project_code} {row.project_name}</Button> },
+        { title: '姓名 / 人员编号', width: 150, render: (_, row) => <div className="roster-identity"><Button type="link" style={{ padding: 0, height: 'auto', whiteSpace: 'normal', textAlign: 'left', alignSelf: 'flex-start' }} onClick={() => setSelected(row)}>{row.name}</Button><small>{row.employee_no || '—'}</small></div> },
+        { title: '类别', width: 80, render: (_, row) => row.member_type === 'EXTERNAL' ? '外部' : '内部' },
+        { title: '岗位', width: 130, dataIndex: 'position', ellipsis: true, render: (value?: string) => value || '—' },
+        { title: '工作类型', width: 130, render: (_, row) => formatWorkTypes(row.work_types) },
+        { title: '培训 / 入职 / 计划', width: 230, render: (_, row) => <PersonnelMarkers row={row} /> },
+        { title: '关系', width: 90, render: (_, row) => row.relation_review_state === 'PENDING_REVIEW' ? <Tag color="orange">待核对</Tag> : '正常' },
+        { title: '操作', width: 110, fixed: 'right', render: (_, row) => row.can_assess_training && row.candidate_id ? <Button type="link" style={{ padding: 0, height: 'auto' }} onClick={() => setCandidateId(row.candidate_id!)}>培训评定</Button> : null },
       ]} />
     </>}
     {candidateId !== undefined && <ProjectTrainingAssessmentDialog candidateId={candidateId} close={() => setCandidateId(undefined)} saved={() => { setCandidateId(undefined); state.reload(); }} />}

@@ -928,7 +928,7 @@ def test_recover_personnel_schedules_reuses_coordinator_resolution_across_open_c
     from tests.granular_helpers import create_ready_actor, grant_operation
 
     from modules.annotation import tasks
-    from modules.annotation.models import PersonnelOutputCase
+    from modules.annotation.models import PersonnelOutputCase, SchedulingProjectManagerPeriod
     from modules.annotation.use_cases import personnel_jobs
 
     f = roster
@@ -939,11 +939,22 @@ def test_recover_personnel_schedules_reuses_coordinator_resolution_across_open_c
         "annotation.confirm_personnel_schedule",
     ):
         grant_operation(pmo, code, scope="all")
+    for project, manager, actor in (
+        (f.source, f.original_person, f.original),
+        (f.target, f.receiver_person, f.receiver),
+    ):
+        SchedulingProjectManagerPeriod.objects.create(
+            project=project,
+            manager=manager,
+            starts_on=TOMORROW - timedelta(days=10),
+            evidence=f.evidence,
+            confirmed_by=actor,
+        )
     cases = [
         PersonnelOutputCase.objects.create(
-            project=f.target,
+            project=f.source if offset < 2 else f.target,
             person_id=f.worker.pk,
-            reason="UNCONFIRMED",
+            reason="MANAGEMENT_UNVERIFIED",
             starts_on=TOMORROW - timedelta(days=offset + 2),
             ends_on=TOMORROW - timedelta(days=offset + 2),
         )
@@ -955,9 +966,18 @@ def test_recover_personnel_schedules_reuses_coordinator_resolution_across_open_c
     with TestCase.captureOnCommitCallbacks(execute=True):
         services.recover_personnel_schedules()
     assert spy.call_count == 1
-    for case in cases:
-        event = PersonnelScheduleEvent.objects.get(event_key=f"case:{case.pk}")
-        assert event.notices.filter(person=pmo).exists()
+    summary_events = list(
+        PersonnelScheduleEvent.objects.filter(
+            action="coordination", event_key__startswith="case_coordination:"
+        ).order_by("pk")
+    )
+    assert len(summary_events) == 2
+    assert {event.payload["project_id"] for event in summary_events} == {f.source.pk, f.target.pk}
+    assert {cid for event in summary_events for cid in event.payload["case_ids"]} == {
+        case.pk for case in cases
+    }
+    for event in summary_events:
+        assert event.notices.filter(person=pmo).count() == 1
 
     with TestCase.captureOnCommitCallbacks(execute=True):
         services.recover_personnel_schedules()

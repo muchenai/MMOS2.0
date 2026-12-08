@@ -43,10 +43,63 @@ it.each([['name', '需求名称'], ['business_type', '业务类型']])('maps ser
 });
 
 it('keeps unknown validation errors visible at form level', async () => {
+  const scrollIntoView = vi.fn();
+  Element.prototype.scrollIntoView = scrollIntoView;
   await mount();
   post.mockResolvedValue({ error: { detail: [{ loc: ['body', 'unknown_field'], type: 'value_error', msg: 'Invalid value' }] }, response: new Response(null, { status: 422 }) });
   fireEvent.change(screen.getByLabelText('需求名称'), { target: { value: '测试需求' } });
   fireEvent.change(screen.getByLabelText('业务类型'), { target: { value: '标注' } });
   fireEvent.click(screen.getByRole('button', { name: '创建需求' }));
   expect(await screen.findByText('格式或取值不符合要求', { selector: '.ant-alert-title' })).toBeInTheDocument();
+  await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
+});
+
+it.each(['javascript:alert(1)', 'not-a-url', 'http://not-a-url'])('rejects invalid rule_document_url %j before submitting', async badUrl => {
+  await mount();
+  fireEvent.change(screen.getByLabelText('需求名称'), { target: { value: '测试需求' } });
+  fireEvent.change(screen.getByLabelText('业务类型'), { target: { value: '标注' } });
+  fireEvent.change(screen.getByLabelText('规则文档'), { target: { value: badUrl } });
+  fireEvent.click(screen.getByRole('button', { name: '创建需求' }));
+  expect(await within(document.querySelector('[data-field-key="rule_document_url"]') as HTMLElement).findByText('文档链接须为有效 HTTP(S) 地址')).toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+});
+
+it('rejects invalid requirement_code and inverted resource dates on the client', async () => {
+  await mount();
+  fireEvent.change(screen.getByLabelText('需求名称'), { target: { value: '测试需求' } });
+  fireEvent.change(screen.getByLabelText('业务类型'), { target: { value: '标注' } });
+  fireEvent.change(screen.getByLabelText('需求 ID'), { target: { value: '-非法@#ID!' } });
+  const start = screen.getByLabelText('资源开始日期');
+  const end = screen.getByLabelText('资源结束日期');
+  fireEvent.change(start, { target: { value: '2026-12-20' } });
+  fireEvent.keyDown(start, { key: 'Enter' });
+  fireEvent.blur(start);
+  fireEvent.change(end, { target: { value: '2026-12-01' } });
+  fireEvent.keyDown(end, { key: 'Enter' });
+  fireEvent.blur(end);
+  fireEvent.click(screen.getByRole('button', { name: '创建需求' }));
+  expect(await within(document.querySelector('[data-field-key="requirement_code"]') as HTMLElement).findByText('仅限字母、数字、连字符，以字母或数字开头')).toBeInTheDocument();
+  expect(await within(document.querySelector('[data-field-key="resource_end_date"]') as HTMLElement).findByText('结束日期不能早于开始日期')).toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['rule_document_url', '文档链接须为有效 HTTP(S) 地址'],
+  ['resource_end_date', '结束日期不能早于开始日期'],
+])('maps server 422 message to %s field inline', async (field, message) => {
+  await mount();
+  post.mockResolvedValue({ error: { detail: message }, response: new Response(null, { status: 422 }) });
+  fireEvent.change(screen.getByLabelText('需求名称'), { target: { value: '测试需求' } });
+  fireEvent.change(screen.getByLabelText('业务类型'), { target: { value: '标注' } });
+  fireEvent.click(screen.getByRole('button', { name: '创建需求' }));
+  expect(await within(document.querySelector(`[data-field-key="${field}"]`) as HTMLElement).findByText(message)).toBeInTheDocument();
+});
+
+it('maps server requirement_code pattern mismatch to an actionable hint', async () => {
+  await mount();
+  post.mockResolvedValue({ error: { detail: [{ loc: ['body', 'payload', 'requirement_code'], type: 'string_pattern_mismatch', msg: 'String should match pattern' }] }, response: new Response(null, { status: 422 }) });
+  fireEvent.change(screen.getByLabelText('需求名称'), { target: { value: '测试需求' } });
+  fireEvent.change(screen.getByLabelText('业务类型'), { target: { value: '标注' } });
+  fireEvent.click(screen.getByRole('button', { name: '创建需求' }));
+  expect(await within(document.querySelector('[data-field-key="requirement_code"]') as HTMLElement).findByText('仅限字母、数字、连字符，以字母或数字开头')).toBeInTheDocument();
 });

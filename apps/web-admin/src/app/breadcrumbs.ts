@@ -141,10 +141,13 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
     { label: "项目详情", href: `/projects/${startup[1]}` }, { label: startup[2] === "MANAGEMENT" ? "提交项目管理表链接" : "提交产出表链接" }];
   const projectFinanceRecord = /^\/projects\/(\d+)\/finance\/(invoices|receipts|requests|groups|applications)\/\d+$/.exec(currentPath);
   if (projectFinanceRecord) return [root, { label: "项目主库", href: "/projects" }, { label: "项目详情", href: `/projects/${projectFinanceRecord[1]}` }, { label: "开票与回款", href: `/projects/${projectFinanceRecord[1]}/finance` }, { label: "项目单据详情" }];
-  const section = /^\/projects\/(\d+)\/(stages|acceptances|finance|history|signing|pricing)$/.exec(currentPath);
+  const section = /^\/projects\/(\d+)\/(stages|acceptances|finance|history|signing|pricing|personnel|external-metrics)$/.exec(currentPath);
   if (section?.[2] === "pricing" && !labels.has("/projects")) return [root, { label: "工作台", href: "/" }, { label: "项目计费参数" }];
+  if (section?.[2] === "external-metrics" && !labels.has("/projects") && labels.has("/external-people")) {
+    return [root, { label: labels.get("/external-people")!, href: "/external-people" }, { label: "产量" }];
+  }
   if (section && labels.has("/projects")) {
-    const sectionLabels: Record<string, string> = { stages: "概况", acceptances: "阶段验收", finance: "开票与回款", history: "变更记录", signing: "客户标识与签单", pricing: "规则与经营" };
+    const sectionLabels: Record<string, string> = { stages: "概况", acceptances: "阶段验收", finance: "开票与回款", history: "变更记录", signing: "客户标识与签单", pricing: "规则与经营", personnel: "项目人员", "external-metrics": "产量" };
     return [root, { label: labels.get("/projects")!, href: "/projects" },
       { label: "项目详情", href: `/projects/${section[1]}` }, { label: sectionLabels[section[2]] }];
   }

@@ -56,6 +56,7 @@ from .personnel_scheduling_state import (
     is_overdue_loan,
     schedule_today,
     scheduling_classification,
+    source_dict,
     unreturned_secondments,
 )
 from .personnel_todos import _return_todos, personnel_schedule_todos
@@ -134,6 +135,7 @@ def _base(person, project_id, project_name, manager, kind, status, key, **extra)
 
 
 def _plan_row(plan):
+    source = source_dict(plan.source)
     return _base(
         plan.person,
         plan.project_id,
@@ -146,8 +148,8 @@ def _plan_row(plan):
         version=plan.version,
         starts_on=plan.starts_on,
         ends_on=plan.ends_on,
-        decided_at=str(plan.source.get("decided_at") or plan.source.get("confirmed_at") or ""),
-        historical="historical_evidence" in plan.source,
+        decided_at=str(source.get("decided_at") or source.get("confirmed_at") or ""),
+        historical="historical_evidence" in source,
         overdue=is_overdue_loan(plan),
     )
 
@@ -242,7 +244,13 @@ def _add_rest_summaries(rows, projects):
         ).select_related("manager")
     }
     corrections = {
-        leave.pk: leave.source.get("output_correction", {}) for leave in leaves.values() if leave
+        leave.pk: (
+            value
+            if isinstance((value := source_dict(leave.source).get("output_correction")), dict)
+            else {}
+        )
+        for leave in leaves.values()
+        if leave
     }
     period_ids = {c.get("period_id") for c in corrections.values()} - {None}
     periods = (
@@ -401,10 +409,11 @@ def _roster(projects, project_ids):
         ).only("person_id", "project_id", "version", "starts_on")
     }
     origin_project_ids = {
-        loan.source.get("original_project_id")
+        source.get("original_project_id")
         for by_person in loans.values()
         for loan in by_person.values()
-        if isinstance(loan.source, dict) and type(loan.source.get("original_project_id")) is int
+        for source in [source_dict(loan.source)]
+        if type(source.get("original_project_id")) is int
     }
     origin_project_names = (
         dict(Project.objects.filter(pk__in=origin_project_ids).values_list("pk", "project_name"))
@@ -469,7 +478,7 @@ def _roster(projects, project_ids):
             )
             if loan:
                 # 借入行带上借调本身，借入项目的 PM 或 PA 可直接归还。
-                source = loan.source if isinstance(loan.source, dict) else {}
+                source = source_dict(loan.source)
                 origin_pid = source.get("original_project_id")
                 row.update(
                     arrangement_id=loan.pk,
@@ -556,10 +565,11 @@ def _requests(
     order = [Case(When(pk__in=pending, then=0), default=1)] if pending and not rest else []
     for plan in plans.order_by(*order, "-pk"):
         row = _plan_row(plan)
+        plan_source = source_dict(plan.source)
         needs_history_access = (
             plan.project_id not in ids
             and plan.pk not in tasks
-            and (plan.status == "PENDING" or plan.source.get("original_project_id") not in ids)
+            and (plan.status == "PENDING" or plan_source.get("original_project_id") not in ids)
         )
         historical_cancel = False
         if row["historical"] and plan.status in {"PENDING", "CONFIRMED"}:
@@ -575,7 +585,7 @@ def _requests(
             row["actions"] = ["withdraw", "release_date"]
         suffix = "transfer" if plan.kind == "TRANSFER" else "loan"
         if plan.kind in {"TRANSFER", "SECONDMENT"}:
-            original_pm_id = plan.source.get("original_pm_id")
+            original_pm_id = plan_source.get("original_pm_id")
             if type(original_pm_id) is int:
                 row["_original_pm_id"] = original_pm_id
             if plan.status in {"PENDING", "CONFIRMED"} and (

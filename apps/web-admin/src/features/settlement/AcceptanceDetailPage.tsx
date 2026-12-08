@@ -31,7 +31,7 @@ export function AcceptanceDetailPage({ id, capabilities, navigate, onBack, onDen
       { key: "company", label: "公司主体", children: companyLabel(row.company_snapshot) },
       { key: "creator", label: "创建人", children: row.recorded_by_name?.trim() && row.recorded_by_name !== "姓名未维护" ? row.recorded_by_name : "未知" },
       { key: "title", label: "批次名称", children: row.title }, { key: "type", label: "验收类型", children: row.is_final ? "最终验收" : "阶段验收" }, { key: "status", label: "申请状态", children: <EnumTag domain="acceptance" value={row.status} /> },
-      { key: "period", label: "验收周期", children: `${row.period_start || "—"} 至 ${row.period_end || "—"}` }, { key: "amount", label: "验收金额（元）", children: row.amount }, { key: "quantity", label: "数据量", children: row.quantity_description || "—" },
+      { key: "period", label: "验收周期", children: !row.period_start && !row.period_end ? "—" : `${row.period_start || "—"} 至 ${row.period_end || "—"}` }, { key: "amount", label: "验收金额（元）", children: row.amount }, { key: "quantity", label: "数据量", children: row.quantity_description || "—" },
       { key: "taxBasis", label: "原单是否含税", children: row.tax_basis === "INCLUSIVE" ? "含税" : row.tax_basis === "EXCLUSIVE" ? "不含税" : "待确认" },
       { key: "taxAmount", label: "本批实际税额（元）", children: row.tax_amount ?? (row.tax_basis === "EXCLUSIVE" ? "未填写" : "待确认") },
       { key: "taxNet", label: "已确认不含税金额（元）", children: row.net_amount ?? "原单金额（税额待确认）" },

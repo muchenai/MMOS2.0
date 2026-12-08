@@ -10,6 +10,7 @@ import {
   displayValue,
   monthReason,
   normalizeAttendanceValues,
+  validateAttendanceRow,
   type AttendanceValues,
 } from "./presentation";
 import { monthApi } from "./api";
@@ -49,6 +50,9 @@ function RosterEntries({
   const [values, setValues] = useState<Record<number, AttendanceValues>>({}),
     [selected, setSelected] = useState<number[]>([]);
   const [validation, setValidation] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<
+    Record<number, Partial<Record<keyof AttendanceValues, true>>>
+  >({});
   const [search, setSearch] = useState("");
   const [reviewing, setReviewing] = useState(false);
   const mutation = useMutation(onDenied);
@@ -64,11 +68,47 @@ function RosterEntries({
   const invalidSelection = selected.some(id => !people.some(person => person.person_id === id && person.eligible));
   const selectionNotice = invalidSelection ? <Alert type="warning" title="部分已选人员已不可填报，请返回修改并重新核对名单。"
     action={<Button disabled={state.loading || mutation.pending} onClick={() => setSelected(current => current.filter(id => people.some(person => person.person_id === id && person.eligible)))}>移除失效选择</Button>} /> : null;
-  const update = (id: number, field: keyof AttendanceValues, value: string) =>
+  const update = (id: number, field: keyof AttendanceValues, value: string) => {
     setValues((current) => ({
       ...current,
       [id]: { ...(current[id] || normalizeAttendanceValues()), [field]: value },
     }));
+    setFieldErrors((current) => {
+      const existing = current[id];
+      if (!existing) return current;
+      const nextRow = { ...existing };
+      delete nextRow[field];
+      if (field === "extra_amount") delete nextRow.remarks;
+      return { ...current, [id]: nextRow };
+    });
+    if (validation) setValidation("");
+  };
+  const preview = () => {
+    const nextErrors: Record<number, Partial<Record<keyof AttendanceValues, true>>> = {};
+    const messages: string[] = [];
+    const department = target.target_type === "DEPARTMENT";
+    for (const personId of selected) {
+      const person = people.find((item) => item.person_id === personId);
+      const result = validateAttendanceRow(
+        values[personId] || normalizeAttendanceValues(),
+        { department },
+      );
+      if (result.messages.length) {
+        nextErrors[personId] = Object.fromEntries(
+          result.fields.map((field) => [field, true]),
+        );
+        messages.push(`${person?.name ?? `人员 #${personId}`}：${result.messages.join("、")}`);
+      }
+    }
+    if (messages.length) {
+      setFieldErrors(nextErrors);
+      setValidation(messages.join("；"));
+      return;
+    }
+    setFieldErrors({});
+    setValidation("");
+    setReviewing(true);
+  };
   const submit = () => {
     const body = {
       target_kind: target.target_type,
@@ -121,17 +161,22 @@ function RosterEntries({
         <Table
           size="small"
           rowKey="person_id"
-          scroll={{ x: 1150 }}
+          scroll={{ x: 960 }}
           dataSource={people.filter(
             (person) => person.person_id && selected.includes(person.person_id),
           )}
           pagination={{ pageSize: 10, showSizeChanger: false }}
           columns={[
-            { title: "工号", dataIndex: "employee_no", width: 110 },
-            { title: "姓名", dataIndex: "name", width: 110 },
+            { title: "工号", dataIndex: "employee_no", width: 96 },
+            { title: "姓名", dataIndex: "name", width: 96 },
             ...attendanceFields.map(([field, label]) => ({
               title: label,
-              width: field === "remarks" ? 220 : 125,
+              width:
+                field === "remarks"
+                  ? 220
+                  : field === "performance_amount" || field === "extra_amount"
+                    ? 108
+                    : 96,
               render: (
                 _: unknown,
                 row: Schema["AttendanceMonthRosterPerson"],
@@ -188,27 +233,43 @@ function RosterEntries({
             person.employee_no.includes(search) ||
             person.name.includes(search),
         )}
-        scroll={{ x: 1350 }}
+        scroll={{ x: 1020 }}
         pagination={{ pageSize: 20, showSizeChanger: false }}
         rowSelection={{
           selectedRowKeys: selected,
           preserveSelectedRowKeys: true,
-          onChange: (keys) => setSelected(keys.map(Number)),
+          onChange: (keys) => {
+            const nextSelected = keys.map(Number);
+            setSelected(nextSelected);
+            setFieldErrors((current) =>
+              Object.fromEntries(
+                Object.entries(current).filter(([id]) => nextSelected.includes(Number(id))),
+              ),
+            );
+            if (validation) setValidation("");
+          },
           getCheckboxProps: (row) => ({
             disabled: !row.eligible || !row.person_id,
             "aria-label": `填补 ${row.name}`,
           }),
         }}
         columns={[
-          { title: "工号", dataIndex: "employee_no", width: 100 },
-          { title: "姓名", dataIndex: "name", width: 100 },
+          { title: "工号", dataIndex: "employee_no", width: 88 },
+          { title: "姓名", dataIndex: "name", width: 88 },
           ...attendanceFields.map(([field, label]) => ({
             title: label,
-            width: field === "remarks" ? 220 : 125,
+            width:
+              field === "remarks"
+                ? 180
+                : field === "performance_amount" || field === "extra_amount"
+                  ? 100
+                  : 92,
             render: (_: unknown, row: Schema["AttendanceMonthRosterPerson"]) =>
               row.eligible && row.person_id ? (
                 <Input
                   aria-label={`${row.name} ${label}`}
+                  aria-invalid={Boolean(fieldErrors[row.person_id]?.[field])}
+                  status={fieldErrors[row.person_id]?.[field] ? "error" : undefined}
                   inputMode={field === "employee_type" || field === "remarks" ? "text" : "decimal"}
                   value={values[row.person_id]?.[field] ?? ""}
                   disabled={mutation.pending}
@@ -222,7 +283,7 @@ function RosterEntries({
           })),
           {
             title: "人员校验",
-            width: 220,
+            width: 150,
             render: (_: unknown, row: Schema["AttendanceMonthRosterPerson"]) =>
               row.eligible && row.person_id ? "可填补" : monthReason(row.reason || "person_ineligible"),
           },
@@ -235,10 +296,7 @@ function RosterEntries({
         type="primary"
         disabled={!selected.length || mutation.pending || state.loading || invalidSelection}
         loading={mutation.pending}
-        onClick={() => {
-          setValidation("");
-          setReviewing(true);
-        }}
+        onClick={preview}
       >
         预览所选人员
       </Button>

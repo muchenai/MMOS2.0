@@ -16,6 +16,7 @@ from modules.iam import services as iam
 from modules.organization import services as organization
 
 from ..models import OnboardingHandoff, ProjectTrainingPolicyRevision
+from ..project_training_schemas import MAX_TRAINING_POLICY_DAYS
 
 
 def require_training_actor(actor):
@@ -72,9 +73,25 @@ def assessment_project_ids(actor):
         else actor.has_perm("hr.change_candidate")
     )
     if pm_may_assess:
-        person_id = iam.active_person_id(actor)
-        if person_id:
-            projects.update(Project.objects.filter(pm_id=person_id).values_list("pk", flat=True))
+        from .onboarding_access import permits_onboarding_action
+
+        if permits_onboarding_action(actor, "hr.manage_candidate_training_scope") and (
+            not iam.business_permissions_enabled()
+            or permits_onboarding_action(actor, "hr.change_candidate")
+        ):
+            projects.update(
+                Project.objects.exclude(status__in=TERMINAL_PROJECT_STATUSES).values_list(
+                    "pk", flat=True
+                )
+            )
+        else:
+            person_id = iam.active_person_id(actor)
+            if person_id:
+                projects.update(
+                    Project.objects.filter(
+                        Q(pm_id=person_id) | Q(deputy_pm_id=person_id) | Q(mentor_pm_id=person_id)
+                    ).values_list("pk", flat=True)
+                )
     active = set(
         Project.objects.filter(pk__in=projects)
         .exclude(status__in=TERMINAL_PROJECT_STATUSES)
@@ -198,8 +215,8 @@ def training_policy(actor, project_id):
 def save_training_policy(actor, project_id, *, days, expected_version):
     if not training_permission(actor, "hr.configure_project_training"):
         raise PermissionDenied
-    if type(days) is not int or days < 1 or days > 2**63 - 1:
-        raise HttpError(422, "培训天数须为正整数")
+    if type(days) is not int or days < 1 or days > MAX_TRAINING_POLICY_DAYS:
+        raise HttpError(422, f"请填写 1～{MAX_TRAINING_POLICY_DAYS} 之间的正整数")
     project = Project.objects.select_for_update().filter(pk=project_id).first()
     if project is None:
         raise HttpError(404, "未找到项目")

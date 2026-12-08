@@ -30,11 +30,6 @@ LEGACY_HR_FALLBACK = frozenset(BUSINESS_ACTIONS) - {
 def permits_onboarding_action(actor, permission):
     if not actor or not actor.is_active:
         return False
-    if permission in {"hr.view_candidate", "hr.change_candidate"}:
-        from modules.annotation.services import member_project_ids
-
-        if member_project_ids(actor, "training_assess"):
-            return True
     if iam.business_permissions_enabled() and permission in BUSINESS_ACTIONS:
         return iam.business_permission_scope(actor, BUSINESS_ACTIONS[permission]) == "all"
     return actor.has_perm(permission) or (

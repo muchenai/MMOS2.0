@@ -401,3 +401,16 @@ def test_final_reverted_read_during_file_validation_disables_existing_plan(
     plan = ProjectIncentivePlan.objects.get()
     assert plan.source_status == "REVERTED" and not plan.is_current
     assert not ProjectIncentiveAttachment.objects.filter(current=True).exists()
+
+
+def test_incentive_sources_and_jobs_expose_company_display_fields(ctx, source, job):
+    grant_operation(ctx.person, "integration.manage_project_incentive_sync")
+    source_rows = services.project_incentive_sources(ctx.actor)
+    assert len(source_rows) == 1
+    assert source_rows[0]["company_name"] == source.company.organization_name
+    assert source_rows[0]["tenant_key"] == source.tenant_key
+
+    job_page = services.project_incentive_jobs(ctx.actor)
+    assert job_page["total"] == 1
+    assert job_page["items"][0]["source_company_name"] == source.company.organization_name
+    assert job_page["items"][0]["source_tenant_key"] == source.tenant_key

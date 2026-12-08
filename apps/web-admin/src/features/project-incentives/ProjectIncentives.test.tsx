@@ -10,8 +10,8 @@ vi.mock('../../shared/api/client', () => ({ erpApi: { GET: get, POST: post, PATC
 const ok = (data: unknown) => ({ data, response: new Response() });
 const denied = () => ({ error: { detail: '权限已撤销' }, response: new Response(null, { status: 403 }) });
 const plan = { id: 31, project_id: 7, source_project_name: '合成项目', serial_number: 'JL-031', execution_date: '2026-11-01', approved_at: '2026-11-02T10:00:00Z', applicant_name: '合成申请人', source_status: 'APPROVED', is_current: true, association_status: 'LINKED', version: 2, created_at: '2026-11-02T10:01:00Z', updated_at: '2026-11-02T10:01:00Z', sync_status: 'SUCCEEDED', sync_reason: '' };
-const source = { id: 4, company_id: 2, app_id: 'synthetic-project-app', tenant_key: 'synthetic-tenant', approval_code: '3F3054C4-7F77-4C43-BA19-7D9C83726514', generation: 1, enabled: false, activated_at: null, poll_cursor: null, last_poll_at: null, last_error: '', live_verified: false };
-const job = { id: 11, source_id: 4, instance_code: 'synthetic-instance', state: 'FAILED', source_status: 'APPROVED', attempt_count: 3, error_code: 'DOWNLOAD_FAILED', updated_at: '2026-11-02T10:01:00Z' };
+const source = { id: 4, company_id: 2, company_name: '合成公司', app_id: 'synthetic-project-app', tenant_key: 'synthetic-tenant', approval_code: '3F3054C4-7F77-4C43-BA19-7D9C83726514', generation: 1, enabled: false, activated_at: null, poll_cursor: null, last_poll_at: null, last_error: '', live_verified: false };
+const job = { id: 11, source_id: 4, source_company_name: '合成公司', source_tenant_key: 'synthetic-tenant', instance_code: 'synthetic-instance', state: 'FAILED', source_status: 'APPROVED', attempt_count: 3, error_code: 'DOWNLOAD_FAILED', updated_at: '2026-11-02T10:01:00Z' };
 beforeEach(() => {
   vi.resetAllMocks();
   get.mockImplementation(async (path: string) => {
@@ -197,6 +197,8 @@ it('allows retry-only settings without reading source configuration', async () =
 it('keeps activation disabled until the source has passed live validation', async () => {
   showSettings('integration.manage_project_incentive_sync');
   expect(await screen.findByText('synthetic-project-app')).toBeVisible();
+  expect(screen.getAllByText('合成公司 / synthetic-tenant').length).toBeGreaterThanOrEqual(2);
+  expect(screen.queryByText(/公司 #2/)).not.toBeInTheDocument();
   expect(screen.getByRole('switch', { name: '启用同步' })).toBeDisabled();
   expect(screen.getByText(/最终通过实例与附件归档验证尚未完成/)).toBeVisible();
 });

@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
-import { Alert, Button, Form, InputNumber, Modal } from "antd";
-import { projectTrainingApi } from "./projectTrainingApi";
+import { Alert, Button, Form, Input, Modal } from "antd";
+import { parseTrainingDays, projectTrainingApi, TRAINING_DAYS_ERROR } from "./projectTrainingApi";
 import { useMutation, useResource } from "../projects/useResource";
 
 export function ProjectTrainingPolicy({ projectId }: { projectId: number }) {
@@ -21,31 +21,41 @@ export function ProjectTrainingPolicy({ projectId }: { projectId: number }) {
           footer={null}
           onCancel={() => !mutation.pending && setOpen(false)}
         >
-          <Form<{ days: number }>
+          <Form<{ days: string }>
             key={policy.data.version}
             layout="vertical"
-            initialValues={{ days: policy.data.days }}
-            onFinish={({ days }) =>
+            initialValues={{ days: String(policy.data.days) }}
+            onFinish={({ days }) => {
+              const parsed = parseTrainingDays(days);
+              if (parsed === null) return;
               void mutation.run(
                 () =>
                   projectTrainingApi.savePolicy(projectId, {
-                    days,
+                    days: parsed,
                     expected_version: policy.data!.version,
                   }),
                 () => {
                   setOpen(false);
                   policy.reload();
                 },
-              )
-            }
+              );
+            }}
           >
             <Form.Item
               name="days"
               label="培训工作日天数"
-              extra="仅影响之后首次提交签退的新人，未配置时为 3 天。"
-              rules={[{ required: true }, { type: "integer", min: 1, message: "请填写正整数" }]}
+              required
+              extra="仅影响之后首次提交签退的新人，未配置时为 3 天（范围 1～365）。"
+              rules={[
+                {
+                  validator: (_: unknown, value: unknown) =>
+                    parseTrainingDays(value) !== null
+                      ? Promise.resolve()
+                      : Promise.reject(new Error(TRAINING_DAYS_ERROR)),
+                },
+              ]}
             >
-              <InputNumber min={1} precision={0} style={{ width: "100%" }} />
+              <Input inputMode="numeric" style={{ width: "100%" }} />
             </Form.Item>
             {mutation.error && <Alert type="error" title={mutation.error.message} />}
             <Button type="primary" htmlType="submit" loading={mutation.pending}>

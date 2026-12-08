@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { ConfigProvider } from "antd";
 import { AppProviders } from "../../app/AppProviders";
 import { ProjectTrainingPanel } from "./ProjectTrainingPanel";
+import { ProjectTrainingPolicy } from "./ProjectTrainingPolicy";
 import { ProjectTrainingPolicySettings } from "./ProjectTrainingPolicySettings";
 import { TrainingCheckoutPage } from "./TrainingCheckoutPage";
 import { PersonAttendanceRecords } from "./PersonAttendanceRecords";
@@ -326,3 +327,47 @@ it("renders configured project training days in pre-checkout preview and saves p
   );
   expect(await screen.findByText(/已将「测试项目」的培训周期更新为 6 个工作日/)).toBeVisible();
 });
+
+it.each(["0", "-1", "1.5", "999", "abc", "   "])(
+  "rejects invalid training days %j without silent rewriting in policy modal and settings table",
+  async (invalid) => {
+    get.mockResolvedValue(ok({ project_id: 2, days: 3, version: 1, can_configure: true }));
+    const modal = page(<ProjectTrainingPolicy projectId={2} />);
+    fireEvent.click(await screen.findByRole("button", { name: "培训周期配置" }));
+    const modalInput = await screen.findByLabelText("培训工作日天数");
+    fireEvent.change(modalInput, { target: { value: invalid } });
+    fireEvent.blur(modalInput);
+    expect(modalInput).toHaveValue(invalid);
+    fireEvent.click(screen.getByRole("button", { name: "保存配置" }));
+    expect(await screen.findByText("请填写 1～365 之间的正整数")).toBeVisible();
+    expect(modalInput).toHaveValue(invalid);
+    expect(put).not.toHaveBeenCalled();
+    modal.unmount();
+
+    get.mockResolvedValue(
+      ok({
+        items: [
+          {
+            project_id: 2,
+            project_code: "TEST-HR",
+            project_name: "测试项目",
+            project_status: "OPERATING",
+            days: 3,
+            version: 1,
+            updated_at: null,
+            can_configure: true,
+          },
+        ],
+      }),
+    );
+    page(<ProjectTrainingPolicySettings />);
+    const tableInput = await screen.findByLabelText("测试项目培训工作日天数");
+    fireEvent.change(tableInput, { target: { value: invalid } });
+    fireEvent.blur(tableInput);
+    expect(tableInput).toHaveValue(invalid);
+    fireEvent.click(screen.getByRole("button", { name: "保存 测试项目 培训周期" }));
+    expect(await screen.findByText("请填写 1～365 之间的正整数")).toBeVisible();
+    expect(tableInput).toHaveValue(invalid);
+    expect(put).not.toHaveBeenCalled();
+  },
+);

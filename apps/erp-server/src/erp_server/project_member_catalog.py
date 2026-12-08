@@ -20,7 +20,7 @@ ACTIONS = {
     "training_assess": MemberAction(
         "项目培训评定",
         "write",
-        ("hr.view_onboarding_candidates", "hr.assess_onboarding_candidates"),
+        ("hr.assess_onboarding_candidates",),
     ),
     "trial_pass": MemberAction(
         "试标成功", "write", ("annotation.view_trial", "annotation.record_trial_result")

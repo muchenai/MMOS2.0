@@ -26,7 +26,7 @@ from .use_cases.acceptances import (
     acceptance_submit,
     acceptance_update,
 )
-from .use_cases.access import capabilities
+from .use_cases.access import capabilities, project_for_actor, visible_projects
 from .use_cases.application_candidates import application_candidates
 from .use_cases.applications import (
     application_detail,
@@ -2483,6 +2483,9 @@ from .use_cases.personnel_notices import (  # noqa: E402
     retry_personnel_schedule_notice as retry_personnel_schedule_notice,  # noqa: E402
 )
 from .use_cases.personnel_reconciliation import (  # noqa: E402
+    cleanup_historical_source_inactive_cases as cleanup_historical_source_inactive_cases,
+)
+from .use_cases.personnel_reconciliation import (  # noqa: E402
     personnel_output_case as personnel_output_case,
 )
 from .use_cases.personnel_reconciliation import (  # noqa: E402
@@ -2552,3 +2555,11 @@ from .use_cases.scheduling_workspace import (  # noqa: E402
 from .use_cases.scheduling_workspace import (  # noqa: E402
     scheduling_workspace as scheduling_workspace,
 )
+
+project_for_actor = project_for_actor
+
+
+def visible_project_ids(actor, *, include_members=False):
+    return set(
+        visible_projects(actor, include_members=include_members).values_list("pk", flat=True)
+    )

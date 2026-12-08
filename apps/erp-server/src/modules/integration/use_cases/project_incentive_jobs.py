@@ -104,6 +104,7 @@ def observe_event(body):
 
 
 def job_out(job):
+    source = job.source
     return {
         key: getattr(job, key)
         for key in (
@@ -116,13 +117,18 @@ def job_out(job):
             "error_code",
             "updated_at",
         )
+    } | {
+        "source_company_name": source.company.organization_name if source.company_id else "",
+        "source_tenant_key": source.tenant_key,
     }
 
 
 def jobs(actor, source_id=None, offset=0, limit=20):
     actor = require_actor(actor, (MANAGE, RETRY))
-    rows = ProjectIncentiveJob.objects.filter(source__in=source_rows(actor)).order_by(
-        "-updated_at", "-pk"
+    rows = (
+        ProjectIncentiveJob.objects.select_related("source__company")
+        .filter(source__in=source_rows(actor))
+        .order_by("-updated_at", "-pk")
     )
     if source_id is not None:
         rows = rows.filter(source_id=source_id)

@@ -15,7 +15,9 @@ export function RolePermissionPicker({ permissions, selectedCodes, onChange }: {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>({});
   const { menuPages, pages } = useMenuPages();
-  const groups = groupByPage(permissions, menuPages);
+  const visiblePermissions = permissions.filter(row => !row.deprecated);
+  const deprecatedCodes = new Set(permissions.filter(row => row.deprecated).map(row => row.code));
+  const groups = groupByPage(visiblePermissions, menuPages);
   const sections = menuSections(groups);
   const terms = searchTerms(search);
   const groupOf = new Map(groups.flatMap(group => group.rows.map(row => [row.code, group] as const)));
@@ -24,7 +26,7 @@ export function RolePermissionPicker({ permissions, selectedCodes, onChange }: {
     return (!filter.section || group?.section === filter.section) && (!filter.page || group?.key === filter.page);
   };
   const rows = groups.flatMap(group => group.rows).filter(row => inFilter(row) && matchPermission(row, terms, pages));
-  const allSelectable = permissions.filter(row => !permissionIsReadOnly(row));
+  const allSelectable = visiblePermissions.filter(row => !permissionIsReadOnly(row));
   const selectable = rows.filter(row => !permissionIsReadOnly(row));
   const nonFinanceRows = rows.filter(row => !row.finance_field);
   const nonFinanceSelectable = nonFinanceRows.filter(row => !permissionIsReadOnly(row));
@@ -32,11 +34,13 @@ export function RolePermissionPicker({ permissions, selectedCodes, onChange }: {
   const selectedInFilter = selectable.filter(row => pending.includes(row.code)).length;
   const allSelected = allSelectable.length > 0 && allSelectable.every(row => pending.includes(row.code));
   const removableSelected = allSelectable.some(row => pending.includes(row.code));
+  const hiddenSelectedCount = pending.filter(code => deprecatedCodes.has(code)).length;
+  const visibleSelectedCount = pending.length - hiddenSelectedCount;
   const toggle = (codes: string[], checked: boolean) => setPending(value => checked ? [...new Set([...value, ...codes])] : value.filter(code => !codes.includes(code)));
   const navButton = (key: string, label: string, active: boolean, next: Filter, indent = false) =>
     <Button key={key} type={active ? "primary" : "text"} className={indent ? "role-permission-page" : undefined} onClick={() => setFilter(next)}>{label}</Button>;
   return <><Button onClick={() => { setPending([...selectedCodes]); setSearch(""); setFilter({}); setOpen(true); }}>添加权限</Button>
-    {open && <Modal aria-labelledby="role-picker-title" title={<span id="role-picker-title">添加角色权限</span>} open width={1200} style={{ maxWidth: "calc(100vw - 32px)" }} styles={{ body: { maxHeight: "65vh", overflowY: "auto", minWidth: 0 } }} onCancel={() => setOpen(false)} footer={<Space><Typography.Text>已选择 {pending.length} 项</Typography.Text><Button aria-label="取消" onClick={() => setOpen(false)}>取消</Button><Button type="primary" onClick={() => { onChange(pending); setOpen(false); }}>加入待保存配置</Button></Space>}>
+    {open && <Modal aria-labelledby="role-picker-title" title={<span id="role-picker-title">添加角色权限</span>} open width={1200} style={{ maxWidth: "calc(100vw - 32px)" }} styles={{ body: { maxHeight: "65vh", overflowY: "auto", minWidth: 0 } }} onCancel={() => setOpen(false)} footer={<Space><Typography.Text>已选择 {visibleSelectedCount} 项{hiddenSelectedCount > 0 ? `（另保留 ${hiddenSelectedCount} 项历史权限）` : ""}</Typography.Text><Button aria-label="取消" onClick={() => setOpen(false)}>取消</Button><Button type="primary" onClick={() => { onChange(pending); setOpen(false); }}>加入待保存配置</Button></Space>}>
       <Input type="search" aria-label="搜索权限" placeholder="搜索权限名称、菜单页面、说明或代码，多个关键词用空格分隔" value={search} onChange={event => setSearch(event.target.value)} allowClear />
       <div className="role-picker-bulk-bar">
         <Checkbox

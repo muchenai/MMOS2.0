@@ -81,7 +81,12 @@ function BindingPicker({ select }: { select: (row: Item) => void }) {
             onChange: setPage,
           }}
           columns={[
-            { title: "项目编号", dataIndex: "project_code" },
+            {
+              title: "项目编号",
+              dataIndex: "project_code",
+              width: 190,
+              render: (value: string) => <span style={{ whiteSpace: "nowrap" }}>{value}</span>,
+            },
             { title: "项目名称", dataIndex: "project_name" },
             {
               title: "操作",
@@ -404,8 +409,9 @@ function Workspace({
             {
               title: "项目编号",
               dataIndex: "project_code",
-              width: 125,
+              width: 190,
               fixed: "left",
+              render: (value: string) => <span style={{ whiteSpace: "nowrap" }}>{value}</span>,
             },
             {
               title: "项目名称",

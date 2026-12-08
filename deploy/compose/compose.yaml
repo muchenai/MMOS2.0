@@ -163,6 +163,7 @@ services:
       FEISHU_APPROVAL_WEBSOCKET_ENABLED: ${FEISHU_APPROVAL_WEBSOCKET_ENABLED:-false}
       FEISHU_ALLOWED_TENANT_KEYS: ${FEISHU_ALLOWED_TENANT_KEYS:-}
       FEISHU_OAUTH_SCOPES: ${FEISHU_OAUTH_SCOPES:-contact:user.employee_id:readonly}
+      PERSONNEL_OUTPUT_CASE_FEISHU_PUSH_ENABLED: ${PERSONNEL_OUTPUT_CASE_FEISHU_PUSH_ENABLED:-true}
       GUNICORN_CMD_ARGS: "--access-logformat '%(m)s %(U)s %(s)s %(L)s'"
     command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py collectstatic --noinput && gunicorn erp_server.wsgi:application --bind 0.0.0.0:8080 --workers ${GUNICORN_WORKERS:-4} --access-logfile -"]
     depends_on:

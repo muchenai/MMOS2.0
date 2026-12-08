@@ -1,18 +1,19 @@
 import { useCallback, useState } from "react";
-import { Alert, Button, Input, InputNumber, Space, Table, Tag, Typography } from "antd";
+import { Alert, Button, Input, Space, Table, Tag, Typography } from "antd";
 import type { components } from "@mmos/api-client";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { ApiError } from "../projects/api";
 import { ResourceState } from "../projects/ResourceState";
 import { useResource } from "../projects/useResource";
-import { projectTrainingApi } from "./projectTrainingApi";
+import { parseTrainingDays, projectTrainingApi, TRAINING_DAYS_ERROR } from "./projectTrainingApi";
 
 type PolicyItem = components["schemas"]["TrainingPolicyItem"];
 
 export function ProjectTrainingPolicySettings() {
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
-  const [drafts, setDrafts] = useState<Record<number, number | null>>({});
+  const [drafts, setDrafts] = useState<Record<number, string>>({});
+  const [rowErrors, setRowErrors] = useState<Record<number, string>>({});
   const [savingId, setSavingId] = useState<number>();
   const [error, setError] = useState<Error>();
   const [notice, setNotice] = useState("");
@@ -30,17 +31,25 @@ export function ProjectTrainingPolicySettings() {
 
   async function saveRow(item: PolicyItem) {
     if (savingId !== undefined) return;
-    const raw = drafts[item.project_id] ?? item.days;
-    if (typeof raw !== "number" || !Number.isInteger(raw) || raw < 1) {
-      setError(new Error("培训工作日天数须为大于等于 1 的整数"));
+    const raw = drafts[item.project_id] ?? String(item.days);
+    const parsed = parseTrainingDays(raw);
+    if (parsed === null) {
+      setRowErrors((prev) => ({ ...prev, [item.project_id]: TRAINING_DAYS_ERROR }));
+      setError(new Error(`「${item.project_name}」${TRAINING_DAYS_ERROR}`));
       return;
     }
     setSavingId(item.project_id);
+    setRowErrors((prev) => {
+      if (!(item.project_id in prev)) return prev;
+      const next = { ...prev };
+      delete next[item.project_id];
+      return next;
+    });
     setError(undefined);
     setNotice("");
     try {
       await projectTrainingApi.savePolicy(item.project_id, {
-        days: raw,
+        days: parsed,
         expected_version: item.version,
       });
       setDrafts((prev) => {
@@ -48,7 +57,7 @@ export function ProjectTrainingPolicySettings() {
         delete next[item.project_id];
         return next;
       });
-      setNotice(`已将「${item.project_name}」的培训周期更新为 ${raw} 个工作日。`);
+      setNotice(`已将「${item.project_name}」的培训周期更新为 ${parsed} 个工作日。`);
       state.reload();
     } catch (cause) {
       const failure = cause instanceof Error ? cause : new Error("保存失败，请重试");
@@ -145,26 +154,48 @@ export function ProjectTrainingPolicySettings() {
             {
               title: "设置培训天数",
               key: "days",
-              width: 180,
-              render: (_, item) => (
-                <Space size={6} align="center">
-                  <InputNumber
-                    min={1}
-                    precision={0}
-                    aria-label={`${item.project_name}培训工作日天数`}
-                    value={drafts[item.project_id] ?? item.days}
-                    disabled={savingId !== undefined}
-                    onChange={(value) =>
-                      setDrafts((prev) => ({
-                        ...prev,
-                        [item.project_id]: typeof value === "number" ? value : null,
-                      }))
-                    }
-                    style={{ width: 96 }}
-                  />
-                  <Typography.Text type="secondary">天</Typography.Text>
-                </Space>
-              ),
+              width: 220,
+              render: (_, item) => {
+                const rowError = rowErrors[item.project_id];
+                return (
+                  <div>
+                    <Space size={6} align="center">
+                      <Input
+                        inputMode="numeric"
+                        status={rowError ? "error" : undefined}
+                        aria-label={`${item.project_name}培训工作日天数`}
+                        aria-invalid={Boolean(rowError)}
+                        value={drafts[item.project_id] ?? String(item.days)}
+                        disabled={savingId !== undefined}
+                        onChange={(event) => {
+                          const value = event.target.value;
+                          setDrafts((prev) => ({
+                            ...prev,
+                            [item.project_id]: value,
+                          }));
+                          if (rowError) {
+                            setRowErrors((prev) => {
+                              const next = { ...prev };
+                              delete next[item.project_id];
+                              return next;
+                            });
+                          }
+                        }}
+                        style={{ width: 96 }}
+                      />
+                      <Typography.Text type="secondary">天</Typography.Text>
+                    </Space>
+                    {rowError && (
+                      <Typography.Text
+                        type="danger"
+                        style={{ display: "block", fontSize: 12, marginTop: 4 }}
+                      >
+                        {rowError}
+                      </Typography.Text>
+                    )}
+                  </div>
+                );
+              },
             },
             {
               title: "最近更新时间",
@@ -179,7 +210,7 @@ export function ProjectTrainingPolicySettings() {
               width: 100,
               render: (_, item) => {
                 const draft = drafts[item.project_id];
-                const changed = draft !== undefined && draft !== item.days;
+                const changed = draft !== undefined && draft.trim() !== String(item.days);
                 return (
                   <Button
                     type={changed ? "primary" : "default"}

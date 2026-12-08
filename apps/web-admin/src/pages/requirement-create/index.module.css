@@ -19,7 +19,7 @@
 .page :global(.ant-input:not(textarea)), .page :global(.ant-select), .page :global(.ant-picker) { min-height: 40px; width: 100%; }
 .page :global(.ant-btn) { min-height: 40px; }
 .footer { position: sticky; bottom: 0; z-index: 2; display: flex; justify-content: flex-end; padding: 18px 28px; background: #fff; border-top: 1px solid #e8edf5; border-radius: 0 0 14px 14px; }
-.error { margin-bottom: 16px; }
+.error { margin-bottom: 16px; scroll-margin-top: 90px; }
 @media (max-width: 1200px) { .layout { grid-template-columns: 290px minmax(0, 1fr); gap: 20px; } .grid > div { grid-column: span 3; } .grid > .full { grid-column: 1 / -1; } .section { padding: 22px 22px 2px; } }
 @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } .source { position: static; } .source textarea { min-height: 160px; } }
 @media (max-width: 560px) { .header { margin-bottom: 16px; } .source, .section { padding: 20px 18px; } .section { padding-bottom: 0; } .grid { grid-template-columns: minmax(0, 1fr); } .grid > div, .grid > .wide, .grid > .full { grid-column: 1; } .footer { padding: 16px 18px; } }

@@ -106,11 +106,13 @@ export function PermissionLocator({ data, canManage, legacy, actions }: { data: 
   const [kinds, setKinds] = useSearchParam("kinds");
   const [onlyGrantable, setOnlyGrantable] = useSearchParam("grantable");
   const [onlyUnused, setOnlyUnused] = useSearchParam("unused");
+  const [showHistorical, setShowHistorical] = useSearchParam("historical");
   const catalog = useMemo(() => new Map(data.catalog.map(item => [item.code, item])), [data.catalog]);
   const counts = useMemo(() => usageCounts(data), [data]);
   const selectedKinds = kinds ? kinds.split(",") : [];
   const terms = searchTerms(query);
   const filtered = data.catalog.filter(item => matchPermission(item, terms, pages)
+    && (Boolean(showHistorical) || !item.deprecated)
     && (!selectedKinds.length || selectedKinds.includes(item.kind ?? "operation"))
     && (!onlyGrantable || !permissionIsReadOnly(item))
     && (!onlyUnused || !counts.get(item.code)?.roles));
@@ -145,6 +147,7 @@ export function PermissionLocator({ data, canManage, legacy, actions }: { data: 
       <Space wrap>
         <Checkbox checked={Boolean(onlyGrantable)} onChange={event => setOnlyGrantable(event.target.checked ? "1" : "")}>仅可新增授权</Checkbox>
         <Checkbox checked={Boolean(onlyUnused)} onChange={event => setOnlyUnused(event.target.checked ? "1" : "")}>仅未被任何角色包含</Checkbox>
+        <Checkbox checked={Boolean(showHistorical)} onChange={event => setShowHistorical(event.target.checked ? "1" : "")}>显示历史权限</Checkbox>
       </Space>
     </div>
     <div className="permission-locator">

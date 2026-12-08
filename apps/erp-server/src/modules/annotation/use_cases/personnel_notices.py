@@ -278,6 +278,8 @@ def prepare_schedule_notices(event, *, system=False, coordinators=None):
         )
     elif action == "coordination":
         recipients = resolve_coordinators() | {original}
+        if data.get("summary"):
+            recipients.update(data.get("using_pm_ids", []))
     elif action in {"transfer_activated", "loan_started", "rest_corrected"}:
         recipients = {original, receiver, worker}
     elif action == "rest_started":
@@ -317,7 +319,12 @@ def prepare_schedule_notices(event, *, system=False, coordinators=None):
         )
         or data.get("starts_on")
     )
-    title = prefix + label + (f" · {business_day}" if business_day else "")
+    if action == "coordination" and data.get("summary"):
+        case_count = data.get("case_count")
+        summary_label = f"有 {case_count} 条{label}" if case_count else label
+        title = prefix + summary_label + (f" · {business_day}" if business_day else "")
+    else:
+        title = prefix + label + (f" · {business_day}" if business_day else "")
     if action == "rest_corrected" and data.get("planned_restoration"):
         title += f" · 原计划恢复 {data['planned_restoration']}"
     if action == "rest_corrected" and data.get("ownership_uncertain"):
@@ -335,6 +342,7 @@ def prepare_schedule_notices(event, *, system=False, coordinators=None):
             arrangement_id=data.get("arrangement_id"),
             project_id=(origin_project if person_id == original and origin_project else project),
             intern=action.startswith("rest_"),
+            view="cases" if action == "coordination" and data.get("summary") else "",
         )
         message = (f"{proxy_name}已代办 · " if proxy and person_id == represented else "") + title
         PersonnelScheduleNotice.objects.get_or_create(
@@ -389,6 +397,13 @@ def deliver_personnel_notice(notice_id, *, manual_retry=False):
     event = PersonnelScheduleEvent.objects.select_for_update().get(pk=event_id)
     notice = event.notices.select_for_update().get(pk=notice_id)
     if notice.status in {"SENT", "CANCELLED"} or (notice.attempts >= 4 and not manual_retry):
+        return notice.status
+    if (
+        not manual_retry
+        and not getattr(settings, "PERSONNEL_OUTPUT_CASE_FEISHU_PUSH_ENABLED", True)
+        and event.action == "coordination"
+        and event.event_key.startswith(("case:", "case_coordination:"))
+    ):
         return notice.status
     if event.action == CROSS_PROJECT_HOURS_ACTION:
         case = _hours_notice_case(event)
