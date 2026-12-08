@@ -9,6 +9,8 @@
 ### 2026-12-08 用户确认
 
 - 用户确认人员主库中的 `实习转全职` 统一按全职口径映射（纳入 `hr.use_cases.employment_types._FULL_TIME_VALUES`），保留主库原值可追溯，同时打通在项人员调配、续签、人事看板、合同类型解析及工作经历提取范围。
+- 用户确认当前所属 PM 直接读取人员主库直属经理（`hr.Person.manager`）：在项人员列表及当前/未来办理（预计释放、长期使用、短期使用、实习生调休）统一以 `hr.Person.manager` 为准，不再因缺少 `PersonnelManagementPeriod` 显示「未记录 / 缺少管理期间」；主库未设置直属经理时显示「未记录」、标注 `NO_MANAGER`（未设置直属经理）且不可办理；HR 侧修改主库直属经理后，列表与待确认路由实时生效。
+- 用户确认仅「长期使用（正式换项）」生效时回写 MMOS 人员主库直属经理：经 `modules.hr.services.update_person_manager_for_project_transfer` 更新 `hr.Person.manager` 为目标项目 PM 并记审计，并在人员存在当前生效主任职（`EmploymentAssignment`）时原地同步 `manager` 与 `manager_name_snapshot` 以维持 HR 投影一致（不新建任职变更记录，不改动公司、部门、岗位、职级、员工类型或办公地点，也不要求 PM/PA 具备 HR「变更任职」权限）。「短期使用（借调）」与「实习生调休 / 提取」不修改人员主库直属经理；本次仅更新 MMOS 人员主库，不回写飞书通讯录直属上级。历史业务日产出核对与历史补办继续沿用按日期生效的历史证据规则。
 
 ### 2026-12-01 用户确认
 

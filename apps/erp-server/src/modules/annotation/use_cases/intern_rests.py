@@ -29,6 +29,7 @@ from .personnel_scheduling_state import (
     arrangement_snapshot,
     authorize_project_row,
     check_version,
+    covering_day,
     day_start,
     effective_management_periods,
     employment_type_evidence,
@@ -82,8 +83,21 @@ def _successful_request(actor, request_key, action, person_id):
     ).exists()
 
 
+def _intern_management(person, day):
+    """实习生调休办理归属：校验在职与实习生类型；若已由其他 PM 从调休池提取恢复，
+    允许当前提取用人 PM 再次发起调休，不改写人员主库直属经理。"""
+    live = require_scheduling_person(person, "INTERN", day=day)
+    extracted = (
+        covering_day(effective_management_periods(person.pk), day)
+        .filter(evidence__verified=True, evidence__source_system=REST_EVIDENCE_SOURCE)
+        .order_by("-starts_on", "-pk")
+        .first()
+    )
+    return extracted if extracted is not None else live
+
+
 def _rest_origin(person, project_id, pm_id, starts_on, *, version=0, booking=True):
-    period = require_scheduling_person(person, "INTERN", day=starts_on)
+    period = _intern_management(person, starts_on)
     if period.manager_id != pm_id or not has_work_project(person.pk, project_id, starts_on):
         raise SchedulingConflict("OWNERSHIP_CHANGED", current_version=version)
     if effective_management_periods(person.pk).filter(starts_on__gt=starts_on).exists():
@@ -131,7 +145,7 @@ def plan_intern_rests(actor, *, request_key, rows):
         today = schedule_today()
         if starts_on < today:
             raise ValueError("rest start in the past")
-        current = require_scheduling_person(item.person, "INTERN", day=today)
+        current = _intern_management(item.person, today)
         pm = row["represented_pm_id"]
         if current.manager_id != pm:
             raise PermissionDenied
@@ -285,11 +299,15 @@ def _entry_snapshot(leave, period, classification, members, work):
         "classification": "INTERN",
         "classification_evidence_id": classification.pk,
         "management_period_id": period.pk,
-        "management_period_version": period.version,
+        "management_period_version": period.version if period.pk is not None else None,
         "management_confirmed_by_id": period.confirmed_by_id,
-        "management_confirmed_at": period.confirmed_at.isoformat(),
+        "management_confirmed_at": (
+            period.confirmed_at.isoformat() if period.confirmed_at is not None else None
+        ),
         "management_evidence_id": period.evidence_id,
-        "management_starts_on": period.starts_on.isoformat(),
+        "management_starts_on": (
+            period.starts_on.isoformat() if period.starts_on is not None else None
+        ),
         "management_ends_on": period.ends_on.isoformat() if period.ends_on else None,
         "closed_members": members,
         "closed_work": work,
@@ -347,13 +365,17 @@ def start_intern_rest(arrangement_id, *, version):
     members, work = _close_members_and_work(leave, work_to_close)
     snapshot = _entry_snapshot(leave, period, classification, members, work)
     evidence = _evidence(leave, snapshot)
-    period.version += 1
-    if period.starts_on == leave.starts_on:
-        period.superseded_at = timezone.now()
-        period.save(update_fields=["version", "superseded_at"])
-    else:
-        period.ends_on = leave.starts_on - date.resolution
-        period.save(update_fields=["version", "ends_on"])
+    # 若存在覆盖调休开始日的历史/既有管理期间，按开始日截断，不修改人员主库直属经理。
+    for existing in covering_day(
+        effective_management_periods(person.pk).select_for_update(), leave.starts_on
+    ):
+        existing.version += 1
+        if existing.starts_on == leave.starts_on:
+            existing.superseded_at = timezone.now()
+            existing.save(update_fields=["version", "superseded_at"])
+        else:
+            existing.ends_on = leave.starts_on - date.resolution
+            existing.save(update_fields=["version", "ends_on"])
     leave.status = "ACTIVE"
     leave.version += 1
     leave.source = {**leave.source, "evidence_id": evidence.pk}
@@ -368,7 +390,7 @@ def start_intern_rest(arrangement_id, *, version):
             "management_period_id": period.pk,
             "management_period_version": snapshot["management_period_version"],
             "management_confirmed_by_id": period.confirmed_by_id,
-            "management_confirmed_at": period.confirmed_at.isoformat(),
+            "management_confirmed_at": snapshot["management_confirmed_at"],
             "evidence_id": period.evidence_id,
         },
         system=True,

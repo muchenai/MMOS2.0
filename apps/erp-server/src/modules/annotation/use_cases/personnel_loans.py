@@ -101,15 +101,19 @@ def _require_origin(person_id, project, period, day):
 
 
 def _require_management_window(period, starts_on, ends_on, *, version):
-    if (
-        period.starts_on > starts_on
-        or (period.ends_on is not None and period.ends_on < ends_on)
-        or effective_management_periods(period.person_id)
+    overlapping = (
+        effective_management_periods(period.person_id)
         .filter(starts_on__lte=ends_on)
         .filter(Q(ends_on__isnull=True) | Q(ends_on__gte=starts_on))
-        .exclude(pk=period.pk)
-        .exists()
-    ):
+    )
+    if period.pk is not None:
+        if (
+            period.starts_on > starts_on
+            or (period.ends_on is not None and period.ends_on < ends_on)
+            or overlapping.exclude(pk=period.pk).exists()
+        ):
+            raise SchedulingConflict("OWNERSHIP_BOUNDARY", current_version=version)
+    elif overlapping.filter(starts_on__gt=schedule_today()).exists():
         raise SchedulingConflict("OWNERSHIP_BOUNDARY", current_version=version)
 
 
@@ -249,7 +253,9 @@ def request_personnel_loans(actor, *, request_key, rows):
         }
         if same_pm:
             source.update(
-                handling_management_period_id=period.pk, handling_management_version=period.version
+                handling_management_period_id=period.pk,
+                handling_management_version=period.version if period.pk is not None else None,
+                handling_manager_evidence_id=period.evidence_id,
             )
             source.update(confirmed_at=timezone.now().isoformat(), decision_actor_id=actor.pk)
         return _new_loan(

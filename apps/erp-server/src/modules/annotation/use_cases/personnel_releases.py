@@ -17,8 +17,8 @@ from .personnel_scheduling_state import (
     covering_secondments,
     effective_secondments,
     has_work_project,
+    live_management_for,
     lock_schedule_projects,
-    management_on,
     record_arrangement_change,
     require_arrangement_scope,
     require_scheduling_person,
@@ -62,7 +62,7 @@ def _authorize_release(item, row, *, existing):
     else:
         _require_publish_scope(item.request.actor, row)
     if existing or item.status == "SUCCEEDED":
-        period = management_on(item.person_id, schedule_today())
+        period = live_management_for(item.person, schedule_today())
         if period.manager_id != row.get("represented_pm_id"):
             raise PermissionDenied
 
