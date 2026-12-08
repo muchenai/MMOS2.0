@@ -28,7 +28,13 @@ export const onboardingEmploymentTypeOptions = [
 export function onboardingContractTypePreview(value?: string | null): string {
   const normalized = value?.trim().toUpperCase();
   if (!normalized) return "未确认（暂不自动发起法大大合同）";
-  if (normalized === "FULL_TIME" || normalized === "FULLTIME" || normalized === "全职" || normalized === "全职员工") {
+  if (
+    normalized === "FULL_TIME" ||
+    normalized === "FULLTIME" ||
+    normalized === "全职" ||
+    normalized === "全职员工" ||
+    normalized === "实习转全职"
+  ) {
     return "劳动合同";
   }
   if (normalized === "STUDENT_INTERN" || normalized === "在校实习生") {

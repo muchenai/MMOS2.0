@@ -1,7 +1,13 @@
 import pytest
 
 from modules.hr.services import scheduling_employment_category
-from modules.hr.use_cases.employment_types import employment_type_display
+from modules.hr.use_cases.employment_types import (
+    contract_template_blocker,
+    employment_type_display,
+    normalize_onboarding_employment_type,
+    resolve_contract_type,
+)
+from modules.hr.use_cases.renewal_policy import employee_group
 
 
 @pytest.mark.parametrize(
@@ -9,6 +15,8 @@ from modules.hr.use_cases.employment_types import employment_type_display
     [
         (" full_time ", ("FULL_TIME", "全职")),
         ("全职员工", ("FULL_TIME", "全职")),
+        ("实习转全职", ("FULL_TIME", "全职")),
+        (" 实习转全职 ", ("FULL_TIME", "全职")),
         ("在校实习生", ("STUDENT_INTERN", "在校实习生")),
         ("former_intern", ("FORMER_INTERN", "往届实习生")),
         ("兼职劳务", ("PART_TIME_LABOR", "兼职劳务")),
@@ -30,6 +38,8 @@ def test_employment_type_display(raw, expected):
         ("FullTime", "FULL_TIME"),
         (" 全职 ", "FULL_TIME"),
         ("全职员工", "FULL_TIME"),
+        ("实习转全职", "FULL_TIME"),
+        (" 实习转全职 ", "FULL_TIME"),
         ("INTERN", "INTERN"),
         ("intern", "INTERN"),
         ("INTERNSHIP", "INTERN"),
@@ -53,3 +63,10 @@ def test_employment_type_display(raw, expected):
 )
 def test_scheduling_employment_category_maps_person_master_values(value, category):
     assert scheduling_employment_category(value) == category
+
+
+def test_intern_to_full_time_uses_full_time_rules():
+    assert normalize_onboarding_employment_type("实习转全职") == "FULL_TIME"
+    assert resolve_contract_type("实习转全职") == "劳动合同"
+    assert contract_template_blocker("实习转全职") is None
+    assert employee_group("实习转全职") == "FULL_TIME"

@@ -206,16 +206,11 @@ def _row(record, people, today):
 def _employee_type_matches(value, requested):
     if not requested:
         return True
-    normalized = (value or "").strip().upper()
+    group = employee_group(value)
     if requested == "INTERN":
-        return "实习" in (value or "") or normalized in {
-            "INTERN",
-            "INTERNSHIP",
-            "STUDENT_INTERN",
-            "FORMER_INTERN",
-        }
+        return group == "INTERN" or (group != "FULL_TIME" and "实习" in (value or ""))
     if requested == "FULL_TIME":
-        return normalized in {"FULL_TIME", "FULLTIME", "全职", "全职员工"}
+        return group == "FULL_TIME"
     return value == requested
 
 

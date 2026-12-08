@@ -1,6 +1,6 @@
 """人员主库员工类型到调配人员类型的统一映射。"""
 
-_FULL_TIME_VALUES = frozenset({"FULL_TIME", "FULLTIME", "全职", "全职员工"})
+_FULL_TIME_VALUES = frozenset({"FULL_TIME", "FULLTIME", "全职", "全职员工", "实习转全职"})
 _UNQUALIFIED_INTERN_VALUES = frozenset({"INTERN", "INTERNSHIP", "实习", "实习生"})
 _STUDENT_INTERN_VALUES = frozenset({"STUDENT_INTERN", "在校实习生"})
 _FORMER_INTERN_VALUES = frozenset({"FORMER_INTERN", "往届实习生"})

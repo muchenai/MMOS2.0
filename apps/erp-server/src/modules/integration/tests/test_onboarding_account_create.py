@@ -114,6 +114,7 @@ def test_read_by_original_external_id_never_falls_back_to_name_or_number(monkeyp
         (None, 1),
         ("全职", 1),
         ("FULL_TIME", 1),
+        ("实习转全职", 1),
         ("在校实习生", 2),
         ("往届实习生", 2),
         ("外包", 3),

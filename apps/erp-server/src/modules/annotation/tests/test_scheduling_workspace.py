@@ -510,6 +510,7 @@ def roster_rows(f, **query):
     "case,classification,reason,can_publish",
     [
         ("verified", "FULL_TIME", "", True),
+        ("intern-to-full-time", "FULL_TIME", "", True),
         # 类型来自人员主库；缺少可用管理期间时仍显示类型，但写明原因且不能办理。
         ("missing", "FULL_TIME", "NO_MANAGEMENT_PERIOD", False),
         ("unverified", "FULL_TIME", "MANAGEMENT_PERIOD_UNVERIFIED", False),
@@ -543,6 +544,9 @@ def test_roster_person_type_follows_person_master(
             ),
             confirmed_by=roster.original,
         )
+    elif case == "intern-to-full-time":
+        roster.worker.employment_type = "实习转全职"
+        roster.worker.save(update_fields=["employment_type"])
     elif case == "unmapped":
         roster.worker.employment_type = "兼职劳务"
         roster.worker.save(update_fields=["employment_type"])
