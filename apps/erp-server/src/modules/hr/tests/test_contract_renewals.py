@@ -520,3 +520,19 @@ def test_completed_renewal_with_only_contract_id_keeps_original_missing(settings
     assert conflicting_detail["new_contract_id"] == 56
     assert conflicting_detail["original_contract_url"] is None
     assert conflicting_detail["replacement_status"] == "待建立"
+
+
+def test_intern_to_full_time_renewal_matches_full_time_filter_only(settings):
+    actor, person = _actor(settings, suffix="intern-to-full-time-filter")
+    ContractRenewal.objects.create(
+        details={
+            "person_id": person.pk,
+            "employee_type": "实习转全职",
+            "stage": "待人事办理",
+            "renewal_type": "劳动合同",
+            "source_status": "LOCAL_SOURCE",
+        },
+    )
+
+    assert services.contract_renewals_page(actor, employee_type="FULL_TIME")["count"] == 1
+    assert services.contract_renewals_page(actor, employee_type="INTERN")["count"] == 0

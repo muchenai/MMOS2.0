@@ -6,6 +6,10 @@
 
 ## 1. 核验结论
 
+### 2026-12-08 用户确认
+
+- 用户确认人员主库中的 `实习转全职` 统一按全职口径映射（纳入 `hr.use_cases.employment_types._FULL_TIME_VALUES`），保留主库原值可追溯，同时打通在项人员调配、续签、人事看板、合同类型解析及工作经历提取范围。
+
 ### 2026-12-01 用户确认
 
 以下确认补充需求 10.1 和第 13 章中已结束项目的列表与目标口径。
@@ -85,7 +89,7 @@
 | --- | --- | --- |
 | 人员唯一身份 | `hr/models/people.py`，Person.person_id、employee_no | 已确认稳定主键和可空唯一工号。引用 person_id，缺身份或冲突保留待核实，不按姓名合并 |
 | 内外部人员 | 同文件 Person.person_type，默认 INTERNAL | 与全职或实习分类分别处理，内部人员默认值不证明用工类型 |
-| 全职 | 同文件第 47、125 行，Person 和 EmploymentAssignment 的 employment_type | 自由字符串默认 FULL_TIME，无 choices。2026-11-27 起当前办理以 Person.employment_type 为准，`FULL_TIME`、`FULLTIME`、`全职`、`全职员工` 映射为全职，忽略首尾空白及英文大小写。默认值未必经人事核实，维护入口另行规划 |
+| 全职 | 同文件第 47、125 行，Person 和 EmploymentAssignment 的 employment_type | 自由字符串默认 FULL_TIME，无 choices。2026-11-27 起当前办理以 Person.employment_type 为准，`FULL_TIME`、`FULLTIME`、`全职`、`全职员工`、`实习转全职`（2026-12-08 确认纳入）映射为全职，忽略首尾空白及英文大小写。默认值未必经人事核实，维护入口另行规划 |
 | 实习生业务分类 | 同上；用户 2026-11-18 确认统一分类 | 在校、往届统一接入实习生调配。`INTERN`、`INTERNSHIP`、`STUDENT_INTERN`、`FORMER_INTERN`、`实习`、`实习生`、`在校实习生`、`往届实习生` 映射为实习生。其余值含 `PART_TIME`、`兼职劳务` 及空值均为待核实；签兼职协议不能单独决定是否实习生 |
 | 在职生命周期 | `hr/models/people.py:12` EmploymentStatus | 明确 PENDING_ONBOARDING、EMPLOYED、LEAVING、LEFT，允许历史 NULL。NULL 保留未知 |
 | 启停 | 同文件 status 默认 ACTIVE | 与在职生命周期独立。`tests/test_directory_person_command.py:65` 覆盖 ACTIVE 不能证明入职 |
