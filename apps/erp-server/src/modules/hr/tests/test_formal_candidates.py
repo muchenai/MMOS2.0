@@ -809,3 +809,48 @@ def test_candidate_page_filters_by_arrival_date_range(django_user_model):
                 arrival_to=date(2026, 12, 2),
             ),
         )
+
+
+def test_candidate_page_filters_all_six_first_day_states(django_user_model):
+    initialize()
+    hr = user_with(
+        django_user_model,
+        "first-day-filter-hr",
+        "view_candidate",
+        "change_candidate",
+        "manage_candidate_training_scope",
+    )
+    created = {}
+    for rid, name, status in (
+        ("rec-fd-pending", "待定甲", "待确定"),
+        ("rec-fd-empty", "空态乙", None),
+        ("rec-fd-training", "在培丙", "培训中"),
+        ("rec-fd-pre", "岗前放弃丁", "岗前培训中放弃"),
+        ("rec-fd-lost", "失联戊", "放弃到岗-未签到/失联"),
+        ("rec-fd-other", "其他放弃己", "放弃到岗-个人原因"),
+        ("rec-fd-passed", "通过庚", "通过"),
+        ("rec-fd-elim", "淘汰辛", "淘汰"),
+    ):
+        submit(rid, name=name)
+        cand = CandidateSourceRecord.objects.get(record_id=rid).candidate
+        assert cand is not None
+        cand.details["training_flow"] = "project_v1"
+        if status is None:
+            cand.details.pop("first_day_status", None)
+        else:
+            cand.details["first_day_status"] = status
+        cand.save(update_fields=["details"])
+        created[rid] = cand.pk
+
+    def ids(key):
+        return {
+            row["id"]
+            for row in services.candidate_page(hr, query=CandidatePageQuery(first_day=key))["items"]
+        }
+
+    assert ids("pending") == {created["rec-fd-pending"], created["rec-fd-empty"]}
+    assert ids("training") == {created["rec-fd-training"]}
+    assert ids("pre_abandoned") == {created["rec-fd-pre"]}
+    assert ids("abandoned") == {created["rec-fd-lost"], created["rec-fd-other"]}
+    assert ids("passed") == {created["rec-fd-passed"]}
+    assert ids("eliminated") == {created["rec-fd-elim"]}

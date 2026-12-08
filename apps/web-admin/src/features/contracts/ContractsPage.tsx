@@ -68,16 +68,7 @@ export function OnboardingContracts({ navigate, canReadHistory = false }: { navi
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-  return <EntityListPage title="人员合同管理" description="本地入职合同"
-    actions={<Space>
-      {canReadHistory && <Button onClick={() => setHistoryOpen(true)}>历史合同</Button>}
-      {canExport && <Button loading={exporting.pending}
-        disabled={!selectedForExport.length || selectedForExport.length > 30 || state.loading}
-        onClick={() => void exporting.run(() => hrApi.exportOnboardingContracts(selectedForExport), downloadExport)}>
-        导出所选原件
-      </Button>}
-      <Button aria-label="刷新入职合同" onClick={state.reload}>刷新</Button>
-    </Space>}
+  return <EntityListPage title="人员合同管理" description="本地入职合同" showHeader={false}
     filters={<FilterPanel onClear={query || status || executionStatus ? () => {
       setSearch(""); setStatus(undefined); setExecutionStatus(undefined);
     } : undefined}>
@@ -89,6 +80,13 @@ export function OnboardingContracts({ navigate, canReadHistory = false }: { navi
       <Select aria-label="筛选执行状态" placeholder="执行状态" allowClear value={executionStatus}
         style={{ width: 140 }} onChange={setExecutionStatus}
         options={Object.entries(executionLabels).map(([value, label]) => ({ value, label }))} />
+      {canReadHistory && <Button onClick={() => setHistoryOpen(true)}>历史合同</Button>}
+      {canExport && <Button loading={exporting.pending}
+        disabled={!selectedForExport.length || selectedForExport.length > 30 || state.loading}
+        onClick={() => void exporting.run(() => hrApi.exportOnboardingContracts(selectedForExport), downloadExport)}>
+        导出所选原件
+      </Button>}
+      <Button aria-label="刷新入职合同" onClick={state.reload}>刷新</Button>
     </FilterPanel>}>
     {exporting.error && <Alert type="error" title={exporting.error.message} />}
     {selectedForExport.length > 30 && <Alert type="warning" title="每次可导出最多 30 份合同。" />}

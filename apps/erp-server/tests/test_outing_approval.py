@@ -282,3 +282,69 @@ def test_without_grants_cannot_list_read_or_submit(outing_roster, client):
         ).status_code
         == 403
     )
+
+
+def test_outing_page_supports_read_only_search_and_status_filters(official, settings):
+    r, config = official
+    settings.FEISHU_ALLOWED_TENANT_KEYS = [r.tenant.tenant_key]
+    allow(r)
+    mapping = _mapping(r, config, r.person, "ou_visible")
+    e1 = event(
+        r,
+        instance="out-1",
+        config=config,
+        app_id=config.app_id,
+        approval_code=OUTING_CODE,
+        transport="API_POLL",
+    )
+    e2 = event(
+        r,
+        instance="out-2",
+        config=config,
+        app_id=config.app_id,
+        approval_code=OUTING_CODE,
+        transport="API_POLL",
+    )
+    ApprovalDisplayMetadata.objects.create(
+        config=config,
+        config_version=config.version,
+        instance_code="out-1",
+        approval_code=OUTING_CODE,
+        source_event=e1,
+        source_event_version=e1.event_version,
+        person_mapping=mapping,
+        mapping_version=mapping.version,
+        status="READ",
+        serial_number="OUT-20261207-01",
+        outing_fields={
+            "start_at": "2026-12-07T09:00:00+08:00",
+            "end_at": "2026-12-07T11:00:00+08:00",
+            "duration_hours": "2",
+            "reason": "客户拜访",
+            "image_count": 0,
+            "feishu_status": "APPROVED",
+        },
+    )
+    ApprovalDisplayMetadata.objects.create(
+        config=config,
+        config_version=config.version,
+        instance_code="out-2",
+        approval_code=OUTING_CODE,
+        source_event=e2,
+        source_event_version=e2.event_version,
+        person_mapping=mapping,
+        mapping_version=mapping.version,
+        status="FAILED",
+        serial_number="OUT-20261207-02",
+    )
+
+    by_search = r.client.get(BASE, {"q": "OUT-20261207-01"}).json()
+    assert [row["serial_number"] for row in by_search["items"]] == ["OUT-20261207-01"]
+
+    by_feishu = r.client.get(BASE, {"feishu_status": "APPROVED"}).json()
+    assert [row["serial_number"] for row in by_feishu["items"]] == ["OUT-20261207-01"]
+
+    by_read = r.client.get(BASE, {"status": "FAILED"}).json()
+    assert [row["status"] for row in by_read["items"]] == ["FAILED"]
+    assert by_read["items"][0]["serial_number"] is None
+    assert r.client.get(BASE, {"q": "OUT-20261207-02"}).json()["items"] == []

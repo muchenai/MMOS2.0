@@ -1,3 +1,5 @@
+import type { RecruitmentRequest } from "./api";
+
 export const statuses: Record<string, string> = { PENDING_REVIEW: "待审批", REJECTED: "已驳回", PENDING_ASSIGNMENT: "待分配", ACTIVE: "进行中", ENDED: "已结束" };
 export const statusColors: Record<string, string> = {
   PENDING_REVIEW: "blue",
@@ -11,13 +13,23 @@ export const filterDeliveryStatuses: Record<string, string> = {
   RUNNING: "回写中",
   SUCCEEDED: "已回写",
   FAILED: "回写失败",
+  UNKNOWN: "回写状态待核",
   STOPPED: "已停止回写",
 };
 export const deliveries: Record<string, string> = {
   ...filterDeliveryStatuses,
   WAITING: "待回写",
-  UNKNOWN: "回写状态待核",
 };
+
+export function representativeDeliveryStatus(list?: RecruitmentRequest["deliveries"]): string {
+  if (!list?.length) return "待回写";
+  if (list.some(d => d.status === "FAILED")) return deliveries.FAILED;
+  if (list.some(d => d.status === "UNKNOWN")) return deliveries.UNKNOWN;
+  if (list.some(d => d.status === "RUNNING")) return deliveries.RUNNING;
+  if (list.some(d => d.status === "PENDING")) return deliveries.PENDING;
+  const last = list.at(-1)!;
+  return deliveries[last.status] ?? "回写状态待核";
+}
 export const deliveryOperations: Record<string, string> = {
   CREATE: "首次建档",
   APPROVE: "审批通过",

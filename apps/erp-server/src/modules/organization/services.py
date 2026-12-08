@@ -73,6 +73,12 @@ from .use_cases.mappings import bind_feishu_position as bind_feishu_position
 from .use_cases.model_inventory import audit_organization_model as audit_organization_model
 from .use_cases.positions import save_position as save_position
 from .use_cases.positions import update_position as update_position
+from .use_cases.resource_validity import (
+    ValidityMode as ValidityMode,
+)
+from .use_cases.resource_validity import (
+    resource_is_selectable as resource_is_selectable,
+)
 from .use_cases.structure import list_companies as list_companies
 from .use_cases.structure import save_company as save_company
 from .use_cases.structure import update_company as update_company

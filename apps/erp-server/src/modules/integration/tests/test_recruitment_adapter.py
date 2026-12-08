@@ -966,3 +966,113 @@ def test_prepare_auto_syncs_missing_options_for_position_and_ownership(monkeypat
     assert prepared["ownership"] == "新建立职能岗"
     assert ("fld5jGsFex", ["新建立职能岗"]) in synced_calls
     assert ("fldNKpXEOv", ["新建立职能岗"]) in synced_calls
+
+
+def test_prepare_create_with_assigned_hr_sets_synchronized_yes(monkeypatch):
+    from modules.integration.feishu.recruitment_fields import FIELDS as DEFINITIONS
+
+    monkeypatch.setattr(
+        delivery,
+        "_person",
+        lambda pid, frozen=None: SimpleNamespace(
+            user_id=f"u{pid}", person=SimpleNamespace(name="张三")
+        ),
+    )
+    meta = [
+        {
+            "field_id": field_id,
+            "field_name": f"字段_{key}",
+            "type": kind,
+            "property": {
+                "options": [
+                    {"name": "否"},
+                    {"name": "是"},
+                    {"name": "AI产品与应用部"},
+                    {"name": "线上"},
+                    {"name": "标注员"},
+                    {"name": "张三"},
+                    {"name": "AI"},
+                    {"name": "常规招聘"},
+                    {"name": "全职"},
+                    {"name": "不限"},
+                ]
+            },
+        }
+        for key, field_id, kind in DEFINITIONS
+    ] + [{"field_id": "fldU4ZpYnR", "field_name": "编号", "type": 1005}]
+    monkeypatch.setattr(FeishuRecruitmentClient, "fields", lambda self: meta)
+    snapshot = {
+        "form": {
+            "capability_direction": "AI",
+            "priority": "常规招聘",
+            "headcount": 1,
+            "earliest_entry_date": "2026-12-01",
+            "deadline": "2026-12-31",
+            "employment_types": ["全职"],
+            "age": "不限",
+            "currently_employed": "不限",
+            "majors": ["不限"],
+            "institution_levels": ["不限"],
+            "keywords": ["不限"],
+            "gender": "不限",
+            "job_hopping": "不限",
+            "education": ["不限"],
+            "experience": ["不限"],
+        },
+        "applicant": {"id": 1, "employee_no": "E1"},
+        "department": {"name": "智能产品方案部"},
+        "position": {"name": "标注员"},
+        "ownership": {"type": "DEPARTMENT", "name": "智能产品方案部"},
+        "work_locations": [{"name": "线上"}],
+        "test_reviewers": [],
+        "submitted_at": "2026-12-01T09:00:00+08:00",
+    }
+    prepared = delivery.prepare_recruitment_delivery(
+        snapshot, 3, operation="CREATE", hr_snapshot={"id": 3, "name": "张三"}
+    )
+    assert prepared["字段_hr"] == "张三"
+    assert prepared["字段_synchronized"] == "是"
+
+
+def test_bitable_comment_isolates_records_and_skips_prior_known_ids():
+    comments_store = []
+
+    def handle(request):
+        if "tenant_access_token" in str(request.url):
+            return httpx.Response(200, json={"code": 0, "tenant_access_token": "token"})
+        if request.url.path.endswith("/tenant/query"):
+            return httpx.Response(
+                200, json={"code": 0, "data": {"tenant": {"tenant_key": "tenant"}}}
+            )
+        if request.url.path.endswith("/comments") and request.method == "GET":
+            return httpx.Response(
+                200, json={"code": 0, "data": {"items": comments_store, "has_more": False}}
+            )
+        if request.url.path.endswith("/comments") and request.method == "POST":
+            body = json.loads(request.content)
+            cid = f"cmt-{len(comments_store) + 1}"
+            comments_store.append(
+                {
+                    "comment_id": cid,
+                    "anchor": body["anchor"],
+                    "reply_list": body["reply_list"],
+                }
+            )
+            return httpx.Response(200, json={"code": 0, "data": {"comment_id": cid}})
+        raise AssertionError(f"Unexpected call {request.method} {request.url}")
+
+    client = FeishuRecruitmentClient(httpx.MockTransport(handle))
+    first = client.send_comment(record_id="recA", comment_text="请补充人员要求")
+    assert first == {"record_id": "recA", "comment_id": "cmt-1"}
+    second_record = client.send_comment(
+        record_id="recB", comment_text="请补充人员要求", check_existing=True
+    )
+    assert second_record == {"record_id": "recB", "comment_id": "cmt-2"}
+    round_two_same_record = client.send_comment(
+        record_id="recB",
+        comment_text="请补充人员要求",
+        check_existing=True,
+        known_comment_ids=["cmt-2"],
+    )
+    assert round_two_same_record == {"record_id": "recB", "comment_id": "cmt-3"}
+    assert len(comments_store) == 3

@@ -1,8 +1,8 @@
 """只读提取各类型飞书人事审批的差异化表单展示字段。
 
 严格遵循最小可见原则：
-- 不提取离职原因、转正自评叙述文本、银行卡号/手机号/详细住址/薪资金额等高敏信息；
-- 仅提取各类型审批区别于其他审批的核心业务展示字段，供列表与详情差异化呈现；
+- 不提取银行卡号/手机号/详细住址/薪资金额等高敏信息；
+- 提取各类型审批的核心业务展示字段（含离职原因与转正自评叙述文本），供列表与详情差异化呈现；
 - 解析失败或字段为空时安全跳过，不影响审批记录本体读取。
 """
 
@@ -13,6 +13,11 @@ from zoneinfo import ZoneInfo
 
 BEIJING = ZoneInfo("Asia/Shanghai")
 MAX_TEXT = 1000
+MAX_NARRATIVE_TEXT = 4000
+
+
+def _clean_narrative(value):
+    return _clean_text(value, limit=MAX_NARRATIVE_TEXT)
 
 
 def _clean_text(value, limit=MAX_TEXT):
@@ -369,11 +374,14 @@ def extract_hr_display_form(mapping, controls):
             ("probation_result", "probation_result", _clean_text),
             ("conversion_type", "conversion_type", _clean_text),
             ("total_score", "total_score", _clean_duration),
+            ("summary", "summary", _clean_narrative),
+            ("values_statement", "values_statement", _clean_narrative),
+            ("career_plan", "career_plan", _clean_narrative),
         )
     elif kind == "RESIGNATION":
         specs = (
             ("last_workday", "last_workday", _clean_date),
-            ("reason", "reason", _clean_text),
+            ("reason", "reason", _clean_narrative),
             ("handover_person", "handover_count", _attachment_count),
         )
     elif kind == "PERSONAL_INFO_CHANGE":

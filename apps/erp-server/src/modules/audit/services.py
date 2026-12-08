@@ -83,6 +83,9 @@ BUSINESS_FIELDS = {
         "changed_fields",
         "contract_number",
         "contract_type",
+        "employment_type_snapshot",
+        "sign_template_id",
+        "onboarding_id",
         "contract_form",
         "affiliation",
         "signed_at",
@@ -697,6 +700,7 @@ BUSINESS_ACTIONS = {
     "employment_contract.historical_deleted",
     "employment_contract.historical_restored",
     "employment_contract.direct_task_recovered",
+    "employment_contract.direct_launch_claimed",
     "employment_contract.direct_retry_approved",
     "employment_contract.direct_retry_requested",
     "employment_contract.originals_exported",
@@ -1028,6 +1032,12 @@ def record_business_operation(
         ("feishu_mapping.synced_from_sso", "feishu_person_mapping"),
         ("employment_contract.terminated_by_exit", "employment_contract"),
         ("employment_contract.exit_link_failed", "employment_contract"),
+        ("employment_contract.direct_launch_claimed", "employment_contract"),
+        ("feishu_mapping.saved", "feishu_person_mapping"),
+        ("person_identity_link.previewed", "person_identity_link"),
+        ("person_identity_link.confirmed", "person_identity_link"),
+        ("person_identity_link.applied", "person_identity_link"),
+        ("person_identity_link.failed", "person_identity_link"),
     }:
         raise ValueError("Only approved system operations may omit an actor")
     allowed = BUSINESS_FIELDS.get(object_type, set())
@@ -1528,6 +1538,7 @@ BUSINESS_FIELDS["pending_onboarding"] = {
     "activation_check",
     "hiring_confirmed",
     "hiring_intent",
+    "employment_type",
     "department_id",
     "position_id",
     "manager_id",

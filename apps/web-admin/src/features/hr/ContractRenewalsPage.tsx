@@ -566,7 +566,7 @@ function ManualCompletion({ canRecordSalary, pending, error, submit }: {
 }
 
 export default function ContractRenewalsPage({ canManage = true, canViewOriginal = true }: { canManage?: boolean; canViewOriginal?: boolean }) {
-  return <EntityListPage title="续签管理">
+  return <EntityListPage title="续签管理" showHeader={false}>
     <Tabs defaultActiveKey="intern" destroyOnHidden items={[
       { key: 'intern', label: '实习生续签', children: <RenewalList tab="intern" canManage={canManage} canViewOriginal={canViewOriginal} /> },
       { key: 'full-time', label: '全职员工续签', children: <RenewalList tab="full-time" canManage={canManage} canViewOriginal={canViewOriginal} /> },

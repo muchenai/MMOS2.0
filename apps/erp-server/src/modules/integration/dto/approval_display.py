@@ -41,6 +41,7 @@ class ApprovalDisplayQuery(StrictSchema):
     limit: int = Field(default=50, ge=1, le=100)
     person_id: int | None = Field(default=None, gt=0)
     approval_type: ApprovalType | None = None
+    form_kind: str | None = Field(default=None, max_length=128)
     feishu_status: (
         Literal["PENDING", "APPROVED", "REJECTED", "CANCELED", "DELETED", "REVERTED"] | None
     ) = None
@@ -101,6 +102,7 @@ class ApprovalDisplayPage(StrictSchema):
     items: list[ApprovalDisplayEntry]
     summary: dict[str, int]
     statistics: ApprovalDisplayStatistics
+    form_kind_options: list[str] = Field(default_factory=list)
 
 
 class ApprovalSyncResult(StrictSchema):

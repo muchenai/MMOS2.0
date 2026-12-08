@@ -456,3 +456,97 @@ it("keeps verified recruitment link and complete materials in 已完成 when num
   expect(panel.getByText(/原员工编号的预留归属待核对/)).toBeInTheDocument();
   expect(panel.getByText(/正式候选身份或归属待核对/)).toBeInTheDocument();
 });
+
+it("surfaces historical_name, material_identity, and account_directory instead of hiding them under green-style labels", async () => {
+  const row: LocalOnboardingRow = {
+    id: 81,
+    person_name: "卡点王",
+    recruitment_number: "R-81",
+    employee_no: "MCE00000081",
+    project: "项目81",
+    training_passed_date: "2026-12-01",
+    hiring_confirmed: true,
+    registration_completed: false,
+    account: { status: "activated" },
+    contract_status: "unknown",
+    contract_launch: { status: "pending", task_id: null, missing: [] },
+    recruitment_link_verified: true,
+    material_check: { state: "COMPLETE", missing_fields: [] },
+    registration_blockers: ["historical_name", "material_identity", "account_directory"],
+    training_account_followup_required: false,
+    can_manage: true,
+    can_simulate: false,
+    can_request_account: false,
+  };
+  vi.mocked(hrApi.localOnboardingAccounts).mockReset().mockResolvedValue([row]);
+  render(<LocalOnboardingPage initialId={81} />);
+  const dialog = within(await screen.findByRole("dialog"));
+  const panel = within(dialog.getByRole("region", { name: "建档条件" }));
+  expect(panel.getByText("主库已有同名人员，请核对历史档案")).toBeInTheDocument();
+  expect(panel.getByText("本人资料与候选身份信息不一致")).toBeInTheDocument();
+  expect(panel.getByText("企业通讯录与候选来源的对应关系待核对")).toBeInTheDocument();
+  expect(panel.queryByText("已核对")).not.toBeInTheDocument();
+  expect(panel.queryByText("齐全")).not.toBeInTheDocument();
+  expect(panel.queryByText("已激活")).not.toBeInTheDocument();
+});
+
+it("lets HR choose employment_type with live contract type preview in preparation and surfaces contract template blockers", async () => {
+  const row: LocalOnboardingRow = {
+    id: 82,
+    person_name: "分模板人员",
+    recruitment_number: "R-82",
+    employee_no: "MCE00000082",
+    project: "项目82",
+    training_passed_date: "2026-12-01",
+    hiring_confirmed: false,
+    hiring_intent: "PENDING",
+    registration_completed: false,
+    account: { status: "activated" },
+    contract_status: "unknown",
+    contract_launch: { status: "pending", task_id: null, missing: ["请先区分「在校实习生」或「往届实习生」后再发起合同"] },
+    recruitment_link_verified: true,
+    material_check: { state: "COMPLETE", missing_fields: [] },
+    registration_blockers: ["hiring_intent"],
+    training_account_followup_required: false,
+    can_manage: true,
+    can_prepare: true,
+    can_simulate: false,
+    can_request_account: false,
+  };
+  const current: OnboardingPreparation = {
+    hiring_intent: "CONFIRMED",
+    employment_type: null,
+    contract_type: null,
+    version: "2026-12-08T01:00:00Z",
+    department: null,
+    position: null,
+    manager: null,
+    work_location: null,
+    fields_to_review: [],
+  };
+  vi.mocked(hrApi.localOnboardingAccounts).mockReset().mockResolvedValue([row]);
+  vi.mocked(hrApi.onboardingPreparation).mockReset().mockResolvedValue(current);
+  vi.mocked(hrApi.onboardingPreparationOptions).mockResolvedValue([]);
+  const save = vi.mocked(hrApi.saveOnboardingPreparation).mockReset().mockResolvedValue({
+    ...current,
+    employment_type: "STUDENT_INTERN",
+    contract_type: "实习生协议",
+  });
+
+  render(<LocalOnboardingPage initialId={82} />);
+  expect(await screen.findByText(/发起前待处理：请先区分「在校实习生」或「往届实习生」后再发起合同/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "维护入职意愿和任职信息" }));
+  const panel = within(await screen.findByRole("region", { name: "人事维护" }));
+  expect(panel.getByText(/对应合同类型：未确认/)).toBeInTheDocument();
+
+  fireEvent.mouseDown(await panel.findByRole("combobox", { name: "用工类型" }));
+  fireEvent.click(await screen.findByText("在校实习生", { selector: ".ant-select-item-option-content" }));
+  expect(await panel.findByText("对应合同类型：实习生协议")).toBeInTheDocument();
+
+  fireEvent.change(panel.getByRole("textbox", { name: "保存原因" }), { target: { value: "确认实习生分类" } });
+  fireEvent.click(panel.getByRole("button", { name: "保存人事办理信息" }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith(82, expect.objectContaining({
+    employment_type: "STUDENT_INTERN",
+    reason: "确认实习生分类",
+  })));
+});

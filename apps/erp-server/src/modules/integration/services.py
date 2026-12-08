@@ -1698,3 +1698,24 @@ def personnel_resume_source(employee_no, fingerprint="", *, transport=None):
     from .use_cases.work_experience_sources import personnel_resume_source as read
 
     return read(employee_no, fingerprint, transport=transport)
+
+
+def scan_auto_person_links(*, limit=None, transport=None):
+    from .use_cases.person_link_auto import scan_auto_person_links as execute
+
+    return execute(limit=limit, transport=transport)
+
+
+def auto_link_people(person_ids, *, transport=None):
+    from .use_cases.person_link_auto import auto_link_people as execute
+
+    return execute(person_ids, transport=transport)
+
+
+def request_auto_person_link(person_ids):
+    from .use_cases.person_link_auto import request_auto_person_link as execute
+
+    return execute(person_ids)
+
+
+__all__ += ["scan_auto_person_links", "auto_link_people", "request_auto_person_link"]

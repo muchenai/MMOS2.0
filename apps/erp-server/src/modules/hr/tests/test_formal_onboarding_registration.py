@@ -709,3 +709,30 @@ def test_concurrent_signature_and_registration_apply_once(formal_case, monkeypat
         ).count()
         == 1
     )
+
+
+@pytest.mark.django_db
+def test_preparation_persists_confirmed_employment_type_to_registered_person(formal_case):
+    hr, row, candidate, facts = formal_case
+    prep_result = services.save_onboarding_preparation(
+        hr,
+        row.pk,
+        OnboardingPreparationInput(
+            expected_version=row.updated_at,
+            reason="确认在校实习生身份",
+            employment_type="在校实习生",
+            **facts,
+        ),
+    )
+    assert prep_result["employment_type"] == "STUDENT_INTERN"
+    assert prep_result["contract_type"] == "实习生协议"
+    activate(formal_case)
+    materials(formal_case)
+    row.refresh_from_db()
+    outcome = services.process_formal_onboarding_registration(
+        row.pk, actor=hr, expected_version=row.updated_at
+    )
+    assert outcome["state"] == "registered"
+    person = Person.objects.get(pk=outcome["person_id"])
+    assert person.employment_type == "STUDENT_INTERN"
+    assert person.employee_no == candidate.details["employee_no"]

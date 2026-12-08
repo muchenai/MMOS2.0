@@ -349,6 +349,48 @@ it('renders the normalised leave form detail on the approval detail page', async
   expect(screen.getByText('8小时')).toBeInTheDocument();
   expect(screen.getByText('家中有事')).toBeInTheDocument();
 });
+it('renders probation self-evaluation narratives and form_kind dropdown filtering', async () => {
+  get.mockImplementation((path: string) => Promise.resolve(ok(
+    path.endsWith('/approvals')
+      ? {
+          items: [{ ...approval, approval_type: 'PROBATION_CONVERSION', form_detail: { conversion_type: '如期转正' } }],
+          count: 1,
+          summary: { OBSERVED: 1 },
+          statistics: { pending: 1, approved: 0, waiting: 0, needs_attention: 0, observed: 1 },
+          form_kind_options: ['如期转正', '提前转正'],
+        }
+      : {
+          ...approval,
+          approval_type: 'PROBATION_CONVERSION',
+          form_detail: {
+            conversion_type: '如期转正',
+            summary: '独立负责项目交付并按期上线',
+            values_statement: '坦诚清晰，主动担当',
+            career_plan: '提升团队协作与复盘深度',
+          },
+          target: {},
+          timeline: [],
+          unprocessed_reason: null,
+        },
+  )));
+  const view = page('/hr-approvals/probation');
+  const combo = await screen.findByRole('combobox', { name: '转正/评定' });
+  fireEvent.mouseDown(combo);
+  fireEvent.click((await screen.findAllByText('提前转正')).at(-1)!);
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(
+    '/api/v1/integrations/feishu/approvals',
+    expect.objectContaining({ params: { query: expect.objectContaining({ form_kind: '提前转正' }) } }),
+  ));
+  view.unmount();
+
+  page('/hr-approvals/probation-1');
+  expect(await screen.findByText('工作总结')).toBeInTheDocument();
+  expect(screen.getByText('独立负责项目交付并按期上线')).toBeInTheDocument();
+  expect(screen.getByText('价值观践行')).toBeInTheDocument();
+  expect(screen.getByText('坦诚清晰，主动担当')).toBeInTheDocument();
+  expect(screen.getByText('职业规划')).toBeInTheDocument();
+  expect(screen.getByText('提升团队协作与复盘深度')).toBeInTheDocument();
+});
 it('loads person tabs on demand with person-specific queries', async () => {
   page('/people/7');
   await screen.findByRole('heading', { name: '合成员工' });
@@ -497,7 +539,7 @@ it('redirects the retired /hr-approvals root directly to the last visited or fir
   clearApprovalReturnPath();
   rememberApprovalReturnPath(approvalCategoryPath('PROBATION_CONVERSION'));
   page('/hr-approvals');
-  await screen.findByRole('heading', { name: '转正申请' });
+  await screen.findByLabelText('转正申请');
   expect(navigate).toHaveBeenCalledWith(approvalCategoryPath('PROBATION_CONVERSION'));
 });
 
@@ -515,7 +557,7 @@ it('guides the old onboarding approval link only to a permitted onboarding check
 
 it.each(directoryItems.filter(item => !item.can_read_records && item.category !== 'OUTING_REQUEST'))('shows the declared state of $category without fetching a list', async item => {
   page(item.route);
-  expect(await screen.findByRole('heading', { name: item.name })).toBeInTheDocument();
+  expect(await screen.findByLabelText(item.name)).toBeInTheDocument();
   expect(screen.getByText(item.records_status === 'PAUSED' ? '接入暂缓' : '审批记录待接入')).toBeInTheDocument();
   expect(get).not.toHaveBeenCalled();
   expect(post).not.toHaveBeenCalled();
@@ -561,7 +603,7 @@ it.each([
   ['resignation', '离职申请', 'RESIGNATION'],
 ])('opens the %s section with its server-side type filter and counts', async (path, label, approvalType) => {
   page(`/hr-approvals/${path}`);
-  expect(await screen.findByRole('heading', { name: label })).toBeInTheDocument();
+  expect(await screen.findByLabelText(label)).toBeInTheDocument();
   expect(screen.queryByRole('tab')).not.toBeInTheDocument();
   await screen.findByRole('cell', { name: '仅观察' });
   expect(get).toHaveBeenCalledExactlyOnceWith('/api/v1/integrations/feishu/approvals', expect.objectContaining({ params: { query: expect.objectContaining({ approval_type: approvalType, offset: 0, limit: 20 }) } }));
@@ -1023,4 +1065,36 @@ it('keeps full 10-column approval table within 1110px and syncs breadcrumbs from
   await waitFor(() => expect(lastApprovalReturnPath()).toBe('/hr-approvals/types/OVERTIME_REQUEST'));
   expect(notified).toBeGreaterThan(0);
   window.removeEventListener(APPROVAL_RETURN_PATH_CHANGED_EVENT, onChanged);
+});
+
+it('shows attendance subject mismatch warning even when metadata_status is READ and translates metadata read errors', async () => {
+  get.mockResolvedValueOnce(ok({
+    ...approval,
+    instance_code: 'leave-subject-unmatched',
+    approval_type: 'LEAVE',
+    metadata_status: 'READ',
+    metadata_error_code: 'approval_subject_unmatched',
+    target: {},
+    timeline: [],
+  }));
+  const view = page('/hr-approvals/leave-subject-unmatched');
+  expect(await screen.findByText('审批人员关联待核对')).toBeInTheDocument();
+  expect(screen.getAllByText('飞书身份与人员主库关联待核对').length).toBeGreaterThan(0);
+
+  get.mockResolvedValueOnce(ok({
+    ...approval,
+    instance_code: 'leave-read-failed',
+    approval_type: 'LEAVE',
+    metadata_status: 'FAILED',
+    metadata_error_code: 'approval_read_rejected',
+    target: {},
+    timeline: [],
+  }));
+  view.rerender(
+    <AppProviders>
+      <BusinessPages path="/hr-approvals/leave-read-failed" capabilities={capabilities} navigate={navigate} userId={1} />
+    </AppProviders>,
+  );
+  expect(await screen.findByText('飞书审批读取权限或请求被拒绝')).toBeInTheDocument();
+  expect(screen.queryByText(/approval_read_rejected|approval_subject_unmatched/)).not.toBeInTheDocument();
 });

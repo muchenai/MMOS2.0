@@ -17,6 +17,10 @@ from modules.hr.models import (
     OnboardingMaterialIntake,
     PendingOnboarding,
 )
+from modules.hr.use_cases.employment_types import (
+    contract_template_blocker,
+    resolve_contract_type,
+)
 
 from ..direct_contract_types import DirectContractPreparation, DirectContractResult
 from .fadada import FadadaClient, FadadaError
@@ -152,6 +156,16 @@ class FadadaOnboardingProvider:
         self._template_payload = (
             deepcopy(configured_payload) if isinstance(configured_payload, dict) else {}
         )
+        configured_payloads = getattr(settings, "FADADA_ONBOARDING_TEMPLATE_PAYLOADS", {})
+        self._template_payloads = (
+            {
+                key.strip(): deepcopy(value)
+                for key, value in configured_payloads.items()
+                if isinstance(key, str) and key.strip() and isinstance(value, dict)
+            }
+            if isinstance(configured_payloads, dict)
+            else {}
+        )
         self._template_id = _text(getattr(settings, "FADADA_SIGN_TEMPLATE_ID", ""))
         self._contract_number_path = _text(
             getattr(settings, "FADADA_RESULT_CONTRACT_NUMBER_PATH", "")
@@ -178,8 +192,7 @@ class FadadaOnboardingProvider:
             return None
 
         context = self._context(row)
-        missing_fields = self._missing_template_fields(context)
-        payload = self._build_payload(context)
+        contract_type, selected_template, block_reason = self._select_template(row.person)
         details = row.details if isinstance(row.details, dict) else {}
         account = (
             details.get("feishu_account") if isinstance(details.get("feishu_account"), dict) else {}
@@ -195,6 +208,28 @@ class FadadaOnboardingProvider:
         existing_task = self._has_existing_task(row)
         registered = bool(
             details.get("local_registered_at") or registration.get("state") == "registered"
+        )
+        if block_reason:
+            return DirectContractPreparation(
+                person_id=row.person_id,
+                account_activated=(
+                    account.get("activation_status") == "activated"
+                    or local_account.get("status") == "activated"
+                ),
+                materials_ready=registered,
+                configuration_verified=False,
+                existing_task=existing_task,
+                template_payload={},
+                missing_fields=(),
+                block_reason=block_reason,
+                contract_type=contract_type,
+            )
+
+        missing_fields = self._missing_template_fields(context, template_payload=selected_template)
+        payload = self._build_payload(
+            context,
+            template_payload=selected_template,
+            allow_legacy_template_id=not self._template_payloads,
         )
         return DirectContractPreparation(
             person_id=row.person_id,
@@ -213,6 +248,25 @@ class FadadaOnboardingProvider:
             existing_task=existing_task,
             template_payload=payload,
             missing_fields=missing_fields,
+            block_reason="",
+            contract_type=contract_type,
+        )
+
+    def _select_template(self, person) -> tuple[str, dict[str, Any], str]:
+        raw_employment_type = getattr(person, "employment_type", "")
+        if self._template_payloads:
+            blocker = contract_template_blocker(raw_employment_type)
+            if blocker:
+                return "", {}, blocker
+            contract_type = resolve_contract_type(raw_employment_type)
+            selected = self._template_payloads.get(contract_type)
+            if not isinstance(selected, dict):
+                return contract_type, {}, "contract_template_unconfigured"
+            return contract_type, deepcopy(selected), ""
+        return (
+            resolve_contract_type(raw_employment_type),
+            deepcopy(self._template_payload),
+            "",
         )
 
     def launch(self, payload: dict) -> str:
@@ -346,9 +400,17 @@ class FadadaOnboardingProvider:
             else {},
         }
 
-    def _build_payload(self, context: dict[str, Any]) -> dict:
-        payload = deepcopy(self._template_payload)
-        if self._template_id and not payload.get("signTemplateId"):
+    def _build_payload(
+        self,
+        context: dict[str, Any],
+        *,
+        template_payload: dict[str, Any] | None = None,
+        allow_legacy_template_id: bool = True,
+    ) -> dict:
+        payload = deepcopy(
+            template_payload if template_payload is not None else self._template_payload
+        )
+        if allow_legacy_template_id and self._template_id and not payload.get("signTemplateId"):
             payload["signTemplateId"] = self._template_id
         payload.setdefault("initiator", {"idType": "corp", "openId": self._open_corp_id})
         if isinstance(payload.get("initiator"), dict):
@@ -368,10 +430,18 @@ class FadadaOnboardingProvider:
         payload.setdefault("autoFillFinalize", True)
         return _drop_empty(_resolve(payload, context))
 
-    def _missing_template_fields(self, context: dict[str, Any]) -> tuple[dict[str, str], ...]:
+    def _missing_template_fields(
+        self,
+        context: dict[str, Any],
+        *,
+        template_payload: dict[str, Any] | None = None,
+    ) -> tuple[dict[str, str], ...]:
         """Collect required template fillFields/actor fields that resolve to empty values."""
         missing: list[dict[str, str]] = []
-        actors = self._template_payload.get("actors")
+        source_payload = (
+            template_payload if template_payload is not None else self._template_payload
+        )
+        actors = source_payload.get("actors")
         if not isinstance(actors, list):
             return ()
         for actor_index, entry in enumerate(actors):

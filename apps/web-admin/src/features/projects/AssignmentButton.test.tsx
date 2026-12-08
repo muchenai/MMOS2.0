@@ -143,3 +143,31 @@ it("renders the full change_reason text inside a widened modal without ellipsis 
   expect(reason).toBeInTheDocument();
   expect(reason).not.toHaveClass("ant-table-cell-ellipsis");
 });
+
+it("previews an assignment change on LAN HTTP without crypto.randomUUID", async () => {
+  const webCrypto = globalThis.crypto;
+  vi.stubGlobal("crypto", { getRandomValues: webCrypto.getRandomValues.bind(webCrypto) });
+  try {
+    get.mockImplementation((path: string) => Promise.resolve(path.endsWith("/assignments")
+      ? ok({ items: [] })
+      : ok({ company_id: 1, company_name: "测试公司", assignment_version: 2, departments: [{ id: 5, name: "研发部", code: "D5", version: 1 }], positions: [], managers: [] })));
+    post.mockResolvedValue(ok({
+      person_id: 7, assignment_version: 2, authorization_revision: 8, preview_token: "tok-1",
+      before: { company_id: null, department_id: null, position_id: null, manager_id: null },
+      after: { company_id: 1, department_id: 5, position_id: null, manager_id: null },
+      operations_before: [], operations_after: [], potential_permissions: [], login_ready: false,
+    }));
+    render(<AppProviders><AssignmentButton person={{ id: 7, name: "员工" }} canHistory={false} canChange /></AppProviders>);
+    fireEvent.click(screen.getByRole("button", { name: "任职管理" }));
+    fireEvent.mouseDown(await screen.findByRole("combobox", { name: "部门" }));
+    fireEvent.click(await screen.findByText("研发部"));
+    fireEvent.change(screen.getByLabelText("变更原因"), { target: { value: "组织调整" } });
+    fireEvent.click(screen.getByRole("button", { name: "预览变更影响" }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith(
+      "/api/v1/hr/people/{person_id}/assignments/preview",
+      expect.objectContaining({ body: expect.objectContaining({ idempotency_key: expect.stringMatching(/^[0-9a-f-]{36}$/) }) }),
+    ));
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

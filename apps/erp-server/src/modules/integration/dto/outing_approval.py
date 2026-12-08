@@ -107,6 +107,11 @@ class OutingSyncResult(Schema):
 class OutingQuery(Schema):
     offset: int = Field(default=0, ge=0)
     limit: int = Field(default=20, ge=1, le=100)
+    q: str = Field(default="", max_length=128)
+    feishu_status: (
+        Literal["PENDING", "APPROVED", "REJECTED", "CANCELED", "DELETED", "REVERTED"] | None
+    ) = None
+    status: Literal["READ", "FAILED", "NOT_READ", "LOCAL_RECORDED", "LOCAL_FAILED"] | None = None
 
 
 class OutingTestRequest(Schema):

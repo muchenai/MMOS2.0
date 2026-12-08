@@ -14,6 +14,8 @@ class DirectContractPreparation:
     existing_task: bool
     template_payload: dict
     missing_fields: tuple[dict[str, str], ...] = ()
+    block_reason: str = ""
+    contract_type: str = ""
 
 
 @dataclass(frozen=True)

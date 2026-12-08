@@ -40,7 +40,7 @@ export function ApprovalSectionPage({ path, directory, navigate }: {
     }
   }, [path, resolvedItem, navigate]);
 
-  if (!directory.data) return <EntityListPage title="人事审批">
+  if (!directory.data) return <EntityListPage title="人事审批" showHeader={false}>
     <ResourceState error={directory.error} reload={directory.reload} errorTitle="审批目录读取失败" />
   </EntityListPage>;
 
@@ -50,7 +50,7 @@ export function ApprovalSectionPage({ path, directory, navigate }: {
     return <ApprovalListPage title={resolvedItem.name} description={recordsLabels.SUPPORTED}
       approvalType={resolvedItem.records_query_type} navigate={navigate} />;
   }
-  return <EntityListPage title={resolvedItem.name}>
+  return <EntityListPage title={resolvedItem.name} showHeader={false}>
     <Alert type={resolvedItem.records_status === 'UNAVAILABLE' ? 'warning' : 'info'}
       showIcon title={recordsLabels[resolvedItem.records_status]} description={resolvedItem.reason_text}
       action={resolvedItem.records_status === 'UNAVAILABLE' && <Button onClick={directory.reload}>重试</Button>} />
@@ -61,7 +61,7 @@ export function LegacyOnboardingApproval({ canViewOnboarding, navigate }: {
   canViewOnboarding: boolean;
   navigate: (path: string) => void;
 }) {
-  return <EntityListPage title="入职办理">
+  return <EntityListPage title="入职办理" showHeader={false}>
     <Alert type="info" showIcon title="入职办理请使用入职清单"
       description={canViewOnboarding ? undefined : '当前账号没有查看入职清单的权限。'}
       action={canViewOnboarding && <Button onClick={() => navigate('/hr/onboarding')}>前往入职清单</Button>} />

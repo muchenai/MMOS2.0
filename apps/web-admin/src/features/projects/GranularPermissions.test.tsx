@@ -86,7 +86,7 @@ it("keeps project detail readable when history is forbidden", async () => {
 
 it('allows a configure-only operator to open the HR execution page by direct URL via AppRoutes', async () => {
   mount(appRoute('/directory-sync', { 'integration.configure_hr_approvals': true }));
-  expect(await screen.findByRole('heading', { name: '人事审批自动生效' })).toBeInTheDocument();
+  expect(await screen.findByLabelText('人事审批自动生效')).toBeInTheDocument();
   expect(screen.queryByRole('tab')).not.toBeInTheDocument();
   expect(await screen.findByText('暂无可配置的 HR 审批公司')).toBeInTheDocument();
   expect(get.mock.calls.some(([path]) => path.endsWith('/configs') || path.includes('/directory/'))).toBe(false);

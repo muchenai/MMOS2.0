@@ -18,6 +18,7 @@ from django.utils import timezone
 from modules.audit.services import record_business_operation
 
 from ..models import EmploymentContract, Person, Resignation
+from .employment_types import resolve_contract_type
 
 logger = logging.getLogger(__name__)
 
@@ -43,22 +44,8 @@ SIGNED_STATES = {"signed", "archived"}
 
 
 def contract_type_for_person(person) -> str:
-    """用工类型到合同类型的显示映射；未知保持空值，不按姓名或岗位推断。"""
-    employment_type = (getattr(person, "employment_type", "") or "").strip().upper()
-    if employment_type in {"FULL_TIME", "FULLTIME", "全职"}:
-        return "劳动合同"
-    if employment_type in {"INTERN", "INTERNSHIP", "实习", "实习生"}:
-        return "实习协议"
-    if employment_type in {
-        "CONTRACTOR",
-        "PART_TIME",
-        "REEMPLOYED",
-        "劳务",
-        "兼职",
-        "返聘",
-    }:
-        return "劳务协议"
-    return ""
+    """用工类型到合同类型的显示映射；未知及笼统实习生保持空值，不盲目发单。"""
+    return resolve_contract_type(getattr(person, "employment_type", ""))
 
 
 def is_main_contract(details: dict) -> bool | None:

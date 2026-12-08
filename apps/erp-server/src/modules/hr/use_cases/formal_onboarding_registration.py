@@ -398,8 +398,7 @@ def _create_profile(row, actor, facts):
         probation_start_date=training_start,
         first_work_date=training_start,
         special_plans=special_plan_labels(facts.candidate.details.get("training_plan")) or [],
-        # Employment type still requires its own verified business source.
-        employment_type="",
+        employment_type=_preparation_facts(row)["employment_type"] or "",
         employment_status=Person.EmploymentStatus.PENDING_ONBOARDING,
     )
     transfer_formal_number(facts.reservation, source_key=facts.candidate.source_key, person=person)
@@ -425,6 +424,8 @@ def _create_profile(row, actor, facts):
 
     carry_candidate_work_experience(facts.candidate, person.pk)
     consume_stored_signature(row)
+    person_pk = person.pk
+    transaction.on_commit(lambda: integration.request_auto_person_link([person_pk]), robust=True)
     return person.pk
 
 

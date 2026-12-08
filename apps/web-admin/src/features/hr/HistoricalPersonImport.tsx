@@ -2,14 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Checkbox, Descriptions, Form, Input, Select, Space } from 'antd';
 import { api, type Schema } from '../projects/api';
 import { useMutation, useResource } from '../projects/useResource';
-import { employmentTypeLabel } from './employmentTypeLabels';
+import { employmentTypeLabel, onboardingEmploymentTypeOptions } from './employmentTypeLabels';
 
-const employmentTypeOptions = [
-  { value: 'FULL_TIME', label: '全职' },
-  { value: 'INTERN', label: '实习生' },
-  { value: 'PART_TIME', label: '兼职' },
-  { value: 'REEMPLOYED', label: '返聘' },
-];
+const employmentTypeOptions = onboardingEmploymentTypeOptions;
 
 type FormValues = Omit<Schema['HistoricalPersonInput'], 'employee_no'>;
 

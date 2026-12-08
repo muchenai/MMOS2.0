@@ -208,7 +208,12 @@ def _employee_type_matches(value, requested):
         return True
     normalized = (value or "").strip().upper()
     if requested == "INTERN":
-        return "实习" in (value or "") or normalized in {"INTERN", "INTERNSHIP"}
+        return "实习" in (value or "") or normalized in {
+            "INTERN",
+            "INTERNSHIP",
+            "STUDENT_INTERN",
+            "FORMER_INTERN",
+        }
     if requested == "FULL_TIME":
         return normalized in {"FULL_TIME", "FULLTIME", "全职", "全职员工"}
     return value == requested
@@ -864,7 +869,7 @@ def restart_contract_renewal(actor, renewal_id, reason):
                 approval_type="HR_CONTRACT_RENEWAL",
                 object_id=record.pk,
                 actor_id=actor.pk,
-                status="CANCELED",
+                status="CANCELLED",
                 at=timezone.now(),
             )
         from .renewal_notifications import schedule_renewal_event

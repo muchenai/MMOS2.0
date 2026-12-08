@@ -18,7 +18,9 @@ class CandidatePageQuery(Schema):
     work_location: str = Field(default="", max_length=240)
     project: str = Field(default="", max_length=240)
     recruiter: str = Field(default="", max_length=240)
-    first_day: Literal["pending", "training", "passed", "eliminated"] | None = None
+    first_day: (
+        Literal["pending", "training", "pre_abandoned", "abandoned", "passed", "eliminated"] | None
+    ) = None
     result: Literal["pending", "passed", "eliminated", "reserve"] | None = None
     arrival_from: date | None = None
     arrival_to: date | None = None

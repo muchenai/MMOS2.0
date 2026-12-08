@@ -760,3 +760,25 @@ it('shows actor_name in historical contract change history modal', async () => {
   expect(modal.queryByText('操作人编号')).not.toBeInTheDocument();
   expect(modal.queryByText('1427')).not.toBeInTheDocument();
 });
+
+it('opens the historical contract add modal on LAN HTTP without crypto.randomUUID', async () => {
+  const webCrypto = globalThis.crypto;
+  vi.stubGlobal('crypto', { getRandomValues: webCrypto.getRandomValues.bind(webCrypto) });
+  try {
+    get.mockImplementation((path: string) => Promise.resolve({
+      data: path === '/api/v1/hr/historical-contracts'
+        ? { count: 0, can_add: true, items: [] }
+        : path === '/api/v1/hr/historical-contracts/people'
+          ? [{ id: 10, label: '员工甲 (E010)' }]
+          : [],
+      response: new Response(),
+    }));
+    render(<AppProviders><OnboardingContracts navigate={vi.fn()} canReadHistory /></AppProviders>);
+    fireEvent.click(await screen.findByRole('button', { name: '历史合同' }));
+    fireEvent.click(await screen.findByRole('button', { name: '补录合同' }));
+    const modal = await screen.findByText('补录历史合同', { selector: '.ant-modal-title' });
+    expect(modal).toBeInTheDocument();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

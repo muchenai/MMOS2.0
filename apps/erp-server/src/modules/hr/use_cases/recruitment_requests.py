@@ -24,8 +24,11 @@ from modules.iam.services import (
     existing_rights_employment,
 )
 from modules.organization.models import Organization, Position, WorkLocation
-from modules.organization.services import position_is_selectable
-from modules.organization.use_cases.resource_validity import ValidityMode, resource_is_selectable
+from modules.organization.services import (
+    ValidityMode,
+    position_is_selectable,
+    resource_is_selectable,
+)
 
 from ..models import (
     EmploymentAssignment,
@@ -281,7 +284,12 @@ def recruitment_manager_eligible(actor):
         "招聘经理",
         company_id=assignments[0].company_id,
     )
-    if not position_id or not Position.objects.filter(pk=position_id, status="ACTIVE").exists():
+    if (
+        not position_id
+        or not Position.objects.filter(
+            pk=position_id, status="ACTIVE", deleted_at__isnull=True
+        ).exists()
+    ):
         return False
     return assignments[0].position_id == position_id
 
@@ -307,7 +315,11 @@ def recruitment_manager_eligibilities(actors):
     configured = getattr(settings, "RECRUITMENT_MANAGER_POSITION_ID", None)
     if configured:
         active_configured = (
-            configured if Position.objects.filter(pk=configured, status="ACTIVE").exists() else None
+            configured
+            if Position.objects.filter(
+                pk=configured, status="ACTIVE", deleted_at__isnull=True
+            ).exists()
+            else None
         )
         position_by_company = None
     else:
@@ -350,13 +362,18 @@ def _require_manager(actor, action):
 
 def _conditional(department_id):
     ids = getattr(settings, "RECRUITMENT_CONDITIONAL_DEPARTMENT_IDS", {})
-    current = Organization.objects.filter(pk=department_id, status="ACTIVE").first()
+    current = Organization.objects.filter(
+        pk=department_id, status="ACTIVE", deleted_at__isnull=True
+    ).first()
     ancestors = set()
     if current:
         # Only inherit through active departments belonging to the applicant's company.
         parents = dict(
             Organization.objects.filter(
-                company_id=current.company_id, status="ACTIVE", organization_type="DEPARTMENT"
+                company_id=current.company_id,
+                status="ACTIVE",
+                organization_type="DEPARTMENT",
+                deleted_at__isnull=True,
             ).values_list("pk", "parent_id")
         )
         while department_id in parents:
@@ -589,8 +606,8 @@ def end_recruitment_request(row, now=None):
         status="CANCELLED",
         at=row.ended_at,
     )
-    row.deliveries.filter(
-        operation="CREATE", status__in=["PENDING", "FAILED"], started_at__isnull=True, record_id=""
+    row.deliveries.filter(operation="CREATE", record_id="").filter(
+        Q(status="PENDING", started_at__isnull=True) | Q(status="FAILED")
     ).update(status="STOPPED", error_code=reason, responded_at=row.ended_at)
     if (
         not row.external_record_id
@@ -598,8 +615,8 @@ def end_recruitment_request(row, now=None):
             operation="CREATE", status__in=["PENDING", "RUNNING", "UNKNOWN"]
         ).exists()
     ):
-        row.deliveries.filter(
-            status__in=["PENDING", "FAILED"], started_at__isnull=True, record_id=""
+        row.deliveries.filter(record_id="").filter(
+            Q(status="PENDING", started_at__isnull=True) | Q(status="FAILED")
         ).update(status="STOPPED", error_code=reason, responded_at=row.ended_at)
     _event(row, "ENDED", reason=reason, previous_status=row.previous_status)
     return row
@@ -623,7 +640,7 @@ def terminate_project_recruitment_requests(project_id=None, *, trial_id=None):
 def _hr_people(*, company_id=None):
     from django.db.models import F
 
-    from modules.iam.use_cases.lifecycle_access import access_ended_person_ids
+    from modules.iam.services import access_ended_person_ids
 
     department_id = _configured_id(
         "RECRUITMENT_HR_DEPARTMENT_ID",
@@ -1350,7 +1367,22 @@ def resubmit_recruitment_request(actor, request_id, command):
         command.form,
         now,
         project_id=command.context_project_id,
-        trial_id=command.context_trial_id,
+        trial_id=(
+            command.context_trial_id
+            if (
+                command.context_trial_id is not None
+                and command.form.ownership_type == "PROJECT"
+                and command.form.ownership_id == command.context_project_id
+            )
+            else (
+                row.trial_id
+                if (
+                    command.form.ownership_type == "PROJECT"
+                    and command.form.ownership_id == row.project_id
+                )
+                else None
+            )
+        ),
     )
     row.snapshot["submitted_at"] = row.submitted_at.isoformat()
     row.version += 1
@@ -1360,7 +1392,12 @@ def resubmit_recruitment_request(actor, request_id, command):
     row.position_id = command.form.position_id
     row.ownership_type = command.form.ownership_type
     row.ownership_id = command.form.ownership_id
-    row.project_id = command.form.ownership_id if command.form.ownership_type == "PROJECT" else None
+    new_project_id = command.form.ownership_id if command.form.ownership_type == "PROJECT" else None
+    if command.context_trial_id is not None and new_project_id == command.context_project_id:
+        row.trial_id = command.context_trial_id
+    elif new_project_id != row.project_id:
+        row.trial_id = None
+    row.project_id = new_project_id
     row.deadline = command.form.deadline
     row.headcount = command.form.headcount
     row.latest_submitted_at = now
@@ -1628,14 +1665,24 @@ def retry_recruitment_request(actor, request_id, *, delivery_id=None):
 
 def recruitment_task_scope(actor, *, tab, authorization=None):
     if authorization is not None:
+        from modules.annotation.services import member_project_ids
+
         scope = authorization["scopes"].get("hr.view_recruitment_requests", "none")
-        if scope == "none":
-            return RecruitmentRequest.objects.none().values("pk")
         eligible = authorization.get("recruitment_manager_eligible")
         if eligible is None:
             eligible = recruitment_manager_eligible(actor)
         rows = RecruitmentRequest.objects.all()
-        rows = _visible_scope(rows, actor, scope, eligible)
+        independent = (
+            RecruitmentRequest.objects.none()
+            if scope == "none"
+            else _visible_scope(rows, actor, scope, eligible)
+        )
+        member_ids = member_project_ids(actor, "recruitment")
+        rows = (
+            independent | rows.filter(applicant=actor, project_id__in=member_ids)
+            if member_ids
+            else independent
+        )
     else:
         rows = _visible(actor)
     if tab == "PENDING":
