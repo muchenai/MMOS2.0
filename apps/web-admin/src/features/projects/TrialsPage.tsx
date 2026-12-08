@@ -197,6 +197,8 @@ export function TrialsList({ navigate, canViewQuotation = false }: { navigate: (
             {
               title: "操作",
               key: "actions",
+              fixed: "right",
+              width: 220,
               render: (_, row) => <TrialActions trial={row} mutation={{
                 ...mutation,
                 error: mutationTrialId === row.trial_id ? mutation.error : undefined,
@@ -237,7 +239,7 @@ export function TrialDetail({
       title="试标详情"
       back={{ label: "返回试标列表", onClick: () => navigate("/trials") }}
       status={<EnumTag domain="trial" value={trial.status} />}
-      description={`项目 #${trial.project_id} · 试标 #${trial.trial_id}`}
+      description={[trial.project_code, trial.project_name].filter(Boolean).join(" · ") || undefined}
       actions={
         <Space wrap>
           {trial.status !== "FAILED" && trial.status !== "RETROSPECTIVE" && trial.result !== "FAILURE" && (

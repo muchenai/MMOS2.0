@@ -56,3 +56,15 @@ it('opens the person history with all authorized projects selected from the summ
   fireEvent.click(screen.getByRole('button', { name: '查看本次办理' }));
   expect(navigate).toHaveBeenCalledWith('/hr/onboarding/9');
 });
+
+it('translates English work type codes and deduplicates repeated labels', async () => {
+  get.mockResolvedValueOnce({ data: { count: 1, people_count: 1, items: [{
+    key: 'person:2', project_id: 12, project_code: 'TEST-12', project_name: '超长合成项目名称展示验证',
+    name: '英文类型人员', employee_no: 'MCE00000002', position: '标注员', member_type: 'INTERNAL',
+    work_types: ['ANNOTATION', '标注', 'TRIAL'], special_plans: [], training_stage: '',
+    onboarding_anomalies: [], relation_review_state: 'NORMAL',
+  }] }, response: new Response() });
+  render(<AppProviders><ProjectPersonnelSummary navigate={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText('标注、试标')).toBeInTheDocument();
+  expect(screen.queryByText(/ANNOTATION/)).not.toBeInTheDocument();
+});

@@ -28598,10 +28598,20 @@ export interface components {
             id: number;
             /** Instance Code */
             instance_code: string;
+            /**
+             * Source Company Name
+             * @default
+             */
+            source_company_name: string;
             /** Source Id */
             source_id: number;
             /** Source Status */
             source_status: string;
+            /**
+             * Source Tenant Key
+             * @default
+             */
+            source_tenant_key: string;
             /** State */
             state: string;
             /**
@@ -28669,6 +28679,11 @@ export interface components {
             approval_code: string;
             /** Company Id */
             company_id: number;
+            /**
+             * Company Name
+             * @default
+             */
+            company_name: string;
             /** Enabled */
             enabled: boolean;
             /** Generation */
@@ -32081,8 +32096,12 @@ export interface components {
              * @default
              */
             confidentiality_level: string;
+            /** Customer Code */
+            customer_code?: string | null;
             /** Customer Id */
             customer_id: number;
+            /** Customer Name */
+            customer_name?: string | null;
             /**
              * Daily Hours
              * @default
@@ -35197,8 +35216,18 @@ export interface components {
              * @default false
              */
             output_binding_valid: boolean;
+            /**
+             * Project Code
+             * @default
+             */
+            project_code: string;
             /** Project Id */
             project_id: number;
+            /**
+             * Project Name
+             * @default
+             */
+            project_name: string;
             /** Project Status */
             project_status: string;
             /**

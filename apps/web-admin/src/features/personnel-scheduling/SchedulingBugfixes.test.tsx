@@ -491,7 +491,29 @@ it('HXFP-087/120/220: REST_OCCUPIED 显示中文原因、核实页展示来源�
   render(<ProjectPeoplePage {...pageProps} />);
   expect(await screen.findByText(/产出来源最近一次同步失败（项目七）/)).toBeVisible();
   expect(screen.getByText(/已保留上次成功数据，数据截至/)).toBeVisible();
-  expect(screen.getByText(/upstream_timeout/)).toBeVisible();
+  expect(screen.getByText(/上游同步响应超时/)).toBeVisible();
+  expect(screen.queryByText(/upstream_timeout/)).not.toBeInTheDocument();
+
+  vi.mocked(schedulingApi.rows).mockResolvedValue({
+    items: [baseRow({ key: 'c:21', kind: 'CASE', case_id: 21, status: 'OPEN', reason: 'UNCOVERED', actions: [] })],
+    total: 1,
+    scope_total: 1,
+    source_sync: {
+      last_success_at: '2026-12-02T04:00:00Z',
+      latest_failed_at: '2026-12-02T08:00:00Z',
+      latest_error_code: 'row_errors',
+      failed_project_names: ['项目一', '项目二', '项目三', '项目四', '项目五'],
+    },
+  });
+  render(<ProjectPeoplePage {...pageProps} />);
+  expect(await screen.findByText(/项目一、项目二、项目三 等 5 个项目/)).toBeVisible();
+  expect(screen.getByText(/存在数据行校验异常/)).toBeVisible();
+  expect(screen.queryByText(/row_errors/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/项目五/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '展开全部' }));
+  expect(screen.getByText(/项目五/)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '收起' }));
+  expect(screen.queryByText(/项目五/)).not.toBeInTheDocument();
 
   vi.mocked(schedulingApi.rows).mockResolvedValue({
     items: [

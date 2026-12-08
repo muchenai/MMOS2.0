@@ -24,7 +24,7 @@ import { useSearchParam, writeSearchParams } from "./urlState";
 
 const NO_PAGES: MenuPage[] = [];
 const TABS = ["locator", "roles", "bindings", "people", "diagnosis", "events", "archives"];
-const LOCATOR_PARAMS = { code: null, q: null, page: null, kinds: null, grantable: null, unused: null };
+const LOCATOR_PARAMS = { code: null, q: null, page: null, kinds: null, grantable: null, unused: null, historical: null };
 
 // ?tab= deep links; "catalog" is the former read-only catalogue tab replaced by the locator.
 function usePermissionTab(canDiagnose: boolean): [string, (tab: string) => void] {

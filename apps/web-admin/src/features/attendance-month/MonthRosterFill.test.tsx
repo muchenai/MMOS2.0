@@ -25,7 +25,10 @@ it("rechecks roster eligibility on clock change while preserving typed values", 
   fireEvent.click(await screen.findByText("部门 · 交付线甲", { selector: ".ant-select-item-option-content" }));
   fireEvent.click(screen.getByRole("button", { name: "载入对象人员名单" }));
   fireEvent.click(await screen.findByRole("checkbox", { name: "填补 员工甲" }));
+  fireEvent.change(screen.getByLabelText("员工甲 员工类型"), { target: { value: "线上" } });
+  fireEvent.change(screen.getByLabelText("员工甲 工资天数"), { target: { value: "5" } });
   fireEvent.change(screen.getByLabelText("员工甲 出勤天数"), { target: { value: "5" } });
+  fireEvent.change(screen.getByLabelText("员工甲 备注"), { target: { value: "交付支持" } });
   fireEvent.click(screen.getByRole("button", { name: "预览所选人员" }));
   api.roster.mockResolvedValue({ items: [{ ...person, eligible: false, reason: "inactive" }] });
   fireEvent(window, new Event("mmos:attendance-clock-changed"));
@@ -111,9 +114,13 @@ it.each(["DEPARTMENT", "PROJECT"])("fills selected people only within %s while p
   expect(screen.getByRole("checkbox", { name: "填补 范围外人员" })).toBeDisabled();
   expect(screen.queryByLabelText("范围外人员 出勤天数")).not.toBeInTheDocument();
   fireEvent.change(screen.getByRole("textbox", { name: "员工甲 员工类型" }), { target: { value: "线上" } });
+  fireEvent.change(screen.getByLabelText("员工甲 工资天数"), { target: { value: "5" } });
   fireEvent.change(screen.getByLabelText("员工甲 出勤天数"), {
     target: { value: "5" },
   });
+  if (targetType === "DEPARTMENT") {
+    fireEvent.change(screen.getByLabelText("员工甲 备注"), { target: { value: "部门支持" } });
+  }
   fireEvent.change(screen.getByLabelText("填补人员搜索"), {
     target: { value: "员工乙" },
   });
@@ -122,6 +129,12 @@ it.each(["DEPARTMENT", "PROJECT"])("fills selected people only within %s while p
     code: "Enter",
   });
   fireEvent.click(screen.getByRole("checkbox", { name: "填补 员工乙" }));
+  fireEvent.change(screen.getByLabelText("员工乙 员工类型"), { target: { value: "线下" } });
+  fireEvent.change(screen.getByLabelText("员工乙 工资天数"), { target: { value: "3" } });
+  fireEvent.change(screen.getByLabelText("员工乙 出勤天数"), { target: { value: "3" } });
+  if (targetType === "DEPARTMENT") {
+    fireEvent.change(screen.getByLabelText("员工乙 备注"), { target: { value: "部门协作" } });
+  }
   fireEvent.click(screen.getByRole("button", { name: "预览所选人员" }));
   expect(api.fill).not.toHaveBeenCalled();
   expect(screen.getByText("确认填报内容")).toBeVisible();
@@ -146,4 +159,40 @@ it.each(["DEPARTMENT", "PROJECT"])("fills selected people only within %s while p
   await act(async () => complete({ id: 21, status: "APPLIED" }));
   expect(created).toHaveBeenCalledWith(21);
   expect(pending).toHaveBeenLastCalledWith(false);
+});
+
+it("blocks preview at step 1 with field errors on negative days, non-numeric performance or unremarked extra amount", async () => {
+  api.fill.mockClear();
+  api.targets.mockResolvedValue({
+    total: 1,
+    items: [{ target_type: "PROJECT", target_id: 13, name: "项目甲" }],
+  });
+  api.ensure.mockResolvedValue({ id: 11 });
+  api.roster.mockResolvedValue({
+    items: [
+      { person_id: 5, person_key: "p5", employee_no: "E5", name: "员工甲", eligible: true, roles: [], reason: "" },
+    ],
+  });
+  render(<AppProviders><MonthRosterFill ownerId={3} month="2026-10" onCreated={() => {}} onDenied={() => {}} /></AppProviders>);
+  fireEvent.mouseDown(await screen.findByLabelText("填补归集对象"));
+  fireEvent.click(await screen.findByText("项目 · 项目甲", { selector: ".ant-select-item-option-content" }));
+  fireEvent.click(screen.getByRole("button", { name: "载入对象人员名单" }));
+  fireEvent.click(await screen.findByRole("checkbox", { name: "填补 员工甲" }));
+  fireEvent.change(screen.getByLabelText("员工甲 员工类型"), { target: { value: "线上" } });
+  fireEvent.change(screen.getByLabelText("员工甲 工资天数"), { target: { value: "-5" } });
+  fireEvent.change(screen.getByLabelText("员工甲 出勤天数"), { target: { value: "99" } });
+  fireEvent.change(screen.getByLabelText("员工甲 提成绩效"), { target: { value: "abc" } });
+  fireEvent.change(screen.getByLabelText("员工甲 额外金额"), { target: { value: "-100" } });
+  fireEvent.click(screen.getByRole("button", { name: "预览所选人员" }));
+  expect(screen.queryByText("确认填报内容")).not.toBeInTheDocument();
+  expect(api.fill).not.toHaveBeenCalled();
+  expect(screen.getByText(/员工甲：工资天数和出勤天数必填且须为非负数、提成\/绩效和额外金额须为数字或留空、额外金额须填写备注/)).toBeVisible();
+  expect(screen.getByLabelText("员工甲 工资天数")).toHaveAttribute("aria-invalid", "true");
+  expect(screen.getByLabelText("员工甲 提成绩效")).toHaveAttribute("aria-invalid", "true");
+  expect(screen.getByLabelText("员工甲 备注")).toHaveAttribute("aria-invalid", "true");
+  fireEvent.change(screen.getByLabelText("员工甲 工资天数"), { target: { value: "5" } });
+  fireEvent.change(screen.getByLabelText("员工甲 提成绩效"), { target: { value: "200" } });
+  fireEvent.change(screen.getByLabelText("员工甲 备注"), { target: { value: "扣减说明" } });
+  fireEvent.click(screen.getByRole("button", { name: "预览所选人员" }));
+  expect(screen.getByText("确认填报内容")).toBeVisible();
 });

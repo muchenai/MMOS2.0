@@ -220,6 +220,8 @@ class RequirementOut(RequirementFields):
     unpublish_source: str = ""
     id: int
     requirement_code: str | None
+    customer_name: str | None = Field(None, alias="customer.customer_name")
+    customer_code: str | None = Field(None, alias="customer.customer_code")
     version: int
     status: str
     claim: RequirementClaimSummary | None = None
@@ -494,6 +496,8 @@ class TrialOut(Schema):
     can_request_recruitment: bool = False
     trial_id: int
     project_id: int
+    project_code: str = ""
+    project_name: str = ""
     project_status: str
     can_record_result: bool
     can_start_retrospective: bool

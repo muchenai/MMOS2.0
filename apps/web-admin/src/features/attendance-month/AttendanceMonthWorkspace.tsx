@@ -150,7 +150,8 @@ function SelectedMonth({
           title="提报出勤"
           open
           footer={null}
-          width={1100}
+          width={1200}
+          style={{ maxWidth: "calc(100vw - 32px)" }}
           className="attendance-month-dialog"
           destroyOnHidden
           closable={!submitPending}

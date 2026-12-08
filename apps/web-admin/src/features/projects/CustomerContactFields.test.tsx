@@ -94,6 +94,7 @@ it("shows frozen names without requesting candidates for a read-only application
     </Form>,
   );
   expect(screen.getByDisplayValue("冻结姓名")).toBeInTheDocument();
+  expect(screen.getByDisplayValue("冻结姓名")).toBeDisabled();
   expect(screen.getByDisplayValue("直签")).toBeInTheDocument();
   expect(customerContactsApi.options).not.toHaveBeenCalled();
 });

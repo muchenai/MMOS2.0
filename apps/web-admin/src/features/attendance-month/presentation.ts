@@ -12,6 +12,52 @@ export function normalizeAttendanceValues(values?: Record<string, unknown> | nul
   return Object.fromEntries(attendanceFields.map(([field]) => [field, String(values?.[field] ?? "")])) as AttendanceValues;
 }
 
+export type AttendanceFieldKey = keyof AttendanceValues;
+export type AttendanceRowValidation = {
+  messages: string[];
+  fields: AttendanceFieldKey[];
+};
+
+const isFiniteNumberText = (value: string) => {
+  const trimmed = value.trim();
+  return Boolean(trimmed) && Number.isFinite(Number(trimmed));
+};
+
+export function validateAttendanceRow(
+  values: AttendanceValues,
+  options?: { department?: boolean },
+): AttendanceRowValidation {
+  const messages: string[] = [];
+  const fields: AttendanceFieldKey[] = [];
+  const add = (message: string, ...badFields: AttendanceFieldKey[]) => {
+    if (!messages.includes(message)) messages.push(message);
+    for (const field of badFields) if (!fields.includes(field)) fields.push(field);
+  };
+  if (!["线上", "线下"].includes(values.employee_type.trim())) {
+    add("员工类型须为线上或线下", "employee_type");
+  }
+  const badDays = (["wage_days", "attendance_days"] as const).filter((field) => {
+    const text = values[field].trim();
+    return !text || !Number.isFinite(Number(text)) || Number(text) < 0;
+  });
+  if (badDays.length) {
+    add("工资天数和出勤天数必填且须为非负数", ...badDays);
+  }
+  const badAmounts = (["performance_amount", "extra_amount"] as const).filter(
+    (field) => values[field].trim() && !isFiniteNumberText(values[field]),
+  );
+  if (badAmounts.length) {
+    add("提成/绩效和额外金额须为数字或留空", ...badAmounts);
+  }
+  if (values.extra_amount.trim() && !values.remarks.trim()) {
+    add("额外金额须填写备注", "remarks");
+  }
+  if (options?.department && !values.remarks.trim()) {
+    add("部门/交付线出勤必须备注工作内容", "remarks");
+  }
+  return { messages, fields };
+}
+
 export const displayValue = (value: unknown) =>
   value === null || value === undefined || value === "" ? "—" : String(value);
 

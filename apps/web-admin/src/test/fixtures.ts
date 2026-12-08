@@ -52,7 +52,7 @@ export const trialFixture: Schema["TrialOut"] = {
   can_record_failure_review: false,
   output_binding_required: false, output_binding_valid: false, can_configure_output: false,
   flow_revision: 1, responsibility: "", can_retry_work: false, work_update_status: "COMPLETE",
-  trial_id: 1, project_id: 1, status: "IN_PROGRESS", project_status: "TRIAL", result: "", version: 1,
+  trial_id: 1, project_id: 1, project_code: "P-1", project_name: "试标项目", status: "IN_PROGRESS", project_status: "TRIAL", result: "", version: 1,
   can_record_result: false, can_start_retrospective: false, can_complete_retrospective: false,
   can_record_failure: false, can_correct_failure: false,
   can_correct_result: false, can_request_recommendation: false, can_request_secondment: false, can_request_recruitment: false,

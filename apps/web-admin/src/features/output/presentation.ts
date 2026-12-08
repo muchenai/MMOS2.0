@@ -11,6 +11,9 @@ const errors: Record<string, string> = {
   invalid_headers: '未读到有效表头或列名重复，请检查表头；历史数据已保留',
   invalid_field_mapping: '字段映射无效，请检查来源列和标准字段映射；原有数据已保留',
   source_validation_failed: '来源暂时无法完成校验，请检查访问权限和表格结构',
+  row_errors: '存在数据行校验异常',
+  upstream_timeout: '上游同步响应超时',
+  SYNC_FAILED: '同步处理异常',
 };
 
 const rowErrors: Record<string, string> = {
@@ -40,6 +43,11 @@ const rowErrors: Record<string, string> = {
   row_reconciliation_unverified: '无法核实多条明细的新旧替换关系，已停止本次同步并保留旧记录；请核对完整原始来源，若修改过日期，请将新旧日期都纳入同步范围后重试。',
 };
 export function outputError(code: string): string { return code ? rowErrors[code] || errors[code] || `来源处理异常，请联系管理员核查任务记录（${code}）。` : '—'; }
+export function outputSyncErrorLabel(code: string): string {
+  const normalized = code.trim();
+  if (!normalized) return '';
+  return rowErrors[normalized] || errors[normalized] || (/[\u4e00-\u9fa5]/.test(normalized) ? normalized : '同步处理异常');
+}
 
 const outputTotalLabels: Record<string, string> = {
   attendance_hours: '出勤工时', settlement_hours: '项目结算工时', target_quantity: '目标产量',

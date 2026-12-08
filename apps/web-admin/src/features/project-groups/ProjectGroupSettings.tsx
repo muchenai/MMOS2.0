@@ -48,7 +48,7 @@ function ConfigurationPage() {
     <h2>自动建群设置</h2>
     <p className="group-note">审核立项通过后，按提交时冻结的项目人员及配置的额外部门、人员创建飞书项目群。</p>
     {config ? <>
-      <Form layout="vertical"><Form.Item label="已验证的公司与租户"><Select aria-label="已验证的公司与租户" value={config.sync_config_id} onChange={setSelected} options={state.data.map(row => ({ value: row.sync_config_id, label: `${row.company_name} / ${row.tenant_name}` }))} /></Form.Item></Form>
+      <Form layout="vertical"><Form.Item label="已验证的公司与租户"><Select aria-label="已验证的公司与租户" value={config.sync_config_id} onChange={setSelected} options={state.data.map(row => ({ value: row.sync_config_id, label: [row.company_name, row.tenant_name].filter(Boolean).join(' / ') }))} /></Form.Item></Form>
       <ConfigurationEditor key={`${config.sync_config_id}:${config.version}`} config={config} onSaved={state.reload} onDenied={state.deny} />
     </> : <Empty description="暂无已验证的同步配置，请联系集成管理员完成公司与租户验证。" />}
   </div>;

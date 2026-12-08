@@ -55,11 +55,12 @@ it('keeps selections across search and commits only on explicit confirmation', (
   fireEvent.click(within(dialog).getByRole('button',{name:'加入待保存配置'}));
   expect(change).toHaveBeenCalledWith(['annotation.view_project','hr.manage_people']);
 });
-it('cancel and deprecated controls cannot grant permissions', () => {
+it('hides deprecated permissions and cancel cannot grant permissions', () => {
   const change=vi.fn();
   render(<AppProviders><RolePermissionPicker permissions={permissions} selectedCodes={[]} onChange={change} /></AppProviders>);
   fireEvent.click(screen.getByRole('button',{name:'添加权限'}));
-  expect(screen.getByRole('checkbox',{name:'历史权限'})).toBeDisabled();
+  expect(screen.queryByRole('checkbox',{name:'历史权限'})).not.toBeInTheDocument();
+  expect(screen.queryByText('历史权限 · 只读')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('checkbox',{name:'查看项目'}));
   fireEvent.click(screen.getByRole('button',{name:'取消'}));
   expect(change).not.toHaveBeenCalled();
@@ -87,16 +88,17 @@ it('supports one-click select all for finance-only filters and across the full c
   render(<AppProviders><MenuPagesContext.Provider value={menuPagesFixture}><RolePermissionPicker permissions={allRows} selectedCodes={['old']} onChange={change} /></MenuPagesContext.Provider></AppProviders>);
   fireEvent.click(screen.getByRole('button', { name: '添加权限' }));
   const dialog = within(screen.getByRole('dialog', { name: '添加角色权限' }));
+  expect(dialog.queryByRole('checkbox', { name: '历史权限' })).not.toBeInTheDocument();
   fireEvent.click(within(dialog.getByRole('navigation', { name: '菜单位置' })).getByRole('button', { name: '财务' }));
   // Only finance rows match, so no standard table renders; top select-all still selects every finance permission.
   fireEvent.click(dialog.getByRole('checkbox', { name: '选择当前筛选结果' }));
-  expect(dialog.getByText('已选择 3 项')).toBeInTheDocument();
+  expect(dialog.getByText('已选择 2 项（另保留 1 项历史权限）')).toBeInTheDocument();
   // One-click select all across the entire catalog works even while filtered.
   fireEvent.click(dialog.getByRole('button', { name: '一键全选全部权限' }));
-  expect(dialog.getByText('已选择 5 项')).toBeInTheDocument();
+  expect(dialog.getByText('已选择 4 项（另保留 1 项历史权限）')).toBeInTheDocument();
   // Clearing removes only grantable permissions and preserves the read-only historical permission.
   fireEvent.click(dialog.getByRole('button', { name: '清空已选' }));
-  expect(dialog.getByText('已选择 1 项')).toBeInTheDocument();
+  expect(dialog.getByText('已选择 0 项（另保留 1 项历史权限）')).toBeInTheDocument();
   fireEvent.click(dialog.getByRole('button', { name: '一键全选全部权限' }));
   fireEvent.click(dialog.getByRole('button', { name: '加入待保存配置' }));
   expect(change).toHaveBeenCalledWith(['old', 'annotation.view_project', 'hr.manage_people', 'iam.fin_bank_account_view', 'iam.fin_bank_account_edit']);
