@@ -620,3 +620,51 @@ it('身份未匹配异常跳转到产出同步诊断路由', () => {
   fireEvent.click(screen.getByRole('button', { name: '查看产出同步诊断' }));
   expect(navigate).toHaveBeenCalledExactlyOnceWith('/outputs/projects/7');
 });
+
+it('出勤未确认与产出来源失效等异常展示处理指引并可直达项目产出配置页', async () => {
+  const [base] = publishedRows();
+  const navigate = vi.fn();
+  const unconfirmedRow = {
+    ...base,
+    key: 'c:77',
+    kind: 'CASE',
+    case_id: 77,
+    arrangement_id: null,
+    project_id: 1297,
+    project_name: 'zerobench出题-2',
+    manager_id: null,
+    manager_name: '',
+    status: 'OPEN',
+    reason: 'UNCONFIRMED',
+    actions: [],
+    details: [],
+  };
+  vi.mocked(schedulingApi.rows).mockResolvedValue({ items: [unconfirmedRow], total: 1, scope_total: 1 });
+  window.history.replaceState(null, '', '/project-people?case_id=77&project_id=1297');
+  render(<ProjectPeoplePage {...schedulingProps} navigate={navigate} />);
+
+  expect(await screen.findByText(/尚未标记为“已确认”/)).toBeVisible();
+  expect(screen.getAllByText('待产出有效后核实').length).toBeGreaterThanOrEqual(1);
+  fireEvent.click(screen.getByRole('button', { name: '前往项目产出配置与同步' }));
+  expect(navigate).toHaveBeenCalledWith('/outputs/projects/1297');
+});
+
+it('基线未初始化或人员类型未核实异常展示对应处置说明', () => {
+  const [base] = publishedRows();
+  const navigate = vi.fn();
+  const { rerender } = render(
+    <ReconciliationEvidence row={{ ...base, project_id: 7, reason: 'PROJECT_PM_UNVERIFIED', details: [] }} navigate={navigate} />,
+  );
+  expect(screen.getByText(/缺少已核实的项目 PM 期间基线/)).toBeVisible();
+  expect(screen.queryByRole('button', { name: '前往项目产出配置与同步' })).toBeNull();
+
+  rerender(
+    <ReconciliationEvidence row={{ ...base, project_id: 7, reason: 'MANAGEMENT_UNVERIFIED', details: [] }} navigate={navigate} />,
+  );
+  expect(screen.getByText(/缺少已核实的管理 PM 期间基线/)).toBeVisible();
+
+  rerender(
+    <ReconciliationEvidence row={{ ...base, project_id: 7, reason: 'CLASSIFICATION_UNVERIFIED', details: [] }} navigate={navigate} />,
+  );
+  expect(screen.getByText(/请先在人员主库核实员工类型/)).toBeVisible();
+});
