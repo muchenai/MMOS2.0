@@ -122,6 +122,35 @@ test('administrator imports cost history, preserves precise prices and appends v
   } finally { await context.close().catch(error => { if (!String(error).includes('has been closed')) throw error; }); }
 });
 
+test('imports pasted CSV after rejecting a file in the same dialog', async ({ browser }) => {
+  const context = await session(browser, 'permission_admin');
+  try {
+    const page = await context.newPage();
+    await page.goto('/position-costs');
+    await page.getByRole('button', { name: '历史岗位标准' }).click();
+    await page.getByRole('button', { name: '导入历史数据', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: '导入历史数据' });
+    const picker = dialog.getByLabel('选择 CSV 文件（最大 1 MiB）');
+    const preview = dialog.getByRole('button', { name: '预览导入' });
+    const confirm = dialog.getByRole('button', { name: '确认导入' });
+    await picker.setInputFiles({ name: '误选.txt', mimeType: 'text/plain', buffer: Buffer.from('非 CSV') });
+    await expect(dialog.getByText('请选择 CSV 文件', { exact: true })).toBeVisible();
+    await expect(preview).toBeDisabled();
+    const position = '合成成本岗位A辅助';
+    const month = '2019-06';
+    await dialog.getByLabel('CSV内容', { exact: true }).fill(`生效月份,岗位名称,日成本（元/人天）,小时成本展示值（元/小时）\n${month},${position},123.44,15.43\n`);
+    await expect(picker).toHaveValue('');
+    await expect(confirm).toBeDisabled();
+    await preview.click();
+    await expect(dialog.getByText('共 1 条：新增 1 条，未变更 0 条，待补齐 0 条')).toBeVisible();
+    await confirm.click();
+    await expect(dialog.getByText('导入回执', { exact: true })).toBeVisible();
+    const stored = await context.request.get('/api/v1/payroll/position-costs', { params: { month, search: position } });
+    expect(stored.status()).toBe(200);
+    expect((await stored.json()).items).toContainEqual(expect.objectContaining({ position_name: position, daily_cost: '123.44' }));
+  } finally { await context.close(); }
+});
+
 for (const role of ['pm1', 'pmo']) {
   test(`${role} cannot see or read position cost administration`, async ({ browser }) => {
     const context = await session(browser, role);

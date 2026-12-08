@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from "react";
-import { Button, Empty, Segmented, Table, Tabs, Tag } from "antd";
+import { Alert, Button, Empty, Segmented, Table, Tabs, Tag } from "antd";
 import { ReloadOutlined } from "@ant-design/icons";
 import { EntityListPage, clickableRow } from "@mmos/ui";
 import { TODO_CHANGED, todoApi, type TodoTab } from "./api";
@@ -92,7 +92,16 @@ function ApprovalList({ tab, navigate }: { tab: TodoTab; navigate: (path: string
   </>;
 }
 
-export function TodoList({ navigate, canManageSigning = false, canViewInvoiceTasks = false, canProcessInvoices = false }: { navigate: (path: string) => void; canManageSigning?: boolean; canViewInvoiceTasks?: boolean; canProcessInvoices?: boolean }) {
+export type TodoListProps = {
+  navigate: (path: string) => void;
+  canManageSigning?: boolean;
+  canViewInvoiceTasks?: boolean;
+  canSearchInvoiceTasks?: boolean;
+  canProcessInvoices?: boolean;
+  permissionsLoading?: boolean;
+};
+
+export function TodoList({ navigate, canManageSigning = false, canViewInvoiceTasks, canSearchInvoiceTasks = false, canProcessInvoices = false, permissionsLoading }: TodoListProps) {
   const permissions = useResource(useCallback((signal: AbortSignal) => operatingTodoApi.capabilities(signal), []), { refreshOnPermissionsChanged: true });
   const caps = permissions.data;
   const canOperate = !!caps?.can_view && !(caps.is_finance && !(caps.can_submit || caps.can_comment));
@@ -121,6 +130,7 @@ export function TodoList({ navigate, canManageSigning = false, canViewInvoiceTas
   const summary = summaryState.data;
   const hasSummaryCounts = !!summary && typeof summary.approval === 'number';
   return <div className="todo-center"><EntityListPage title="待办中心" showHeader={false}>
+    {category === 'INVOICE' && canViewInvoiceTasks === false && <Alert type="info" showIcon title="当前账号无法查看待开票。请核对财务入口、项目与发票查看权限，以及发票状态字段的完整查看权限。" />}
     {hasSummaryCounts && !supervising && (
       <div className="todo-distribution" role="region" aria-label="待办分类分布">
         <span className="todo-distribution-total">当前待办共 {summary.count} 项：</span>
@@ -173,7 +183,7 @@ export function TodoList({ navigate, canManageSigning = false, canViewInvoiceTas
       ]} />
     {supervising ? <ManagerTodos navigate={navigate} showBusiness={managerTab === 'business'} /> : <>
       {active === 'APPROVAL' && <><Tabs className="todo-secondary-tabs" activeKey={tab} onChange={value => setTab(value as TodoTab)} items={[{ key: 'PENDING', label: '待我处理' }, { key: 'HANDLED', label: '我已处理' }, { key: 'INITIATED', label: '我发起的' }]} /><ApprovalList key={tab} tab={tab} navigate={navigate} /></>}
-      {active === 'INVOICE' && <InvoiceTodos navigate={navigate} canProcess={canProcessInvoices} />}
+      {active === 'INVOICE' && <InvoiceTodos key={canSearchInvoiceTasks ? 'search' : 'browse'} navigate={navigate} canSearch={canSearchInvoiceTasks} canProcess={canProcessInvoices} permissionsLoading={permissionsLoading} />}
       {active === 'OPERATING' && <OperatingIssues navigate={navigate} compact />}
       {active === 'PROJECT_WORK' && <><Tabs className="todo-secondary-tabs" activeKey={work} onChange={value => setWork(value as typeof work)} items={[{ key: 'ALL', label: '全部事项' }, { key: 'STARTUP', label: '项目资料待办' }]} /><ProjectWorkItems key={work} pendingStartup={work === 'STARTUP'} navigate={navigate} compact /></>}
       {active === 'SIGNING' && <ProjectSigningTodos navigate={navigate} />}

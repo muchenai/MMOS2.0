@@ -73,8 +73,12 @@ def test_actual_refund_and_overdraw(finance):
     assert refund["income"] == "20.00"
     assert services.cash_refund_entry(finance, row["id"], command)["id"] == refund["id"]
     command.update(amount="40.00", idempotency_key="refund-2")
-    with pytest.raises(HttpError):
+    count = CashJournalEntry.objects.count()
+    with pytest.raises(HttpError, match="超过原流水剩余可退金额") as overdraw:
         services.cash_refund_entry(finance, row["id"], command)
+    assert overdraw.value.status_code == 409
+    assert CashJournalEntry.objects.count() == count
+    assert CashJournalEntry.objects.get(pk=row["id"]).expense == 50
 
 
 def test_correction_preserves_fact(finance):

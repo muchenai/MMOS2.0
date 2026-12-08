@@ -4,7 +4,7 @@ import { DateInput, EntityListPage, FilterPanel, ObjectDetailPage, useStickyStac
 import { erpApi } from "../../shared/api/client";
 import { ControlledFileUpload } from "../../shared/components/ControlledFileUpload";
 import { FilePreviewLink } from "../../shared/files/FilePreviewLink";
-import { canEditField, canReadField, editablePayload, type FieldAccessMap } from "../../shared/finance/fieldAccess";
+import { canEditField, canReadField, canSearchInvoiceFields, editablePayload, type FieldAccessMap } from "../../shared/finance/fieldAccess";
 import { financePage, financeReturnTo, updateFinanceQuery, withFinanceReturnTo } from "../../shared/navigation/financeNavigation";
 import { result } from "../projects/api";
 import { companyLabel } from "../projects/customerContactDefinitions";
@@ -59,14 +59,15 @@ function CandidateList({ navigate }: { navigate: (path: string) => void }) {
   const [page, setPage] = useState(() => financePage("candidate_page"));
   const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get("candidate_search") ?? "");
   const [selected, setSelected] = useState<BillingCandidate[]>([]);
-  const [preview, setPreview] = useState(false);
-  const [reason, setReason] = useState("");
+  const [reason, setReason] = useState<string | null>(null);
+  const closePreview = () => setReason(null);
+  const select = (rows: BillingCandidate[]) => { closePreview(); setSelected(rows); };
   const attempt = useRef({ content: "", key: "" });
   const state = useResource(useCallback((signal: AbortSignal) => billingApplicationApi.candidates({ search, offset: (page - 1) * 20, limit: 20 }, signal), [page, search]), { refreshOnPermissionsChanged: true });
-  const mutation = useMutation(error => { setPreview(false); setSelected([]); state.deny(error); });
+  const mutation = useMutation(error => { select([]); state.deny(error); });
   const incompatible = selected.some(row => row.customer_id !== selected[0].customer_id);
   const submit = () => {
-    if (!state.data || !selected.length || incompatible || mutation.pending) return;
+    if (reason === null || !state.data || !selected.length || incompatible || mutation.pending) return;
     const body = { items: selected.map(row => ({ acceptance_id: row.acceptance_id, version: row.version })), reason: reason.trim() };
     const content = JSON.stringify(body);
     if (attempt.current.content !== content) attempt.current = { content, key: newRequestKey() };
@@ -74,8 +75,8 @@ function CandidateList({ navigate }: { navigate: (path: string) => void }) {
   };
   return <EntityListPage title="待安排开票" showHeader={false} className="billing-candidates-list">
     <FilterPanel>
-      <Input.Search aria-label="搜索待安排开票" placeholder="搜索项目或验收编号" defaultValue={search} onSearch={value => { setSearch(value); setPage(1); setSelected([]); updateFinanceQuery({ candidate_search: value, candidate_page: undefined }); }} />
-      <Button type="primary" disabled={!state.data || !selected.length || incompatible} onClick={() => setPreview(true)}>预览开票申请</Button>
+      <Input.Search aria-label="搜索待安排开票" placeholder="搜索项目或验收编号" defaultValue={search} onSearch={value => { setSearch(value); setPage(1); select([]); updateFinanceQuery({ candidate_search: value, candidate_page: undefined }); }} />
+      <Button type="primary" disabled={!state.data || !selected.length || incompatible} onClick={() => setReason("")}>预览开票申请</Button>
     </FilterPanel>
     {incompatible && <Alert type="warning" showIcon title="只能合并同一客户的验收批次" />}
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <>
@@ -88,7 +89,7 @@ function CandidateList({ navigate }: { navigate: (path: string) => void }) {
         rowKey="acceptance_id"
         dataSource={state.data.items}
         pagination={false}
-        rowSelection={{ columnWidth: 32, selectedRowKeys: selected.map(row => row.acceptance_id), preserveSelectedRowKeys: true, onChange: (_, rows) => setSelected(rows) }}
+        rowSelection={{ columnWidth: 32, selectedRowKeys: selected.map(row => row.acceptance_id), preserveSelectedRowKeys: true, onChange: (_, rows) => select(rows) }}
         columns={[
           { title: "项目", dataIndex: "project_name", width: "25%" },
           { title: "验收编号", dataIndex: "acceptance_no", width: "16%", render: (_, row) => row.acceptance_no || `历史批次 #${row.acceptance_id}` },
@@ -99,19 +100,19 @@ function CandidateList({ navigate }: { navigate: (path: string) => void }) {
       />
       <Pagination current={page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={value => { setPage(value); updateFinanceQuery({ candidate_page: value }); }} />
     </>}
-    <Modal title="确认 PMO 开票申请" open={preview && !!state.data} onCancel={() => !mutation.pending && setPreview(false)} onOk={submit} okText="确认提交申请" cancelText="取消" confirmLoading={mutation.pending} width={800}>
+    <Modal title="确认 PMO 开票申请" open={reason !== null && !!state.data} onCancel={() => !mutation.pending && closePreview()} onOk={submit} okText="确认提交申请" cancelText="取消" cancelButtonProps={{ disabled: mutation.pending }} confirmLoading={mutation.pending} width={800}>
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
       <Descriptions column={1} items={[{ key: "customer", label: "客户", children: selected[0]?.customer_name }]} />
       <Typography.Paragraph>合计 {moneyTotal(selected.map(row => String(row.target_amount)))} 元 · {selected.length} 个验收批次</Typography.Paragraph>
       <Table<BillingCandidate> rowKey="acceptance_id" dataSource={selected} pagination={false} columns={[{ title: "项目", dataIndex: "project_name" }, { title: "验收编号", dataIndex: "acceptance_no", render: (_, row) => row.acceptance_no || `历史批次 #${row.acceptance_id}` }, { title: "金额（元）", dataIndex: "target_amount" }]} />
-      <Input.TextArea aria-label="申请说明" placeholder="申请说明（选填）" value={reason} onChange={event => setReason(event.target.value)} maxLength={1000} />
+      <Input.TextArea aria-label="申请说明" placeholder="申请说明（选填）" value={reason ?? ""} disabled={mutation.pending} onChange={event => setReason(event.target.value)} maxLength={1000} />
     </Modal>
   </EntityListPage>;
 }
 
 export function BillingApplications({ finance = false, navigate, access }: { finance?: boolean; navigate?: (path: string) => void; access?: FieldAccessMap }) {
   const canFilterStatus = !finance || access?.status?.read === "full";
-  const canSearch = !finance || ["project_name", "project_code", "acceptance_no", "customer_name"].every(key => access?.[key]?.read === "full");
+  const canSearch = !finance || canSearchInvoiceFields(access);
   const [page, setPage] = useState(() => financePage("application_page"));
   const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get("application_search") ?? "");
   const [status, setStatus] = useState<BillingApplicationStatus | undefined>(() => { const value = new URLSearchParams(window.location.search).get("application_status"); return value === "ALL" ? undefined : value && Object.hasOwn(labels, value) ? value as BillingApplicationStatus : finance ? "SUBMITTED" : undefined; });

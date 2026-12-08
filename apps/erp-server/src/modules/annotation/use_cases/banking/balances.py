@@ -20,6 +20,7 @@ from .access import access, bank_read_scope, project, require_bank_action, requi
 from .accounts import account_out, audit, lock_banking, page, remember, replay
 
 ZERO = Decimal("0.00")
+MAX_RECONCILIATION_AMOUNT = Decimal("9999999999999999.99")
 LEDGER_FIELDS = (
     "id",
     "business_date",
@@ -343,12 +344,18 @@ def bank_reconcile(actor, account_id, data):
     ]
     if computed is None:
         raise HttpError(409, "期初或来源未核对")
+    system_balance = Decimal(computed)
+    if abs(system_balance) > MAX_RECONCILIATION_AMOUNT:
+        raise HttpError(409, "该日账面余额超出核对记录的金额范围，请核实期初和流水")
+    difference = data["actual_balance"] - system_balance
+    if abs(difference) > MAX_RECONCILIATION_AMOUNT:
+        raise HttpError(422, "实际余额与账面余额的核对差额超出可记录范围，请核实余额和核对日期")
     result = BankReconciliation.objects.create(
         account=row,
         account_version=row.version,
         ledger_digest=command_hash(ledger(row)),
-        system_balance=Decimal(computed),
-        difference=data["actual_balance"] - Decimal(computed),
+        system_balance=system_balance,
+        difference=difference,
         actor=actor,
         **{k: v for k, v in data.items() if k not in {"version", "idempotency_key"}},
     )
