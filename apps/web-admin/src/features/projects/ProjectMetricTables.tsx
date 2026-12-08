@@ -32,7 +32,7 @@ function StaleMetricsNotice({ reload }: { reload: () => void }) {
     action={<Button onClick={reload}>重试明细</Button>} />;
 }
 
-const outputPageSize = 20;
+const outputPageSize = 100;
 async function allOutputFacts(readPage: (offset: number) => Promise<Schema["OutputFactPage"]>, signal: AbortSignal) {
   const facts: OutputFact[] = [];
   const seen = new Set<number>();

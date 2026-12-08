@@ -151,6 +151,69 @@ def test_paginated_running_balances_use_only_relevant_accounts_and_batch_import_
     assert all(row["balance_status"] == "PENDING_REVIEW" for row in rows)
 
 
+@pytest.mark.parametrize("sign", [1, -1])
+def test_reconciliation_checks_signed_difference_before_writing(actor, sign):
+    from decimal import Decimal
+
+    from ninja.errors import HttpError
+
+    maximum = Decimal("9999999999999999.99")
+    opening = Decimal("0.01") * sign
+    row = opened(actor, amount=str(opening))
+    data = dict(
+        version=row["version"],
+        as_of_date="2026-01-02",
+        actual_balance=str(-sign * maximum),
+        reason="核对余额",
+        evidence_reference="测试回单",
+        idempotency_key="signed-difference",
+    )
+    with pytest.raises(HttpError, match="核对差额") as overflow:
+        services.bank_reconcile(actor, row["id"], data)
+    assert overflow.value.status_code == 422
+    assert services.bank_reconciliations(actor, row["id"])["count"] == 0
+    assert not CashJournalEntry.objects.exists()
+
+    # 同一请求键可在纠正一分钱后重试，两端的合法差额均可精确保存。
+    data["actual_balance"] = str(-sign * maximum + opening)
+    result = services.bank_reconcile(actor, row["id"], data)
+    assert result["difference"] == str(-sign * maximum)
+    assert result["actual_balance"] == data["actual_balance"]
+    assert services.bank_reconcile(actor, row["id"], data)["id"] == result["id"]
+    assert services.bank_reconciliations(actor, row["id"])["count"] == 1
+
+
+def test_reconciliation_checks_accumulated_system_balance_even_when_difference_fits(actor):
+    from ninja.errors import HttpError
+
+    row = opened(actor, amount="9999999999999999.99")
+    entry = CashJournalEntry.objects.create(
+        bank_account_id=row["id"],
+        business_date="2026-01-02",
+        income="0.01",
+        created_by=actor,
+        idempotency_key="last-cent",
+        request_hash="test",
+        inclusion_state="POSTED",
+    )
+    with pytest.raises(HttpError, match="账面余额") as overflow:
+        services.bank_reconcile(
+            actor,
+            row["id"],
+            dict(
+                version=row["version"],
+                as_of_date="2026-01-02",
+                actual_balance="9999999999999999.99",
+                reason="核对余额",
+                evidence_reference="测试回单",
+                idempotency_key="large-ledger",
+            ),
+        )
+    assert overflow.value.status_code == 409
+    assert services.bank_reconciliations(actor, row["id"])["count"] == 0
+    assert list(CashJournalEntry.objects.values_list("pk", flat=True)) == [entry.pk]
+
+
 def test_new_reconciliation_cannot_validate_an_earlier_opening_amount(actor):
     from modules.annotation.use_cases.banking.balances import calculate_account
 

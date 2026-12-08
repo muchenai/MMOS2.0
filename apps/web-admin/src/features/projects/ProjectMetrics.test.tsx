@@ -216,30 +216,30 @@ it.each(["output", "attendance"] as const)("only requests %s detail when the oth
 });
 
 it("aggregates every output page by person before opening the audited daily history", async () => {
-  const facts = Array.from({ length: 21 }, (_, index) => outputFact({
+  const facts = Array.from({ length: 101 }, (_, index) => outputFact({
     id: index + 1, person_key: "person-history", person_name: "跨页人员", employee_no: "E021",
-    source_record_key: "history-" + index, work_date: index < 20 ? "2026-10-20" : "2026-10-19",
+    source_record_key: "history-" + index, work_date: index < 100 ? "2026-10-20" : "2026-10-19",
     normalized_fields: { "产出量": "0.1", "出勤工时": "0.2", "项目结算工时": "0.15" },
     effective_quantity: "0.08",
   }));
-  const summary = outputFact({ id: 99, record_kind: "SUMMARY", person_key: "", person_name: "",
+  const summary = outputFact({ id: 199, record_kind: "SUMMARY", person_key: "", person_name: "",
     normalized_fields: { "产出量": "900" }, effective_quantity: "900" });
   const records = [...facts, summary];
   get.mockImplementation(async (path: string, options: { params: { query: { offset?: number; limit?: number } } }) => {
     if (path.endsWith("/metrics")) return ok(projectMetricsFixture);
-    const { offset = 0, limit = 20 } = options.params.query;
+    const { offset = 0, limit = 100 } = options.params.query;
     const selected = path.includes("/output-people/") ? facts : records;
     return ok({ count: selected.length, items: selected.slice(offset, offset + limit) });
   });
   mount();
   const person = await screen.findByRole("button", { name: "跨页人员" });
   const row = within(person.closest("tr")!);
-  for (const amount of ["2.1", "1.68", "4.2", "3.15"]) expect(row.getByText(amount)).toBeVisible();
+  for (const amount of ["10.1", "8.08", "20.2", "15.15"]) expect(row.getByText(amount)).toBeVisible();
   expect(screen.getAllByRole("button", { name: "跨页人员" })).toHaveLength(1);
   expect(screen.queryByText("900")).not.toBeInTheDocument();
   expect(get).toHaveBeenCalledWith(expect.stringMatching(/\/output-records$/), expect.objectContaining({
     params: { path: { project_id: 7 }, query: expect.objectContaining({
-      logical_source_id: "source-1", offset: 20, limit: 20,
+      logical_source_id: "source-1", offset: 100, limit: 100,
       person_scope: "all", confirmation_status: "",
     }) },
   }));
@@ -252,7 +252,7 @@ it("aggregates every output page by person before opening the audited daily hist
   const dailyRows = within(dialog).getAllByRole("row").slice(1);
   expect(dailyRows).toHaveLength(2);
   const firstDay = dailyRows.find(row => row.textContent?.includes("2026-10-20"))!;
-  for (const amount of ["2", "1.6", "4", "3"]) expect(within(firstDay).getByText(amount)).toBeVisible();
+  for (const amount of ["10", "8", "20", "15"]) expect(within(firstDay).getByText(amount)).toBeVisible();
   const requestsBeforeSwitch = get.mock.calls.length;
   fireEvent.click(within(dialog).getByText("产量趋势"));
   expect(await within(dialog).findByRole("img", { name: "每日总产量与有效产量趋势" })).toBeVisible();
@@ -264,11 +264,11 @@ it("aggregates every output page by person before opening the audited daily hist
   expect(get).toHaveBeenCalledWith(
     "/api/v1/annotation-projects/projects/{project_id}/output-people/{person_key}/records",
     expect.objectContaining({ params: { path: { project_id: 7, person_key: "person-history" },
-      query: expect.objectContaining({ logical_source_id: "source-1", offset: 0, limit: 20,
+      query: expect.objectContaining({ logical_source_id: "source-1", offset: 0, limit: 100,
         confirmation_status: "" }) } }),
   );
   expect(get).toHaveBeenCalledWith(expect.stringContaining("/output-people/"), expect.objectContaining({
-    params: expect.objectContaining({ query: expect.objectContaining({ offset: 20, limit: 20 }) }),
+    params: expect.objectContaining({ query: expect.objectContaining({ offset: 100, limit: 100 }) }),
   }));
   for (const [path, options] of get.mock.calls) {
     if (!path.endsWith("/records") && !path.endsWith("/output-records")) continue;

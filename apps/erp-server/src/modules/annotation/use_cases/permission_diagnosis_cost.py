@@ -22,7 +22,12 @@ FIELDS = {
 def cost_facts(subject, project, result):
     codes = ["view_project", "view_operating_reports", "view_operating_finance"]
     if business_permissions_enabled():
-        codes += ["view_operating_cost", "view_operating_value", "view_operating_profit"]
+        codes += [
+            "view_operating_cost",
+            "view_operating_value",
+            "view_operating_profit",
+            "view_project_cost_details",
+        ]
     result["permission_codes"] = ["annotation." + code for code in codes]
     project_visible = operating_visible = False
     auth = None

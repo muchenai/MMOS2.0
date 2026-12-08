@@ -10,6 +10,7 @@ import { PilotNavigationProvider } from '../../shared/navigation/PilotNavigation
 import { ApprovalListPage } from './ApprovalListPage';
 import { OfferMaterialsPage } from './OfferMaterialsPage';
 import { PersonnelChangesPage } from './PersonnelChangesPage';
+import { PersonDetailPage } from './PersonDetailPage';
 import { APPROVAL_RETURN_PATH_CHANGED_EVENT, approvalCategoryPath, clearApprovalReturnPath, lastApprovalReturnPath, rememberApprovalReturnPath, type ApprovalDefinition, type ApprovalDirectory } from './approvalSections';
 
 const { get, post, put } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }));
@@ -96,7 +97,7 @@ it('展示完整只读工作经历，不提供编辑、核对或下载入口', a
 
 it('keeps an old person detail DTO with missing optional arrays usable', async () => {
   const legacy = {
-    ...person,
+    ...person, person_id: 4,
     projects: undefined,
     dossier: { state: 'AVAILABLE', submitted_at: null, values: { gender: '女', phone: null } },
   } as unknown as Schema['PersonDetail'];
@@ -145,43 +146,33 @@ it('shows recruitment sources with onboarding access without historical contract
   expect(await screen.findByText('暂无已关联的招聘来源')).toBeInTheDocument();
 });
 
-it('shows source states for benefits and an empty recruitment association without breaking the detail page', async () => {
-  const caps: Capabilities = {
-    ...capabilities,
-    operations: {
-      ...capabilities.operations,
-      'annotation.view_bank_accounts': true,
-      'payroll.view_current_position_costs': true,
-      'hr.view_onboarding_cases': true,
-    },
-  };
-  get.mockImplementation((path: string) => Promise.resolve(ok(
-    path === '/api/v1/hr/onboarding-samples'
-      ? []
-      : {
-        ...person,
-        dossier: { state: 'NOT_CONNECTED' },
-        benefits: {
-          bank_accounts: [{ account_id: 5, bank_name: '招商银行', account_number: '******1234', branch_name: '测试支行', attachment: '已提交', attachment_url: '/api/v1/hr/onboarding-materials/12/attachments/bank_file/', source: '入职资料', state: 'VERIFIED', reason: null, source_records: ['intake:12'] }],
-          bank: {
-            bank_name: null, account_number: null, branch_name: null,
-            attachment: '已提交', attachment_url: '/api/v1/hr/onboarding-materials/12/attachments/bank_file/', source: '入职资料',
-          },
-          benefits: { source: '待接入或待核对', salary: '待接入或待核对' },
-        },
-        feishu_source: { state: 'AVAILABLE', fields: [
-          { name: '薪资', value: [{ text: '6000' }], redacted: false },
-          { name: '雇主责任险', value: '不应展示', redacted: true },
-          { name: '邮箱', value: 'hr-example@example.test', redacted: false },
-          { name: '招聘计划', value: ['历史计划甲', '历史计划乙'], redacted: false },
-        ] },
-      },
-  )));
+const bankFile = '/api/v1/hr/onboarding-materials/12/attachments/bank_file/';
+const personWithBenefits = {
+  ...person,
+  benefits: {
+    bank_accounts: [{ account_id: 5, bank_name: '招商银行', account_number: '******1234', branch_name: '测试支行', attachment: '已提交', attachment_url: bankFile, source: '入职资料', state: 'VERIFIED', reason: null, source_records: ['intake:12'], source_details: [] }],
+    benefits: { source: '待接入或待核对', salary: '待接入或待核对' },
+  },
+  feishu_source: { state: 'AVAILABLE', source: 'FEISHU_PERSONNEL_MASTER', mapped_field_count: 4, fields: [
+    { name: '薪资', value: [{ text: '6000' }], redacted: false },
+    { name: '雇主责任险', value: '不应展示', redacted: true },
+    { name: '邮箱', value: 'hr-example@example.test', redacted: false },
+    { name: '招聘计划', value: ['历史计划甲', '历史计划乙'], redacted: false },
+  ] },
+} satisfies Schema['PersonDetail'];
+
+it('shows the projected bank and salary values without the old finance permissions', async () => {
+  const caps = { ...capabilities, operations: { ...capabilities.operations,
+    'hr.view_person_bank_summary': true, 'hr.view_person_bank_details': true, 'hr.view_person_material_attachments': true,
+    'hr.view_person_salary': true, 'hr.view_onboarding_cases': true,
+  } };
+  get.mockImplementation((path: string) => Promise.resolve(ok(path === '/api/v1/hr/onboarding-samples' ? [] : personWithBenefits)));
   page('/people/7', caps);
   expect(await screen.findByText('hr-example@example.test')).toBeInTheDocument();
   fireEvent.click(await screen.findByRole('tab', { name: '银行资料' }));
   expect(await screen.findByText('资料来源：入职资料')).toBeInTheDocument();
-  expect(screen.getByRole('link', { name: '查看银行卡附件' })).toHaveAttribute('href', '/api/v1/hr/onboarding-materials/12/attachments/bank_file/');
+  expect(screen.getByText('******1234')).toBeVisible();
+  expect(screen.getByRole('link', { name: '查看银行卡附件' })).toHaveAttribute('href', bankFile);
   expect(screen.getByText('账户状态')).toBeInTheDocument();
   expect(screen.getByText('已核实')).toBeInTheDocument();
   expect(screen.getAllByText('已提供').length).toBeGreaterThan(0);
@@ -194,6 +185,83 @@ it('shows source states for benefits and an empty recruitment association withou
   fireEvent.click(screen.getByRole('tab', { name: '招聘来源' }));
   expect(await screen.findByText('历史计划甲、历史计划乙')).toBeInTheDocument();
   expect(await screen.findByText('暂无已关联的招聘来源')).toBeInTheDocument();
+});
+
+it('uses independent nullable projections even when both old finance codes are granted', async () => {
+  const caps = { ...capabilities, operations: { ...capabilities.operations,
+    'annotation.view_bank_accounts': true, 'payroll.view_current_position_costs': true,
+  } };
+  get.mockResolvedValue(ok({ ...person, benefits: { bank: { attachment_url: bankFile } } }));
+  page('/people/7', caps);
+  await screen.findByRole('tab', { name: '基本资料' });
+  expect(screen.queryByRole('tab', { name: '银行资料' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('tab', { name: '薪资与保障' })).not.toBeInTheDocument();
+
+  get.mockResolvedValue(ok({ ...person, benefits: { bank_accounts: [], benefits: null } }));
+  fireEvent(window, new Event(PERMISSIONS_CHANGED_EVENT));
+  fireEvent.click(await screen.findByRole('tab', { name: '银行资料' }));
+  expect(screen.getByText('银行名称')).toBeVisible();
+  expect(screen.queryByRole('link', { name: '查看银行卡附件' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('tab', { name: '薪资与保障' })).not.toBeInTheDocument();
+
+  get.mockResolvedValue(ok({ ...person, benefits: { bank_accounts: null, benefits: { salary: '7185.50' } } }));
+  fireEvent(window, new Event(PERMISSIONS_CHANGED_EVENT));
+  fireEvent.click(await screen.findByRole('tab', { name: '薪资与保障' }));
+  expect(screen.getByText('7185.50')).toBeVisible();
+  expect(screen.queryByRole('tab', { name: '银行资料' })).not.toBeInTheDocument();
+});
+
+it('drops sensitive rows and links during a detail reload and ignores its reply after revocation', async () => {
+  let finishReload!: (value: ReturnType<typeof ok>) => void;
+  const summaryOnly = { ...person, benefits: { bank_accounts: [{ ...personWithBenefits.benefits.bank_accounts[0],
+    account_number: '****8901', attachment: null, attachment_url: null }], benefits: null } };
+  get.mockResolvedValueOnce(ok(personWithBenefits))
+    .mockImplementationOnce(() => new Promise(resolve => { finishReload = resolve; }))
+    .mockResolvedValue(ok(summaryOnly));
+  post.mockResolvedValueOnce(ok(personWithBenefits.feishu_source));
+  page('/people/7');
+  fireEvent.click(await screen.findByRole('tab', { name: '银行资料' }));
+  expect(screen.getByRole('link', { name: '查看银行卡附件' })).toHaveAttribute('href', bankFile);
+  fireEvent.click(screen.getByRole('tab', { name: '薪资与保障' }));
+  expect(screen.getByText('6000')).toBeVisible();
+  fireEvent.click(screen.getByRole('tab', { name: '飞书来源' }));
+  fireEvent.click(screen.getByRole('button', { name: '刷新飞书来源' }));
+  await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+  function expectStaleValuesCleared() {
+    expect(screen.queryByRole('tab', { name: '薪资与保障' })).not.toBeInTheDocument();
+    expect(screen.queryByText('******1234')).not.toBeInTheDocument();
+    expect(screen.queryByText('6000')).not.toBeInTheDocument();
+    expect(document.querySelector(`a[href="${bankFile}"]`)).toBeNull();
+  }
+  expect(screen.queryByRole('tab', { name: '银行资料' })).not.toBeInTheDocument();
+  expectStaleValuesCleared();
+  fireEvent(window, new Event(PERMISSIONS_CHANGED_EVENT));
+  fireEvent.click(await screen.findByRole('tab', { name: '银行资料' }));
+  await act(async () => finishReload(ok(personWithBenefits)));
+  expect(screen.getByText('****8901')).toBeVisible();
+  expectStaleValuesCleared();
+});
+
+it('discards the previous person and their pending source refresh when the person changes', async () => {
+  let finishRefresh!: (value: ReturnType<typeof ok>) => void;
+  let finishNextPerson!: (value: ReturnType<typeof ok>) => void;
+  get.mockResolvedValueOnce(ok(personWithBenefits))
+    .mockImplementationOnce(() => new Promise(resolve => { finishNextPerson = resolve; }));
+  post.mockImplementationOnce(() => new Promise(resolve => { finishRefresh = resolve; }));
+  const detail = (id: number) => <AppProviders><PersonDetailPage id={id} capabilities={capabilities} navigate={navigate} /></AppProviders>;
+  const view = render(detail(7));
+  fireEvent.click(await screen.findByRole('tab', { name: '飞书来源' }));
+  expect(screen.getByText('6000')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '刷新飞书来源' }));
+  view.rerender(detail(8));
+  expect(screen.queryByRole('heading', { name: person.name })).not.toBeInTheDocument();
+  expect(screen.queryByRole('tab', { name: '银行资料' })).not.toBeInTheDocument();
+  expect(screen.queryByText('6000')).not.toBeInTheDocument();
+  await act(async () => finishNextPerson(ok({ ...person, person_id: 8, name: '第二位员工' })));
+  await act(async () => finishRefresh(ok(personWithBenefits.feishu_source)));
+  expect(screen.getByRole('heading', { name: '第二位员工' })).toBeVisible();
+  expect(screen.queryByRole('tab', { name: '薪资与保障' })).not.toBeInTheDocument();
+  expect(get).toHaveBeenCalledTimes(2);
 });
 
 it('shows already matched onboarding submissions on first open', async () => {
@@ -844,14 +912,7 @@ it('formats feishu_source values, dates, attachments, and bank source references
       ],
     },
   }));
-  page('/people/7', {
-    ...capabilities,
-    operations: {
-      ...capabilities.operations,
-      'annotation.view_bank_accounts': true,
-      'payroll.view_current_position_costs': true,
-    },
-  });
+  page('/people/7');
   fireEvent.click(await screen.findByRole('tab', { name: '银行资料' }));
   expect(await screen.findByText('飞书人员主库 · 中国银行卡号')).toBeInTheDocument();
   expect(screen.getByText('来源 1（飞书人员主库 · 中国银行卡号）')).toBeInTheDocument();

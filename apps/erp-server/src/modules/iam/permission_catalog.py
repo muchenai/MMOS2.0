@@ -2,6 +2,10 @@
 
 from dataclasses import dataclass, replace
 
+from erp_server.person_sensitive_permissions import (
+    PERSON_SENSITIVE_CODES,
+    PERSON_SENSITIVE_PERMISSIONS,
+)
 from erp_server.project_member_catalog import DELEGATION_PERMISSIONS
 
 from .finance_field_catalog import (
@@ -344,6 +348,16 @@ BUSINESS_CATALOG = {
         ("department", "department_tree", "departments", "all"),
         "integrated",
     ),
+    **{
+        f"hr.{code}": PermissionDefinition(
+            name,
+            "person",
+            code,
+            ("self", "department", "department_tree", "departments", "people", "all"),
+            "integrated",
+        )
+        for code, name in PERSON_SENSITIVE_PERMISSIONS
+    },
     "hr.export_employmentcontracts": PermissionDefinition(
         "下载或导出人员合同原件", "employment_contract", "export", ("all",), "integrated"
     ),
@@ -703,10 +717,22 @@ def business_permission_dependencies(permission_code: str) -> tuple[str, ...]:
         "hr.retry_recruitment_request",
     }:
         return ("hr.view_recruitment_requests",)
-    if permission_code == "hr.maintain_monthly_cost_label":
+    if permission_code == "hr.record_renewal_salary":
+        return (
+            "hr.view_people",
+            "hr.view_employmentcontract",
+            "hr.change_employmentcontract",
+            "hr.view_employmentcontract_original",
+        )
+    if (
+        permission_code in PERSON_SENSITIVE_CODES
+        or permission_code == "hr.maintain_monthly_cost_label"
+    ):
         return ("hr.view_people",)
     if permission_code == "payroll.maintain_cost_grade_rates":
         return ("payroll.view_position_costs",)
+    if permission_code == "annotation.view_project_cost_details":
+        return ("annotation.view_operating_cost",)
     if permission_code in REFINED_DEPENDENCIES:
         return REFINED_DEPENDENCIES[permission_code]
     if permission_code == "annotation.view_project_incentive_plans":
@@ -957,6 +983,13 @@ BUSINESS_CATALOG.update(
         code: PermissionDefinition(name, obj, action, scopes, "integrated")
         for code, name, obj, action, scopes in REFINED_DEFINITIONS
     }
+)
+BUSINESS_CATALOG["annotation.view_project_cost_details"] = PermissionDefinition(
+    "查看项目人员成本明细",
+    "operating_amount",
+    "view_project_cost_details",
+    ("self", "all"),
+    "integrated",
 )
 
 BUSINESS_CATALOG[FINANCE_WORKSPACE] = PermissionDefinition(

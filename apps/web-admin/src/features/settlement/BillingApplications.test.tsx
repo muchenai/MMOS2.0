@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
+import { ConfigProvider } from 'antd';
 import { AppProviders } from "../../app/AppProviders";
 import { fullFinanceAccess } from "../../test/financeFixtures";
 import { fillDateInput } from "../../test/dateInput";
@@ -23,6 +24,45 @@ it("submits three accepted batches as one previewed PMO application", async () =
   await waitFor(() => expect(post).toHaveBeenCalledOnce());
   expect(post.mock.calls[0][1].body.items).toEqual([1, 2, 3].map(acceptance_id => ({ acceptance_id, version: 2 })));
 });
+it("discards a cancelled note for the same batch, another batch and another customer", async () => {
+  get.mockResolvedValue(ok({ count: 3, items: members.map((row, i) => i < 2 ? row : { ...row, customer_id: 8, customer_name: "另一客户" }) }));
+  render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}><BillingCandidates allowed navigate={vi.fn()} /></ConfigProvider></AppProviders>);
+  const check = (id: number) => fireEvent.click(within(screen.getByRole('row', { name: new RegExp(`\\bA${id}\\b`) })).getByRole('checkbox'));
+  await screen.findByText('A1');
+  check(1);
+  for (const [previous, next] of [[1, 1], [1, 2], [2, 3]]) {
+    fireEvent.click(screen.getByRole('button', { name: '预览开票申请' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByLabelText('申请说明')).toHaveValue('');
+    fireEvent.change(dialog.getByLabelText('申请说明'), { target: { value: `仅限批次 ${previous}` } });
+    fireEvent.click(dialog.getByRole('button', { name: /^取\s*消$/ }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    if (previous !== next) { check(previous); check(next); }
+  }
+  fireEvent.click(screen.getByRole('button', { name: '预览开票申请' }));
+  expect(within(await screen.findByRole('dialog')).getByText('另一客户')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '确认提交申请' }));
+  await waitFor(() => expect(post).toHaveBeenCalledOnce());
+  expect(post.mock.calls[0][1].body).toMatchObject({ items: [{ acceptance_id: 3, version: 2 }], reason: '' });
+});
+
+it("retries an unchanged failed application with its original note and idempotency key", async () => {
+  get.mockResolvedValue(ok({ count: 1, items: [members[0]] }));
+  post.mockRejectedValueOnce(new Error('网络中断'));
+  render(<AppProviders><BillingCandidates allowed navigate={vi.fn()} /></AppProviders>);
+  fireEvent.click(within((await screen.findByText('A1')).closest('tr')!).getByRole('checkbox'));
+  fireEvent.click(screen.getByRole('button', { name: '预览开票申请' }));
+  fireEvent.change(screen.getByLabelText('申请说明'), { target: { value: '本批次说明' } });
+  const submit = screen.getByRole('button', { name: '确认提交申请' });
+  fireEvent.click(submit);
+  await screen.findByText('网络中断');
+  expect(screen.getByLabelText('申请说明')).toHaveValue('本批次说明');
+  fireEvent.click(submit);
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+  expect(post.mock.calls[0][1].body).toMatchObject({ reason: '本批次说明', idempotency_key: expect.any(String) });
+  expect(post.mock.calls[1]).toEqual(post.mock.calls[0]);
+});
+
 it("does not query PMO candidates without explicit operation permission", () => {
   render(<AppProviders><BillingCandidates allowed={false} navigate={vi.fn()} /></AppProviders>);
   expect(get).not.toHaveBeenCalled();

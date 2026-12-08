@@ -16,6 +16,7 @@ export function CashRefundDialog({ entry, kind, onSaved, onClose, onDenied }: Ca
   const mutation = useMutation(onDenied);
   const attempt = useRef<{ content: string; key: string } | undefined>(undefined);
   const availableKey = kind === "REFUND" ? "refundable_amount" : "repayable_amount";
+  const available = entry.field_access?.[availableKey]?.read === "full" ? cashCents(entry[availableKey]) : null;
   const approvalLines = (entry.allocations ?? []).filter(line => line.finance_approval_id);
   return <Modal open centered title={kind === "REFUND" ? "登记退款" : "登记借款归还"} width={680} footer={null} onCancel={() => { if (!mutation.pending) onClose(); }} mask={{ closable: false }} styles={{ body: { maxHeight: "70vh", overflowY: "auto" } }}>
     <Typography.Paragraph>原流水 #{entry.id} · 本次按实际资金发生日期登记。</Typography.Paragraph>
@@ -30,7 +31,10 @@ export function CashRefundDialog({ entry, kind, onSaved, onClose, onDenied }: Ca
     }, onSaved)}>
       <BankAccountField disabled={mutation.pending} />
       <Form.Item name="business_date" label="实际收付日期" rules={[{ required: true }]}><DateInput /></Form.Item>
-      <Form.Item name="amount" label="实际金额（元）" rules={moneyRules}><Input inputMode="decimal" /></Form.Item>
+      <Form.Item name="amount" label="实际金额（元）" validateFirst rules={[...moneyRules, { validator: async (_, value) => {
+        const amount = cashCents(value);
+        if (available !== null && amount !== null && amount > available) throw new Error(kind === "REFUND" ? "实际金额不能超过剩余可退金额" : "实际金额不能超过剩余可还金额");
+      } }]}><Input inputMode="decimal" /></Form.Item>
       {approvalLines.length > 0 && <><Typography.Title level={5}>退回原付款分配</Typography.Title><Form.List name="return_allocations">{fields => fields.map(field => <div className="cash-allocation" key={field.key}>
         <Typography.Paragraph>{approvalLines[field.name]?.business?.label || "原审批付款"}</Typography.Paragraph>
         <Form.Item name={[field.name, "original_allocation_id"]} hidden><Input /></Form.Item>

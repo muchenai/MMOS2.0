@@ -5,20 +5,23 @@ import re
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from django.db.models import Exists, OuterRef, Q
 from django.db.models.fields.json import KeyTextTransform
 from ninja.errors import HttpError
 
+from modules.iam import services as iam
 from modules.integration import services as integration_services
 from modules.organization import services as organization_services
 from modules.organization.models import Organization
 
 from ..candidate_fields import canonical_snapshot
-from ..models import OnboardingMaterialIntake, TrainingCheckout
+from ..models import CandidateSourceRecord, OnboardingMaterialIntake, TrainingCheckout
 from .candidate_profile import (
+    candidate_salary_person_id,
     detail_groups,
     onboarding_summary,
-    profile_permissions,
+    salary_source_matches,
     visible_snapshot,
 )
 from .candidate_training import (
@@ -143,6 +146,13 @@ def _row(
     )
     formal = _is_formal(candidate)
     source = candidate.formal_source if formal else None
+    source_result = canonical_snapshot(source.snapshot).get("training_result") if source else None
+    if (
+        source_result is not None
+        and not isinstance(source_result, str)
+        and iam.business_permissions_enabled()
+    ):
+        source_result = None
     training = details.get("local_training", {})
     first, second = training.get("day_1", {}), training.get("day_2", {})
     third = training.get("day_3", {})
@@ -194,9 +204,7 @@ def _row(
         "id": candidate.pk,
         "training_flow": details.get("training_flow", "legacy"),
         "configured_training_days": configured_training_days,
-        "source_training_result": canonical_snapshot(source.snapshot).get("training_result")
-        if source
-        else None,
+        "source_training_result": source_result,
         "project_training": project_training,
         "formal": formal,
         "source_record_id": source.record_id if source else candidate.source_key,
@@ -411,7 +419,12 @@ def candidate_detail(actor, candidate_id, *, refresh_source=False):
     snapshot = canonical_snapshot(source.snapshot) if source else {}
     read = {"state": "cached", "read_at": source.last_success_at if source else None}
     mapping_version = source.mapping_version if source else None
+    live_salary = False
     if refresh_source and source:
+        requested_person_id = None
+        live_identity_matches = False
+        if iam.business_permissions_enabled():
+            requested_person_id = candidate_salary_person_id(actor, candidate)
         try:
             live = integration_services.read_candidate_source(source.source, source.record_id)
             latest = live["snapshot"]
@@ -425,6 +438,7 @@ def candidate_detail(actor, candidate_id, *, refresh_source=False):
                 for key in ("name", "recruitment_number")
             ):
                 raise ValueError("candidate_identity_conflict")
+            live_identity_matches = salary_source_matches(candidate, latest)
             snapshot = {**snapshot, **latest}
             mapping_version = live["mapping_version"]
             read = {"state": "live", "read_at": live["read_at"]}
@@ -437,12 +451,29 @@ def candidate_detail(actor, candidate_id, *, refresh_source=False):
                 if re.fullmatch(r"candidate_[a-z_]{1,64}", code)
                 else "candidate_source_unavailable",
             }
-        # Re-check current authorization after the external request.
-        actor = get_user_model().objects.get(pk=actor.pk)
-        rows, scope = _candidate_query(actor)
-        candidate = rows.filter(pk=candidate_id).first()
-        if candidate is None:
-            raise PermissionDenied
+        with transaction.atomic():
+            # Pin the source we actually read. The row lock also clears GET-scoped IAM
+            # decisions made before I/O, including grants that expired without a write.
+            same_source = CandidateSourceRecord.objects.select_for_update().filter(
+                pk=source.pk,
+                candidate_id=candidate_id,
+                source=source.source,
+                record_id=source.record_id,
+            )
+            if not same_source.exists():
+                raise PermissionDenied
+            actor = get_user_model().objects.get(pk=actor.pk)
+            rows, scope = _candidate_query(actor)
+            candidate = rows.filter(pk=candidate_id).first()
+            if candidate is None:
+                raise PermissionDenied
+            source = candidate.formal_source
+            live_salary = (
+                requested_person_id is not None
+                and live_identity_matches
+                and salary_source_matches(candidate, snapshot)
+                and candidate_salary_person_id(actor, candidate) == requested_person_id
+            )
     from .project_training_periods import current_policy_days_map
 
     policy_days = (
@@ -468,9 +499,22 @@ def candidate_detail(actor, candidate_id, *, refresh_source=False):
         material_intake_id=intake_ids.get(candidate.pk),
         material_intake_loaded=True,
     )
-    attachments, salary = profile_permissions(actor, scope)
+    attachments = scope is None and actor_perms["material_review"]
+    granular = iam.business_permissions_enabled()
+    if granular:
+        salary = (
+            live_salary
+            if refresh_source and source
+            else candidate_salary_person_id(actor, candidate) is not None
+        )
+    else:
+        salary = actor.has_perm("payroll.view_current_position_costs")
     values = visible_snapshot(
-        snapshot, candidate_id=candidate_id, attachments=attachments, salary=salary
+        snapshot,
+        candidate_id=candidate_id,
+        attachments=attachments,
+        salary=salary,
+        granular=granular,
     )
     summary = onboarding_summary(actor, candidate, row)
     return {
@@ -489,7 +533,13 @@ def candidate_detail(actor, candidate_id, *, refresh_source=False):
             training_scope_review_version(candidate) if source and row["can_assign_scope"] else None
         ),
         "detail_groups": detail_groups(
-            candidate, row, values, attachments=attachments, salary=salary, onboarding=summary
+            candidate,
+            row,
+            values,
+            attachments=attachments,
+            salary=salary,
+            onboarding=summary,
+            granular=granular,
         ),
     }
 
@@ -501,7 +551,7 @@ def candidate_attachment(actor, candidate_id, field, key):
 
     rows, scope = _candidate_query(actor)
     candidate = rows.filter(pk=candidate_id).first()
-    if candidate is None or not profile_permissions(actor, scope)[0]:
+    if candidate is None or scope is not None or not permits_material_review(actor):
         raise PermissionDenied
     if field not in ATTACHMENT_KEYS or not _is_formal(candidate):
         raise HttpError(404, "未找到候选人附件")
@@ -512,6 +562,10 @@ def candidate_attachment(actor, candidate_id, field, key):
         raise HttpError(503, "候选人附件暂时无法读取，请刷新详情后重试") from None
     actor = get_user_model().objects.get(pk=actor.pk)
     rows, scope = _candidate_query(actor)
-    if not rows.filter(pk=candidate_id).exists() or not profile_permissions(actor, scope)[0]:
+    if (
+        not rows.filter(pk=candidate_id).exists()
+        or scope is not None
+        or not permits_material_review(actor)
+    ):
         raise PermissionDenied
     return result

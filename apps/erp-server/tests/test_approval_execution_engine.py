@@ -811,7 +811,8 @@ def test_personal_information_bank_source_keeps_versions_and_distinct_accounts(e
     settings.HR_BANK_ACCOUNT_LOOKUP_KEY = "synthetic-only-" * 4
     person = execution["person"]
     grant_operation(person, "hr.view_people", "all")
-    grant_operation(person, "annotation.view_bank_accounts", "all")
+    grant_operation(person, "hr.view_person_bank_summary", "all")
+    details = grant_operation(person, "hr.view_person_bank_details", "all")
     grant_operation(person, "hr.view_person_material_attachments", "all")
     first_card = "1020000000000001"
     second_card = "2020000000000001"
@@ -840,6 +841,14 @@ def test_personal_information_bank_source_keeps_versions_and_distinct_accounts(e
     assert all(row["has_attachment"] for row in accounts[0]["source_details"])
     assert first_card not in repr(accounts)
     assert "secret=test" not in repr(accounts)
+    details.delete()
+    summaries = services.person_bank_accounts(execution["user"], person.pk)
+    assert len(summaries) == 2 and len(summaries[0]["source_details"]) == 2
+    assert all(
+        not source["has_attachment"] and source["attachments"] == []
+        for row in summaries
+        for source in row["source_details"]
+    )
     changes = BusinessOperation.objects.filter(action="person_information.applied")
     assert changes.count() == 3
     assert first_card not in repr(list(changes.values("before", "after")))

@@ -720,6 +720,7 @@ BUSINESS_ACTIONS = {
     "onboarding.local_registered",
     "person.historical_imported",
     "feishu_mapping.saved",
+    "feishu_mapping.synced_from_sso",
     "feishu_directory.requested",
     "feishu_directory.previewed",
     "feishu_directory.failed",
@@ -792,6 +793,7 @@ BUSINESS_ACTIONS = {
     "assignment.changed",
     "assignment.history_saved",
     "person_link.created",
+    "person_link.auto_created_on_sso",
     "customer.created",
     "customer.updated",
     "customer.deleted",
@@ -1027,6 +1029,7 @@ def record_business_operation(
         ("contract_renewal.discovery_updated", "contract_renewal"),
         ("contract_renewal.signing_updated", "contract_renewal"),
         ("feishu_personal_attendance.refreshed", "feishu_personal_attendance_read"),
+        ("feishu_mapping.synced_from_sso", "feishu_person_mapping"),
         ("employment_contract.terminated_by_exit", "employment_contract"),
         ("employment_contract.exit_link_failed", "employment_contract"),
         ("employment_contract.direct_launch_claimed", "employment_contract"),
@@ -1159,6 +1162,25 @@ BUSINESS_ACTIONS.add("approval.quotation_policy_published")
 BUSINESS_FIELDS["project"].update({"project_origin", "historical_import_metadata"})
 BUSINESS_FIELDS["historical_project_import_batch"] = {"created_count", "fingerprint"}
 BUSINESS_ACTIONS.update({"project.historical_imported", "historical_project_import.confirmed"})
+BUSINESS_FIELDS["historical_output_import_batch"] = {
+    "projects",
+    "created_facts",
+    "updated_facts",
+    "created_external_subjects",
+    "created_participations",
+    "fingerprint",
+}
+BUSINESS_ACTIONS.add("historical_output_import.confirmed")
+BUSINESS_FIELDS["historical_weekly_import_batch"] = {
+    "projects",
+    "created_reports",
+    "created_events",
+    "calculated_succeeded",
+    "calculated_failed",
+    "reconciled_work_items_done",
+    "fingerprint",
+}
+BUSINESS_ACTIONS.add("historical_weekly_import.confirmed")
 
 
 BUSINESS_FIELDS["position_cost_import"] = {"created_count", "unchanged_count", "digest"}

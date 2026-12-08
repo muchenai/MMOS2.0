@@ -979,6 +979,13 @@ def complete_contract_renewal_from_contract(
         if person is None:
             raise HttpError(404, "续签记录不存在")
         current_stage = _text_value(_fact(details, "stage", "renewal_status", "process_status"))
+        supplies_salary = salary_amount is not None or salary_unit is not None
+        granular = iam.business_permissions_enabled()
+        if supplies_salary and granular:
+            from ..services import can_access_person_sensitive_field
+
+            if not can_access_person_sensitive_field(actor, person.pk, "hr.record_renewal_salary"):
+                raise PermissionDenied
         if current_stage == "已完成":
             if (
                 _int_value(details.get("new_contract_id") or details.get("contract_id"))
@@ -1033,11 +1040,11 @@ def complete_contract_renewal_from_contract(
         }:
             raise HttpError(409, "所选合同不能作为本轮续签完成依据")
         salary = contract_details.get("salary_snapshot") or {}
-        if salary_amount is not None or salary_unit is not None:
-            from .renewal_detail import _scope
+        if supplies_salary:
             from .renewal_signing_basis import salary_amount as validate_salary_amount
 
-            if not _scope(actor, "payroll.view_current_position_costs", person.pk):
+            # Manual salary entry previously required a granular business grant even in LEGACY.
+            if not granular:
                 raise PermissionDenied
             unit = salary_unit.strip() if isinstance(salary_unit, str) else ""
             if not unit or len(unit) > 32:

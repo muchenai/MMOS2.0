@@ -352,16 +352,11 @@ def test_individual_output_amounts_require_quote_when_rows_include_billable_quan
     assert all((row["value"] is not None) is with_quote for row in rows)
 
 
-def test_payroll_qualification_with_only_delegated_cost_cannot_read_individual_pay(
-    member, monkeypatch
-):
-    from modules.annotation.use_cases.operations import cost_visibility, project_costs
-
+def test_payroll_qualification_with_only_delegated_cost_cannot_read_individual_pay(member):
     ctx = member
     allow(ctx, ctx.project, "cost")
-    # Isolate the separate payroll qualification from the business grants of a superuser.
-    monkeypatch.setattr(cost_visibility, "can_manage_position_costs", lambda actor: True)
-    monkeypatch.setattr(project_costs, "can_manage_position_costs", lambda actor: True)
+    # Even with the standalone detail grant, delegated-only cost access cannot read personnel rows.
+    grant_operation(ctx.person, "annotation.view_project_cost_details", "all")
     cost = read(ctx, f"/projects/{ctx.project.pk}/cost-profit")
     assert cost["totals"]["cost"]["value"] == "262"
     assert not cost["can_view_details"] and not cost["rows"] and cost["row_count"] == 0

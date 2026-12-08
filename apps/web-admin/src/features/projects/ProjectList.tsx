@@ -42,7 +42,7 @@ const columnLabels: Record<ProjectColumnKey, string> = {
   customer_type: "客户类型", customer_poc: "客户POC", customer_pm: "客户PM", resource_bp: "资源BP",
   project_group: "项目群",
   acceptance_summary: "验收进度", invoice_status: "开票进度", receipt_status: "回款进度", overdue_amount: "逾期未收（元）",
-  project_code: "项目编号", project_name: "项目名称",
+  project_code: "项目编号", project_name: "项目名称", is_subproject: "是否子项目",
   pricing_method: "计价方式", unit_price: "价格", pm_name: "PM", business_type: "任务类型", status: "项目状态",
   signing_summary: "签单情况",
   confidentiality_level: "密级", risk_level: "风险等级",
@@ -54,6 +54,7 @@ type Filters = {
   invoice_status?: ("UNINVOICED" | "PARTIAL" | "INVOICED")[];
   receipt_status?: ("UNPAID" | "PARTIAL" | "PAID")[];
   overdue_only?: boolean;
+  project_type?: NonNullable<ProjectQuery["project_type"]>;
   status?: ProjectStatusFilter[];
   customer?: string[];
   pm?: string[];
@@ -130,6 +131,7 @@ export function ProjectList({ manageAll, navigate, userId, canViewFinance = fals
     const query: ProjectQuery = { search, offset: (page - 1) * 20, limit: 20 };
     query.pending_acceptance = filters.pending_acceptance;
     query.overdue_only = filters.overdue_only;
+    query.project_type = filters.project_type;
     if (filters.status?.length === 1) query.status = filters.status[0];
     else if (filters.status?.length) query.statuses = filters.status;
     if (canViewFinance && filters.invoice_status?.length === 1) query.invoice_status = filters.invoice_status[0];
@@ -164,6 +166,17 @@ export function ProjectList({ manageAll, navigate, userId, canViewFinance = fals
     { key: "overdue_amount", title: "逾期未收（元）", dataIndex: "overdue_amount", render: (value: string | null) => value === null || value === undefined ? "—" : <ValueTag label={value} tone={Number(value) > 0 ? "error" : "neutral"} /> },
     { key: "project_code", title: "项目编号", dataIndex: "project_code", fixed: "left", render: (value: string) => <CodeValue value={value} /> },
     projectNameColumn,
+    {
+      key: "is_subproject",
+      title: "是否子项目",
+      width: 100,
+      render: (_: unknown, row: Project) =>
+        row.project_type === "SUBPROJECT"
+          ? <ValueTag label="是" tone="purple" />
+          : row.project_type === "ORDINARY"
+            ? <ValueTag label="否" tone="neutral" />
+            : <ValueTag label="—" />,
+    },
     { key: "pricing_method", title: "计价方式", render: (_: unknown, row: Project) => row.quotation_summary === null ? "—" : row.quotation_summary?.pricing_method ?? "未报价" },
     { key: "unit_price", title: "价格", render: (_: unknown, row: Project) => displayPrice(row.quotation_summary) },
     ...(["customer_type", "customer_poc", "customer_pm", "resource_bp"] as const).map(key => ({ key, title: columnLabels[key], dataIndex: key, render: key === "customer_type" ? customerTypeLabel : contactNames })),
@@ -256,6 +269,19 @@ export function ProjectList({ manageAll, navigate, userId, canViewFinance = fals
           </div>
           <div className="project-filter-field"><span>密级</span>
             <ProjectFilterSelect kind="security" label="密级" value={draftFilters.security} selectedOptions={draftFilterOptions.security} onChange={(value, options) => updateDraftFilterOptions("security", value, options)} />
+          </div>
+          <div className="project-filter-field"><span>是否子项目</span>
+            <Select
+              aria-label="是否子项目"
+              placeholder="全部项目"
+              allowClear
+              options={[
+                { value: "SUBPROJECT", label: "是（子项目）" },
+                { value: "ORDINARY", label: "否（主项目）" },
+              ]}
+              value={draftFilters.project_type}
+              onChange={(value) => updateDraftFilter("project_type", value)}
+            />
           </div>
         </section>
         <section aria-label="验收与财务条件" className="project-filter-secondary">

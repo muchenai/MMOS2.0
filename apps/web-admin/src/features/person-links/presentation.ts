@@ -8,7 +8,7 @@ export const refreshLabels = { NOT_REQUESTED: '未请求', PENDING: '等待刷�
 const errorLabels: Record<string, string> = {
   MISSING_EMPLOYEE_NO: '缺少工号，请先核实人员主库',
   EMPLOYEE_NO_MISMATCH: '工号不一致，请人工核实两侧人员资料',
-  NAME_MISMATCH: '姓名不一致，请人工核实；不能越过此异常关联',
+  NAME_MISMATCH: '历史核验记录：姓名不一致，当前已按工号核验，请重新预检',
   APP_NOT_VISIBLE: '当前应用未找到该人员或不可见，请核实应用通讯录范围',
   NOT_FOUND: '当前应用未找到该人员或不可见，请核实应用通讯录范围',
   DUPLICATE_EMPLOYEE_NO: '当前应用中工号重复，请先核实候选人员',

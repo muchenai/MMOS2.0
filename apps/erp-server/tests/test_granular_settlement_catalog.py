@@ -230,9 +230,14 @@ LATER_OPERATION_CODES = frozenset(
         "hr.view_people_dashboard",
         "hr.view_person_material_attachments",
         "hr.view_person_sensitive_profile",
+        "hr.view_person_salary",
+        "hr.record_renewal_salary",
+        "hr.view_person_bank_summary",
+        "hr.view_person_bank_details",
         "hr.sync_person_attendance",
         "hr.import_assignment_history",
         "hr.maintain_monthly_cost_label",
+        "annotation.view_project_cost_details",
         # Organization maintenance.
         "organization.view_work_locations",
         "organization.create_work_location",
@@ -396,7 +401,7 @@ def test_catalog_extends_43_operations_without_automatic_grants():
     assert len(BASE_BUSINESS_CODES) == 100
     assert "annotation.void_project" not in BUSINESS_CATALOG
     assert len(QUOTATION_AMENDMENT_SCOPES) == 5
-    assert len(LATER_OPERATION_CODES) == 91
+    assert len(LATER_OPERATION_CODES) == 96
     # Field-level finance codes are pinned by test_finance_field_permissions.
     assert len(FINANCE_PERMISSION_CODES) == 392
     assert all(
@@ -457,11 +462,14 @@ def test_catalog_extends_43_operations_without_automatic_grants():
         "approval.configure_project_approval",
         "approval.reassign_project_approval",
     }
-    assert len(BUSINESS_CATALOG) == 647
+    assert len(BUSINESS_CATALOG) == 652
     # 审批只读查询也已接入；回写与重试仍 pending，接入不代表自动授权。
-    assert sum(item.integration_status == "integrated" for item in BUSINESS_CATALOG.values()) == 645
+    assert sum(item.integration_status == "integrated" for item in BUSINESS_CATALOG.values()) == 650
     assert services.business_permission_dependencies("payroll.maintain_cost_grade_rates") == (
         "payroll.view_position_costs",
+    )
+    assert services.business_permission_dependencies("annotation.view_project_cost_details") == (
+        "annotation.view_operating_cost",
     )
     assert BUSINESS_CATALOG["integration.configure_hr_approvals"].supported_scopes == ("all",)
     child = BUSINESS_CATALOG["annotation.create_subproject"]

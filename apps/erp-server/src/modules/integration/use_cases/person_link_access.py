@@ -100,7 +100,6 @@ def _receipt_rows(profile, config):
         user_id="user_id",
         union_id="union_id",
         employee_no="person__employee_no",
-        name="person__name",
         company_id="person__company_id",
         person_type="person__person_type",
     )

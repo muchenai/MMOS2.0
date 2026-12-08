@@ -103,3 +103,94 @@ def test_project_filters_union_within_field_and_intersect_across_fields(output_f
 
     assert result["count"] == 2
     assert {item["project_id"] for item in result["items"]} == {f.project.pk, operating.pk}
+
+
+def test_projects_passes_and_validates_project_type_filter(monkeypatch):
+    actor = SimpleNamespace(is_active=True)
+    captured = {}
+
+    monkeypatch.setattr(
+        services,
+        "projects",
+        lambda received_actor, **query: captured.update(query) or {"count": 0, "items": []},
+    )
+    for project_type in ("SUBPROJECT", "ORDINARY"):
+        captured.clear()
+        response = TestClient(router).get(f"/projects?project_type={project_type}", auth=actor)
+        assert response.status_code == 200
+        assert captured["project_type"] == project_type
+
+    invalid = TestClient(router).get("/projects?project_type=INVALID", auth=actor)
+    assert invalid.status_code == 422
+
+
+def test_project_type_filter_separates_ordinary_and_subprojects_within_scope(output_fixture):
+    from django.contrib.auth import get_user_model
+    from ninja.errors import HttpError
+
+    from modules.hr.models import Person
+
+    f = output_fixture
+    f.actor.user_permissions.add(
+        Permission.objects.get(content_type__app_label="annotation", codename="view_project"),
+    )
+    f.project.status = "OPERATING"
+    f.project.is_legacy = False
+    f.project.project_origin = "HISTORICAL_IMPORT"
+    f.project.save(update_fields=["status", "is_legacy", "project_origin"])
+    own_sub = Project.objects.create(
+        project_code="FILTER-SUB-OWN",
+        project_name="本人子项目",
+        project_type="SUBPROJECT",
+        parent=f.project,
+        customer=f.project.customer,
+        pm=f.person,
+        status="OPERATING",
+        is_legacy=False,
+        project_origin="HISTORICAL_IMPORT",
+    )
+    other_person = Person.objects.create(
+        employee_no="FILTER-OTHER-PM",
+        name="其他PM",
+        status="ACTIVE",
+        employment_status="EMPLOYED",
+    )
+    other_sub = Project.objects.create(
+        project_code="FILTER-SUB-OTHER",
+        project_name="他人子项目",
+        project_type="SUBPROJECT",
+        parent=f.project,
+        customer=f.project.customer,
+        pm=other_person,
+        status="OPERATING",
+        is_legacy=False,
+        project_origin="HISTORICAL_IMPORT",
+    )
+
+    all_own = services.projects(f.actor)
+    assert {item["project_id"] for item in all_own["items"]} == {f.project.pk, own_sub.pk}
+
+    only_ordinary = services.projects(f.actor, project_type="ORDINARY")
+    assert only_ordinary["count"] == 1
+    assert [item["project_id"] for item in only_ordinary["items"]] == [f.project.pk]
+    assert only_ordinary["items"][0]["project_type"] == "ORDINARY"
+
+    only_sub = services.projects(f.actor, project_type="SUBPROJECT")
+    assert only_sub["count"] == 1
+    assert [item["project_id"] for item in only_sub["items"]] == [own_sub.pk]
+    assert only_sub["items"][0]["project_type"] == "SUBPROJECT"
+    assert other_sub.pk not in {item["project_id"] for item in only_sub["items"]}
+
+    pmo = get_user_model().objects.create_user(username="filter_pmo", password="x")
+    pmo.user_permissions.add(
+        Permission.objects.get(content_type__app_label="annotation", codename="view_project"),
+        Permission.objects.get(
+            content_type__app_label="annotation", codename="manage_all_projects"
+        ),
+    )
+    pmo_subs = services.projects(pmo, project_type="SUBPROJECT")
+    assert {item["project_id"] for item in pmo_subs["items"]} == {own_sub.pk, other_sub.pk}
+
+    with pytest.raises(HttpError) as exc_info:
+        services.projects(f.actor, project_type="INVALID")
+    assert exc_info.value.status_code == 422

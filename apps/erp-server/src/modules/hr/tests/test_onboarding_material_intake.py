@@ -584,7 +584,7 @@ def test_registered_material_cannot_be_rebound_after_duplicate_receipt(settings,
 
 
 @pytest.mark.django_db
-def test_submitted_material_masks_numbers_allows_unbound_attachments_and_avoids_native_date_input(
+def test_unbound_material_keeps_identity_mask_and_nonbank_files_and_avoids_native_date_input(
     settings,
 ):
     from tests.granular_helpers import (
@@ -607,6 +607,13 @@ def test_submitted_material_masks_numbers_allows_unbound_attachments_and_avoids_
     hr, hr_person = create_ready_actor(settings, suffix="unbound-material-hr")
     grant_operation(hr_person, "hr.review_onboarding_materials", "all")
     grant_operation(hr_person, "hr.view_person_material_attachments", "all")
+    for permission in (
+        "hr.view_people",
+        "hr.view_person_bank_summary",
+        "hr.view_person_bank_details",
+        "annotation.view_bank_accounts",
+    ):
+        grant_operation(hr_person, permission)
 
     restricted_hr, restricted_person = create_ready_actor(
         settings, suffix="unbound-material-restricted"
@@ -646,7 +653,10 @@ def test_submitted_material_masks_numbers_allows_unbound_attachments_and_avoids_
             "gender": "男",
             "has_previous_name": "0",
             "identity_number": "500101199901011234",
+            "bank": "其他银行",
             "bank_account": "6225880112345678",
+            "bank_branch": "未建档测试支行",
+            "bank_file": "synthetic-embedded-bank-file-reference",
         },
         {
             "identity_file": SimpleUploadedFile("id.pdf", payload, content_type="application/pdf"),
@@ -660,8 +670,11 @@ def test_submitted_material_masks_numbers_allows_unbound_attachments_and_avoids_
     detail = services.submitted_material_detail(hr, intake_id)
     field_values = {item["label"]: item["value"] for item in detail["fields"]}
     assert field_values["证件号码"] == "****1234"
-    assert field_values["银行卡号"] == "****5678"
-    assert detail["attachments"] == ["identity_file", "education_file", "bank_file"]
+    assert {"银行", "银行卡号", "开户行（其他银行请包含银行名称）"}.isdisjoint(field_values)
+    assert "6225880112345678" not in repr(detail) and "****5678" not in repr(detail)
+    assert "synthetic-embedded-bank-file-reference" not in repr(detail)
+    assert detail["bank_correction"] is None
+    assert detail["attachments"] == ["identity_file", "education_file"]
 
     restricted_detail = services.submitted_material_detail(restricted_hr, intake_id)
     assert restricted_detail["attachments"] == []
@@ -676,9 +689,12 @@ def test_submitted_material_masks_numbers_allows_unbound_attachments_and_avoids_
         return http_client
 
     client = login_client(hr)
-    for field in ("identity_file", "education_file", "bank_file"):
+    for field in ("identity_file", "education_file"):
         resp = client.get(reverse("onboarding-material-attachment", args=[intake_id, field]))
         assert resp.status_code == 200
+        assert b"".join(resp.streaming_content) == payload
+    bank_url = reverse("onboarding-material-attachment", args=[intake_id, "bank_file"])
+    assert client.get(bank_url).status_code == 403
 
     restricted_client = login_client(restricted_hr)
     assert (

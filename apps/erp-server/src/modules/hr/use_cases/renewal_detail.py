@@ -9,44 +9,55 @@ from modules.iam import services as iam
 
 from ..models import Person, RenewalSigningAttempt
 from .onboarding_access import permits_contract_action
-from .renewal_policy import record_person_id, renewal_round
+from .person_bank_accounts import _canonical, _full_card_number
+from .renewal_policy import record_person_id, renewal_round, renewal_stage
 
 
-def _scope(actor, code, person_id):
+def _can_view_sensitive_profile(actor, person_id):
     try:
-        if code in {"annotation.view_bank_accounts", "payroll.view_current_position_costs"}:
-            return iam.business_permission_scope(actor, code) == "all"
-        return Person.objects.filter(
-            iam.business_object_scope(actor, code).people_filter(), pk=person_id
-        ).exists()
+        scope = iam.business_object_scope(actor, "hr.view_person_sensitive_profile")
+        return Person.objects.filter(scope.people_filter(), pk=person_id).exists()
     except PermissionDenied:
         return False
 
 
 def can_read_renewal_original(actor, person_id):
-    return permits_contract_action(actor, "hr.view_employmentcontract_original") and all(
-        _scope(actor, code, person_id)
-        for code in (
-            "hr.view_person_sensitive_profile",
-            "annotation.view_bank_accounts",
-            "payroll.view_current_position_costs",
-        )
+    from ..services import can_access_person_sensitive_field
+
+    return (
+        permits_contract_action(actor, "hr.view_employmentcontract_original")
+        and _can_view_sensitive_profile(actor, person_id)
+        and can_access_person_sensitive_field(actor, person_id, "hr.view_person_salary")
+        and can_access_person_sensitive_field(actor, person_id, "hr.view_person_bank_details")
     )
 
 
 def execution_detail(actor, record, person):
+    from ..services import can_access_person_sensitive_field
+
     attempt = (
         RenewalSigningAttempt.objects.select_related("contract")
-        .filter(renewal=record, round_no=renewal_round(record.details))
+        .filter(renewal=record, round_no=renewal_round(record.details), person=person)
         .first()
     )
-    own = iam.active_person_id(actor) == person.pk
-    can_payroll = own or _scope(actor, "payroll.view_current_position_costs", person.pk)
-    can_profile = _scope(actor, "hr.view_person_sensitive_profile", person.pk)
-    can_bank = _scope(actor, "annotation.view_bank_accounts", person.pk)
+    granular = iam.business_permissions_enabled()
+    actor_person_id = iam.active_person_id(actor)
+    own = actor_person_id == person.pk
+    can_read_salary = own or (
+        granular and can_access_person_sensitive_field(actor, person.pk, "hr.view_person_salary")
+    )
+    can_profile = _can_view_sensitive_profile(actor, person.pk)
+    can_bank = granular and can_access_person_sensitive_field(
+        actor, person.pk, "hr.view_person_bank_details"
+    )
+    can_mask_bank = (
+        granular
+        and not can_bank
+        and can_access_person_sensitive_field(actor, person.pk, "hr.view_person_bank_summary")
+    )
     salary = record.details.get("salary_snapshot") or {}
     salary_issue = None
-    if not salary and can_payroll and record.details.get("stage") == "待员工确认":
+    if not salary and can_read_salary and record.details.get("stage") == "待员工确认":
         from .renewal_signing_basis import current_salary
 
         try:
@@ -73,6 +84,10 @@ def execution_detail(actor, record, person):
     ):
         allowed = (not private or can_profile) and (not bank or can_bank)
         value = context.get("materials", {}).get(key)
+        if key == "bank_account" and can_mask_bank:
+            number = _canonical(value)
+            if _full_card_number(number):
+                value, allowed = f"****{number[-4:]}", True
         fields.append(
             {
                 "key": key,
@@ -123,37 +138,57 @@ def execution_detail(actor, record, person):
     )
     can_manage = permits_contract_action(actor, "hr.change_employmentcontract")
     if not can_manage:
-        notices = [row for row in notices if row["recipient_id"] == iam.active_person_id(actor)]
+        notices = [row for row in notices if row["recipient_id"] == actor_person_id]
+    if granular:
+        for notice in notices:
+            notice["delivery_history"] = [
+                {
+                    key: event[key]
+                    for key in ("state", "at", "attempt", "issue")
+                    if key in event and isinstance(event[key], (str, int))
+                }
+                for event in (notice["delivery_history"] or [])
+                if isinstance(event, dict)
+            ]
     from .renewal_signing_basis import salary_basis_digest
 
     pdf_url = None
-    if attempt and attempt.contract and can_read_renewal_original(actor, person.pk):
+    if (
+        attempt
+        and attempt.contract
+        and attempt.contract.status == "ACTIVE"
+        and record_person_id(attempt.contract.details) == person.pk
+        and can_read_renewal_original(actor, person.pk)
+    ):
         from .local_onboarding_account import _archived_contract_path
 
         if _archived_contract_path(attempt.contract):
             pdf_url = f"/api/v1/hr/contract-renewals/{record.pk}/pdf"
     elif record.details.get("stage") == "已完成" and record.details.get("new_contract_id"):
         from ..models import EmploymentContract
+        from .historical_contracts import _may_read_original
         from .local_onboarding_account import _archived_contract_path
         from .onboarding_access import permits_historical_contract_read
 
-        if permits_historical_contract_read(actor) and permits_contract_action(
-            actor, "hr.view_employmentcontract_original"
-        ):
+        if permits_historical_contract_read(actor):
             contract = EmploymentContract.objects.filter(
                 pk=record.details["new_contract_id"],
                 status="ACTIVE",
                 details__source="hr_historical_material",
                 details__person_id=person.pk,
             ).first()
-            if contract and _archived_contract_path(contract):
+            if (
+                contract
+                and _may_read_original(actor, contract, person.pk)
+                and _archived_contract_path(contract)
+            ):
                 pdf_url = f"/api/v1/hr/historical-contracts/{contract.pk}/pdf?download=false"
 
     return {
         "salary_basis": salary_basis_digest(salary) if salary and own else None,
-        "salary_amount": salary.get("amount") if can_payroll else None,
-        "salary_unit": salary.get("unit") if can_payroll else None,
-        "salary_captured_at": salary.get("captured_at") if can_payroll else None,
+        "salary_amount": salary.get("amount") if can_read_salary else None,
+        "salary_unit": salary.get("unit") if can_read_salary else None,
+        "salary_captured_at": salary.get("captured_at") if can_read_salary else None,
         "salary_issue": salary_issue,
         "signing_fields": fields,
         "signing_attempt_state": attempt.state if attempt else None,
@@ -182,8 +217,11 @@ def execution_detail(actor, record, person):
         ],
         "can_manage_signing": can_manage
         and record.details.get("stage") in {"待发放合同", "签署中", "已完成"},
-        "can_record_manual_salary": can_manage
-        and _scope(actor, "payroll.view_current_position_costs", person.pk),
+        "can_record_manual_salary": granular
+        and can_manage
+        and renewal_stage(record.details) in {"待人事办理", "人事办理中"}
+        and permits_contract_action(actor, "hr.view_employmentcontract_original")
+        and can_access_person_sensitive_field(actor, person.pk, "hr.record_renewal_salary"),
     }
 
 
@@ -197,14 +235,14 @@ def renewal_pdf(actor, renewal_id, *, download=False, contract_id=None):
     ):
         raise PermissionDenied
     record = ContractRenewal.objects.filter(pk=renewal_id).first()
-    if (
-        record is None
-        or not _visible_people(actor).filter(pk=record_person_id(record.details)).exists()
-    ):
+    person_id = record_person_id(record.details) if record else None
+    if person_id is None or not _visible_people(actor).filter(pk=person_id).exists():
         raise HttpError(404, "未找到可查看的续签合同")
-    if not can_read_renewal_original(actor, record_person_id(record.details)):
+    if not can_read_renewal_original(actor, person_id):
         raise PermissionDenied
-    attempts = RenewalSigningAttempt.objects.select_related("contract").filter(renewal=record)
+    attempts = RenewalSigningAttempt.objects.select_related("contract").filter(
+        renewal=record, person_id=person_id
+    )
     attempt = (
         attempts.filter(contract_id=contract_id)
         if contract_id
@@ -212,7 +250,10 @@ def renewal_pdf(actor, renewal_id, *, download=False, contract_id=None):
     ).first()
     path = (
         _archived_contract_path(attempt.contract)
-        if attempt and attempt.contract and attempt.contract.status == "ACTIVE"
+        if attempt
+        and attempt.contract
+        and attempt.contract.status == "ACTIVE"
+        and record_person_id(attempt.contract.details) == person_id
         else None
     )
     if not path:

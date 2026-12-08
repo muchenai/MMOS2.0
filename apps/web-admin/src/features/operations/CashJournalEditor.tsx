@@ -91,7 +91,15 @@ export function CashJournalEditor({ allocation, unlink = false, approvalContext,
       try {
         const links = business ? cashAllocationInputs(rows) : [];
         if (new Set(rows.map(line => line.target?.value)).size !== links.length) { setValidation("同一业务请合并为一条关联"); return; }
-        const extra = { ...(values.bank_account_id ? { bank_account_id: values.bank_account_id } : {}), ...editablePayload(access, { ...(business ? {} : { purpose: values.purpose ?? defaultPurpose }), ...(values.evidence_reference ? { evidence_reference: values.evidence_reference.trim() } : {}), ...(values.transaction_reference ? { transaction_reference: values.transaction_reference.trim(), reference_scope: values.reference_scope.trim() } : {}) }) };
+        const reference = values.transaction_reference?.trim();
+        const extra = {
+          ...(values.bank_account_id ? { bank_account_id: values.bank_account_id } : {}),
+          ...editablePayload(access, {
+            ...(business ? {} : { purpose: values.purpose ?? defaultPurpose }),
+            ...(values.evidence_reference ? { evidence_reference: values.evidence_reference.trim() } : {}),
+            ...(reference ? { transaction_reference: reference, reference_scope: values.reference_scope.trim() } : {}),
+          }),
+        };
         if (entry && allocation) {
           const target = links[0];
           if (links.length !== 1 || !target?.finance_approval_id) { setValidation("请选择一条审批"); return; }
@@ -120,7 +128,14 @@ export function CashJournalEditor({ allocation, unlink = false, approvalContext,
       {isBusiness && !unlink && <CashBusinessAllocations maxRows={allocation ? 1 : undefined} direction={direction} disabled={mutation.pending} onDenied={onDenied} />}
       {isBusiness && !unlink && <Typography.Paragraph className="cash-allocation-total" role="status">本次关联：{total === null ? "待填写" : `${cashMoney(total)} 元`}；保存后未关联：{available === null || total === null || total > available ? "—" : `${cashMoney(available - total)} 元`}</Typography.Paragraph>}
       {!entry && canEditField(access, "evidence_reference") && <Form.Item name="evidence_reference" label="收付依据" rules={[{ required: !isBusiness, whitespace: true, message: "请填写实际收付依据" }]}><Input.TextArea maxLength={1000} rows={2} disabled={mutation.pending} /></Form.Item>}
-      {!entry && canEditField(access, "transaction_reference") && canEditField(access, "reference_scope") && <><Form.Item name="transaction_reference" label="交易凭证号"><Input maxLength={128} disabled={mutation.pending} /></Form.Item><Form.Item name="reference_scope" label="凭证来源" dependencies={["transaction_reference"]} rules={[({ getFieldValue }) => ({ required: !!getFieldValue("transaction_reference"), whitespace: true, message: "请填写交易凭证的来源" })]}><Input maxLength={100} placeholder="例如银行回单或支付平台名称" disabled={mutation.pending} /></Form.Item></>}
+      {!entry && canEditField(access, "transaction_reference") && canEditField(access, "reference_scope") && <>
+        <Form.Item name="transaction_reference" label="交易凭证号"><Input maxLength={128} disabled={mutation.pending} /></Form.Item>
+        <Form.Item name="reference_scope" label="凭证来源" dependencies={["transaction_reference"]} rules={[({ getFieldValue }) => ({
+          required: Boolean(getFieldValue("transaction_reference")?.trim()),
+          transform: (value?: string) => value?.trim(),
+          message: "请填写交易凭证的来源",
+        })]}><Input maxLength={100} placeholder="例如银行回单或支付平台名称" disabled={mutation.pending} /></Form.Item>
+      </>}
       {!entry && canEditField(access, "remarks") && <Form.Item name="remarks" label="备注"><Input.TextArea maxLength={10000} rows={3} disabled={mutation.pending} /></Form.Item>}
     </Form>
   </Modal>;

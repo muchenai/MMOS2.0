@@ -1,7 +1,7 @@
-import { useCallback, useState } from 'react';
+import { useCallback } from 'react';
 import { Alert, Button, Descriptions, Flex, Space, Table, Tag, Typography } from 'antd';
 import { ResourceState } from '../projects/ResourceState';
-import { useResource } from '../projects/useResource';
+import { useMutation, useResource } from '../projects/useResource';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { hrApi, type LocalOnboardingRow } from './api';
 import type { Schema } from '../projects/api';
@@ -165,26 +165,15 @@ export function PersonFeishuSourcePanel({
   personId,
   source,
   reload,
+  deny,
 }: {
   personId: number;
   source?: Schema['PersonFeishuSource'] | null;
   reload: () => void;
+  deny: (error: Error) => void;
 }) {
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const refresh = useMutation(deny);
   const state = source?.state ?? 'NOT_READ';
-  const refresh = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      await hrApi.refreshPersonFeishuSource(personId);
-      reload();
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : '读取飞书来源失败');
-    } finally {
-      setLoading(false);
-    }
-  };
   return <Flex vertical gap={16}>
     <Flex align="center" gap={8} wrap>
       <Tag color={state === 'AVAILABLE' ? 'green' : state === 'STALE' || state === 'FAILED' ? 'red' : undefined}>
@@ -193,9 +182,9 @@ export function PersonFeishuSourcePanel({
       <Typography.Text type="secondary">
         已映射 {source?.mapped_field_count ?? 0} 项，最近成功读取 {formatDateTime(source?.last_success_at)}
       </Typography.Text>
-      <Button loading={loading} onClick={refresh}>刷新飞书来源</Button>
+      <Button loading={refresh.pending} onClick={() => void refresh.run(() => hrApi.refreshPersonFeishuSource(personId), reload)}>刷新飞书来源</Button>
     </Flex>
-    {error && <Alert type="error" showIcon title={error} />}
+    {refresh.error && <Alert type="error" showIcon title={refresh.error.message} />}
     {source?.failure_reason && <Alert type="warning" showIcon title="最近一次读取失败" description={personnelSourceFailureLabels[source.failure_reason] ?? source.failure_reason} />}
     {source?.state && (source.source || source.last_attempt_at) && <Descriptions size="small" column={{ xs: 1, sm: 2 }} items={[
       { key: 'source', label: '来源', children: personnelSourceNameLabels[source.source] ?? source.source },

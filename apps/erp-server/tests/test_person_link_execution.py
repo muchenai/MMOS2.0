@@ -102,6 +102,31 @@ def test_confirm_does_not_provision_login_and_creates_verified_receipts(case, up
     assert BusinessOperation.objects.filter(action="person_identity_link.applied").count() == 1
 
 
+def test_confirm_and_execute_succeed_when_feishu_name_differs_from_local_name(case, upstream):
+    for code in ("integration.manage_mapping", "hr.edit_person"):
+        grant_operation(case.owner, code)
+    upstream.mode = "name"
+    preview = services.create_person_link_preview(
+        case.actor,
+        person_ids=[case.person.pk],
+        profiles=["login", "hr"],
+        idempotency_key="name-diff-exec",
+    )
+    services.read_person_link_preview(preview["id"])
+    batch = PersonIdentityLinkBatch.objects.get(pk=preview["id"])
+    assert batch.items.get().classification == "READY"
+    confirm(case, batch)
+    services.execute_person_link_batch(batch.pk)
+    batch.refresh_from_db()
+    assert batch.status == "SUCCEEDED"
+    assert batch.items.get().execution_status == "APPLIED"
+    case.person.refresh_from_db()
+    assert case.person.name == "Alice"
+    status = services.person_link_status(case.actor, case.person.pk)
+    assert status["links"]["login"]["state"] == "LINKED"
+    assert status["links"]["hr"]["state"] == "LINKED"
+
+
 @pytest.mark.parametrize("field,value", [("name", "Changed"), ("employee_no", "E-999")])
 def test_confirm_rejects_changed_local_identity(case, ready, field, value):
     Person.objects.filter(pk=case.person.pk).update(**{field: value})
@@ -219,6 +244,11 @@ def test_linked_receipt_invalidated_by_mapping_or_person_change(case, ready):
     )
     assert services.person_link_people(case.actor, hr_state="LINKED")["count"] == 0
     Person.objects.filter(pk=case.person.pk).update(name="Changed")
+    assert (
+        services.person_link_status(case.actor, case.person.pk)["links"]["login"]["state"]
+        == "LINKED"
+    )
+    Person.objects.filter(pk=case.person.pk).update(employee_no="E-CHANGED")
     assert (
         services.person_link_status(case.actor, case.person.pk)["links"]["login"]["state"]
         == "REVIEW_REQUIRED"

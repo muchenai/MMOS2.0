@@ -291,11 +291,38 @@ def test_profile_corrections_are_scoped_and_keep_submission_evidence(staff, case
         == saved.json()
     )
     bank = request_data(changes={"bank_branch": "新测试开户行"}, expected_version=1)
+    employee_grants = [
+        grant_operation(person, permission)
+        for permission in (
+            "hr.view_people",
+            "hr.view_person_bank_summary",
+            "hr.view_person_bank_details",
+        )
+    ]
+    reviewed = client.get(url(intake)).json()
+    assert reviewed["bank_correction"] is None
+    assert "测试账号" not in repr(reviewed) and "测试开户行" not in repr(reviewed)
+    assert client.get(endpoint + "bank").status_code == 403
     assert client.post(endpoint + "bank", bank, content_type="application/json").status_code == 403
+    for grant in employee_grants:
+        grant.delete()
     grant_operation(person, BANK, "department")
-    assert (
-        client.post(endpoint + "bank", bank, content_type="application/json").json()["version"] == 2
-    )
+    correction = client.get(url(intake)).json()["bank_correction"]
+    assert not correction["blocked_reason"]
+    assert {item["key"]: item["value"] for item in correction["fields"]} == {
+        "bank": "其他银行",
+        "bank_account": "测试账号",
+        "bank_branch": "测试开户行",
+    }
+    saved_bank = client.post(endpoint + "bank", bank, content_type="application/json").json()
+    assert saved_bank == {"version": 2, "material_check": saved.json()["material_check"]}
+    assert client.get(endpoint + "bank").json()["items"][0]["changes"] == [
+        {
+            "label": "开户行（其他银行请包含银行名称）",
+            "before": "测试开户行",
+            "after": "新测试开户行",
+        }
+    ]
     intake.refresh_from_db()
     assert intake.materials["identity_type"] == "中国大陆居民"
     assert intake.personal_overrides["entered_on"] == "2026-11-01"
@@ -303,8 +330,18 @@ def test_profile_corrections_are_scoped_and_keep_submission_evidence(staff, case
     assert intake.bank_overrides == {"bank_branch": "新测试开户行"}
     history = client.get(endpoint + "personal").json()["items"][0]["changes"]
     assert {change["label"]: change["after"] for change in history}["人员类别"] == "外籍人士"
+    deny = grant_operation(person, BANK, "departments", effect="deny")
+    deny.departments.add(person.organization_id)
+    assert client.get(url(intake)).json()["bank_correction"] is None
+    assert client.get(endpoint + "bank").status_code == 403
+    deny.delete()
     onboarding.person = person
     onboarding.save(update_fields=["person"])
+    grant_operation(person, "hr.view_people")
+    grant_operation(person, "hr.view_person_bank_details")
+    closed = client.get(url(intake)).json()["bank_correction"]
+    assert closed["blocked_reason"] and closed["fields"] == [] and not closed["has_history"]
+    assert client.get(endpoint + "bank").status_code == 403
     assert (
         client.post(
             endpoint + "bank",
@@ -313,6 +350,83 @@ def test_profile_corrections_are_scoped_and_keep_submission_evidence(staff, case
         ).status_code
         == 409
     )
+
+
+@pytest.mark.django_db
+def test_registered_bank_history_requires_both_grants_for_the_verified_intake(settings, staff):
+    from tests.test_person_dossier import bound_intake
+
+    actor, operator = staff
+    _, employee = create_ready_actor(settings, suffix="registered-bank-subject")
+    attach_company_fixture(employee)
+    intake = bound_intake(employee, actor)
+    OnboardingMaterialCorrection.objects.create(
+        intake=intake,
+        category=corrections.BANK,
+        version=1,
+        request_id=uuid4(),
+        request_hash="7" * 64,
+        actor=actor,
+        reason="建档前核对",
+        before={"bank_account": "old-private-bank"},
+        after={"bank_account": "new-private-bank"},
+        material_check={"state": "INCOMPLETE", "missing_fields": ["学历证明附件"]},
+    )
+    intake.contact_version = 1
+    intake.materials["bank_account"] = "old-private-bank"
+    intake.bank_overrides = {"bank_account": "new-private-bank"}
+    intake.save(update_fields=["contact_version", "materials", "bank_overrides"])
+    client = login(actor)
+    form_url = url(intake)
+    history_url = form_url + "profile-corrections/bank"
+    grant_operation(operator, "hr.view_people")
+    grant_operation(operator, "hr.view_person_bank_summary")
+    grant_operation(operator, "annotation.view_bank_accounts")
+    correction = grant_operation(operator, BANK)
+
+    def check_denied():
+        detail = client.get(form_url).json()
+        access = detail["bank_correction"]
+        assert access is None or (
+            access["blocked_reason"] and not access["has_history"] and access["fields"] == []
+        )
+        assert all(value not in repr(detail) for value in ("old-private-bank", "new-private-bank"))
+        assert client.get(history_url).status_code == 403
+
+    check_denied()
+    details = grant_operation(operator, "hr.view_person_bank_details", "people")
+    details.people.add(operator)
+    check_denied()
+    details.people.add(employee)
+    access = client.get(form_url).json()["bank_correction"]
+    assert access["blocked_reason"] and access["fields"] == [] and access["has_history"]
+    history = client.get(history_url)
+    assert history.status_code == 200
+    assert history.json()["items"][0]["changes"] == [
+        {"label": "银行卡号", "before": "old-private-bank", "after": "new-private-bank"}
+    ]
+    edit = request_data(changes={"bank_branch": "新分行"})
+    assert client.post(history_url, edit, content_type="application/json").status_code == 409
+    correction.delete()
+    check_denied()
+    grant_operation(operator, BANK)
+    receipt = intake.receipt
+    receipt.match_issue = "registered_binding_conflict"
+    receipt.save(update_fields=["match_issue"])
+    check_denied()
+    receipt.match_issue = ""
+    receipt.bound_person = operator
+    receipt.save(update_fields=["match_issue", "bound_person"])
+    check_denied()
+    # Even detached links cannot turn a recorded registration back into a pre-registration form.
+    receipt.onboarding.person = None
+    receipt.onboarding.save(update_fields=["person"])
+    receipt.bound_person = None
+    receipt.onboarding = None
+    receipt.save(update_fields=["bound_person", "onboarding"])
+    check_denied()
+    grant_operation(operator, READ, effect="deny")
+    assert client.get(form_url).status_code == client.get(history_url).status_code == 403
 
 
 @pytest.mark.django_db

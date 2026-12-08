@@ -14,7 +14,7 @@
 ## 权限与数据来源
 
 - API同时校验项目访问范围和经营查看范围。
-- 人员明细、岗位成本仅现有岗位成本管理权限可见；不自动给项目经理或普通经营查看者授予。
+- 人员成本明细在细粒度权限模式下由独立权限 `annotation.view_project_cost_details`（查看项目人员成本明细，支持 `self`/`all` 范围及明确禁止）叠加常驻 `annotation.view_operating_cost` 控制；不自动授予存量角色，与财务岗位成本查看/维护权限相互独立。LEGACY 模式保持仅有效超级管理员可见。
 - 查询只读，不抓取飞书、不写周报、不产生同步任务。沿用现有产出同步和经营重算。
 - OpenAPI：GET /api/v1/annotation-projects/projects/{project_id}/cost-profit。
 - 内部明细通常按需计算。自 2026 年 12 月起，按业务月份的人员级别和有效标准取价；重算失败时可在原权限范围内查看上次成功明细。[分级成本维护与核对](december-person-cost-labels.md)

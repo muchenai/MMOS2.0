@@ -347,8 +347,6 @@ def _attempt_result(result, previous, provenance=None):
 def _evaluate(person, candidate, mapping, config):
     if candidate["employee_no"] != person.employee_no:
         return _blocked("EMPLOYEE_NO_MISMATCH")
-    if candidate["name"] != person.name:
-        return _blocked("NAME_MISMATCH")
     conflicts = FeishuPersonMapping.objects.filter(app_id=config.app_id, tenant_id=config.tenant_id)
     if (
         conflicts.filter(Q(open_id=candidate["open_id"]) | Q(user_id=candidate["user_id"]))

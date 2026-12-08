@@ -1,5 +1,6 @@
 import base64
 import hashlib
+import logging
 import secrets
 from datetime import timedelta
 from ipaddress import IPv4Address, IPv4Network
@@ -15,11 +16,12 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.debug import sensitive_variables
 
-from modules.audit.services import record_security_event
+from modules.audit.services import record_business_operation, record_security_event
+from modules.hr.models import Person
 from modules.integration.services import AUTHORIZE_URL, FeishuError, FeishuOAuthClient
 from modules.organization.services import lock_structure_mutation
 
-from .models import FeishuIdentity, LoginGrant, OAuthAttempt, User
+from .models import FeishuIdentity, LoginGrant, OAuthAttempt, User, UserPersonLink
 from .permission_catalog import business_permission_dependencies  # noqa: F401
 from .read_scope import authorization_read_scope as authorization_read_scope
 from .read_scope import memoized_read as memoized_authorization_read  # noqa: F401
@@ -349,6 +351,16 @@ def resolve_identity(profile):
             or identity.employee_no != profile.employee_no
         ):
             raise LoginRejected("identity_conflict")
+        update_fields = []
+        if not identity.feishu_user_id and (profile.user_id or "").strip():
+            identity.feishu_user_id = profile.user_id.strip()
+            update_fields.append("feishu_user_id")
+        if not identity.union_id and (profile.union_id or "").strip():
+            identity.union_id = profile.union_id.strip()
+            update_fields.append("union_id")
+        if update_fields:
+            update_fields.append("updated_at")
+            identity.save(update_fields=update_fields)
     else:
         try:
             with transaction.atomic():
@@ -363,7 +375,78 @@ def resolve_identity(profile):
                 )
         except IntegrityError:
             raise LoginRejected("identity_conflict") from None
+    _sync_person_link_and_mapping_on_sso(user, grant, identity)
     return user, identity
+
+
+def _sync_person_link_and_mapping_on_sso(user, grant, identity):
+    """Auto-link uniquely matching pre-provisioned Person and sync same-app mapping on SSO login."""
+    from modules.integration.services import sync_person_mapping_from_sso
+
+    logger = logging.getLogger(__name__)
+    person_id = None
+    existing = UserPersonLink.objects.filter(user=user).first()
+    if existing is not None:
+        person_id = existing.person_id
+    elif (
+        not user.is_integration_principal
+        and not user.integration_authorities.exists()
+        and grant.employee_no
+        and identity.is_active
+        and identity.employee_no == grant.employee_no
+        and identity.tenant_key == grant.tenant_key
+        and not FeishuIdentity.objects.filter(
+            user=user, is_active=True, app_id=settings.FEISHU_CLIENT_ID
+        )
+        .exclude(tenant_key=grant.tenant_key, employee_no=grant.employee_no)
+        .exists()
+    ):
+        candidates = list(
+            Person.objects.select_for_update()
+            .filter(
+                employee_no=grant.employee_no,
+                status="ACTIVE",
+                person_type="INTERNAL",
+            )
+            .exclude(employment_status__in=("LEFT", "LEAVING"))
+            .order_by("pk")[:2]
+        )
+        if len(candidates) == 1:
+            person = candidates[0]
+            if not UserPersonLink.objects.filter(person=person).exists():
+                try:
+                    with transaction.atomic():
+                        link = UserPersonLink.objects.create(
+                            user=user, person=person, created_by=user
+                        )
+                except IntegrityError:
+                    existing = UserPersonLink.objects.filter(user=user).first()
+                    person_id = existing.person_id if existing is not None else None
+                else:
+                    person_id = person.pk
+                    record_business_operation(
+                        actor=user,
+                        action="person_link.auto_created_on_sso",
+                        object_type="person_link",
+                        object_id=link.pk,
+                        after={"user_id": user.pk, "person_id": person.pk},
+                        reason="飞书 SSO 登录按已预开通工号自动关联",
+                    )
+                    advance_authorization_revision()
+    if person_id is None:
+        return
+    try:
+        with transaction.atomic():
+            result = sync_person_mapping_from_sso(person_id, actor=user, lock_structure=False)
+    except Exception:
+        logger.warning("SSO login person mapping sync failed person_id=%s", person_id)
+        return
+    if result.status == "conflict":
+        logger.warning(
+            "SSO login person mapping sync conflict person_id=%s reason=%s",
+            person_id,
+            result.reason,
+        )
 
 
 @sensitive_variables()

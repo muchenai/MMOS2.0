@@ -14,3 +14,12 @@ it("renders neutral business categories and semantic returned-state tags", () =>
   expect(screen.getByText("标采")).toHaveClass("ant-tag-default");
   expect(screen.getByText("已退回")).toHaveClass("ant-tag-error");
 });
+
+it("distinguishes main projects and subprojects with dedicated projectType tags", () => {
+  expect(enumPresentation("projectType", "ORDINARY")).toEqual({ label: "主项目", tone: "neutral" });
+  expect(enumPresentation("projectType", "SUBPROJECT")).toEqual({ label: "子项目", tone: "purple" });
+  expect(enumPresentation("projectType", "OTHER")).toEqual({ label: "未知类型", tone: "neutral", rawValue: "OTHER" });
+  render(<><EnumTag domain="projectType" value="ORDINARY" /><EnumTag domain="projectType" value="SUBPROJECT" /></>);
+  expect(screen.getByText("主项目")).toHaveClass("ant-tag-default");
+  expect(screen.getByText("子项目")).toHaveClass("ant-tag-purple");
+});

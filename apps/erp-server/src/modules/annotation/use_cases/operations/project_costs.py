@@ -8,8 +8,6 @@ from django.db.models import Max, Min
 from django.utils import timezone
 from ninja.errors import HttpError
 
-from modules.payroll.services import can_manage_position_costs
-
 from ...models import (
     OperatingWeeklyReport,
     ProjectOutputConfiguration,
@@ -21,7 +19,6 @@ from ..output_access import output_authorization, output_sync_allowed
 from ..output_sources import output_allowed
 from ..output_trial_scope import trial_output_filter
 from .access import authorization, require_project
-from .amount_access import standing_amount_permissions
 from .amount_projection import project_cost_projection
 from .approved_settlement import approved_settlement_projection
 from .cost_detail import COMPONENTS, archived_cost_detail
@@ -170,6 +167,12 @@ def _output_readiness(actor, project):
             .order_by("-requested_at", "-pk")
             .first()
         )
+    historical_only = bool(
+        config
+        and config.validated_at is None
+        and isinstance(config.locator, dict)
+        and config.locator.get("historical_import")
+    )
     return {
         "source_status": config.source_status if config else "UNCONFIGURED",
         "sync_status": latest_job.status if latest_job else "NOT_SYNCED",
@@ -178,7 +181,8 @@ def _output_readiness(actor, project):
             latest_job.finished_at or latest_job.requested_at if latest_job else None
         ),
         "can_manage": output_allowed(actor, project, write=True, authorization=authorization),
-        "can_sync": output_sync_allowed(actor, project, authorization=authorization),
+        "can_sync": output_sync_allowed(actor, project, authorization=authorization)
+        and not historical_only,
     }
 
 
@@ -258,9 +262,7 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
         raise HttpError(422, "分页范围不合法")
     period = _range(project, date_from, date_to)
     lifetime = _range(project, None, None) if date_from is not None else period
-    allowed = (
-        can_manage_position_costs(actor) and standing_amount_permissions(project, auth)["cost"]
-    )
+    allowed = cost_visibility_decision(actor, project, auth=auth).details.allowed
     report_reads = (
         _ReportReads(
             [project],

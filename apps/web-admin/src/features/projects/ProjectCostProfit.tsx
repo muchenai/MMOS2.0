@@ -275,7 +275,7 @@ function CostResults({ projectId, query, navigate, detailTab, onDetailTabChange,
     {tabs.length > 0 && <Tabs className="project-cost-detail-tabs" aria-label="经营明细"
       activeKey={tabs.some(tab => tab.key === detailTab) ? detailTab : tabs[0].key}
       onChange={onDetailTabChange} items={tabs} />}
-    {!data.can_view_details && <Typography.Text type="secondary">{!amountAllowed(data, 'cost') ? '无人员成本明细查看权限。' : '人员成本明细需成本管理权限。'}</Typography.Text>}
+    {!data.can_view_details && <Typography.Text type="secondary">{!amountAllowed(data, 'cost') ? '无人员成本明细查看权限。' : '人员成本明细需「查看项目人员成本明细」权限。'}</Typography.Text>}
     {syncOpen && syncDates && <ProjectMetricSync projectId={projectId} from={syncDates.from} to={syncDates.to} onClose={() => setSyncOpen(false)} onSaved={() => { setSyncOpen(false); state.reload(); }} onDenied={error => { setSyncOpen(false); state.deny(error); }} />}
   </>;
 }
