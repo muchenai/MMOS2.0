@@ -679,6 +679,7 @@ def list_local_onboarding_accounts(actor, *, person_id=None, onboarding_id=None)
 def list_local_onboarding_contracts(actor, *, person_id=None):
     """从已保存的合同读取签署状态，并核对本次入职及任务关联。"""
     from .direct_onboarding_contract import UNCERTAIN_STATES, permits_direct_recovery
+    from .historical_contracts import _may_read_original
 
     can_recover = permits_direct_recovery(actor)
     rows, _ = _visible_local_onboarding(actor)
@@ -704,9 +705,13 @@ def list_local_onboarding_contracts(actor, *, person_id=None):
     for row, contract_id in linked_rows:
         direct = _direct_contract_view(row, direct_contracts)
         if direct:
-            facts = direct_contracts[direct["id"]].details
+            contract = direct_contracts[direct["id"]]
+            facts = contract.details
             if facts.get("ledger_deleted") is True:
                 continue
+            may_read = _may_read_original(
+                actor, contract, row.person_id, has_original_perm=can_view_original
+            )
             launch_state = facts.get("state")
             results.append(
                 {
@@ -736,10 +741,8 @@ def list_local_onboarding_contracts(actor, *, person_id=None):
                         else None
                     ),
                     "can_record_terms": can_change_terms and direct["archive_status"] == "archived",
-                    "can_export_original": can_export,
-                    "can_view_original": (
-                        can_view_original and direct["archive_status"] == "archived"
-                    ),
+                    "can_export_original": can_export and may_read,
+                    "can_view_original": may_read and direct["archive_status"] == "archived",
                 }
             )
             continue
@@ -1151,6 +1154,8 @@ def _save_contract_terms(actor, contract, previous, terms, reason, action):
 
 
 def view_local_onboarding_contract_pdf(actor, onboarding_id):
+    from .historical_contracts import _may_read_original
+
     if not permits_contract_action(actor, "hr.view_employmentcontract_original"):
         raise PermissionDenied
     rows, _ = _visible_local_onboarding(actor)
@@ -1162,6 +1167,8 @@ def view_local_onboarding_contract_pdf(actor, onboarding_id):
     if not facts or facts["archive_status"] != "archived":
         raise HttpError(404, "未找到可查看的合同原件")
     contract = contracts[facts["id"]]
+    if not _may_read_original(actor, contract, row.person_id, has_original_perm=True):
+        raise PermissionDenied
     path = _archived_contract_path(contract)
     if path is None:
         raise HttpError(404, "未找到可查看的合同原件")
@@ -1192,6 +1199,8 @@ def _archived_contract_path(contract, *, path=None):
 
 
 def export_local_onboarding_contracts(actor, onboarding_ids):
+    from .historical_contracts import _may_read_original
+
     if not permits_contract_action(actor, "hr.export_employmentcontracts"):
         raise PermissionDenied
     if not permits_contract_action(actor, "hr.view_employmentcontract_original"):
@@ -1215,6 +1224,10 @@ def export_local_onboarding_contracts(actor, onboarding_ids):
             for row in selected:
                 facts = _direct_contract_view(row, contracts)
                 contract = contracts[facts["id"]] if facts else None
+                if contract and not _may_read_original(
+                    actor, contract, row.person_id, has_original_perm=True
+                ):
+                    raise PermissionDenied
                 path = (
                     _archived_contract_path(contract)
                     if facts and facts["archive_status"] == "archived"

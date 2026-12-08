@@ -33,7 +33,7 @@ from ..onboarding_policy import ActivationTimeout
 from .candidate_sample_supplement import lock_local_candidate_updates
 from .candidate_training import _is_formal, _training_scope, _within_training_scope
 from .formal_candidate_intake import formal_training_scope_confirmed
-from .onboarding_access import permits_material_review
+from .onboarding_access import can_access_submitted_bank_field, permits_material_review
 
 CONTACT = "contact"
 EDUCATION = "education"
@@ -104,13 +104,19 @@ def _in_correction_scope(actor, intake, candidate, category):
     )
 
 
-def _block_reason(intake, candidate, *, lock=False):
+def _block_reason(intake, candidate, *, category=CONTACT, lock=False):
     receipt = intake.receipt
-    if receipt.bound_person_id:
+    granular_bank = category == BANK and iam.business_permissions_enabled()
+    if receipt.bound_person_id and not granular_bank:
         return REGISTERED
     cases = Q(pk=receipt.onboarding_id)
     if candidate:
         cases |= Q(training_candidate=str(candidate.pk))
+    if granular_bank:
+        # A registration receipt survives a detached material/person FK in historical rows.
+        cases |= Q(details__formal_registration__receipt_id=receipt.pk)
+        if candidate and _is_formal(candidate):
+            cases |= Q(details__formal_candidate_source=candidate.source_key)
     rows = (
         PendingOnboarding.objects.annotate(
             training_candidate=KeyTextTransform("local_training_candidate_id", "details")
@@ -121,7 +127,25 @@ def _block_reason(intake, candidate, *, lock=False):
     if lock:
         rows = rows.select_for_update()
     matched = list(rows[:2])
-    if any(case.person_id or case.details.get("local_registered_at") for case in matched):
+    if granular_bank:
+        if len(matched) > 1:
+            return UNVERIFIED
+        for case in matched:
+            registration = case.details.get("formal_registration", {})
+            if not isinstance(registration, dict) or (
+                case.training_candidate is not None
+                and (not candidate or case.training_candidate != str(candidate.pk))
+            ):
+                return UNVERIFIED
+            if (
+                registration.get("state") == "registered"
+                or registration.get("person_id")
+                or registration.get("receipt_id")
+            ):
+                return REGISTERED
+    if receipt.bound_person_id or any(
+        case.person_id or case.details.get("local_registered_at") for case in matched
+    ):
         return REGISTERED
     for case in matched:
         facts = case.details
@@ -177,15 +201,26 @@ def _intake(actor, intake_id, category, *, lock=False):
     return intake, candidate
 
 
+def _can_read_bank_history(actor, intake, reason):
+    if reason == REGISTERED:
+        return can_access_submitted_bank_field(actor, intake, "hr.view_person_bank_details")
+    return reason != UNVERIFIED
+
+
 @sensitive_variables()
 def correction_access(actor, intake, *, category=CONTACT):
     candidate = _source_candidate(intake)
     if not _in_correction_scope(actor, intake, candidate, category):
         return None
-    reason = _block_reason(intake, candidate)
-    fields = effective_material_fields(intake)
+    reason = _block_reason(intake, candidate, category=category)
+    history_allowed = (
+        category != BANK
+        or not iam.business_permissions_enabled()
+        or _can_read_bank_history(actor, intake, reason)
+    )
     editable = []
     if not reason:
+        fields = effective_material_fields(intake)
         for key in OVERRIDE_FIELDS[category]:
             field = MaterialIntakeForm.base_fields[key]
             value = fields.get(key)
@@ -211,7 +246,8 @@ def correction_access(actor, intake, *, category=CONTACT):
             editable.append(item)
     return {
         "version": intake.contact_version,
-        "has_history": intake.contact_corrections.filter(category=category).exists(),
+        "has_history": history_allowed
+        and intake.contact_corrections.filter(category=category).exists(),
         "blocked_reason": reason,
         "fields": editable,
     }
@@ -219,7 +255,11 @@ def correction_access(actor, intake, *, category=CONTACT):
 
 @sensitive_variables()
 def correction_history(actor, intake_id, *, offset, category=CONTACT):
-    intake, _ = _intake(actor, intake_id, category)
+    intake, candidate = _intake(actor, intake_id, category)
+    if category == BANK and iam.business_permissions_enabled():
+        reason = _block_reason(intake, candidate, category=BANK)
+        if not _can_read_bank_history(actor, intake, reason):
+            raise PermissionDenied
     rows = (
         intake.contact_corrections.filter(category=category)
         .select_related("actor")
@@ -284,7 +324,7 @@ def correct_material(actor, intake_id, payload, *, category=CONTACT):
     lock_local_candidate_updates()
     organization.lock_structure_mutation()
     intake, candidate = _intake(actor, intake_id, category, lock=True)
-    blocked = _block_reason(intake, candidate, lock=True)
+    blocked = _block_reason(intake, candidate, category=category, lock=True)
     if blocked:
         raise HttpError(409, blocked)
     changes = _clean_changes(payload.changes, category)

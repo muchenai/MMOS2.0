@@ -13,11 +13,13 @@ from modules.iam import services as iam
 from modules.iam.services import current_actor
 
 from . import services
-from .material_intake_form import MaterialIntakeForm, material_attachment_path_valid
-from .models import OnboardingMaterialIntake, OnboardingMaterialReceipt, Person
+from .material_intake_form import MATERIAL_UPLOAD_FIELDS, MaterialIntakeForm
+from .models import OnboardingMaterialIntake, OnboardingMaterialReceipt
 from .use_cases.onboarding_access import (
-    can_view_unbound_material_attachments,
+    can_view_intake_attachments,
+    can_view_intake_bank_attachment,
     permits_material_review,
+    submitted_material_attachment_path,
 )
 from .use_cases.onboarding_material_intake import MaterialIntakeUnavailable
 
@@ -121,6 +123,35 @@ def _page(request, *, status=200, **context):
     return response
 
 
+def _bank_attachment_intake(actor, intake_id):
+    rows = (
+        OnboardingMaterialIntake.objects.filter(
+            pk=intake_id, submitted_at__isnull=False, receipt__isnull=False
+        )
+        .select_related("receipt")
+        .only(
+            "attachment_paths",
+            "receipt__bound_person_id",
+            "receipt__match_status",
+            "receipt__match_issue",
+        )
+    )
+    granular = iam.business_permissions_enabled()
+    if not granular and not permits_material_review(actor):
+        if not actor.has_perm("annotation.view_bank_accounts"):
+            raise PermissionDenied
+        rows = rows.filter(
+            receipt__bound_person_id__isnull=False,
+            receipt__match_status=OnboardingMaterialReceipt.MatchStatus.MATCHED,
+            receipt__match_issue="",
+        )
+    intake = rows.first()
+    if granular and intake is None and not permits_material_review(actor):
+        # Only material reviewers can enumerate submissions independently of a person.
+        raise PermissionDenied
+    return intake
+
+
 @never_cache
 @require_GET
 @sensitive_variables()
@@ -128,57 +159,23 @@ def submitted_material_attachment(request, intake_id, field):
     actor = current_actor(request)
     if actor is None:
         return HttpResponse(status=401)
-    if field not in {"identity_file", "education_file", "bank_file"}:
+    if field not in MATERIAL_UPLOAD_FIELDS:
         raise Http404
-    finance_bank_access = False
-    if field == "bank_file":
-        try:
-            if iam.business_permissions_enabled():
-                finance_bank_access = (
-                    iam.business_permission_scope(actor, "annotation.view_bank_accounts") == "all"
-                )
-            else:
-                finance_bank_access = actor.has_perm("annotation.view_bank_accounts")
-        except PermissionDenied:
-            finance_bank_access = False
     try:
-        intake = (
-            OnboardingMaterialIntake.objects.filter(
-                pk=intake_id,
-                submitted_at__isnull=False,
-                receipt__isnull=False,
-                receipt__bound_person_id__isnull=False,
-                receipt__match_status=OnboardingMaterialReceipt.MatchStatus.MATCHED,
-                receipt__match_issue="",
-            )
-            .select_related("receipt")
-            .first()
-            if finance_bank_access
-            else services.read_submitted_material(actor, intake_id)
-        )
-        if intake is None and finance_bank_access and permits_material_review(actor):
+        if field == "bank_file":
+            intake = _bank_attachment_intake(actor, intake_id)
+            allowed = intake is not None and can_view_intake_bank_attachment(actor, intake)
+        else:
             intake = services.read_submitted_material(actor, intake_id)
+            allowed = intake is not None and can_view_intake_attachments(actor, intake)
     except PermissionDenied:
         return HttpResponse(status=403)
     if intake is None:
         raise Http404
-    person_id = intake.receipt.bound_person_id if intake.receipt else None
-    if not person_id:
-        if not can_view_unbound_material_attachments(actor):
-            return HttpResponse(status=403)
-    elif finance_bank_access:
-        if not services.can_view_onboarding_person(actor, person_id):
-            return HttpResponse(status=403)
-    else:
-        try:
-            scope = iam.business_object_scope(actor, "hr.view_person_material_attachments")
-        except PermissionDenied:
-            return HttpResponse(status=403)
-        if not Person.objects.filter(scope.people_filter(), pk=person_id).exists():
-            return HttpResponse(status=403)
-    attachments = intake.attachment_paths if isinstance(intake.attachment_paths, dict) else {}
-    path = attachments.get(field)
-    if not material_attachment_path_valid(intake.pk, field, path):
+    if not allowed:
+        return HttpResponse(status=403)
+    path = submitted_material_attachment_path(intake, field)
+    if path is None:
         raise Http404
     try:
         file = default_storage.open(path, "rb")

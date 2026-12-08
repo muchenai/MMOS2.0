@@ -490,6 +490,7 @@ __all__ = [
     "person_monthly_cost_label",
     "save_person_monthly_cost_label",
     "person_detail",
+    "can_access_person_sensitive_field",
     "person_bank_accounts",
     "sync_person_bank_account_from_intake",
     "personnel_change_detail",
@@ -1077,6 +1078,26 @@ def onboarding_followup_detail(actor, dispatch_id):
     from .use_cases.onboarding_anomalies import onboarding_followup_detail as execute
 
     return execute(actor, dispatch_id)
+
+
+def can_access_person_sensitive_field(actor, person_id, permission_code):
+    """人员查看范围与具体敏感操作的范围须同时覆盖目标员工。"""
+    from erp_server.person_sensitive_permissions import PERSON_SENSITIVE_CODES
+    from modules.iam.services import business_authorization_summary
+
+    from .models import Person
+
+    if type(person_id) is not int or permission_code not in PERSON_SENSITIVE_CODES:
+        return False
+    # 两项范围来自同一次 IAM 求值，避免拼接授权变更前后的范围。LEGACY 返回空范围。
+    decision = business_authorization_summary(actor)
+    people = decision["read_scopes"].get("hr.view_people")
+    sensitive = decision["object_scopes"].get(permission_code)
+    if not people or not sensitive:
+        return False
+    return Person.objects.filter(
+        people.people_filter(), sensitive.people_filter(), pk=person_id
+    ).exists()
 
 
 def can_view_onboarding_person(actor, person_id):

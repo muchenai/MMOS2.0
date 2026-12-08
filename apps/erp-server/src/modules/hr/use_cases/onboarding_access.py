@@ -7,8 +7,8 @@ from ninja.errors import HttpError
 
 from modules.iam import services as iam
 
-from ..material_intake_form import material_attachment_path_valid
-from ..models import Person
+from ..material_intake_form import MATERIAL_UPLOAD_FIELDS, material_attachment_path_valid
+from ..models import OnboardingMaterialReceipt, Person
 
 BUSINESS_ACTIONS = {
     "hr.view_candidate": "hr.view_onboarding_candidates",
@@ -127,27 +127,82 @@ def can_view_unbound_material_attachments(actor):
     return _permits_configured_action(actor, "hr.view_person_material_attachments")
 
 
-def readable_material_attachments(actor, intake):
-    """Return attachment fields whose current object is readable by the actor."""
-    receipt = getattr(intake, "receipt", None)
-    person_id = getattr(receipt, "bound_person_id", None) if receipt else None
+def can_access_submitted_bank_field(actor, intake, permission_code):
+    """The field grant must cover the person whose registration verified this exact intake."""
+    from ..services import can_access_person_sensitive_field
+    from .person_dossier import _verified_intake
+
+    person_id = intake.receipt.bound_person_id if intake.receipt_id else None
+    if not person_id or not can_access_person_sensitive_field(actor, person_id, permission_code):
+        return False
+    _, verified = _verified_intake(person_id)
+    return verified is not None and verified.pk == intake.pk
+
+
+def can_view_person_bank_attachment(actor, person_id):
+    from ..services import can_access_person_sensitive_field
+
+    return (
+        bool(person_id)
+        and can_access_person_sensitive_field(actor, person_id, "hr.view_person_bank_details")
+        and can_view_person_material_attachments(actor, person_id)
+    )
+
+
+def can_view_intake_attachments(actor, intake):
+    person_id = intake.receipt.bound_person_id if intake.receipt_id else None
     if person_id:
-        if not can_view_person_material_attachments(actor, person_id):
-            return []
-    elif not can_view_unbound_material_attachments(actor):
-        return []
+        return can_view_person_material_attachments(actor, person_id)
+    return can_view_unbound_material_attachments(actor)
+
+
+def can_view_intake_bank_attachment(actor, intake):
+    receipt = intake.receipt
+    if iam.business_permissions_enabled():
+        return (
+            receipt is not None
+            and can_view_person_material_attachments(actor, receipt.bound_person_id)
+            and can_access_submitted_bank_field(actor, intake, "hr.view_person_bank_details")
+        )
+
+    if receipt and receipt.bound_person_id and actor.has_perm("annotation.view_bank_accounts"):
+        from ..services import can_view_onboarding_person
+
+        matched = receipt.match_status == OnboardingMaterialReceipt.MatchStatus.MATCHED
+        return ((matched and not receipt.match_issue) or permits_material_review(actor)) and (
+            can_view_onboarding_person(actor, receipt.bound_person_id)
+        )
+    return permits_material_review(actor) and can_view_intake_attachments(actor, intake)
+
+
+def submitted_material_attachment_path(intake, field):
     paths = intake.attachment_paths if isinstance(intake.attachment_paths, dict) else {}
-    fields = []
-    for field in ("identity_file", "education_file", "bank_file"):
-        path = paths.get(field)
-        if material_attachment_path_valid(intake.pk, field, path):
-            try:
-                exists = default_storage.exists(path)
-            except OSError:
-                exists = False
-            if exists:
-                fields.append(field)
-    return fields
+    path = paths.get(field)
+    if not material_attachment_path_valid(intake.pk, field, path):
+        return None
+    # Original upload paths do not encode the field. A duplicate has ambiguous contents.
+    return path if list(paths.values()).count(path) == 1 else None
+
+
+def material_attachment_exists(intake, field):
+    path = submitted_material_attachment_path(intake, field)
+    if path is None:
+        return False
+    try:
+        return default_storage.exists(path)
+    except OSError:
+        return False
+
+
+def readable_material_attachments(actor, intake):
+    can_view = can_view_intake_attachments(actor, intake)
+    can_view_bank = can_view_intake_bank_attachment(actor, intake)
+    return [
+        field
+        for field in MATERIAL_UPLOAD_FIELDS
+        if (can_view_bank if field == "bank_file" else can_view)
+        and material_attachment_exists(intake, field)
+    ]
 
 
 def _permits_configured_action(actor, permission):

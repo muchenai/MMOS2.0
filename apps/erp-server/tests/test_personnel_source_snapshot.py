@@ -1,12 +1,18 @@
+import hmac
 from datetime import timedelta
 from hashlib import sha256
+from unittest.mock import Mock
 
 import pytest
+from django.core.exceptions import PermissionDenied
 from django.utils import timezone
+from django.utils.crypto import salted_hmac
 
 from granular_helpers import grant_operation
-from modules.integration.models import FeishuPersonnelSourceSnapshot
+from modules.integration.feishu.approval_field_mapping import MAPPINGS
+from modules.integration.models import FeishuPersonnelSourceSnapshot, PersonnelAttachmentArchive
 from modules.integration.use_cases import personnel_source
+from test_hr_display import event
 from test_hr_display import roster as display_roster  # noqa: F401 -- shared HR fixture
 from test_sync_queries import sync_roster  # noqa: F401 -- dependency of shared HR fixture
 
@@ -53,15 +59,18 @@ def test_failed_personnel_refresh_preserves_last_successful_snapshot(
     assert row.last_success_at == successful_at
 
 
-def test_payroll_source_fields_are_redacted_without_payroll_permission(
-    request, settings, monkeypatch
-):
+def test_payroll_source_fields_require_person_scoped_salary_read(request, settings, monkeypatch):
     r = request.getfixturevalue("display_roster")
     grant_operation(r.person, "hr.view_people", "self")
+    cost = grant_operation(r.person, "payroll.view_current_position_costs", "all")
+    grant_operation(r.person, "hr.record_renewal_salary", "all")
+    salary = grant_operation(r.person, "hr.view_person_salary", "people")
+    salary.people.add(r.outsider)
     settings.FEISHU_PERSONNEL_SOURCE = {
         "fields": {
             "员工编号": "employee",
             "薪资": "salary",
+            "晨星计划结算岗位成本": "position-cost-reference",
             "社保购买停止日期": "social-security-end",
             "雇主责任险": "employer-liability-insurance",
         }
@@ -74,10 +83,11 @@ def test_payroll_source_fields_are_redacted_without_payroll_permission(
             "fields": {
                 "员工编号": employee_no,
                 "薪资": "不得外泄",
+                "晨星计划结算岗位成本": "合成成本参考",
                 "社保购买停止日期": "2026-12-31",
                 "雇主责任险": "已购买",
             },
-            "mapped_fields": 4,
+            "mapped_fields": 5,
         },
     )
 
@@ -94,11 +104,20 @@ def test_payroll_source_fields_are_redacted_without_payroll_permission(
         assert fields[name]["value"] is None
         assert fields[name]["redacted"] is True
 
-    grant_operation(r.person, "payroll.view_current_position_costs", "all")
+    assert fields["晨星计划结算岗位成本"]["value"] == "合成成本参考"
+    cost.delete()
+    salary.people.add(r.person)
     visible = personnel_source.personnel_source_snapshot(r.actor, r.person.pk)
-    insurance = next(field for field in visible["fields"] if field["name"] == "雇主责任险")
-    assert insurance["value"] == "已购买"
-    assert insurance["redacted"] is False
+    visible_fields = {field["name"]: field for field in visible["fields"]}
+    assert visible_fields["晨星计划结算岗位成本"]["redacted"]
+    assert visible_fields["晨星计划结算岗位成本"]["value"] is None
+    for name, expected in {
+        "薪资": "不得外泄",
+        "社保购买停止日期": "2026-12-31",
+        "雇主责任险": "已购买",
+    }.items():
+        assert visible_fields[name]["value"] == expected
+        assert visible_fields[name]["redacted"] is False
 
 
 def test_personnel_source_requires_separate_identity_and_attachment_permissions(
@@ -147,8 +166,6 @@ def test_personnel_source_requires_separate_identity_and_attachment_permissions(
         + sha256(b"identity-test-token").hexdigest()
     )
     assert r.client.get(denied_url).status_code == 403
-    from unittest.mock import Mock
-
     reader = Mock()
     reader.download_attachment.return_value = b"test-resume"
     monkeypatch.setattr(personnel_source, "_source", lambda _: object())
@@ -173,6 +190,7 @@ def test_scoped_material_permission_includes_contact_fields_but_not_id_number(
     r = request.getfixturevalue("display_roster")
     for permission in ("hr.view_people", "hr.view_person_material_attachments"):
         grant_operation(r.person, permission, "departments").departments.add(r.person.organization)
+    grant_operation(r.person, "annotation.view_bank_accounts", "all")
     values = {
         "联系地址": "测试联系地址",
         "紧急联系人": "紧急联系人样本",
@@ -180,6 +198,7 @@ def test_scoped_material_permission_includes_contact_fields_but_not_id_number(
         "紧急联系人电话号码": "100200300",
         "身份证号": [{"text": "500225199211053311", "type": "text"}],
         "银行卡号 (工商银行)": "6222000000002749",
+        "工商银行卡号": {"value": [{"text": "6222000000002749"}]},
     }
     settings.FEISHU_PERSONNEL_SOURCE = {"fields": {name: name for name in values}}
     monkeypatch.setattr(
@@ -200,17 +219,323 @@ def test_scoped_material_permission_includes_contact_fields_but_not_id_number(
         assert fields[name]["redacted"] is False
     assert fields["身份证号"]["value"] is None
     assert fields["身份证号"]["redacted"] is True
-    assert fields["银行卡号 (工商银行)"]["value"] is None
-    assert fields["银行卡号 (工商银行)"]["redacted"] is True
+    for name in ("银行卡号 (工商银行)", "工商银行卡号"):
+        assert fields[name]["value"] is None
+        assert fields[name]["redacted"] is True
 
     grant_operation(r.person, "hr.view_person_sensitive_profile", "all")
-    grant_operation(r.person, "annotation.view_bank_accounts", "all")
+    grant_operation(r.person, "hr.view_person_bank_summary", "self")
     visible = personnel_source.personnel_source_snapshot(r.actor, r.person.pk)
     fields = {field["name"]: field for field in visible["fields"]}
     assert fields["身份证号"]["value"] == "**************3311"
-    assert fields["银行卡号 (工商银行)"]["value"] == "************2749"
+    for name in ("银行卡号 (工商银行)", "工商银行卡号"):
+        assert fields[name]["value"] == "************2749"
     assert "500225199211053311" not in repr(visible)
     assert "6222000000002749" not in repr(visible)
+
+
+BANK_NUMBER = "中国银行卡号"
+BANK_FILE = "中国银行卡正反面pdf文件"
+CARD = "6200000000001234"
+OTHER_CARD = "6300000000001234"
+FILE_TOKEN = "bank-file-fixture"
+
+
+def _bank_snapshot(settings, person):
+    values = {
+        BANK_NUMBER: {"value": [{"text": CARD}]},
+        "招商银行卡号": OTHER_CARD,
+        "其他银行卡号": "****1234",
+        "中国银行开户行信息": [{"text": "测试支行 6200-0000 0000-1234", "extra": CARD}],
+        BANK_FILE: [{"name": "银行卡扫描件.pdf", "file_token": FILE_TOKEN}],
+        "薪资": "125.50",
+    }
+    settings.FEISHU_PERSONNEL_SOURCE = {
+        "tenant_key": "test-tenant",
+        "fields": {name: f"field-{index}" for index, name in enumerate(values)},
+    }
+    return FeishuPersonnelSourceSnapshot.objects.create(
+        person=person,
+        employee_no_snapshot=person.employee_no,
+        source_record_id=f"record-{person.pk}",
+        mapping_digest=personnel_source._mapping_digest(),
+        snapshot=values,
+        state="AVAILABLE",
+        mapped_field_count=len(values),
+        last_success_at=timezone.now(),
+    )
+
+
+def test_bank_source_only_returns_scoped_masked_values_and_exact_match_keys(request, settings):
+    r = request.getfixturevalue("display_roster")
+    assert not r.actor.is_superuser
+    grant_operation(r.person, "hr.view_people", "all")
+    grant_operation(r.person, "annotation.view_bank_accounts", "all")
+    grant_operation(r.person, "hr.view_person_material_attachments", "all")
+    grant_operation(r.person, "hr.view_person_bank_summary", "self")
+    settings.HR_BANK_ACCOUNT_LOOKUP_KEY = "account-matching-fixture-" * 2
+    snapshot = _bank_snapshot(settings, r.person)
+    _bank_snapshot(settings, r.outsider)
+    historical = PersonnelAttachmentArchive.objects.create(
+        person=r.person,
+        employee_no=r.person.employee_no,
+        tenant_key=r.tenant.tenant_key,
+        source_record_id="older-record",
+        source_digest=snapshot.mapping_digest,
+        field_id="old-bank-file",
+        field_name=BANK_FILE,
+        version_key=sha256(b"older-version").hexdigest(),
+        fingerprint=sha256(b"older-file").hexdigest(),
+        name="历史银行卡.pdf",
+        observed_at=timezone.now(),
+    )
+
+    with pytest.raises(PermissionDenied):
+        personnel_source.personnel_bank_source(r.actor, r.outsider.pk)
+    source = personnel_source.personnel_bank_source(r.actor, r.person.pk)
+    assert source["fields"] == {
+        BANK_NUMBER: "************1234",
+        "招商银行卡号": "************1234",
+        "其他银行卡号": "****1234",
+        "中国银行开户行信息": "测试支行 ************1234",
+    }
+    lookup = settings.HR_BANK_ACCOUNT_LOOKUP_KEY.encode()
+    assert source["account_match_keys"] == {
+        name: hmac.digest(lookup, card.encode(), "sha256").hex()
+        for name, card in [(BANK_NUMBER, CARD), ("招商银行卡号", OTHER_CARD)]
+    }
+    assert source["unlinked_attachments"] == []
+    assert all(value not in repr(source) for value in (CARD, OTHER_CARD, FILE_TOKEN, "125.50"))
+    projection = personnel_source.personnel_source_snapshot(r.actor, r.person.pk)
+    assert "account_match_keys" not in projection
+    assert all(key not in repr(projection) for key in source["account_match_keys"].values())
+    assert all(value not in repr(projection) for value in (CARD, OTHER_CARD, historical.name))
+    grant_operation(r.person, "hr.view_person_bank_details", "self")
+    with_files = personnel_source.personnel_bank_source(r.actor, r.person.pk)
+    assert with_files["fields"][BANK_FILE][0]["name"] == "银行卡扫描件.pdf"
+    assert [file["name"] for file in with_files["unlinked_attachments"]] == [historical.name]
+    assert with_files["fields"][BANK_NUMBER] == source["fields"][BANK_NUMBER]
+    assert CARD not in repr(with_files)
+    settings.HR_BANK_ACCOUNT_LOOKUP_KEY = ""
+    fallback = personnel_source.personnel_bank_source(r.actor, r.person.pk)
+    assert fallback["account_match_keys"] == {
+        name: salted_hmac("personnel-attachment-account", card, algorithm="sha256").hexdigest()
+        for name, card in [(BANK_NUMBER, CARD), ("招商银行卡号", OTHER_CARD)]
+    }
+    assert CARD not in repr(fallback)
+
+    grant_operation(r.person, "hr.view_people", "people", effect="deny").people.add(r.person)
+    with pytest.raises(PermissionDenied):
+        personnel_source.personnel_bank_source(r.actor, r.person.pk)
+
+
+@pytest.mark.parametrize("origin", ["live", "pending_master", "master_archive", "approval_archive"])
+def test_bank_file_list_and_download_require_both_scopes_through_delivery(
+    request, settings, monkeypatch, origin
+):
+    r = request.getfixturevalue("display_roster")
+    grant_operation(r.person, "hr.view_people", "all")
+    grant_operation(r.person, "annotation.view_bank_accounts", "all")
+    summary = grant_operation(r.person, "hr.view_person_bank_summary", "self")
+    expires = timezone.now() + timedelta(minutes=5)
+    details = grant_operation(
+        r.person, "hr.view_person_bank_details", "people", valid_until=expires
+    )
+    details.people.add(r.outsider)
+    materials = grant_operation(r.person, "hr.view_person_material_attachments", "departments")
+    materials.departments.add(r.person.organization_id)
+    snapshot = _bank_snapshot(settings, r.person)
+    field_id = settings.FEISHU_PERSONNEL_SOURCE["fields"][BANK_FILE]
+    key = sha256(FILE_TOKEN.encode()).hexdigest()
+    if origin != "live":
+        is_approval = origin == "approval_archive"
+        archive = PersonnelAttachmentArchive.objects.create(
+            person=r.person,
+            employee_no=r.person.employee_no,
+            tenant_key=r.tenant.tenant_key,
+            approval_event=event(
+                r,
+                instance=snapshot.source_record_id,
+                approval_code=MAPPINGS["PERSONAL_INFO_CHANGE"].approval_code,
+            )
+            if is_approval
+            else None,
+            field_name="approval:bank_card_pdf" if is_approval else BANK_FILE,
+            field_id=field_id,
+            source_record_id=snapshot.source_record_id,
+            source_digest=snapshot.mapping_digest,
+            fingerprint=key,
+            version_key=sha256(origin.encode()).hexdigest(),
+            name="银行卡扫描件.pdf",
+            observed_at=timezone.now(),
+            state="PENDING" if origin == "pending_master" else "ARCHIVED",
+        )
+        key = archive.version_key
+    if origin in {"live", "pending_master"}:
+        reader = Mock()
+        read_file = reader.download_attachment
+        monkeypatch.setattr(personnel_source, "BitableViewReader", lambda *a, **kw: reader)
+        monkeypatch.setattr(personnel_source, "_source", lambda _: object())
+    else:
+        read_file = Mock()
+        monkeypatch.setattr(personnel_source, "read_archived_bytes", read_file)
+    url = f"/api/v1/hr/people/{r.person.pk}/feishu-source/attachments/{field_id}/{key}"
+    read_file.return_value = f"sample bank card {CARD}".encode()
+
+    def links():
+        if origin == "approval_archive":
+            files = personnel_source.personnel_approval_attachments(r.actor, r.person.pk)
+            return [file for _, _, file in files]
+        snapshot = personnel_source.personnel_source_snapshot(r.actor, r.person.pk)
+        return next(field["value"] for field in snapshot["fields"] if field["name"] == BANK_FILE)
+
+    assert not links()
+    assert r.client.get(url).status_code == 403
+    details.people.add(r.person)
+    materials.departments.set([r.other])
+    assert not links()
+    assert r.client.get(url).status_code == 403
+    read_file.assert_not_called()
+
+    materials.departments.add(r.person.organization_id)
+    summary.delete()
+    assert [file["download_url"] for file in links()] == [url]
+    projection = personnel_source.personnel_source_snapshot(r.actor, r.person.pk)
+    assert next(field for field in projection["fields"] if field["name"] == BANK_NUMBER)["redacted"]
+    response = r.client.get(url)
+    assert response.status_code == 200
+    assert response["Cache-Control"] == "private, no-store"
+    assert b"".join(response.streaming_content) == read_file.return_value
+
+    # Let the grant expire without any write on the GET's database connection.
+    with monkeypatch.context() as clock:
+
+        def expire_grant(*args, **kwargs):
+            clock.setattr(timezone, "now", lambda: expires + timedelta(seconds=1))
+            return read_file.return_value
+
+        read_file.side_effect = expire_grant
+        denied = r.client.get(url)
+        assert read_file.call_count == 2
+        assert denied.status_code == 403
+        assert read_file.return_value not in denied.content
+
+    def reassign_source(*args, **kwargs):
+        if origin == "live":
+            FeishuPersonnelSourceSnapshot.objects.filter(pk=snapshot.pk).update(
+                person=r.outsider, employee_no_snapshot=r.outsider.employee_no
+            )
+        else:
+            PersonnelAttachmentArchive.objects.filter(pk=archive.pk).update(
+                person=r.outsider, employee_no=r.outsider.employee_no
+            )
+        return read_file.return_value
+
+    read_file.side_effect = reassign_source
+    moved = r.client.get(url)
+    assert read_file.call_count == 3
+    assert moved.status_code == (404 if origin == "live" else 403)
+    assert read_file.return_value not in moved.content
+
+
+def test_refresh_redacts_revoked_fields_and_still_reserves_verified_raw_input(
+    request, settings, monkeypatch
+):
+    r = request.getfixturevalue("display_roster")
+    grant_operation(r.person, "hr.view_people", "all")
+    grant_operation(r.person, "hr.view_person_material_attachments", "all")
+    grants = [
+        grant_operation(r.person, code, "all")
+        for code in (
+            "hr.view_person_salary",
+            "hr.view_person_bank_summary",
+            "hr.view_person_bank_details",
+        )
+    ]
+    before = _bank_snapshot(settings, r.person)
+
+    def read_and_revoke(employee_no, *, transport):
+        assert employee_no == r.person.employee_no
+        for grant in grants:
+            grant.delete()
+        return {
+            "source_record_id": before.source_record_id,
+            "fields": before.snapshot,
+            "mapped_fields": len(before.snapshot),
+        }
+
+    monkeypatch.setattr(personnel_source, "read_personnel_record", read_and_revoke)
+    result = personnel_source.refresh_personnel_source(r.actor, r.person.pk)
+    assert result["state"] == "AVAILABLE"
+    assert all(field["redacted"] and field["value"] is None for field in result["fields"])
+    assert personnel_source.personnel_contract_source(r.person.pk)["fields"] == before.snapshot
+    archive = PersonnelAttachmentArchive.objects.get(person=r.person)
+    assert archive.field_name == BANK_FILE
+    assert archive.file_token == FILE_TOKEN
+    assert archive.state == "PENDING"
+
+
+def test_refresh_refuses_person_transfer_during_read(request, settings, monkeypatch):
+    r = request.getfixturevalue("display_roster")
+    grant_operation(r.person, "hr.view_people", "all")
+    grant_operation(r.person, "hr.view_person_salary", "all")
+    before = _bank_snapshot(settings, r.outsider)
+
+    def read_and_transfer(employee_no, *, transport):
+        assert employee_no == r.outsider.employee_no
+        r.outsider.organization = r.person.organization
+        r.outsider.save(update_fields=["organization"])
+        return {"source_record_id": "replacement", "fields": {"薪资": "175.50"}, "mapped_fields": 1}
+
+    monkeypatch.setattr(personnel_source, "read_personnel_record", read_and_transfer)
+    response = r.client.post(f"/api/v1/hr/people/{r.outsider.pk}/feishu-source/refresh")
+    assert response.status_code == 409
+    assert b"175.50" not in response.content
+    before.refresh_from_db()
+    assert before.source_record_id == f"record-{r.outsider.pk}"
+    assert not PersonnelAttachmentArchive.objects.filter(person=r.outsider).exists()
+
+
+def test_legacy_personnel_sources_keep_existing_denial(request, settings, monkeypatch):
+    from django.contrib.auth.models import Permission
+
+    from modules.iam.models import BusinessPermissionCutover
+
+    r = request.getfixturevalue("display_roster")
+    snapshot = _bank_snapshot(settings, r.person)
+    for code in (
+        "hr.view_people",
+        "hr.view_person_salary",
+        "hr.view_person_bank_summary",
+        "hr.view_person_bank_details",
+        "hr.view_person_material_attachments",
+        "annotation.view_bank_accounts",
+        "payroll.view_current_position_costs",
+    ):
+        grant_operation(r.person, code)
+    r.actor.user_permissions.add(
+        Permission.objects.get(content_type__app_label="hr", codename="manage_people")
+    )
+    BusinessPermissionCutover.objects.filter(pk=1).update(mode="LEGACY")
+    read = Mock(side_effect=AssertionError("unexpected remote read"))
+    monkeypatch.setattr(personnel_source, "read_personnel_record", read)
+    for operation in (
+        personnel_source.personnel_source_snapshot,
+        personnel_source.refresh_personnel_source,
+        personnel_source.personnel_bank_source,
+        personnel_source.personnel_approval_attachments,
+    ):
+        with pytest.raises(PermissionDenied):
+            operation(r.actor, r.person.pk)
+    with pytest.raises(PermissionDenied):
+        personnel_source.personnel_source_attachment(
+            r.actor,
+            r.person.pk,
+            settings.FEISHU_PERSONNEL_SOURCE["fields"][BANK_FILE],
+            sha256(FILE_TOKEN.encode()).hexdigest(),
+        )
+    read.assert_not_called()
+    assert personnel_source.personnel_contract_source(r.person.pk)["fields"] == snapshot.snapshot
 
 
 def test_archived_personnel_versions_survive_source_replacement(
@@ -218,7 +543,6 @@ def test_archived_personnel_versions_survive_source_replacement(
 ):
     from django.core.management import call_command
 
-    from modules.integration.models import PersonnelAttachmentArchive
     from modules.integration.use_cases import personnel_attachment_archive as archive
 
     r = request.getfixturevalue("display_roster")
@@ -296,7 +620,6 @@ def test_archived_personnel_versions_survive_source_replacement(
 def test_archive_failure_keeps_safe_terminal_state(request, settings, monkeypatch):
     from django.core.management import call_command
 
-    from modules.integration.models import PersonnelAttachmentArchive
     from modules.integration.use_cases import personnel_attachment_archive as archive
 
     r = request.getfixturevalue("display_roster")

@@ -17,8 +17,11 @@ from django.views.decorators.debug import sensitive_variables
 from ninja.errors import HttpError
 
 from modules.audit.services import record_business_operation
+from modules.iam import services as iam
 
 from ..material_intake_form import (
+    BANK_FIELDS,
+    MATERIAL_UPLOAD_FIELDS,
     MaterialIntakeForm,
     effective_material_fields,
     saved_material_check,
@@ -32,6 +35,7 @@ from .candidate_training import (
     recruitment_number_verified,
 )
 from .onboarding_access import (
+    can_access_submitted_bank_field,
     permits_material_review,
     permits_offer_material_issuance,
     readable_material_attachments,
@@ -43,6 +47,7 @@ from .onboarding_material_matching import (
     receive_verified_onboarding_material,
     reconcile_onboarding_material,
 )
+from .person_bank_accounts import bank_summary_text
 
 # 入职资料填写页链接长期有效（2026-12-01 需求），不再按 7 天过期。
 # None 表示不写入过期时间；expires_at 为空即视为永久有效。
@@ -401,6 +406,14 @@ def submitted_material_detail(actor, intake_id):
     if intake is None:
         raise HttpError(404, "未找到已提交的入职资料")
     fields = effective_material_fields(intake)
+    if iam.business_permissions_enabled():
+        if can_access_submitted_bank_field(actor, intake, "hr.view_person_bank_summary"):
+            for key in ("bank", "bank_branch"):
+                if key in fields:
+                    fields[key] = bank_summary_text(fields[key])
+        else:
+            for key in BANK_FIELDS:
+                fields.pop(key, None)
     return {
         "contact_correction": correction_access(actor, intake),
         "education_correction": correction_access(actor, intake, category=EDUCATION),
@@ -419,7 +432,7 @@ def submitted_material_detail(actor, intake_id):
                 "value": _mask_sensitive_material_value(key, fields[key]),
             }
             for key, item in MaterialIntakeForm.base_fields.items()
-            if key in fields
+            if key in fields and key not in MATERIAL_UPLOAD_FIELDS
         ],
         "attachments": readable_material_attachments(actor, intake),
     }

@@ -13,12 +13,16 @@ READ_OPERATIONS = frozenset(
         "hr.view_assignment_history",
         "hr.view_person_sensitive_profile",
         "hr.view_person_material_attachments",
+        "hr.view_person_salary",
+        "hr.view_person_bank_summary",
+        "hr.view_person_bank_details",
         "integration.view_approval_events",
     }
 )
 WRITE_OPERATIONS = frozenset(
     {
         "hr.edit_person",
+        "hr.record_renewal_salary",
         "hr.maintain_monthly_cost_label",
         "hr.correct_onboarding_material_contacts",
         "hr.correct_onboarding_material_education",

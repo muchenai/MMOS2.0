@@ -10,6 +10,23 @@ from .business_tasks import FIXED_BUSINESS_OBJECTS
 
 _SUPERVISION_MANAGER_CHUNK = 50
 
+_RENEWAL_SNAPSHOT_TYPES = {
+    "person_id": int,
+    "person_name": str,
+    "employee_no": str,
+    "round": int,
+    "round_no": int,
+    "stage": str,
+    "renewal_stage": str,
+    "employee_decision": str,
+    "renewal_version": int,
+    "manager_person_id": int,
+    "manager_name": str,
+    "reassigned_at": str,
+    "initiator_name": str,
+    "initiator_department": str,
+}
+
 OUTPUT_PERMISSION_CODES = (
     "annotation.view_project_output_configuration",
     "annotation.manage_project_output_configuration",
@@ -542,7 +559,20 @@ def _pending_approval_count(actor, authorization):
     ).count()
 
 
-def _todo_result(actor, task, *, can_review, authorization=None):
+def _todo_snapshot(approval_type, details, *, granular):
+    snapshot = details.get("snapshot", {}) if isinstance(details, dict) else {}
+    if approval_type != "HR_CONTRACT_RENEWAL" or not granular:
+        return snapshot
+    if not isinstance(snapshot, dict):
+        return {}
+    return {
+        key: value
+        for key, value in snapshot.items()
+        if type(value) is _RENEWAL_SNAPSHOT_TYPES.get(key)
+    }
+
+
+def _todo_result(actor, task, *, can_review, authorization):
     from datetime import datetime, time
     from zoneinfo import ZoneInfo
 
@@ -550,7 +580,9 @@ def _todo_result(actor, task, *, can_review, authorization=None):
 
     from .routing import task_assignment_metadata
 
-    snapshot = task.details.get("snapshot", {})
+    snapshot = _todo_snapshot(
+        task.instance.approval_type, task.details, granular=authorization["granular"]
+    )
     is_renewal = task.instance.approval_type == "HR_CONTRACT_RENEWAL"
     is_training = task.instance.approval_type == "HR_PROJECT_TRAINING"
     is_onboarding = task.instance.approval_type == "HR_ONBOARDING_FOLLOWUP"
@@ -585,7 +617,7 @@ def _todo_result(actor, task, *, can_review, authorization=None):
         "acceptance_id": task.instance.object_id
         if task.instance.approval_type == "PROJECT_ACCEPTANCE"
         else None,
-        "project_id": task.details.get("snapshot", {}).get("project_id"),
+        "project_id": snapshot.get("project_id"),
         "attendance_month_change_id": task.instance.object_id
         if task.instance.approval_type == "PM_MONTH_ATTENDANCE"
         else None,
@@ -852,6 +884,9 @@ def _supervision_approval_rows(links, names, *, limit):
     rows = []
     for task in page:
         pm = task["supervision_pm"]
+        snapshot = _todo_snapshot(
+            task["instance__approval_type"], task["details"], granular=granular
+        )
         rows.append(
             {
                 "id": task["supervision_id"],
@@ -861,7 +896,7 @@ def _supervision_approval_rows(links, names, *, limit):
                 "pm_id": pm,
                 "pm_name": names[pm],
                 "type": task["instance__approval_type"],
-                "title": task["details"].get("snapshot", {}).get("project_name", "待审核事项"),
+                "title": snapshot.get("project_name", "待审核事项"),
                 "created_at": task["created_at"],
                 "status": task["status"],
                 "can_review": False,
@@ -930,7 +965,9 @@ def todo_detail(actor, task_id):
         return {
             **_todo_result(actor, task, can_review=pending, authorization=authorization),
             "renewal": hr_services.contract_renewal_todo_detail(actor, task.instance.object_id),
-            "submitted_snapshot": task.details.get("snapshot", {}),
+            "submitted_snapshot": _todo_snapshot(
+                task.instance.approval_type, task.details, granular=authorization["granular"]
+            ),
         }
     if task.instance.approval_type == "HR_PROJECT_TRAINING":
         from modules.hr import services as hr_services
