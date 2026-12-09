@@ -117,16 +117,23 @@ class FeishuProjectGroupClient:
         return result
 
     @sensitive_variables()
-    def create(self, *, request_id, name, open_ids):
+    def create(self, *, request_id, name, open_ids, owner_open_id, set_bot_manager=False):
         if (
             not isinstance(name, str)
             or not name.strip()
             or not 1 <= len(open_ids) <= 50
             or len(set(open_ids)) != len(open_ids)
             or not all(_identifier(v) for v in open_ids)
+            or not _identifier(owner_open_id)
+            or owner_open_id not in open_ids
+            or type(set_bot_manager) is not bool
             or not re.fullmatch(r"[a-zA-Z0-9-]{1,50}", request_id)
         ):
             raise GroupClientError("invalid_request")
+        invite_ids = [oid for oid in open_ids if oid != owner_open_id]
+        params = {"user_id_type": "open_id", "uuid": request_id}
+        if set_bot_manager:
+            params["set_bot_manager"] = "true"
         with httpx.Client(timeout=10, follow_redirects=False, transport=self.transport) as client:
             headers = self._headers(client)
             body = self._json(
@@ -135,10 +142,11 @@ class FeishuProjectGroupClient:
                 CHATS_URL,
                 creating=True,
                 headers=headers,
-                params={"user_id_type": "open_id", "uuid": request_id},
+                params=params,
                 json={
                     "name": name,
-                    "user_id_list": open_ids,
+                    "owner_id": owner_open_id,
+                    "user_id_list": invite_ids,
                     "chat_mode": "group",
                     "chat_type": "private",
                     "group_message_type": "chat",
@@ -151,13 +159,21 @@ class FeishuProjectGroupClient:
             return chat_id
 
     @sensitive_variables()
-    def verify(self, *, chat_id, name, open_ids, tenant_key):
-        if not _identifier(chat_id):
+    def verify(self, *, chat_id, name, open_ids, tenant_key, owner_open_id=None):
+        if not _identifier(chat_id) or (
+            owner_open_id is not None and not _identifier(owner_open_id)
+        ):
             raise GroupClientError("verification_incomplete", uncertain=True)
         url = CHATS_URL + "/" + quote(chat_id, safe="")
         with httpx.Client(timeout=10, follow_redirects=False, transport=self.transport) as client:
             headers = self._headers(client)
-            group = self._json(client, "GET", url, headers=headers).get("data")
+            group = self._json(
+                client,
+                "GET",
+                url,
+                headers=headers,
+                params={"user_id_type": "open_id"},
+            ).get("data")
             if (
                 not isinstance(group, dict)
                 or group.get("name") != name
@@ -165,6 +181,13 @@ class FeishuProjectGroupClient:
                 or group.get("chat_type") != "private"
                 or group.get("chat_mode") != "group"
                 or group.get("external") is not False
+                or (
+                    owner_open_id is not None
+                    and (
+                        group.get("owner_id") != owner_open_id
+                        or group.get("owner_id_type") not in (None, "open_id")
+                    )
+                )
             ):
                 raise GroupClientError("verification_mismatch", uncertain=True)
             members, seen_tokens, token = set(), set(), ""

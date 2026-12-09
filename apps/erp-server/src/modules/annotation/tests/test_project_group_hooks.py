@@ -84,7 +84,10 @@ def test_ordinary_manual_review_creates_trial_and_single_group_event(group_fixtu
     services.recover_project_group_deliveries()
     row = ProjectGroupRequest.objects.get(project_id=approved["project_id"])
     assert services.execute_project_group_creation(row.pk) == "SUCCEEDED"
+    row.refresh_from_db()
     assert row.group_name == f"主项目客户 · 普通项目 · {approved['project_code']}"
+    assert row.owner_person_id == f.ordinary_person.pk
+    assert f.owner == [f"ou_{f.ordinary_person.pk}"]
 
 
 def test_old_pending_without_audience_fails_group_but_approves_business(group_fixture):

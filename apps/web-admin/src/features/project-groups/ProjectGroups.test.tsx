@@ -7,7 +7,16 @@ import { legacyCapabilities } from '../../test/fixtures';
 const { get, put } = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }));
 vi.mock('../../shared/api/client', () => ({ erpApi: { GET: get, PUT: put } }));
 const ok = (data: unknown) => ({ data, response: new Response() });
-const config = { sync_config_id: 8, company_id: 2, company_name: '合成公司', tenant_name: '合成租户', app_id: 'synthetic', version: 3, enabled: true, person_ids: [7], people: [{ id: 7, label: '合成CEO' }], department_ids: [9], departments: [{ id: 9, label: '合成PMO部门' }], execution_enabled: false };
+const automaticMembers = [
+  { code: 'pm', label: '责任 PM', description: '立项申请指定的项目经理（子项目为子项目责任 PM）；自动入群并设为群主', group_role: 'OWNER', required: true },
+  { code: 'pa', label: 'PA', description: '立项申请填写的 PA（支持多人），未填时不拉入', group_role: 'MEMBER', required: false },
+  { code: 'qa_lead', label: 'QA 负责人', description: '立项申请填写的 QA 负责人（支持多人），未填时不拉入', group_role: 'MEMBER', required: false },
+  { code: 'deputy_pm', label: '代理 PM', description: '立项申请填写的代理 PM，未填时不拉入', group_role: 'MEMBER', required: false },
+  { code: 'mentor_pm', label: '带教 PM', description: '立项申请填写的带教 PM，未填时不拉入', group_role: 'MEMBER', required: false },
+  { code: 'initiator', label: '立项发起人', description: '提交该次立项申请的操作人，与项目角色重复时自动去重', group_role: 'MEMBER', required: true },
+  { code: 'bot', label: '项目应用机器人', description: '负责创建并核验项目群的应用机器人，自动入群', group_role: 'BOT', required: true },
+];
+const config = { sync_config_id: 8, company_id: 2, company_name: '合成公司', tenant_name: '合成租户', app_id: 'synthetic', version: 3, enabled: true, person_ids: [7], people: [{ id: 7, label: '合成CEO' }], department_ids: [9], departments: [{ id: 9, label: '合成PMO部门' }], automatic_members: automaticMembers, execution_enabled: false };
 const caps = { ...legacyCapabilities, operations: { 'integration.configure_project_groups': true } };
 beforeEach(() => { get.mockReset(); put.mockReset(); get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/options') ? { people: [{ id: 7, label: '合成CEO' }], departments: [{ id: 9, label: '合成PMO部门' }] } : [config]))); put.mockResolvedValue(ok({ ...config, version: 4 })); });
 it('opens only the readonly type tab for an output viewer', async () => {
@@ -117,13 +126,18 @@ it('deduplicates an ambiguous save retry with the same idempotency key and prese
   expect(put.mock.calls[1][1].body.idempotency_key).toBe(put.mock.calls[0][1].body.idempotency_key);
 });
 it.each([[null, '未触发自动建群'], ['PENDING', '等待建群'], ['RUNNING', '正在建群'], ['SUCCEEDED', '建群成功'], ['FAILED', '建群失败'], ['UNKNOWN', '结果待核实']])('shows %s from state even with a null request ID and offers read-only refresh', async (state, label) => {
-  get.mockResolvedValue(ok({ request_id: null, state, group_name: '完整客户 · 完整项目名称 · SYNTH-001', chat_id: state === 'UNKNOWN' ? 'oc_observed' : state === 'SUCCEEDED' ? 'oc_verified' : '', reason: state === 'FAILED' ? '自动建群配置未启用' : '', member_count: 4, verified_member_count: 0, excluded_member_count: state === 'SUCCEEDED' ? 1 : 0 }));
+  get.mockResolvedValue(ok({ request_id: null, state, group_name: '完整客户 · 完整项目名称 · SYNTH-001', chat_id: state === 'UNKNOWN' ? 'oc_observed' : state === 'SUCCEEDED' ? 'oc_verified' : '', reason: state === 'FAILED' ? '自动建群配置未启用' : '', member_count: 4, verified_member_count: 0, excluded_member_count: state === 'SUCCEEDED' ? 1 : 0, owner_name: state === 'SUCCEEDED' ? '合成PM' : '' }));
   render(<ProjectGroupResult projectId={5} onDenied={vi.fn()} />);
   await screen.findByText(label!);
   if (state) expect(screen.getByText('完整客户 · 完整项目名称 · SYNTH-001')).toBeVisible();
   if (state === 'UNKNOWN') { expect(screen.getByText(/可能已创建/)).toBeVisible(); expect(screen.getByText('oc_observed')).toBeVisible(); }
-  if (state === 'SUCCEEDED') expect(screen.getByRole('link', { name: '打开项目群' })).toHaveAttribute('href', 'https://applink.feishu.cn/client/chat/open?openChatId=oc_verified');
-  if (state === 'SUCCEEDED') expect(screen.getByText(/已按飞书状态排除 1 名/)).toBeVisible();
+  if (state === 'SUCCEEDED') {
+    expect(screen.getByRole('link', { name: '打开项目群' })).toHaveAttribute('href', 'https://applink.feishu.cn/client/chat/open?openChatId=oc_verified');
+    expect(screen.getByText('合成PM（责任 PM）')).toBeVisible();
+    expect(screen.getByText(/已按飞书状态排除 1 名/)).toBeVisible();
+  } else {
+    expect(screen.queryByText(/责任 PM/)).not.toBeInTheDocument();
+  }
   if (state === 'FAILED') expect(screen.getByText('自动建群配置未启用')).toBeVisible();
   expect(screen.queryByRole('button', { name: /重试|创建/ })).not.toBeInTheDocument();
   await waitFor(() => expect(screen.getByRole('button', { name: '刷新建群结果' })).not.toHaveClass('ant-btn-loading'));
@@ -159,4 +173,14 @@ it('allows both extra selections to be empty while enabled', async () => {
   expect(screen.queryByText(/合成公司 \//)).not.toBeInTheDocument();
   await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
   expect(put.mock.calls[0][1].body).toMatchObject({ enabled: true, person_ids: [], department_ids: [] });
+});
+
+it('displays all automatic group member roles and PM ownership notice', async () => {
+  render(<App><ProjectGroupSettings capabilities={caps} /></App>);
+  const region = await screen.findByRole('region', { name: '默认自动拉入人员' });
+  expect(region).toBeVisible();
+  for (const text of ['责任 PM', '自动设为群主', 'PA', 'QA 负责人', '代理 PM', '带教 PM', '立项发起人', '项目应用机器人']) {
+    expect(region).toHaveTextContent(text);
+  }
+  expect(region).toHaveTextContent('手填的“客户经理”不自动入群');
 });
