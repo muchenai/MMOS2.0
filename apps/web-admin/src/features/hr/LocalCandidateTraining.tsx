@@ -8,12 +8,15 @@ import { ApiError } from "../projects/api";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { spaLinkProps } from "../../shared/navigation/spaLink";
 import { hrApi, type LegacyTrainingHistoryCorrection, type LocalTrainingAction } from "./api";
+import {
+  LegacyTrainingConfirmModal,
+  LegacyTrainingEliminateModal,
+} from "./LegacyTrainingModals";
+import { isValidLegacySubsidyInput, type LegacyTrainingDay } from "./trainingModalHelpers";
 
 type CorrectionAction = LegacyTrainingHistoryCorrection["action"];
-type TrainingDay = 1 | 2 | 3;
+type TrainingDay = LegacyTrainingDay;
 type Outcome = "pending" | "passed" | "eliminated" | "reserve";
-
-const dayNames: Record<TrainingDay, string> = { 1: "一", 2: "二", 3: "三" };
 
 const scheduleIssues = {
   arrival_date_missing: "缺少到岗日期，请核对候选人来源。",
@@ -85,7 +88,7 @@ function LegacyCandidateTrainingPanel({ row, busy, setBusy, loading = false, sav
   const [input, setInput] = useState("");
   const [reason, setReason] = useState("");
   const correctingPass = correction === "day_two_passed" || correction === "day_three_passed";
-  const validInput = correctingPass || /^(?:[012](?:\.\d)?|3(?:\.0)?)$/.test(input.trim());
+  const validInput = correctingPass || isValidLegacySubsidyInput(input);
 
   function startCorrection(action: CorrectionAction) {
     setError("");
@@ -267,35 +270,47 @@ function LegacyCandidateTrainingPanel({ row, busy, setBusy, loading = false, sav
           onCancel={() => setNumberReviewOpen(false)} onConfirm={() => void submitAction({ action: "verify" })} />}
     </Space>
 
-    {confirmingDay !== undefined && <Modal open centered
-      title={`确认第${dayNames[confirmingDay]}天评定通过`}
-      confirmLoading={busy} okText="确认通过" cancelText="再想想"
-      onCancel={() => { if (!busy) { setConfirmingDay(undefined); setError(""); } }}
-      onOk={() => {
-        const day = confirmingDay;
-        setConfirmingDay(undefined);
-        void submitAction({ action: day === 1 ? "day_one" : day === 2 ? "day_two" : "day_three" });
-      }}>
-      {error && <Alert type="error" title={error} />}
-      <Alert type="info" showIcon title="通过后将办理入职清单；如需修改需要走更正流程。"
-        description={`请确认第${dayNames[confirmingDay]}天实际培训结果为通过。`} />
-    </Modal>}
+    {confirmingDay !== undefined && (
+      <LegacyTrainingConfirmModal
+        day={confirmingDay}
+        busy={busy}
+        error={error}
+        onCancel={() => {
+          setConfirmingDay(undefined);
+          setError("");
+        }}
+        onConfirm={() => {
+          const day = confirmingDay;
+          setConfirmingDay(undefined);
+          void submitAction({ action: day === 1 ? "day_one" : day === 2 ? "day_two" : "day_three" });
+        }}
+      />
+    )}
 
-    {eliminatingDay !== undefined && <Modal open centered
-      title={`第${dayNames[eliminatingDay]}天不通过 · 核定补贴`}
-      confirmLoading={busy} okText="保存评定"
-      okButtonProps={{ disabled: !validInput }}
-      onCancel={() => { if (!busy) { setEliminatingDay(undefined); setError(""); } }}
-      onOk={() => void submitAction({
-        action: eliminatingDay === 1
-          ? "day_one_eliminated"
-          : eliminatingDay === 2 ? "day_two_eliminated" : "day_three_eliminated",
-        subsidy_days: input.trim(),
-      })}>
-      {error && <Alert type="error" title={error} />}
-      <Input value={input} onChange={event => setInput(event.target.value)} inputMode="decimal"
-        aria-label="实际补贴天数" placeholder="填写 0 到 3 天，最多一位小数" maxLength={8} />
-    </Modal>}
+    {eliminatingDay !== undefined && (
+      <LegacyTrainingEliminateModal
+        day={eliminatingDay}
+        input={input}
+        onInputChange={setInput}
+        busy={busy}
+        error={error}
+        onCancel={() => {
+          setEliminatingDay(undefined);
+          setError("");
+        }}
+        onConfirm={() =>
+          void submitAction({
+            action:
+              eliminatingDay === 1
+                ? "day_one_eliminated"
+                : eliminatingDay === 2
+                  ? "day_two_eliminated"
+                  : "day_three_eliminated",
+            subsidy_days: input.trim(),
+          })
+        }
+      />
+    )}
 
     {correction && <Modal open centered title="更正历史培训结果" confirmLoading={busy}
       okText="保存更正"

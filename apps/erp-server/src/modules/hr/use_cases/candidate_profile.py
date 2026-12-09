@@ -184,6 +184,11 @@ def onboarding_summary(actor, candidate, row):
     }
 
 
+DETAIL_FIELD_LABEL_OVERRIDES = {
+    "source": "招聘渠道",
+}
+
+
 def detail_groups(candidate, row, snapshot, *, attachments, salary, onboarding, granular):
     profile = candidate.details.get("source_profile", {})
     retained = visible_snapshot(
@@ -223,7 +228,7 @@ def detail_groups(candidate, row, snapshot, *, attachments, salary, onboarding, 
         grouped[group].append(
             {
                 "key": key,
-                "label": f"来源{label}" if key.startswith("source_") else label,
+                "label": DETAIL_FIELD_LABEL_OVERRIDES.get(key, label),
                 "value": current,
                 "source_value": original,
                 "redacted": redacted,

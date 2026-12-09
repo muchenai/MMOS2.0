@@ -3,8 +3,6 @@ import {
   Alert,
   Button,
   Descriptions,
-  Form,
-  InputNumber,
   Modal,
   Select,
   Space,
@@ -16,13 +14,10 @@ import { hrApi } from "./api";
 import { projectTrainingApi } from "./projectTrainingApi";
 import { useMutation, useResource } from "../projects/useResource";
 import { spaLinkProps } from "../../shared/navigation/spaLink";
+import { ProjectTrainingConfirmModal, ProjectTrainingEliminateModal } from "./ProjectTrainingModals";
+import { businessToday, dayLabel } from "./trainingModalHelpers";
 
-const CN_DAYS = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十"] as const;
 const MAX_RENDERED_DAYS = 31;
-
-function dayLabel(day: number): string {
-  return day >= 1 && day <= CN_DAYS.length ? `第${CN_DAYS[day - 1]}天` : `第 ${day} 天`;
-}
 
 type DaySelectValue = "completed" | "upcoming" | "passed" | "eliminated" | "closed";
 
@@ -38,17 +33,6 @@ const ASSESS_OPTIONS: { value: "passed" | "eliminated"; label: string }[] = [
   { value: "passed", label: "培训通过" },
   { value: "eliminated", label: "培训淘汰" },
 ];
-
-function businessToday(): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Shanghai",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(new Date());
-  const byType = Object.fromEntries(parts.map((part) => [part.type, part.value]));
-  return `${byType.year}-${byType.month}-${byType.day}`;
-}
 
 function daySelectOptions(value: DaySelectValue | undefined) {
   if (value === "closed" || value === "upcoming" || value === "passed" || value === "eliminated") {
@@ -440,84 +424,26 @@ export function ProjectTrainingPanel({
         <Alert type="error" title={mutation.error.message} />
       )}
       {confirmingDay !== undefined && (
-        <Modal
-          open
-          centered
-          title={`确认${dayLabel(confirmingDay)}评定通过`}
-          confirmLoading={mutation.pending}
-          okText="确认通过"
-          cancelText="再想想"
-          onCancel={() => !mutation.pending && setConfirmingDay(undefined)}
-          onOk={() => submit("passed", undefined, confirmingDay)}
-        >
-          <Alert
-            type="info"
-            showIcon
-            title="通过后将立即进入入职清单并同步至飞书候选人库。"
-            description={`请确认${dayLabel(confirmingDay)}实际培训结果为通过；评定后本次培训即结束。`}
-          />
-          {mutation.error && (
-            <Alert type="error" title={mutation.error.message} style={{ marginTop: 12 }} />
-          )}
-        </Modal>
+        <ProjectTrainingConfirmModal
+          day={confirmingDay}
+          pending={mutation.pending}
+          error={mutation.error}
+          onCancel={() => setConfirmingDay(undefined)}
+          onConfirm={() => submit("passed", undefined, confirmingDay)}
+        />
       )}
-      {eliminatingDay !== undefined && (() => {
-        const maxSubsidyDays =
-          eliminatingDay > 0 ? Math.min(eliminatingDay, training.locked_days) : training.locked_days;
-        return (
-          <Modal
-            open
-            centered
-            destroyOnHidden
-            title={
-              eliminatingDay > 0
-                ? `${dayLabel(eliminatingDay)}不通过 · 项目淘汰补贴核定`
-                : "项目淘汰补贴核定"
-            }
-            footer={null}
-            onCancel={() => !mutation.pending && setEliminatingDay(undefined)}
-          >
-            <Form<{ days: number }>
-              key={eliminatingDay}
-              layout="vertical"
-              onFinish={(values) =>
-                submit("eliminated", values.days, eliminatingDay > 0 ? eliminatingDay : undefined)
-              }
-            >
-              <Form.Item
-                name="days"
-                label="实际培训补贴天数"
-                extra={
-                  eliminatingDay > 0
-                    ? `${dayLabel(eliminatingDay)}淘汰最多补贴 ${maxSubsidyDays} 天，0 天有效。按 80 元/天计算。`
-                    : `本次最多 ${training.locked_days} 天，0 天有效。按 80 元/天计算。`
-                }
-                rules={[
-                  { required: true, message: "请核定补贴天数" },
-                  {
-                    validator: (_, value) =>
-                      value === undefined || value === null || (value >= 0 && value <= maxSubsidyDays)
-                        ? Promise.resolve()
-                        : Promise.reject(new Error(`补贴天数不能超过 ${maxSubsidyDays} 天`)),
-                  },
-                ]}
-              >
-                <InputNumber
-                  min={0}
-                  precision={8}
-                  style={{ width: "100%" }}
-                />
-              </Form.Item>
-              {mutation.error && (
-                <Alert type="error" title={mutation.error.message} style={{ marginBottom: 12 }} />
-              )}
-              <Button type="primary" danger htmlType="submit" loading={mutation.pending}>
-                确认淘汰
-              </Button>
-            </Form>
-          </Modal>
-        );
-      })()}
+      {eliminatingDay !== undefined && (
+        <ProjectTrainingEliminateModal
+          day={eliminatingDay}
+          lockedDays={training.locked_days}
+          pending={mutation.pending}
+          error={mutation.error}
+          onCancel={() => setEliminatingDay(undefined)}
+          onConfirm={(days) =>
+            submit("eliminated", days, eliminatingDay > 0 ? eliminatingDay : undefined)
+          }
+        />
+      )}
     </Space>
   );
 }
