@@ -42,7 +42,7 @@ for (const family of ["trials", "requirement", "people", "todo", "finance", "per
       surface = page.locator("form section").filter({ has: page.getByRole("heading", { name: "客户与需求", exact: true }) }).locator("..");
     } else if (family === "people") {
       await page.goto("/people");
-      await expect(page.getByRole("heading", { name: "人员主库", exact: true })).toBeVisible();
+      await expect(page.getByRole("region", { name: "人员主库", exact: true })).toBeVisible();
       await expect(page.getByText(syntheticName, { exact: true })).toBeVisible();
       await page.getByRole("searchbox", { name: "搜索人员", exact: true }).fill("合成");
       await page.getByRole("searchbox", { name: "搜索人员", exact: true }).press("Enter");
@@ -67,7 +67,7 @@ for (const family of ["trials", "requirement", "people", "todo", "finance", "per
       await page.getByRole("dialog").getByRole("button", { name: /取\s*消/ }).click();
     } else {
       await page.goto("/directory-sync");
-      await expect(page.getByRole("heading", { name: "飞书同步中心", exact: true })).toBeVisible();
+      await expect(page.getByRole("region", { name: "飞书同步中心", exact: true })).toBeVisible();
       await expect(page.getByText("暂无同步来源", { exact: true })).toBeVisible();
       await page.getByRole("button", { name: "配置", exact: true }).click();
       await page.getByRole("tab", { name: "审批映射", exact: true }).click();

@@ -405,18 +405,21 @@ def _todo_query(
     if task_id is not None:
         configured_query = configured_query.filter(pk=task_id)
     quotation_ids = _quotation_policy_task_ids(actor, tab, authorization, configured_query)
-    recruitment = ApprovalTask.objects.filter(
-        instance__approval_type="RECRUITMENT_REQUEST",
-        instance__object_id__in=hr_services.recruitment_task_scope(
-            actor, tab=tab, authorization=authorization
-        ),
-    )
-    if tab == "PENDING":
-        recruitment = recruitment.filter(status="PENDING")
-    elif tab == "HANDLED":
-        recruitment = recruitment.filter(handled_by=actor).exclude(status="PENDING")
+    if task_types is None or "RECRUITMENT_REQUEST" in task_types:
+        recruitment = ApprovalTask.objects.filter(
+            instance__approval_type="RECRUITMENT_REQUEST",
+            instance__object_id__in=hr_services.recruitment_task_scope(
+                actor, tab=tab, authorization=authorization
+            ),
+        )
+        if tab == "PENDING":
+            recruitment = recruitment.filter(status="PENDING")
+        elif tab == "HANDLED":
+            recruitment = recruitment.filter(handled_by=actor).exclude(status="PENDING")
+        else:
+            recruitment = recruitment.filter(initiator=actor)
     else:
-        recruitment = recruitment.filter(initiator=actor)
+        recruitment = ApprovalTask.objects.none()
     renewals = (
         _renewal_tasks(actor, tab, authorization)
         if task_types is None or "HR_CONTRACT_RENEWAL" in task_types

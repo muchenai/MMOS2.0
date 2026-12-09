@@ -149,9 +149,10 @@ jobs:
           POSTGRES_DB: enterprise_erp
           POSTGRES_USER: enterprise_erp
           POSTGRES_PASSWORD: ci-only-password
-          # Ephemeral CI database: raise lock table for 8 parallel transactional flushes
-          # and disable crash-safety fsync/WAL overhead for migration-heavy test suites.
-          POSTGRES_INITDB_ARGS: "-c max_locks_per_transaction=1024 -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c shared_buffers=512MB -c work_mem=32MB -c max_wal_size=2GB -c checkpoint_timeout=30min"
+          # Ephemeral CI database: raise lock table for 8 parallel transactional flushes,
+          # disable crash-safety fsync/WAL overhead for migration-heavy test suites, and
+          # suppress expected test-induced ERROR logs so teardown does not hide pytest failures.
+          POSTGRES_INITDB_ARGS: "-c max_locks_per_transaction=1024 -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c shared_buffers=512MB -c work_mem=32MB -c max_wal_size=2GB -c checkpoint_timeout=30min -c log_min_messages=fatal -c log_min_error_statement=fatal"
         ports:
           - 5432
         options: >-

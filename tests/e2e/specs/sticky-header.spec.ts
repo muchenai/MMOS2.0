@@ -66,7 +66,7 @@ test("recruitment filters and column headers stay visible when the filters wrap"
   await expect(page.getByRole("button", { name: "#20", exact: true })).toBeAttached();
   const filters = page.getByRole("search", { name: "招聘提报筛选" });
   const nav = page.locator(".erp-topbar");
-  const column = page.getByRole("columnheader", { name: "提报编号" });
+  const column = page.getByRole("columnheader", { name: "需求ID" });
   const initialHeight = (await filters.boundingBox())!.height;
   await page.evaluate(() => window.scrollTo({ top: 400, behavior: "instant" }));
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(200);
