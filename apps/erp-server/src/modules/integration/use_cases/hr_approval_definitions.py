@@ -92,20 +92,20 @@ DEFINITIONS = (
         verified_at=datetime.fromisoformat("2026-11-18T11:45:51.078206+08:00"),
         query_type="RESIGNATION",
     ),
-    # 2026-11-27 用人事应用只读读取确认：definitionCode 与控件组已核实（ACTIVE）。
+    # 2026-12-09 人事应用只读核实：全员实际使用的「请假」「加班」模板（ACTIVE）与控件组一致。
     # 请假、加班属于飞书「考勤」分组，不是人事分组，但按用户要求并入人事审批入口。
     Definition(
         "LEAVE_REQUEST",
         "请假申请",
-        approval_code="59E7C88A-6870-46BF-8878-2E69FAFFA051",
-        verified_at=datetime.fromisoformat("2026-11-27T12:20:00+08:00"),
+        approval_code="D1DC343F-8F74-4BFD-B16E-3B44AA429BF0",
+        verified_at=datetime.fromisoformat("2026-12-09T16:55:00+08:00"),
         query_type="LEAVE",
     ),
     Definition(
         "OVERTIME_REQUEST",
         "加班申请",
-        approval_code="214C10E9-AB5F-468B-A051-380822E7B99D",
-        verified_at=datetime.fromisoformat("2026-11-27T12:20:00+08:00"),
+        approval_code="914A14B2-F973-4794-AA66-4C7A1D173AA9",
+        verified_at=datetime.fromisoformat("2026-12-09T16:55:00+08:00"),
         query_type="OVERTIME",
     ),
 )
