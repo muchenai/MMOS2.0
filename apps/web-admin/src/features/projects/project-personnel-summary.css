@@ -1,0 +1,69 @@
+.project-personnel-summary-table .ant-table-tbody > tr > td.ant-table-cell {
+  vertical-align: top;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.project-personnel-summary-table .ant-table-thead > tr > th.ant-table-cell-fix-end {
+  z-index: 4;
+}
+
+.project-personnel-summary-table .project-personnel-link.ant-btn-link {
+  display: inline-flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  max-width: 100%;
+  height: auto;
+  padding: 0;
+  border: 0;
+  line-height: 1.5;
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.project-personnel-summary-table .project-personnel-link.ant-btn-link > span:not(.ant-btn-icon) {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.project-personnel-summary-table .roster-identity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3px;
+  min-width: 0;
+  line-height: 1.45;
+}
+
+.project-personnel-summary-table .roster-identity > .project-personnel-link.ant-btn-link {
+  justify-self: start;
+}
+
+.project-personnel-summary-table .roster-identity small {
+  display: block;
+  font-size: 12px;
+  color: var(--mmos-muted);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.project-personnel-summary-table .ant-tag {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 767px) {
+  .project-personnel-summary-table.ant-table-wrapper .ant-table-cell.ant-table-cell-fix {
+    position: static;
+  }
+
+  .project-personnel-summary-table .ant-table-cell-fix::after {
+    display: none;
+  }
+}

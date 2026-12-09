@@ -119,3 +119,33 @@ it('persists directory filters and selected project label across remount and cle
     expect(options?.params?.query?.project_id).toBeUndefined();
   });
 });
+
+it('applies dedicated table and wrapping link classes and handles missing project code cleanly', async () => {
+  get.mockResolvedValueOnce({ data: { count: 2, people_count: 2, items: [
+    {
+      key: 'person:10', project_id: 21, project_code: 'MS20261130307', project_name: 'zerobench出题',
+      name: '张检闻', employee_no: 'MCE00002687', position: 'AI训练与评测专员(线下实习生)', member_type: 'INTERNAL',
+      work_types: ['标注', '试标'], special_plans: [], training_stage: '',
+      onboarding_anomalies: [], relation_review_state: 'NORMAL',
+    },
+    {
+      key: 'person:11', project_id: 22, project_code: '', project_name: '无编号测试项目',
+      name: '李四', employee_no: 'MCE00002400', position: 'AI训练与评测专员(线上实习生)', member_type: 'INTERNAL',
+      work_types: ['标注'], special_plans: [], training_stage: '',
+      onboarding_anomalies: [], relation_review_state: 'NORMAL',
+    },
+  ] }, response: new Response() });
+
+  const { container } = render(<AppProviders><ProjectPersonnelSummary navigate={vi.fn()} /></AppProviders>);
+  const projectBtn = await screen.findByRole('button', { name: 'MS20261130307 zerobench出题' });
+  expect(container.querySelector('.project-personnel-summary-table')).not.toBeNull();
+  expect(projectBtn).toHaveClass('project-personnel-link');
+  const noCodeBtn = screen.getByRole('button', { name: '无编号测试项目' });
+  expect(noCodeBtn.textContent).toBe('无编号测试项目');
+  const nameBtn = screen.getByRole('button', { name: '张检闻' });
+  expect(nameBtn).toHaveClass('project-personnel-link');
+  const identity = nameBtn.closest('.roster-identity');
+  expect(identity).not.toBeNull();
+  expect(identity?.querySelector('small')?.textContent).toBe('MCE00002687');
+  expect(screen.getByText('AI训练与评测专员(线下实习生)')).toBeInTheDocument();
+});

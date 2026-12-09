@@ -213,10 +213,30 @@
 .project-personnel-layout .ant-table-wrapper { min-width: 0; }
 .project-roster-table .roster-identity, .project-roster-table .roster-stack {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 3px;
+  min-width: 0;
   line-height: 1.45;
 }
-.project-roster-table small { font-size: 12px; color: var(--mmos-muted); }
+.project-roster-table .roster-identity .ant-btn-link {
+  display: inline-flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  justify-self: start;
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.project-roster-table .roster-identity .ant-btn-link > span:not(.ant-btn-icon) {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.project-roster-table small { font-size: 12px; color: var(--mmos-muted); overflow-wrap: anywhere; word-break: break-word; }
 .project-roster-table .roster-dates, .project-roster-table .roster-identity small { font-variant-numeric: tabular-nums; }
 .project-roster-table .ant-table-tbody > tr > td.ant-table-cell { vertical-align: middle; padding-block: 10px; }
 .project-roster-table .ant-table-thead > tr > th.ant-table-cell::before { display: none; }
