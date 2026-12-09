@@ -1,7 +1,7 @@
 import { ApprovalRoutingSettings } from "../approval-routing/ApprovalRoutingSettings";
 import { QuotationPolicySettings } from "../approval-routing/QuotationPolicySettings";
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Button, Empty, Form, Select, Space, Switch, Tabs } from 'antd';
+import { Alert, Button, Empty, Form, Select, Space, Switch, Tabs, Tag } from 'antd';
 import { PageState } from '@mmos/ui';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
 import { usePersistedState } from '../../shared/navigation/usePersistedState';
@@ -44,6 +44,22 @@ export default function ProjectGroupSettings({ capabilities }: { capabilities: C
     <Tabs className="project-settings-tabs" activeKey={activeKey} onChange={setSelected} destroyOnHidden items={items} />
   </div>;
 }
+const FALLBACK_AUTOMATIC_MEMBERS: Schema['GroupAutomaticMemberRule'][] = [
+  { code: 'pm', label: '责任 PM', description: '立项申请指定的项目经理（子项目为子项目责任 PM）；自动入群并设为群主', group_role: 'OWNER', required: true },
+  { code: 'pa', label: 'PA', description: '立项申请填写的 PA（支持多人），未填时不拉入', group_role: 'MEMBER', required: false },
+  { code: 'qa_lead', label: 'QA 负责人', description: '立项申请填写的 QA 负责人（支持多人），未填时不拉入', group_role: 'MEMBER', required: false },
+  { code: 'deputy_pm', label: '代理 PM', description: '立项申请填写的代理 PM，未填时不拉入', group_role: 'MEMBER', required: false },
+  { code: 'mentor_pm', label: '带教 PM', description: '立项申请填写的带教 PM，未填时不拉入', group_role: 'MEMBER', required: false },
+  { code: 'initiator', label: '立项发起人', description: '提交该次立项申请的操作人，与项目角色重复时自动去重', group_role: 'MEMBER', required: true },
+  { code: 'bot', label: '项目应用机器人', description: '负责创建并核验项目群的应用机器人，自动入群', group_role: 'BOT', required: true },
+];
+
+function automaticMemberBadge(rule: Schema['GroupAutomaticMemberRule']) {
+  if (rule.group_role === 'OWNER') return <Tag color="blue">自动设为群主</Tag>;
+  if (rule.group_role === 'BOT') return <Tag>应用机器人</Tag>;
+  return rule.required ? <Tag color="cyan">必拉入</Tag> : <Tag>已填写时拉入</Tag>;
+}
+
 function ConfigurationPage() {
   const state = useResource(groupApi.configurations, { refreshOnPermissionsChanged: true });
   const [selected, setSelected] = useState<number>();
@@ -51,7 +67,7 @@ function ConfigurationPage() {
   const config = state.data.find(row => row.sync_config_id === selected) ?? state.data[0];
   return <div className="settings-panel">
     <h2>自动建群设置</h2>
-    <p className="group-note">审核立项通过后，按提交时冻结的项目人员及配置的额外部门、人员创建飞书项目群。</p>
+    <p className="group-note">审核立项通过后，按提交时冻结的项目角色、立项发起人及下方配置的额外部门、人员创建飞书项目群，并自动将项目责任 PM 设为群主。</p>
     {config ? <>
       <Form layout="vertical"><Form.Item label="已验证的公司与租户"><Select aria-label="已验证的公司与租户" value={config.sync_config_id} onChange={setSelected} options={state.data.map(row => ({ value: row.sync_config_id, label: [row.company_name, row.tenant_name].filter(Boolean).join(' / ') }))} /></Form.Item></Form>
       <ConfigurationEditor key={`${config.sync_config_id}:${config.version}`} config={config} onSaved={state.reload} onDenied={state.deny} />
@@ -88,16 +104,33 @@ function ConfigurationEditor({ config, onSaved, onDenied }: { config: GroupConfi
       else setError(failure);
     } finally { lock.current = false; if (active.current) setPending(false); }
   };
+  const automaticMembers = config.automatic_members?.length ? config.automatic_members : FALLBACK_AUTOMATIC_MEMBERS;
   return <section className="group-config-section" aria-label="自动建群设置">
     {!config.execution_enabled && <Alert type="info" showIcon title="当前暂不执行自动建群" description="配置可以保存。服务启用后，仅对新提交并审核通过的立项生效。" />}
     {error && <Alert type="error" showIcon title={error.message} action={error instanceof ApiError && error.status === 409 ? <Button onClick={onSaved}>重新加载配置</Button> : undefined} />}
+    <section className="group-auto-members" aria-label="默认自动拉入人员">
+      <div className="group-auto-members-header">
+        <h3>默认自动拉入人员（无需手动选择）</h3>
+        <p className="group-note">以下项目角色与主体在立项审核通过后自动入群，创建完成后群主即为项目责任 PM。</p>
+      </div>
+      <ul className="group-auto-member-list">
+        {automaticMembers.map(rule => <li key={rule.code} className="group-auto-member-item">
+          <div className="group-auto-member-title">
+            <span className="group-auto-member-label">{rule.label}</span>
+            {automaticMemberBadge(rule)}
+          </div>
+          <p className="group-auto-member-desc">{rule.description}</p>
+        </li>)}
+      </ul>
+      <p className="group-note group-auto-members-footnote">手填的“客户经理”不自动入群；以下配置的额外部门与人员会与上述自动拉入角色按人员 ID 自动去重，单次建群最多 50 名普通成员。若责任 PM 的飞书账号已离职或冻结，将阻断建群而不会由机器人代任群主。</p>
+    </section>
     <Form form={form} layout="vertical" initialValues={{ enabled: config.enabled, person_ids: config.person_ids, department_ids: config.department_ids }}>
       <div className="group-config-grid">
         <Form.Item name="department_ids" label="额外加入的部门"><AudienceSelect syncConfigId={config.sync_config_id} kind="departments" initialOptions={config.departments} disabled={pending} onDenied={onDenied} /></Form.Item>
         <Form.Item name="person_ids" label="额外加入的人员"><AudienceSelect syncConfigId={config.sync_config_id} kind="people" initialOptions={config.people} disabled={pending} onDenied={onDenied} /></Form.Item>
       </div>
       <Form.Item name="enabled" label="启用自动建群" valuePropName="checked"><Switch /></Form.Item>
-      <p className="group-note">部门、人员均可单选、多选或留空。部门仅包含本部门在职且主任职有效的人员，不包含下级部门；与项目角色重复的人员只加入一次。两项留空时仅加入项目角色人员和发起人。成员在立项提交时冻结，后续配置变更不替换已提交的成员。</p>
+      <p className="group-note">部门、人员均可单选、多选或留空。部门仅包含本部门在职且主任职有效的人员，不包含下级部门；与上述自动拉入角色重复的人员只加入一次。两项留空时仅加入上述默认自动拉入人员。成员在立项提交时冻结，后续配置变更不替换已提交的成员。</p>
       <Space wrap><Button aria-label="保存配置" type="primary" loading={pending} onClick={() => void save()}>保存配置</Button></Space>
     </Form>
   </section>;

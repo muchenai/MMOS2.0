@@ -58,7 +58,7 @@ export default function WeeklyReportDetail({ id, navigate }: { id: number; navig
   const metricItems = (section: 'operating' | 'staffing') => report.metrics.filter(metric => metric.section === section && !(detail && ['automatic_quantity', 'value', 'cost', 'profit', 'margin', 'internal_cost', 'external_cost', 'external_trial_cost'].includes(metric.key))).map(metric => ({ key: metric.key, label: metric.label, children: <WeeklyMetricAmount report={report} metric={metric} /> }));
   const sourceIssues = [...new Map([...(detail?.issues ?? []), ...report.issues, ...(report.scope_issues ?? [])].map(issue => [issue.code, issue])).values()];
   const pending = report.calculated_version !== report.input_version;
-  return <article ref={root} className="weekly-report-detail weekly-report-workspace">
+  return <article ref={root} className="weekly-report-detail weekly-report-workspace erp-sticky-list">
     <WeeklyRefreshWarning error={state.error} />
     <DetailPageHeader
       className="weekly-report-header"

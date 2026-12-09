@@ -8,6 +8,7 @@ from django.db.models import (
     Exists,
     F,
     Func,
+    IntegerField,
     JSONField,
     OuterRef,
     Q,
@@ -24,9 +25,11 @@ from ..models import (
 from .personnel_scheduling import SchedulingConflict, SchedulingVerificationRequired
 from .personnel_scheduling_access import personnel_schedule_project
 from .personnel_scheduling_state import (
+    PERSON_MANAGER_EVIDENCE_SOURCE,
     active_memberships_on,
     covering_day,
     lock_schedule_projects,
+    person_manager_evidence,
     schedule_today,
 )
 
@@ -42,6 +45,18 @@ def handling_pm(plan):
 def _approval_source(plan):
     keys = ("handling_management_period_id", "handling_management_version")
     if all(type(plan.source.get(key)) is int for key in keys):
+        return plan.source
+    if (
+        plan.source.get("handling_management_period_id") is None
+        and type(plan.source.get("handling_manager_evidence_id")) is int
+        and PersonnelScheduleEvidence.objects.filter(
+            pk=plan.source["handling_manager_evidence_id"],
+            verified=True,
+            source_system=PERSON_MANAGER_EVIDENCE_SOURCE,
+            snapshot__person_id=plan.person_id,
+            snapshot__manager_id=handling_pm(plan),
+        ).exists()
+    ):
         return plan.source
     # Legacy evidence IDs alone identify neither the management period nor its revision.
     # Use only the original successful decision and its independently retained item result.
@@ -84,11 +99,16 @@ def _approval_source(plan):
 
 def validate_approved_route(plan, period, day):
     source = _approval_source(plan)
-    if (
-        period.manager_id != handling_pm(plan)
-        or period.pk != source["handling_management_period_id"]
-        or period.version != source["handling_management_version"]
-    ):
+    if period.manager_id != handling_pm(plan):
+        raise SchedulingConflict("OWNERSHIP_CHANGED", current_version=plan.version)
+    if source.get("handling_management_period_id") is not None:
+        if (
+            period.pk != source["handling_management_period_id"]
+            or period.version != source["handling_management_version"]
+        ):
+            raise SchedulingConflict("OWNERSHIP_CHANGED", current_version=plan.version)
+    elif period.pk is not None:
+        # 审批时无独立管理期间，但期间内产生了新的已核实管理期间，说明归属经历过流转变更。
         raise SchedulingConflict("OWNERSHIP_CHANGED", current_version=plan.version)
     work_id = source.get("handling_work_id")
     if (
@@ -133,17 +153,29 @@ def with_live_routes(plans):
     """One relational route for the inbox, badge and the locked decision."""
     day = schedule_today()
     person = OuterRef("person_id")
-    periods = covering_day(
-        PersonnelManagementPeriod.objects.filter(person_id=person, superseded_at__isnull=True), day
+    all_periods = covering_day(
+        PersonnelManagementPeriod.objects.filter(person_id=person, superseded_at__isnull=True),
+        day,
     )
-    verified_period = periods.filter(evidence__verified=True)
+    matching_verified = all_periods.filter(
+        evidence__verified=True,
+        manager_id=OuterRef("person__manager_id"),
+    )
+    duplicate_period = Exists(all_periods[1:])
     plans = plans.annotate(
-        handling_management_period_id=Subquery(verified_period.values("pk")[:1]),
-        handling_management_version=Subquery(verified_period.values("version")[:1]),
-        handling_pm_id=Subquery(verified_period.values("manager_id")[:1]),
+        handling_pm_id=F("person__manager_id"),
+        handling_management_period_id=Case(
+            When(duplicate_period, then=None),
+            default=Subquery(matching_verified.values("pk")[:1]),
+            output_field=BigIntegerField(),
+        ),
+        handling_management_version=Case(
+            When(duplicate_period, then=None),
+            default=Subquery(matching_verified.values("version")[:1]),
+            output_field=IntegerField(),
+        ),
     )
-    # Missing, unverified and overlapping management evidence all require review.
-    invalid_period = Q(handling_pm_id__isnull=True) | Q(Exists(periods[1:]))
+    invalid_period = Q(handling_pm_id__isnull=True)
     same_pm = Q(source__original_pm_id=_json_number("handling_pm_id"))
     member = (
         active_memberships_on(person, day)
@@ -152,6 +184,12 @@ def with_live_routes(plans):
             json_project=OuterRef("source__original_project_id"),
             project__pm_id=OuterRef("handling_pm_id"),
         )
+    )
+    pm_members = active_memberships_on(person, day).filter(
+        project__pm_id=OuterRef("handling_pm_id")
+    )
+    unique_member_project = (
+        pm_members.values("person_id").annotate(n=Count("project_id", distinct=True)).filter(n=1)
     )
     work = verified_work_on(day).filter(person_id=person, manager_id=OuterRef("handling_pm_id"))
     original_work = (
@@ -171,6 +209,10 @@ def with_live_routes(plans):
             When(from_member, then=Subquery(member.values("project_id")[:1])),
             When(from_original_work, then=Subquery(original_work.values("project_id")[:1])),
             When(Exists(unique_project), then=Subquery(work.values("project_id")[:1])),
+            When(
+                Exists(unique_member_project),
+                then=Subquery(pm_members.order_by("-pk").values("project_id")[:1]),
+            ),
             output_field=BigIntegerField(),
         ),
         handling_work_id=Case(
@@ -197,6 +239,8 @@ def live_route(plan):
     if row["handling_project_id"] is None:
         code = "HANDLING_PROJECT_UNVERIFIED" if row["handling_pm_id"] else "MANAGEMENT_UNVERIFIED"
         raise SchedulingVerificationRequired(code, current_version=plan.version)
+    if row["handling_management_period_id"] is None:
+        row["handling_manager_evidence_id"] = person_manager_evidence(plan.person).pk
     return row
 
 

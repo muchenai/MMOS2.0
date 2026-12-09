@@ -19,7 +19,7 @@ from modules.iam.services import (
 )
 from modules.organization import services as organization
 
-from ..dto.project_groups import GroupConfigurationInput
+from ..dto.project_groups import GroupConfigurationInput, default_automatic_member_rules
 from ..feishu.apps import business_app
 from ..models import (
     FeishuPersonMapping,
@@ -94,6 +94,7 @@ def configuration_result(sync, config=None):
         "department_ids": [d["id"] for d in departments],
         "people": people,
         "departments": departments,
+        "automatic_members": default_automatic_member_rules(),
         "execution_enabled": settings.FEISHU_PROJECT_GROUPS_ENABLED,
     }
 
@@ -147,7 +148,7 @@ def update_project_group_configuration(actor, sync_config_id, data):
     if prior:
         if prior.fingerprint != digest:
             raise HttpError(409, "幂等键已用于不同配置")
-        return prior.result
+        return {"automatic_members": default_automatic_member_rules(), **prior.result}
     config, _ = ProjectGroupConfiguration.objects.select_for_update().get_or_create(
         sync_config=sync
     )
@@ -323,6 +324,22 @@ def capture_project_group_audience(
     return snapshot
 
 
+def frozen_pm_member(snapshot):
+    roles = snapshot.get("roles")
+    if not isinstance(roles, dict):
+        raise ValueError("person_invalid")
+    pm_id = roles.get("pm")
+    if type(pm_id) is not int or pm_id <= 0:
+        raise ValueError("person_invalid")
+    member = next(
+        (item for item in snapshot.get("members", []) if item.get("person_id") == pm_id),
+        None,
+    )
+    if not isinstance(member, dict) or not member.get("open_id"):
+        raise ValueError("person_invalid")
+    return member
+
+
 def validate_frozen_audience(snapshot):
     if snapshot.get("schema") != 1:
         raise ValueError("snapshot_missing")
@@ -350,6 +367,7 @@ def validate_frozen_audience(snapshot):
     members = snapshot["members"]
     if not members or len(members) > 50 or len({m["open_id"] for m in members}) != len(members):
         raise ValueError("member_limit")
+    frozen_pm_member(snapshot)
     people = hr.group_people(m["person_id"] for m in members)
     mappings = {
         m.pk: m

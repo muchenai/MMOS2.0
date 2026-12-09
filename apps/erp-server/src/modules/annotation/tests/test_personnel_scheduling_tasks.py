@@ -84,6 +84,8 @@ def test_pending_reroutes_only_with_current_work_proof_and_preserves_release(ros
     plan = PersonnelArrangement.objects.get(pk=pending["result"]["arrangement_id"])
     original = dict(plan.source)
     # Simulate an independently verified intervening transfer of management and WORK.
+    f.worker.manager = f.receiver_person
+    f.worker.save(update_fields=["manager"])
     f.period.manager = f.receiver_person
     f.period.save(update_fields=["manager"])
     f.extra.pm = f.receiver_person

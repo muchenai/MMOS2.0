@@ -69,11 +69,14 @@ def respond(request):
         if (
             dict(request.url.params)
             != {"uuid": request.url.params["uuid"], "user_id_type": "open_id"}
-            or set(body) != {"name", "user_id_list", "chat_mode", "chat_type", "group_message_type"}
+            or set(body)
+            != {"name", "owner_id", "user_id_list", "chat_mode", "chat_type", "group_message_type"}
             or body["chat_mode"] != "group"
             or body["chat_type"] != "private"
             or body["group_message_type"] != "chat"
             or not body["name"].startswith("合成")
+            or body["owner_id"] not in payload["allowed_members"]
+            or body["owner_id"] in body["user_id_list"]
             or not set(body["user_id_list"]) <= set(payload["allowed_members"])
         ):
             raise RuntimeError("Non-whitelisted group creation payload")
@@ -100,8 +103,9 @@ def respond(request):
     if endpoint.endswith("/is_in_chat"):
         data = {"is_in_chat": True}
     elif endpoint.endswith("/members"):
+        all_members = [chat["owner_id"], *chat["user_id_list"]]
         second = request.url.params.get("page_token") == "synthetic-page2"
-        members = chat["user_id_list"][1:] if second else chat["user_id_list"][:1]
+        members = all_members[1:] if second else all_members[:1]
         data = {
             "items": [
                 {
@@ -111,12 +115,16 @@ def respond(request):
                 }
                 for member in members
             ],
-            "has_more": not second,
+            "has_more": not second and len(all_members) > 1,
             "page_token": "synthetic-page2",
         }
     elif endpoint == prefix + "/" + chat["chat_id"]:
+        if request.url.params.get("user_id_type") != "open_id":
+            raise RuntimeError("Non-whitelisted group info query")
         data = {
             "name": chat["name"],
+            "owner_id": chat["owner_id"],
+            "owner_id_type": "open_id",
             "tenant_key": "synthetic-project-tenant",
             "external": False,
             "chat_type": "private",

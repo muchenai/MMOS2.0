@@ -386,22 +386,7 @@ def _roster(projects, project_ids):
         members[loan.project_id].add(loan.person_id)
         loans[loan.project_id][loan.person_id] = loan
     ids = set().union(*members.values())
-    # 人员类型取人员主库员工类型的当前值；只有一条已核实且覆盖今天的管理期间
-    # 才能确定管理 PM，其他状态保留原因，供名单说明为什么不能办理。
-    periods, unresolved = {}, {}
-    for period in covering_day(
-        PersonnelManagementPeriod.objects.select_related("manager", "evidence").filter(
-            person_id__in=ids, superseded_at__isnull=True
-        ),
-        today,
-    ):
-        if period.person_id in periods or period.person_id in unresolved:
-            periods.pop(period.person_id, None)
-            unresolved[period.person_id] = "MANAGEMENT_PERIOD_CONFLICT"
-        elif period.evidence.verified:
-            periods[period.person_id] = period
-        else:
-            unresolved[period.person_id] = "MANAGEMENT_PERIOD_UNVERIFIED"
+    # 人员类型与所属 PM 均直接读取人员主库当前值（employment_type 与 manager）。
     releases = {
         p.person_id: p
         for p in PersonnelArrangement.objects.filter(
@@ -432,6 +417,22 @@ def _roster(projects, project_ids):
             .order_by(Case(When(status="ACTIVE", then=0), default=1), "starts_on", "pk")
         ):
             outgoing_plans.setdefault(plan.person_id, plan)
+    rest_managers = {}
+    if ids:
+        for period in (
+            covering_day(
+                PersonnelManagementPeriod.objects.filter(
+                    person_id__in=ids,
+                    superseded_at__isnull=True,
+                    evidence__verified=True,
+                    evidence__source_system=REST_EVIDENCE_SOURCE,
+                ),
+                today,
+            )
+            .only("person_id", "manager_id")
+            .order_by("-starts_on", "-pk")
+        ):
+            rest_managers.setdefault(period.person_id, period.manager_id)
     people = defaultdict(list)
     projects_by_person = defaultdict(list)
     for pid, person_ids in members.items():
@@ -439,7 +440,17 @@ def _roster(projects, project_ids):
             projects_by_person[person_id].append(pid)
     for person in (
         Person.objects.filter(pk__in=ids)
-        .only("name", "employee_no", "employment_type", "status", "employment_status")
+        .select_related("manager")
+        .only(
+            "name",
+            "employee_no",
+            "employment_type",
+            "status",
+            "employment_status",
+            "manager_id",
+            "manager__person_id",
+            "manager__name",
+        )
         .order_by("employee_no", "pk")
     ):
         for pid in projects_by_person[person.pk]:
@@ -447,12 +458,12 @@ def _roster(projects, project_ids):
     for pid in project_ids:
         project = projects[pid]
         for person in people[pid]:
-            period, release = periods.get(person.pk), releases.get(person.pk)
+            manager, release = person.manager, releases.get(person.pk)
             classification = scheduling_classification(person)
             if classification == "UNKNOWN":
                 reason = "EMPLOYMENT_TYPE_UNMAPPED"
-            elif period is None:
-                reason = unresolved.get(person.pk, "NO_MANAGEMENT_PERIOD")
+            elif manager is None:
+                reason = "NO_MANAGER"
             else:
                 reason = ""
             # Release plans only apply to full-time staff, so interns carry no
@@ -468,7 +479,7 @@ def _roster(projects, project_ids):
                 person,
                 pid,
                 project["name"],
-                period.manager if period else None,
+                manager,
                 "PERSON",
                 status,
                 f"p:{pid}:{person.pk}",
@@ -500,9 +511,9 @@ def _roster(projects, project_ids):
                         confirmed_plan_starts_on=outgoing.starts_on,
                         confirmed_plan_ends_on=outgoing.ends_on,
                     )
-                if period and period.manager_id == project["pm_id"]:
-                    rights = project["actions"]
-                    employed = person.status == "ACTIVE" and person.employment_status == "EMPLOYED"
+                rights = project["actions"]
+                employed = person.status == "ACTIVE" and person.employment_status == "EMPLOYED"
+                if manager and manager.pk == project["pm_id"]:
                     if release and release.project_id == pid:
                         row.update(
                             arrangement_id=release.pk,
@@ -515,8 +526,15 @@ def _roster(projects, project_ids):
                         row["actions"] = (["publish"] if "release" in rights else []) + (
                             ["transfer"] if "request" in rights else []
                         )
-                    elif employed and classification == "INTERN" and "leave" in rights:
-                        row["actions"] = ["rest"]
+                if (
+                    manager
+                    and not (release and release.project_id == pid)
+                    and employed
+                    and classification == "INTERN"
+                    and "leave" in rights
+                    and rest_managers.get(person.pk, manager.pk) == project["pm_id"]
+                ):
+                    row["actions"] = ["rest"]
             yield row
 
 

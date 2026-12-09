@@ -57,6 +57,11 @@ from .use_cases.historical_person import (
     historical_person_options,
     preview_historical_person,
 )
+from .use_cases.manager_sync import (
+    PersonManagerSyncError,
+    update_person_manager_for_project_transfer,
+    validate_person_manager_for_project_transfer,
+)
 from .use_cases.monthly_cost_labels import (
     import_monthly_cost_label,
     monthly_cost_label_import_batch,
@@ -1585,8 +1590,11 @@ def is_person_in_training_on(person_id: int, day) -> bool:
 
 
 __all__ += [
+    "PersonManagerSyncError",
     "contract_template_blocker",
     "is_person_in_training_on",
     "require_people_admin",
     "resolve_contract_type",
+    "update_person_manager_for_project_transfer",
+    "validate_person_manager_for_project_transfer",
 ]

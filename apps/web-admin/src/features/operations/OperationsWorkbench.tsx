@@ -143,7 +143,7 @@ export default function OperationsWorkbench({ path, navigate, capabilities, canV
     return peopleAccess === null || homeAccess === null ? <OperationsWorkbenchLoadingState /> : <PageState state="forbidden" />;
   }
   const financeTab: WorkbenchTab | undefined = financeCapabilities && { key: 'finance', label: '财务首页', children: <Suspense fallback={<PageState state="loading" />}><FinanceHomePage capabilities={financeCapabilities} navigate={go} /></Suspense> };
-  return <section ref={root} className="operations-workbench">
+  return <section ref={root} className="operations-workbench erp-sticky-list">
     {caps.can_view ? <BusinessWorkbench caps={caps} navigate={go} canViewPeopleDashboard={canViewPeopleDashboard} financeTab={financeTab} /> : <OverviewWorkbench canViewPeopleDashboard={canViewPeopleDashboard} financeTab={financeTab} />}
   </section>;
 }

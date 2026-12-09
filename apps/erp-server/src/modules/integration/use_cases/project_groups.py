@@ -14,7 +14,11 @@ from modules.audit.services import record_business_operation
 
 from ..feishu.project_group_client import FeishuProjectGroupClient, GroupClientError
 from ..models import ProjectGroupRequest
-from .project_group_configuration import fingerprint, validate_frozen_audience
+from .project_group_configuration import (
+    fingerprint,
+    frozen_pm_member,
+    validate_frozen_audience,
+)
 
 logger = logging.getLogger(__name__)
 group_client = FeishuProjectGroupClient
@@ -34,7 +38,7 @@ REASONS = {
     "upstream_rejected": "飞书拒绝了建群请求，请检查应用权限及成员范围",
     "upstream_unavailable": "飞书请求结果无法确认，系统不会重复创建",
     "upstream_invalid": "飞书响应无法确认，系统不会重复创建",
-    "verification_mismatch": "已观察到群，但名称、租户、完整成员或机器人身份核验不一致",
+    "verification_mismatch": "已观察到群，但名称、群主、租户、完整成员或机器人身份核验不一致",
     "verification_incomplete": "已观察到群，尚未完成核验",
     "attempt_interrupted": "建群执行中断，结果待核实，系统不会重复创建",
     "delivery_exhausted": "任务投递已达到重试上限，尚未发起建群",
@@ -44,6 +48,7 @@ REASONS = {
     "member_status_retry_pending": "飞书成员状态暂时不可用，等待自动重试，尚未发起建群",
     "member_status_retry_exhausted": "飞书成员状态读取已达到重试上限，尚未发起建群，请人工核实",
     "no_active_members": "所有拟入群成员均已离职或冻结，未创建群",
+    "pm_inactive": "项目责任 PM 的飞书账号已离职或冻结，无法设为群主，未创建群",
 }
 
 
@@ -135,7 +140,20 @@ def project_group_result(actor, project_id):
             "reason": "未触发自动建群",
             "member_count": 0,
             "verified_member_count": 0,
+            "owner_name": "",
         }
+    owner_name = ""
+    if row.state == "SUCCEEDED" and row.owner_person_id is not None:
+        owner = next(
+            (
+                member
+                for member in row.snapshot.get("audience", {}).get("members", [])
+                if member.get("person_id") == row.owner_person_id
+            ),
+            None,
+        )
+        if isinstance(owner, dict) and isinstance(owner.get("name"), str):
+            owner_name = owner["name"]
     return {
         "request_id": str(row.pk),
         "state": row.state,
@@ -146,6 +164,7 @@ def project_group_result(actor, project_id):
         - len(row.excluded_members),
         "excluded_member_count": len(row.excluded_members),
         "verified_member_count": len(row.verified_members),
+        "owner_name": owner_name,
     }
 
 
@@ -200,6 +219,7 @@ def resume_project_group_creation(request_id, *, allow_confirmed_rejection=False
     }
     row.state, row.reason_code, row.delivery_error, row.delivery_at = "PENDING", "", False, None
     row.attempt_started_at = None
+    row.owner_person_id = None
     row.save(
         update_fields=[
             "state",
@@ -207,6 +227,7 @@ def resume_project_group_creation(request_id, *, allow_confirmed_rejection=False
             "delivery_error",
             "delivery_at",
             "attempt_started_at",
+            "owner_person_id",
             "updated_at",
         ]
     )
@@ -276,6 +297,7 @@ def execute_project_group_creation(request_id):
         )
     client = group_client()
     audience = row.snapshot["audience"]
+    pm_member = frozen_pm_member(audience)
     excluded_ids = {m["person_id"] for m in row.excluded_members}
     ids = [
         member["open_id"]
@@ -295,6 +317,8 @@ def execute_project_group_creation(request_id):
             ids = [m["open_id"] for m in audience["members"] if m["person_id"] not in excluded_ids]
             if not ids:
                 raise GroupClientError("no_active_members")
+            if pm_member["person_id"] in excluded_ids:
+                raise GroupClientError("pm_inactive")
             with transaction.atomic():
                 current = ProjectGroupRequest.objects.select_for_update().get(pk=row.pk)
                 if (
@@ -305,9 +329,18 @@ def execute_project_group_creation(request_id):
                 ):
                     return current.state
                 current.excluded_members = exclusions
+                current.owner_person_id = pm_member["person_id"]
                 current.attempt_started_at = timezone.now()
-                current.save(update_fields=["excluded_members", "attempt_started_at", "updated_at"])
+                current.save(
+                    update_fields=[
+                        "excluded_members",
+                        "owner_person_id",
+                        "attempt_started_at",
+                        "updated_at",
+                    ]
+                )
                 row.excluded_members = exclusions
+                row.owner_person_id = pm_member["person_id"]
                 if exclusions:
                     record_business_operation(
                         actor=None,
@@ -321,18 +354,37 @@ def execute_project_group_creation(request_id):
                         },
                         reason="按已确认规则排除飞书已离职或冻结成员，保留原审批快照",
                     )
-            chat_id = client.create(request_id=str(row.pk), name=row.group_name, open_ids=ids)
+            chat_id = client.create(
+                request_id=str(row.pk),
+                name=row.group_name,
+                open_ids=ids,
+                owner_open_id=pm_member["open_id"],
+            )
             # Persist observed identity before any verification I/O. A late worker
             # may retain the observation, but cannot declare success after expiry.
             ProjectGroupRequest.objects.filter(pk=row.pk, fence=fence).exclude(
                 state="SUCCEEDED"
             ).update(chat_id=chat_id)
             row.chat_id = chat_id
+        expected_owner_open_id = None
+        if row.owner_person_id is not None:
+            owner_member = next(
+                (
+                    member
+                    for member in audience["members"]
+                    if member["person_id"] == row.owner_person_id
+                ),
+                None,
+            )
+            if not owner_member or owner_member["person_id"] in excluded_ids:
+                raise GroupClientError("verification_mismatch", uncertain=True)
+            expected_owner_open_id = owner_member["open_id"]
         verified = client.verify(
             chat_id=row.chat_id,
             name=row.group_name,
             open_ids=ids,
             tenant_key=audience["tenant_key"],
+            owner_open_id=expected_owner_open_id,
         )
         state, reason = "SUCCEEDED", ""
     except GroupClientError as error:
