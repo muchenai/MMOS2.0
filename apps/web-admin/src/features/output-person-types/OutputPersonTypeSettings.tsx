@@ -9,6 +9,11 @@ import { OutputPersonTypeEditor } from './OutputPersonTypeEditor';
 import { OutputPersonTypeReclassification } from './OutputPersonTypeReclassification';
 import './output-person-types.css';
 
+function formatUpdatedBy(name?: string | null): string {
+  const trimmed = name?.trim() ?? '';
+  return !trimmed || trimmed === '系统/未认证' ? '系统预置' : trimmed;
+}
+
 export function OutputPersonTypeSettings({ allowManage }: { allowManage: boolean }) {
   const [query, setQuery] = useState<TypeQuery>({ search: '', status: '', offset: 0, limit: 20 });
   const state = useResource(useCallback((signal: AbortSignal) => outputPersonTypeApi.list(query, signal), [query]), { refreshOnPermissionsChanged: true });
@@ -43,7 +48,7 @@ function SettingsContents({ data, allowManage, query, setQuery, onSaved, onDenie
       { title: '状态', dataIndex: 'enabled', width: 80, render: (enabled: boolean) => <Tag color={enabled ? 'success' : 'default'}>{enabled ? '启用' : '停用'}</Tag> },
       { title: '系统编码', dataIndex: 'code', width: 190, className: 'output-type-identity' },
       { title: '备注', dataIndex: 'notes', width: 150 },
-      { title: '最近修改', width: 185, render: (_, row) => <>{row.updated_by_name || '系统'}<br /><span className="group-note">{formatDateTime(row.updated_at)}</span></> },
+      { title: '最近修改', width: 185, render: (_, row) => <>{formatUpdatedBy(row.updated_by_name)}<br /><span className="group-note">{formatDateTime(row.updated_at)}</span></> },
       ...(editable ? [{ title: '操作', width: 85, render: (_: unknown, row: OutputPersonType) => <Button type="link" aria-label={`编辑${row.name}`} onClick={() => setEditing(row)}>编辑</Button> }] : []),
     ]} />
     {editable && editing && <OutputPersonTypeEditor row={editing === 'new' ? undefined : editing} registryVersion={data.revision} onClose={() => setEditing(undefined)} onSaved={onSaved} onDenied={onDenied} />}
