@@ -94,3 +94,115 @@ test('a directory-only user opens the unified menu without loading the schedulin
   expect(schedulingRequests.filter(path => /\/(workspace|rows)$/.test(path))).toEqual([]);
   expect(errors).toEqual([]);
 });
+
+for (const width of [1440, 1280]) {
+  test(`directory table wraps long project links and stacks employee identity without overlap at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const { errors } = await pearlBlueApi(page);
+    await page.route('**/api/v1/annotation-projects/capabilities', route => route.fulfill({
+      json: {
+        ...EMPTY_CAPABILITIES,
+        can_view_projects: true,
+        permissions_mode: 'GRANULAR',
+        operations: { 'annotation.view_project': true, 'annotation.read_personnel_schedule': false },
+      },
+    }));
+    await page.route(url => url.pathname === '/api/v1/annotation-projects/project-personnel', route => route.fulfill({
+      json: {
+        count: 2,
+        people_count: 2,
+        items: [
+          {
+            key: 'person:101',
+            project_id: 101,
+            project_code: 'MS20261130307',
+            project_name: 'zerobench出题',
+            name: '张检闻',
+            employee_no: 'MCE00002687',
+            member_type: 'INTERNAL',
+            position: 'AI训练与评测专员(线下实习生)',
+            work_types: ['标注', '试标'],
+            special_plans: [],
+            training_stage: '',
+            onboarding_anomalies: [],
+            relation_review_state: 'NORMAL',
+            roles: [],
+          },
+          {
+            key: 'person:102',
+            project_id: 102,
+            project_code: 'MS20261130307_UNBROKEN_LONG_CODE_20261209',
+            project_name: 'zerobench出题超长项目名称边界验证',
+            name: '超长姓名测试人员欧阳娜娜',
+            employee_no: 'MCE00002400',
+            member_type: 'INTERNAL',
+            position: 'AI训练与评测专员(线上实习生)',
+            work_types: ['标注', '试标'],
+            special_plans: ['超长特殊计划名称边界验证测试'],
+            training_stage: 'passed',
+            onboarding_anomalies: [],
+            relation_review_state: 'NORMAL',
+            roles: [],
+          },
+        ],
+      },
+    }));
+
+    await page.goto('/project-people?view=directory');
+    await expect(page.getByText('共 2 人，2 条项目关系')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'MS20261130307 zerobench出题' })).toBeVisible();
+    await expect(page.getByText('AI训练与评测专员(线下实习生)')).toBeVisible();
+
+    const rows = page.locator('.project-personnel-summary-table .ant-table-tbody > tr.ant-table-row');
+    await expect(rows).toHaveCount(2);
+
+    const layoutReport = await rows.evaluateAll(rowEls => rowEls.map(rowEl => {
+      const cells = Array.from(rowEl.querySelectorAll<HTMLTableCellElement>('td.ant-table-cell'));
+      const projectCell = cells[0];
+      const nameCell = cells[1];
+      const projectBtn = projectCell.querySelector<HTMLButtonElement>('button');
+      const projectSpan = projectBtn?.querySelector<HTMLSpanElement>('span');
+      const nameBtn = nameCell.querySelector<HTMLButtonElement>('button');
+      const empNo = nameCell.querySelector<HTMLElement>('small');
+      const pCellRect = projectCell.getBoundingClientRect();
+      const nCellRect = nameCell.getBoundingClientRect();
+      const pBtnRect = projectBtn!.getBoundingClientRect();
+      const pSpanRect = projectSpan!.getBoundingClientRect();
+      const nBtnRect = nameBtn!.getBoundingClientRect();
+      const empRect = empNo!.getBoundingClientRect();
+      return {
+        projectBtnRight: pBtnRect.right,
+        projectSpanRight: pSpanRect.right,
+        projectCellRight: pCellRect.right,
+        nameCellLeft: nCellRect.left,
+        nameCellRight: nCellRect.right,
+        nameBtnLeft: nBtnRect.left,
+        nameBtnRight: nBtnRect.right,
+        nameBtnBottom: nBtnRect.bottom,
+        empTop: empRect.top,
+        empRight: empRect.right,
+        overflowingCells: cells
+          .map((cell, index) => ({ index, scrollWidth: cell.scrollWidth, clientWidth: cell.clientWidth }))
+          .filter(item => item.scrollWidth > item.clientWidth + 1),
+      };
+    }));
+
+    for (const row of layoutReport) {
+      expect(row.projectBtnRight).toBeLessThanOrEqual(row.projectCellRight + 1);
+      expect(row.projectSpanRight).toBeLessThanOrEqual(row.projectCellRight + 1);
+      expect(row.projectBtnRight).toBeLessThanOrEqual(row.nameCellLeft + 1);
+      expect(row.projectSpanRight).toBeLessThanOrEqual(row.nameBtnLeft + 1);
+      expect(row.nameBtnRight).toBeLessThanOrEqual(row.nameCellRight + 1);
+      expect(row.empRight).toBeLessThanOrEqual(row.nameCellRight + 1);
+      expect(row.empTop).toBeGreaterThanOrEqual(row.nameBtnBottom - 1);
+      expect(row.overflowingCells).toEqual([]);
+    }
+
+    await page.screenshot({
+      path: test.info().outputPath(`project-personnel-summary-${width}.png`),
+      fullPage: true,
+      animations: 'disabled',
+    });
+    expect(errors).toEqual([]);
+  });
+}
