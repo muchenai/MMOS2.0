@@ -130,9 +130,17 @@ export function AuthenticatedApp({
   const navigateWithSearch = (destination: string) => {
     const previousPath = window.location.pathname;
     const previousSearch = window.location.search;
+    const normalizedDestination = normalizePath(destination);
     // Clicking the already-active bare sidebar/menu link keeps the current page's
-    // active query filters intact instead of wiping them.
-    if (!destination.includes("?") && !destination.includes("#") && normalizePath(destination) === normalizePath(previousPath)) {
+    // active query filters intact instead of wiping them. /project-people stores table
+    // filters in sessionStorage and uses URL query params for view/deep-link routing,
+    // so clicking its sidebar link returns to the default scheduling view.
+    if (
+      !destination.includes("?") &&
+      !destination.includes("#") &&
+      normalizedDestination === normalizePath(previousPath) &&
+      normalizedDestination !== "/project-people"
+    ) {
       return;
     }
     navigate(destination);

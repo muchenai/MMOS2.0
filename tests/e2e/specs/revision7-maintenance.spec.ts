@@ -2,13 +2,24 @@ import { expect, test, type Page } from "@playwright/test";
 import { legacyCapabilities, projectFixture } from "../../../apps/web-admin/src/test/fixtures";
 
 async function clickMoreAction(page: Page, name: string) {
+  await page.mouse.move(0, 0);
   const trigger = page.getByRole("button", { name: "更多操作" });
+  await expect(trigger).toBeVisible();
   await trigger.click();
   const item = page.getByRole("menuitem", { name });
   await expect(item).toBeVisible();
   const triggerBox = (await trigger.boundingBox())!;
   const top = triggerBox.y + triggerBox.height;
+  // Wait until AntD's slide-up appear transition completes before clicking; clicking
+  // mid-transform triggers Chromium's scrollIntoViewIfNeeded on the body-end portal
+  // wrapper, shifting the absolute dropdown momentarily under the topbar user avatar.
   await expect.poll(async () => {
+    const settled = await item.evaluate((el) => {
+      const dropdown = el.closest(".ant-dropdown");
+      if (!dropdown) return false;
+      return getComputedStyle(dropdown).transform === "none" && !dropdown.className.includes("ant-slide-up");
+    });
+    if (!settled) return false;
     const box = await item.boundingBox();
     return box !== null && box.y >= top - 2 && box.y <= top + 80;
   }).toBe(true);
@@ -41,6 +52,7 @@ test("revision7 pause requires a reason and delivery remains separate from final
     await route.fulfill({ json });
   });
   await page.goto("/projects/1");
+  await expect(page.getByRole("heading", { name: projectFixture.project_name, exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "更多操作" })).toBeVisible();
   await expect(page.getByRole("button", { name: "阶段交付", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "最终交付", exact: true })).toHaveCount(0);

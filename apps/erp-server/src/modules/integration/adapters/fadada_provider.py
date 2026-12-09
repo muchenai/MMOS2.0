@@ -17,7 +17,7 @@ from modules.hr.models import (
     OnboardingMaterialIntake,
     PendingOnboarding,
 )
-from modules.hr.use_cases.employment_types import (
+from modules.hr.services import (
     contract_template_blocker,
     resolve_contract_type,
 )

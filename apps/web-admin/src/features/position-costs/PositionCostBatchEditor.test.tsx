@@ -46,7 +46,7 @@ it('preserves successful groups and re-previews only failed groups with a fresh 
   await waitFor(() => expect(preview).toHaveBeenCalledTimes(2));
   expect(preview.mock.calls[1][0].commands.map((command: { position_id: number }) => command.position_id)).toEqual([2]);
   expect(screen.getByText(/岗位1 \/ P1：已保存/)).toBeInTheDocument();
-  fireEvent.click(screen.getByText('确认保存').closest('button')!);
+  fireEvent.click((await screen.findByText('确认保存')).closest('button')!);
   await waitFor(() => expect(apply).toHaveBeenCalledTimes(2));
   expect(apply.mock.calls[1][0].idempotency_key).not.toEqual(apply.mock.calls[0][0].idempotency_key);
 });
@@ -85,22 +85,22 @@ it('keeps selections and full names across pagination and search; selects only t
   const longName = '小语种AI训练与评测专员（线下实习生）';
   options.mockImplementation(async ({ offset, search }) => ({ items: search ? [{ id: 3, position_name: '搜索岗位', position_code: 'P3', company_id: 1, company_name: '甲公司' }] : offset ? [{ id: 2, position_name: '第二页岗位', position_code: 'P2', company_id: 1, company_name: null }] : [{ id: 1, position_name: longName, position_code: 'P1', company_id: 1, company_name: '甲公司' }], total: search ? 1 : 21, offset, limit: 20 }));
   render(<AppProviders><PositionCostBatchEditor caps={{ create_position_costs: true }} onClose={vi.fn()} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText('P1 · 甲公司')).toBeInTheDocument();
   fireEvent.click(await screen.findByRole('checkbox', { name: '全选本页' }));
-  expect(screen.getByText('P1 · 甲公司')).toBeInTheDocument();
-  expect(screen.getByText('已选 1 个岗位')).toBeInTheDocument();
+  expect(await screen.findByText('已选 1 个岗位')).toBeInTheDocument();
   fireEvent.click(screen.getByTitle('下一页'));
   fireEvent.click(await screen.findByRole('checkbox', { name: '选择岗位 第二页岗位' }));
   expect(screen.getByText('P2 · 公司 1')).toBeInTheDocument();
-  expect(screen.getByText('已选 2 个岗位')).toBeInTheDocument();
+  expect(await screen.findByText('已选 2 个岗位')).toBeInTheDocument();
   fireEvent.change(screen.getByPlaceholderText('搜索岗位名称或编号'), { target: { value: '搜索' } });
   fireEvent.click(await screen.findByRole('checkbox', { name: '选择岗位 搜索岗位' }));
-  expect(screen.getByText('已选 3 个岗位')).toBeInTheDocument();
+  expect(await screen.findByText('已选 3 个岗位')).toBeInTheDocument();
   fireEvent.click(screen.getByText('查看已选'));
   expect(screen.getByRole('button', { name: `移除 ${longName} / P1` })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: `移除 ${longName} / P1` }));
-  expect(screen.getByText('已选 2 个岗位')).toBeInTheDocument();
+  expect(await screen.findByText('已选 2 个岗位')).toBeInTheDocument();
   fireEvent.click(screen.getByText('清空'));
-  expect(screen.getByText('已选 0 个岗位')).toBeInTheDocument();
+  expect(await screen.findByText('已选 0 个岗位')).toBeInTheDocument();
 });
 it('explains missing fields before preview and shows the actual calendar quarter', async () => {
   vi.clearAllMocks(); options.mockResolvedValue({ items: [], total: 0, offset: 0, limit: 20 });
