@@ -20,28 +20,165 @@
 }
 
 .output-source-modal .ant-modal-body,
-.output-source-form--tabs,
-.output-source-form--tabs > .ant-tabs {
+.output-source-form--wizard {
   display: flex;
   flex-direction: column;
   min-height: 0;
 }
-.output-source-modal .ant-modal-body > :not(.output-source-form--tabs),
-.output-source-form--tabs > :not(.ant-tabs) { flex-shrink: 0; }
-.output-source-form--tabs > .ant-tabs { margin-top: 8px; }
-.output-source-form--tabs .ant-tabs-header { margin-bottom: 12px; }
-.output-source-form--tabs > .ant-tabs > .ant-tabs-body-holder {
+.output-source-modal .ant-modal-body > :not(.output-source-form--wizard),
+.output-source-form--wizard > :not(.output-source-step-body) {
+  flex-shrink: 0;
+}
+
+.output-source-wizard-steps {
+  margin: 6px 0 10px;
+  padding: 10px 14px;
+  background: var(--mmos-subtle, #f7f9fc);
+  border: 1px solid var(--mmos-border);
+  border-radius: 8px;
+}
+
+.output-source-saved-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 6px 12px;
+  background: var(--mmos-surface, #fff);
+  border: 1px solid var(--mmos-border);
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.output-source-saved-bar-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--mmos-muted);
+}
+
+.output-source-saved-bar-meta .ant-tag { margin: 0; }
+
+.output-source-saved-panel {
+  margin-bottom: 12px;
+  padding: 12px;
+  background: var(--mmos-subtle, #f7f9fc);
+  border: 1px solid var(--mmos-border);
+  border-radius: 8px;
+}
+
+.output-source-step-body {
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
 }
-.output-source-form--tabs .ant-form-item { margin-bottom: 12px; }
-.output-source-form--tabs .output-source-preview { margin-top: 0; }
-.output-source-form--tabs .output-source-mapping-scroll { max-height: none; overflow: visible; }
-.output-source-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.output-source-form--tabs .output-source-actions {
+
+.output-source-step-context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  background: var(--mmos-subtle, #f7f9fc);
+  border: 1px solid var(--mmos-border);
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.output-source-step-context-label {
+  flex: none;
+  font-weight: 600;
+  color: var(--mmos-text);
+}
+
+.output-source-step-context-value {
+  min-width: 0;
+  color: var(--mmos-muted);
+  overflow-wrap: anywhere;
+}
+
+.output-source-mapping-hint {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: var(--mmos-muted);
+}
+
+.output-source-confirm-step {
+  width: 100%;
+}
+
+.output-source-confirm-box {
+  padding: 12px;
+  border: 1px solid var(--mmos-border);
+  border-radius: 8px;
+  background: var(--mmos-surface, #fff);
+}
+
+.output-source-confirm-box-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.output-source-confirm-box .output-source-mapping th:first-child,
+.output-source-confirm-box .output-source-mapping th:last-child {
+  width: 50%;
+}
+
+.output-source-confirm-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--mmos-subtle, #f7f9fc);
+}
+
+.output-source-confirm-note {
+  font-size: 12px;
+  color: var(--mmos-muted);
+}
+
+.output-source-form--wizard .ant-form-item { margin-bottom: 12px; }
+.output-source-form--wizard .output-source-preview { margin-top: 0; }
+.output-source-form--wizard .output-source-mapping-scroll { max-height: none; overflow: visible; }
+
+.output-source-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.output-source-form--wizard .output-source-actions {
   margin-top: 12px;
   padding-top: 12px;
   border-top: 1px solid var(--mmos-border);
 }
-.output-source-form--tabs .output-source-actions .ant-btn-dangerous { margin-inline-start: auto; }
+
+.output-source-form--wizard .output-source-actions .ant-btn-dangerous {
+  margin-inline-start: auto;
+}
+
+@media (max-width: 640px) {
+  .output-source-modal .ant-modal-body,
+  .output-source-form--wizard {
+    display: block;
+  }
+  .output-source-step-body {
+    overflow: visible;
+  }
+  .output-source-wizard-steps {
+    padding: 8px 10px;
+  }
+}

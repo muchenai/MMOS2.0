@@ -18,9 +18,13 @@ const { save, upload, preview, loadConfig, sourceOptions } = vi.hoisted(() => ({
   loadConfig: vi.fn(),
   sourceOptions: vi.fn(),
 }));
-vi.mock("./api", () => ({
-  outputApi: { save, upload, preview, config: loadConfig, sourceOptions },
-}));
+vi.mock("./api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./api")>();
+  return {
+    ...actual,
+    outputApi: { save, upload, preview, config: loadConfig, sourceOptions },
+  };
+});
 const config: OutputConfig = {
   quantity_basis: "OUTPUT",
   metric_version: 0,
@@ -584,4 +588,96 @@ it("explains a project app configuration failure during source preview", async (
   fireEvent.click(screen.getByRole("button", { name: "预览字段" }));
   expect(await screen.findByText(/项目飞书应用未配置/)).toBeVisible();
   expect(denied).not.toHaveBeenCalled();
+});
+
+it("runs the 3-step wizard with live required-field clearing, step back-navigation, and confirmation checklist", async () => {
+  const url = "https://tenant.feishu.cn/sheets/doc?sheet=s1";
+  const onSaved = vi.fn();
+  preview.mockResolvedValue({
+    actual_columns: ["日期", "实际产量"],
+    canonical_columns: ["日期", "产出量"],
+    mapped_columns: ["日期"],
+    missing_columns: ["产出量"],
+    missing_required_columns: ["产出量"],
+    field_mapping: {},
+    suggested_mapping: { 产出量: "实际产量" },
+  });
+  save.mockResolvedValue({});
+  const savedConfig: OutputConfig = { ...config, table_url: url };
+  render(
+    <AppProviders>
+      <OutputSourceForm
+        config={savedConfig}
+        savedConfig={savedConfig}
+        onSaved={onSaved}
+        onDenied={vi.fn()}
+      />
+    </AppProviders>,
+  );
+
+  // Step 1 shows 3-step progress bar, guidance banner, primary preview CTA, and optional quick-save.
+  expect(screen.getByText("选择产出来源")).toBeVisible();
+  expect(screen.getByText("预览与表头映射")).toBeVisible();
+  expect(screen.getByText("确认并保存")).toBeVisible();
+  expect(screen.getByRole("button", { name: "跳过预览直接保存" })).toBeVisible();
+
+  fireEvent.click(screen.getByRole("button", { name: "下一步：预览字段" }));
+  expect(await screen.findByText("缺少必填字段")).toBeVisible();
+  expect(screen.getByText("发现 1 个可对应的字段名称")).toBeVisible();
+
+  // Adopting suggestion clears the required-field warning immediately.
+  fireEvent.click(screen.getByRole("button", { name: "采用建议映射" }));
+  expect(screen.queryByText("缺少必填字段")).not.toBeInTheDocument();
+  expect(screen.getByText(/已选择 1 项自定义表头映射/)).toBeVisible();
+
+  // Move to Step 3: confirmation checklist + checkbox required before save.
+  fireEvent.click(screen.getByRole("button", { name: "下一步：确认配置" }));
+  expect(screen.getByText("手动表头映射清单（共 1 项）")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "保存产出配置" }));
+  expect(await screen.findByText("请确认使用以上字段映射")).toBeVisible();
+  expect(save).not.toHaveBeenCalled();
+
+  // Go back to Step 2 and return to Step 3 preserving selected mapping.
+  fireEvent.click(screen.getByRole("button", { name: "上一步：调整映射" }));
+  expect(screen.getByText("待确认映射")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "下一步：确认配置" }));
+
+  fireEvent.click(screen.getByLabelText("确认使用以上字段映射"));
+  fireEvent.click(screen.getByRole("button", { name: "保存产出配置" }));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith(
+      12,
+      expect.objectContaining({
+        table_url: url,
+        field_mapping: { 产出量: "实际产量" },
+        mapping_confirmed: true,
+      }),
+    ),
+  );
+  expect(onSaved).toHaveBeenCalledOnce();
+});
+
+it("falls back to step 1 with error if initialStep=mapping auto-preview fails", async () => {
+  preview.mockRejectedValueOnce(new Error("源表暂不可访问"));
+  const configured: OutputConfig = {
+    ...config,
+    status: "CONFIGURED",
+    table_url: "https://tenant.feishu.cn/sheets/doc?sheet=s1",
+  };
+  render(
+    <AppProviders>
+      <OutputSourceForm
+        config={configured}
+        savedConfig={configured}
+        initialStep="mapping"
+        onSaved={vi.fn()}
+        onDenied={vi.fn()}
+      />
+    </AppProviders>,
+  );
+  expect(await screen.findByText("源表暂不可访问")).toBeVisible();
+  expect(screen.getByLabelText("飞书产出表格链接")).toBeVisible();
+  const nextButton = screen.getByRole("button", { name: /下一步：预览字段/ });
+  await waitFor(() => expect(nextButton).not.toHaveClass("ant-btn-loading"));
+  expect(nextButton).toBeEnabled();
 });

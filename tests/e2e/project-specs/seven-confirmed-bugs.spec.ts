@@ -46,10 +46,11 @@ test("third-row source header, empty workbook audit, complete output fields and 
     ].join("\n");
     await modal.getByLabel("上传产出文件").setInputFiles({ name: "third-row.csv", mimeType: "text/csv", buffer: Buffer.from(csv, "utf8") });
     await expect(modal.getByText("third-row.csv", { exact: true })).toBeVisible();
-    await modal.getByRole("button", { name: "预览字段", exact: true }).click();
+    await modal.getByRole("button", { name: "下一步：预览字段", exact: true }).click();
     await modal.getByRole("button", { name: "查看列名详情", exact: true }).click();
     await expect(modal.getByText(/已匹配列：/).filter({ hasText: "质检通过量" }).filter({ hasText: "外部人员类型" })).toBeVisible();
     await page.screenshot({ path: resolve(captures, "source-third-row.png"), fullPage: true, animations: "disabled" });
+    await modal.getByRole("button", { name: "下一步：确认配置", exact: true }).click();
     await modal.getByRole("button", { name: "保存产出配置", exact: true }).click();
     await expect(modal).toHaveCount(0);
     const config = await (await context.request.get(`${base}projects/${project.id}/output-config`)).json();
@@ -96,7 +97,7 @@ test("third-row source header, empty workbook audit, complete output fields and 
     await modal.getByLabel("上传产出文件").setInputFiles(fixtures.empty_file);
     await expect(modal.getByText("seven-empty.xlsx", { exact: true })).toBeVisible();
     const rejected = page.waitForResponse(response => response.request().method() === "PUT" && response.url().endsWith(`/projects/${project.id}/output-config`));
-    await modal.getByRole("button", { name: "保存产出配置", exact: true }).click();
+    await modal.getByRole("button", { name: "跳过预览直接保存", exact: true }).click();
     expect((await rejected).status()).toBe(422);
     const emptyError = modal.getByText(/文件为空，未找到有效表头/).first();
     await emptyError.scrollIntoViewIfNeeded();

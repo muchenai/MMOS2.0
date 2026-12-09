@@ -26,10 +26,10 @@ test("trial output save failure keeps results locked; saved binding unlocks both
   await expect(page.getByRole("button", { name: "试标失败", exact: true })).toBeDisabled();
   await page.getByRole("button", { name: "配置产出表", exact: true }).click();
   await page.getByLabel("飞书产出表格链接", { exact: true }).fill("https://tenant.feishu.cn/sheets/book?sheet=s1");
-  await page.getByRole("button", { name: /保存产出配置/ }).click();
+  await page.getByRole("button", { name: /跳过预览直接保存/ }).click();
   await expect(page.getByText("来源校验失败", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "试标通过", exact: true })).toBeDisabled();
-  await page.getByRole("button", { name: /保存产出配置/ }).click();
+  await page.getByRole("button", { name: /跳过预览直接保存/ }).click();
   await expect(page.getByRole("dialog", { name: "试标产出来源" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "试标通过", exact: true })).toBeEnabled();
   await expect(page.getByRole("button", { name: "试标失败", exact: true })).toBeEnabled();

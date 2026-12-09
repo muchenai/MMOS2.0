@@ -8,14 +8,16 @@ import { PERMISSIONS_CHANGED_EVENT } from "./permissions";
 const { get, post, put } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PUT: put, PATCH: put } }));
 const ok = (data: unknown) => ({ data, response: new Response() });
-const config = { kind: "FEISHU", status: "UNCONFIGURED", missing_columns: [], present_columns: [], validated_at: null, file_id: null, file_name: "", sheet_name: "", project_id: 12, version: 3, table_url: "", can_edit: true, collection_status: "NOT_CONNECTED" };
+const config = { kind: "FEISHU", status: "UNCONFIGURED", missing_columns: [], present_columns: [], validated_at: null, file_id: null, file_name: "", sheet_name: "", project_id: 12, version: 3, table_url: "", can_edit: true, collection_status: "NOT_CONNECTED", field_mapping: {} };
 beforeEach(() => { vi.clearAllMocks(); get.mockResolvedValue(ok(config)); put.mockResolvedValue(ok({ ...config, version: 4 })); });
 
-it("protects dirty source changes when closing the complete source modal", async () => {
+it("protects dirty source changes when closing the wizard modal", async () => {
   render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}><ProjectOutputConfig projectId={12} /></ConfigProvider></AppProviders>);
   fireEvent.click(await screen.findByRole("button", { name: "配置产出表" }));
   const dialog = within(await screen.findByRole("dialog", { name: "产出来源配置" }));
-  expect(await dialog.findByRole("tab", { name: "来源设置" })).toHaveAttribute("aria-selected", "true");
+  expect(await dialog.findByText("选择产出来源")).toBeInTheDocument();
+  expect(dialog.getByText("预览与表头映射")).toBeInTheDocument();
+  expect(dialog.getByText("确认并保存")).toBeInTheDocument();
   fireEvent.change(await screen.findByLabelText("飞书产出表格链接"), { target: { value: "https://tenant.feishu.cn/sheets/draft?sheet=s1" } });
   await screen.findByText("有未保存的修改");
   fireEvent.click(document.querySelector(".ant-modal-close")!);
@@ -24,28 +26,74 @@ it("protects dirty source changes when closing the complete source modal", async
   expect(screen.getByLabelText("飞书产出表格链接")).toHaveValue("https://tenant.feishu.cn/sheets/draft?sheet=s1");
 });
 
-it("opens fully matched fields immediately and preserves the source draft across tabs", async () => {
+it("guides through 3 steps, toggles saved summary, and resets step progress when source changes", async () => {
   const columns = ["日期", "有效产出量"];
   post.mockResolvedValueOnce(ok({ actual_columns: columns, canonical_columns: columns, suggested_mapping: {} }));
   render(<AppProviders><ProjectOutputConfig projectId={12} focusEditor /></AppProviders>);
   const dialog = within(await screen.findByRole("dialog", { name: "产出来源配置" }));
   const url = "https://tenant.feishu.cn/sheets/draft?sheet=s1";
   fireEvent.change(await dialog.findByLabelText("飞书产出表格链接"), { target: { value: url } });
-  fireEvent.click(dialog.getByRole("button", { name: "预览字段" }));
-  const previewPane = within(await dialog.findByRole("tabpanel", { name: "字段预览" }));
-  expect(await previewPane.findByText("已匹配 2")).toBeInTheDocument();
-  expect(dialog.getByRole("tab", { name: "字段预览" })).toHaveAttribute("aria-selected", "true");
-  expect(previewPane.getByRole("tab", { name: "未匹配（0）" })).toHaveAttribute("aria-disabled", "true");
-  expect(previewPane.getByRole("tab", { name: "已匹配（2）" })).toHaveAttribute("aria-selected", "true");
-  expect(previewPane.getByRole("rowheader", { name: "日期" })).toBeInTheDocument();
-  fireEvent.click(dialog.getByRole("tab", { name: "已保存配置" }));
-  const savedPane = within(await dialog.findByRole("tabpanel", { name: "已保存配置" }));
-  expect(savedPane.getByText("尚未校验")).toBeInTheDocument();
-  fireEvent.click(dialog.getByRole("tab", { name: "来源设置" }));
+  fireEvent.click(dialog.getByRole("button", { name: "下一步：预览字段" }));
+  expect(await dialog.findByText("已匹配 2")).toBeInTheDocument();
+  expect(dialog.getByRole("tab", { name: "未匹配（0）" })).toHaveAttribute("aria-disabled", "true");
+  expect(dialog.getByRole("tab", { name: "已匹配（2）" })).toHaveAttribute("aria-selected", "true");
+  expect(dialog.getByRole("rowheader", { name: "日期" })).toBeInTheDocument();
+
+  fireEvent.click(dialog.getByRole("button", { name: "查看已保存配置" }));
+  expect(dialog.getByText("尚未校验")).toBeInTheDocument();
+  fireEvent.click(dialog.getByRole("button", { name: "收起已保存配置" }));
+
+  fireEvent.click(dialog.getByRole("button", { name: "下一步：确认配置" }));
+  expect(dialog.getByText("已匹配字段均使用系统标准原名列，无需手动确认表头映射")).toBeInTheDocument();
+  expect(dialog.getByRole("button", { name: "保存产出配置" })).toBeInTheDocument();
+
+  fireEvent.click(dialog.getByRole("button", { name: "上一步：调整映射" }));
+  expect(dialog.getByRole("rowheader", { name: "日期" })).toBeInTheDocument();
+  fireEvent.click(dialog.getByRole("button", { name: "上一步：修改来源" }));
   expect(dialog.getByLabelText("飞书产出表格链接")).toHaveValue(url);
   expect(put).not.toHaveBeenCalled();
+
   fireEvent.change(dialog.getByLabelText("飞书产出表格链接"), { target: { value: url + "2" } });
-  expect(dialog.getByRole("tab", { name: "字段预览" })).toHaveAttribute("aria-disabled", "true");
+  expect(dialog.queryByRole("button", { name: "下一步：确认配置" })).not.toBeInTheDocument();
+  expect(dialog.getByRole("button", { name: "下一步：预览字段" })).toBeInTheDocument();
+});
+
+it("offers a direct field-mapping entry that auto-previews into step 2 for configured sources", async () => {
+  get.mockResolvedValue(ok({
+    ...config,
+    status: "CONFIGURED",
+    table_url: "https://tenant.feishu.cn/sheets/doc?sheet=s1",
+    present_columns: ["日期", "实际产量"],
+    missing_columns: ["产出量"],
+    field_mapping: {},
+  }));
+  post.mockResolvedValueOnce(ok({
+    actual_columns: ["日期", "实际产量"],
+    canonical_columns: ["日期", "产出量"],
+    missing_columns: ["产出量"],
+    missing_required_columns: ["产出量"],
+    field_mapping: {},
+    suggested_mapping: { 产出量: "实际产量" },
+  }));
+  render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}><ProjectOutputConfig projectId={12} /></ConfigProvider></AppProviders>);
+  const mappingShortcut = await screen.findByRole("button", { name: "字段映射" });
+  expect(mappingShortcut).toHaveClass("ant-btn-primary");
+  fireEvent.click(mappingShortcut);
+  const dialog = within(await screen.findByRole("dialog", { name: "产出来源配置" }));
+  expect(await dialog.findByText("建议：实际产量")).toBeVisible();
+  expect(dialog.getByText("缺少必填字段")).toBeVisible();
+  fireEvent.click(dialog.getByRole("button", { name: "采用建议映射" }));
+  expect(dialog.queryByText("缺少必填字段")).not.toBeInTheDocument();
+  fireEvent.click(dialog.getByRole("button", { name: "下一步：确认配置" }));
+  expect(dialog.getByText("手动表头映射清单（共 1 项）")).toBeVisible();
+  fireEvent.click(dialog.getByRole("button", { name: "保存产出配置" }));
+  expect(await dialog.findByText("请确认使用以上字段映射")).toBeVisible();
+  expect(put).not.toHaveBeenCalled();
+  fireEvent.click(dialog.getByLabelText("确认使用以上字段映射"));
+  fireEvent.click(dialog.getByRole("button", { name: "保存产出配置" }));
+  await waitFor(() => expect(put).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
+    body: expect.objectContaining({ field_mapping: { 产出量: "实际产量" }, mapping_confirmed: true }),
+  })));
 });
 
 it("blocks closing while a source save is pending", async () => {
@@ -54,7 +102,7 @@ it("blocks closing while a source save is pending", async () => {
   render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}><ProjectOutputConfig projectId={12} /></ConfigProvider></AppProviders>);
   fireEvent.click(await screen.findByRole("button", { name: "配置产出表" }));
   fireEvent.change(await screen.findByLabelText("飞书产出表格链接"), { target: { value: "https://tenant.feishu.cn/sheets/new?sheet=s1" } });
-  fireEvent.click(screen.getByRole("button", { name: "保存产出配置" }));
+  fireEvent.click(screen.getByRole("button", { name: "跳过预览直接保存" }));
   await waitFor(() => expect(put).toHaveBeenCalledOnce());
   expect(document.querySelector(".ant-modal-close")).toBeNull();
   fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape", keyCode: 27 });
@@ -71,20 +119,21 @@ it.each([["OUTPUT", "产出量"], ["EFFECTIVE", "有效产量"]])("shows the %s 
   expect(dialog.getAllByText("产量统计口径")).toHaveLength(1);
   expect(dialog.queryByRole("combobox", { name: "产量统计口径" })).not.toBeInTheDocument();
   expect(dialog.queryByRole("button", { name: "保存统计口径" })).not.toBeInTheDocument();
-  expect(dialog.getByRole("button", { name: "保存产出配置" })).toBeVisible();
+  expect(dialog.getByRole("button", { name: "下一步：预览字段" })).toBeVisible();
   expect(put).not.toHaveBeenCalled();
 });
 
 it("includes the complete source summary and supports disabling the configured source", async () => {
-  get.mockResolvedValue(ok({ ...config, status: "CONFIGURED", present_columns: ["实际产量"], field_mapping: { 产出量: "实际产量" }, validated_at: "2026-11-11T01:00:00Z" }));
+  get.mockResolvedValue(ok({ ...config, status: "CONFIGURED", table_url: "https://tenant.feishu.cn/sheets/doc?sheet=s1", present_columns: ["实际产量"], field_mapping: { 产出量: "实际产量" }, validated_at: "2026-11-11T01:00:00Z" }));
   render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}><ProjectOutputConfig projectId={12} projectCode="P12" projectName="合成项目" /></ConfigProvider></AppProviders>);
   fireEvent.click(await screen.findByRole("button", { name: "修改产出表" }));
-  await screen.findByRole("button", { name: "停用来源" });
-  expect(screen.getByText("P12 · 合成项目")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("tab", { name: "已保存配置" }));
-  await waitFor(() => expect(within(screen.getByRole("dialog")).getByText("产出量 ← 实际产量")).toBeVisible());
-  fireEvent.click(screen.getByRole("tab", { name: "来源设置" }));
-  fireEvent.click(screen.getByRole("button", { name: "停用来源" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "产出来源配置" }));
+  await dialog.findByRole("button", { name: "停用来源" });
+  expect(dialog.getByText("P12 · 合成项目")).toBeInTheDocument();
+  expect(dialog.queryByRole("button", { name: "跳过预览直接保存" })).not.toBeInTheDocument();
+  fireEvent.click(dialog.getByRole("button", { name: "查看已保存配置" }));
+  await waitFor(() => expect(dialog.getByText("产出量 ← 实际产量")).toBeVisible());
+  fireEvent.click(dialog.getByRole("button", { name: "停用来源" }));
   fireEvent.click(await screen.findByRole("button", { name: /确\s*定/ }));
   await waitFor(() => expect(put).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ body: expect.objectContaining({ version: 3, table_url: "", mapping_confirmed: false }) })));
 });
@@ -95,12 +144,12 @@ it("initializes a historical URL only for version zero", async () => {
   expect(await screen.findByLabelText("飞书产出表格链接")).toHaveValue("https://tenant.feishu.cn/sheets/historical?sheet=s1");
 });
 
-it("saves the project-specific source with its version without presenting collection as connected", async () => {
+it("saves the project-specific source via quick-save shortcut without presenting collection as connected", async () => {
   render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}><ProjectOutputConfig projectId={12} /></ConfigProvider></AppProviders>);
   fireEvent.click(await screen.findByRole("button", { name: "配置产出表" }));
   fireEvent.change(await screen.findByLabelText("飞书产出表格链接"), { target: { value: "https://company.feishu.cn/base/abc?table=tbl1&view=vew1" } });
   expect(screen.queryByText("飞书多维表格采集尚未接入")).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "保存产出配置" }));
+  fireEvent.click(screen.getByRole("button", { name: "跳过预览直接保存" }));
   await waitFor(() => expect(put).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
     params: { path: { project_id: 12 } }, body: { version: 3, mapping_confirmed: false, kind: "FEISHU", file_id: null, sheet_name: "", table_url: "https://company.feishu.cn/base/abc?table=tbl1&view=vew1" },
   })));
@@ -114,6 +163,7 @@ it("renders a disabled source and no save action for read-only users", async () 
   render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}><ProjectOutputConfig projectId={12} /></ConfigProvider></AppProviders>);
   expect(await screen.findByText("来源状态")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "配置产出表" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "字段映射" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "保存产出配置" })).not.toBeInTheDocument();
 });
 

@@ -465,7 +465,15 @@ function Workspace({
               width: 130,
               dataIndex: "source_status",
               render: (value) => (
-                <Tag color={value === "CONFIGURED" ? "success" : "default"}>
+                <Tag
+                  color={
+                    value === "CONFIGURED"
+                      ? "success"
+                      : value === "NEEDS_VALIDATION"
+                        ? "warning"
+                        : "default"
+                  }
+                >
                   {sourceStatus[value] || "—"}
                 </Tag>
               ),

@@ -58,14 +58,15 @@ for (const width of [1440, 390]) {
     await page.goto("/output-attendance");
     await page.getByRole("button", { name: "配置产出表", exact: true }).click();
     const modal = page.getByRole("dialog", { name: "产出来源配置" });
-    await modal.getByRole("button", { name: "预览字段", exact: true }).click();
+    await modal.getByRole("button", { name: "下一步：预览字段", exact: true }).click();
     await expect(modal.getByText("公式引用表 · 读取当前子表计算结果")).toBeVisible();
     await expect(modal.getByText("同步时校验完整计算结果，读取失败保留历史记录。")).toBeVisible();
-    await expect(modal.getByRole("button", { name: /预览字段/ })).not.toHaveClass(/ant-btn-loading/);
+    await expect(modal.getByRole("button", { name: "重新预览" })).not.toHaveClass(/ant-btn-loading/);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     await page.screenshot({ path: test.info().outputPath(`calculated-preview-${width}.png`) });
-    await modal.getByRole("button", { name: /预览字段/ }).click();
+    await modal.getByRole("button", { name: "重新预览" }).click();
     await expect(modal.getByText("公式计算结果未完整返回，已停止同步并保留历史数据")).toBeVisible();
+    await modal.getByRole("button", { name: "上一步：修改来源", exact: true }).click();
     await expect(modal.getByLabel("飞书产出表格链接")).toHaveValue(url);
     expect(previewCount).toBe(2);
     expect(guard.unexpected).toEqual([]);

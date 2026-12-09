@@ -50,7 +50,7 @@ test('real HTTP output configure, recent sync, history review, deletion evidence
     await sourcePage.getByLabel('产出项目搜索', { exact: true }).press('Enter');
     const row = sourcePage.getByRole('row').filter({ hasText: project.code }); await row.getByRole('button', { name: '配置产出表', exact: true }).click();
     const config = sourcePage.getByRole('dialog', { name: '产出来源配置' });
-    await config.getByLabel('飞书产出表格链接').fill(project.table_url); await config.getByRole('button', { name: '保存产出配置', exact: true }).click();
+    await config.getByLabel('飞书产出表格链接').fill(project.table_url); await config.getByRole('button', { name: '跳过预览直接保存', exact: true }).click();
     await expect(config).toHaveCount(0); await expect(row.getByText('已校验', { exact: true })).toBeVisible();
     const page = await pm.newPage(); await page.goto(`/outputs/projects/${project.id}`);
     await page.getByRole('button', { name: '同步产出', exact: true }).click();

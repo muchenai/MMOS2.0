@@ -25,7 +25,7 @@ it("routes output to the canonical versioned editor while management keeps its o
   fireEvent.change(management, { target: { value: "https://example.com/manage" } });
   fireEvent.change(output, { target: { value: "https://company.feishu.cn/sheets/book?sheet=s2" } });
   expect(management).toHaveValue("https://example.com/manage");
-  fireEvent.click(screen.getByRole("button", { name: "保存产出配置" }));
+  fireEvent.click(screen.getByRole("button", { name: "跳过预览直接保存" }));
   await waitFor(() => expect(put).toHaveBeenCalledWith(
     "/api/v1/annotation-projects/projects/{project_id}/output-config",
     expect.objectContaining({ body: expect.objectContaining({ version: 2, table_url: "https://company.feishu.cn/sheets/book?sheet=s2" }) }),
@@ -44,7 +44,7 @@ it("focuses the task's requested field and refreshes the badge only after saving
   const field = await screen.findByLabelText("飞书产出表格链接");
   expect(changed).not.toHaveBeenCalled();
   fireEvent.change(field, { target: { value: "https://company.feishu.cn/sheets/book?sheet=s2" } });
-  fireEvent.click(screen.getByRole("button", { name: "保存产出配置" }));
+  fireEvent.click(screen.getByRole("button", { name: "跳过预览直接保存" }));
   await waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
   window.removeEventListener("erp:todos-changed", changed);
 });

@@ -95,11 +95,13 @@ for (const width of [1440, 390]) {
     await outputDialog.getByLabel("选择子表或视图", { exact: true }).click();
     await page.locator(".ant-select-item-option-content").getByText("质检产出", { exact: true }).click();
     await expect(outputDialog.getByTitle("质检产出")).toBeVisible();
-    await outputDialog.getByRole("button", { name: "预览字段" }).click();
+    await outputDialog.getByRole("button", { name: "下一步：预览字段" }).click();
     const table = outputDialog.getByRole("table", { name: "字段预览与映射" });
     await expect(table.getByRole("columnheader", { name: "系统字段" })).toBeVisible();
     await expect(table.getByRole("rowheader", { name: "日期" })).toHaveCount(0);
     await outputDialog.getByRole("button", { name: "采用建议映射", exact: true }).click();
+    await outputDialog.getByRole("button", { name: "下一步：确认配置", exact: true }).click();
+    await expect(outputDialog.getByText("手动表头映射清单（共 1 项）")).toBeVisible();
     await outputDialog.getByLabel("确认使用以上字段映射", { exact: true }).check();
     await expect(page.getByRole("dialog")).toHaveCount(1);
     expect(await outputDialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
@@ -172,10 +174,10 @@ test("unified documents uploads a real file before submitting the output draft",
   await expect(dialog).toBeVisible();
   await dialog.getByLabel("上传产出文件").setInputFiles({ name: "output.csv", mimeType: "text/csv", buffer: Buffer.from("日期,工号,项目名称,产出量\n2026-10-28,TEST001,启动测试,12") });
   await expect.poll(() => uploads).toBe(1);
-  await expect(dialog.getByRole("button", { name: "保存产出配置" })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "跳过预览直接保存" })).toBeDisabled();
   releaseUpload();
   await expect(dialog.getByText("output.csv", { exact: true })).toBeVisible();
-  await dialog.getByRole("button", { name: "保存产出配置" }).click();
+  await dialog.getByRole("button", { name: "跳过预览直接保存" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("link", { name: "打开管理文档" })).toBeVisible();
   expect(uploads).toBe(1);
