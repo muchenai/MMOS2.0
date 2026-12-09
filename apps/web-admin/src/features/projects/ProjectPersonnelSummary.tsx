@@ -95,6 +95,19 @@ function normalizeDirectoryState(
   return { query, selectedProjectOption };
 }
 
+const DIRECTORY_COLUMN_WIDTHS = {
+  project: 235,
+  identity: 140,
+  memberType: 70,
+  position: 155,
+  workTypes: 115,
+  markers: 180,
+  relation: 90,
+  actions: 95,
+} as const;
+
+const DIRECTORY_TABLE_SCROLL_X = Object.values(DIRECTORY_COLUMN_WIDTHS).reduce((sum, width) => sum + width, 0);
+
 export default function ProjectPersonnelSummary({ navigate }: { navigate: (path: string) => void }) {
   const [directoryState, setDirectoryState, resetDirectoryState] = usePersistedState<PersistedDirectoryState>(
     'scheduling.directory',
@@ -178,12 +191,12 @@ export default function ProjectPersonnelSummary({ navigate }: { navigate: (path:
         tableLayout="fixed"
         rowKey={row => `${row.project_id}:${row.key}`}
         dataSource={state.data.items}
-        scroll={{ x: 1250 }}
+        scroll={{ x: DIRECTORY_TABLE_SCROLL_X }}
         pagination={{ current: currentPage, pageSize: query.limit, total: state.data.count, onChange: (page, limit) => setQuery(value => ({ ...value, offset: (page - 1) * limit, limit })) }}
         columns={[
           {
             title: '项目',
-            width: 280,
+            width: DIRECTORY_COLUMN_WIDTHS.project,
             render: (_, row) => (
               <Button
                 type="link"
@@ -196,7 +209,7 @@ export default function ProjectPersonnelSummary({ navigate }: { navigate: (path:
           },
           {
             title: '姓名 / 人员编号',
-            width: 150,
+            width: DIRECTORY_COLUMN_WIDTHS.identity,
             render: (_, row) => (
               <div className="roster-identity">
                 <Button
@@ -210,14 +223,14 @@ export default function ProjectPersonnelSummary({ navigate }: { navigate: (path:
               </div>
             ),
           },
-          { title: '类别', width: 80, render: (_, row) => row.member_type === 'EXTERNAL' ? '外部' : '内部' },
-          { title: '岗位', width: 180, dataIndex: 'position', render: (value?: string) => value || '—' },
-          { title: '工作类型', width: 130, render: (_, row) => formatWorkTypes(row.work_types) },
-          { title: '培训 / 入职 / 计划', width: 230, render: (_, row) => <PersonnelMarkers row={row} /> },
-          { title: '关系', width: 90, render: (_, row) => row.relation_review_state === 'PENDING_REVIEW' ? <Tag color="orange">待核对</Tag> : '正常' },
+          { title: '类别', width: DIRECTORY_COLUMN_WIDTHS.memberType, render: (_, row) => row.member_type === 'EXTERNAL' ? '外部' : '内部' },
+          { title: '岗位', width: DIRECTORY_COLUMN_WIDTHS.position, dataIndex: 'position', render: (value?: string) => value || '—' },
+          { title: '工作类型', width: DIRECTORY_COLUMN_WIDTHS.workTypes, render: (_, row) => formatWorkTypes(row.work_types) },
+          { title: '培训 / 入职 / 计划', width: DIRECTORY_COLUMN_WIDTHS.markers, render: (_, row) => <PersonnelMarkers row={row} /> },
+          { title: '关系', width: DIRECTORY_COLUMN_WIDTHS.relation, render: (_, row) => row.relation_review_state === 'PENDING_REVIEW' ? <Tag color="orange">待核对</Tag> : '正常' },
           {
             title: '操作',
-            width: 110,
+            width: DIRECTORY_COLUMN_WIDTHS.actions,
             fixed: 'right',
             render: (_, row) => row.can_assess_training && row.candidate_id ? (
               <Button

@@ -149,3 +149,44 @@ it('applies dedicated table and wrapping link classes and handles missing projec
   expect(identity?.querySelector('small')?.textContent).toBe('MCE00002687');
   expect(screen.getByText('AI训练与评测专员(线下实习生)')).toBeInTheDocument();
 });
+
+it('keeps the 8 directory column widths and scroll.x within 1120px so relation and action columns stay visible at 1440px', async () => {
+  get.mockResolvedValueOnce({ data: { count: 2, people_count: 2, items: [
+    {
+      key: 'person:20', project_id: 21, project_code: 'C0015202610280003', project_name: 'DF筛题评测-质检',
+      name: '杨婧雯', employee_no: 'MCE00000870', position: 'AI训练与评测专员', member_type: 'INTERNAL',
+      work_types: ['有产值质检'], special_plans: [], training_stage: '',
+      onboarding_anomalies: [], relation_review_state: 'NORMAL',
+      can_assess_training: true, candidate_id: 301,
+    },
+    {
+      key: 'person:21', project_id: 21, project_code: 'C0015202610280003', project_name: 'DF筛题评测-质检',
+      name: '周锃', employee_no: 'MCE00002141', position: 'AI训练与评测专员(线下实习生)', member_type: 'INTERNAL',
+      work_types: ['有产值质检', '试标'], special_plans: [], training_stage: '',
+      onboarding_anomalies: [], relation_review_state: 'PENDING_REVIEW',
+      can_assess_training: false, candidate_id: null,
+    },
+  ] }, response: new Response() });
+
+  const { container } = render(<AppProviders><ProjectPersonnelSummary navigate={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText('正常')).toBeInTheDocument();
+  expect(screen.getByText('待核对')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '培训评定' })).toBeInTheDocument();
+
+  const table = container.querySelector<HTMLTableElement>('.project-personnel-summary-table .ant-table-content table')
+    ?? container.querySelector<HTMLTableElement>('.project-personnel-summary-table table');
+  expect(table).not.toBeNull();
+  const scrollWidthPx = Number.parseInt(table!.style.width, 10);
+  expect(scrollWidthPx).toBe(1080);
+  expect(scrollWidthPx).toBeLessThanOrEqual(1120);
+
+  const colWidths = Array.from(table!.querySelectorAll<HTMLTableColElement>('colgroup col'))
+    .map(col => Number.parseInt(col.style.width, 10))
+    .filter(width => !Number.isNaN(width));
+  expect(colWidths).toEqual([235, 140, 70, 155, 115, 180, 90, 95]);
+  expect(colWidths.reduce((sum, width) => sum + width, 0)).toBe(scrollWidthPx);
+
+  const headerTitles = Array.from(table!.querySelectorAll('thead th'))
+    .map(th => th.textContent?.trim());
+  expect(headerTitles).toEqual(['项目', '姓名 / 人员编号', '类别', '岗位', '工作类型', '培训 / 入职 / 计划', '关系', '操作']);
+});
