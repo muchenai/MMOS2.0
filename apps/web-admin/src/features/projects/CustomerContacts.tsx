@@ -80,7 +80,7 @@ function ContactList({
   return (
     <Space orientation="vertical" style={{ width: "100%" }}>
       <Space wrap style={{ width: "100%" }}>
-        {!companyId && <div style={{ width: 300, maxWidth: "100%" }}><CompanySelect customerId={customerId} value={companyFilter} onChange={value => { setCompanyFilter(value); setPage(1); }} /></div>}
+        {!companyId && <div style={{ width: 300, maxWidth: "100%" }}><CompanySelect customerId={customerId} value={companyFilter} placeholder="按公司主体筛选" onChange={value => { setCompanyFilter(value); setPage(1); }} /></div>}
         <ControlledSearchInput
           aria-label="搜索客户联系人"
           placeholder="按姓名搜索联系人"
@@ -299,7 +299,7 @@ function ContactEditor({
         />
       </Form.Item>
       <Form.Item name="company_id" label="所属公司主体" rules={[{ required: true, message: "请选择所属公司主体" }]}>
-        <CompanySelect disabled={companyId != null} key={typeof selectedCustomer === "number" ? selectedCustomer : customerId} customerId={typeof selectedCustomer === "number" ? selectedCustomer : customerId} initialLabel={companyLabel(contact?.company_snapshot)} />
+        <CompanySelect disabled={companyId != null} placeholder="搜索并选择所属公司主体" key={typeof selectedCustomer === "number" ? selectedCustomer : customerId} customerId={typeof selectedCustomer === "number" ? selectedCustomer : customerId} initialLabel={companyLabel(contact?.company_snapshot)} />
       </Form.Item>
       <Form.Item
         name="name"
@@ -475,7 +475,7 @@ export function CustomerProjects({ customerId, companyId }: { customerId: number
         ]}
       />
       <Modal title="补填或更正公司主体" open={!!companyProjectId} onCancel={() => setCompanyProjectId(undefined)} footer={null} destroyOnHidden width={640}>
-        {companyProjectId && <ProjectCompanyEditor projectId={companyProjectId} customerId={customerId} onDenied={state.deny} onSaved={() => { setCompanyProjectId(undefined); state.reload(); }} />}
+        {companyProjectId && <ProjectCompanyEditor projectId={companyProjectId} customerId={customerId} onDenied={state.deny} onCancel={() => setCompanyProjectId(undefined)} onSaved={() => { setCompanyProjectId(undefined); state.reload(); }} />}
       </Modal>
       <Modal
         title="项目客户信息"

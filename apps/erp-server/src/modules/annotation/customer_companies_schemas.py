@@ -9,7 +9,7 @@ from erp_server.business import NonEmpty, PositiveId, StrictSchema
 from modules.iam.types import FinanceFieldAccessMap
 
 MAX_PAYMENT_TERMS_DAYS = 3650
-_TAXPAYER_ID_RE = re.compile(r"^[0-9A-Za-z-]{1,64}$")
+_TAXPAYER_ID_RE = re.compile(r"^[0-9A-Za-z-]{6,32}$")
 
 
 def _validate_taxpayer_id(value: str) -> str:
@@ -17,16 +17,16 @@ def _validate_taxpayer_id(value: str) -> str:
     if not stripped:
         raise ValueError("纳税人识别号不能为空")
     if not _TAXPAYER_ID_RE.fullmatch(stripped):
-        raise ValueError("纳税人识别号仅支持字母、数字或连字符")
-    return value
+        raise ValueError("纳税人识别号仅支持 6–32 位字母、数字或连字符")
+    return stripped
 
 
 class CustomerCompanyCreate(StrictSchema):
     customer_id: PositiveId
     short_name: NonEmpty = Field(max_length=200)
     full_name: NonEmpty = Field(max_length=200)
-    taxpayer_id: Annotated[str, StringConstraints(strip_whitespace=False)] = Field(
-        min_length=1, max_length=64
+    taxpayer_id: Annotated[str, StringConstraints(strip_whitespace=True)] = Field(
+        min_length=1, max_length=32
     )
     invoice_project_name: str = Field(default="", max_length=200)
     tax_classification_code: str = Field(default="", max_length=64)
@@ -46,8 +46,8 @@ class CustomerCompanyUpdate(StrictSchema):
     customer_id: PositiveId | None = None
     short_name: NonEmpty | None = Field(default=None, max_length=200)
     full_name: NonEmpty | None = Field(default=None, max_length=200)
-    taxpayer_id: Annotated[str, StringConstraints(strip_whitespace=False)] | None = Field(
-        default=None, min_length=1, max_length=64
+    taxpayer_id: Annotated[str, StringConstraints(strip_whitespace=True)] | None = Field(
+        default=None, min_length=1, max_length=32
     )
     invoice_project_name: str | None = Field(default=None, max_length=200)
     tax_classification_code: str | None = Field(default=None, max_length=64)

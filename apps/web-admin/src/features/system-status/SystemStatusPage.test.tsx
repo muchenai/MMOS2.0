@@ -83,6 +83,15 @@ it("links business sections only with their existing permission", async () => {
   expect(navigate).toHaveBeenCalledWith("/outputs");
   expect(screen.queryByRole("link", { name: "查看出勤提报" })).not.toBeInTheDocument();
 });
+
+it("links attendance shortcut to the combined /output-attendance?section=attendance route", async () => {
+  const navigate = vi.fn();
+  render(<SystemStatusPage capabilities={{ ...capabilities, permissions_mode: "GRANULAR", operations: { ...capabilities.operations, "annotation.view_monthly_attendance": true } }} navigate={navigate} />);
+  const attendanceLink = await screen.findByRole("link", { name: "查看出勤提报" });
+  expect(attendanceLink).toHaveAttribute("href", "/output-attendance?section=attendance");
+  fireEvent.click(attendanceLink);
+  expect(navigate).toHaveBeenCalledWith("/output-attendance?section=attendance");
+});
 it("polls visible documents every 30 seconds without overlapping and aborts on unmount", async () => {
   vi.useFakeTimers();
   const view = page(); await act(async () => { await Promise.resolve(); });

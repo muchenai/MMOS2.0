@@ -112,3 +112,23 @@ it("hides both tabs after permissions are revoked", async () => {
   expect(screen.queryByRole("tab")).not.toBeInTheDocument();
   expect(screen.queryByText(/产出内容/)).not.toBeInTheDocument();
 });
+
+it("opens the attendance tab directly when /output-attendance?section=attendance is requested", async () => {
+  window.history.replaceState(null, "", "/output-attendance?section=attendance");
+  try {
+    render(
+      <OutputAttendancePage
+        path="/output-attendance"
+        capabilities={capabilities}
+        navigate={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("tab", { name: "出勤提报" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(await screen.findByText("出勤内容 /attendance")).toBeVisible();
+  } finally {
+    window.history.replaceState(null, "", "/");
+  }
+});

@@ -110,6 +110,8 @@ function DiagnosisResult({ data, locate, navigate }: { data: Diagnosis; locate?:
   </section>;
 }
 
+const SEARCH_DEBOUNCE_MS = 250;
+
 function DiagnosisSelection({ personId, operation, objectType, search, offset, onSearchChange, onOffsetChange, onDenied, locate, navigate }: {
   personId?: number; operation: Input["operation"]; objectType: Input["object_type"];
   search: string; offset: number; onSearchChange: (value: string) => void; onOffsetChange: (value: number) => void;
@@ -119,7 +121,10 @@ function DiagnosisSelection({ personId, operation, objectType, search, offset, o
   const [result, setResult] = useState<Diagnosis>();
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
+  const [debouncedSearch, setDebouncedSearch] = useState(search);
+  const searchTimer = useRef<number | undefined>(undefined);
   const request = useRef<{ generation: number; controller?: AbortController; locked: boolean }>({ generation: 0, locked: false });
+  useEffect(() => () => window.clearTimeout(searchTimer.current), []);
   const cancel = useCallback(() => {
     request.current.controller?.abort(); request.current.generation++; request.current.locked = false;
     setResult(undefined); setError(undefined); setPending(false);
@@ -131,11 +136,20 @@ function DiagnosisSelection({ personId, operation, objectType, search, offset, o
   }, [cancel]);
   const loader = useCallback(async (signal: AbortSignal) => {
     if (!personId) return { count: 0, items: [] };
-    try { return await permissionApi.diagnosisOptions(objectType, search, offset, signal); }
+    try { return await permissionApi.diagnosisOptions(objectType, debouncedSearch, offset, signal); }
     catch (cause) { if (!signal.aborted && cause instanceof ApiError && [401, 403].includes(cause.status)) onDenied(cause); throw cause; }
-  }, [personId, objectType, search, offset, onDenied]);
+  }, [personId, objectType, debouncedSearch, offset, onDenied]);
   const options = useResource(loader, { preserveDataOnReload: true });
-  const changeSearch = (value: string) => { cancel(); onSearchChange(value); };
+  const changeSearch = (value: string) => {
+    cancel();
+    onSearchChange(value);
+    window.clearTimeout(searchTimer.current);
+    if (value === "") {
+      setDebouncedSearch("");
+      return;
+    }
+    searchTimer.current = window.setTimeout(() => setDebouncedSearch(value), SEARCH_DEBOUNCE_MS);
+  };
   const changePage = (value: number) => { cancel(); setObject(undefined); onOffsetChange(value); };
   async function diagnose() {
     if (!personId || !object || request.current.locked) return;
@@ -161,9 +175,9 @@ function DiagnosisSelection({ personId, operation, objectType, search, offset, o
   return <>
     <div className="diagnosis-action-row"><div className="operation-diagnosis-object">
       <label htmlFor="diagnosis-object">诊断单据</label>
-      <Select popupRender={menu => <>{menu}{(offset > 0 || (options.data?.count ?? 0) > 20) && <div className="permission-option-pages" onMouseDown={e => e.preventDefault()}><Space wrap><Button size="small" disabled={!personId || !offset || options.loading} onClick={() => changePage(Math.max(0, offset - 20))}>上一页单据</Button><Button size="small" disabled={!personId || options.loading || offset + 20 >= (options.data?.count ?? 0)} onClick={() => changePage(offset + 20)}>下一页单据</Button><Typography.Text type="secondary">共 {options.data?.count ?? 0} 条</Typography.Text></Space></div>}</>} id="diagnosis-object" aria-label="诊断单据" disabled={!personId} placeholder={personId ? "搜索并选择单据" : "请先选择人员"} value={object?.id} loading={options.loading} searchValue={search}
+      <Select popupRender={menu => <>{menu}{(offset > 0 || (options.data?.count ?? 0) > 20) && <div className="permission-option-pages" onMouseDown={e => e.preventDefault()}><Space wrap><Button size="small" disabled={!personId || !offset || options.loading} onClick={() => changePage(Math.max(0, offset - 20))}>上一页单据</Button><Button size="small" disabled={!personId || options.loading || offset + 20 >= (options.data?.count ?? 0)} onClick={() => changePage(offset + 20)}>下一页单据</Button><Typography.Text type="secondary">共 {options.data?.count ?? 0} 条</Typography.Text></Space></div>}</>} id="diagnosis-object" aria-label="诊断单据" allowClear disabled={!personId} placeholder={personId ? "搜索并选择单据" : "请先选择人员"} value={object?.id} loading={options.loading} searchValue={search}
         showSearch={{ filterOption: false, onSearch: changeSearch }} notFoundContent={options.loading ? "正在加载单据" : options.error ? "单据加载失败" : "没有可诊断的单据"}
-        options={choices.map(row => ({ value: row.id, label: row.label }))} onChange={(id: number) => { cancel(); setObject(rows.find(row => row.id === id)); }} />
+        options={choices.map(row => ({ value: row.id, label: row.label }))} onChange={(id?: number) => { cancel(); setObject(id == null ? undefined : choices.find(row => row.id === id)); }} />
 
 
       {personId && options.data?.count === 0 && !options.loading && !options.error && <span role="status">暂无匹配单据</span>}

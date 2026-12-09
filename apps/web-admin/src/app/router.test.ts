@@ -46,3 +46,10 @@ it.each([
 ])('selects the current HR approval menu for %s', (path, expected) => {
   expect(activeNavigationKey(path)).toBe(expected);
 });
+
+it.each(['/cli/devices', '/cli/files', '/cli/authorize', '/cli/plans/plan-123'])(
+  'keeps 我的账号 menu active for %s',
+  path => {
+    expect(activeNavigationKey(path)).toBe('/account');
+  },
+);

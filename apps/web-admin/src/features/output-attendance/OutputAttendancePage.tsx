@@ -20,11 +20,17 @@ export default function OutputAttendancePage({
   navigate: (path: string) => void;
 }) {
   const access = outputAttendanceAccess(capabilities);
+  const requestedSection =
+    path === "/output-attendance" && typeof window !== "undefined"
+      ? new URLSearchParams(window.location.search).get("section")
+      : null;
   const selected =
     path === "/output-attendance"
-      ? access.output
-        ? "output"
-        : "attendance"
+      ? requestedSection === "attendance" && access.attendance
+        ? "attendance"
+        : access.output
+          ? "output"
+          : "attendance"
       : path.startsWith("/attendance")
         ? "attendance"
         : "output";

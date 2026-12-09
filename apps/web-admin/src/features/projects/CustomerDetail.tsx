@@ -1,7 +1,7 @@
 import { financeItems } from "../../shared/finance/financeItems";
-import { canEditField, editablePayload } from "../../shared/finance/fieldAccess";
+import { canEditField, editablePayload, financeAllowed } from "../../shared/finance/fieldAccess";
 import { useCallback, useState } from "react";
-import { Alert, Button, Checkbox, Descriptions, Form, Input, Space, Tabs } from "antd";
+import { Alert, App, Button, Checkbox, Descriptions, Form, Input, Space, Tabs } from "antd";
 import { ObjectDetailPage } from "@mmos/ui";
 import { api, type Capabilities, type Schema } from "./api";
 import { hasBusinessAccess } from "./permissions";
@@ -17,16 +17,25 @@ import { CustomerContacts, CustomerProjects } from "./CustomerContacts";
 
 type Customer = Schema["CustomerOut"];
 
+function customerBackLabel(capabilities: Capabilities): string {
+  const isManagement =
+    financeAllowed(capabilities) &&
+    (hasBusinessAccess(capabilities, "annotation.view_customers") ||
+      hasBusinessAccess(capabilities, "annotation.create_customer"));
+  return isManagement ? "返回客户管理" : "返回客户台账";
+}
+
 export function CustomerDetail({ id, capabilities, navigate }: { id: number; capabilities: Capabilities; navigate: (path: string) => void }) {
   const state = useResource(useCallback((signal: AbortSignal) => api.customer(id, signal), [id]), { refreshOnPermissionsChanged: true });
   const onBack = () => navigate(financeReturnTo("/finance/customers"));
-  if (!state.data) return <ObjectDetailPage title="客户详情" back={{ label: "返回客户台账", onClick: onBack }}><ResourceState error={state.error} reload={state.reload} /></ObjectDetailPage>;
-  return <LoadedCustomer key={id} customer={state.data} capabilities={capabilities} onBack={onBack} reload={state.reload} deny={state.deny} />;
+  const backLabel = customerBackLabel(capabilities);
+  if (!state.data) return <ObjectDetailPage title="客户详情" back={{ label: backLabel, onClick: onBack }}><ResourceState error={state.error} reload={state.reload} /></ObjectDetailPage>;
+  return <LoadedCustomer key={id} customer={state.data} capabilities={capabilities} backLabel={backLabel} onBack={onBack} reload={state.reload} deny={state.deny} />;
 }
 
 const CUSTOMER_DETAIL_TABS = new Set(["details", "companies", "contacts", "projects"]);
 
-function LoadedCustomer({ customer, capabilities, onBack, reload, deny }: { customer: Customer; capabilities: Capabilities; onBack: () => void; reload: () => void; deny: (error: Error) => void }) {
+function LoadedCustomer({ customer, capabilities, backLabel, onBack, reload, deny }: { customer: Customer; capabilities: Capabilities; backLabel: string; onBack: () => void; reload: () => void; deny: (error: Error) => void }) {
   const [editing, setEditing] = useState(false);
   const [activeTab, setActiveTab] = usePersistedEntityState<string>(
     "detail.customer",
@@ -38,8 +47,8 @@ function LoadedCustomer({ customer, capabilities, onBack, reload, deny }: { cust
   );
   const canEdit = hasBusinessAccess(capabilities, "annotation.edit_customer") && ["customer_name", "requires_quotation_signing"].some(key => canEditField(customer.field_access, key));
   if (editing && !canEdit) setEditing(false);
-  return <ObjectDetailPage title={customer.customer_name ?? "客户详情"} back={{ label: "返回客户台账", onClick: onBack }} actions={<Space wrap>
-    {!editing && canEdit && <Button type="primary" onClick={() => setEditing(true)}>编辑客户信息</Button>}
+  return <ObjectDetailPage title={customer.customer_name ?? "客户详情"} back={{ label: backLabel, onClick: onBack }} actions={<Space wrap>
+    {!editing && canEdit && <Button type="primary" onClick={() => { setActiveTab("details"); setEditing(true); }}>编辑客户信息</Button>}
   </Space>}>
     <Descriptions bordered column={{ xs: 1, sm: 2, lg: 3 }} items={financeItems(customer.field_access, { code: "customer_code", prefix: "project_prefix", status: "status", name: "customer_name", full: "customer_full_name", tax: "taxpayer_id", project: "invoice_project_name", classification: "tax_classification_code", terms: "payment_terms_days", signing: "requires_quotation_signing" }, [
       { key: "code", label: "客户编码", children: <CodeValue value={customer.customer_code} /> },
@@ -57,11 +66,28 @@ function LoadedCustomer({ customer, capabilities, onBack, reload, deny }: { cust
 }
 
 function CustomerEditor({ customer, deny, onSaved, onCancel }: { customer: Customer; deny: (error: Error) => void; onSaved: () => void; onCancel: () => void }) {
+  const { message } = App.useApp();
   const mutation = useMutation(deny);
   const [form] = Form.useForm<Schema["CustomerInput"]>();
   return <Form form={form} layout="vertical" preserve={false} disabled={mutation.pending} initialValues={editablePayload(customer.field_access, customer)} style={{ maxWidth: 760, marginTop: 24 }} onFinish={(values: Schema["CustomerInput"]) => {
-    const changed = Object.fromEntries(Object.entries(values).filter(([key]) => form.isFieldTouched(key as keyof Schema["CustomerInput"])));
-    void mutation.run(() => api.updateCustomer(customer.customer_id, { ...editablePayload(customer.field_access, changed), version: customer.version }), onSaved);
+    const rawChanged = Object.fromEntries(
+      Object.entries(values)
+        .filter(([key]) => form.isFieldTouched(key as keyof Schema["CustomerInput"]))
+        .map(([key, value]) => [key, typeof value === "string" ? value.trim() : value]),
+    );
+    const payload = editablePayload(customer.field_access, rawChanged);
+    const effective = Object.fromEntries(
+      Object.entries(payload).filter(([key, value]) => {
+        const current = customer[key as keyof Customer];
+        return (typeof current === "string" ? current.trim() : current) !== value;
+      }),
+    );
+    if (Object.keys(effective).length === 0) {
+      message.info("未修改任何内容");
+      onCancel();
+      return;
+    }
+    void mutation.run(() => api.updateCustomer(customer.customer_id, { ...effective, version: customer.version }), onSaved);
   }}>
     {canEditField(customer.field_access, "customer_name") && <Form.Item name="customer_name" label="客户名称" extra="用于客户列表和项目选择。" rules={[{ required: true, whitespace: true, message: "请填写客户名称" }, { max: 200 }]}><Input maxLength={200} /></Form.Item>}
     {canEditField(customer.field_access, "requires_quotation_signing") && <Form.Item name="requires_quotation_signing" valuePropName="checked"><Checkbox>是否需要签单</Checkbox></Form.Item>}

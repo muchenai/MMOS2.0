@@ -173,7 +173,7 @@ export function SystemStatusPage({ capabilities, navigate }: { capabilities: Cap
             </div>
             <div className="system-status-links">
               {access.output && <a {...spaLinkProps("/outputs", navigate)}>查看产出收集</a>}
-              {access.attendance && <a {...spaLinkProps("/attendance", navigate)}>查看出勤提报</a>}
+              {access.attendance && <a {...spaLinkProps("/output-attendance?section=attendance", navigate)}>查看出勤提报</a>}
             </div>
           </section>
         </>

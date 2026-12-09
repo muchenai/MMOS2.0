@@ -322,11 +322,34 @@ def company_references(company):
     return sorted(set(categories))
 
 
+COMPANY_REFERENCE_LABELS = {
+    "annotation.Project": "项目",
+    "annotation.CustomerContact": "客户联系人",
+    "annotation.CustomerContactVisit": "拜访记录",
+    "annotation.ProjectInitiationRequest": "立项申请",
+    "annotation.ApplicationCustomerCompanyReference": "立项申请",
+    "annotation.ProjectCustomerHistory": "项目客户变更历史",
+    "annotation.AcceptanceBatch": "阶段验收",
+    "annotation.AcceptanceApprovalGroup": "合并验收组",
+    "annotation.BillingApplication": "开票申请",
+    "annotation.AcceptanceBillingRequest": "验收开票单",
+    "annotation.SettlementDocument": "发票/结算单据",
+    "annotation.CompanyHistoricalReview": "历史主体复核记录",
+    "annotation.CompanyHistoricalAttribution": "历史主体归属记录",
+    "annotation.CompanyFinanceSync": "财务同步记录",
+}
+
+
+def _company_reference_label(model_label: str) -> str:
+    return COMPANY_REFERENCE_LABELS.get(model_label, "业务记录")
+
+
 def _require_unreferenced(company):
     references = company_references(company)
     if references:
+        labels = sorted({_company_reference_label(label) for label in references})
         raise HttpError(
-            409, "公司主体存在业务或历史引用，不能删除或变更所属客户：" + "、".join(references)
+            409, "公司主体存在业务或历史引用，不能删除或变更所属客户：" + "、".join(labels)
         )
 
 

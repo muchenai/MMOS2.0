@@ -9,6 +9,7 @@ import { ResourceState } from "../projects/ResourceState";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { permissionApi, type State } from "./api";
+import { AUTHORIZATION_ACTION_LABELS } from "./permissionHelpers";
 
 const historyLayers = [":scope > .authorization-history-filter"];
 const PAGE_SIZE = 50;
@@ -66,7 +67,7 @@ export function AuthorizationHistory({ kind, onEvent }: { kind: "legacy" | "even
       { title: "姓名", dataIndex: "display_name", render: personName }, { title: "状态", render: (_, row) => <EnumTag domain="account" value={row.is_active ? "ACTIVE" : "INACTIVE"} /> },
       { title: "超级管理员", render: (_, row) => row.is_superuser ? "是" : "否" }, { title: "当前 Django 角色", render: (_, row) => row.groups.join("、") || "无" }, { title: "当前 Django 权限", render: (_, row) => row.permissions.join("、") || "无" },
     ]} /> : <Table sticky rowKey="id" loading={state.loading} dataSource={state.data?.page.items as State["events"] | undefined} pagination={pagination} scroll={{ x: 750 }} columns={[
-      { title: "时间", dataIndex: "created_at", render: formatDateTime }, { title: "操作者", dataIndex: "actor_name", render: personName }, { title: "动作", dataIndex: "action" }, { title: "对象 ID", dataIndex: "object_id" }, { title: "原因", dataIndex: "reason" }, { title: "详情", render: (_, row) => <Button onClick={() => onEvent?.(row)}>{kind === "archives" ? "原始配置" : "变更前后"}</Button> },
+      { title: "时间", dataIndex: "created_at", render: formatDateTime }, { title: "操作者", dataIndex: "actor_name", render: personName }, { title: "动作", dataIndex: "action", render: (value: string) => AUTHORIZATION_ACTION_LABELS[value] ?? value }, { title: "对象 ID", dataIndex: "object_id" }, { title: "原因", dataIndex: "reason" }, { title: "详情", render: (_, row) => <Button onClick={() => onEvent?.(row)}>{kind === "archives" ? "原始配置" : "变更前后"}</Button> },
     ]} />}
   </Flex>;
 }

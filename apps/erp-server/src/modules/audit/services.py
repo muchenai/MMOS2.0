@@ -1,13 +1,68 @@
+from datetime import datetime, time, timedelta
+from zoneinfo import ZoneInfo
+
 from django.core.exceptions import PermissionDenied
+from django.db.models import Q
+from ninja.errors import HttpError
 
 from .context import cli_audit_context as cli_audit_context
 from .models import AuditEvent, BusinessOperation
 
+_SHANGHAI = ZoneInfo("Asia/Shanghai")
+_CLI_SUCCESS_ACTIONS = ("cli_plan_created", "cli_plan_confirmed", "cli_command")
 
-def security_event_page(actor, *, page=1):
+
+def security_event_page(
+    actor,
+    *,
+    page=1,
+    actor_search="",
+    action="",
+    outcome="",
+    date_from=None,
+    date_to=None,
+):
+    from modules.iam.models import User
     from modules.iam.services import attach_user_names
 
     query = visible_security_events(actor)
+    if date_from is not None and date_to is not None and date_from > date_to:
+        raise HttpError(422, "结束日期不能早于开始日期")
+    actor_term = actor_search.strip()
+    if actor_term:
+        matching_users = User.objects.filter(
+            Q(username__icontains=actor_term)
+            | Q(logingrant__display_name__icontains=actor_term)
+            | Q(logingrant__employee_no__icontains=actor_term)
+            | Q(userpersonlink__person__name__icontains=actor_term)
+            | Q(userpersonlink__person__employee_no__icontains=actor_term)
+        ).values("pk")
+        actor_q = Q(actor_id__in=matching_users)
+        if actor_term in "系统/未认证":
+            actor_q |= Q(actor__isnull=True)
+        query = query.filter(actor_q)
+    action_term = action.strip()
+    if action_term:
+        query = query.filter(action=action_term)
+    outcome_term = outcome.strip()
+    if outcome_term:
+        success_q = (~Q(action="login_failed")) & (
+            Q(outcome__in=("ok", "approved")) | Q(action__in=_CLI_SUCCESS_ACTIONS)
+        )
+        if outcome_term == "success":
+            query = query.filter(success_q)
+        elif outcome_term == "failure":
+            query = query.exclude(success_q)
+        else:
+            query = query.filter(outcome=outcome_term)
+    if date_from is not None:
+        query = query.filter(
+            created_at__gte=datetime.combine(date_from, time.min, tzinfo=_SHANGHAI)
+        )
+    if date_to is not None:
+        query = query.filter(
+            created_at__lt=datetime.combine(date_to + timedelta(days=1), time.min, tzinfo=_SHANGHAI)
+        )
     offset = (page - 1) * 20
     rows = list(query[offset : offset + 20])
     attach_user_names(rows)

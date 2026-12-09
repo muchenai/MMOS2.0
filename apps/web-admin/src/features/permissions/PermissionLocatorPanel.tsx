@@ -185,14 +185,14 @@ export function PermissionLocator({ data, canManage, legacy, actions, filters, o
       <div className="permission-locator-main">
         {selectedPage && <PageSummary page={selectedPage} catalog={catalog} onSelect={setCode} />}
         <Typography.Text type="secondary">{terms.length || pageFilter || selectedKinds.length ? `找到 ${rows.length} 项权限` : `共 ${rows.length} 项权限；按菜单或关键词缩小范围`}</Typography.Text>
-        {rows.length ? <Table<CatalogPermission> size="small" rowKey="code" dataSource={rows} scroll={{ x: 900 }}
+        {rows.length ? <Table<CatalogPermission> size="small" rowKey="code" dataSource={rows} scroll={{ x: 1120 }}
           pagination={{ pageSize: 20, showSizeChanger: false, hideOnSinglePage: true }}
           onRow={row => ({ onClick: () => setCode(row.code) })} rowClassName={row => row.code === code ? "permission-locator-selected" : ""} columns={[
-            { title: "权限", render: (_, row) => <><Typography.Link href={permissionLink(row.code)} onClick={event => { event.preventDefault(); event.stopPropagation(); setCode(row.code); }}>{row.name}</Typography.Link><div className="permission-locator-key">{row.code}</div></> },
+            { title: "权限", width: 280, render: (_, row) => <><Typography.Link href={permissionLink(row.code)} onClick={event => { event.preventDefault(); event.stopPropagation(); setCode(row.code); }}>{row.name}</Typography.Link><div className="permission-locator-key">{row.code}</div></> },
             { title: "类型", width: 120, render: (_, row) => <Tag>{kindLabel(row)}</Tag> },
-            { title: "菜单位置", render: (_, row) => { const location = permissionLocation(row, pages); return <>{location.name}{location.area && <div className="permission-locator-key">{location.area}</div>}{!!location.also.length && <div className="permission-locator-key">也用于 {location.also.length} 个页面</div>}</>; } },
+            { title: "菜单位置", width: 190, render: (_, row) => { const location = permissionLocation(row, pages); return <>{location.name}{location.area && <div className="permission-locator-key">{location.area}</div>}{!!location.also.length && <div className="permission-locator-key">也用于 {location.also.length} 个页面</div>}</>; } },
             { title: "可配置范围", width: 170, render: (_, row) => scopesText(row) },
-            { title: "被引用", width: 150, render: (_, row) => { const value = counts.get(row.code); return value?.roles || value?.exceptions ? `${value.roles} 角色 · ${value.bindings} 授权 · ${value.exceptions} 例外` : <Tag color="warning">未被角色包含</Tag>; } },
+            { title: "被引用", width: 210, render: (_, row) => { const value = counts.get(row.code); return value?.roles || value?.exceptions ? <span className="permission-locator-usage">{value.roles} 角色 · {value.bindings} 授权 · {value.exceptions} 例外</span> : <Tag color="warning">未被角色包含</Tag>; } },
             { title: "状态", width: 150, render: (_, row) => <PermissionStatus permission={row} /> },
           ]} /> : <Empty description="没有匹配的权限，换个关键词或清除筛选试试" />}
       </div>

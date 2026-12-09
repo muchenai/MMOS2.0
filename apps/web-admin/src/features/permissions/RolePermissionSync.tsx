@@ -2,6 +2,7 @@ import { Checkbox, Select, Space, Table, TreeSelect, Typography } from "antd";
 import { type Change, type Scope, type State, scopeLabels } from "./api";
 import { defaultPermissionScope } from "./permissionCatalog";
 import { PersonSelect } from "./PersonSelect";
+import { departmentTree } from "./permissionHelpers";
 import { syncableBindings } from "./permissionLocator";
 
 export function RolePermissionSync({ draft, data, added, update }: { draft: Change; data: State; added: State["catalog"]; update: (patch: Partial<Change>) => void }) {
@@ -26,8 +27,8 @@ export function RolePermissionSync({ draft, data, added, update }: { draft: Chan
       { title: "同步数据范围", render: (_, row) => <Select aria-label={`${row.name}同步数据范围`} placeholder="请选择数据范围" style={{ minWidth: 180 }} value={scopes.find(item => item.permission_code === row.code)?.scope} options={row.supported_scopes.map(scope => ({ value: scope, label: scopeLabels[scope] ?? scope }))} onChange={(scope: Scope["scope"]) => setScope(row.code, { scope, department_ids: [], person_ids: [] })} /> },
       { title: "指定目标", render: (_, row) => {
         const value = scopes.find(item => item.permission_code === row.code);
-        if (value?.scope === "people") return <PersonSelect label={`${row.name}同步指定人员`} multiple known={data.people} value={value.person_ids} onChange={person_ids => setScope(row.code, { person_ids: person_ids as number[] })} />;
-        if (value?.scope === "departments") return <TreeSelect multiple aria-label={`${row.name}同步指定部门`} style={{ minWidth: 200 }} value={value.department_ids} treeData={data.departments.map(item => ({ value: item.id, title: item.name, disabled: item.status !== "ACTIVE" }))} onChange={department_ids => setScope(row.code, { department_ids })} />;
+        if (value?.scope === "people") return <PersonSelect label={`${row.name}同步指定人员`} multiple known={data.people} value={value.person_ids} onChange={person_ids => setScope(row.code, { person_ids: (person_ids as number[] | undefined) ?? [] })} />;
+        if (value?.scope === "departments") return <TreeSelect multiple showSearch treeNodeFilterProp="title" treeDefaultExpandAll aria-label={`${row.name}同步指定部门`} style={{ minWidth: 200 }} value={value.department_ids} treeData={departmentTree(data.departments)} onChange={department_ids => setScope(row.code, { department_ids })} />;
         return "无需指定";
       } },
     ]} />}

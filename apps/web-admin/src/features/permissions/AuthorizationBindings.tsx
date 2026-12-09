@@ -62,9 +62,10 @@ export function AuthorizationBindings({ data, canManage, onEdit, onDelete, persi
   const role = (row: Record) => row.kind === "exception"
     ? row.effect === "deny" ? "人员明确禁止" : "人员额外授予"
     : data.roles.find(item => item.id === row.role_id)?.name ?? `角色 #${row.role_id}`;
+  const searchTerm = search.trim().toLowerCase();
   const rows = records.filter(row => Boolean(row.is_legacy_source) === (source === "legacy")
     && (activeFilter === undefined || row.is_active === activeFilter)
-    && `${target(row)} ${role(row)}`.includes(search.trim()));
+    && (!searchTerm || `${target(row)} ${role(row)}`.toLowerCase().includes(searchTerm)));
   const details = (group: Group) => <Table<Record> size="small" pagination={false}
     rowKey={row => `${row.kind}-${row.id}`} dataSource={group.rows} scroll={{ x: 850 }} columns={[
       { title: "记录编号", render: (_, row) => `#${row.id}` },

@@ -12,13 +12,20 @@ function page() { return render(<AttendanceTestClockProvider enabled><Attendance
 beforeEach(() => { vi.resetAllMocks(); api.get.mockResolvedValue(real); api.set.mockResolvedValue(fixed); api.reset.mockResolvedValue({ ...real, revision: 2 }); Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" }); });
 afterEach(() => vi.useRealTimers());
 
+function setPickerTime(value: string) {
+  const input = screen.getByLabelText("固定业务时间（北京时间）");
+  fireEvent.mouseDown(input);
+  fireEvent.change(input, { target: { value } });
+  fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
+}
+
 it("requires acknowledgement before changing a shared business database clock", async () => {
   api.get.mockResolvedValue({ ...real, mode: "BUSINESS" });
   api.set.mockResolvedValue({ ...fixed, mode: "BUSINESS" });
   page();
   await screen.findByText("出勤业务时钟");
   expect(screen.getByText(/当前连接业务库/)).toBeVisible();
-  fireEvent.change(screen.getByLabelText("固定业务时间（北京时间）"), { target: { value: "2026-12-01T00:00" } });
+  setPickerTime("2026-12-01 00:00:00");
   expect(screen.getByRole("button", { name: "启用固定时间" })).toBeDisabled();
   fireEvent.click(screen.getByRole("checkbox", { name: /确认出勤记录/ }));
   fireEvent.click(screen.getByRole("button", { name: "启用固定时间" }));
@@ -38,7 +45,7 @@ it("hides the disabled feature and never exposes controls to read-only users", a
 it("submits explicit Beijing wall time and resets without deleting data", async () => {
   page(); await screen.findByLabelText("固定业务时间（北京时间）");
   expect(screen.getAllByText("2026-11-10 10:00:00")).toHaveLength(2);
-  fireEvent.change(screen.getByLabelText("固定业务时间（北京时间）"), { target: { value: "2026-12-01T00:00" } });
+  setPickerTime("2026-12-01 00:00:00");
   fireEvent.click(screen.getByRole("button", { name: "启用固定时间" }));
   await waitFor(() => expect(api.set).toHaveBeenCalledWith({ business_now: "2026-12-01T00:00:00+08:00", duration_minutes: 120, revision: 0 }));
   expect(await screen.findByText(/测试时钟生效中/)).toBeVisible();
@@ -52,7 +59,7 @@ it("refetches conflicts and blocks repeated pending changes", async () => {
   let reject!: (cause: Error) => void;
   api.set.mockImplementation(() => new Promise((_, no) => { reject = no; }));
   page(); await screen.findByLabelText("固定业务时间（北京时间）");
-  fireEvent.change(screen.getByLabelText("固定业务时间（北京时间）"), { target: { value: "2026-12-01T00:00" } });
+  setPickerTime("2026-12-01 00:00:00");
   fireEvent.click(screen.getByRole("button", { name: "启用固定时间" }));
   await waitFor(() => expect(api.set).toHaveBeenCalledTimes(1));
   expect(screen.getByRole("button", { name: "恢复真实时间" })).toBeDisabled();
@@ -90,11 +97,11 @@ it("rechecks the server at real expiry without waiting for the next poll", async
   await act(async () => vi.advanceTimersByTimeAsync(10_100));
   expect(screen.queryByText(/测试时钟生效中/)).not.toBeInTheDocument();
 });
-it("preserves cutoff seconds in explicit Beijing input", async () => {
-  page(); await screen.findByLabelText("固定业务时间（北京时间）");
-  const input = screen.getByLabelText("固定业务时间（北京时间）");
-  expect(input).toHaveAttribute("step", "1");
-  fireEvent.change(input, { target: { value: "2026-11-03T23:59:59" } });
+it("uses Ant Design DatePicker instead of native datetime-local and preserves cutoff seconds", async () => {
+  page();
+  const input = await screen.findByLabelText("固定业务时间（北京时间）");
+  expect(input).not.toHaveAttribute("type", "datetime-local");
+  setPickerTime("2026-11-03 23:59:59");
   fireEvent.click(screen.getByRole("button", { name: "启用固定时间" }));
   await waitFor(() => expect(api.set).toHaveBeenCalledWith({ business_now: "2026-11-03T23:59:59+08:00", duration_minutes: 120, revision: 0 }));
 });

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import dayjs from "dayjs";
 import {
   Alert,
   Button,
@@ -218,9 +219,9 @@ function VisitEditor({
         const fields = {
           ...values,
           content: values.content.trim(),
-          next_visit_ddl: values.next_visit_ddl ?? "",
-          open_issues: values.open_issues ?? "",
-          remarks: values.remarks ?? "",
+          next_visit_ddl: (values.next_visit_ddl ?? "").trim(),
+          open_issues: (values.open_issues ?? "").trim(),
+          remarks: (values.remarks ?? "").trim(),
         };
         const content = JSON.stringify(fields);
         if (attempt.current?.content !== content)
@@ -244,9 +245,20 @@ function VisitEditor({
       <Form.Item
         name="visit_date"
         label="实际拜访日期"
-        rules={[{ required: true, message: "请选择实际拜访日期" }]}
+        validateFirst
+        rules={[
+          { required: true, message: "请选择实际拜访日期" },
+          {
+            validator: (_, value: unknown) => {
+              if (typeof value !== "string" || !value.trim()) return Promise.resolve();
+              return value.trim() > dayjs().format("YYYY-MM-DD")
+                ? Promise.reject(new Error("实际拜访日期不能晚于今天"))
+                : Promise.resolve();
+            },
+          },
+        ]}
       >
-        <DateInput />
+        <DateInput disabledDate={(current) => Boolean(current && current.isAfter(dayjs(), "day"))} />
       </Form.Item>
       {visitFields.map(({ name, label, required }) => (
         <Form.Item

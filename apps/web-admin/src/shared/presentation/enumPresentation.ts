@@ -105,11 +105,18 @@ const catalog = {
     all: neutral("全部"), all_except_self: attention("全部扣除本人 / 本人负责"),
     restricted: attention("限定部门 / 人员范围"),
   },
-  auditOutcome: { ok: success("成功") },
+  auditOutcome: {
+    ok: success("成功"),
+    approved: success("已批准"),
+    denied: error("已拒绝"),
+  },
 } as const satisfies Record<string, Record<string, Entry>>;
 
 export type EnumDomain = keyof typeof catalog;
 export type EnumPresentation = Entry & { rawValue?: string };
+
+const AUDIT_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const AUDIT_COMMAND_ID_RE = /^[a-z][a-z0-9_-]*(?:\.[a-z0-9_-]+)+$/i;
 
 export function enumPresentation(domain: EnumDomain, value: string | null | undefined): EnumPresentation {
   if (value == null || value === "") return neutral("—");
@@ -117,7 +124,12 @@ export function enumPresentation(domain: EnumDomain, value: string | null | unde
   if (known) return known;
   if (domain === "security") return { ...neutral(value), rawValue: "历史密级，请编辑时重新选择 L1–L4；密级不控制访问权限" };
   if (domain === "businessType") return neutral(value);
-  if (domain === "auditOutcome") return { ...error("未完成"), rawValue: value };
+  if (domain === "auditOutcome") {
+    if (AUDIT_UUID_RE.test(value) || AUDIT_COMMAND_ID_RE.test(value)) {
+      return { ...success("成功"), rawValue: value };
+    }
+    return { ...error("未完成"), rawValue: value };
+  }
   const unknownLabel = domain === "initiationMethod" || domain === "directoryMode" || domain === "projectType"
     ? "未知类型"
     : domain === "trialResult" || domain === "directoryDecision"

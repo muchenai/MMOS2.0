@@ -267,7 +267,7 @@ body {
   justify-content: space-between;
   gap: 12px;
   min-width: 0;
-  padding: 0 16px;
+  padding: 12px 16px;
   border-bottom: 1px solid var(--mmos-atmosphere-line, var(--mmos-divider));
 }
 /* The action buttons stay outside Ant Design's tab bar. rc-tabs always
@@ -297,7 +297,7 @@ body {
 }
 .erp-scroll-list-toolbar > h1.ant-typography {
   margin: 0;
-  padding: 12px 0;
+  padding: 0;
   font-size: 18px;
 }
 .erp-scroll-list-actions {
@@ -533,14 +533,16 @@ body {
   justify-content: space-between;
   gap: 16px 24px;
   min-width: 0;
-  width: 100%;
+  width: auto;
   position: sticky;
   top: var(--mmos-header-height, 64px);
   z-index: 8;
-  padding: 10px 16px;
-  margin: -8px -16px 8px;
-  background: var(--mmos-surface);
-  border-bottom: 1px solid var(--mmos-divider);
+  padding: 14px 18px;
+  margin: 0;
+  background: var(--mmos-atmosphere-surface, var(--mmos-surface));
+  border: 1px solid var(--mmos-atmosphere-line, var(--mmos-divider));
+  border-radius: var(--mmos-radius-card, var(--mmos-radius, 8px));
+  box-shadow: var(--mmos-atmosphere-surfaceShadow);
 }
 .erp-detail-header-main { display: flex; align-items: flex-start; gap: 8px; flex: 1; min-width: 0; }
 .erp-detail-header .erp-detail-back.ant-btn { flex: 0 0 36px; width: 36px; height: 36px; padding: 0; border-radius: 4px; color: var(--mmos-text); }

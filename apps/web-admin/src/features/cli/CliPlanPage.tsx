@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Checkbox, Descriptions, Space, Typography } from 'antd';
+import { Alert, Button, Card, Checkbox, Descriptions, Space, Typography } from 'antd';
 import { ObjectDetailPage, PageState } from '@mmos/ui';
 import type { components } from '@mmos/api-client';
 import { erpApi } from '../../shared/api/client';
@@ -40,7 +40,7 @@ export function CliPlanPage({ planId, navigate }: { planId: string; navigate?: (
       if (controller.signal.aborted) return;
       if (!response.ok || !data?.ok || !data.data) throw new Error(JSON.stringify(failure ?? data));
       setPlan(data.data); setError(''); setChecked(false);
-    }).catch(cause => { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'REQUEST_FAILED'); });
+    }).catch(cause => { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : '请求未完成，请稍后重试'); });
     return () => controller.abort();
   }, [planId, valid, retry]);
   useEffect(() => {
@@ -58,35 +58,41 @@ export function CliPlanPage({ planId, navigate }: { planId: string; navigate?: (
       });
       if (!response.ok || !data?.ok || !data.data) throw new Error(JSON.stringify(failure ?? data));
       setPlan(data.data); setChecked(false);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'REQUEST_FAILED'); }
+    } catch (cause) { setError(cause instanceof Error ? cause.message : '请求未完成，请稍后重试'); }
     finally { setBusy(false); }
   }
-  return <ObjectDetailPage title="CLI 计划确认" description="Session 确认；不证明真人在场">
-    <Space orientation="vertical" size={16} style={{ width: '100%', minWidth: 0 }}>
-      {!valid ? <Alert type="error" title="计划链接无效，请从 CLI 重新获取。" /> : <>
-        {error && <Alert type="error" title="请求未完成，请重新读取核实状态。" description={<div style={{ overflowWrap: 'anywhere' }}>{error}</div>}
-          action={<Button disabled={busy} onClick={() => { setPlan(undefined); setChecked(false); setRetry(value => value + 1); }}>重新读取</Button>} />}
-        {!plan && !error && <PageState state="loading" />}
-        {plan && <>
-          <Descriptions column={{ xs: 1, md: 2 }} bordered items={[
-            { key: 'command', label: '命令', children: String(plan.command_id) },
-            { key: 'revision', label: '命令修订', children: String(plan.operation_revision) },
-            { key: 'status', label: '计划状态', children: String(plan.status) },
-            { key: 'expires', label: '到期时间（确认不续期）', children: formatDateTime(String(plan.expires_at)) },
-          ]} />
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: 16, alignItems: 'start' }}>
-          <section style={{ minWidth: 0 }} aria-label="规范参数"><Typography.Title level={5}>规范参数</Typography.Title><Facts value={plan.params} /></section>
-          <section style={{ minWidth: 0 }} aria-label="关联事实"><Typography.Title level={5}>关联事实与证据</Typography.Title><Facts value={plan.bindings} /></section>
-          <section style={{ minWidth: 0 }} aria-label="实际影响"><Typography.Title level={5}>实际影响</Typography.Title><Facts value={plan.impact} /></section>
-          </div>
-          <Alert type="info" title="确认后由 CLI 单独执行。AI 同时控制浏览器也可能完成 Session 确认。" description="取消时可直接离开此页，计划到期后失效。" />
-          {expired && <Alert type="warning" title="计划已到期，请在 CLI 重新生成计划。" />}
-          {plan.status === 'CONFIRMED' && !error && <Alert type="success" title="已确认，请返回 CLI 使用原计划和幂等键执行。" />}
-          <Checkbox checked={checked} disabled={!pending || busy} onChange={event => setChecked(event.target.checked)}>我已核对以上对象、动作和实际影响</Checkbox>
-          <Button aria-label="确认此计划" type="primary" loading={busy} disabled={!pending || !checked} onClick={() => void confirm()}>确认此计划</Button>
+  return <ObjectDetailPage
+    title="CLI 计划确认"
+    description="Session 确认；不证明真人在场"
+    back={navigate ? { label: '返回我的账号', onClick: () => navigate('/account') } : undefined}
+    actions={<Button {...spaLinkProps('/account', navigate)}>取消并返回我的账号</Button>}
+  >
+    <Card>
+      <Space orientation="vertical" size={16} style={{ width: '100%', minWidth: 0 }}>
+        {!valid ? <Alert type="error" title="计划链接无效，请从 CLI 重新获取。" /> : <>
+          {error && <Alert type="error" title="请求未完成，请重新读取核实状态。" description={<div style={{ overflowWrap: 'anywhere' }}>{error}</div>}
+            action={<Button disabled={busy} onClick={() => { setPlan(undefined); setChecked(false); setRetry(value => value + 1); }}>重新读取</Button>} />}
+          {!plan && !error && <PageState state="loading" />}
+          {plan && <>
+            <Descriptions column={{ xs: 1, md: 2 }} bordered items={[
+              { key: 'command', label: '命令', children: String(plan.command_id) },
+              { key: 'revision', label: '命令修订', children: String(plan.operation_revision) },
+              { key: 'status', label: '计划状态', children: String(plan.status) },
+              { key: 'expires', label: '到期时间（确认不续期）', children: formatDateTime(String(plan.expires_at)) },
+            ]} />
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: 16, alignItems: 'start' }}>
+            <section style={{ minWidth: 0 }} aria-label="规范参数"><Typography.Title level={5}>规范参数</Typography.Title><Facts value={plan.params} /></section>
+            <section style={{ minWidth: 0 }} aria-label="关联事实"><Typography.Title level={5}>关联事实与证据</Typography.Title><Facts value={plan.bindings} /></section>
+            <section style={{ minWidth: 0 }} aria-label="实际影响"><Typography.Title level={5}>实际影响</Typography.Title><Facts value={plan.impact} /></section>
+            </div>
+            <Alert type="info" title="确认后由 CLI 单独执行。AI 同时控制浏览器也可能完成 Session 确认。" description="取消时可直接离开此页，计划到期后失效。" />
+            {expired && <Alert type="warning" title="计划已到期，请在 CLI 重新生成计划。" />}
+            {plan.status === 'CONFIRMED' && !error && <Alert type="success" title="已确认，请返回 CLI 使用原计划和幂等键执行。" />}
+            <Checkbox checked={checked} disabled={!pending || busy} onChange={event => setChecked(event.target.checked)}>我已核对以上对象、动作和实际影响</Checkbox>
+            <Button aria-label="确认此计划" type="primary" loading={busy} disabled={!pending || !checked} onClick={() => void confirm()}>确认此计划</Button>
+          </>}
         </>}
-      </>}
-      <Typography.Link {...spaLinkProps('/account', navigate)}>取消并返回我的账号</Typography.Link>
-    </Space>
+      </Space>
+    </Card>
   </ObjectDetailPage>;
 }

@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Empty, Grid, Modal, Space, Spin, Table, Typography } from 'antd';
+import { Alert, Button, Card, Empty, Grid, Modal, Space, Spin, Table, Typography } from 'antd';
 import { ObjectDetailPage } from '@mmos/ui';
 import type { components } from '@mmos/api-client';
 import { erpApi } from '../../shared/api/client';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { spaLinkProps } from '../../shared/navigation/spaLink';
-import { cliFailure } from './presentation';
+import { cliErrorMessage, cliFailure } from './presentation';
 
 type CleanupFile = components['schemas']['CleanupFile'];
 const statusLabels: Record<string, string> = {
@@ -53,38 +53,44 @@ export function CliFilesPage({ navigate }: { navigate?: (path: string) => void }
       setItems(rows => rows.map(row => row.file_id === data.file_id ? { ...row, status: data.status } : row));
       setSelected(undefined);
     } catch (cause) {
-      setError(`确认失败：${cause instanceof Error ? cause.message : 'REQUEST_FAILED'}。请刷新核实状态。`);
+      setError(`确认失败：${cliErrorMessage(cause)}。请刷新核实状态。`);
       setSelected(undefined);
     } finally { setBusy(false); }
   }
-  return <ObjectDetailPage title="我的 CLI 文件清理" description="核对本人 CLI 上传的闲置文件，并明确确认清理。">
-    <Space orientation="vertical" size={16} style={{ width: '100%', minWidth: 0 }}>
-      <Alert type="info" title="候选文件已就绪满 24 小时且当前无业务引用。" description="按当前账号的项目权限展示本人候选及清理记录。确认后后台删除文件，操作不可恢复。刷新可查看后台处理状态。" />
-      <Button disabled={loading || busy} onClick={() => { setLoading(true); setRetry(value => value + 1); }}>刷新</Button>
-      {error && <Alert type="error" title={error} />}
-      {screens.lg === false ? <Spin spinning={loading}><div aria-label="本人 CLI 文件">
-        {items.length === 0 && <Empty description="暂无可清理的本人 CLI 文件。" />}
-        {items.map(row => <section key={row.file_id} style={{ padding: '16px 0', borderBottom: '1px solid #e8edf3' }}>
-          <Typography.Text strong style={{ overflowWrap: 'anywhere' }}>{row.original_name}</Typography.Text>
-          <div><Typography.Text type="secondary">#{row.file_id} · 项目 #{row.project_id} · {purposeLabels[row.purpose] ?? row.purpose} · {row.size.toLocaleString()} B</Typography.Text></div>
-          <div><Typography.Text type="secondary">就绪 {row.ready_at ? formatDateTime(row.ready_at) : '—'}</Typography.Text></div>
-          <Space wrap style={{ justifyContent: 'space-between', width: '100%', marginTop: 8 }}>
-            <span>{statusLabels[row.status] ?? row.status}</span>
-            <Button danger aria-label={`清理 ${row.original_name}`} disabled={loading || busy || row.status !== 'CANDIDATE'} onClick={() => setSelected(row)}>清理</Button>
-          </Space>
-          <CleanupError code={row.error_code} />
-        </section>)}
-      </div></Spin> : <Table<CleanupFile> rowKey="file_id" dataSource={items} loading={loading} scroll={{ x: 850 }} pagination={{ pageSize: 10 }}
-        locale={{ emptyText: '暂无可清理的本人 CLI 文件。' }} columns={[
-          { title: '文件', dataIndex: 'original_name', width: 220, render: (name: string, row) => <><div style={{ overflowWrap: 'anywhere' }}>{name}</div><Typography.Text type="secondary">#{row.file_id} · {purposeLabels[row.purpose] ?? row.purpose}</Typography.Text></> },
-          { title: '项目', dataIndex: 'project_id', render: (id: number) => `#${id}` },
-          { title: '大小', dataIndex: 'size', align: 'right', render: (size: number) => `${size.toLocaleString()} B` },
-          { title: '就绪时间', dataIndex: 'ready_at', render: (value: string | null) => value ? formatDateTime(value) : '—' },
-          { title: '状态', render: (_, row) => <><div>{statusLabels[row.status] ?? row.status}</div><CleanupError code={row.error_code} /></> },
-          { title: '操作', render: (_, row) => <Button danger type="link" aria-label={`清理 ${row.original_name}`} disabled={loading || busy || row.status !== 'CANDIDATE'} onClick={() => setSelected(row)}>清理</Button> },
-        ]} />}
-      <Typography.Link {...spaLinkProps('/account', navigate)}>返回我的账号</Typography.Link>
-    </Space>
+  return <ObjectDetailPage
+    title="我的 CLI 文件清理"
+    description="核对本人 CLI 上传的闲置文件，并明确确认清理。"
+    back={navigate ? { label: '返回我的账号', onClick: () => navigate('/account') } : undefined}
+    actions={<Button {...spaLinkProps('/account', navigate)}>返回我的账号</Button>}
+  >
+    <Card>
+      <Space orientation="vertical" size={16} style={{ width: '100%', minWidth: 0 }}>
+        <Alert type="info" title="候选文件已就绪满 24 小时且当前无业务引用。" description="按当前账号的项目权限展示本人候选及清理记录。确认后后台删除文件，操作不可恢复。刷新可查看后台处理状态。" />
+        <Button disabled={loading || busy} onClick={() => { setLoading(true); setRetry(value => value + 1); }}>刷新</Button>
+        {error && <Alert type="error" title={error} />}
+        {screens.lg === false ? <Spin spinning={loading}><div aria-label="本人 CLI 文件">
+          {items.length === 0 && <Empty description="暂无可清理的本人 CLI 文件。" />}
+          {items.map(row => <section key={row.file_id} style={{ padding: '16px 0', borderBottom: '1px solid #e8edf3' }}>
+            <Typography.Text strong style={{ overflowWrap: 'anywhere' }}>{row.original_name}</Typography.Text>
+            <div><Typography.Text type="secondary">#{row.file_id} · 项目 #{row.project_id} · {purposeLabels[row.purpose] ?? row.purpose} · {row.size.toLocaleString()} B</Typography.Text></div>
+            <div><Typography.Text type="secondary">就绪 {row.ready_at ? formatDateTime(row.ready_at) : '—'}</Typography.Text></div>
+            <Space wrap style={{ justifyContent: 'space-between', width: '100%', marginTop: 8 }}>
+              <span>{statusLabels[row.status] ?? row.status}</span>
+              <Button danger aria-label={`清理 ${row.original_name}`} disabled={loading || busy || row.status !== 'CANDIDATE'} onClick={() => setSelected(row)}>清理</Button>
+            </Space>
+            <CleanupError code={row.error_code} />
+          </section>)}
+        </div></Spin> : <Table<CleanupFile> rowKey="file_id" dataSource={items} loading={loading} scroll={{ x: 850 }} pagination={{ pageSize: 10 }}
+          locale={{ emptyText: '暂无可清理的本人 CLI 文件。' }} columns={[
+            { title: '文件', dataIndex: 'original_name', width: 220, render: (name: string, row) => <><div style={{ overflowWrap: 'anywhere' }}>{name}</div><Typography.Text type="secondary">#{row.file_id} · {purposeLabels[row.purpose] ?? row.purpose}</Typography.Text></> },
+            { title: '项目', dataIndex: 'project_id', render: (id: number) => `#${id}` },
+            { title: '大小', dataIndex: 'size', align: 'right', render: (size: number) => `${size.toLocaleString()} B` },
+            { title: '就绪时间', dataIndex: 'ready_at', render: (value: string | null) => value ? formatDateTime(value) : '—' },
+            { title: '状态', render: (_, row) => <><div>{statusLabels[row.status] ?? row.status}</div><CleanupError code={row.error_code} /></> },
+            { title: '操作', render: (_, row) => <Button danger type="link" aria-label={`清理 ${row.original_name}`} disabled={loading || busy || row.status !== 'CANDIDATE'} onClick={() => setSelected(row)}>清理</Button> },
+          ]} />}
+      </Space>
+    </Card>
     <Modal title="确认清理文件" open={Boolean(selected)} onCancel={() => { if (!busy) setSelected(undefined); }}
       onOk={() => void confirm()} okText="确认删除" cancelText="取消" confirmLoading={busy} closable={!busy}
       cancelButtonProps={{ disabled: busy }} okButtonProps={{ danger: true, disabled: loading }}>

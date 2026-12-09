@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
 from ninja import Query, Router, Schema
@@ -28,8 +28,21 @@ class SecurityEvents(Schema):
 
 class EventQuery(Schema):
     page: int = Field(default=1, ge=1, le=10000)
+    actor: str = Field(default="", max_length=100)
+    action: str = Field(default="", max_length=64)
+    outcome: str = Field(default="", max_length=64)
+    date_from: date | None = None
+    date_to: date | None = None
 
 
 @router.get("security-events", response=SecurityEvents)
 def security_events(request, query: Query[EventQuery]):
-    return security_event_page(request.user, page=query.page)
+    return security_event_page(
+        request.user,
+        page=query.page,
+        actor_search=query.actor,
+        action=query.action,
+        outcome=query.outcome,
+        date_from=query.date_from,
+        date_to=query.date_to,
+    )
