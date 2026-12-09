@@ -23,6 +23,76 @@ def test_ninja_records_pagination_and_summary(sync_fixture):
     )
 
 
+def test_output_records_ordered_newest_first_across_pages_and_scopes(sync_fixture):
+    from datetime import UTC, datetime
+
+    from modules.annotation.models import ProjectOutputFact
+
+    f = sync_fixture
+    f.sync(
+        [
+            f.row(日期="2026-10-03", 子任务名称="早日任务"),
+            f.row(日期="2026-10-12", 子任务名称="同日较早更新"),
+            f.row(日期="2026-10-08", 子任务名称="中间任务"),
+            f.row(日期="2026-10-12", 子任务名称="同日较晚更新"),
+            f.row(日期="2026-10-14", 子任务名称="当天记录"),
+        ]
+    )
+    earlier = ProjectOutputFact.objects.get(
+        project=f.project, work_date="2026-10-12", normalized_fields__子任务名称="同日较早更新"
+    )
+    later = ProjectOutputFact.objects.get(
+        project=f.project, work_date="2026-10-12", normalized_fields__子任务名称="同日较晚更新"
+    )
+    ProjectOutputFact.objects.filter(pk=earlier.pk).update(
+        updated_at=datetime(2026, 10, 12, 9, 0, tzinfo=UTC)
+    )
+    ProjectOutputFact.objects.filter(pk=later.pk).update(
+        updated_at=datetime(2026, 10, 12, 18, 0, tzinfo=UTC)
+    )
+
+    client = TestClient(router)
+    page1 = client.get(
+        f"/projects/{f.project.pk}/output-records?date_from=2026-09-29&date_to=2026-10-13&offset=0&limit=2",
+        auth=f.actor,
+    )
+    page2 = client.get(
+        f"/projects/{f.project.pk}/output-records?date_from=2026-09-29&date_to=2026-10-13&offset=2&limit=2",
+        auth=f.actor,
+    )
+    assert page1.status_code == 200 and page2.status_code == 200
+    assert page1.json()["count"] == 4
+    combined = page1.json()["items"] + page2.json()["items"]
+    assert [(item["work_date"], item["normalized_fields"]["子任务名称"]) for item in combined] == [
+        ("2026-10-12", "同日较晚更新"),
+        ("2026-10-12", "同日较早更新"),
+        ("2026-10-08", "中间任务"),
+        ("2026-10-03", "早日任务"),
+    ]
+
+    f.project.is_legacy = False
+    f.project.project_origin = "HISTORICAL_IMPORT"
+    f.project.save(update_fields=["is_legacy", "project_origin"])
+    f.actor.user_permissions.add(
+        Permission.objects.get(codename="view_project", content_type__app_label="annotation")
+    )
+    scoped_actor = User.objects.get(pk=f.actor.pk)
+    scoped = client.get(
+        f"/projects/{f.project.pk}/output-records?date_from=2026-09-29&date_to=2026-10-13&person_scope=internal",
+        auth=scoped_actor,
+    )
+    assert scoped.status_code == 200
+    assert [
+        (item["work_date"], item["normalized_fields"]["子任务名称"])
+        for item in scoped.json()["items"]
+    ] == [
+        ("2026-10-12", "同日较晚更新"),
+        ("2026-10-12", "同日较早更新"),
+        ("2026-10-08", "中间任务"),
+        ("2026-10-03", "早日任务"),
+    ]
+
+
 def test_source_editor_cannot_sync_or_read_facts(output_fixture):
     from django.core.exceptions import PermissionDenied
 

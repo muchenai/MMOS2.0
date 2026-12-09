@@ -314,6 +314,7 @@ test("workspace binds explicit aliases, syncs once and retains legacy detail lin
     ).json();
     expect(workspace.items[0].summary.totals.output_quantity).toBe("17.000000");
     await page.goto(`/outputs/projects/${project.id}`);
+    await page.getByLabel("产出结束日期", { exact: true }).fill(project.today);
     await page
       .getByRole("button", { name: "合成外部人员", exact: true })
       .click();

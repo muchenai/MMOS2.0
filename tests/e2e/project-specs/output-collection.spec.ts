@@ -65,7 +65,9 @@ test('real HTTP output configure, recent sync, history review, deletion evidence
     const readsAfter = protocol(project).record_reads;
     expect((await write(pm, `${base}projects/${project.id}/output-sync-requests`, intent)).id).toBe(first.id);
     expect(protocol(project).record_reads).toBe(readsAfter);
-    await expect(sync).toHaveCount(0); await expect(page.getByRole('button', { name: '合成外部人员', exact: true })).toBeVisible();
+    await expect(sync).toHaveCount(0);
+    await page.getByLabel('产出结束日期', { exact: true }).fill(project.today);
+    await expect(page.getByRole('button', { name: '合成外部人员', exact: true })).toBeVisible();
     await page.getByRole('button', { name: '合成外部人员', exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/outputs/projects/${project.id}/people/`));
     await expect(page.getByText('项目汇总', { exact: true })).toHaveCount(0);
@@ -146,7 +148,9 @@ test('real HTTP output configure, recent sync, history review, deletion evidence
     await expect(reviewerPage.getByRole('button', { name: '标记已读', exact: true }).first()).toBeVisible();
     await expect(reviewerPage.getByRole('button', { name: '查看任务', exact: true })).toHaveCount(0);
     await reviewerPage.getByRole('button', { name: '标记已读', exact: true }).first().click(); await expect(reviewerPage.getByText('已读', { exact: true }).first()).toBeVisible();
-    await page.goto(`/outputs/projects/${project.id}`); await expect(page.getByRole('button', { name: '合成外部人员', exact: true }).first()).toBeVisible();
+    await page.goto(`/outputs/projects/${project.id}`);
+    await page.getByLabel('产出结束日期', { exact: true }).fill(project.today);
+    await expect(page.getByRole('button', { name: '合成外部人员', exact: true }).first()).toBeVisible();
     await expect(page.getByText('output_quantity', { exact: true })).toHaveCount(0);
     await expect(page.getByText('effective_quantity', { exact: true })).toHaveCount(0);
     await page.screenshot({ path: resolve(captures, `${process.env.PROJECT_E2E_MODE}-facts-desktop.png`), fullPage: true, animations: 'disabled' }); await page.setViewportSize({ width: 390, height: 844 });

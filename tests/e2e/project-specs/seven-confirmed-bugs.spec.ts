@@ -58,6 +58,7 @@ test("third-row source header, empty workbook audit, complete output fields and 
     const job = await write(context, `projects/${project.id}/output-sync-requests`, { version: config.version, date_from: fixtures.today, date_to: fixtures.today, idempotency_key: randomUUID(), reason: "合成七项验收" });
     await expect.poll(async () => (await (await context.request.get(`${base}output-jobs/${job.id}`)).json()).job.status, { timeout: 25_000 }).toBe("SUCCEEDED");
     await page.goto(`/outputs/projects/${project.id}`);
+    await page.getByLabel("产出结束日期", { exact: true }).fill(fixtures.today);
     const internal = page.getByRole("row").filter({ has: page.getByRole("button", { name: "合成PM一", exact: true }) });
     await internal.getByRole("button", { name: "全部字段", exact: true }).click();
     let fields = page.getByRole("dialog", { name: "产出记录 · 全部字段" });
