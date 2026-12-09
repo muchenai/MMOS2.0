@@ -180,7 +180,7 @@ function CreateForm({ onBack, onSaved, submitRequest }: {
   return <div className={styles.page}>
     <header className={styles.header}><Button type="text" icon={<ArrowLeftOutlined />} aria-label="返回" onClick={onBack} /><h1>创建需求</h1></header>
     {error && <div ref={errorRef} className={styles.error}><Alert type="error" showIcon title={error} /></div>}
-    <Form form={form} name="requirement-create" layout="vertical" onFinish={values => void submit(values)} disabled={saving} requiredMark scrollToFirstError>
+    <Form form={form} name="requirement-create" layout="vertical" onFinish={values => void submit(values)} disabled={saving} requiredMark scrollToFirstError={{ block: 'center' }}>
       <div className={styles.layout}>
         <aside className={styles.source}>
           <h2>原文识别</h2>

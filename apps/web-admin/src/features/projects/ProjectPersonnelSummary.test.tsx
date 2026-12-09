@@ -26,6 +26,11 @@ it('shows project associations and distinct people with overlapping markers', as
   expect(screen.getByText('晨星计划')).toBeInTheDocument();
   expect(screen.getByText('培训通过')).toBeInTheDocument();
   expect(screen.getByText('资料不全')).toBeInTheDocument();
+  expect(screen.getByText('正常')).toBeInTheDocument();
+  const identity = document.querySelector('.roster-identity') as HTMLElement | null;
+  expect(identity).not.toBeNull();
+  expect(identity?.style.display).toBe('flex');
+  expect(identity?.style.flexDirection).toBe('column');
   fireEvent.click(screen.getByRole('button', { name: 'TEST-12 合成项目' }));
   expect(navigate).toHaveBeenCalledWith('/projects/12/personnel');
 });
