@@ -82,6 +82,8 @@ it('keeps the workbench loading frame stable until capabilities arrive', async (
 it('includes the active business filters in the sticky stack below the primary tabs', async () => {
   render(<OperationsWorkbench path="/workbench" navigate={vi.fn()} />);
   const period = await screen.findByRole('combobox', { name: '经营统计周期' });
+  const workbench = period.closest('.operations-workbench');
+  expect(workbench).toHaveClass('erp-sticky-list');
   expect(screen.getByRole('tablist')).toHaveAttribute('data-sticky-layer');
   const dashboardFilters = period.closest('.operating-filters');
   expect(dashboardFilters).toHaveAttribute('data-sticky-layer');
