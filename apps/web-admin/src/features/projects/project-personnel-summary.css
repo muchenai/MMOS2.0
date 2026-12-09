@@ -54,6 +54,7 @@
 
 .project-personnel-summary-table .ant-tag {
   max-width: 100%;
+  margin-inline-end: 0;
   white-space: normal;
   overflow-wrap: anywhere;
 }
