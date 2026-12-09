@@ -18,6 +18,7 @@ export function ProjectGroupResult({ projectId, onDenied }: { projectId: number;
         { key: 'state', label: '建群状态', children: <EnumTag domain="projectGroup" value={row.state} /> },
         { key: 'name', label: '完整群名', children: <span className="group-full-value">{row.group_name || '尚未生成'}</span> },
         { key: 'id', label: row.state === 'UNKNOWN' ? '已观察到的群 ID' : '群 ID', children: <span className="group-full-value">{row.chat_id || '尚未取得'}</span> },
+        ...(row.state === 'SUCCEEDED' && row.owner_name ? [{ key: 'owner', label: '群主', children: `${row.owner_name}（责任 PM）` }] : []),
         ...(row.state === 'SUCCEEDED' && row.chat_id ? [{ key: 'link', label: '项目群链接', children: <ProjectGroupLink state={row.state} chatId={row.chat_id} /> }] : []),
         ...(row.reason ? [{ key: 'reason', label: '处理说明', children: row.reason }] : []),
       ]} />

@@ -5,7 +5,16 @@ test("project group configuration saves and retries on HTTP without randomUUID",
   const requests: Record<string, unknown>[] = [];
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
-  let config = { sync_config_id: 8, company_id: 2, company_name: "合成公司", tenant_name: "合成租户", app_id: "synthetic", version: 3, enabled: true, person_ids: [7], people: [{ id: 7, label: "合成CEO" }], department_ids: [9], departments: [{ id: 9, label: "合成PMO部门" }], execution_enabled: false };
+  const automaticMembers = [
+    { code: "pm", label: "责任 PM", description: "立项申请指定的项目经理（子项目为子项目责任 PM）；自动入群并设为群主", group_role: "OWNER", required: true },
+    { code: "pa", label: "PA", description: "立项申请填写的 PA（支持多人），未填时不拉入", group_role: "MEMBER", required: false },
+    { code: "qa_lead", label: "QA 负责人", description: "立项申请填写的 QA 负责人（支持多人），未填时不拉入", group_role: "MEMBER", required: false },
+    { code: "deputy_pm", label: "代理 PM", description: "立项申请填写的代理 PM，未填时不拉入", group_role: "MEMBER", required: false },
+    { code: "mentor_pm", label: "带教 PM", description: "立项申请填写的带教 PM，未填时不拉入", group_role: "MEMBER", required: false },
+    { code: "initiator", label: "立项发起人", description: "提交该次立项申请的操作人，与项目角色重复时自动去重", group_role: "MEMBER", required: true },
+    { code: "bot", label: "项目应用机器人", description: "负责创建并核验项目群的应用机器人，自动入群", group_role: "BOT", required: true },
+  ];
+  let config = { sync_config_id: 8, company_id: 2, company_name: "合成公司", tenant_name: "合成租户", app_id: "synthetic", version: 3, enabled: true, person_ids: [7], people: [{ id: 7, label: "合成CEO" }], department_ids: [9], departments: [{ id: 9, label: "合成PMO部门" }], automatic_members: automaticMembers, execution_enabled: false };
   // Intercept every API call so this regression cannot save real configuration or create groups.
   await page.route("**/api/v1/**", async route => {
     const path = new URL(route.request().url()).pathname;
@@ -31,6 +40,12 @@ test("project group configuration saves and retries on HTTP without randomUUID",
   await page.goto("/project-group-settings");
   expect(await page.evaluate(() => typeof crypto.randomUUID)).toBe("undefined");
   await expect(page.getByText("合成CEO", { exact: true })).toBeVisible();
+  const autoMembers = page.getByRole("region", { name: "默认自动拉入人员", exact: true });
+  await expect(autoMembers).toBeVisible();
+  await expect(autoMembers.getByText("责任 PM", { exact: true })).toBeVisible();
+  await expect(autoMembers.getByText("自动设为群主", { exact: true })).toBeVisible();
+  await expect(autoMembers.getByText("PA", { exact: true })).toBeVisible();
+  await expect(autoMembers.getByText("QA 负责人", { exact: true })).toBeVisible();
   await page.getByRole("combobox", { name: "额外加入的人员" }).click();
   await page.locator(".ant-select-item-option-content").getByText("张三 · E008", { exact: true }).click();
   await page.getByRole("combobox", { name: "额外加入的人员" }).press("Escape");
