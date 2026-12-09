@@ -1,7 +1,8 @@
 import { useCallback, useRef, useState } from "react";
-import { Alert, Button, Collapse, Descriptions, Empty, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Timeline } from "antd";
+import { Alert, App, Button, Collapse, Descriptions, Empty, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Timeline } from "antd";
 import { recruitmentApi, type RecruitmentBatch, type RecruitmentRequest } from "./api";
 import { RecruitmentEditor } from "./RecruitmentEntry";
+import { confirmDiscardIfDirty } from "./confirmDiscard";
 import { formFields } from "./fields";
 import { useMutation, useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
@@ -11,7 +12,7 @@ import { refreshTodos } from "../todos/api";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 
 import { DetailPageHeader } from "@mmos/ui";
-import { statuses, statusColors, deliveries, deliveryOperations, actions, representativeDeliveryStatus } from "./recruitmentLabels";
+import { statuses, statusColors, deliveries, deliveryOperations, actions, endReasons, representativeDeliveryStatus } from "./recruitmentLabels";
 
 type TodoTaskOverride = {
   round: number;
@@ -23,11 +24,15 @@ type TodoTaskOverride = {
 export function RecruitmentRequestDetail({ id, projectId, onChanged, onBack, inDialog = false, todoTask }: {
   id: number; projectId?: number; onChanged?: () => void; onBack?: () => void; inDialog?: boolean; todoTask?: TodoTaskOverride;
 }) {
+  const { modal } = App.useApp();
   const state = useResource(useCallback((signal: AbortSignal) => recruitmentApi.detail(id, signal, projectId), [id, projectId]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true, preserveDataOnError: true });
   const mutation = useMutation(state.deny);
   const [reject, setReject] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [editDirty, setEditDirty] = useState(false);
   const [assignment, setAssignment] = useState(false);
+  const closeEditImmediately = () => { setEditDirty(false); setEditing(false); };
+  const requestCloseEdit = () => confirmDiscardIfDirty(editDirty, closeEditImmediately, modal);
   const command = useRef<{ content: string; key: string } | null>(null);
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const request = state.data;
@@ -49,7 +54,7 @@ export function RecruitmentRequestDetail({ id, projectId, onChanged, onBack, inD
   const status = <Tag color={statusColors[request.status]}>{statuses[request.status] ?? request.status}</Tag>;
   const controls = <Space wrap>
       {canReview && <><Button type="primary" loading={mutation.pending} onClick={approve}>审批通过</Button><Button danger disabled={mutation.pending} onClick={() => setReject(true)}>驳回</Button></>}
-      {request.capabilities.can_resubmit && <Button onClick={() => setEditing(true)}>修改并重提</Button>}
+      {request.capabilities.can_resubmit && <Button onClick={() => { setEditDirty(false); setEditing(true); }}>修改并重提</Button>}
       {(request.capabilities.can_assign || request.capabilities.can_reassign) && <Button onClick={() => setAssignment(true)}>{request.capabilities.can_reassign ? "改派HR" : "分配HR"}</Button>}
       {request.capabilities.can_retry && <Button loading={mutation.pending} onClick={() => void mutation.run(() => recruitmentApi.retry(id), changed)}>重试回写</Button>}
     </Space>;
@@ -123,7 +128,7 @@ export function RecruitmentRequestDetail({ id, projectId, onChanged, onBack, inD
       <section className="requirement-detail-content" aria-label="招聘资料">{tabs}</section>
     </>}
     {reject && <RejectDialog onDenied={state.deny} onClose={() => setReject(false)} onSubmit={reason => submitReview("REJECTED", reason)} onSuccess={() => { setReject(false); changed(); }} />}
-    <Modal title="修改并重提" open={editing} width={960} footer={null} destroyOnHidden onCancel={() => setEditing(false)}>{editing && <RecruitmentEditor projectId={projectId} request={request} onSaved={() => { setEditing(false); changed(); }} />}</Modal>
+    {editing && <Modal title="修改并重提" open width={960} footer={null} destroyOnHidden mask={{ closable: false }} onCancel={requestCloseEdit}><RecruitmentEditor projectId={projectId} request={request} onDirtyChange={setEditDirty} onCancel={requestCloseEdit} onSaved={() => { setEditDirty(false); setEditing(false); changed(); }} /></Modal>}
     {assignment && <AssignmentDialog requests={[request]} reassign={request.capabilities.can_reassign} onClose={() => setAssignment(false)} onChanged={changed} />}
   </section>;
 }
@@ -159,7 +164,7 @@ function recordValue(value: unknown, key: string): unknown {
 }
 
 const detailLabels: Record<string, string> = { decision: "审批结果", reason: "原因", before: "原HR", after: "新HR", delivery_id: "回写任务", delivery_ids: "回写任务", assignment_version: "分配版本", operation: "动作", previous_status: "结束前状态", name: "名称", id: "编号", record_id: "记录编号", source_status: "原记录状态", migration_note: "迁移说明" };
-const valueLabels: Record<string, string> = { APPROVED: "通过", REJECTED: "驳回", DEADLINE: "截止日期到期", TRIAL_FAILED: "试标失败", FINAL_ACCEPTANCE_INVOICED: "最终验收通过且开票完成", LEGACY_SOURCE_COMPLETED: "原记录已完成", LEGACY_REVIEWED_ENDED: "历史迁移已确认结束" };
+const valueLabels: Record<string, string> = { ...endReasons, APPROVED: "通过", REJECTED: "驳回" };
 
 function isEmptyRecord(value: unknown): boolean {
   return value !== null && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 0;
@@ -182,7 +187,7 @@ function displaySnapshot(snapshot: { [key: string]: unknown }, key: string, fall
 function RejectDialog({ onDenied, onClose, onSubmit, onSuccess }: { onDenied: (error: Error) => void; onClose: () => void; onSubmit: (reason: string) => Promise<unknown>; onSuccess: () => void }) {
   const mutation = useMutation(onDenied);
   const [form] = Form.useForm<{ reason: string }>();
-  return <Modal title="驳回招聘提报" open okText="确认驳回" cancelText="取消" confirmLoading={mutation.pending} onCancel={onClose} onOk={() => {
+  return <Modal title="驳回招聘提报" open okText="确认驳回" cancelText="取消" confirmLoading={mutation.pending} mask={{ closable: false }} onCancel={onClose} onOk={() => {
     void form.validateFields().then(values => mutation.run(() => onSubmit(values.reason.trim()), onSuccess)).catch(() => undefined);
   }}>
     {mutation.error && <Alert type="error" showIcon title={mutation.error.message} style={{ marginBottom: 12 }} />}
@@ -201,8 +206,13 @@ export function AssignmentDialog({ requests, reassign: initialReassign = false, 
   const attempt = useRef<{ content: string; key: string } | null>(null);
   const succeededCount = batch?.results.filter(r => r.success).length ?? 0;
   const failedCount = batch ? batch.results.length - succeededCount : 0;
-  return <Modal title={reassign ? "改派对接招聘HR" : "分配对接招聘HR"} open onCancel={onClose} footer={batch ? <Button onClick={onClose}>完成</Button> : undefined} okText="保存分配" cancelText="取消" confirmLoading={mutation.pending} onOk={() => {
+  const currentHrId = reassign && requests.length === 1 ? requests[0].hr_person_id : undefined;
+  return <Modal title={reassign ? "改派对接招聘HR" : "分配对接招聘HR"} open mask={{ closable: false }} onCancel={onClose} footer={batch ? <Button onClick={onClose}>完成</Button> : undefined} okText="保存分配" cancelText="取消" confirmLoading={mutation.pending} onOk={() => {
     void form.validateFields().then(values => {
+      if (reassign && currentHrId != null && values.hr_person_id === currentHrId) {
+        form.setFields([{ name: "hr_person_id", errors: ["该需求当前已分配给所选 HR，无需重复改派"] }]);
+        return;
+      }
       const cleanValues = { ...values, reason: (values.reason ?? "").trim() };
       const content = JSON.stringify({ ...cleanValues, items: requests.map(({ id, version }) => ({ id, version })) });
       if (!attempt.current || attempt.current.content !== content) attempt.current = { content, key: createIdempotencyKey() };
@@ -228,7 +238,11 @@ export function AssignmentDialog({ requests, reassign: initialReassign = false, 
     </> : !options.data ? <ResourceState error={options.error} reload={options.reload} /> : <Form form={form} layout="vertical" disabled={mutation.pending}>
       <Form.Item name="hr_person_id" label="对接招聘HR" rules={[{ required: true, message: "请选择HR" }]}>
         <Select showSearch optionFilterProp="label" getPopupContainer={trigger => trigger.parentElement ?? document.body}
-          options={options.data.hr_people.map(person => ({ value: person.id, label: person.name }))} />
+          options={options.data.hr_people.map(person => ({
+            value: person.id,
+            label: person.id === currentHrId ? `${person.name}（当前对接）` : person.name,
+            disabled: person.id === currentHrId,
+          }))} />
       </Form.Item>
       {reassign && <Form.Item name="reason" label="改派原因（选填）"><Input.TextArea maxLength={1000} /></Form.Item>}
     </Form>}

@@ -62,9 +62,21 @@ def delete_position(request, object_id: int, payload: StructureDeleteInput):
 
 
 @router.get("manager-options", response={200: list[ManagerOption], **ERRORS})
-def manager_options(request, company_id: int, department_id: int | None = None, search: str = ""):
+def manager_options(
+    request,
+    company_id: int,
+    department_id: int | None = None,
+    search: str = "",
+    selected_user_id: int | None = None,
+    selected_person_id: int | None = None,
+):
     return services.manager_options(
-        request.auth, company_id=company_id, department_id=department_id, search=search
+        request.auth,
+        company_id=company_id,
+        department_id=department_id,
+        search=search,
+        selected_user_id=selected_user_id,
+        selected_person_id=selected_person_id,
     )
 
 

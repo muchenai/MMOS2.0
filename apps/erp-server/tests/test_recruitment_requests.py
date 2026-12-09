@@ -338,6 +338,36 @@ def test_submit_idempotence_scope_reject_revision_batch_and_reassign(recruitment
     row = RecruitmentRequest.objects.get(pk=first["id"])
     row.external_record_id = "rec-existing"
     row.save()
+    from modules.hr.models import EmploymentAssignment, Person
+    from modules.iam.models import User, UserPersonLink
+    from modules.organization.models import Organization, Position
+
+    hr_department = Organization.objects.get(organization_name="人才开发部")
+    hr2_user = User.objects.create_user(username="hr-user-2")
+    hr2 = Person.objects.create(
+        name="hr2", employment_status="EMPLOYED", employee_no="hr2", company=hr_department.company
+    )
+    UserPersonLink.objects.create(user=hr2_user, person=hr2, created_by=hr2_user)
+    EmploymentAssignment.objects.create(
+        person=hr2,
+        organization=hr_department,
+        company=hr_department.company,
+        position=Position.objects.get(pk=values["position_id"]),
+        effective_from=timezone.localdate(),
+    )
+    with pytest.raises(HttpError, match="无需重复改派") as same_hr_err:
+        domain.reassign_recruitment_request(
+            manager,
+            first["id"],
+            {
+                "version": 2,
+                "assignment_version": 1,
+                "idempotency_key": "reassign-same",
+                "hr_person_id": hr.pk,
+                "reason": "误选同人",
+            },
+        )
+    assert same_hr_err.value.status_code == 422
     reassigned = domain.reassign_recruitment_request(
         manager,
         first["id"],
@@ -345,11 +375,12 @@ def test_submit_idempotence_scope_reject_revision_batch_and_reassign(recruitment
             "version": 2,
             "assignment_version": 1,
             "idempotency_key": "reassign",
-            "hr_person_id": hr.pk,
+            "hr_person_id": hr2.pk,
             "reason": "调整",
         },
     )
     assert reassigned["assignment_version"] == 2
+    assert reassigned["hr_person_id"] == hr2.pk
     assert RecruitmentDelivery.objects.latest("pk").operation == "REASSIGN"
     assert row.revisions.count() == 2
     assert revised["snapshot"]["submitted_at"] == first["snapshot"]["submitted_at"]
@@ -1132,3 +1163,125 @@ def test_resubmit_clears_trial_id_only_when_changing_away_from_trial_project(
     )
     assert switched["trial_id"] is None
     assert RecruitmentRequest.objects.get(pk=created["id"]).trial_id is None
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("bad_headcount", [2147483648, 10000, 0, -1])
+def test_headcount_upper_and_lower_bounds_reject_with_422(settings, bad_headcount):
+    from django.test import Client
+
+    from granular_helpers import activate_granular_permissions, create_ready_actor, grant_operation
+    from modules.iam.models import FeishuIdentity
+
+    actor, person = create_ready_actor(settings, suffix=f"hc-{bad_headcount}")
+    activate_granular_permissions()
+    grant_operation(person, "hr.view_recruitment_requests", "self")
+    grant_operation(person, "hr.submit_recruitment_request", "self")
+    client = Client()
+    client.force_login(actor)
+    session = client.session
+    session["iam_identity_id"] = FeishuIdentity.objects.get(user=actor).pk
+    session["iam_auth_version"] = actor.auth_version
+    session.save()
+
+    values = form_values()
+    values.update(
+        department_id=person.organization_id,
+        ownership_id=person.organization_id,
+        position_id=person.position_id,
+    )
+    resp = client.post(
+        "/api/v1/hr/recruitment-requests",
+        {
+            "idempotency_key": f"bad-hc-{bad_headcount}",
+            "form": {**values, "headcount": bad_headcount},
+        },
+        content_type="application/json",
+    )
+    assert resp.status_code == 422
+
+
+@pytest.mark.django_db
+def test_recruitment_validation_errors_use_chinese_field_labels(recruitment_context):
+    from modules.hr.use_cases import recruitment_requests as domain
+
+    _, _, _, _, values = recruitment_context
+    with pytest.raises(HttpError) as url_err:
+        domain.validate_recruitment_form(
+            RecruitmentForm.model_validate({**values, "project_overview": "http://localhost/doc"}),
+            conditional_fields=["project_overview"],
+            required_fields=["project_overview"],
+        )
+    assert url_err.value.status_code == 422
+    assert "项目概览" in str(url_err.value)
+    assert "project_overview" not in str(url_err.value)
+
+    with pytest.raises(HttpError) as req_err:
+        domain.validate_recruitment_form(
+            RecruitmentForm.model_validate({**values, "project_overview": ""}),
+            conditional_fields=["project_overview"],
+            required_fields=["project_overview"],
+        )
+    assert req_err.value.status_code == 422
+    assert "项目概览" in str(req_err.value)
+    assert "project_overview" not in str(req_err.value)
+
+
+@pytest.mark.django_db
+def test_recruitment_search_supports_hash_id_and_pending_waiting_delivery_filter(
+    recruitment_context,
+):
+    from modules.hr.use_cases import recruitment_requests as domain
+
+    owner, _, manager, hr, values = recruitment_context
+    waiting_req = domain.submit_recruitment_request(
+        owner, {"idempotency_key": "wait-list", "form": values}
+    )
+    pending_req = domain.submit_recruitment_request(
+        owner, {"idempotency_key": "pend-list", "form": values}
+    )
+    domain.review_recruitment_request(
+        manager,
+        pending_req["id"],
+        {"version": 1, "decision": "APPROVED", "idempotency_key": "approve-pend"},
+    )
+    domain.assign_recruitment_requests(
+        manager,
+        {
+            "idempotency_key": "assign-pend",
+            "hr_person_id": hr.pk,
+            "items": [{"id": pending_req["id"], "version": 1}],
+        },
+    )
+    done_req = domain.submit_recruitment_request(
+        owner, {"idempotency_key": "done-list", "form": values}
+    )
+    domain.review_recruitment_request(
+        manager,
+        done_req["id"],
+        {"version": 1, "decision": "APPROVED", "idempotency_key": "approve-done"},
+    )
+    RecruitmentDelivery.objects.filter(request_id=done_req["id"]).update(status="SUCCEEDED")
+
+    # BUG-REC-003: search #ID, plain ID, and huge overflow ID safely
+    assert [
+        row["id"]
+        for row in domain.recruitment_requests_page(owner, search=f"#{waiting_req['id']}")["items"]
+    ] == [waiting_req["id"]]
+    assert [
+        row["id"]
+        for row in domain.recruitment_requests_page(owner, search=str(waiting_req["id"]))["items"]
+    ] == [waiting_req["id"]]
+    assert domain.recruitment_requests_page(owner, search="#9999999999999999")["items"] == []
+
+    # REC-S1: both PENDING and WAITING return rows with no deliveries alongside latest=PENDING rows
+    for delivery_filter in ("PENDING", "WAITING"):
+        ids = {
+            row["id"]
+            for row in domain.recruitment_requests_page(owner, delivery_status=delivery_filter)[
+                "items"
+            ]
+        }
+        assert waiting_req["id"] in ids
+        assert pending_req["id"] in ids
+        assert done_req["id"] not in ids

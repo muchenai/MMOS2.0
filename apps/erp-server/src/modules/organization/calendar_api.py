@@ -12,6 +12,8 @@ from .calendar_schemas import (
     CalendarAnnualPreviewOut,
     CalendarDayInput,
     CalendarDayOut,
+    CalendarDaysBatchInput,
+    CalendarDaysBatchOut,
     CalendarDaysOut,
     CalendarSyncPolicyInput,
     CalendarSyncPolicyOut,
@@ -30,6 +32,11 @@ def calendar_days(request, company_id: int, date_from: date, date_to: date):
 @router.put("", response={200: CalendarDayOut, **ERRORS})
 def save_calendar_day(request, payload: CalendarDayInput):
     return services.save_calendar_day(request.auth, **payload.model_dump())
+
+
+@router.put("/batch", response={200: CalendarDaysBatchOut, **ERRORS})
+def save_calendar_days_batch(request, payload: CalendarDaysBatchInput):
+    return services.save_calendar_days_batch(request.auth, **payload.model_dump())
 
 
 @router.post("/annual/preview", response={200: CalendarAnnualPreviewOut, **ERRORS})

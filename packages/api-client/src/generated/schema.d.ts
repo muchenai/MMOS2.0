@@ -7061,6 +7061,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hr/onboarding-contract-samples/page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Local Onboarding Contract Page */
+        get: operations["localOnboardingContractsPage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hr/onboarding-contract-samples/{onboarding_id}/pdf": {
         parameters: {
             query?: never;
@@ -7400,6 +7417,23 @@ export interface paths {
         };
         /** List Local Onboarding Accounts */
         get: operations["localOnboardingAccounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/onboarding-samples/page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Local Onboarding Account Page */
+        get: operations["localOnboardingAccountsPage"];
         put?: never;
         post?: never;
         delete?: never;
@@ -10456,6 +10490,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/organization/calendar-days/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save Calendar Days Batch */
+        put: operations["modules_organization_calendar_api_save_calendar_days_batch"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organization/calendar-days/sync-policy": {
         parameters: {
             query?: never;
@@ -12380,8 +12431,19 @@ export interface components {
             project_owner?: unknown;
             /** Recruiter */
             recruiter: string | null;
+            /** Recruitment Number */
+            recruitment_number?: string | null;
             /** Role */
             role: string | null;
+        };
+        /** ArrivalCandidateFilterOptions */
+        ArrivalCandidateFilterOptions: {
+            /** First Day Statuses */
+            first_day_statuses?: string[];
+            /** Projects */
+            projects?: string[];
+            /** Recruiters */
+            recruiters?: string[];
         };
         /** ArrivalCandidatePage */
         ArrivalCandidatePage: {
@@ -12390,6 +12452,7 @@ export interface components {
              * Format: date
              */
             day: string;
+            filter_options?: components["schemas"]["ArrivalCandidateFilterOptions"];
             /** Items */
             items: components["schemas"]["ArrivalCandidate"][];
             /** Total */
@@ -15311,6 +15374,18 @@ export interface components {
             /** Year */
             year: number;
         };
+        /** CalendarDayBatchItemInput */
+        CalendarDayBatchItemInput: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Is Working Day */
+            is_working_day: boolean;
+            /** Version */
+            version?: number | null;
+        };
         /** CalendarDayInput */
         CalendarDayInput: {
             /** Company Id */
@@ -15358,6 +15433,20 @@ export interface components {
             source_url: string;
             /** Version */
             version?: number | null;
+        };
+        /** CalendarDaysBatchInput */
+        CalendarDaysBatchInput: {
+            /** Company Id */
+            company_id: number;
+            /** Items */
+            items: components["schemas"]["CalendarDayBatchItemInput"][];
+        };
+        /** CalendarDaysBatchOut */
+        CalendarDaysBatchOut: {
+            /** Items */
+            items: components["schemas"]["CalendarDayOut"][];
+            /** Saved */
+            saved: number;
         };
         /** CalendarDaysOut */
         CalendarDaysOut: {
@@ -21045,6 +21134,8 @@ export interface components {
         HistoricalContractPage: {
             /** Can Add */
             can_add: boolean;
+            /** Contract Types */
+            contract_types?: string[];
             /** Count */
             count: number;
             /** Items */
@@ -21970,6 +22061,35 @@ export interface components {
              */
             status: "pending" | "created" | "activated";
         };
+        /** LocalOnboardingAccountPage */
+        LocalOnboardingAccountPage: {
+            filter_options: components["schemas"]["LocalOnboardingFilterOptions"];
+            /** Items */
+            items: components["schemas"]["LocalOnboardingRow"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
+        /** LocalOnboardingContractFilterOptions */
+        LocalOnboardingContractFilterOptions: {
+            /** Contract Types */
+            contract_types?: string[];
+        };
+        /** LocalOnboardingContractPage */
+        LocalOnboardingContractPage: {
+            filter_options: components["schemas"]["LocalOnboardingContractFilterOptions"];
+            /** Items */
+            items: components["schemas"]["LocalOnboardingContractRow"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
         /** LocalOnboardingContractRow */
         LocalOnboardingContractRow: {
             /** Archive Status */
@@ -22000,6 +22120,8 @@ export interface components {
              * @enum {string}
              */
             contract_status: "unknown" | "unsigned" | "signed";
+            /** Contract Type */
+            contract_type?: string | null;
             execution?: components["schemas"]["LocalContractExecution"] | null;
             /** Id */
             id: number | null;
@@ -22040,6 +22162,11 @@ export interface components {
         LocalOnboardingExitInput: {
             /** Reason */
             reason: string;
+        };
+        /** LocalOnboardingFilterOptions */
+        LocalOnboardingFilterOptions: {
+            /** Projects */
+            projects?: string[];
         };
         /** LocalOnboardingRegistrationInput */
         LocalOnboardingRegistrationInput: {
@@ -24534,6 +24661,10 @@ export interface components {
              * @default 20
              */
             limit: number;
+            /** Occurred From */
+            occurred_from?: string | null;
+            /** Occurred To */
+            occurred_to?: string | null;
             /**
              * Offset
              * @default 0
@@ -26292,6 +26423,8 @@ export interface components {
             departments: components["schemas"]["CurrentAssignmentResource"][];
             /** Employment Types */
             employment_types: string[];
+            /** Managers */
+            managers?: components["schemas"]["CurrentAssignmentResource"][];
             /** Positions */
             positions: components["schemas"]["CurrentAssignmentResource"][];
             /** Work Locations */
@@ -26424,6 +26557,7 @@ export interface components {
              * @enum {string}
              */
             state: "AVAILABLE" | "NOT_CONNECTED" | "FAILED";
+            summary?: components["schemas"]["PersonAttendanceSummary"] | null;
             /** Total Days */
             total_days?: string | null;
             /** Total Hours */
@@ -26466,12 +26600,32 @@ export interface components {
             source: string;
             /** State */
             state?: string | null;
+            summary?: components["schemas"]["PersonAttendanceSummary"] | null;
             /** Total Days */
             total_days?: string | null;
             /** Total Hours */
             total_hours?: string | null;
             /** Version */
             version?: number | null;
+        };
+        /** PersonAttendanceSummary */
+        PersonAttendanceSummary: {
+            /** Absent Days */
+            absent_days?: string | null;
+            /** Actual Days */
+            actual_days?: string | null;
+            /** Early Count */
+            early_count?: string | null;
+            /** Lack Count */
+            lack_count?: string | null;
+            /** Late Count */
+            late_count?: string | null;
+            /** Leave Hours */
+            leave_hours?: string | null;
+            /** Overtime Hours */
+            overtime_hours?: string | null;
+            /** Required Days */
+            required_days?: string | null;
         };
         /** PersonBankAccountSourceView */
         PersonBankAccountSourceView: {
@@ -34449,6 +34603,30 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** SyncBatchQuery */
+        SyncBatchQuery: {
+            /** Created From */
+            created_from?: string | null;
+            /** Created To */
+            created_to?: string | null;
+            /**
+             * Limit
+             * @default 20
+             */
+            limit: number;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /**
+             * Q
+             * @default
+             */
+            q: string;
+            /** Status */
+            status?: ("PENDING" | "READING" | "PREVIEW" | "CONFIRMED" | "RUNNING" | "SUCCEEDED" | "PARTIAL_FAILED" | "FAILED" | "CANCELLED") | null;
+        };
         /** SyncConfigurationOut */
         SyncConfigurationOut: {
             /** Approval Enabled */
@@ -34920,6 +35098,13 @@ export interface components {
              */
             updated_at: string;
         };
+        /** TrainingCheckoutFilterOptions */
+        TrainingCheckoutFilterOptions: {
+            /** Projects */
+            projects?: string[];
+            /** Training Locations */
+            training_locations?: string[];
+        };
         /** TrainingCheckoutInput */
         TrainingCheckoutInput: {
             /**
@@ -34948,6 +35133,7 @@ export interface components {
         TrainingCheckoutPage: {
             /** Can Resolve */
             can_resolve: boolean;
+            filter_options?: components["schemas"]["TrainingCheckoutFilterOptions"];
             /** Items */
             items: components["schemas"]["TrainingCheckoutRow"][];
             /** Total */
@@ -64255,9 +64441,13 @@ export interface operations {
     };
     modules_hr_project_training_api_candidate_arrivals: {
         parameters: {
-            query: {
-                day: string;
+            query?: {
+                day?: string | null;
                 unsigned?: boolean;
+                q?: string;
+                project?: string;
+                recruiter?: string;
+                first_day_status?: string;
             };
             header?: never;
             path?: never;
@@ -64526,7 +64716,9 @@ export interface operations {
     };
     localTrainingCandidates: {
         parameters: {
-            query?: never;
+            query?: {
+                recruitment_number?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -67980,6 +68172,80 @@ export interface operations {
             };
         };
     };
+    localOnboardingContractsPage: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+                q?: string;
+                contract_status?: string | null;
+                execution_state?: string | null;
+                contract_type?: string | null;
+                signed_from?: string | null;
+                signed_to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalOnboardingContractPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     viewLocalOnboardingContractPdf: {
         parameters: {
             query?: never;
@@ -69597,6 +69863,7 @@ export interface operations {
         parameters: {
             query?: {
                 person_id?: number | null;
+                onboarding_id?: number | null;
             };
             header?: never;
             path?: never;
@@ -69611,6 +69878,79 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LocalOnboardingRow"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    localOnboardingAccountsPage: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+                q?: string;
+                processing_status?: string | null;
+                contract_status?: string | null;
+                materials_status?: string | null;
+                project?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalOnboardingAccountPage"];
                 };
             };
             /** @description Unauthorized */
@@ -70308,6 +70648,7 @@ export interface operations {
                 department_id?: number | null;
                 position_id?: number | null;
                 work_location_id?: number | null;
+                manager_id?: number | null;
                 employment_type?: string | null;
                 include_filter_options?: boolean;
                 cost_label_pending?: boolean;
@@ -73584,6 +73925,13 @@ export interface operations {
             query?: {
                 page?: number;
                 page_size?: number;
+                q?: string;
+                submitted_from?: string | null;
+                submitted_to?: string | null;
+                intention?: string;
+                match_state?: string;
+                project?: string;
+                training_location?: string;
             };
             header?: never;
             path?: never;
@@ -78909,6 +79257,9 @@ export interface operations {
                 limit?: number;
                 offset?: number;
                 q?: string;
+                status?: ("PENDING" | "READING" | "PREVIEW" | "CONFIRMED" | "RUNNING" | "SUCCEEDED" | "PARTIAL_FAILED" | "FAILED" | "CANCELLED") | null;
+                created_from?: string | null;
+                created_to?: string | null;
             };
             header?: never;
             path?: never;
@@ -79879,6 +80230,8 @@ export interface operations {
                 q?: string;
                 feishu_status?: ("PENDING" | "APPROVED" | "REJECTED" | "CANCELED" | "DELETED" | "REVERTED") | null;
                 status?: ("READ" | "FAILED" | "NOT_READ" | "LOCAL_RECORDED" | "LOCAL_FAILED") | null;
+                occurred_from?: string | null;
+                occurred_to?: string | null;
             };
             header?: never;
             path?: never;
@@ -83450,6 +83803,75 @@ export interface operations {
             };
         };
     };
+    modules_organization_calendar_api_save_calendar_days_batch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarDaysBatchInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarDaysBatchOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_organization_calendar_api_calendar_sync_policy: {
         parameters: {
             query: {
@@ -84555,6 +84977,8 @@ export interface operations {
                 company_id: number;
                 department_id?: number | null;
                 search?: string;
+                selected_user_id?: number | null;
+                selected_person_id?: number | null;
             };
             header?: never;
             path?: never;

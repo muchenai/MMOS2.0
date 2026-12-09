@@ -29,7 +29,13 @@ import { linkLabels, accessLabels } from '../person-links/presentation';
 import { PersonLinkPreview } from '../person-links/PersonLinkPreview';
 import { usePersonLinkResource } from '../person-links/hooks';
 import { financePage, updateFinanceQuery, withFinanceReturnTo } from "../../shared/navigation/financeNavigation";
+import { clearPersistedListState, readPersistedListState } from "../../shared/navigation/listFilterPersistence";
 import "./master-people.css";
+
+const peopleStickyLayers = [
+  ":scope > .erp-table-region > .master-people-tabs, :scope > .erp-table-region > .master-people-toolbar",
+  ":scope > .erp-table-region > .master-people-filter-panel, :scope > .erp-table-region > .erp-filter-panel",
+] as const;
 
 const personFields: Field[] = [
   { name: "employee_no", label: "员工编号", required: true, max: 64 },
@@ -205,15 +211,77 @@ function MasterForm({
     </>
   );
 }
-type PeopleFilters = Pick<PeopleQuery, "department_id" | "position_id" | "work_location_id" | "employment_type" | "employment_status" | "personnel_stage" | "onboarding_contract_status" | "hire_from" | "hire_to" | "cost_label_pending">;
+type PeopleFilters = Pick<PeopleQuery, "department_id" | "position_id" | "work_location_id" | "manager_id" | "employment_type" | "employment_status" | "personnel_stage" | "onboarding_contract_status" | "hire_from" | "hire_to" | "cost_label_pending">;
+
+type PersistedPeopleListState = {
+  search?: string;
+  page?: number;
+  peopleFilters?: PeopleFilters;
+};
+
+function countAdvancedPeopleFilters(filters: PeopleFilters): number {
+  return [
+    filters.work_location_id != null,
+    filters.manager_id != null,
+    Boolean(filters.personnel_stage),
+    Boolean(filters.onboarding_contract_status),
+    Boolean(filters.hire_from || filters.hire_to),
+    Boolean(filters.cost_label_pending),
+  ].filter(Boolean).length;
+}
 
 export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manageAssignments = false, manageDirectorySync = false, navigate }: { kind: "people" | "customers"; capabilities?: Capabilities; manageAssignments?: boolean; manageDirectorySync?: boolean; navigate?: (path: string) => void }) {
-  const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get(kind === "people" ? "search" : "customer_search") ?? "");
-  const [page, setPage] = useState(() => kind === "customers" ? financePage("customer_page") : 1);
-  const [identityMode, setIdentityMode] = useState(() => new URLSearchParams(window.location.search).get('identity_links') === '1');
+  const urlParams = new URLSearchParams(window.location.search);
+  const urlSearch = urlParams.get(kind === "people" ? "search" : "customer_search") ?? "";
+  const urlIdentityLinks = urlParams.get("identity_links") === "1";
+  const defaultPeopleFilters: PeopleFilters =
+    kind === "people" && capabilities.permissions_mode === "GRANULAR" && !urlIdentityLinks
+      ? { employment_status: "EMPLOYED" }
+      : {};
+  const peoplePersistKey =
+    capabilities.permissions_mode === "GRANULAR" ? "hr:people:standard" : "hr:people:legacy";
+  const canPersistPeople = kind === "people" && !urlIdentityLinks;
+  const hasExternalPeopleParams = kind === "people" && (Boolean(urlSearch.trim()) || urlIdentityLinks);
+  const savedPeople =
+    canPersistPeople && !hasExternalPeopleParams
+      ? readPersistedListState<PersistedPeopleListState>(peoplePersistKey, true)
+      : undefined;
+
+  const [search, setSearch] = useState(() => savedPeople?.search ?? urlSearch);
+  const [page, setPage] = useState(() =>
+    kind === "customers" ? financePage("customer_page") : (savedPeople?.page ?? 1),
+  );
+  const [identityMode, setIdentityMode] = useState(() => urlIdentityLinks);
   const [linkFilters, setLinkFilters] = useState<Pick<LinkSchema['PersonLinkPeopleQuery'], 'login_state' | 'hr_state'>>({ login_state: '', hr_state: '' });
-  const [peopleFilters, setPeopleFilters] = useState<PeopleFilters>({});
-  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [peopleFilters, setPeopleFilters] = useState<PeopleFilters>(() =>
+    savedPeople?.peopleFilters ? { ...defaultPeopleFilters, ...savedPeople.peopleFilters } : defaultPeopleFilters,
+  );
+  const [advancedOpen, setAdvancedOpen] = useState(() =>
+    countAdvancedPeopleFilters(
+      savedPeople?.peopleFilters ? { ...defaultPeopleFilters, ...savedPeople.peopleFilters } : defaultPeopleFilters,
+    ) > 0,
+  );
+
+  useEffect(() => {
+    if (!canPersistPeople || identityMode || typeof window === "undefined") return;
+    const isDefault =
+      !search &&
+      page === 1 &&
+      JSON.stringify(peopleFilters) === JSON.stringify(defaultPeopleFilters);
+    const fullKey = `mmos:list-filters:${peoplePersistKey}`;
+    try {
+      if (isDefault) {
+        window.sessionStorage?.removeItem(fullKey);
+      } else {
+        window.sessionStorage?.setItem(
+          fullKey,
+          JSON.stringify({ search, page, peopleFilters }),
+        );
+      }
+    } catch {
+      // ignore storage errors
+    }
+  });
   const scopedMode = kind === 'people' && canReadLinks(capabilities) && identityMode;
   const showPeopleFilters = kind === "people" && capabilities.permissions_mode === "GRANULAR" && !scopedMode;
   const canReadCustomers = hasBusinessAccess(capabilities, "annotation.view_customers");
@@ -325,6 +393,12 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
       search={search}
       page={page}
       state={{ data: { ...state.data, filterOptions: showPeopleFilters && filterMetadata.data?.permissions === metadataPermissions ? filterMetadata.data.options : undefined }, reload, deny: state.deny }}
+      onResetFilters={() => {
+        if (canPersistPeople) clearPersistedListState(peoplePersistKey);
+        setSearch("");
+        setPeopleFilters(defaultPeopleFilters);
+        setPage(1);
+      }}
       onSearch={(value) => {
         setSearch(value);
         setPage(1);
@@ -359,6 +433,7 @@ function LoadedMasterDataPage({
   advancedOpen,
   onAdvancedOpen,
   onPeopleFilters,
+  onResetFilters,
   onIdentityMode,
   onLinkFilters,
 }: {
@@ -381,6 +456,7 @@ function LoadedMasterDataPage({
   advancedOpen: boolean;
   onAdvancedOpen: (open: boolean) => void;
   onPeopleFilters: (value: PeopleFilters) => void;
+  onResetFilters: () => void;
   linkFilters: Pick<LinkSchema['PersonLinkPeopleQuery'], 'login_state' | 'hr_state'>;
   onIdentityMode: (value: boolean) => void;
   onLinkFilters: (value: Pick<LinkSchema['PersonLinkPeopleQuery'], 'login_state' | 'hr_state'>) => void;
@@ -438,18 +514,14 @@ function LoadedMasterDataPage({
       新建{title}
     </Button>}
   </Space>;
-  const advancedFilterCount = [
-    peopleFilters.work_location_id != null,
-    Boolean(peopleFilters.personnel_stage),
-    Boolean(peopleFilters.onboarding_contract_status),
-    Boolean(peopleFilters.hire_from || peopleFilters.hire_to),
-    Boolean(peopleFilters.cost_label_pending),
-  ].filter(Boolean).length;
+  const advancedFilterCount = countAdvancedPeopleFilters(peopleFilters);
   const Shell = framedCustomers ? FrameContent : EntityListPage;
   const renderList = (slots?: ScrollListSlots) => (
     <Shell
       title={kind === "people" ? "人员主库" : "客户管理"}
       showHeader={kind !== "people"}
+      className={kind === "people" ? "erp-sticky-list master-people-page" : undefined}
+      stickyLayers={kind === "people" ? peopleStickyLayers : undefined}
       actions={kind === "people" ? undefined : actions}
     >
       {standardPeople ? (
@@ -549,7 +621,7 @@ function LoadedMasterDataPage({
             <Button onClick={() => onAdvancedOpen(!advancedOpen)} aria-expanded={advancedOpen}>
               {advancedFilterCount ? `高级筛选（${advancedFilterCount}）` : "高级筛选"} {advancedOpen ? <UpOutlined /> : <DownOutlined />}
             </Button>
-            <Button onClick={() => { setSearchInput(""); onSearch(""); onPeopleFilters({}); }}>重置</Button>
+            <Button onClick={() => { setSearchInput(""); onResetFilters(); }}>重置</Button>
           </div>
           {advancedOpen && (
             <div className="master-people-filter-advanced">
@@ -560,6 +632,14 @@ function LoadedMasterDataPage({
                 options={state.data.filterOptions?.work_locations?.map(option => ({ value: option.id, label: option.name, code: option.code }))}
                 showSearch={{ optionFilterProp: ["label", "code"] }}
                 optionRender={option => `${option.label}（${option.data.code}）`}
+              />
+              <Select<number>
+                aria-label="筛选直属经理" placeholder="直属经理" allowClear
+                style={{ minWidth: 150 }} value={peopleFilters.manager_id}
+                onChange={value => onPeopleFilters({ ...peopleFilters, manager_id: value })}
+                options={state.data.filterOptions?.managers?.map(option => ({ value: option.id, label: option.name, code: option.code }))}
+                showSearch={{ optionFilterProp: ["label", "code"] }}
+                optionRender={option => option.data.code ? `${option.label}（${option.data.code}）` : option.label}
               />
               <Select<PeopleFilters["personnel_stage"]>
                 aria-label="筛选人员阶段" placeholder="人员阶段" allowClear style={{ minWidth: 130 }}
@@ -602,8 +682,9 @@ function LoadedMasterDataPage({
       ))}
       <Table<Row>
         key={`${identityMode}:${search}:${page}:${linkFilters.login_state}:${linkFilters.hr_state}`}
+        sticky={!framedCustomers}
         rowSelection={identityMode && canPreviewLinks(capabilities) ? { selectedRowKeys: selected, hideSelectAll: true, onChange: keys => setSelected(keys.map(Number)), getCheckboxProps: row => ({ disabled: !row.identity?.can_preview, 'aria-label': `选择人员 ${row.id}` }) } : undefined}
-        bordered
+        bordered={kind !== "people"}
         onRow={navigate && (kind === 'customers' || canReadPersonDetail(capabilities)) ? row => clickableRow(() => navigate(kind === 'customers' ? withFinanceReturnTo(`/finance/customers/${row.id}`) : `/people/${row.id}`)) : undefined}
         rowKey="id"
         dataSource={state.data.items}

@@ -2,7 +2,7 @@
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.db.models.functions import Trim
 from django.http import Http404
 from django.shortcuts import get_object_or_404
@@ -330,7 +330,15 @@ def delete_structure_resource(actor, payload, *, kind, object_id):
 
 
 @structure_read_snapshot()
-def manager_options(actor, *, company_id, department_id=None, search=""):
+def manager_options(
+    actor,
+    *,
+    company_id,
+    department_id=None,
+    search="",
+    selected_user_id=None,
+    selected_person_id=None,
+):
     # 只返回配置经理所需的少量资料，不开放员工花名册或敏感字段。
     if department_id is not None:
         scope, require, _ = department_guard(actor)
@@ -348,12 +356,39 @@ def manager_options(actor, *, company_id, department_id=None, search=""):
         except PermissionDenied:
             require("create_position")
     active_company(company_id, lock=False)
-    people = (
-        Person.objects.filter(company_id=company_id, status="ACTIVE", person_type="INTERNAL")
-        .exclude(employment_status__in=["LEFT", "LEAVING"])
-        .filter(Q(name__icontains=search.strip()) | Q(employee_no__icontains=search.strip()))
-        .order_by("pk")[:50]
-    )
+    base_people = Person.objects.filter(
+        company_id=company_id, status="ACTIVE", person_type="INTERNAL"
+    ).exclude(employment_status__in=["LEFT", "LEAVING"])
+    if department_id is not None:
+        # 部门经理必须具备有效 MMOS 登录账号，先过滤再切片避免无账号人员挤占名额。
+        base_people = base_people.filter(
+            Exists(UserPersonLink.objects.filter(person_id=OuterRef("pk"), user__is_active=True))
+        )
+    keyword = search.strip()
+    filtered = base_people
+    if keyword:
+        filtered = filtered.filter(Q(name__icontains=keyword) | Q(employee_no__icontains=keyword))
+    people = list(filtered.order_by("pk")[:50])
+    included_ids = {person.pk for person in people}
+    pinned = []
+    if selected_user_id is not None:
+        selected_by_user = base_people.filter(
+            Exists(
+                UserPersonLink.objects.filter(
+                    person_id=OuterRef("pk"), user_id=selected_user_id, user__is_active=True
+                )
+            )
+        ).first()
+        if selected_by_user and selected_by_user.pk not in included_ids:
+            pinned.append(selected_by_user)
+            included_ids.add(selected_by_user.pk)
+    if selected_person_id is not None:
+        selected_by_person = base_people.filter(pk=selected_person_id).first()
+        if selected_by_person and selected_by_person.pk not in included_ids:
+            pinned.append(selected_by_person)
+            included_ids.add(selected_by_person.pk)
+    if pinned:
+        people = pinned + people
     links = {
         r.person_id: r.user_id
         for r in UserPersonLink.objects.filter(person__in=people, user__is_active=True)

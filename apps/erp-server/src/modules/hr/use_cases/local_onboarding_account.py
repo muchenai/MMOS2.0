@@ -395,14 +395,65 @@ def _linked_material_check(row, submissions, *, can_review):
     return saved_material_check(intake), intake
 
 
+_MATERIAL_CHECK_LABELS = {
+    "UNLINKED": "未关联资料",
+    "REVIEW": "关联待核对",
+    "SUBMITTED": "已提交",
+    "INCOMPLETE": "待本人补齐",
+    "COMPLETE": "齐全",
+}
+_MATERIAL_BLOCKER_CODES = {
+    "personal_data",
+    "identity",
+    "department",
+    "position",
+    "work_location",
+    "manager",
+}
+
+
+def _prefetch_onboarding_rows(rows):
+    return rows.select_related(
+        "person",
+        "work_location",
+        "account_request",
+        "signing_receipt",
+        "training_account_exit",
+    )
+
+
+def _onboarding_processing_status(row_dict):
+    exit_info = row_dict.get("exit") or {}
+    if row_dict.get("training_terminated_at") or exit_info.get("state") == "terminated":
+        return "已终止"
+    if exit_info.get("state") == "requires_approval":
+        return "退出待审批"
+    if row_dict.get("registration_completed"):
+        return "已完成" if row_dict.get("contract_status") == "signed" else "待签合同"
+    return "办理中"
+
+
+def _onboarding_materials_status(row_dict):
+    material_check = row_dict.get("material_check")
+    if material_check:
+        return _MATERIAL_CHECK_LABELS.get(material_check["state"], material_check["state"])
+    if not row_dict.get("recruitment_link_verified"):
+        return "关联待核对"
+    blockers = row_dict.get("registration_blockers") or []
+    return "有待核验项" if any(code in _MATERIAL_BLOCKER_CODES for code in blockers) else "齐全"
+
+
+def _matches_materials_filter(row_dict, target):
+    if _onboarding_materials_status(row_dict) == target:
+        return True
+    has_material = bool(row_dict.get("material_check") or row_dict.get("recruitment_link_verified"))
+    return has_material and target in (row_dict.get("registration_blockers") or [])
+
+
 @sensitive_variables()
-def list_local_onboarding_accounts(actor, *, person_id=None, onboarding_id=None):
-    """查询本地培训生成的入职清单及账号回执。"""
-    rows, candidates = _visible_local_onboarding(actor)
-    if onboarding_id is not None:
-        rows = rows.filter(pk=onboarding_id)
-    if person_id is not None:
-        rows = rows.filter(person_id=person_id)
+def _serialize_local_onboarding_rows(actor, rows, candidates, *, include_heavy=True):
+    if not rows:
+        return []
     can_manage = permits_onboarding_action(actor, "hr.change_pendingonboarding")
     simulation_enabled = onboarding_simulation_enabled()
     has_hr_scope = _training_scope(actor) is None
@@ -418,15 +469,6 @@ def list_local_onboarding_accounts(actor, *, person_id=None, onboarding_id=None)
     may_register = settings.HR_ONBOARDING_ENABLED and may_retry_registration(actor)
     can_open_person = business_permissions_enabled()
 
-    rows = list(
-        rows.select_related(
-            "person",
-            "work_location",
-            "account_request",
-            "signing_receipt",
-            "training_account_exit",
-        )
-    )
     preparations = {row.pk: _preparation_facts(row) for row in rows}
     prep_dept_ids = {
         facts["department_id"] for facts in preparations.values() if facts["department_id"]
@@ -436,74 +478,90 @@ def list_local_onboarding_accounts(actor, *, person_id=None, onboarding_id=None)
         dict(
             Organization.objects.filter(pk__in=prep_dept_ids).values_list("pk", "organization_name")
         )
-        if prep_dept_ids
+        if include_heavy and prep_dept_ids
         else {}
     )
     prep_positions = (
         dict(Position.objects.filter(pk__in=prep_pos_ids).values_list("pk", "position_name"))
-        if prep_pos_ids
+        if include_heavy and prep_pos_ids
         else {}
     )
-    from django.db.models import Prefetch
-
-    from ..models import OnboardingAnomalyDispatch
-    from .onboarding_anomalies import _recipient_display_names
-    from .onboarding_anomalies import _view as anomaly_view
-
-    anomalies = list(
-        OnboardingAnomaly.objects.filter(onboarding_id__in=[row.pk for row in rows])
-        .select_related("recipient_user")
-        .prefetch_related(
-            Prefetch(
-                "dispatches",
-                queryset=OnboardingAnomalyDispatch.objects.order_by("-updated_at", "-pk"),
-                to_attr="ordered_dispatches",
-            )
-        )
-    )
-    recipient_names = _recipient_display_names(
-        [anomaly.recipient_user_id for anomaly in anomalies if anomaly.recipient_user_id]
-    )
     anomalies_by_onboarding = defaultdict(list)
-    for anomaly in anomalies:
-        anomalies_by_onboarding[anomaly.onboarding_id].append(
-            anomaly_view(
-                anomaly,
-                person_names=recipient_names,
-                dispatches=anomaly.ordered_dispatches,
+    if include_heavy:
+        from django.db.models import Prefetch
+
+        from ..models import OnboardingAnomalyDispatch
+        from .onboarding_anomalies import _recipient_display_names
+        from .onboarding_anomalies import _view as anomaly_view
+
+        anomalies = list(
+            OnboardingAnomaly.objects.filter(onboarding_id__in=[row.pk for row in rows])
+            .select_related("recipient_user")
+            .prefetch_related(
+                Prefetch(
+                    "dispatches",
+                    queryset=OnboardingAnomalyDispatch.objects.order_by("-updated_at", "-pk"),
+                    to_attr="ordered_dispatches",
+                )
             )
         )
-    subsidies = subsidy_projections(
-        actor, {int(row.training_candidate): candidates[row.training_candidate] for row in rows}
+        recipient_names = _recipient_display_names(
+            [anomaly.recipient_user_id for anomaly in anomalies if anomaly.recipient_user_id]
+        )
+        for anomaly in anomalies:
+            anomalies_by_onboarding[anomaly.onboarding_id].append(
+                anomaly_view(
+                    anomaly,
+                    person_names=recipient_names,
+                    dispatches=anomaly.ordered_dispatches,
+                )
+            )
+    subsidies = (
+        subsidy_projections(
+            actor, {int(row.training_candidate): candidates[row.training_candidate] for row in rows}
+        )
+        if include_heavy
+        else {}
     )
     may_request_account = (
-        can_manage and settings.FEISHU_ONBOARDING_ACTIVATION_ENABLED and can_request_account(actor)
+        include_heavy
+        and can_manage
+        and settings.FEISHU_ONBOARDING_ACTIVATION_ENABLED
+        and can_request_account(actor)
     )
     writable_candidates = candidates
-    if not has_hr_scope and (
-        (can_manage or may_register)
-        and any(_preparation_open(row, candidates[row.training_candidate]) for row in rows)
-        or any(subsidy["can_retry"] for subsidy in subsidies.values())
+    if (
+        include_heavy
+        and not has_hr_scope
+        and (
+            (can_manage or may_register)
+            and any(_preparation_open(row, candidates[row.training_candidate]) for row in rows)
+            or any(subsidy["can_retry"] for subsidy in subsidies.values())
+        )
     ):
         writable_candidates = {
             str(candidate.pk) for candidate in training_candidates_in_scope(actor, write=True)
         }
     direct_contracts = _direct_contracts(rows)
-    pending_person_ids = {
-        row.person_id
-        for row in rows
-        if row.person_id
-        and row.details.get("local_registered_at")
-        and row.person.employment_status == Person.EmploymentStatus.PENDING_ONBOARDING
-        and row.person.status == "ACTIVE"
-    }
+    pending_person_ids = (
+        {
+            row.person_id
+            for row in rows
+            if row.person_id
+            and row.details.get("local_registered_at")
+            and row.person.employment_status == Person.EmploymentStatus.PENDING_ONBOARDING
+            and row.person.status == "ACTIVE"
+        }
+        if include_heavy
+        else set()
+    )
     writable_person_ids = (
         set(
             person_status_scope(actor)
             .filter(pk__in=pending_person_ids)
             .values_list("pk", flat=True)
         )
-        if can_manage and simulation_enabled and pending_person_ids
+        if include_heavy and can_manage and simulation_enabled and pending_person_ids
         else set()
     )
     submitted = defaultdict(list)
@@ -511,7 +569,7 @@ def list_local_onboarding_accounts(actor, *, person_id=None, onboarding_id=None)
         submitted_at__isnull=False,
         receipt__onboarding_id__in=[row.pk for row in rows],
     ).select_related("receipt")
-    if not can_view_material:
+    if not (include_heavy and can_view_material):
         intakes = intakes.defer(
             "materials",
             "contact_overrides",
@@ -523,16 +581,20 @@ def list_local_onboarding_accounts(actor, *, person_id=None, onboarding_id=None)
     for intake in intakes:
         submitted[intake.receipt.onboarding_id].append(intake)
     results = []
-    from ..models import ProjectTrainingEnrollment
+    project_schedules = {}
+    if include_heavy:
+        from ..models import ProjectTrainingEnrollment
 
-    project_schedules = {
-        str(row["candidate_id"]): row
-        for row in ProjectTrainingEnrollment.objects.filter(candidate_id__in=candidates).values(
-            "candidate_id", "locked_days", "started_on", "deadline_on", "calendar_issue"
-        )
-    }
+        project_schedules = {
+            str(item["candidate_id"]): item
+            for item in ProjectTrainingEnrollment.objects.filter(
+                candidate_id__in=candidates
+            ).values("candidate_id", "locked_days", "started_on", "deadline_on", "calendar_issue")
+        }
     show_exit_amount = (
-        can_view_amount(actor) if any("local_exit" in row.details for row in rows) else False
+        can_view_amount(actor)
+        if include_heavy and any("local_exit" in row.details for row in rows)
+        else False
     )
     for row in rows:
         direct = _direct_contract_view(row, direct_contracts)
@@ -540,12 +602,12 @@ def list_local_onboarding_accounts(actor, *, person_id=None, onboarding_id=None)
         training = candidate.get("local_training", {})
         training_schedule = (
             None
-            if candidate.get("training_flow") == "project_v1"
+            if not include_heavy or candidate.get("training_flow") == "project_v1"
             else _training_schedule(candidate, training.get("schedule"))
         )
         subsidy = subsidies.get(int(row.training_candidate))
         material_check, intake = _linked_material_check(
-            row, submitted[row.pk], can_review=can_view_material
+            row, submitted[row.pk], can_review=include_heavy and can_view_material
         )
         formal = bool(row.details.get("formal_candidate_source"))
         row_simulation = simulation_enabled and not formal
@@ -553,7 +615,8 @@ def list_local_onboarding_accounts(actor, *, person_id=None, onboarding_id=None)
         hiring_intent = preparations[row.pk]["hiring_intent"]
         prep = preparations[row.pk]
         can_prepare = (
-            settings.HR_ONBOARDING_ENABLED
+            include_heavy
+            and settings.HR_ONBOARDING_ENABLED
             and can_manage_row
             and row.training_candidate in writable_candidates
             and _preparation_open(row, candidate)
@@ -562,7 +625,7 @@ def list_local_onboarding_accounts(actor, *, person_id=None, onboarding_id=None)
         contract_launch = {
             "status": "pending",
             "task_id": None,
-            "missing": _direct_contract_missing(row, formal=formal),
+            "missing": _direct_contract_missing(row, formal=formal) if include_heavy else [],
         }
         if direct:
             contract_status = direct["contract_status"]
@@ -573,7 +636,7 @@ def list_local_onboarding_accounts(actor, *, person_id=None, onboarding_id=None)
             }
         elif row_simulation:
             contract_status = row.details.get("local_contract_status", "unknown")
-            contract_launch = _contract_launch_summary(row)
+            contract_launch = _contract_launch_summary(row) if include_heavy else contract_launch
         signing_receipt = getattr(row, "signing_receipt", None) if formal else None
         if (
             signing_receipt
@@ -603,6 +666,20 @@ def list_local_onboarding_accounts(actor, *, person_id=None, onboarding_id=None)
             }
         else:
             signing_receipt = None
+        if "local_exit" in row.details:
+            exit_payload = (
+                {
+                    "exit": redact_exit(
+                        actor, row.details["local_exit"], show_amount=show_exit_amount
+                    )
+                }
+                if include_heavy
+                else {"exit": {"state": row.details["local_exit"].get("state")}}
+            )
+        elif can_request_exit and row.status == "ACTIVE" and row.person_id is None:
+            exit_payload = {"can_request_exit": True}
+        else:
+            exit_payload = {}
         results.append(
             {
                 "id": row.pk,
@@ -638,12 +715,13 @@ def list_local_onboarding_accounts(actor, *, person_id=None, onboarding_id=None)
                 "can_prepare": can_prepare,
                 **(
                     {"account_request": account_request_view(row.account_request)}
-                    if formal and hasattr(row, "account_request")
+                    if include_heavy and formal and hasattr(row, "account_request")
                     else {}
                 ),
                 **(
                     {"can_request_account": True}
-                    if formal
+                    if include_heavy
+                    and formal
                     and may_request_account
                     and can_manage_row
                     and row.training_candidate in writable_candidates
@@ -696,30 +774,25 @@ def list_local_onboarding_accounts(actor, *, person_id=None, onboarding_id=None)
                     else {}
                 ),
                 **({"material_submitted": True} if intake is not None else {}),
-                **({"material_intake_id": intake.pk} if can_view_material and intake else {}),
+                **(
+                    {"material_intake_id": intake.pk}
+                    if include_heavy and can_view_material and intake
+                    else {}
+                ),
                 **(
                     {"training_account_exit": training_account_exit_view(row.training_account_exit)}
-                    if getattr(row, "training_account_exit", None)
+                    if include_heavy and getattr(row, "training_account_exit", None)
                     else {}
                 ),
                 "training_terminated_at": row.details.get("training_terminated_at"),
                 "training_account_followup_required": bool(
                     row.details.get("training_account_followup_required")
                 ),
-                **(
-                    {
-                        "exit": redact_exit(
-                            actor, row.details["local_exit"], show_amount=show_exit_amount
-                        )
-                    }
-                    if "local_exit" in row.details
-                    else {"can_request_exit": True}
-                    if can_request_exit and row.status == "ACTIVE" and row.person_id is None
-                    else {}
-                ),
+                **exit_payload,
                 **(
                     {"can_confirm_signature": False}
-                    if row.person_id in pending_person_ids
+                    if include_heavy
+                    and row.person_id in pending_person_ids
                     and row.person_id not in writable_person_ids
                     else {}
                 ),
@@ -732,15 +805,137 @@ def list_local_onboarding_accounts(actor, *, person_id=None, onboarding_id=None)
     return results
 
 
-def list_local_onboarding_contracts(actor, *, person_id=None):
-    """从已保存的合同读取签署状态，并核对本次入职及任务关联。"""
+@sensitive_variables()
+def list_local_onboarding_accounts(actor, *, person_id=None, onboarding_id=None):
+    """查询本地培训生成的入职清单及账号回执。"""
+    rows, candidates = _visible_local_onboarding(
+        actor,
+        onboarding_ids=[onboarding_id] if onboarding_id is not None else None,
+    )
+    if onboarding_id is not None:
+        rows = rows.filter(pk=onboarding_id)
+    if person_id is not None:
+        rows = rows.filter(person_id=person_id)
+    return _serialize_local_onboarding_rows(
+        actor, list(_prefetch_onboarding_rows(rows)), candidates
+    )
+
+
+@sensitive_variables()
+def list_local_onboarding_account_page(
+    actor,
+    *,
+    page=1,
+    page_size=20,
+    q="",
+    processing_status=None,
+    contract_status=None,
+    materials_status=None,
+    project=None,
+):
+    """分页与服务端筛选入职清单。"""
+    rows, candidates = _visible_local_onboarding(actor)
+    visible_candidate_ids = set(rows.order_by().values_list("training_candidate", flat=True))
+    projects = sorted(
+        {
+            candidates[cid]["project"].strip()
+            for cid in visible_candidate_ids
+            if cid in candidates
+            and isinstance(candidates[cid].get("project"), str)
+            and candidates[cid]["project"].strip()
+        }
+    )
+    project_value = (project or "").strip()
+    if project_value:
+        matched_cids = [
+            cid
+            for cid in visible_candidate_ids
+            if cid in candidates and candidates[cid].get("project") == project_value
+        ]
+        rows = rows.filter(training_candidate__in=matched_cids)
+    term = (q or "").strip()
+    if term:
+        folded = term.casefold()
+        name_cids = [
+            cid
+            for cid in visible_candidate_ids
+            if cid in candidates and folded in str(candidates[cid].get("name") or "").casefold()
+        ]
+        q_cond = (
+            Q(person__name__icontains=term)
+            | Q(details__recruitment_number__icontains=term)
+            | Q(details__employee_no__icontains=term)
+            | Q(person__employee_no__icontains=term)
+            | Q(training_candidate__in=name_cids)
+        )
+        if term.isascii() and term.isdigit() and len(term) <= 10:
+            q_cond |= Q(pk=int(term))
+        rows = rows.filter(q_cond)
+
+    offset = (page - 1) * page_size
+    if not (processing_status or contract_status or materials_status):
+        total = rows.count()
+        page_rows = list(_prefetch_onboarding_rows(rows)[offset : offset + page_size])
+        items = _serialize_local_onboarding_rows(actor, page_rows, candidates)
+    else:
+        all_rows = list(_prefetch_onboarding_rows(rows))
+        lightweight = _serialize_local_onboarding_rows(
+            actor, all_rows, candidates, include_heavy=False
+        )
+        matched_rows = []
+        for raw_row, view in zip(all_rows, lightweight, strict=True):
+            if processing_status and _onboarding_processing_status(view) != processing_status:
+                continue
+            if contract_status and view["contract_status"] != contract_status:
+                continue
+            if materials_status and not _matches_materials_filter(view, materials_status):
+                continue
+            matched_rows.append(raw_row)
+        total = len(matched_rows)
+        items = _serialize_local_onboarding_rows(
+            actor, matched_rows[offset : offset + page_size], candidates
+        )
+    return {
+        "items": items,
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "filter_options": {"projects": projects},
+    }
+
+
+def _resolve_onboarding_contract_type(row, *, facts=None, candidate_details=None):
+    if isinstance(facts, dict):
+        explicit = facts.get("contract_type")
+        if isinstance(explicit, str) and explicit.strip():
+            return explicit.strip()
+    person_emp = getattr(row.person, "employment_type", None) if row.person_id else None
+    prep_emp = _preparation_facts(row).get("employment_type")
+    cand_emp = (
+        normalize_onboarding_employment_type((candidate_details or {}).get("employment_type"))
+        if isinstance(candidate_details, dict)
+        else None
+    )
+    resolved = resolve_contract_type(person_emp or prep_emp or cand_emp)
+    return resolved or None
+
+
+def _signed_business_date(signed_at):
+    if not signed_at:
+        return None
+    dt = parse_datetime(signed_at) if isinstance(signed_at, str) else signed_at
+    if dt is None:
+        return None
+    if timezone.is_naive(dt):
+        dt = timezone.make_aware(dt, ZoneInfo("Asia/Shanghai"))
+    return dt.astimezone(ZoneInfo("Asia/Shanghai")).date()
+
+
+def _collect_onboarding_contract_rows(actor, rows, candidates):
     from .direct_onboarding_contract import UNCERTAIN_STATES, permits_direct_recovery
     from .historical_contracts import _may_read_original
 
     can_recover = permits_direct_recovery(actor)
-    rows, _ = _visible_local_onboarding(actor)
-    if person_id is not None:
-        rows = rows.filter(person_id=person_id)
     simulation_enabled = onboarding_simulation_enabled()
     linked_rows = [
         (row, row.details.get("local_contract_launch", {}).get("contract_id")) for row in rows
@@ -759,6 +954,7 @@ def list_local_onboarding_contracts(actor, *, person_id=None):
     today = timezone.localdate(timezone=ZoneInfo("Asia/Shanghai"))
     results = []
     for row, contract_id in linked_rows:
+        candidate_details = candidates.get(row.training_candidate)
         direct = _direct_contract_view(row, direct_contracts)
         if direct:
             contract = direct_contracts[direct["id"]]
@@ -769,11 +965,15 @@ def list_local_onboarding_contracts(actor, *, person_id=None):
                 actor, contract, row.person_id, has_original_perm=can_view_original
             )
             launch_state = facts.get("state")
+            contract_type = _resolve_onboarding_contract_type(
+                row, facts=facts, candidate_details=candidate_details
+            )
             results.append(
                 {
                     "onboarding_id": row.pk,
                     "person_name": row.person.name,
                     "recruitment_number": row.details.get("recruitment_number"),
+                    **({"contract_type": contract_type} if contract_type else {}),
                     **direct,
                     "can_verify_retry": (
                         can_recover
@@ -788,7 +988,7 @@ def list_local_onboarding_contracts(actor, *, person_id=None):
                     ),
                     "execution": contract_execution(
                         direct["contract_status"],
-                        direct_contracts[direct["id"]].details.get("terms"),
+                        facts.get("terms"),
                         today=today,
                     ),
                     "recovery_reference": (
@@ -818,12 +1018,18 @@ def list_local_onboarding_contracts(actor, *, person_id=None):
         if contract is None and not needs_review:
             continue
         signing_status = contract.details["signing_status"] if contract else "unknown"
+        contract_type = _resolve_onboarding_contract_type(
+            row,
+            facts=contract.details if contract else None,
+            candidate_details=candidate_details,
+        )
         results.append(
             {
                 "id": contract.pk if contract else None,
                 "onboarding_id": row.pk,
                 "person_name": row.person.name if row.person_id else None,
                 "recruitment_number": number,
+                **({"contract_type": contract_type} if contract_type else {}),
                 "task_id": task_id if contract else None,
                 "launch_status": "needs_review" if needs_review else "launched",
                 "contract_status": signing_status,
@@ -832,6 +1038,73 @@ def list_local_onboarding_contracts(actor, *, person_id=None):
             }
         )
     return results
+
+
+def list_local_onboarding_contracts(actor, *, person_id=None):
+    """从已保存的合同读取签署状态，并核对本次入职及任务关联。"""
+    rows, candidates = _visible_local_onboarding(actor)
+    if person_id is not None:
+        rows = rows.filter(person_id=person_id)
+    return _collect_onboarding_contract_rows(actor, rows, candidates)
+
+
+def list_local_onboarding_contract_page(
+    actor,
+    *,
+    page=1,
+    page_size=20,
+    q="",
+    contract_status=None,
+    execution_state=None,
+    contract_type=None,
+    signed_from=None,
+    signed_to=None,
+):
+    """分页与服务端筛选入职合同。"""
+    if signed_from and signed_to and signed_from > signed_to:
+        raise HttpError(422, "签署开始日期不能晚于结束日期")
+    rows, candidates = _visible_local_onboarding(actor)
+    all_items = _collect_onboarding_contract_rows(actor, rows, candidates)
+    contract_types = sorted(
+        {
+            *(item["contract_type"] for item in all_items if item.get("contract_type")),
+            "劳动合同",
+            "实习生协议",
+            "兼职劳务合同",
+        }
+    )
+    term = (q or "").strip().casefold()
+    type_filter = (contract_type or "").strip()
+    filtered = []
+    for item in all_items:
+        if term and not any(
+            term in str(item.get(field) or "").casefold()
+            for field in ("person_name", "recruitment_number", "task_id", "contract_number")
+        ):
+            continue
+        if contract_status and item.get("contract_status") != contract_status:
+            continue
+        if execution_state and (item.get("execution") or {}).get("state") != execution_state:
+            continue
+        if type_filter and item.get("contract_type") != type_filter:
+            continue
+        if signed_from or signed_to:
+            signed_day = _signed_business_date(item.get("signed_at"))
+            if signed_day is None:
+                continue
+            if signed_from and signed_day < signed_from:
+                continue
+            if signed_to and signed_day > signed_to:
+                continue
+        filtered.append(item)
+    offset = (page - 1) * page_size
+    return {
+        "items": filtered[offset : offset + page_size],
+        "total": len(filtered),
+        "page": page,
+        "page_size": page_size,
+        "filter_options": {"contract_types": contract_types},
+    }
 
 
 def _registration_departments():
@@ -1413,6 +1686,7 @@ def register_local_onboarding_person(actor, onboarding_id, payload):
     from .personnel_summary import confirmed_candidate_dates
 
     training_start = confirmed_candidate_dates(candidate)
+    employment_type = normalize_onboarding_employment_type(payload.employment_type) or ""
     try:
         with transaction.atomic():
             person = Person.objects.create(
@@ -1426,7 +1700,12 @@ def register_local_onboarding_person(actor, onboarding_id, payload):
                 hire_date=training_start,
                 probation_start_date=training_start,
                 first_work_date=training_start,
-                employment_type=normalize_onboarding_employment_type(payload.employment_type) or "",
+                employment_type=employment_type,
+                probation_status=(
+                    Person.ProbationStatus.PROBATION
+                    if employment_type == "FULL_TIME"
+                    else Person.ProbationStatus.UNKNOWN
+                ),
                 employment_status=(
                     Person.EmploymentStatus.EMPLOYED
                     if row.details.get("local_contract_status") == "signed"

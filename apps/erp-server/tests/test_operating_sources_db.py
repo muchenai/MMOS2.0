@@ -1749,3 +1749,57 @@ def test_custom_frozen_type_cost_and_display_are_stable_after_registry_rename(da
     fact.person_type_snapshot = {}
     fact.save()
     assert "person_type_classifications" not in load_report_sources(report)["snapshot"]
+
+
+def test_calendar_batch_save_atomic_success_and_version_conflict_rollback(data, client):
+    from datetime import date
+
+    from modules.audit.models import BusinessOperation
+    from modules.iam.models import FeishuIdentity
+    from modules.organization.models import CompanyCalendarDay
+
+    actor, company, _, _ = data
+    client.force_login(actor)
+    session = client.session
+    session["iam_identity_id"] = FeishuIdentity.objects.get(user=actor).pk
+    session["iam_auth_version"] = actor.auth_version
+    session.save()
+
+    res = client.put(
+        "/api/v1/organization/calendar-days/batch",
+        {
+            "company_id": company.pk,
+            "items": [
+                {"day": "2026-10-16", "is_working_day": True, "version": None},
+                {"day": "2026-10-17", "is_working_day": False, "version": None},
+                {"day": "2026-10-18", "is_working_day": False, "version": None},
+            ],
+        },
+        content_type="application/json",
+    )
+    assert res.status_code == 200, res.content
+    payload = res.json()
+    assert payload["saved"] == 3
+    assert [item["version"] for item in payload["items"]] == [1, 1, 1]
+    assert BusinessOperation.objects.filter(action="company_calendar.batch_saved").count() == 1
+
+    # Conflict on one item rolls back the entire batch atomically.
+    conflict = client.put(
+        "/api/v1/organization/calendar-days/batch",
+        {
+            "company_id": company.pk,
+            "items": [
+                {"day": "2026-10-16", "is_working_day": False, "version": 1},
+                {"day": "2026-10-17", "is_working_day": True, "version": 99},
+                {"day": "2026-10-19", "is_working_day": True, "version": None},
+            ],
+        },
+        content_type="application/json",
+    )
+    assert conflict.status_code == 409
+    assert "2026-10-17" in conflict.json()["detail"]
+    assert (
+        CompanyCalendarDay.objects.get(company=company, day=date(2026, 10, 16)).is_working_day
+        is True
+    )
+    assert not CompanyCalendarDay.objects.filter(company=company, day=date(2026, 10, 19)).exists()

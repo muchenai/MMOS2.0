@@ -1,29 +1,38 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Button, Modal, Result } from "antd";
-import { recruitmentApi, type RecruitmentRequest } from "./api";
+import { Alert, App, Button, Modal, Result } from "antd";
+import { recruitmentApi, type RecruitmentOptions, type RecruitmentRequest } from "./api";
 import { RecruitmentRequestForm } from "./RecruitmentRequestForm";
-import { deliveries, statuses } from "./recruitmentLabels";
+import { confirmDiscardIfDirty } from "./confirmDiscard";
+import { deliveries, endReasons, statuses } from "./recruitmentLabels";
 import { ApiError } from "../projects/api";
 import { ResourceState } from "../projects/ResourceState";
 import { useMutation, useResource } from "../projects/useResource";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 
-export function RecruitmentEntry({ projectId, trialId, source, onSaved, navigate, label = "招聘提报" }: { onSaved?: (request: RecruitmentRequest) => void; navigate?: (path: string) => void; label?: string; projectId?: number; trialId?: number; source: "PROJECT" | "TRIAL" | "RECRUITMENT" }) {
+export function RecruitmentEntry({ projectId, trialId, source, optionsData, onSaved, navigate, label = "招聘提报" }: { onSaved?: (request: RecruitmentRequest) => void; navigate?: (path: string) => void; label?: string; projectId?: number; trialId?: number; source: "PROJECT" | "TRIAL" | "RECRUITMENT"; optionsData?: RecruitmentOptions }) {
+  const { modal } = App.useApp();
   const [open, setOpen] = useState(false);
-  const permissions = useResource(useCallback((signal: AbortSignal) => trialId !== undefined ? recruitmentApi.options(signal, source === "PROJECT" ? projectId : undefined, false, trialId) : recruitmentApi.options(signal, source === "PROJECT" ? projectId : undefined, false), [projectId, trialId, source]), { refreshOnPermissionsChanged: true });
+  const [dirty, setDirty] = useState(false);
+  const permissions = useResource(useCallback((signal: AbortSignal) => optionsData !== undefined ? Promise.resolve(optionsData) : trialId !== undefined ? recruitmentApi.options(signal, source === "PROJECT" ? projectId : undefined, false, trialId) : recruitmentApi.options(signal, source === "PROJECT" ? projectId : undefined, false), [optionsData, projectId, trialId, source]), { refreshOnPermissionsChanged: optionsData === undefined });
   if (permissions.error instanceof ApiError && permissions.error.status === 403) return null;
   if (!permissions.data?.capabilities?.can_submit) return permissions.error ? <Alert type="error" title={permissions.error.message} action={<Button onClick={permissions.reload}>重新加载招聘入口</Button>} /> : null;
-  return <><Button type="primary" onClick={() => setOpen(true)}>{label}</Button>
-    <Modal title="招聘提报" open={open} width={960} footer={null} destroyOnHidden onCancel={() => setOpen(false)}>
-      {open && <RecruitmentEditor projectId={projectId} trialId={trialId} source={source} navigate={navigate} onSaved={onSaved ? request => { setOpen(false); onSaved(request); } : undefined} />}
-    </Modal></>;
+  const closeImmediately = () => {
+    setDirty(false);
+    setOpen(false);
+  };
+  const requestClose = () => confirmDiscardIfDirty(dirty, closeImmediately, modal);
+  return <><Button type="primary" onClick={() => { setDirty(false); setOpen(true); }}>{label}</Button>
+    {open && <Modal title="招聘提报" open width={960} footer={null} destroyOnHidden mask={{ closable: false }} onCancel={requestClose}>
+      <RecruitmentEditor projectId={projectId} trialId={trialId} source={source} optionsData={optionsData} navigate={navigate} onDirtyChange={setDirty} onCancel={requestClose} onSaved={onSaved ? request => { setDirty(false); setOpen(false); onSaved(request); } : undefined} />
+    </Modal>}</>;
 }
 
-export function RecruitmentEditor({ projectId, trialId, source = "RECRUITMENT", request, onSaved, navigate }: {
-  projectId?: number; trialId?: number; source?: "PROJECT" | "TRIAL" | "RECRUITMENT"; request?: RecruitmentRequest; onSaved?: (request: RecruitmentRequest) => void; navigate?: (path: string) => void;
+export function RecruitmentEditor({ projectId, trialId, source = "RECRUITMENT", optionsData, request, onSaved, onCancel, onDirtyChange, navigate }: {
+  projectId?: number; trialId?: number; source?: "PROJECT" | "TRIAL" | "RECRUITMENT"; optionsData?: RecruitmentOptions; request?: RecruitmentRequest; onSaved?: (request: RecruitmentRequest) => void; onCancel?: () => void; onDirtyChange?: (dirty: boolean) => void; navigate?: (path: string) => void;
 }) {
   const contextProjectId = source === "TRIAL" && !request ? undefined : projectId;
-  const state = useResource(useCallback((signal: AbortSignal) => trialId !== undefined ? recruitmentApi.options(signal, contextProjectId, true, trialId) : recruitmentApi.options(signal, contextProjectId), [contextProjectId, trialId]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
+  const hasFullOptions = Boolean(optionsData && Array.isArray(optionsData.positions));
+  const state = useResource(useCallback((signal: AbortSignal) => hasFullOptions && optionsData ? Promise.resolve(optionsData) : trialId !== undefined ? recruitmentApi.options(signal, contextProjectId, true, trialId) : recruitmentApi.options(signal, contextProjectId), [hasFullOptions, optionsData, contextProjectId, trialId]), { refreshOnPermissionsChanged: !hasFullOptions, preserveDataOnReload: true });
   const { reload } = state;
   const mutation = useMutation(state.deny);
   const attempt = useRef<{ content: string; key: string } | null>(null);
@@ -41,7 +50,7 @@ export function RecruitmentEditor({ projectId, trialId, source = "RECRUITMENT", 
     const deliveryText = latestDelivery ? (deliveries[latestDelivery.status] ?? latestDelivery.status) : "待回写";
     return <Result status={ended ? "warning" : "success"}
       title={ended ? `招聘提报 #${saved.id} 已结束` : `招聘提报 #${saved.id} 已保存`}
-      subTitle={ended ? (saved.end_reason || statuses[saved.status] || "已结束") : `状态：${statuses[saved.status] ?? saved.status} · 回写状态：${deliveryText}`}
+      subTitle={ended ? (saved.end_reason ? (endReasons[saved.end_reason] ?? "已结束") : (statuses[saved.status] ?? "已结束")) : `状态：${statuses[saved.status] ?? saved.status} · 回写状态：${deliveryText}`}
       extra={navigate ? <Button type="primary" onClick={() => navigate(`/recruitment-requests/${saved.id}`)}>查看提报详情</Button> : <Button href={`/recruitment-requests/${saved.id}`}>查看提报详情</Button>} />;
   }
   if (!(request ? request.capabilities?.can_resubmit : state.data.capabilities?.can_submit)) return <Alert type="warning" title="当前无招聘提报权限" />;
@@ -49,13 +58,14 @@ export function RecruitmentEditor({ projectId, trialId, source = "RECRUITMENT", 
   return <>
     {request && (state.data.department_id !== request.form.department_id || conditionalChanged) && <Alert type="warning" showIcon title="申请部门或适用条件已变更，请复核当前部门适用字段" />}
     {mutation.error && <Alert type="error" showIcon title={mutation.error.message} />}
-    <RecruitmentRequestForm options={state.data} initial={request?.form} projectId={projectId} lockProject={contextProjectId !== undefined} pending={mutation.pending} onSubmit={form => {
+    <RecruitmentRequestForm options={state.data} initial={request?.form} projectId={projectId} lockProject={contextProjectId !== undefined} pending={mutation.pending} onCancel={onCancel} onDirtyChange={onDirtyChange} onSubmit={form => {
       const content = JSON.stringify(form);
       if (!attempt.current || attempt.current.content !== content) attempt.current = { content, key: createIdempotencyKey() };
       const originalSource = request?.source === "PROJECT" || request?.source === "TRIAL" ? request.source : source;
       const body = { form, context_project_id: contextProjectId, context_trial_id: trialId, source: originalSource, idempotency_key: attempt.current.key };
       void mutation.run(() => request ? recruitmentApi.resubmit(request.id, { ...body, version: request.version }) : recruitmentApi.create(body), result => {
         attempt.current = null;
+        onDirtyChange?.(false);
         if (onSaved) onSaved(result);
         else setSaved(result);
       });

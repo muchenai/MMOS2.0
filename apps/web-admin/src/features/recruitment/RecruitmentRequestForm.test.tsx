@@ -61,3 +61,19 @@ it("rejects whitespace-only required url fields", async () => {
   expect(await screen.findByText("请填写项目概览")).toBeInTheDocument();
   expect(submit).not.toHaveBeenCalled();
 });
+
+it("rejects excessive headcount and dotless localhost urls, and supports explicit cancel", async () => {
+  const submit = vi.fn();
+  const cancel = vi.fn();
+  render(<AppProviders><RecruitmentRequestForm options={options} onSubmit={submit} onCancel={cancel} pending={false} /></AppProviders>);
+  const headcount = screen.getByLabelText("人数");
+  fireEvent.change(headcount, { target: { value: "10000" } });
+  fireEvent.change(screen.getByLabelText("项目概览"), { target: { value: "http://localhost/spec" } });
+  fireEvent.click(screen.getByRole("button", { name: "提交招聘提报" }));
+  expect(await screen.findByText("人数不能超过 9999")).toBeInTheDocument();
+  expect(await screen.findByText("请输入有效的 HTTP(S) 链接")).toBeInTheDocument();
+  expect(submit).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole("button", { name: /取\s*消/ }));
+  expect(cancel).toHaveBeenCalledTimes(1);
+});

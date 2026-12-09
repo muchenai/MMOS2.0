@@ -1,8 +1,9 @@
 import { useCallback, useState } from "react";
 import { EntityListPage } from "@mmos/ui";
 import { Alert, Button, Collapse, DatePicker, Descriptions, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Typography } from "antd";
-import type { Dayjs } from "dayjs";
+import dayjs, { type Dayjs } from "dayjs";
 import { CandidateArrivals, CandidateCheckouts, TrainingCheckoutCode } from "./CandidateActivities";
+import { usePersistedListState } from "../../shared/navigation/listFilterPersistence";
 import { useMutation, useResource } from "../projects/useResource";
 import { CandidateSyncDialog, type CandidateSyncPermissions } from "./CandidateSyncDialog";
 import { CandidateTrainingPanel } from "./LocalCandidateTraining";
@@ -96,18 +97,38 @@ function candidatePendingActions(row: CandidateActionTarget): PendingAction[] {
 }
 
 type CandidateFilterValues = CandidateQuery & { arrival_range?: [Dayjs | null, Dayjs | null] | null };
+type CandidatePersistedState = {
+  tab: string;
+  query: CandidateQuery;
+};
 
 export function FormalCandidatesPage({ syncPermissions, navigate }: {
   syncPermissions: CandidateSyncPermissions;
   navigate?: (path: string) => void;
 }) {
-  const initialSearch = new URLSearchParams(window.location.search).get("recruitment_number")?.trim();
+  const initialSearch = new URLSearchParams(window.location.search).get("recruitment_number")?.trim() || undefined;
   const [form] = Form.useForm<CandidateFilterValues>();
-  const [query, setQuery] = useState<CandidateQuery>({ q: initialSearch, page: 1, page_size: 20 });
+  const [listState, setListState, resetPersistedList] = usePersistedListState<CandidatePersistedState>(
+    "hr:candidates",
+    { tab: "candidates", query: { page: 1, page_size: 20 } },
+    {
+      externalOverride: initialSearch
+        ? { tab: "candidates", query: { q: initialSearch, page: 1, page_size: 20 } }
+        : undefined,
+    },
+  );
+  const { tab, query } = listState;
+  const setTab = useCallback(
+    (nextTab: string) => setListState(prev => ({ ...prev, tab: nextTab })),
+    [setListState],
+  );
+  const setQuery = useCallback(
+    (nextQuery: CandidateQuery) => setListState(prev => ({ ...prev, query: nextQuery })),
+    [setListState],
+  );
   const [detailId, setDetailId] = useState<number>();
   const [detailOpen, setDetailOpen] = useState(false);
   const [syncOpen, setSyncOpen] = useState(false);
-  const [tab, setTab] = useState("candidates");
   const load = useCallback((signal: AbortSignal) => hrApi.candidatePage(query, signal), [query]);
   const records = useResource(load, {
     refreshOnPermissionsChanged: true, preserveDataOnReload: true, preserveDataOnError: true,
@@ -133,7 +154,11 @@ export function FormalCandidatesPage({ syncPermissions, navigate }: {
       arrival_from: undefined,
       arrival_to: undefined,
     });
-    setQuery({ page: 1, page_size: query.page_size });
+    if (query.page_size && query.page_size !== 20) {
+      setQuery({ page: 1, page_size: query.page_size });
+    } else {
+      resetPersistedList();
+    }
   }
 
   function applyFilters(values: CandidateFilterValues) {
@@ -174,7 +199,21 @@ export function FormalCandidatesPage({ syncPermissions, navigate }: {
       form={form}
       className="formal-candidates-filter-form"
       layout="vertical"
-      initialValues={{ q: initialSearch }}
+      initialValues={{
+        q: query.q,
+        role: query.role,
+        work_location: query.work_location,
+        project: query.project,
+        recruiter: query.recruiter,
+        first_day: query.first_day,
+        arrival_range:
+          query.arrival_from || query.arrival_to
+            ? [
+                query.arrival_from ? dayjs(query.arrival_from) : null,
+                query.arrival_to ? dayjs(query.arrival_to) : null,
+              ]
+            : undefined,
+      }}
       onFinish={applyFilters}
       onValuesChange={(changed, allValues) => {
         if ("first_day" in changed || "arrival_range" in changed) {

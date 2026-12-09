@@ -14,6 +14,7 @@ import { hasBusinessAccess } from "../features/projects/permissions";
 import { requirementSection } from "../features/projects/requirementSections";
 import { canGroupFinanceApprovals, canViewFinanceApprovals } from "../features/finance-approvals/access";
 import { canOpenRenewalManagement } from "../features/hr/permissions";
+import { canAccessRecruitment } from "../features/recruitment/access";
 import { canViewFinanceHome } from "../features/finance-home/access";
 import { attendanceBookmarkDestination, isRetiredAttendancePath } from "../features/attendance-month/navigation";
 
@@ -122,7 +123,12 @@ export function AppRoutes({
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
     return financeAllowed(capabilities) && capabilities.operations?.['annotation.view_bank_accounts'] === true ? <BankingPage key={`banking:${user.id}`} capabilities={capabilities} /> : <PageState state="forbidden" />;
   }
-  if (/^\/recruitment-requests(?:\/|$)/.test(path)) return <RecruitmentPage key={`recruitment:${user.id}`} path={path} navigate={navigate} />;
+  if (/^\/recruitment-requests(?:\/|$)/.test(path)) {
+    if (!capabilities) return <PageState state={capabilitiesFailed ? "error" : "loading"} />;
+    return canAccessRecruitment(capabilities)
+      ? <RecruitmentPage key={`recruitment:${user.id}`} path={path} navigate={navigate} />
+      : <PageState state="forbidden" />;
+  }
   if (/^\/finance\/approvals(?:\/|$)/.test(path)) {
     if (!capabilities) return <PageState state={capabilitiesFailed ? "error" : "loading"} />;
     return financeAllowed(capabilities) && canViewFinanceApprovals(capabilities) ? <FinanceApprovalsPage key={`finance-approvals:${user.id}`} path={path} capabilities={capabilities} navigate={navigate} /> : <PageState state="forbidden" />;

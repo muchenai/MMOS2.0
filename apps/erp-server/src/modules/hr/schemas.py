@@ -172,6 +172,7 @@ class PeopleFilterOptions(StrictSchema):
     departments: list[CurrentAssignmentResource]
     positions: list[CurrentAssignmentResource]
     work_locations: list[CurrentAssignmentResource]
+    managers: list[CurrentAssignmentResource] = Field(default_factory=list)
     employment_types: list[str]
 
 
@@ -364,12 +365,24 @@ class PersonAttendanceDay(StrictSchema):
     values: dict[str, Any] = {}
 
 
+class PersonAttendanceSummary(StrictSchema):
+    actual_days: str | None = None
+    required_days: str | None = None
+    leave_hours: str | None = None
+    overtime_hours: str | None = None
+    late_count: str | None = None
+    early_count: str | None = None
+    lack_count: str | None = None
+    absent_days: str | None = None
+
+
 class PersonAttendanceHistoryEntry(StrictSchema):
     read_at: datetime
     total_hours: str | None = None
     total_days: str | None = None
     raw_total_hours: str | None = None
     raw_total_days: str | None = None
+    summary: PersonAttendanceSummary | None = None
     source: str
     read_mode: Literal["MANUAL", "PREVIOUS_MONTH", "REREAD"] | None = None
     version: int | None = None
@@ -387,6 +400,7 @@ class PersonAttendance(StrictSchema):
     total_days: str | None = None
     raw_total_hours: str | None = None
     raw_total_days: str | None = None
+    summary: PersonAttendanceSummary | None = None
     read_at: datetime | None = None
     daily: list[PersonAttendanceDay] = []
     history: list[PersonAttendanceHistoryEntry] = []

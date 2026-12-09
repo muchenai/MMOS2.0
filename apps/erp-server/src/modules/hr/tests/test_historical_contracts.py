@@ -314,3 +314,13 @@ def test_signed_contract_with_renewal_salary_protects_both_original_entry_points
     pay_pdf = services.view_historical_contract_pdf(actor, contract.pk, download=False)
     with pay_pdf.file_to_stream:
         assert b"".join(pay_pdf.streaming_content) == b"test-pdf"
+
+    contract.details["ledger_correction"] = {"contract_type": "特殊历史协议"}
+    contract.save(update_fields=["details"])
+    listed_page = services.list_historical_contracts(actor, search="", offset=0)
+    assert set(listed_page["contract_types"]) >= {
+        "劳动合同",
+        "实习生协议",
+        "兼职劳务合同",
+        "特殊历史协议",
+    }

@@ -6,6 +6,7 @@ import { ResourceState } from "../projects/ResourceState";
 import { useResource } from "../projects/useResource";
 import { externalPeopleApi, type ExternalPerson, type ExternalPersonRow } from "./api";
 import { ExternalPersonCommand, type Command } from "./ExternalPersonCommand";
+import { usePersistedListState } from "../../shared/navigation/listFilterPersistence";
 
 const identityLabel = (value: string) => value === "VERIFIED" ? "已核实" : value === "MERGED" ? "已关联" : value === "UNVERIFIED" ? "未核实" : "—";
 const dates = [
@@ -13,48 +14,66 @@ const dates = [
   { title: "最近参与日期", dataIndex: "last_work_date", width: 130, render: (value: string | null) => value || "—" },
 ];
 
+type ExternalPeoplePersistedState = {
+  search: string;
+  current_only: boolean;
+  offset: number;
+  limit: number;
+  projectId?: number;
+};
+
 export function ExternalPeoplePage({ navigate }: { navigate: (path: string) => void }) {
-  const [projectId, setProjectId] = useState<number | undefined>(() =>
-    Number(new URLSearchParams(window.location.search).get("project_id")) || undefined);
-  const [searchInput, setSearchInput] = useState("");
+  const urlProjectId = Number(new URLSearchParams(window.location.search).get("project_id")) || undefined;
+  const [persisted, setPersisted, resetPersisted] = usePersistedListState<ExternalPeoplePersistedState>(
+    "hr:external-people",
+    { search: "", current_only: true, offset: 0, limit: 20 },
+    {
+      externalOverride: urlProjectId
+        ? { search: "", current_only: true, offset: 0, limit: 20, projectId: urlProjectId }
+        : undefined,
+    },
+  );
+  const { projectId, search, current_only, offset, limit } = persisted;
+  const [searchInput, setSearchInput] = useState(search);
   const [projectSearch, setProjectSearch] = useState("");
   const [pickerOpened, setPickerOpened] = useState(false);
   const projects = useResource(useCallback(async (signal: AbortSignal) =>
     pickerOpened ? (await api.projects({ search: projectSearch, offset: 0, limit: 30 }, signal)).items : [],
   [pickerOpened, projectSearch]), { refreshOnPermissionsChanged: true });
-  const [query, setQuery] = useState({ search: "", current_only: true, offset: 0, limit: 20 });
   const state = useResource(useCallback(async (signal: AbortSignal) => ({
-    ...await externalPeopleApi.list({ ...query, ...(projectId ? { project_id: projectId } : {}) }, signal),
-    query,
+    ...await externalPeopleApi.list({ search, current_only, offset, limit, ...(projectId ? { project_id: projectId } : {}) }, signal),
+    query: { search, current_only, offset, limit },
     projectId,
-  }), [query, projectId]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true, preserveDataOnError: true });
-  const currentProjectsAvailable = query.current_only && state.data?.query === query &&
-    state.data.projectId === projectId && !state.loading && !state.error;
+  }), [search, current_only, offset, limit, projectId]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true, preserveDataOnError: true });
+  const currentProjectsAvailable = current_only &&
+    state.data?.query.search === search &&
+    state.data?.query.current_only === current_only &&
+    state.data?.query.offset === offset &&
+    state.data?.projectId === projectId && !state.loading && !state.error;
   return <EntityListPage title="外部人员库" showHeader={false} filters={<FilterPanel>
-    <Input.Search aria-label="搜索外部人员" placeholder="人员编号或来源姓名" maxLength={128} value={searchInput} allowClear onChange={event => setSearchInput(event.target.value)} onSearch={search => setQuery(value => ({ ...value, search, offset: 0 }))} />
-    <Segmented aria-label="人员范围" options={["当前在项", "参与历史"]} value={query.current_only ? "当前在项" : "参与历史"}
-      onChange={value => setQuery(previous => ({ ...previous, current_only: value === "当前在项", offset: 0 }))} />
+    <Input.Search aria-label="搜索外部人员" placeholder="人员编号或来源姓名" maxLength={128} value={searchInput} allowClear onChange={event => { const value = event.target.value; setSearchInput(value); if (!value && search) setPersisted(prev => ({ ...prev, search: "", offset: 0 })); }} onSearch={value => setPersisted(prev => ({ ...prev, search: value, offset: 0 }))} />
+    <Segmented aria-label="人员范围" options={["当前在项", "参与历史"]} value={current_only ? "当前在项" : "参与历史"}
+      onChange={value => setPersisted(previous => ({ ...previous, current_only: value === "当前在项", offset: 0 }))} />
     <Select aria-label="筛选项目" placeholder="全部项目" allowClear showSearch filterOption={false}
       style={{ minWidth: 200 }} value={projectId} onOpenChange={open => { if (open) setPickerOpened(true); }} onSearch={setProjectSearch}
       loading={pickerOpened && projects.loading} notFoundContent={projects.error ? "项目读取失败" : "无匹配项目"}
       options={(projects.data ?? []).map(project => ({ value: project.project_id, label: project.project_name }))}
       labelRender={({ value, label }) => label ?? `项目 #${value}`}
-      onChange={value => { setProjectId(value); setQuery(previous => ({ ...previous, offset: 0 })); }} />
+      onChange={value => setPersisted(previous => ({ ...previous, projectId: value, offset: 0 }))} />
     <Button onClick={() => {
       setSearchInput("");
-      setProjectId(undefined);
       setProjectSearch("");
-      setQuery(previous => ({ ...previous, search: "", offset: 0 }));
+      resetPersisted();
     }}>重置筛选</Button>
     <Button onClick={state.reload} loading={state.loading}>刷新名单</Button>
     {state.data && !state.loading && !state.error && <Typography.Text type="secondary">
-      {query.current_only ? "当前在项" : "参与历史"} · 共 {state.data.count} 人
+      {current_only ? "当前在项" : "参与历史"} · 共 {state.data.count} 人
     </Typography.Text>}
   </FilterPanel>}>
     {state.data && state.error && <Alert type="warning" title="名单刷新失败，显示上次结果"
       action={<Button onClick={state.reload}>重试</Button>} />}
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<ExternalPersonRow> sticky bordered rowKey="id" dataSource={state.data.items} scroll={{ x: 1160 }}
-      pagination={{ current: query.offset / query.limit + 1, pageSize: query.limit, total: state.data.count, showSizeChanger: false, onChange: page => setQuery(value => ({ ...value, offset: (page - 1) * value.limit })) }}
+      pagination={{ current: offset / limit + 1, pageSize: limit, total: state.data.count, showSizeChanger: false, onChange: page => setPersisted(value => ({ ...value, offset: (page - 1) * value.limit })) }}
       columns={[
         { title: "人员编号", dataIndex: "subject_code", width: 240, render: (value, row) => <Button type="link" style={{ paddingInline: 0, height: "auto", whiteSpace: "normal", textAlign: "left" }} onClick={() => navigate(`/external-people/${row.id}`)}>{value}</Button> },
         { title: "来源姓名", dataIndex: "display_name", width: 120 },

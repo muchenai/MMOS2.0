@@ -18,6 +18,7 @@ export function HistoricalContractsDrawer({ close }: { close: () => void }) {
   const [includeDeleted, setIncludeDeleted] = useState(false);
   const [stateAction, setStateAction] = useState<{ id: number; deleted: boolean; revision: number }>();
   const [contractType, setContractType] = useState("");
+  const [cachedTypes, setCachedTypes] = useState<string[]>(["劳动合同", "实习生协议", "兼职劳务合同"]);
   const [signingStatus, setSigningStatus] = useState<"unknown" | "unsigned" | "signed">();
   const [executionState, setExecutionState] = useState("");
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
@@ -26,7 +27,13 @@ export function HistoricalContractsDrawer({ close }: { close: () => void }) {
     (signal: AbortSignal) => hrApi.historicalContractsWithDeleted({
       search: search.trim(), offset: (page - 1) * pageSize, include_deleted: includeDeleted,
       contract_type: contractType.trim(), signing_status: signingStatus, execution_state: executionState,
-    }, signal),
+    }, signal).then(data => {
+      const types = (data as { contract_types?: string[] }).contract_types;
+      if (types?.length) {
+        setCachedTypes(prev => Array.from(new Set([...prev, ...types])));
+      }
+      return data;
+    }),
     [contractType, executionState, includeDeleted, page, search, signingStatus],
   );
   const state = useResource(load, { refreshOnPermissionsChanged: true });
@@ -58,8 +65,10 @@ export function HistoricalContractsDrawer({ close }: { close: () => void }) {
       <Checkbox checked={includeDeleted} onChange={event => { setPage(1); setIncludeDeleted(event.target.checked); }}>
         显示已删除
       </Checkbox>
-      <Input aria-label="合同类型" placeholder="合同类型" allowClear value={contractType}
-        onChange={event => { setPage(1); setContractType(event.target.value); }} />
+      <Select aria-label="筛选合同类型" placeholder="合同类型" allowClear showSearch
+        optionFilterProp="label" value={contractType || undefined} style={{ width: 150 }}
+        onChange={value => { setPage(1); setContractType(value || ""); }}
+        options={cachedTypes.map(value => ({ value, label: value }))} />
       <Select aria-label="签署状态" placeholder="签署状态" allowClear value={signingStatus}
         onChange={value => { setPage(1); setSigningStatus(value); }} style={{ width: 130 }}
         options={[{ value: "unknown", label: "待确认" }, { value: "unsigned", label: "未签署" }, { value: "signed", label: "已签署" }]} />

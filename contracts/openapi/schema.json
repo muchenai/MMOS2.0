@@ -4624,6 +4624,17 @@
             ],
             "title": "Recruiter"
           },
+          "recruitment_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recruitment Number"
+          },
           "role": {
             "anyOf": [
               {
@@ -4648,12 +4659,46 @@
         "title": "ArrivalCandidate",
         "type": "object"
       },
+      "ArrivalCandidateFilterOptions": {
+        "properties": {
+          "first_day_statuses": {
+            "items": {
+              "type": "string"
+            },
+            "title": "First Day Statuses",
+            "type": "array"
+          },
+          "projects": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Projects",
+            "type": "array"
+          },
+          "recruiters": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Recruiters",
+            "type": "array"
+          }
+        },
+        "title": "ArrivalCandidateFilterOptions",
+        "type": "object"
+      },
       "ArrivalCandidatePage": {
         "properties": {
           "day": {
             "format": "date",
             "title": "Day",
             "type": "string"
+          },
+          "filter_options": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ArrivalCandidateFilterOptions"
+              }
+            ]
           },
           "items": {
             "items": {
@@ -13384,6 +13429,36 @@
         "title": "CalendarAnnualPreviewOut",
         "type": "object"
       },
+      "CalendarDayBatchItemInput": {
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "is_working_day": {
+            "title": "Is Working Day",
+            "type": "boolean"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "day",
+          "is_working_day"
+        ],
+        "title": "CalendarDayBatchItemInput",
+        "type": "object"
+      },
       "CalendarDayInput": {
         "properties": {
           "company_id": {
@@ -13494,6 +13569,50 @@
           "holiday_name"
         ],
         "title": "CalendarDayOut",
+        "type": "object"
+      },
+      "CalendarDaysBatchInput": {
+        "properties": {
+          "company_id": {
+            "title": "Company Id",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CalendarDayBatchItemInput"
+            },
+            "maxItems": 62,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "company_id",
+          "items"
+        ],
+        "title": "CalendarDaysBatchInput",
+        "type": "object"
+      },
+      "CalendarDaysBatchOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CalendarDayOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "saved": {
+            "title": "Saved",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "saved",
+          "items"
+        ],
+        "title": "CalendarDaysBatchOut",
         "type": "object"
       },
       "CalendarDaysOut": {
@@ -32154,6 +32273,13 @@
             "title": "Can Add",
             "type": "boolean"
           },
+          "contract_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Contract Types",
+            "type": "array"
+          },
           "count": {
             "title": "Count",
             "type": "integer"
@@ -35066,6 +35192,89 @@
         "title": "LocalOnboardingAccount",
         "type": "object"
       },
+      "LocalOnboardingAccountPage": {
+        "properties": {
+          "filter_options": {
+            "$ref": "#/components/schemas/LocalOnboardingFilterOptions"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LocalOnboardingRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size",
+          "filter_options"
+        ],
+        "title": "LocalOnboardingAccountPage",
+        "type": "object"
+      },
+      "LocalOnboardingContractFilterOptions": {
+        "properties": {
+          "contract_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Contract Types",
+            "type": "array"
+          }
+        },
+        "title": "LocalOnboardingContractFilterOptions",
+        "type": "object"
+      },
+      "LocalOnboardingContractPage": {
+        "properties": {
+          "filter_options": {
+            "$ref": "#/components/schemas/LocalOnboardingContractFilterOptions"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LocalOnboardingContractRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size",
+          "filter_options"
+        ],
+        "title": "LocalOnboardingContractPage",
+        "type": "object"
+      },
       "LocalOnboardingContractRow": {
         "properties": {
           "archive_status": {
@@ -35140,6 +35349,17 @@
             ],
             "title": "Contract Status",
             "type": "string"
+          },
+          "contract_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contract Type"
           },
           "execution": {
             "anyOf": [
@@ -35296,6 +35516,19 @@
           "reason"
         ],
         "title": "LocalOnboardingExitInput",
+        "type": "object"
+      },
+      "LocalOnboardingFilterOptions": {
+        "properties": {
+          "projects": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Projects",
+            "type": "array"
+          }
+        },
+        "title": "LocalOnboardingFilterOptions",
         "type": "object"
       },
       "LocalOnboardingRegistrationInput": {
@@ -42975,6 +43208,30 @@
             "title": "Limit",
             "type": "integer"
           },
+          "occurred_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Occurred From"
+          },
+          "occurred_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Occurred To"
+          },
           "offset": {
             "default": 0,
             "minimum": 0,
@@ -47862,6 +48119,13 @@
             "title": "Employment Types",
             "type": "array"
           },
+          "managers": {
+            "items": {
+              "$ref": "#/components/schemas/CurrentAssignmentResource"
+            },
+            "title": "Managers",
+            "type": "array"
+          },
           "positions": {
             "items": {
               "$ref": "#/components/schemas/CurrentAssignmentResource"
@@ -48286,6 +48550,16 @@
             "title": "State",
             "type": "string"
           },
+          "summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonAttendanceSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "total_days": {
             "anyOf": [
               {
@@ -48445,6 +48719,16 @@
             ],
             "title": "State"
           },
+          "summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonAttendanceSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "total_days": {
             "anyOf": [
               {
@@ -48484,6 +48768,101 @@
           "source"
         ],
         "title": "PersonAttendanceHistoryEntry",
+        "type": "object"
+      },
+      "PersonAttendanceSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "absent_days": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Absent Days"
+          },
+          "actual_days": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Days"
+          },
+          "early_count": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Early Count"
+          },
+          "lack_count": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lack Count"
+          },
+          "late_count": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Late Count"
+          },
+          "leave_hours": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leave Hours"
+          },
+          "overtime_hours": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overtime Hours"
+          },
+          "required_days": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Required Days"
+          }
+        },
+        "title": "PersonAttendanceSummary",
         "type": "object"
       },
       "PersonBankAccountSourceView": {
@@ -64249,7 +64628,8 @@
             "type": "string"
           },
           "headcount": {
-            "exclusiveMinimum": 0,
+            "maximum": 9999,
+            "minimum": 1,
             "title": "Headcount",
             "type": "integer"
           },
@@ -73132,6 +73512,78 @@
         "title": "SubprojectWithdraw",
         "type": "object"
       },
+      "SyncBatchQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "created_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created From"
+          },
+          "created_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created To"
+          },
+          "limit": {
+            "default": 20,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "q": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Q",
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "PENDING",
+                  "READING",
+                  "PREVIEW",
+                  "CONFIRMED",
+                  "RUNNING",
+                  "SUCCEEDED",
+                  "PARTIAL_FAILED",
+                  "FAILED",
+                  "CANCELLED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "title": "SyncBatchQuery",
+        "type": "object"
+      },
       "SyncConfigurationOut": {
         "additionalProperties": false,
         "properties": {
@@ -74516,6 +74968,26 @@
         "title": "TrainingAccountExitView",
         "type": "object"
       },
+      "TrainingCheckoutFilterOptions": {
+        "properties": {
+          "projects": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Projects",
+            "type": "array"
+          },
+          "training_locations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Training Locations",
+            "type": "array"
+          }
+        },
+        "title": "TrainingCheckoutFilterOptions",
+        "type": "object"
+      },
       "TrainingCheckoutInput": {
         "additionalProperties": false,
         "properties": {
@@ -74572,6 +75044,13 @@
           "can_resolve": {
             "title": "Can Resolve",
             "type": "boolean"
+          },
+          "filter_options": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TrainingCheckoutFilterOptions"
+              }
+            ]
           },
           "items": {
             "items": {
@@ -120596,11 +121075,18 @@
           {
             "in": "query",
             "name": "day",
-            "required": true,
+            "required": false,
             "schema": {
-              "format": "date",
-              "title": "Day",
-              "type": "string"
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Day"
             }
           },
           {
@@ -120611,6 +121097,46 @@
               "default": false,
               "title": "Unsigned",
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Project",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "recruiter",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Recruiter",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "first_day_status",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "First Day Status",
+              "type": "string"
             }
           }
         ],
@@ -120944,7 +121470,24 @@
     "/api/v1/hr/candidate-samples/training": {
       "get": {
         "operationId": "localTrainingCandidates",
-        "parameters": [],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "recruitment_number",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Recruitment Number"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -126082,6 +126625,199 @@
         ]
       }
     },
+    "/api/v1/hr/onboarding-contract-samples/page": {
+      "get": {
+        "operationId": "localOnboardingContractsPage",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "contract_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Contract Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "execution_state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Execution State"
+            }
+          },
+          {
+            "in": "query",
+            "name": "contract_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Contract Type"
+            }
+          },
+          {
+            "in": "query",
+            "name": "signed_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Signed From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "signed_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Signed To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalOnboardingContractPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "List Local Onboarding Contract Page",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
     "/api/v1/hr/onboarding-contract-samples/{onboarding_id}/pdf": {
       "get": {
         "operationId": "viewLocalOnboardingContractPdf",
@@ -128356,6 +129092,23 @@
               ],
               "title": "Person Id"
             }
+          },
+          {
+            "in": "query",
+            "name": "onboarding_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Onboarding Id"
+            }
           }
         ],
         "responses": {
@@ -128430,6 +129183,181 @@
           }
         ],
         "summary": "List Local Onboarding Accounts",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/onboarding-samples/page": {
+      "get": {
+        "operationId": "localOnboardingAccountsPage",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "processing_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Processing Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "contract_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Contract Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "materials_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Materials Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalOnboardingAccountPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "List Local Onboarding Account Page",
         "tags": [
           "hr"
         ]
@@ -129501,6 +130429,23 @@
                 }
               ],
               "title": "Work Location Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "manager_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Manager Id"
             }
           },
           {
@@ -134415,6 +135360,90 @@
               "minimum": 1,
               "title": "Page Size",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "submitted_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Submitted From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "submitted_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Submitted To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "intention",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Intention",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "match_state",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Match State",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Project",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "training_location",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Training Location",
+              "type": "string"
             }
           }
         ],
@@ -141884,6 +142913,67 @@
               "title": "Q",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "PENDING",
+                    "READING",
+                    "PREVIEW",
+                    "CONFIRMED",
+                    "RUNNING",
+                    "SUCCEEDED",
+                    "PARTIAL_FAILED",
+                    "FAILED",
+                    "CANCELLED"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "created_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Created From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "created_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Created To"
+            }
           }
         ],
         "responses": {
@@ -143327,6 +144417,40 @@
                 }
               ],
               "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "occurred_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Occurred From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "occurred_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Occurred To"
             }
           }
         ],
@@ -148238,6 +149362,94 @@
         ]
       }
     },
+    "/api/v1/organization/calendar-days/batch": {
+      "put": {
+        "operationId": "modules_organization_calendar_api_save_calendar_days_batch",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalendarDaysBatchInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarDaysBatchOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Save Calendar Days Batch",
+        "tags": [
+          "organization",
+          "company-calendar"
+        ]
+      }
+    },
     "/api/v1/organization/calendar-days/sync-policy": {
       "get": {
         "operationId": "modules_organization_calendar_api_calendar_sync_policy",
@@ -149726,6 +150938,38 @@
               "default": "",
               "title": "Search",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "selected_user_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Selected User Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "selected_person_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Selected Person Id"
             }
           }
         ],

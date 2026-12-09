@@ -18,6 +18,29 @@ export type CheckoutInput = components["schemas"]["TrainingCheckoutInput"];
 export type ProjectAssessmentInput = components["schemas"]["ProjectTrainingAssessment"];
 export type ProjectCandidatePage = components["schemas"]["ProjectCandidatePage"];
 export type ProjectCandidateItem = components["schemas"]["ProjectCandidateItem"];
+export type ArrivalCandidatePage = components["schemas"]["ArrivalCandidatePage"];
+export type ArrivalCandidate = components["schemas"]["ArrivalCandidate"];
+export type ArrivalQuery = {
+  day?: string;
+  unsigned?: boolean;
+  q?: string;
+  project?: string;
+  recruiter?: string;
+  first_day_status?: string;
+};
+export type TrainingCheckoutPage = components["schemas"]["TrainingCheckoutPage"];
+export type TrainingCheckoutQuery = {
+  page?: number;
+  page_size?: number;
+  q?: string;
+  submitted_from?: string;
+  submitted_to?: string;
+  intention?: string;
+  match_state?: string;
+  project?: string;
+  training_location?: string;
+};
+
 export const projectTrainingApi = {
   projectCandidates: (
     project_id: number,
@@ -58,14 +81,14 @@ export const projectTrainingApi = {
     result(erpApi.PUT("/api/v1/hr/training-checkout", { body })),
   resetCheckoutSession: () =>
     result(erpApi.POST("/api/v1/hr/training-checkout/reset", {})),
-  arrivals: (day: string, unsigned: boolean, signal: AbortSignal) =>
+  arrivals: (query: ArrivalQuery, signal: AbortSignal) =>
     result(
-      erpApi.GET("/api/v1/hr/candidate-arrivals", { params: { query: { day, unsigned } }, signal }),
+      erpApi.GET("/api/v1/hr/candidate-arrivals", { params: { query }, signal }),
     ),
-  checkouts: (page: number, signal: AbortSignal) =>
+  checkouts: (query: TrainingCheckoutQuery, signal: AbortSignal) =>
     result(
       erpApi.GET("/api/v1/hr/training-checkouts", {
-        params: { query: { page, page_size: 20 } },
+        params: { query: { page: 1, page_size: 20, ...query } },
         signal,
       }),
     ),

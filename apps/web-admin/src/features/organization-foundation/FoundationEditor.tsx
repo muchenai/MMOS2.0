@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, DatePicker, Form, Input, InputNumber, Modal, Select, Space } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { erpApi } from '../../shared/api/client';
@@ -35,18 +35,33 @@ export function FoundationEditor({ kind, department, position, selectedDepartmen
   const root = options.data?.find(item => item.kind === 'COMPANY');
   const companyId = row?.company_id ?? root?.company_id ?? options.data?.[0]?.company_id;
   const departmentOptions = (options.data ?? []).filter(item => item.kind === 'DEPARTMENT');
+  const [managerSearchInput, setManagerSearchInput] = useState('');
   const [managerSearch, setManagerSearch] = useState('');
+  useEffect(() => {
+    const timer = window.setTimeout(() => setManagerSearch(managerSearchInput), 300);
+    return () => window.clearTimeout(timer);
+  }, [managerSearchInput]);
   const configuration = useResource(useCallback((signal: AbortSignal) => {
     if (kind !== 'position' || !companyId) return Promise.resolve({ key_position_type: [], bonus_level: [] });
     return result(erpApi.GET('/api/v1/organization/structure/position-configuration-options', { params: { query: { company_id: companyId } }, signal }));
   }, [companyId, kind]));
+  const selectedPersonId = position?.default_manager_id;
   const managers = useResource(useCallback((signal: AbortSignal) => {
     // 新部门可先建立，再配置账号；不额外打开员工全量查询入口。
     if (!companyId || kind === 'department' && !department) return Promise.resolve([]);
     return result(erpApi.GET('/api/v1/organization/structure/manager-options', {
-      params: { query: { company_id: companyId, search: managerSearch, ...(department ? { department_id: department.organization_id } : {}) } }, signal,
+      params: {
+        query: {
+          company_id: companyId,
+          search: managerSearch,
+          ...(department ? { department_id: department.organization_id } : {}),
+          ...(department?.manager_user_id != null ? { selected_user_id: department.manager_user_id } : {}),
+          ...(selectedPersonId != null ? { selected_person_id: selectedPersonId } : {}),
+        },
+      },
+      signal,
     }));
-  }, [companyId, department, kind, managerSearch]));
+  }, [companyId, department, selectedPersonId, kind, managerSearch]));
   const initial: Partial<Values> = {
     name: department?.organization_name ?? position?.position_name,
     parent_id: department?.parent_id ?? selectedDepartment ?? root?.id ?? options.data?.[0]?.id,
@@ -64,7 +79,7 @@ export function FoundationEditor({ kind, department, position, selectedDepartmen
     {options.error instanceof ApiError && options.error.status === 409 && options.error.message.includes("公司归属")
       ? <Alert type="warning" title="公司归属尚未确认" description="请先核对公司配置，确认后再新建部门。" />
       : options.loading || options.error ? <ResourceState error={options.error} reload={options.reload} /> : !companyId ? <Alert type="warning" title="公司归属尚未确认，请先完成公司配置。" /> : <Form form={form} layout="vertical" initialValues={initial} onFinish={(values: Values) => {
-      if (managers.loading || managers.error) return;
+      if (managers.error) return;
       void mutation.run(async () => {
         const common = { name: values.name, company_id: companyId, status: row?.status ?? (canSetStatus ? values.status : 'ACTIVE'), expected_version: row?.version ?? null, idempotency_key: row ? null : requestKey };
         if (kind === 'department') {
@@ -87,14 +102,14 @@ export function FoundationEditor({ kind, department, position, selectedDepartmen
       <Form.Item label="所属公司"><span>{row?.company_name ?? root?.name ?? '本公司'}</span></Form.Item>
       <Form.Item label={kind === 'department' ? '部门名称' : '职位名称'} name="name" rules={[{ required: true, whitespace: true, message: kind === 'department' ? '请输入部门名称' : '请输入职位名称' }]}><Input maxLength={128} disabled={mutation.pending} /></Form.Item>
       {kind === 'department' ? <>
-        {!department && <Form.Item label="上级部门" name="parent_id" rules={[{ required: true, message: '请选择上级部门' }]}><Select options={(options.data ?? []).map(item => ({ value: item.id, label: item.name }))} disabled={mutation.pending} /></Form.Item>}
+        {!department && <Form.Item label="上级部门" name="parent_id" rules={[{ required: true, message: '请选择上级部门' }]}><Select showSearch optionFilterProp="label" options={(options.data ?? []).map(item => ({ value: item.id, label: item.name }))} disabled={mutation.pending} /></Form.Item>}
         <Form.Item label="显示排序" name="sort_order"><InputNumber min={0} max={1000000} precision={0} disabled={mutation.pending} /></Form.Item>
         <Form.Item label="备注" name="remarks"><Input.TextArea maxLength={1000} disabled={mutation.pending} /></Form.Item>
-        {department ? <Form.Item label="部门经理账号" name="manager_user_id"><Select allowClear showSearch filterOption={false} onSearch={setManagerSearch} loading={managers.loading} disabled={mutation.pending} options={(managers.data ?? []).filter(item => item.user_id !== null).map(item => ({ value: item.user_id!, label: item.employee_no ? `${item.name}（${item.employee_no}）` : item.name }))} /></Form.Item> : <Alert type="info" title="部门建立后，可在编辑中配置部门经理账号。" />}
+        {department ? <Form.Item label="部门经理账号" name="manager_user_id"><Select allowClear showSearch filterOption={false} onSearch={setManagerSearchInput} loading={managers.loading} disabled={mutation.pending} options={(managers.data ?? []).filter(item => item.user_id !== null).map(item => ({ value: item.user_id!, label: item.employee_no ? `${item.name}（${item.employee_no}）` : item.name }))} /></Form.Item> : <Alert type="info" style={{ marginBottom: 16 }} title="部门建立后，可在编辑中配置部门经理账号。" />}
       </> : <>
         <Form.Item label="所属部门" name="department_id" rules={[{ required: true, message: '请选择所属部门' }]}><Select aria-label="所属部门" showSearch optionFilterProp="label" disabled={mutation.pending} options={departmentOptions.map(item => ({ value: item.id, label: item.name }))} /></Form.Item>
-        {!position?.department_id && position && <Alert type="warning" title="请核对岗位部门与有效期；已被人员引用时不可改归属。" />}
-        <Form.Item label="岗位默认经理" name="default_manager_id"><Select allowClear showSearch filterOption={false} onSearch={setManagerSearch} loading={managers.loading} disabled={mutation.pending} options={(managers.data ?? []).map(item => ({ value: item.person_id, label: item.employee_no ? `${item.name}（${item.employee_no}）` : item.name }))} /></Form.Item>
+        {!position?.department_id && position && <Alert type="warning" style={{ marginBottom: 16 }} title="请核对职位部门与有效期；已被人员引用时不可改归属。" />}
+        <Form.Item label="职位默认经理" name="default_manager_id"><Select allowClear showSearch filterOption={false} onSearch={setManagerSearchInput} loading={managers.loading} disabled={mutation.pending} options={(managers.data ?? []).map(item => ({ value: item.person_id, label: item.employee_no ? `${item.name}（${item.employee_no}）` : item.name }))} /></Form.Item>
         <Form.Item label="有效性模式" name="validity_mode" rules={[{ required: true, message: '请选择有效性模式' }]}><Select aria-label="有效性模式" disabled={mutation.pending} options={[{ value: 'DATE_RANGE', label: '时间段' }, { value: 'ALWAYS_ENABLED', label: '永久启用' }, { value: 'ALWAYS_DISABLED', label: '永久停用' }]} /></Form.Item>
         {mode === 'DATE_RANGE' && <>
           <Form.Item label="启用时间" name="valid_from" rules={[{ required: true, message: '请选择启用时间' }]}><DatePicker disabled={mutation.pending} /></Form.Item>
@@ -103,12 +118,12 @@ export function FoundationEditor({ kind, department, position, selectedDepartmen
         {(['key_position_type', 'bonus_level'] as const).map(field => <Form.Item key={field} label={field === 'key_position_type' ? '关键岗位类型' : '奖金级别'} name={field}>
           <Select allowClear showSearch optionFilterProp="label" loading={configuration.loading} disabled={mutation.pending || configuration.loading || !!configuration.error} options={(configuration.data?.[field] ?? []).map(value => ({ value, label: value }))} placeholder="选择已确认来源选项" />
         </Form.Item>)}
-        {configuration.error && <Alert type="error" title="岗位选项读取失败" action={<Button onClick={configuration.reload}>重试</Button>} />}
+        {configuration.error && <Alert type="error" style={{ marginBottom: 16 }} title="职位选项读取失败" action={<Button onClick={configuration.reload}>重试</Button>} />}
       </>}
       {!row && canSetStatus && <Form.Item label="状态" name="status"><Select options={[{ value: 'ACTIVE', label: '启用' }, { value: 'INACTIVE', label: '停用' }]} disabled={mutation.pending} /></Form.Item>}
-      {managers.error && <Alert type="error" title="经理选项读取失败，请重试后保存" action={<Button onClick={managers.reload}>重试</Button>} />}
-      {mutation.error && <Alert type="error" title={mutation.error.message} description="输入已保留；若资料已变化，请取消并刷新列表，核对后再操作。" />}
-      <Space><Button type="primary" htmlType="submit" loading={mutation.pending} disabled={managers.loading || !!managers.error}>保存</Button><Button disabled={mutation.pending} onClick={onClose}>取消</Button></Space>
+      {managers.error && <Alert type="error" style={{ marginBottom: 16 }} title="经理选项读取失败，请重试后保存" action={<Button onClick={managers.reload}>重试</Button>} />}
+      {mutation.error && <Alert type="error" style={{ marginBottom: 16 }} title={mutation.error.message} description="输入已保留；若资料已变化，请取消并刷新列表，核对后再操作。" />}
+      <Space style={{ marginTop: 8 }}><Button type="primary" htmlType="submit" loading={mutation.pending} disabled={Boolean(managers.error)}>保存</Button><Button disabled={mutation.pending} onClick={onClose}>取消</Button></Space>
     </Form>}
   </Modal>;
 }
@@ -119,7 +134,7 @@ export function StructureDeleteDialog({ kind, id, name, version, canSetStatus, o
   onClose: () => void; onSaved: () => void; onDenied: (error: Error) => void;
 }) {
   const mutation = useMutation(onDenied);
-  return <Modal open title={`删除${kind === 'department' ? '部门' : '岗位'}`} okText="确认删除" cancelText="取消" confirmLoading={mutation.pending} okButtonProps={{ danger: true, disabled: !!mutation.error }}
+  return <Modal open title={`删除${kind === 'department' ? '部门' : '职位'}`} okText="确认删除" cancelText="取消" confirmLoading={mutation.pending} okButtonProps={{ danger: true, disabled: !!mutation.error }}
     onCancel={() => { if (!mutation.pending) onClose(); }} onOk={() => {
       if (mutation.pending || mutation.error) return;
       const params = { params: { path: { object_id: id } }, body: { expected_version: version } };

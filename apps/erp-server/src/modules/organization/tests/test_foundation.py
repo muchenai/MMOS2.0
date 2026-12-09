@@ -454,3 +454,67 @@ def test_position_source_configuration_is_editable_audited_and_versioned(roster,
     settings.HR_POSITION_SOURCE_OPTIONS = {}
     options = services.position_configuration_options(r.actor, company_id=r.company.pk)
     assert options["key_position_type"] == ["来源类型甲"]
+
+
+def test_manager_options_filters_active_accounts_before_slicing_and_includes_selected(roster):
+    from modules.hr.models import Person
+    from modules.iam.models import User, UserPersonLink
+
+    r = roster
+    r.person.company = r.company
+    r.person.save(update_fields=["company"])
+    dept = services.save_department_profile(r.actor, department_data(r))
+
+    # Create 60 unlinked internal employees ahead of linked managers.
+    Person.objects.bulk_create(
+        [
+            Person(
+                employee_no=f"NOACC-{i:03d}",
+                name=f"无账号员工{i:03d}",
+                company=r.company,
+                status="ACTIVE",
+                person_type="INTERNAL",
+                employment_status="EMPLOYED",
+            )
+            for i in range(60)
+        ]
+    )
+    linked_people = []
+    for i in range(55):
+        u = User.objects.create_user(username=f"mgr-user-{i:03d}", is_active=True)
+        p = Person.objects.create(
+            employee_no=f"MGR-{i:03d}",
+            name=f"有效经理{i:03d}",
+            company=r.company,
+            status="ACTIVE",
+            person_type="INTERNAL",
+            employment_status="EMPLOYED",
+        )
+        UserPersonLink.objects.create(user=u, person=p, created_by=r.actor)
+        linked_people.append((u, p))
+
+    # Even with 60 unlinked persons ahead, department manager options still return 50 linked users.
+    rows = services.manager_options(r.actor, company_id=r.company.pk, department_id=dept.pk)
+    assert len(rows) == 50
+    assert all(row["user_id"] is not None for row in rows)
+    assert any(row["person_id"] == linked_people[0][1].pk for row in rows)
+
+    # Selecting the 55th manager beyond the first 50 still pins them in the response.
+    tail_user, tail_person = linked_people[-1]
+    assert all(row["user_id"] != tail_user.pk for row in rows)
+    with_selected = services.manager_options(
+        r.actor,
+        company_id=r.company.pk,
+        department_id=dept.pk,
+        selected_user_id=tail_user.pk,
+    )
+    assert with_selected[0]["user_id"] == tail_user.pk
+    assert with_selected[0]["person_id"] == tail_person.pk
+
+    # Position options also preserve a selected person beyond top 50.
+    pos_with_selected = services.manager_options(
+        r.actor,
+        company_id=r.company.pk,
+        selected_person_id=tail_person.pk,
+    )
+    assert pos_with_selected[0]["person_id"] == tail_person.pk

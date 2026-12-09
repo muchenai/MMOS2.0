@@ -105,23 +105,177 @@ def _duration(value):
     return _decimal(value)
 
 
+_DURATION_TITLE_ALIASES = frozenset(
+    {
+        "出勤时长",
+        "实际出勤时长",
+        "考勤时长",
+        "工作时长",
+        "实际工作时长",
+        "计薪工作时长",
+        "实际工作时间",
+        "出勤时间",
+        "实际出勤时间",
+        "有效出勤时长",
+        "工作总时长",
+    }
+)
+_SUMMARY_TITLE_FIELDS = (
+    ("actual_days", {"实际出勤天数", "出勤天数", "实际出勤", "计薪出勤天数", "打卡天数"}),
+    ("required_days", {"应出勤天数", "排班天数", "计划出勤天数", "应出勤"}),
+    ("leave_hours", {"请假时长", "请假总时长", "请假时间", "休假时长", "请假", "请假天数"}),
+    ("overtime_hours", {"加班时长", "加班总时长", "加班时间", "有效加班时长", "加班"}),
+    ("late_count", {"迟到次数", "迟到"}),
+    ("early_count", {"早退次数", "早退"}),
+    ("lack_count", {"缺卡次数", "缺卡"}),
+    ("absent_days", {"旷工天数", "旷工"}),
+)
+_STAT_UNIT_SUFFIX = re.compile(r"[（(][^）)]*[）)]\s*$")
+_STAT_UNIT_TEXT = re.compile(r"\s*(?:天|次|days?|times?)\s*$", re.IGNORECASE)
+_STATUS_PRIORITY = {
+    "Absent": 100,
+    "旷工": 100,
+    "Lack": 90,
+    "缺卡": 90,
+    "SeriousLate": 80,
+    "严重迟到": 80,
+    "Late": 70,
+    "迟到": 70,
+    "Early": 60,
+    "早退": 60,
+    "Leave": 50,
+    "请假": 50,
+    "BusinessTrip": 45,
+    "Trip": 45,
+    "出差": 45,
+    "Out": 40,
+    "外出": 40,
+    "Overtime": 35,
+    "加班": 35,
+    "Invalid": 30,
+    "NotSigned": 25,
+    "Todo": 20,
+    "Normal": 10,
+    "正常": 10,
+    "OnDuty": 8,
+    "OffDuty": 5,
+    "NoNeedCheck": 3,
+    "NO_RECORD": 0,
+}
+
+
+def _normalize_stat_title(title):
+    if not isinstance(title, str):
+        return ""
+    cleaned = re.sub(r"\s+", "", title.strip())
+    while True:
+        stripped = _STAT_UNIT_SUFFIX.sub("", cleaned)
+        if stripped == cleaned:
+            break
+        cleaned = stripped
+    return cleaned.casefold()
+
+
+def _stat_items(data):
+    items = []
+    for user_data in data.get("user_datas", []) if isinstance(data, dict) else []:
+        for item in user_data.get("datas", []) if isinstance(user_data, dict) else []:
+            if isinstance(item, dict):
+                items.append(item)
+    return items
+
+
+def _stat_number(value):
+    duration = _duration(value)
+    if duration is not None:
+        return duration
+    if isinstance(value, str):
+        stripped = _STAT_UNIT_TEXT.sub("", value.replace(",", "").strip())
+        if _UNSIGNED_NUMBER.fullmatch(stripped):
+            return _decimal(stripped)
+    return None
+
+
 def _stats_duration(data):
     config = settings.FEISHU_PERSONAL_ATTENDANCE
     codes = set(config.get("duration_codes", [])) if isinstance(config, dict) else set()
-    titles = set(config.get("duration_titles", [])) if isinstance(config, dict) else set()
-    titles |= {"出勤时长", "实际出勤时长", "考勤时长", "工作时长"}
-    found = []
-    for user_data in data.get("user_datas", []) if isinstance(data, dict) else []:
-        for item in user_data.get("datas", []) if isinstance(user_data, dict) else []:
-            if not isinstance(item, dict):
+    custom_raw = set(config.get("duration_titles", [])) if isinstance(config, dict) else set()
+    custom_normalized = {norm for title in custom_raw if (norm := _normalize_stat_title(title))}
+    builtin_normalized = {_normalize_stat_title(title) for title in _DURATION_TITLE_ALIASES}
+    items = _stat_items(data)
+
+    # 自定义 duration_codes / duration_titles 优先于内置标题别名。
+    for item in items:
+        raw_title = item.get("title")
+        normalized_title = _normalize_stat_title(raw_title)
+        if (
+            item.get("code") in codes
+            or raw_title in custom_raw
+            or (normalized_title and normalized_title in custom_normalized)
+        ):
+            duration = _duration(item.get("value"))
+            if duration is not None:
+                return duration, raw_title or item.get("code") or ""
+
+    for item in items:
+        raw_title = item.get("title")
+        if _normalize_stat_title(raw_title) in builtin_normalized:
+            duration = _duration(item.get("value"))
+            if duration is not None:
+                return duration, raw_title or item.get("code") or ""
+    return None, ""
+
+
+def _stats_summary(data):
+    normalized_map = {
+        field: {_normalize_stat_title(alias) for alias in aliases}
+        for field, aliases in _SUMMARY_TITLE_FIELDS
+    }
+    summary = {}
+    for item in _stat_items(data):
+        normalized_title = _normalize_stat_title(item.get("title"))
+        if not normalized_title:
+            continue
+        for field, aliases in normalized_map.items():
+            if field in summary or normalized_title not in aliases:
                 continue
-            if item.get("code") in codes or item.get("title") in titles:
-                duration = _duration(item.get("value"))
-                if duration is not None:
-                    found.append((duration, item.get("title") or item.get("code") or ""))
-    if not found:
-        return None, ""
-    return found[0]
+            parsed = _stat_number(item.get("value"))
+            if parsed is not None:
+                summary[field] = _raw_text(parsed)
+    return summary
+
+
+def _pick_status(statuses):
+    candidates = [
+        str(status).strip()
+        for status in statuses
+        if isinstance(status, str) and str(status).strip()
+    ]
+    if not candidates:
+        return "NO_RECORD"
+    return max(candidates, key=lambda status: _STATUS_PRIORITY.get(status, 15))
+
+
+def _record_location(punch):
+    if not isinstance(punch, dict):
+        return ""
+    for key in ("location_name", "address", "check_location", "wifi_name"):
+        value = punch.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return ""
+
+
+def _record_note(record, check_in=None, check_out=None):
+    notes = []
+    for source in (record, check_in, check_out):
+        if not isinstance(source, dict):
+            continue
+        for key in ("comment", "reason", "exception_reason", "outside_remark", "remark"):
+            value = source.get(key)
+            if isinstance(value, str) and value.strip() and value.strip() not in notes:
+                notes.append(value.strip())
+    return "；".join(notes)
 
 
 def _record(record):
@@ -134,14 +288,22 @@ def _record(record):
     hours = None
     if check_in_at and check_out_at and check_out_at >= check_in_at:
         hours = Decimal(str((check_out_at - check_in_at).total_seconds())) / Decimal("3600")
+    check_in_result = record.get("check_in_result") or None
+    check_out_result = record.get("check_out_result") or None
+    check_in_location = _record_location(check_in)
+    check_out_location = _record_location(check_out)
+    note = _record_note(record, check_in, check_out)
     values = {
         "check_in_at": check_in_at.isoformat() if check_in_at else None,
         "check_out_at": check_out_at.isoformat() if check_out_at else None,
-        "check_in_result": record.get("check_in_result") or None,
-        "check_out_result": record.get("check_out_result") or None,
+        "check_in_result": check_in_result,
+        "check_out_result": check_out_result,
+        "check_in_location": check_in_location or None,
+        "check_out_location": check_out_location or None,
         "hours": _text(hours),
+        "note": note or None,
     }
-    status = record.get("check_in_result") or record.get("check_out_result") or "NO_RECORD"
+    status = _pick_status([check_in_result, check_out_result, record.get("result")])
     return (
         check_in_at,
         check_out_at,
@@ -157,26 +319,84 @@ def _normalize_tasks(data, month):
         day = _date(result.get("day")) if isinstance(result, dict) else None
         if not day or day.month != month.month or day.year != month.year:
             continue
-        day_values = []
-        for record in result.get("records", []) if isinstance(result, dict) else []:
-            _, _, values, status = _record(record)
+        segments = []
+        segment_statuses = []
+        raw_records = result.get("records", []) if isinstance(result, dict) else []
+        for record in raw_records if isinstance(raw_records, list) else []:
+            check_in_at, check_out_at, values, status = _record(record)
+            segment_statuses.append(status)
             if values:
-                day_values.append((values, status))
-        if day_values:
-            chosen = day_values[-1]
+                segments.append((check_in_at, check_out_at, values))
+
+        day_level_statuses = [
+            result.get(key)
+            for key in ("result", "status", "day_status", "check_result")
+            if isinstance(result.get(key), str)
+        ]
+        all_statuses = [*segment_statuses, *day_level_statuses]
+        day_note = _record_note(result)
+
+        if segments:
+            if len(segments) == 1:
+                aggregated_values = dict(segments[0][2])
+            else:
+                in_times = [seg[0] for seg in segments if seg[0] is not None]
+                out_times = [seg[1] for seg in segments if seg[1] is not None]
+                seg_hours = [
+                    value
+                    for _, _, seg_vals in segments
+                    if (value := _decimal(seg_vals.get("hours"))) is not None
+                ]
+                seg_in_results = [
+                    seg_vals["check_in_result"]
+                    for _, _, seg_vals in segments
+                    if seg_vals.get("check_in_result")
+                ]
+                seg_out_results = [
+                    seg_vals["check_out_result"]
+                    for _, _, seg_vals in segments
+                    if seg_vals.get("check_out_result")
+                ]
+                seg_notes = []
+                for _, _, seg_vals in segments:
+                    seg_note = seg_vals.get("note")
+                    if seg_note and seg_note not in seg_notes:
+                        seg_notes.append(seg_note)
+                aggregated_values = {
+                    **({"check_in_at": min(in_times).isoformat()} if in_times else {}),
+                    **({"check_out_at": max(out_times).isoformat()} if out_times else {}),
+                    **({"check_in_result": _pick_status(seg_in_results)} if seg_in_results else {}),
+                    **(
+                        {"check_out_result": _pick_status(seg_out_results)}
+                        if seg_out_results
+                        else {}
+                    ),
+                    **({"hours": _text(sum(seg_hours, Decimal("0")))} if seg_hours else {}),
+                    **({"note": "；".join(seg_notes)} if seg_notes else {}),
+                    "segments": [seg[2] for seg in segments],
+                }
+            if day_note and "note" not in aggregated_values:
+                aggregated_values["note"] = day_note
             daily[day.isoformat()] = {
                 "date": day.isoformat(),
-                "status": chosen[1],
-                "values": chosen[0],
+                "status": _pick_status(all_statuses),
+                "values": aggregated_values,
             }
+        else:
+            fallback_status = _pick_status(all_statuses)
+            fallback_values = {"note": day_note} if day_note else {}
+            daily[day.isoformat()] = {
+                "date": day.isoformat(),
+                "status": fallback_status,
+                "values": fallback_values,
+            }
+
         safe_results.append(
             {
                 "day": day.isoformat(),
                 "group_id": result.get("group_id", ""),
                 "shift_id": result.get("shift_id", ""),
-                "record_count": len(result.get("records", []))
-                if isinstance(result.get("records", []), list)
-                else 0,
+                "record_count": len(raw_records) if isinstance(raw_records, list) else 0,
             }
         )
     return [daily[key] for key in sorted(daily)], safe_results
@@ -231,16 +451,28 @@ def read_personal_attendance(person, month, *, read_mode="MANUAL", transport=Non
     except FeishuError as exc:
         stats_error = str(exc)
     total_hours, duration_field = _stats_duration(stats)
+    summary = _stats_summary(stats)
+    actual_days = _decimal(summary.get("actual_days")) if summary else None
     if total_hours is None:
-        values_hours = [_decimal(day.get("values", {}).get("hours")) for day in daily]
-        if values_hours and all(value is not None for value in values_hours):
-            total_hours = sum(values_hours, Decimal("0"))
+        valid_hours = [
+            value
+            for day in daily
+            if (value := _decimal(day.get("values", {}).get("hours"))) is not None
+        ]
+        if valid_hours:
+            total_hours = sum(valid_hours, Decimal("0"))
             duration_mode = "TASK_SPAN"
+        elif actual_days is not None:
+            duration_mode = "STATS_DAYS"
         else:
             duration_mode = "UNMAPPED"
     else:
         duration_mode = "STATS"
-    raw_days = (total_hours / Decimal("8")) if total_hours is not None else None
+    raw_days = (
+        actual_days
+        if actual_days is not None
+        else ((total_hours / Decimal("8")) if total_hours is not None else None)
+    )
     return {
         "source_user_id": user_id,
         "source_employee_type": employee_type,
@@ -258,8 +490,16 @@ def read_personal_attendance(person, month, *, read_mode="MANUAL", transport=Non
             "timezone": "Asia/Shanghai",
             "raw_total_hours": _raw_text(total_hours),
             "raw_total_days": _raw_text(raw_days),
+            **({"summary": summary} if summary else {}),
         },
     }
+
+
+def _mapping_summary(mapping):
+    if not isinstance(mapping, dict):
+        return None
+    summary = mapping.get("summary")
+    return summary if isinstance(summary, dict) and summary else None
 
 
 def _projection(person_id, month):
@@ -294,6 +534,7 @@ def _projection(person_id, month):
             "raw_total_days": (
                 row.mapping.get("raw_total_days") if isinstance(row.mapping, dict) else None
             ),
+            "summary": _mapping_summary(row.mapping),
             "source": SOURCE,
             "read_mode": row.read_mode,
             "version": row.version,
@@ -312,6 +553,7 @@ def _projection(person_id, month):
             "total_days": None,
             "raw_total_hours": None,
             "raw_total_days": None,
+            "summary": None,
             "read_at": None,
             "daily": [],
             "history": history,
@@ -331,6 +573,7 @@ def _projection(person_id, month):
         "raw_total_days": (
             success.mapping.get("raw_total_days") if isinstance(success.mapping, dict) else None
         ),
+        "summary": _mapping_summary(success.mapping),
         "read_at": success.read_at,
         "daily": success.daily if isinstance(success.daily, list) else [],
         "history": history,
@@ -493,6 +736,7 @@ def save_attendance_result(
         and isinstance(mapping, dict)
         and mapping.get("duration_mode") == "UNMAPPED"
         and not result.get("total_hours")
+        and not result.get("total_days")
     )
     effective_failure = failure_reason or ("attendance_duration_unmapped" if unmapped_empty else "")
     state = (

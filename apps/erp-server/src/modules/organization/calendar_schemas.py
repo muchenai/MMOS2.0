@@ -11,6 +11,17 @@ class CalendarDayInput(Schema):
     version: int | None = None
 
 
+class CalendarDayBatchItemInput(Schema):
+    day: date
+    is_working_day: bool
+    version: int | None = None
+
+
+class CalendarDaysBatchInput(Schema):
+    company_id: int
+    items: list[CalendarDayBatchItemInput] = Field(min_length=1, max_length=62)
+
+
 class CalendarDayOut(CalendarDayInput):
     id: int
     source: str
@@ -36,6 +47,11 @@ class CalendarDayOut(CalendarDayInput):
 class CalendarDaysOut(Schema):
     items: list[CalendarDayOut]
     missing_days: list[date]
+
+
+class CalendarDaysBatchOut(Schema):
+    saved: int
+    items: list[CalendarDayOut]
 
 
 class CalendarAnnualPreviewInput(Schema):

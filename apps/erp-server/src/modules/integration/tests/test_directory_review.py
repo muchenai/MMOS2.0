@@ -205,3 +205,79 @@ def test_inactive_feishu_person_cannot_be_imported_even_when_position_is_filled(
     batch.refresh_from_db()
     assert batch.details["items"] == items
     assert not Person.objects.filter(employee_no="E-2").exists()
+
+
+@pytest.mark.django_db
+def test_recent_directory_batches_supports_status_and_created_date_filters(settings):
+    from datetime import date, datetime
+    from zoneinfo import ZoneInfo
+
+    from django.contrib.auth.models import Permission
+    from django.contrib.contenttypes.models import ContentType
+    from tests.granular_helpers import (
+        activate_granular_permissions,
+        attach_company_fixture,
+        create_ready_actor,
+        grant_operation,
+    )
+
+    from modules.integration.models import FeishuSyncConfig, FeishuTenant
+    from modules.integration.services import recent_directory_batches
+
+    activate_granular_permissions()
+    Permission.objects.get_or_create(
+        content_type=ContentType.objects.get_for_model(IntegrationSyncBatch),
+        codename="view_sync",
+        defaults={"name": "查看飞书同步"},
+    )
+    actor, person = create_ready_actor(settings, suffix="dir-batch")
+    company = attach_company_fixture(person)
+    for op in (
+        "integration.view_sync",
+        "hr.view_people",
+        "organization.view_departments",
+        "organization.view_positions",
+    ):
+        grant_operation(person, op)
+
+    tenant = FeishuTenant.objects.create(tenant_key="test-tenant", name="测试租户")
+    config = FeishuSyncConfig.objects.create(
+        app_id=settings.FEISHU_CLIENT_ID, tenant=tenant, company=company
+    )
+    b1 = IntegrationSyncBatch.objects.create(
+        schema_version=2,
+        config=config,
+        tenant=tenant,
+        app_id=config.app_id,
+        tenant_key=tenant.tenant_key,
+        direction="INBOUND",
+        status="SUCCEEDED",
+    )
+    b2 = IntegrationSyncBatch.objects.create(
+        schema_version=2,
+        config=config,
+        tenant=tenant,
+        app_id=config.app_id,
+        tenant_key=tenant.tenant_key,
+        direction="INBOUND",
+        status="FAILED",
+    )
+    IntegrationSyncBatch.objects.filter(pk=b1.pk).update(
+        created_at=datetime(2026, 12, 1, 10, 0, tzinfo=ZoneInfo("Asia/Shanghai"))
+    )
+    IntegrationSyncBatch.objects.filter(pk=b2.pk).update(
+        created_at=datetime(2026, 12, 5, 10, 0, tzinfo=ZoneInfo("Asia/Shanghai"))
+    )
+
+    by_status = recent_directory_batches(actor, status="FAILED")
+    assert [row["id"] for row in by_status] == [b2.pk]
+
+    by_date = recent_directory_batches(
+        actor, created_from=date(2026, 12, 1), created_to=date(2026, 12, 2)
+    )
+    assert [row["id"] for row in by_date] == [b1.pk]
+
+    with pytest.raises(HttpError):
+        recent_directory_batches(
+            actor, created_from=date(2026, 12, 6), created_to=date(2026, 12, 5)
+        )

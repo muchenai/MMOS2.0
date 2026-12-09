@@ -7,7 +7,7 @@ import { OrganizationPage } from "./OrganizationPage";
 const { get, post, patch } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATCH: patch } }));
 const ok = (data: unknown) => ({ data, response: new Response() });
-const capabilities = { ...legacyCapabilities, permissions_mode: "GRANULAR" as const, operations: Object.fromEntries(["view_departments", "view_positions", "create_department", "create_position", "set_department_status", "set_position_status"].map((action) => [`organization.${action}`, true])) };
+const capabilities = { ...legacyCapabilities, permissions_mode: "GRANULAR" as const, operations: Object.fromEntries(["view_departments", "view_positions", "view_work_locations", "edit_work_location", "create_department", "create_position", "delete_position", "set_department_status", "set_position_status"].map((action) => [`organization.${action}`, true])) };
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -51,6 +51,7 @@ it("requests reparent choices for the current source and sends its version", asy
     "organization.view_departments": true, "organization.reparent_department": true,
   } }} /></AppProviders>);
   fireEvent.click(await screen.findByRole("button", { name: "调整部门层级" }));
+  expect(await screen.findByText("调整后，该部门及所有下级部门将一起移动，相关权限范围也会同步变化。")).toBeInTheDocument();
   const select = await screen.findByRole("combobox", { name: "上级部门" });
   fireEvent.mouseDown(select);
   fireEvent.click(await screen.findByText("允许的上级", { selector: ".ant-select-item-option-content" }));
@@ -92,7 +93,8 @@ it("shows company positions regardless of the selected department without depart
     fireEvent.click(await screen.findByRole("tab", { name: "职位" }));
     expect(screen.getByText("工程师")).toBeInTheDocument();
     expect(screen.getByText("销售")).toBeInTheDocument();
-    expect(screen.queryByRole("combobox", { name: "筛选所属部门" })).not.toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "筛选所属部门" })).toBeInTheDocument();
+    expect(screen.queryByText("研发部", { selector: ".ant-select-selection-item" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "新建职位" }));
     expect(await screen.findByText("本公司", { selector: ".ant-modal span" })).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "所属部门" })).toBeInTheDocument();
@@ -129,4 +131,79 @@ it("renders departments in a left-tree right-table split, shows company column, 
 
   fireEvent.click(within(treePanel).getByRole("button", { name: "全部收起" }));
   expect(await within(treePanel).findByRole("button", { name: "全部展开" })).toBeInTheDocument();
+});
+
+it("filters positions by department and status and resets cleanly", async () => {
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/departments") ? [
+    { organization_id: 9, organization_code: "D9", organization_name: "研发部", parent_id: 1, company_id: 1, company_name: "本公司", status: "ACTIVE", version: 0 },
+    { organization_id: 10, organization_code: "D10", organization_name: "销售部", parent_id: 1, company_id: 1, company_name: "本公司", status: "ACTIVE", version: 0 },
+  ] : [
+    { position_id: 1, position_code: "P1", position_name: "后端工程师", department_id: 9, department_name: "研发部", company_id: 1, company_name: "本公司", status: "ACTIVE", version: 0 },
+    { position_id: 2, position_code: "P2", position_name: "大客户销售", department_id: 10, department_name: "销售部", company_id: 1, company_name: "本公司", status: "INACTIVE", version: 0 },
+  ])));
+  render(<AppProviders><OrganizationPage capabilities={capabilities} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("tab", { name: "职位" }));
+  expect(await screen.findByText("后端工程师")).toBeInTheDocument();
+  expect(screen.getByText("大客户销售")).toBeInTheDocument();
+
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "筛选所属部门" }));
+  fireEvent.click(await screen.findByText("研发部", { selector: ".ant-select-item-option-content" }));
+  expect(screen.getByText("后端工程师")).toBeInTheDocument();
+  expect(screen.queryByText("大客户销售")).not.toBeInTheDocument();
+
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "筛选职位状态" }));
+  fireEvent.click(await screen.findByText("停用", { selector: ".ant-select-item-option-content" }));
+  expect(screen.queryByText("后端工程师")).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "清除条件" }));
+  expect(screen.getByText("后端工程师")).toBeInTheDocument();
+  expect(screen.getByText("大客户销售")).toBeInTheDocument();
+});
+
+it("unifies refresh entry across work locations tab, syncs department tree search, and unifies 职位 wording", async () => {
+  get.mockImplementation((path: string) => Promise.resolve(ok(
+    path.endsWith("/department-options") ? [{ id: 1, name: "本公司", company_id: 1, kind: "COMPANY", version: 0 }, { id: 2, name: "研发部", company_id: 1, kind: "DEPARTMENT", version: 0 }]
+      : path.endsWith("/departments") ? [
+        { organization_id: 1, organization_code: "D1", organization_name: "总经办", parent_id: 100, company_id: 1, company_name: "本公司", status: "ACTIVE", version: 0 },
+        { organization_id: 2, organization_code: "D2", organization_name: "人才中心", parent_id: 100, company_id: 1, company_name: "本公司", status: "ACTIVE", version: 0 },
+        { organization_id: 3, organization_code: "D3", organization_name: "人才开发部", parent_id: 2, company_id: 1, company_name: "本公司", status: "ACTIVE", version: 0 },
+      ]
+      : path.endsWith("/positions") ? [
+        { position_id: 1, position_code: "P1", position_name: "后端工程师", department_id: 2, department_name: "人才中心", company_id: 1, company_name: "本公司", validity_mode: "ALWAYS_ENABLED", valid_from: null, valid_until: null, status: "ACTIVE", version: 0 },
+      ]
+      : { items: [{ id: 1, code: "WL1", name: "金山职场", address: "A", status: "IN_USE", validity_mode: "ALWAYS_ENABLED", valid_from: null, valid_until: null, selectable: true, source_code: "", source_changed_location: "", version: 1 }] },
+  )));
+  render(<AppProviders><OrganizationPage capabilities={capabilities} /></AppProviders>);
+  expect(await screen.findByRole("cell", { name: "总经办" })).toBeInTheDocument();
+
+  // BUG-ORG-006: searching department filters & expands tree down to matched node
+  const treePanel = screen.getByRole("complementary", { name: "部门结构树" });
+  fireEvent.change(within(treePanel).getByRole("textbox", { name: "搜索部门" }), { target: { value: "开发" } });
+  expect(within(treePanel).getByText("人才中心")).toBeInTheDocument();
+  expect(within(treePanel).getByText("人才开发部")).toBeInTheDocument();
+  expect(within(treePanel).queryByText("总经办")).not.toBeInTheDocument();
+
+  // BUG-ORG-006: 新建部门 上级部门 supports search
+  fireEvent.click(screen.getByRole("button", { name: "新建部门" }));
+  const parentSelect = await screen.findByRole("combobox", { name: "上级部门" });
+  expect(parentSelect).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /取\s*消/ }));
+
+  // BUG-ORG-005: 删除职位 wording and dash placeholder for empty dates
+  fireEvent.click(screen.getByRole("tab", { name: "职位" }));
+  expect(await screen.findByRole("button", { name: "删除职位" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "删除岗位" })).not.toBeInTheDocument();
+  expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(2);
+
+  // BUG-ORG-003 & BUG-ORG-005: 工作地点 has only ONE 刷新列表 button, colored Tag & link actions
+  fireEvent.click(screen.getByRole("tab", { name: "工作地点" }));
+  expect(await screen.findByText("金山职场")).toBeInTheDocument();
+  const refreshButtons = screen.getAllByRole("button", { name: "刷新列表" });
+  expect(refreshButtons).toHaveLength(1);
+  expect(screen.getByText("在用").closest(".ant-tag-green")).not.toBeNull();
+  expect(screen.getByRole("button", { name: /^编\s*辑$/ }).closest("button")).toHaveClass("ant-btn-link");
+
+  const locationCallsBefore = get.mock.calls.filter(([path]) => String(path).endsWith("/work-locations")).length;
+  fireEvent.click(refreshButtons[0]);
+  await waitFor(() => expect(get.mock.calls.filter(([path]) => String(path).endsWith("/work-locations")).length).toBe(locationCallsBefore + 1));
 });

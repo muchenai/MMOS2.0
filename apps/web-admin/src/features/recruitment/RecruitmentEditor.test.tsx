@@ -26,3 +26,13 @@ it("resubmits the rejected request using its identity, version and source", asyn
   await waitFor(() => expect(resubmit).toHaveBeenCalledWith(4, expect.objectContaining({ version: 2, source: "PROJECT" })));
   expect(saved).toHaveBeenCalledWith(expect.objectContaining({ id: 4, version: 3 }));
 });
+
+it("renders Chinese end reason label when saved request immediately ends", async () => {
+  const request = { id: 9, version: 2, source: "PROJECT", form: { department_id: 2 }, capabilities: { can_resubmit: true } } as RecruitmentRequest;
+  resubmit.mockResolvedValue({ ...request, status: "ENDED", end_reason: "TRIAL_FAILED", deliveries: [] });
+  render(<AppProviders><RecruitmentEditor request={request} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "提交招聘提报" }));
+  expect(await screen.findByText("招聘提报 #9 已结束")).toBeInTheDocument();
+  expect(screen.getByText("试标未通过")).toBeInTheDocument();
+  expect(screen.queryByText("TRIAL_FAILED")).not.toBeInTheDocument();
+});

@@ -111,3 +111,42 @@ def test_source_identity_is_checked_before_read_and_attachment_uses_source_conte
         services.read_candidate_attachment(
             configured.source, "rec-history", "resume_attachment", "a" * 64, transport=transport([])
         )
+
+
+def test_schema_cache_reuses_fields_and_clears_when_reset(configured):
+    services.clear_candidate_schema_cache()
+    calls = []
+    first = services.read_candidate_source(
+        configured.source, "rec-history", transport=transport(calls), use_schema_cache=True
+    )
+    second = services.read_candidate_source(
+        configured.source, "rec-history", transport=transport(calls), use_schema_cache=True
+    )
+    assert first["snapshot"]["school"] == "测试大学"
+    assert second["snapshot"]["school"] == "测试大学"
+    assert len([path for _, path in calls if path.endswith("/fields")]) == 1
+    assert len([path for _, path in calls if path.endswith("/batch_get")]) == 2
+
+    services.clear_candidate_schema_cache()
+    services.read_candidate_source(
+        configured.source, "rec-history", transport=transport(calls), use_schema_cache=True
+    )
+    assert len([path for _, path in calls if path.endswith("/fields")]) == 2
+
+
+def test_live_read_timeout_degrades_to_candidate_source_unavailable(configured):
+    services.clear_candidate_schema_cache()
+    base_transport = transport([])
+
+    def timeout_handler(request):
+        if request.url.path.endswith("/batch_get"):
+            raise httpx.ReadTimeout("timed out", request=request)
+        return base_transport.handle_request(request)
+
+    with pytest.raises(ValueError, match="candidate_source_unavailable"):
+        services.read_candidate_source(
+            configured.source,
+            "rec-history",
+            transport=httpx.MockTransport(timeout_handler),
+            timeout=0.5,
+        )

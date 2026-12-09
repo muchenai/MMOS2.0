@@ -203,3 +203,30 @@ it("resolves a visible project conflict with the displayed version and preserves
   });
   expect(dialog.getByRole('textbox', { name: '操作原因' })).toHaveValue('已核对当前实际工作项目');
 });
+
+it("persists external people filters across unmount and resets cleanly", async () => {
+  const first = mount(<ExternalPeoplePage navigate={vi.fn()} />);
+  expect(await screen.findByText("EXT0003")).toBeVisible();
+  const searchBox = screen.getByRole("searchbox", { name: "搜索外部人员" });
+  fireEvent.change(searchBox, { target: { value: "外部测试" } });
+  fireEvent.keyDown(searchBox, { key: "Enter" });
+  fireEvent.click(screen.getByText("参与历史"));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(
+    "/api/v1/annotation-projects/external-people",
+    expect.objectContaining({ params: { query: expect.objectContaining({ search: "外部测试", current_only: false }) } }),
+  ));
+  first.unmount();
+
+  get.mockClear();
+  mount(<ExternalPeoplePage navigate={vi.fn()} />);
+  expect(await screen.findByRole("searchbox", { name: "搜索外部人员" })).toHaveValue("外部测试");
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(
+    "/api/v1/annotation-projects/external-people",
+    expect.objectContaining({ params: { query: expect.objectContaining({ search: "外部测试", current_only: false }) } }),
+  ));
+  fireEvent.click(screen.getByRole("button", { name: "重置筛选" }));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(
+    "/api/v1/annotation-projects/external-people",
+    expect.objectContaining({ params: { query: expect.objectContaining({ search: "", current_only: true }) } }),
+  ));
+});

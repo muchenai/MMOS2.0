@@ -126,6 +126,7 @@ class LocalContractRelaunchInput(Schema):
 
 class LocalOnboardingContractRow(LocalContractResult):
     execution: LocalContractExecution | None = None
+    contract_type: str | None = None
     can_record_terms: bool | None = None
     recovery_reference: str | None = None
     can_verify_retry: bool = False
@@ -350,6 +351,30 @@ class LocalOnboardingRow(LocalContractResult):
     can_simulate: bool
     training_terminated_at: datetime | None = None
     training_account_followup_required: bool = False
+
+
+class LocalOnboardingFilterOptions(Schema):
+    projects: list[str] = Field(default_factory=list)
+
+
+class LocalOnboardingAccountPage(Schema):
+    items: list[LocalOnboardingRow]
+    total: int
+    page: int
+    page_size: int
+    filter_options: LocalOnboardingFilterOptions
+
+
+class LocalOnboardingContractFilterOptions(Schema):
+    contract_types: list[str] = Field(default_factory=list)
+
+
+class LocalOnboardingContractPage(Schema):
+    items: list[LocalOnboardingContractRow]
+    total: int
+    page: int
+    page_size: int
+    filter_options: LocalOnboardingContractFilterOptions
 
 
 class LocalOnboardingSimulationInput(Schema):

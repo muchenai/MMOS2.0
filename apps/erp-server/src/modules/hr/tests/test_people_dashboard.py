@@ -853,3 +853,33 @@ def test_missing_status_issue_names_the_people(roster):
         ("E-1", "成员"),
         ("E-2", "主管"),
     ]
+
+
+def test_historical_left_person_uses_verified_feishu_snapshot_resignation_date_in_dashboard(roster):
+    from modules.integration.models import FeishuPersonnelSourceSnapshot
+
+    today = _today()
+    hire_day = today - timedelta(days=20)
+    leave_day = today - timedelta(days=2)
+    _set_status(roster.person, "LEFT", hire_date=hire_day)
+    _set_status(roster.manager, "LEFT", hire_date=hire_day)
+    FeishuPersonnelSourceSnapshot.objects.create(
+        person=roster.person,
+        source="FEISHU_PERSONNEL_MASTER",
+        employee_no_snapshot=roster.person.employee_no,
+        state="AVAILABLE",
+        last_success_at=timezone.now(),
+        snapshot={"最后工作日": leave_day.isoformat()},
+    )
+    query = dict(preset="custom", date_from=hire_day, date_to=today)
+    result = services.people_dashboard(roster.actor, PeopleDashboardQuery(**query))
+
+    assert result.cards["hire"].people_count == 2
+    assert result.cards["leave"].people_count == 1
+    leave_items = _details(roster.actor, event_type="leave", **query).items
+    assert [(row.person_id, row.business_date, row.source_type) for row in leave_items] == [
+        (roster.person.pk, leave_day, "FEISHU_PERSONNEL_SOURCE")
+    ]
+    missing_issue = _issue(result, "last_working_date_missing")
+    assert missing_issue.count == 1
+    assert [obj.person_id for obj in missing_issue.objects] == [roster.manager.pk]

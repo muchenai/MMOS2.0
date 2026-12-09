@@ -64,7 +64,7 @@ def _filter_resource_options(rows, relation, name, code):
         .order_by(name, relation)
         .distinct()
     )
-    return [{"id": pk, "name": label, "code": key} for pk, label, key in values]
+    return [{"id": pk, "name": label, "code": key or ""} for pk, label, key in values]
 
 
 def _people_filter_options(rows):
@@ -81,6 +81,9 @@ def _people_filter_options(rows):
         ),
         "work_locations": _filter_resource_options(
             rows, "work_location_ref_id", "work_location_ref__name", "work_location_ref__code"
+        ),
+        "managers": _filter_resource_options(
+            rows, "manager_id", "manager__name", "manager__employee_no"
         ),
         "employment_types": list(
             rows.exclude(employment_type="")
@@ -124,6 +127,7 @@ def people_page(
     department_id=None,
     position_id=None,
     work_location_id=None,
+    manager_id=None,
     employment_type=None,
     include_filter_options=False,
     cost_label_pending=False,
@@ -152,6 +156,7 @@ def people_page(
         "organization_id": department_id,
         "position_id": position_id,
         "work_location_ref_id": work_location_id,
+        "manager_id": manager_id,
         "employment_type": employment_type,
         "employment_status": employment_status,
         "probation_status": probation_status,
@@ -411,7 +416,11 @@ def _on_duty_days(page):
     if not page:
         return {}
     person_ids = [person.pk for person in page]
-    starts = {person.pk: person.hire_date for person in page if person.hire_date is not None}
+    starts = {
+        person.pk: (person.hire_date or person.probation_start_date)
+        for person in page
+        if (person.hire_date or person.probation_start_date) is not None
+    }
     onboarding_rows = list(
         PendingOnboarding.objects.filter(person_id__in=person_ids)
         .order_by("person_id", "-updated_at", "-pk")
@@ -451,6 +460,17 @@ def _on_duty_days(page):
         )
         for person_id, last_working_date in changes:
             end_dates.setdefault(person_id, last_working_date)
+        missing_left_ids = [person_id for person_id in left_ids if person_id not in end_dates]
+        if missing_left_ids:
+            from modules.integration import services as integration_services
+
+            for (
+                person_id,
+                leave_date,
+            ) in integration_services.personnel_snapshot_resignation_dates(
+                missing_left_ids
+            ).items():
+                end_dates.setdefault(person_id, leave_date)
 
     today = timezone.localdate()
     result = {}

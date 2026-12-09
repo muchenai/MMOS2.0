@@ -6,6 +6,7 @@ import { ApartmentOutlined, AuditOutlined, BankOutlined, CalendarOutlined, Check
 import type { Capabilities } from "../features/projects/api";
 import { canViewCustomerSummary, canViewRequirements, hasBusinessAccess } from "../features/projects/permissions";
 import { activeNavigationKey } from "./router";
+import { canAccessRecruitment } from "../features/recruitment/access";
 import { canOpenRenewalManagement, canReadApprovals } from '../features/hr/permissions';
 import { outputAttendanceAccess } from "../features/output-attendance/access";
 import { canGroupFinanceApprovals, canViewFinanceApprovals } from "../features/finance-approvals/access";
@@ -121,7 +122,7 @@ export function buildNavigation({
       ? [{ key: "project-center", label: "项目中心", children: projectItems }]
       : []),
     ...(customerItem ? [customerItem] : []),
-    ...((can("hr.view_recruitment_requests") || can("hr.submit_recruitment_request") || can("hr.review_recruitment_request") || can("hr.assign_recruitment_request") || can("hr.retry_recruitment_request")) ? [{ key: "recruitment", label: "招聘", children: [{ key: "/recruitment-requests", label: "招聘提报" }] }] : []),
+    ...(canAccessRecruitment(capabilities) ? [{ key: "recruitment", label: "招聘", children: [{ key: "/recruitment-requests", label: "招聘提报" }] }] : []),
     ...(hrItems.length
       ? [{ key: "hr-management", label: "人事管理", children: hrItems }]
       : []),

@@ -2,7 +2,12 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
 import { afterEach } from "vitest";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  if (typeof window !== "undefined") {
+    window.sessionStorage?.clear();
+  }
+});
 
 // jsdom 没有布局引擎；实际尺寸与窄屏溢出由 Playwright 验证。
 class TestResizeObserver implements ResizeObserver {

@@ -34,6 +34,7 @@ from .dto.directory_review import (
     MappingPage,
     PersonMappingInput,
     PositionMappingInput,
+    SyncBatchQuery,
     SyncItemPage,
     SyncPageQuery,
     SyncQuery,
@@ -93,9 +94,15 @@ def directory_configs(request):
 
 
 @router.get("feishu/directory/batches", response={200: list[DirectoryBatchOut], **ERRORS})
-def directory_batches(request, query: Query[SyncPageQuery]):
+def directory_batches(request, query: Query[SyncBatchQuery]):
     return services.recent_directory_batches(
-        request.auth, limit=query.limit, offset=query.offset, q=query.q
+        request.auth,
+        limit=query.limit,
+        offset=query.offset,
+        q=query.q,
+        status=query.status,
+        created_from=query.created_from,
+        created_to=query.created_to,
     )
 
 

@@ -51,7 +51,10 @@ const attendanceFieldLabels: Record<string, string> = {
   check_out_time: "下班打卡",
   check_in_result: "上班结果",
   check_out_result: "下班结果",
+  check_in_location: "上班地点",
+  check_out_location: "下班地点",
   status: "状态",
+  note: "说明",
   remark: "备注",
 };
 
@@ -106,17 +109,12 @@ function formatClockTime(value: unknown, rowDate?: string): string {
   return rowDate && formattedDate === rowDate ? parsed.format("HH:mm:ss") : parsed.format("YYYY-MM-DD HH:mm:ss");
 }
 
-function formatDailyValues(value: unknown, rowDate?: string): string {
-  if (!value || typeof value !== "object") return value ? String(value) : "—";
-  const record = value as Record<string, unknown>;
+function formatSegmentParts(record: Record<string, unknown>, rowDate?: string, includeHours = true): string[] {
   const parts: string[] = [];
-  const consumed = new Set<string>();
-
   const inAt = formatClockTime(record.check_in_at, rowDate);
   const inResult = typeof record.check_in_result === "string" ? record.check_in_result : "";
+  const inLoc = typeof record.check_in_location === "string" ? record.check_in_location.trim() : "";
   if (inAt || inResult) {
-    consumed.add("check_in_at");
-    consumed.add("check_in_result");
     const resultLabel = formatAttendanceStatusLabel(inResult);
     if (inAt && inResult) {
       parts.push(`上班打卡 ${inAt}（${resultLabel}）`);
@@ -126,12 +124,12 @@ function formatDailyValues(value: unknown, rowDate?: string): string {
       parts.push(`上班：${resultLabel}`);
     }
   }
+  if (inLoc) parts.push(`上班地点：${inLoc}`);
 
   const outAt = formatClockTime(record.check_out_at, rowDate);
   const outResult = typeof record.check_out_result === "string" ? record.check_out_result : "";
+  const outLoc = typeof record.check_out_location === "string" ? record.check_out_location.trim() : "";
   if (outAt || outResult) {
-    consumed.add("check_out_at");
-    consumed.add("check_out_result");
     const resultLabel = formatAttendanceStatusLabel(outResult);
     if (outAt && outResult) {
       parts.push(`下班打卡 ${outAt}（${resultLabel}）`);
@@ -141,10 +139,53 @@ function formatDailyValues(value: unknown, rowDate?: string): string {
       parts.push(`下班：${resultLabel}`);
     }
   }
+  if (outLoc) parts.push(`下班地点：${outLoc}`);
 
-  if (record.hours !== null && record.hours !== undefined && record.hours !== "") {
-    consumed.add("hours");
+  if (includeHours && record.hours !== null && record.hours !== undefined && record.hours !== "") {
     parts.push(`工时 ${String(record.hours)} 小时`);
+  }
+  return parts;
+}
+
+function formatDailyValues(value: unknown, rowDate?: string): string {
+  if (!value || typeof value !== "object") return value ? String(value) : "—";
+  const record = value as Record<string, unknown>;
+  const parts: string[] = [];
+  const consumed = new Set<string>([
+    "check_in_at",
+    "check_in_result",
+    "check_in_location",
+    "check_out_at",
+    "check_out_result",
+    "check_out_location",
+    "hours",
+    "segments",
+    "note",
+  ]);
+
+  const rawSegments = Array.isArray(record.segments)
+    ? record.segments.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object"))
+    : [];
+
+  if (rawSegments.length > 1) {
+    rawSegments.forEach((segment, index) => {
+      const segParts = formatSegmentParts(segment, rowDate, false);
+      if (typeof segment.note === "string" && segment.note.trim()) {
+        segParts.push(`说明：${segment.note.trim()}`);
+      }
+      if (segParts.length) {
+        parts.push(`第${index + 1}段 ${segParts.join("，")}`);
+      }
+    });
+    if (record.hours !== null && record.hours !== undefined && record.hours !== "") {
+      parts.push(`工时 ${String(record.hours)} 小时`);
+    }
+  } else {
+    parts.push(...formatSegmentParts(record, rowDate, true));
+  }
+
+  if (typeof record.note === "string" && record.note.trim()) {
+    parts.push(`说明：${record.note.trim()}`);
   }
 
   for (const [key, item] of Object.entries(record)) {
@@ -413,6 +454,30 @@ export function PersonAttendanceRecords({ personId }: { personId: number }) {
                         label: "最近读取时间",
                         children: formatDateTime(monthly.read_at),
                       },
+                      ...(monthly.summary?.required_days
+                        ? [{ key: "required_days", label: "应出勤天数", children: `${monthly.summary.required_days} 天` }]
+                        : []),
+                      ...(monthly.summary?.actual_days
+                        ? [{ key: "actual_days", label: "实际出勤天数", children: `${monthly.summary.actual_days} 天` }]
+                        : []),
+                      ...(monthly.summary?.leave_hours
+                        ? [{ key: "leave_hours", label: "请假时长", children: `${monthly.summary.leave_hours} 小时` }]
+                        : []),
+                      ...(monthly.summary?.overtime_hours
+                        ? [{ key: "overtime_hours", label: "加班时长", children: `${monthly.summary.overtime_hours} 小时` }]
+                        : []),
+                      ...(monthly.summary?.late_count != null
+                        ? [{ key: "late_count", label: "迟到次数", children: `${monthly.summary.late_count} 次` }]
+                        : []),
+                      ...(monthly.summary?.early_count != null
+                        ? [{ key: "early_count", label: "早退次数", children: `${monthly.summary.early_count} 次` }]
+                        : []),
+                      ...(monthly.summary?.lack_count != null
+                        ? [{ key: "lack_count", label: "缺卡次数", children: `${monthly.summary.lack_count} 次` }]
+                        : []),
+                      ...(monthly.summary?.absent_days != null
+                        ? [{ key: "absent_days", label: "旷工天数", children: `${monthly.summary.absent_days} 天` }]
+                        : []),
                     ]}
                   />
                 )}

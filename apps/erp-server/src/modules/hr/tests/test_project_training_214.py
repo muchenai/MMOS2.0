@@ -1087,3 +1087,149 @@ def test_candidate_page_first_day_filter_respects_project_training_state(trainin
     assert c_pass.pk in ids("passed")
     assert c_elim.pk in ids("eliminated")
     assert {c_train.pk, c_pass.pk, c_elim.pk}.isdisjoint(ids("pending"))
+
+
+@pytest.mark.django_db
+def test_arrivals_and_checkouts_support_filters_and_scope_isolation(
+    training_setup, client, monkeypatch, settings
+):
+    f = training_setup
+    monkeypatch.setattr(training_checkouts.timezone, "now", lambda: NOW)
+    settings.FEISHU_CLIENT_ID = "training-app"
+    other_pm = Person.objects.create(
+        name="隔离经理",
+        employee_no="PM-OTHER",
+        company=f.project.pm.company,
+        employment_status="EMPLOYED",
+    )
+    other_project = Project.objects.create(
+        project_code="isolated-project",
+        project_name="隔离项目 B",
+        pm=other_pm,
+        status="OPERATING",
+        customer=f.project.customer,
+        requirement=f.project.requirement,
+        is_legacy=False,
+    )
+    c1 = f.candidate("f1", name="张筛选", phone="13800009101")
+    c1.details = {
+        **c1.details,
+        "recruitment_number": "REC-FILTER-01",
+        "role": "语音标注专员",
+        "recruiter": "联络甲",
+    }
+    c1.save(update_fields=["details"])
+
+    c2 = f.candidate("f2", name="李拒绝", phone="13800009102")
+    c2.details = {
+        **c2.details,
+        "recruitment_number": "REC-FILTER-02",
+        "role": "客服专员",
+        "recruiter": "联络乙",
+        "first_day_status": "岗前培训中放弃",
+    }
+    c2.save(update_fields=["details"])
+
+    c3 = f.candidate("f3", name="王隔离", phone="13800009103")
+    c3.training_project = other_project
+    c3.details = {
+        **c3.details,
+        "recruitment_number": "REC-FILTER-03",
+        "project": "隔离项目 B",
+        "role": "质量专员",
+        "recruiter": "联络丙",
+    }
+    c3.save(update_fields=["training_project", "details"])
+
+    by_role = services.arrival_candidate_page(f.hr, day=DAY, unsigned=False, q="语音标注")
+    assert [row["id"] for row in by_role["items"]] == [c1.pk]
+
+    by_num = services.arrival_candidate_page(f.hr, day=DAY, unsigned=False, q="REC-FILTER-02")
+    assert [row["id"] for row in by_num["items"]] == [c2.pk]
+    assert by_num["items"][0]["recruitment_number"] == "REC-FILTER-02"
+
+    by_status = services.arrival_candidate_page(
+        f.hr, day=DAY, unsigned=False, first_day_status="待确定", recruiter="联络甲"
+    )
+    assert [row["id"] for row in by_status["items"]] == [c1.pk]
+
+    pm_view = services.arrival_candidate_page(f.pm, day=DAY, unsigned=True)
+    pm_ids = {row["id"] for row in pm_view["items"]}
+    assert c1.pk in pm_ids
+    assert c3.pk not in pm_ids
+    assert "隔离项目 B" not in pm_view["filter_options"]["projects"]
+    assert "联络丙" not in pm_view["filter_options"]["recruiters"]
+
+    services.submit_training_checkout(
+        f.principal("f1"),
+        name="张筛选",
+        phone="13800009101",
+        training_location="金山大厦4108",
+        intention="participate",
+    )
+    services.submit_training_checkout(
+        f.principal("f9"),
+        name="未知人员",
+        phone="13800009999",
+        training_location="线上培训",
+        intention="decline",
+        decline_reason="时间冲突",
+    )
+
+    participate_page = services.training_checkout_page(
+        f.hr,
+        q="13800009101",
+        intention="participate",
+        match_state="matched",
+        training_location="金山大厦4108",
+    )
+    assert participate_page["total"] == 1
+    assert participate_page["items"][0]["name"] == "张筛选"
+
+    pending_page = services.training_checkout_page(
+        f.hr, submitted_from=DAY, submitted_to=DAY, intention="decline", match_state="pending"
+    )
+    assert pending_page["total"] == 1
+    assert pending_page["items"][0]["name"] == "未知人员"
+    assert set(pending_page["filter_options"]["training_locations"]) >= {"金山大厦4108", "线上培训"}
+
+    with pytest.raises(HttpError):
+        services.training_checkout_page(
+            f.hr, submitted_from=DAY + timedelta(days=1), submitted_to=DAY
+        )
+
+    LoginGrant.objects.create(
+        user=f.hr,
+        tenant_key="training-tenant",
+        employee_no="HR-FILTER",
+        display_name=f.hr.username,
+    )
+    hr_identity = FeishuIdentity.objects.create(
+        user=f.hr,
+        app_id="training-app",
+        tenant_key="training-tenant",
+        employee_no="HR-FILTER",
+        open_id="ou_hr_filter",
+    )
+    client.force_login(f.hr)
+    session = client.session
+    session["iam_identity_id"] = hr_identity.pk
+    session["iam_auth_version"] = f.hr.auth_version
+    session.save()
+    resp = client.get(
+        "/api/v1/hr/candidate-arrivals",
+        {
+            "day": DAY.isoformat(),
+            "unsigned": "false",
+            "q": "张筛选",
+            "project": f.project.project_name,
+        },
+    )
+    assert resp.status_code == 200
+    assert resp.json()["total"] == 1
+    checkout_resp = client.get(
+        "/api/v1/hr/training-checkouts",
+        {"q": "未知人员", "match_state": "pending", "intention": "decline"},
+    )
+    assert checkout_resp.status_code == 200
+    assert checkout_resp.json()["total"] == 1

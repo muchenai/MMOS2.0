@@ -14,14 +14,34 @@ import {
   Tag,
   Typography,
 } from "antd";
-import dayjs from "dayjs";
+import dayjs, { type Dayjs } from "dayjs";
 import type { components } from "@mmos/api-client";
-import { projectTrainingApi } from "./projectTrainingApi";
+import {
+  projectTrainingApi,
+  type ArrivalQuery,
+  type TrainingCheckoutQuery,
+} from "./projectTrainingApi";
 import { useMutation, useResource } from "../projects/useResource";
 import { formatSourceTime } from "./candidateSourceLabels";
 import { hrApi } from "./api";
 import { copyNameText } from "@mmos/ui";
 import { CandidateProfileValue } from "./CandidateProfileGroups";
+import { usePersistedListState } from "../../shared/navigation/listFilterPersistence";
+import "./formal-candidates.css";
+
+function trimText(value?: string) {
+  const text = value?.trim();
+  return text ? text : undefined;
+}
+
+function buildStringOptions(values?: readonly string[]) {
+  return (values ?? []).map((value) => ({ label: value, value }));
+}
+
+function mergeOptions(prev: readonly string[], next?: readonly string[]) {
+  if (!next?.length) return [...prev];
+  return Array.from(new Set([...prev, ...next]));
+}
 
 export function TrainingCheckoutCode() {
   const code = useRef<HTMLDivElement>(null);
@@ -92,6 +112,14 @@ export function TrainingCheckoutCode() {
   );
 }
 
+type ArrivalFilterValues = {
+  day?: Dayjs;
+  q?: string;
+  project?: string;
+  recruiter?: string;
+  first_day_status?: string;
+};
+
 export function CandidateArrivals({
   unsigned,
   navigate,
@@ -99,33 +127,156 @@ export function CandidateArrivals({
   unsigned: boolean;
   navigate?: (path: string) => void;
 }) {
-  const [day, setDay] = useState(dayjs().format("YYYY-MM-DD"));
+  const [form] = Form.useForm<ArrivalFilterValues>();
+  const defaultDay = dayjs().format("YYYY-MM-DD");
+  const [filters, setFilters, resetPersistedFilters] = usePersistedListState<Omit<ArrivalQuery, "unsigned">>(
+    unsigned ? "hr:candidates:unsigned" : "hr:candidates:arrivals",
+    { day: defaultDay },
+  );
+  const [cachedOptions, setCachedOptions] = useState<{
+    key: string;
+    projects: string[];
+    recruiters: string[];
+    first_day_statuses: string[];
+  }>({ key: "", projects: [], recruiters: [], first_day_statuses: [] });
+
   const state = useResource(
     useCallback(
-      (signal: AbortSignal) => projectTrainingApi.arrivals(day, unsigned, signal),
-      [day, unsigned],
+      (signal: AbortSignal) =>
+        projectTrainingApi.arrivals({ ...filters, unsigned }, signal).then((data) => {
+          const scopeKey = `${filters.day ?? ""}:${unsigned}`;
+          const opts = data.filter_options;
+          setCachedOptions((prev) => {
+            const sameScope = prev.key === scopeKey;
+            return {
+              key: scopeKey,
+              projects: mergeOptions(sameScope ? prev.projects : [], opts?.projects),
+              recruiters: mergeOptions(sameScope ? prev.recruiters : [], opts?.recruiters),
+              first_day_statuses: mergeOptions(
+                sameScope ? prev.first_day_statuses : [],
+                opts?.first_day_statuses,
+              ),
+            };
+          });
+          return data;
+        }),
+      [filters, unsigned],
     ),
     { refreshOnPermissionsChanged: true },
   );
+
+  function applyFilters(values: ArrivalFilterValues) {
+    setFilters({
+      day: (values.day ?? dayjs()).format("YYYY-MM-DD"),
+      q: trimText(values.q),
+      project: values.project,
+      recruiter: values.recruiter,
+      first_day_status: values.first_day_status,
+    });
+  }
+
+  function resetFilters() {
+    const today = dayjs();
+    form.setFieldsValue({
+      day: today,
+      q: undefined,
+      project: undefined,
+      recruiter: undefined,
+      first_day_status: undefined,
+    });
+    resetPersistedFilters();
+  }
+
+  const scopeKey = `${filters.day ?? ""}:${unsigned}`;
+  const liveOptions = state.data?.filter_options;
+  const projectOptions = buildStringOptions(
+    cachedOptions.key === scopeKey ? cachedOptions.projects : liveOptions?.projects,
+  );
+  const recruiterOptions = buildStringOptions(
+    cachedOptions.key === scopeKey ? cachedOptions.recruiters : liveOptions?.recruiters,
+  );
+  const statusOptions = buildStringOptions(
+    cachedOptions.key === scopeKey
+      ? cachedOptions.first_day_statuses
+      : liveOptions?.first_day_statuses,
+  );
+
   return (
     <Space orientation="vertical" style={{ width: "100%" }}>
-      <Space wrap>
-        <DatePicker
-          aria-label="人员到岗日期"
-          value={dayjs(day)}
-          allowClear={false}
-          onChange={(value) => value && setDay(value.format("YYYY-MM-DD"))}
-        />
-        <Button onClick={state.reload}>刷新名单</Button>
-        <Typography.Text>{state.data?.total ?? 0} 人</Typography.Text>
-      </Space>
+      <Form<ArrivalFilterValues>
+        form={form}
+        className="formal-candidates-filter-form"
+        layout="vertical"
+        initialValues={{
+          day: filters.day ? dayjs(filters.day) : dayjs(),
+          q: filters.q,
+          project: filters.project,
+          recruiter: filters.recruiter,
+          first_day_status: filters.first_day_status,
+        }}
+        onFinish={applyFilters}
+        onValuesChange={(changed, allValues) => {
+          if (
+            "day" in changed ||
+            "project" in changed ||
+            "recruiter" in changed ||
+            "first_day_status" in changed ||
+            ("q" in changed && !allValues.q)
+          ) {
+            applyFilters(allValues);
+          }
+        }}
+      >
+        <section
+          className="formal-candidates-filter-card"
+          aria-label={unsigned ? "未签退跟进筛选条件" : "应到名单筛选条件"}
+        >
+          <div className="formal-candidates-filter-grid">
+            <Form.Item name="day" label="到岗日期">
+              <DatePicker aria-label="人员到岗日期" allowClear={false} />
+            </Form.Item>
+            <Form.Item name="q" label="搜索">
+              <Input placeholder="姓名、岗位或招聘编号" maxLength={128} allowClear />
+            </Form.Item>
+            <Form.Item name="project" label="需求项目">
+              <Select
+                allowClear
+                showSearch
+                optionFilterProp="label"
+                placeholder="全部项目"
+                options={projectOptions}
+              />
+            </Form.Item>
+            <Form.Item name="recruiter" label="招聘联络人">
+              <Select
+                allowClear
+                showSearch
+                optionFilterProp="label"
+                placeholder="全部联络人"
+                options={recruiterOptions}
+              />
+            </Form.Item>
+            <Form.Item name="first_day_status" label="第一天状态">
+              <Select allowClear placeholder="全部状态" options={statusOptions} />
+            </Form.Item>
+            <div className="formal-candidates-filter-actions">
+              <Button type="primary" htmlType="submit" aria-label="查询应到名单">
+                查询
+              </Button>
+              <Button onClick={resetFilters}>重置</Button>
+              <Button onClick={state.reload}>刷新名单</Button>
+              <Typography.Text type="secondary">{state.data?.total ?? 0} 人</Typography.Text>
+            </div>
+          </div>
+        </section>
+      </Form>
       {state.error && <Alert type="error" title={state.error.message} />}
       <Table
         rowKey="id"
         sticky
         loading={state.loading}
         dataSource={state.data?.items ?? []}
-        scroll={{ x: 960 }}
+        scroll={{ x: 1110 }}
         columns={[
           {
             title: "姓名",
@@ -149,6 +300,12 @@ export function CandidateArrivals({
               ) : (
                 value || "姓名待核对"
               ),
+          },
+          {
+            title: "招聘编号",
+            dataIndex: "recruitment_number",
+            width: 150,
+            render: (value) => value || "—",
           },
           { title: "需求项目", dataIndex: "project", width: 200 },
           {
@@ -215,17 +372,174 @@ function CandidateChoice({
     />
   );
 }
+type CheckoutFilterValues = {
+  q?: string;
+  submitted_range?: [Dayjs | null, Dayjs | null] | null;
+  intention?: string;
+  match_state?: string;
+  project?: string;
+  training_location?: string;
+};
+
+const checkoutIntentionOptions = [
+  { label: "参与项目培训", value: "participate" },
+  { label: "放弃培训", value: "decline" },
+];
+
+const checkoutMatchStateOptions = [
+  { label: "已关联", value: "matched" },
+  { label: "待核对", value: "pending" },
+];
+
+type CheckoutPersistedState = {
+  page: number;
+  filters: Omit<TrainingCheckoutQuery, "page" | "page_size">;
+};
+
 export function CandidateCheckouts({ navigate }: { navigate?: (path: string) => void }) {
-  const [page, setPage] = useState(1);
+  const [form] = Form.useForm<CheckoutFilterValues>();
+  const [persisted, setPersisted, resetPersisted] = usePersistedListState<CheckoutPersistedState>(
+    "hr:candidates:checkouts",
+    { page: 1, filters: {} },
+  );
+  const { page, filters } = persisted;
+  const setPage = (nextPage: number) => setPersisted((prev) => ({ ...prev, page: nextPage }));
   const [resolving, setResolving] = useState<Checkout>();
+  const [cachedOptions, setCachedOptions] = useState<{
+    projects: string[];
+    training_locations: string[];
+  }>({ projects: [], training_locations: [] });
+
   const state = useResource(
-    useCallback((signal: AbortSignal) => projectTrainingApi.checkouts(page, signal), [page]),
+    useCallback(
+      (signal: AbortSignal) =>
+        projectTrainingApi.checkouts({ ...filters, page, page_size: 20 }, signal).then((data) => {
+          const opts = data.filter_options;
+          setCachedOptions((prev) => ({
+            projects: mergeOptions(prev.projects, opts?.projects),
+            training_locations: mergeOptions(prev.training_locations, opts?.training_locations),
+          }));
+          return data;
+        }),
+      [filters, page],
+    ),
     { refreshOnPermissionsChanged: true },
   );
   const mutation = useMutation(state.deny);
+
+  function applyFilters(values: CheckoutFilterValues) {
+    setPersisted({
+      page: 1,
+      filters: {
+        q: trimText(values.q),
+        submitted_from: values.submitted_range?.[0]?.format("YYYY-MM-DD"),
+        submitted_to: values.submitted_range?.[1]?.format("YYYY-MM-DD"),
+        intention: values.intention,
+        match_state: values.match_state,
+        project: values.project,
+        training_location: values.training_location,
+      },
+    });
+  }
+
+  function resetFilters() {
+    form.resetFields();
+    form.setFieldsValue({
+      q: undefined,
+      submitted_range: undefined,
+      intention: undefined,
+      match_state: undefined,
+      project: undefined,
+      training_location: undefined,
+    });
+    resetPersisted();
+  }
+
   return (
-    <>
-      <Button onClick={state.reload}>刷新签退记录</Button>
+    <Space orientation="vertical" style={{ width: "100%" }}>
+      <Form<CheckoutFilterValues>
+        form={form}
+        className="formal-candidates-filter-form"
+        layout="vertical"
+        initialValues={{
+          q: filters.q,
+          submitted_range:
+            filters.submitted_from || filters.submitted_to
+              ? [
+                  filters.submitted_from ? dayjs(filters.submitted_from) : null,
+                  filters.submitted_to ? dayjs(filters.submitted_to) : null,
+                ]
+              : undefined,
+          intention: filters.intention,
+          match_state: filters.match_state,
+          project: filters.project,
+          training_location: filters.training_location,
+        }}
+        onFinish={applyFilters}
+        onValuesChange={(changed, allValues) => {
+          if (
+            "submitted_range" in changed ||
+            "intention" in changed ||
+            "match_state" in changed ||
+            "project" in changed ||
+            "training_location" in changed ||
+            ("q" in changed && !allValues.q)
+          ) {
+            applyFilters(allValues);
+          }
+        }}
+      >
+        <section className="formal-candidates-filter-card" aria-label="已签退筛选条件">
+          <div className="formal-candidates-filter-grid">
+            <Form.Item name="q" label="搜索">
+              <Input placeholder="姓名或电话号码" maxLength={128} allowClear />
+            </Form.Item>
+            <Form.Item name="submitted_range" label="提交日期">
+              <DatePicker.RangePicker allowEmpty={[true, true]} placeholder={["提交日期起", "提交日期止"]} />
+            </Form.Item>
+            <Form.Item name="intention" label="培训意向">
+              <Select allowClear placeholder="全部意向" options={checkoutIntentionOptions} />
+            </Form.Item>
+            <Form.Item name="match_state" label="关联结果">
+              <Select allowClear placeholder="全部结果" options={checkoutMatchStateOptions} />
+            </Form.Item>
+            <Form.Item name="project" label="需求项目">
+              <Select
+                allowClear
+                showSearch
+                optionFilterProp="label"
+                placeholder="全部项目"
+                options={buildStringOptions(
+                  cachedOptions.projects.length
+                    ? cachedOptions.projects
+                    : state.data?.filter_options?.projects,
+                )}
+              />
+            </Form.Item>
+            <Form.Item name="training_location" label="实际培训地点">
+              <Select
+                allowClear
+                showSearch
+                optionFilterProp="label"
+                placeholder="全部地点"
+                options={buildStringOptions(
+                  cachedOptions.training_locations.length
+                    ? cachedOptions.training_locations
+                    : state.data?.filter_options?.training_locations,
+                )}
+              />
+            </Form.Item>
+            <div className="formal-candidates-filter-actions">
+              <Button type="primary" htmlType="submit" aria-label="查询签退记录">
+                查询
+              </Button>
+              <Button onClick={resetFilters}>重置</Button>
+              <Button onClick={state.reload}>刷新签退记录</Button>
+              <Typography.Text type="secondary">共 {state.data?.total ?? 0} 条</Typography.Text>
+            </div>
+          </div>
+        </section>
+      </Form>
       {state.error && <Alert type="error" title={state.error.message} />}
       {mutation.error && !resolving && <Alert type="error" title={mutation.error.message} />}
       <Table
@@ -383,6 +697,6 @@ export function CandidateCheckouts({ navigate }: { navigate?: (path: string) => 
           </Form>
         </Modal>
       )}
-    </>
+    </Space>
   );
 }

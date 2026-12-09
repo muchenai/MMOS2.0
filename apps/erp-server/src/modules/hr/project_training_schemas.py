@@ -112,10 +112,18 @@ class TrainingCheckoutRow(PersonalTrainingCheckout):
     group_link: Any = None
 
 
+class TrainingCheckoutFilterOptions(Schema):
+    projects: list[str] = Field(default_factory=list)
+    training_locations: list[str] = Field(default_factory=list)
+
+
 class TrainingCheckoutPage(Schema):
     total: int
     can_resolve: bool
     items: list[TrainingCheckoutRow]
+    filter_options: TrainingCheckoutFilterOptions = Field(
+        default_factory=TrainingCheckoutFilterOptions
+    )
 
 
 class TrainingCheckoutSession(Schema):
@@ -135,6 +143,7 @@ class CheckoutResolveInput(StrictSchema):
 class ArrivalCandidate(Schema):
     id: int
     name: str | None
+    recruitment_number: str | None = None
     project: str | None
     project_owner: Any = None
     recruiter: str | None
@@ -143,10 +152,19 @@ class ArrivalCandidate(Schema):
     first_day_status: str | None
 
 
+class ArrivalCandidateFilterOptions(Schema):
+    projects: list[str] = Field(default_factory=list)
+    recruiters: list[str] = Field(default_factory=list)
+    first_day_statuses: list[str] = Field(default_factory=list)
+
+
 class ArrivalCandidatePage(Schema):
     day: date
     total: int
     items: list[ArrivalCandidate]
+    filter_options: ArrivalCandidateFilterOptions = Field(
+        default_factory=ArrivalCandidateFilterOptions
+    )
 
 
 class TrainingReminderPerson(Schema):

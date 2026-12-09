@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -112,6 +112,8 @@ class OutingQuery(Schema):
         Literal["PENDING", "APPROVED", "REJECTED", "CANCELED", "DELETED", "REVERTED"] | None
     ) = None
     status: Literal["READ", "FAILED", "NOT_READ", "LOCAL_RECORDED", "LOCAL_FAILED"] | None = None
+    occurred_from: date | None = None
+    occurred_to: date | None = None
 
 
 class OutingTestRequest(Schema):

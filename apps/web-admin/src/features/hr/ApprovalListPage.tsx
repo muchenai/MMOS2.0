@@ -13,13 +13,12 @@ import { approvalCategoryPath, clearApprovalReturnPath, hasApprovalCategoryPage,
 import { AttendanceApprovalBackfillModal } from './AttendanceApprovalBackfillModal';
 import { formSummary } from './approvalFormDetail';
 import { usePilotFilters, type HrFilterSlot } from '../../shared/navigation/pilotNavigation';
+import { usePersistedListState } from '../../shared/navigation/listFilterPersistence';
 import './approval-list.css';
 
 const filterSlots: Partial<Record<NonNullable<ApprovalQuery['approval_type']>, HrFilterSlot>> = {
   PROBATION_CONVERSION: 'hrProbation', POSITION_TRANSFER: 'hrTransfer', RESIGNATION: 'hrResignation',
 };
-
-const categoryQueryCache = new Map<string, ApprovalQuery>();
 
 const READ_ONLY_APPROVAL_TYPES = new Set<NonNullable<ApprovalQuery['approval_type']>>([
   'BUSINESS_TRIP',
@@ -175,33 +174,27 @@ export function ApprovalTable({
   );
 }
 export function ApprovalListPage({ navigate, personId, embedded = false, approvalType, title = '人事审批', description }: { navigate: (path: string) => void; personId?: number; embedded?: boolean; approvalType?: ApprovalQuery['approval_type']; title?: string; description?: string }) {
-  const canCacheCategory = Boolean(approvalType && !embedded && personId === undefined);
-  const [localQuery, setLocalQuery] = useState<ApprovalQuery>(() =>
-    canCacheCategory && approvalType && categoryQueryCache.has(approvalType)
-      ? categoryQueryCache.get(approvalType)!
-      : { q: '', offset: 0, limit: 20 },
-  );
   const filterSlot = approvalType ? filterSlots[approvalType] : undefined;
-  const [savedQuery, setSavedQuery] = usePilotFilters(filterSlot ?? 'hrTransfer');
   // Top-level categories with pilot slots reuse account memory; other standalone
-  // categories remember their snapshot in memory so back-navigation restores filters.
-  const remember = !!filterSlot && !embedded && personId === undefined;
-  const query: ApprovalQuery = remember ? savedQuery : localQuery;
+  // typed categories persist per route key in sessionStorage so back-navigation restores filters.
+  const rememberPilot = !!filterSlot && !embedded && personId === undefined;
+  const rememberStandalone = Boolean(approvalType && !filterSlot && !embedded && personId === undefined);
+  const [localQuery, setLocalQuery] = usePersistedListState<ApprovalQuery>(
+    `hr:approvals:${approvalType ?? 'all'}`,
+    { q: '', offset: 0, limit: 20 },
+    { enabled: rememberStandalone },
+  );
+  const [savedQuery, setSavedQuery] = usePilotFilters(filterSlot ?? 'hrTransfer');
+  const query: ApprovalQuery = rememberPilot ? savedQuery : localQuery;
   const setQuery = useCallback(
     (updater: (value: ApprovalQuery) => ApprovalQuery) => {
-      if (remember) {
+      if (rememberPilot) {
         setSavedQuery(updater);
         return;
       }
-      setLocalQuery(prev => {
-        const next = updater(prev);
-        if (canCacheCategory && approvalType) {
-          categoryQueryCache.set(approvalType, next);
-        }
-        return next;
-      });
+      setLocalQuery(updater);
     },
-    [remember, setSavedQuery, canCacheCategory, approvalType],
+    [rememberPilot, setSavedQuery, setLocalQuery],
   );
   const searchScopeKey = `${approvalType ?? 'all'}:${query.q ?? ''}`;
   const [searchDraft, setSearchDraft] = useState<{ key: string; value: string }>();

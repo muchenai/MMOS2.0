@@ -221,4 +221,74 @@ it("offers UNKNOWN filter and renders consistent FAILED/UNKNOWN delivery status 
 
   view.rerender(<AppProviders><RecruitmentPage path="/recruitment-requests/14" navigate={vi.fn()} /></AppProviders>);
   expect(await screen.findByText("回写：回写状态待核")).toBeInTheDocument();
+
+  // Clicking back restores saved deliveryStatus filter from sessionStorage.
+  list.mockClear();
+  view.rerender(<AppProviders><RecruitmentPage path="/recruitment-requests" navigate={vi.fn()} /></AppProviders>);
+  await waitFor(() => expect(list.mock.lastCall?.[0]).toEqual(expect.objectContaining({ delivery_status: "UNKNOWN" })));
+  fireEvent.click(screen.getByRole("button", { name: /重\s*置/ }));
+  await waitFor(() => expect(list.mock.lastCall?.[0]).toEqual(expect.objectContaining({ search: "", delivery_status: undefined, offset: 0 })));
+});
+
+it("tightens submitted_to without widening when 申请时间范围 and 招聘期间 combine and short-circuits empty overlap", async () => {
+  list.mockResolvedValue({ items: [{ ...record, status: "ACTIVE" }], total: 1 });
+  options.mockResolvedValue({ hr_people: [], capabilities: { can_submit: true }, positions: [], work_locations: [], ownerships: [], reviewers: [], fixed_options: {}, conditional_fields: [], required_conditional_fields: [] });
+  render(<AppProviders><RecruitmentPage path="/recruitment-requests" navigate={vi.fn()} /></AppProviders>);
+  await screen.findByText("进行中");
+  // BUG-REC-006: /options called only once on initial mount
+  expect(options).toHaveBeenCalledTimes(1);
+
+  const [subFrom, subTo] = screen.getAllByRole("textbox", { name: "申请时间范围" });
+  fireEvent.change(subFrom, { target: { value: "2026-11-20" } });
+  fireEvent.keyDown(subFrom, { key: "Enter" });
+  fireEvent.change(subTo, { target: { value: "2026-12-01" } });
+  fireEvent.keyDown(subTo, { key: "Enter" });
+  await waitFor(() => expect(list.mock.lastCall?.[0]).toEqual(expect.objectContaining({ submitted_from: "2026-11-20", submitted_to: "2026-12-01" })));
+
+  const callsBeforePeriod = list.mock.calls.length;
+  const [perFrom, perTo] = screen.getAllByRole("textbox", { name: "招聘期间" });
+  fireEvent.change(perFrom, { target: { value: "2026-12-01" } });
+  fireEvent.keyDown(perFrom, { key: "Enter" });
+  fireEvent.change(perTo, { target: { value: "2026-12-31" } });
+  fireEvent.keyDown(perTo, { key: "Enter" });
+  await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(callsBeforePeriod));
+  expect(list.mock.lastCall?.[0].submitted_to).toBe("2026-12-01");
+
+  // Empty intersection (submitted_from > to) short-circuits without hitting list API
+  const callsBeforeEmpty = list.mock.calls.length;
+  fireEvent.change(perFrom, { target: { value: "2026-11-01" } });
+  fireEvent.keyDown(perFrom, { key: "Enter" });
+  fireEvent.change(perTo, { target: { value: "2026-11-10" } });
+  fireEvent.keyDown(perTo, { key: "Enter" });
+  await waitFor(() => expect(screen.queryByText("进行中")).not.toBeInTheDocument());
+  expect(list.mock.calls.length).toBe(callsBeforeEmpty);
+});
+
+it("protects dirty form on cancel/close and disables currently assigned HR when reassigning", async () => {
+  detail.mockResolvedValue({ ...record, status: "ACTIVE", hr_person_id: 9, hr_name: "招聘HR", capabilities: { can_reassign: true } });
+  list.mockResolvedValue({ items: [record], total: 1 });
+  options.mockResolvedValue({
+    applicant_id: 1, applicant_name: "张经理", department_id: 2, department_name: "开发部",
+    conditional_fields: [], required_conditional_fields: [], fixed_options: { capability_direction: ["AI"], priority: ["常规招聘"], employment_types: ["全职"], currently_employed: ["不限"], majors: ["不限"], institution_levels: ["不限"], keywords: ["不限"], gender: ["不限"], job_hopping: ["不限"], education: ["不限"], experience: ["不限"] },
+    positions: [], work_locations: [], ownerships: [], reviewers: [],
+    hr_people: [{ id: 9, name: "招聘HR" }, { id: 10, name: "备用HR" }],
+    capabilities: { can_submit: true },
+  });
+
+  const view = render(<AppProviders><RecruitmentPage path="/recruitment-requests" navigate={vi.fn()} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "招聘提报" }));
+  const modal = await screen.findByRole("dialog");
+  expect(within(modal).getByRole("button", { name: /取\s*消/ })).toBeInTheDocument();
+  fireEvent.change(within(modal).getByLabelText("年龄"), { target: { value: "20-35岁" } });
+  fireEvent.click(within(modal).getByRole("button", { name: /取\s*消/ }));
+  expect(await screen.findByText("当前表单有未保存内容，确认关闭吗？")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "确认关闭" }));
+  await waitFor(() => expect(screen.queryByLabelText("年龄")).not.toBeInTheDocument());
+
+  view.rerender(<AppProviders><RecruitmentPage path="/recruitment-requests/4" navigate={vi.fn()} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "改派HR" }));
+  const select = await screen.findByRole("combobox");
+  fireEvent.mouseDown(select);
+  const currentOpt = await screen.findByText("招聘HR（当前对接）", { selector: ".ant-select-item-option-content" });
+  expect(currentOpt.closest(".ant-select-item-option")).toHaveClass("ant-select-item-option-disabled");
 });

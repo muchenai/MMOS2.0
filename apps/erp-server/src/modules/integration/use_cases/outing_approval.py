@@ -4,6 +4,8 @@ from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db import DEFAULT_DB_ALIAS, transaction
 from django.db.models import Exists, F, OuterRef, Q
+from django.db.models.fields.json import KeyTextTransform
+from django.db.models.functions import Substr
 from django.http import Http404
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
@@ -216,7 +218,19 @@ def _feishu_readiness():
     return "READY"
 
 
-def outing_page(actor, *, offset, limit, q="", feishu_status=None, status=None):
+def outing_page(
+    actor,
+    *,
+    offset,
+    limit,
+    q="",
+    feishu_status=None,
+    status=None,
+    occurred_from=None,
+    occurred_to=None,
+):
+    if occurred_from and occurred_to and occurred_from > occurred_to:
+        raise HttpError(422, "外出开始日期不能晚于结束日期")
     people, full = _scope(actor)
     rows = _records(people, full).order_by("-updated_at", "-pk")
     if status:
@@ -227,6 +241,19 @@ def outing_page(actor, *, offset, limit, q="", feishu_status=None, status=None):
         )
         if not full:
             rows = rows.filter(readable=True)
+    if occurred_from or occurred_to:
+        rows = (
+            rows.filter(status__in=["READ", "LOCAL_RECORDED"])
+            .filter(Q(readable=True) | Q(config__app_id=LOCAL_APP))
+            .annotate(
+                start_day=Substr(KeyTextTransform("start_at", "outing_fields"), 1, 10),
+                end_day=Substr(KeyTextTransform("end_at", "outing_fields"), 1, 10),
+            )
+        )
+        if occurred_from:
+            rows = rows.filter(end_day__gte=occurred_from.isoformat())
+        if occurred_to:
+            rows = rows.filter(start_day__lte=occurred_to.isoformat())
     q = (q or "").strip()
     if q:
         q_filter = Q(serial_number__icontains=q) | Q(person_mapping__person__name__icontains=q)

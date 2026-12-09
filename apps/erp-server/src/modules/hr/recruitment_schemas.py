@@ -14,7 +14,7 @@ class RecruitmentForm(Schema):
     capability_direction: str
     project_overview: str = ""
     priority: str
-    headcount: int = Field(gt=0, strict=True)
+    headcount: int = Field(ge=1, le=9999, strict=True)
     earliest_entry_date: date
     deadline: date
     employment_types: list[str]

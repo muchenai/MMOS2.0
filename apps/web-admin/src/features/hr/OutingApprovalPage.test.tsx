@@ -122,3 +122,55 @@ it("explicitly syncs official Feishu records before reloading the list", async (
   ));
   await waitFor(() => expect(get.mock.calls.length).toBeGreaterThanOrEqual(2));
 });
+
+it("passes occurred_from and occurred_to when filtering outing approvals by date range", async () => {
+  const configured = { ...page, count: 0, items: [], feishu_configured: true, local_status: "DISABLED" } satisfies Schema["OutingPage"];
+  get.mockResolvedValue(ok(configured));
+  mount();
+  const startInput = await screen.findByPlaceholderText("外出日期起");
+  const endInput = screen.getByPlaceholderText("外出日期止");
+  fireEvent.mouseDown(startInput);
+  fireEvent.change(startInput, { target: { value: "2026-12-01" } });
+  fireEvent.keyDown(startInput, { key: "Enter", code: "Enter" });
+  fireEvent.mouseDown(endInput);
+  fireEvent.change(endInput, { target: { value: "2026-12-08" } });
+  fireEvent.keyDown(endInput, { key: "Enter", code: "Enter" });
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(
+    "/api/v1/integrations/feishu/outing-approvals",
+    expect.objectContaining({
+      params: { query: expect.objectContaining({ occurred_from: "2026-12-01", occurred_to: "2026-12-08", offset: 0 }) },
+    }),
+  ));
+  fireEvent.click(screen.getByRole("button", { name: "清除条件" }));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(
+    "/api/v1/integrations/feishu/outing-approvals",
+    expect.objectContaining({ params: { query: { offset: 0, limit: 20 } } }),
+  ));
+});
+
+it("persists outing approval filters across unmount and clears on reset", async () => {
+  const configured = { ...page, count: 0, items: [], feishu_configured: true, local_status: "DISABLED" } satisfies Schema["OutingPage"];
+  get.mockResolvedValue(ok(configured));
+  const first = mount();
+  const searchBox = await screen.findByLabelText("搜索外出审批");
+  fireEvent.change(searchBox, { target: { value: "外出测试" } });
+  fireEvent.keyDown(searchBox, { key: "Enter" });
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(
+    "/api/v1/integrations/feishu/outing-approvals",
+    expect.objectContaining({ params: { query: expect.objectContaining({ q: "外出测试" }) } }),
+  ));
+  first.unmount();
+
+  get.mockClear();
+  mount();
+  expect(await screen.findByLabelText("搜索外出审批")).toHaveValue("外出测试");
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(
+    "/api/v1/integrations/feishu/outing-approvals",
+    expect.objectContaining({ params: { query: expect.objectContaining({ q: "外出测试" }) } }),
+  ));
+  fireEvent.click(screen.getByRole("button", { name: "清除条件" }));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(
+    "/api/v1/integrations/feishu/outing-approvals",
+    expect.objectContaining({ params: { query: { offset: 0, limit: 20 } } }),
+  ));
+});

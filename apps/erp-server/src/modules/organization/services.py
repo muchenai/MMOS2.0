@@ -19,6 +19,9 @@ from .use_cases.calendar import (
     save_calendar_day as save_calendar_day,
 )
 from .use_cases.calendar import (
+    save_calendar_days_batch as save_calendar_days_batch,
+)
+from .use_cases.calendar import (
     sole_calendar_company_id as sole_calendar_company_id,
 )
 from .use_cases.company_mapping import apply_company_mapping as apply_company_mapping

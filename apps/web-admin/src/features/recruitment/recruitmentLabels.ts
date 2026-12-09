@@ -53,3 +53,13 @@ export const actions: Record<string, string> = {
   IMPORTED: "历史导入",
 };
 
+export const endReasons: Record<string, string> = {
+  DEADLINE: "已到截止日期",
+  TRIAL_FAILED: "试标未通过",
+  PROJECT_TERMINATED: "项目已结束",
+  CANCELLED: "已取消",
+  FINAL_ACCEPTANCE_INVOICED: "最终验收通过且开票完成",
+  LEGACY_SOURCE_COMPLETED: "原记录已完成",
+  LEGACY_REVIEWED_ENDED: "历史迁移已确认结束",
+};
+

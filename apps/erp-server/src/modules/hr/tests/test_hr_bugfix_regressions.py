@@ -521,3 +521,181 @@ def test_material_submissions_exposes_offer_sync_availability(settings):
     configured = client.get("/api/v1/hr/onboarding-materials/submissions", {"status": "all"})
     assert configured.status_code == 200
     assert configured.json()["offer_sync_available"] is True
+
+
+def test_people_manager_filter_and_paginated_onboarding_endpoints(settings):
+    from datetime import date, datetime
+    from zoneinfo import ZoneInfo
+
+    from ninja.errors import HttpError
+    from tests.granular_helpers import (
+        activate_granular_permissions,
+        create_ready_actor,
+        grant_operation,
+    )
+
+    from modules.hr.models import EmploymentContract, PendingOnboarding, Person
+    from modules.organization.models import Organization
+
+    activate_granular_permissions()
+    actor, hr_person = create_ready_actor(settings, suffix="mgr-onb")
+    for op in (
+        "hr.view_people",
+        "hr.view_onboarding_cases",
+        "hr.view_onboarding_candidates",
+        "hr.manage_onboarding_candidate_scope",
+    ):
+        grant_operation(hr_person, op)
+
+    company = hr_person.company or Organization.objects.create(
+        organization_code="COMP-REGR", organization_name="测试总司", organization_type="COMPANY"
+    )
+    mgr = Person.objects.create(
+        name="张直属", employee_no="MGR001", company=company, employment_status="EMPLOYED"
+    )
+    sub = Person.objects.create(
+        name="李下属",
+        employee_no="SUB001",
+        company=company,
+        manager=mgr,
+        employment_type="FULL_TIME",
+        employment_status="EMPLOYED",
+    )
+    Person.objects.create(
+        name="王无主管", employee_no="SUB002", company=company, employment_status="EMPLOYED"
+    )
+
+    page = services.people_page(actor, manager_id=mgr.pk, include_filter_options=True)
+    assert [row["person_id"] for row in page["items"]] == [sub.pk]
+    assert {item["id"] for item in page["filter_options"]["managers"]} == {mgr.pk}
+
+    c1 = _formal_candidate(
+        "onb-1",
+        {
+            "name": "李下属",
+            "project": "标注项目甲",
+            "recruitment_number": "REC-ONB-1",
+            "local_training": {"day_1": {"outcome": "passed"}, "day_2": {"outcome": "passed"}},
+        },
+    )
+    c2 = _formal_candidate(
+        "onb-2",
+        {
+            "name": "赵二",
+            "project": "标注项目乙",
+            "recruitment_number": "REC-ONB-2",
+            "local_training": {"day_1": {"outcome": "passed"}, "day_2": {"outcome": "passed"}},
+        },
+    )
+    settings.HR_ONBOARDING_ENABLED = True
+    ob1 = PendingOnboarding.objects.create(
+        person=sub,
+        status="ACTIVE",
+        details={
+            "local_training_candidate_id": c1.pk,
+            "recruitment_number": "REC-ONB-1",
+            "local_registered_at": "2026-12-01T09:00:00+08:00",
+        },
+    )
+    PendingOnboarding.objects.create(
+        status="ACTIVE",
+        details={
+            "local_training_candidate_id": c2.pk,
+            "recruitment_number": "REC-ONB-2",
+        },
+    )
+    contract = EmploymentContract.objects.create(
+        status="ACTIVE",
+        details={
+            "source": "fadada_direct",
+            "person_id": sub.pk,
+            "onboarding_id": ob1.pk,
+            "task_id": "task-onb-1",
+            "formal_task_completed": True,
+            "contract_type": "劳动合同",
+            "signed_at": datetime(2026, 12, 3, 14, 0, tzinfo=ZoneInfo("Asia/Shanghai")).isoformat(),
+        },
+    )
+    ob1.details["direct_contract_id"] = contract.pk
+    ob1.save(update_fields=["details"])
+
+    ob_page = services.list_local_onboarding_account_page(
+        actor, page=1, page_size=1, project="标注项目甲", processing_status="已完成"
+    )
+    assert ob_page["total"] == 1
+    assert ob_page["items"][0]["id"] == ob1.pk
+    assert set(ob_page["filter_options"]["projects"]) >= {"标注项目甲", "标注项目乙"}
+
+    c_page = services.list_local_onboarding_contract_page(
+        actor,
+        q="REC-ONB-1",
+        contract_type="劳动合同",
+        contract_status="signed",
+        signed_from=date(2026, 12, 3),
+        signed_to=date(2026, 12, 3),
+    )
+    assert c_page["total"] == 1
+    assert c_page["items"][0]["contract_type"] == "劳动合同"
+    with pytest.raises(HttpError):
+        services.list_local_onboarding_contract_page(
+            actor, signed_from=date(2026, 12, 5), signed_to=date(2026, 12, 3)
+        )
+
+    from modules.hr.use_cases.candidate_copy_supplement import COPY_SOURCE_PREFIX
+
+    Candidate.objects.create(
+        source_key=f"{COPY_SOURCE_PREFIX}onb-copy-1",
+        status="ACTIVE",
+        details={"name": "拷贝候选人甲", "recruitment_number": "REC-COPY-1"},
+    )
+    Candidate.objects.create(
+        source_key=f"{COPY_SOURCE_PREFIX}onb-copy-2",
+        status="ACTIVE",
+        details={"name": "拷贝候选人乙", "recruitment_number": "REC-COPY-2"},
+    )
+    assert [
+        row["recruitment_number"]
+        for row in services.local_training_candidates(actor, recruitment_number="REC-COPY-1")
+    ] == ["REC-COPY-1"]
+
+
+def test_on_duty_days_fallbacks_and_onboarding_probation_init(monkeypatch):
+    from datetime import date
+
+    from django.utils import timezone as dj_tz
+
+    from modules.hr.models import Person
+    from modules.hr.use_cases import people_queries
+    from modules.integration.models import FeishuPersonnelSourceSnapshot
+
+    monkeypatch.setattr(dj_tz, "localdate", lambda: date(2026, 12, 10))
+    p_prob_start = Person.objects.create(
+        name="试用兜底",
+        employee_no="DUR-1",
+        probation_start_date=date(2026, 12, 1),
+        employment_status=Person.EmploymentStatus.EMPLOYED,
+    )
+    p_left_snap = Person.objects.create(
+        name="离职快照",
+        employee_no="DUR-2",
+        hire_date=date(2026, 11, 1),
+        employment_status=Person.EmploymentStatus.LEFT,
+    )
+    p_left_missing = Person.objects.create(
+        name="离职缺日期",
+        employee_no="DUR-3",
+        hire_date=date(2026, 11, 1),
+        employment_status=Person.EmploymentStatus.LEFT,
+    )
+    FeishuPersonnelSourceSnapshot.objects.create(
+        person=p_left_snap,
+        source="FEISHU_PERSONNEL_MASTER",
+        employee_no_snapshot="DUR-2",
+        state=FeishuPersonnelSourceSnapshot.State.AVAILABLE,
+        last_success_at=dj_tz.now(),
+        snapshot={"最后工作日": "2026-11-10"},
+    )
+    days = people_queries._on_duty_days([p_prob_start, p_left_snap, p_left_missing])
+    assert days[p_prob_start.pk] == 10
+    assert days[p_left_snap.pk] == 10
+    assert days[p_left_missing.pk] is None

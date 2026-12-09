@@ -246,3 +246,132 @@ def test_hxfp153_175_unmapped_empty_preserves_previous_success_and_history_keeps
     assert proj["history"][0]["state"] == "FAILED"
     assert proj["history"][0]["failure_reason"] == "attendance_duration_unmapped"
     assert SimpleNamespace(**proj).state == "AVAILABLE"
+
+
+def test_personal_attendance_title_normalization_summary_partial_hours_and_status_priority(
+    settings, monkeypatch
+):
+    from modules.integration.feishu.attendance_client import FeishuAttendanceClient
+
+    captured_payloads = []
+    client = FeishuAttendanceClient()
+    monkeypatch.setattr(
+        client,
+        "_request",
+        lambda method, path, *, params, json: captured_payloads.append((path, json)) or {},
+    )
+    client.query_user_stats("u-1", date(2026, 11, 1), date(2026, 11, 30))
+    assert captured_payloads[0][1]["current_group_only"] is False
+
+    person = Person.objects.create(name="考勤补全测试", employee_no="ATT-FIX-1")
+    month = date(2026, 11, 1)
+
+    class RichFakeClient:
+        def __init__(self, transport=None):
+            pass
+
+        def query_user_tasks(self, *args, **kwargs):
+            return {
+                "user_task_results": [
+                    {
+                        "day": "20261101",
+                        "records": [
+                            {
+                                "check_in_record": {
+                                    "check_time": "1761958800",
+                                    "location_name": "渝中办公室",
+                                },
+                                "check_out_record": {
+                                    "check_time": "1761973200",
+                                    "comment": "早退打卡",
+                                },
+                                "check_in_result": "Normal",
+                                "check_out_result": "Early",
+                            },
+                            {
+                                "check_in_record": {"check_time": "1761976800"},
+                                "check_out_record": {"check_time": "1761991200"},
+                                "check_in_result": "Normal",
+                                "check_out_result": "Normal",
+                            },
+                        ],
+                    },
+                    {"day": "20261102", "result": "OffDuty", "records": []},
+                    {
+                        "day": "20261103",
+                        "records": [
+                            {
+                                "check_in_record": {"check_time": "1762131600"},
+                                "check_in_result": "Normal",
+                                "check_out_result": "Lack",
+                            }
+                        ],
+                    },
+                ]
+            }
+
+        def query_user_stats(self, *args, **kwargs):
+            return {
+                "user_datas": [
+                    {
+                        "datas": [
+                            {"code": "dur_alias", "title": "实际出勤时长(小时)", "value": "160"},
+                            {"code": "custom_code", "title": "自定义工时", "value": "168"},
+                            {"code": "req", "title": "应出勤天数（天）", "value": "21天"},
+                            {"code": "act", "title": " 实际出勤天数(天) ", "value": "20"},
+                            {"code": "leave", "title": "请假时长（小时）", "value": "4小时"},
+                            {"code": "ot", "title": "加班时长(小时)", "value": "6"},
+                            {"code": "late", "title": "迟到次数", "value": "1次"},
+                            {"code": "early", "title": "早退次数", "value": "1"},
+                            {"code": "lack", "title": "缺卡次数", "value": "1"},
+                            {"code": "abs", "title": "旷工天数", "value": "0"},
+                        ]
+                    }
+                ]
+            }
+
+    settings.FEISHU_PERSONAL_ATTENDANCE = {
+        "enabled": True,
+        "duration_codes": ["custom_code"],
+        "duration_titles": [],
+    }
+    monkeypatch.setattr(pa, "FeishuAttendanceClient", RichFakeClient)
+    monkeypatch.setattr(
+        pa,
+        "_mapping",
+        lambda p: SimpleNamespace(user_id="u-rich", employee_no_snapshot=p.employee_no),
+    )
+
+    res = pa.read_personal_attendance(person, month)
+    # Custom duration_codes overrides built-in alias; actual_days overrides total_hours/8.
+    assert res["total_hours"] == "168.000"
+    assert res["total_days"] == "20.000"
+    assert res["mapping"]["raw_total_days"] == "20"
+    assert res["mapping"]["summary"] == {
+        "actual_days": "20",
+        "required_days": "21",
+        "leave_hours": "4",
+        "overtime_hours": "6",
+        "late_count": "1",
+        "early_count": "1",
+        "lack_count": "1",
+        "absent_days": "0",
+    }
+    by_day = {item["date"]: item for item in res["daily"]}
+    # Early overrides Normal, multi-segment & OffDuty & Lack rows are all preserved.
+    assert by_day["2026-11-01"]["status"] == "Early"
+    assert len(by_day["2026-11-01"]["values"]["segments"]) == 2
+    assert by_day["2026-11-01"]["values"]["segments"][0]["check_in_location"] == "渝中办公室"
+    assert by_day["2026-11-02"]["status"] == "OffDuty"
+    assert by_day["2026-11-03"]["status"] == "Lack"
+
+    # Partial-month task-span fallback does not drop hours when a day lacks punch hours.
+    class TaskFallbackClient(RichFakeClient):
+        def query_user_stats(self, *args, **kwargs):
+            return {"user_datas": []}
+
+    settings.FEISHU_PERSONAL_ATTENDANCE = {"enabled": True}
+    monkeypatch.setattr(pa, "FeishuAttendanceClient", TaskFallbackClient)
+    fallback = pa.read_personal_attendance(person, month)
+    assert fallback["mapping"]["duration_mode"] == "TASK_SPAN"
+    assert fallback["total_hours"] == "8.000"

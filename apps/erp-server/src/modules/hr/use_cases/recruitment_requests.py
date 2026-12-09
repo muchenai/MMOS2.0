@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
@@ -141,6 +142,43 @@ EXPERIENCE_OPTION_SOURCES = [
     "10 年以上",
 ]
 DEPARTMENT_NAME_ALIASES = {"智能产品方案部": "AI产品与应用部"}
+FIELD_LABELS = {
+    "department_id": "申请部门",
+    "work_location_ids": "工作地点",
+    "position_id": "岗位",
+    "ownership_type": "需求归属类型",
+    "ownership_id": "需求归属",
+    "capability_direction": "能力方向",
+    "project_overview": "项目概览",
+    "priority": "申请优先级",
+    "headcount": "人数",
+    "earliest_entry_date": "最早入项时间",
+    "deadline": "截止入项时间",
+    "employment_types": "用工类型",
+    "age": "年龄",
+    "currently_employed": "是否在职",
+    "majors": "专业",
+    "institution_levels": "院校层次",
+    "keywords": "关键词",
+    "gender": "性别",
+    "job_hopping": "跳槽频率",
+    "education": "学历要求",
+    "experience": "经验要求",
+    "written_test": "招聘笔试题",
+    "test_answer": "测试答案",
+    "test_reviewer_ids": "测试题审核人",
+    "byte_account": "是否开通字节账号",
+    "confidentiality": "职场密级要求",
+    "network_security": "项目网络安全要求",
+    "workplace_details": "工作地点（是否驻场等）",
+    "face_verification": "是否需要人脸验证",
+    "own_equipment": "有无需要自带设备（耳机、电脑等）",
+    "remarks": "其他特殊要求备注",
+}
+
+
+def _field_label(key: str) -> str:
+    return FIELD_LABELS.get(key, key)
 
 
 def _recruitment_department_name(name):
@@ -407,25 +445,28 @@ def validate_recruitment_form(form, *, conditional_fields, required_fields):
             data[key] = value.strip()
     for key in ["age", *required_fields]:
         if not data[key]:
-            raise HttpError(422, f"{key} 为必填项")
+            raise HttpError(422, f"{_field_label(key)} 为必填项")
     for key, choices in FIXED_OPTIONS.items():
         if key in CONDITIONAL and key not in conditional_fields:
             continue
         value = data[key]
         if isinstance(value, list):
             if not value or any(item not in choices for item in value):
-                raise HttpError(422, f"{key} 包含无效选项或未填写")
+                raise HttpError(422, f"{_field_label(key)} 包含无效选项或未填写")
             if "不限" in value and len(set(value)) > 1:
-                raise HttpError(422, f"{key} 的不限选项不能与其他选项同时选择")
+                raise HttpError(422, f"{_field_label(key)} 的不限选项不能与其他选项同时选择")
             data[key] = list(dict.fromkeys(value))
         elif value not in choices and (value or key not in CONDITIONAL):
-            raise HttpError(422, f"{key} 选项无效")
+            raise HttpError(422, f"{_field_label(key)} 选项无效")
     for key in ("project_overview", "written_test"):
         if data[key]:
             try:
                 URLValidator(schemes=["http", "https"])(data[key])
+                hostname = (urlsplit(data[key]).hostname or "").lower()
+                if hostname == "localhost":
+                    raise ValidationError("localhost hostname is not allowed")
             except ValidationError as error:
-                raise HttpError(422, f"{key} 必须是有效HTTP或HTTPS链接") from error
+                raise HttpError(422, f"{_field_label(key)} 必须是有效HTTP或HTTPS链接") from error
     today = timezone.now().astimezone(SHANGHAI).date()
     if form.deadline < today or form.deadline < form.earliest_entry_date:
         raise HttpError(422, "截止日期须为今天或未来日期，且不得早于最早入项日期")
@@ -433,7 +474,7 @@ def validate_recruitment_form(form, *, conditional_fields, required_fields):
         raise HttpError(422, "请选择工作地点")
     for key, value in data.items():
         if isinstance(value, str) and len(value) > 10000:
-            raise HttpError(422, f"{key} 超出最大长度")
+            raise HttpError(422, f"{_field_label(key)} 超出最大长度")
     return data
 
 
@@ -1157,16 +1198,18 @@ def recruitment_requests_page(
     if status:
         rows = rows.filter(status=status)
     if delivery_status:
-        if delivery_status == "WAITING":
-            rows = rows.filter(deliveries__isnull=True)
+        latest_status = Subquery(
+            RecruitmentDelivery.objects.filter(request_id=OuterRef("pk"))
+            .order_by("-event_seq", "-pk")
+            .values("status")[:1]
+        )
+        if delivery_status in ("WAITING", "PENDING"):
+            rows = rows.annotate(_latest_delivery_status=latest_status).filter(
+                Q(_latest_delivery_status__isnull=True) | Q(_latest_delivery_status="PENDING")
+            )
         elif delivery_status == "FAILED":
             rows = rows.filter(deliveries__status="FAILED").distinct()
         else:
-            latest_status = Subquery(
-                RecruitmentDelivery.objects.filter(request_id=OuterRef("pk"))
-                .order_by("-event_seq", "-pk")
-                .values("status")[:1]
-            )
             rows = rows.annotate(_latest_delivery_status=latest_status).filter(
                 _latest_delivery_status=delivery_status
             )
@@ -1182,8 +1225,11 @@ def recruitment_requests_page(
             | Q(snapshot__ownership__name__icontains=search)
             | Q(snapshot__applicant__name__icontains=search)
         )
-        if search.isdigit():
-            query |= Q(pk=int(search))
+        normalized_id = search.strip().lstrip("#").strip()
+        if normalized_id.isdigit():
+            parsed_id = int(normalized_id)
+            if 1 <= parsed_id <= 2_147_483_647:
+                query |= Q(pk=parsed_id)
         rows = rows.filter(query)
     base = {
         "can_submit": _can_submit(actor),
@@ -1626,6 +1672,8 @@ def reassign_recruitment_request(actor, request_id, command):
     hr = _hr_people(company_id=_actor_company_id(actor)).filter(pk=command.hr_person_id).first()
     if not hr:
         raise HttpError(422, "所选对接HR须属于人才开发部且在职并已启用MMOS账号")
+    if row.hr_person_id == hr.pk:
+        raise HttpError(422, "该需求当前已分配给所选 HR，无需重复改派")
     _assign(
         row,
         actor,

@@ -581,3 +581,91 @@ it("blocks whitespace-only customer names before sending a create request", asyn
   expect(await screen.findByText("请填写客户名称")).toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
 });
+
+it("filters people by direct manager in advanced filters and passes manager_id to the API", async () => {
+  get.mockResolvedValue({
+    data: {
+      count: 0,
+      items: [],
+      filter_options: {
+        departments: [],
+        positions: [],
+        work_locations: [],
+        managers: [{ id: 88, name: "张经理", code: "MCE0088" }],
+        employment_types: [],
+      },
+    },
+    response: new Response(),
+  });
+  render(<AppProviders><MasterDataPage kind="people" capabilities={{ ...legacyCapabilities, permissions_mode: "GRANULAR", operations: { "hr.view_people": true } }} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: /高级筛选/ }));
+  fireEvent.mouseDown(await screen.findByRole("combobox", { name: "筛选直属经理" }));
+  fireEvent.click(await screen.findByText("张经理（MCE0088）"));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(
+    "/api/v1/hr/people",
+    expect.objectContaining({ params: { query: expect.objectContaining({ manager_id: 88 }) } }),
+  ));
+  expect(await screen.findByRole("button", { name: /高级筛选（1）/ })).toBeInTheDocument();
+});
+
+it("defaults standard people to EMPLOYED, removes vertical borders, enables sticky table, and persists filters across unmount", async () => {
+  get.mockResolvedValue({
+    data: {
+      count: 35,
+      items: Array.from({ length: 20 }, (_, idx) => ({
+        person_id: idx + 1,
+        employee_no: `MCE0${idx + 1}`,
+        name: `在职员工${idx + 1}`,
+        status: "ACTIVE",
+        employment_status: "EMPLOYED",
+      })),
+      filter_options: {
+        departments: [],
+        positions: [],
+        work_locations: [],
+        managers: [{ id: 88, name: "张经理", code: "MCE0088" }],
+        employment_types: [],
+      },
+    },
+    response: new Response(),
+  });
+  const granularCaps = {
+    ...legacyCapabilities,
+    permissions_mode: "GRANULAR" as const,
+    operations: { "hr.view_people": true },
+  };
+  const first = render(<AppProviders><MasterDataPage kind="people" capabilities={granularCaps} /></AppProviders>);
+  await screen.findByText("在职员工1");
+  expect(get).toHaveBeenLastCalledWith(
+    "/api/v1/hr/people",
+    expect.objectContaining({ params: { query: expect.objectContaining({ employment_status: "EMPLOYED", offset: 0 }) } }),
+  );
+  expect(screen.getByRole("tab", { name: "在职" })).toHaveAttribute("aria-selected", "true");
+  expect(first.container.querySelector(".ant-table-bordered")).toBeNull();
+  expect(first.container.querySelector(".erp-sticky-list")).not.toBeNull();
+
+  fireEvent.click(screen.getByRole("tab", { name: "全部" }));
+  fireEvent.click(await screen.findByRole("button", { name: /高级筛选/ }));
+  fireEvent.mouseDown(await screen.findByRole("combobox", { name: "筛选直属经理" }));
+  fireEvent.click(await screen.findByText("张经理（MCE0088）"));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(
+    "/api/v1/hr/people",
+    expect.objectContaining({ params: { query: expect.objectContaining({ manager_id: 88, offset: 0 }) } }),
+  ));
+
+  first.unmount();
+  get.mockClear();
+  render(<AppProviders><MasterDataPage kind="people" capabilities={granularCaps} /></AppProviders>);
+  await screen.findByText("在职员工1");
+  expect(get).toHaveBeenLastCalledWith(
+    "/api/v1/hr/people",
+    expect.objectContaining({ params: { query: expect.objectContaining({ manager_id: 88 }) } }),
+  );
+  expect(screen.getByRole("button", { name: /高级筛选（1）/ })).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: /重\s*置/ }));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(
+    "/api/v1/hr/people",
+    expect.objectContaining({ params: { query: expect.objectContaining({ employment_status: "EMPLOYED", offset: 0 }) } }),
+  ));
+});

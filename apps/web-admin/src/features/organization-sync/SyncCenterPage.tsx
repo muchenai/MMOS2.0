@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { EntityListPage, PageState } from '@mmos/ui';
-import { Alert, Button, Empty, Flex, Input, Select, Space, Table, Tabs } from 'antd';
+import { Alert, Button, DatePicker, Empty, Flex, Input, Select, Space, Table, Tabs } from 'antd';
+import type { Dayjs } from 'dayjs';
 import { ApiError, type Capabilities } from '../projects/api';
 import { canOperate, hasBusinessAccess } from '../projects/permissions';
 import { ResourceState } from '../projects/ResourceState';
@@ -31,6 +32,18 @@ export function SyncCenterPage({ capabilities, navigate }: { capabilities: Capab
   return <PageState state="forbidden" />;
 }
 
+const batchStatusOptions = [
+  { value: 'PENDING', label: '待读取' },
+  { value: 'READING', label: '读取中' },
+  { value: 'PREVIEW', label: '待确认' },
+  { value: 'CONFIRMED', label: '已确认待执行' },
+  { value: 'RUNNING', label: '导入中' },
+  { value: 'SUCCEEDED', label: '全部成功' },
+  { value: 'PARTIAL_FAILED', label: '部分失败' },
+  { value: 'FAILED', label: '失败' },
+  { value: 'CANCELLED', label: '已取消' },
+];
+
 function DirectorySyncCenter({ capabilities, navigate }: { capabilities: Capabilities; navigate: (path: string) => void }) {
   const configs = useResource(useCallback((signal: AbortSignal) => syncApi.configs(signal), []), { refreshOnPermissionsChanged: true });
   const [configId, setConfigId] = useState<number>();
@@ -39,7 +52,16 @@ function DirectorySyncCenter({ capabilities, navigate }: { capabilities: Capabil
   const [section, setSection] = useState('directory');
   const [offset, setOffset] = useState(0);
   const [q, setQ] = useState('');
-  const batches = useResource(useCallback((signal: AbortSignal) => syncApi.batches(signal, offset, q), [offset, q]), { refreshOnPermissionsChanged: true });
+  const [searchDraft, setSearchDraft] = useState('');
+  const [batchStatus, setBatchStatus] = useState<string>();
+  const [createdRange, setCreatedRange] = useState<[Dayjs | null, Dayjs | null] | null>(null);
+  const createdFrom = createdRange?.[0]?.format('YYYY-MM-DD');
+  const createdTo = createdRange?.[1]?.format('YYYY-MM-DD');
+  const batches = useResource(useCallback((signal: AbortSignal) => syncApi.batches(signal, offset, q, {
+    ...(batchStatus ? { status: batchStatus } : {}),
+    ...(createdFrom ? { created_from: createdFrom } : {}),
+    ...(createdTo ? { created_to: createdTo } : {}),
+  }), [offset, q, batchStatus, createdFrom, createdTo]), { refreshOnPermissionsChanged: true });
   const detail = useResource(useCallback((signal: AbortSignal) => batchId ? syncApi.batch(batchId, signal) : Promise.resolve(null), [batchId]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
   const { deny: denyConfigs } = configs;
   const { deny: denyBatches } = batches;
@@ -109,7 +131,46 @@ function DirectorySyncCenter({ capabilities, navigate }: { capabilities: Capabil
     </Flex>}
     {section !== 'settings' && (deniedError ? <ResourceState error={deniedError} reload={reload} /> :
       section === 'records' ? <Flex className="sync-records" vertical gap="middle">
-        <div className="sync-records-filter"><Input.Search aria-label="搜索同步批次" placeholder="搜索人员或部门" onSearch={value => { setQ(value); setOffset(0); }} style={{ maxWidth: 320 }} /></div>
+        <Space wrap className="sync-records-filter">
+          <Input.Search
+            allowClear
+            aria-label="搜索同步批次"
+            placeholder="搜索人员或部门"
+            value={searchDraft}
+            onChange={event => {
+              const value = event.target.value;
+              setSearchDraft(value);
+              if (!value && q) { setQ(''); setOffset(0); }
+            }}
+            onSearch={value => { setQ(value); setOffset(0); }}
+            style={{ width: 260, maxWidth: '100%' }}
+          />
+          <Select
+            allowClear
+            aria-label="筛选同步状态"
+            placeholder="同步状态"
+            style={{ width: 150 }}
+            value={batchStatus}
+            onChange={value => { setBatchStatus(value); setOffset(0); }}
+            options={batchStatusOptions}
+          />
+          <DatePicker.RangePicker
+            aria-label="筛选同步日期"
+            allowEmpty={[true, true]}
+            placeholder={['同步日期起', '同步日期止']}
+            value={createdRange}
+            onChange={dates => { setCreatedRange(dates); setOffset(0); }}
+          />
+          {(q || searchDraft || batchStatus || createdFrom || createdTo) && (
+            <Button onClick={() => {
+              setSearchDraft('');
+              setQ('');
+              setBatchStatus(undefined);
+              setCreatedRange(null);
+              setOffset(0);
+            }}>重置</Button>
+          )}
+        </Space>
         {!batches.data ? <ResourceState error={batches.error} reload={batches.reload} /> : <>
           <Table sticky rowKey="id" dataSource={batches.data} pagination={false} scroll={{ x: 650 }} columns={[
             { title: '时间', dataIndex: 'created_at', render: formatDateTime },
