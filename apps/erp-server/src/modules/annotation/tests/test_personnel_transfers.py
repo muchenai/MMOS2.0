@@ -74,7 +74,10 @@ def roster(output_fixture, settings, monkeypatch):
         project=original.project, person=pa_person, role="PA"
     )
     worker = Person.objects.create(
-        employee_no="WORKER-1", name="调配员工", employment_status="EMPLOYED"
+        employee_no="WORKER-1",
+        name="调配员工",
+        employment_status="EMPLOYED",
+        manager=original.person,
     )
     evidence = PersonnelScheduleEvidence.objects.create(
         source_system="roster", source_key="worker-1", source_version="2026", verified=True
@@ -828,6 +831,8 @@ def test_pa_request_in_same_pm_line_requires_origin_project_scope(roster):
     ProjectRoleAssignment.objects.create(project=f.local, person=f.pa_role.person, role="PA")
     f.pa_role.delete()
     f.period.delete()
+    f.worker.manager = None
+    f.worker.save(update_fields=["manager"])
     row = request_row(f, project_id=f.local.pk, represented_pm_id=f.original_person.pk)
     result = services.request_personnel_transfers(f.pa, request_key="target-only", rows=[row])[0]
     assert result["error_code"] == "FORBIDDEN"
@@ -1246,6 +1251,8 @@ def test_release_replay_checks_current_person_scope_and_reschedule_keeps_members
     assert f.worker.project_members.filter(status="ACTIVE").count() == 2
     assert f.worker.personnelarrangement_set.filter(kind="TRANSFER").count() == 0
 
+    f.worker.manager = f.receiver_person
+    f.worker.save(update_fields=["manager"])
     f.period.manager = f.receiver_person
     f.period.save(update_fields=["manager"])
     assert release(f)["error_code"] == "FORBIDDEN"

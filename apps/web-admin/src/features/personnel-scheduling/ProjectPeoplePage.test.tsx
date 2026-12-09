@@ -712,3 +712,31 @@ it('基线未初始化或人员类型未核实异常展示对应处置说明', (
   );
   expect(screen.getByText(/请先在人员主库核实员工类型/)).toBeVisible();
 });
+
+it('人员主库缺少直属经理及直属经理校验错误展示对应中文标签', async () => {
+  expect(label('NO_MANAGER')).toBe('未设置直属经理');
+  expect(label('INVALID_MANAGER')).toBe('目标项目 PM 不能设为该人员的直属经理');
+  expect(label('MANAGER_CYCLE')).toBe('目标项目 PM 不能是本人或形成汇报循环');
+  expect(label('MANAGER_EVIDENCE_CONFLICT')).toBe('人员主库直属经理凭据冲突');
+
+  const [base] = publishedRows();
+  vi.mocked(schedulingApi.rows).mockResolvedValue({
+    items: [
+      {
+        ...base,
+        key: 'p:7:99',
+        kind: 'PERSON',
+        status: 'UNPUBLISHED',
+        manager_id: null,
+        manager_name: '',
+        classification: 'FULL_TIME',
+        classification_reason: 'NO_MANAGER',
+        actions: [],
+      },
+    ],
+    total: 1,
+    scope_total: 1,
+  });
+  render(<ProjectPeoplePage {...schedulingProps} />);
+  expect(await screen.findByText('未设置直属经理')).toBeVisible();
+});

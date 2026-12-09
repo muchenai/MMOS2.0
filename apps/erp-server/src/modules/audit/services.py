@@ -364,7 +364,17 @@ BUSINESS_FIELDS = {
         "skipped_inactive_or_missing",
     },
     "authorization": {"configuration"},
-    "person": {"employee_no", "name", "status"},
+    "person": {
+        "employee_no",
+        "name",
+        "status",
+        "manager_id",
+        "manager_name",
+        "assignment_id",
+        "assignment_version",
+        "transfer_id",
+        "effective_date",
+    },
     "person_monthly_cost_label": {
         "batch_id",
         "pending",
@@ -1016,6 +1026,7 @@ def record_business_operation(
         ("finance_approval.read_failed", "finance_approval_record"),
         ("part_time_identity.matched", "part_time_identity"),
         ("personnel_schedule.transfer_activated", "personnel_schedule"),
+        ("hr.person_manager_updated_by_transfer", "person"),
         ("personnel_schedule.loan_started", "personnel_schedule"),
         ("personnel_schedule.loan_ended", "personnel_schedule"),
         ("personnel_schedule.rest_started", "personnel_schedule"),
@@ -1585,7 +1596,12 @@ BUSINESS_FIELDS["personnel_schedule"] = {
     "handling_management_period_id",
     "handling_management_version",
     "handling_management_evidence_id",
+    "handling_manager_evidence_id",
     "handling_work_id",
+    "prior_person_manager_id",
+    "person_manager_changed",
+    "person_manager_before_id",
+    "person_manager_after_id",
     "arrangement_id",
     "person_id",
     "kind",
@@ -1661,6 +1677,7 @@ BUSINESS_ACTIONS.update(
         "personnel_schedule.rest_claim_cancelled",
         "personnel_schedule.rest_resumed",
         "personnel_schedule.rest_corrected",
+        "hr.person_manager_updated_by_transfer",
     }
 )
 
