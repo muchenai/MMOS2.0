@@ -2,6 +2,8 @@ import { ConfigProvider } from "antd";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, it, vi, beforeEach } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
+import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
+import { clearAllPersistedPageStates } from "../../shared/navigation/pageStateStore";
 import { OutingApprovalPage } from "./OutingApprovalPage";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 import type { Schema } from "../projects/api";
@@ -27,7 +29,7 @@ const mount = () => render(
   </AppProviders>,
 );
 
-beforeEach(() => { get.mockReset(); post.mockReset(); });
+beforeEach(() => { clearAllPersistedPageStates(); get.mockReset(); post.mockReset(); });
 
 it("labels the local test record and fetches its allowed detail strictly read-only", async () => {
   get.mockImplementation(async (path: string) => ok(path.endsWith("/{record_id}") ? {
@@ -151,7 +153,16 @@ it("passes occurred_from and occurred_to when filtering outing approvals by date
 it("persists outing approval filters across unmount and clears on reset", async () => {
   const configured = { ...page, count: 0, items: [], feishu_configured: true, local_status: "DISABLED" } satisfies Schema["OutingPage"];
   get.mockResolvedValue(ok(configured));
-  const first = mount();
+  const mountPersisted = () => render(
+    <AppProviders>
+      <ConfigProvider theme={{ token: { motion: false } }}>
+        <PilotNavigationProvider path="/hr/outing-approvals" userId={1}>
+          <OutingApprovalPage />
+        </PilotNavigationProvider>
+      </ConfigProvider>
+    </AppProviders>,
+  );
+  const first = mountPersisted();
   const searchBox = await screen.findByLabelText("搜索外出审批");
   fireEvent.change(searchBox, { target: { value: "外出测试" } });
   fireEvent.keyDown(searchBox, { key: "Enter" });
@@ -162,7 +173,7 @@ it("persists outing approval filters across unmount and clears on reset", async 
   first.unmount();
 
   get.mockClear();
-  mount();
+  mountPersisted();
   expect(await screen.findByLabelText("搜索外出审批")).toHaveValue("外出测试");
   await waitFor(() => expect(get).toHaveBeenLastCalledWith(
     "/api/v1/integrations/feishu/outing-approvals",

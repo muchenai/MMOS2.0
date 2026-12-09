@@ -75,8 +75,12 @@ it("retains observations with an explicit stale label on a network error", async
   expect(await screen.findByText("刷新失败，数据已过期，请重试")).toBeVisible(); expect(screen.getByText("HR 任务")).toBeVisible();
 });
 it("links business sections only with their existing permission", async () => {
-  page({ ...capabilities, permissions_mode: "GRANULAR", operations: { ...capabilities.operations, "annotation.view_project_output": true } });
-  expect(await screen.findByRole("link", { name: "查看产出收集" })).toHaveAttribute("href", "/outputs");
+  const navigate = vi.fn();
+  render(<SystemStatusPage capabilities={{ ...capabilities, permissions_mode: "GRANULAR", operations: { ...capabilities.operations, "annotation.view_project_output": true } }} navigate={navigate} />);
+  const outputLink = await screen.findByRole("link", { name: "查看产出收集" });
+  expect(outputLink).toHaveAttribute("href", "/outputs");
+  fireEvent.click(outputLink);
+  expect(navigate).toHaveBeenCalledWith("/outputs");
   expect(screen.queryByRole("link", { name: "查看出勤提报" })).not.toBeInTheDocument();
 });
 it("polls visible documents every 30 seconds without overlapping and aborts on unmount", async () => {

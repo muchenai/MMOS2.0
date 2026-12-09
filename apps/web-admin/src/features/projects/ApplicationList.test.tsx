@@ -43,6 +43,7 @@ const availableRequirement: Schema["ApplicationCandidate"] = {
 const ok = (data: unknown) => ({ data, response: new Response() });
 
 beforeEach(() => {
+  sessionStorage.clear();
   vi.resetAllMocks();
   get.mockImplementation((path: string) => Promise.resolve(ok(
     path.endsWith("/applications/candidates")
@@ -255,4 +256,39 @@ it("restores the submitted search after returning from detail", async () => {
   expect(screen.getByRole("tab", { name: "待审核" })).toHaveAttribute("aria-selected", "true");
   await waitFor(() => expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/applications",
     expect.objectContaining({ params: { query: expect.objectContaining({ search: keyword, stage: "PENDING" }) } })));
+});
+
+it("persists per-tab pagination across detail return and clears search and pages with 清除条件", async () => {
+  get.mockImplementation((path: string, config: { params: { query: { offset: number } } }) => Promise.resolve(ok(
+    path.endsWith("/applications/candidates")
+      ? { count: 25, can_claim: true, items: [{ ...draftCandidate, project_name: config.params.query.offset ? "第二页候选" : "第一页候选" }] }
+      : { count: 1, items: [application] },
+  )));
+  const renderList = () => (
+    <PilotNavigationProvider path="/applications" userId={7}>
+      <ApplicationList navigate={vi.fn()} />
+    </PilotNavigationProvider>
+  );
+  const view = render(renderList());
+  await screen.findByText("第一页候选");
+  fireEvent.click(screen.getByRole("listitem", { name: "2" }));
+  await screen.findByText("第二页候选");
+
+  view.unmount();
+  get.mockClear();
+  render(renderList());
+  await screen.findByText("第二页候选");
+  expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/applications/candidates",
+    expect.objectContaining({ params: { query: expect.objectContaining({ offset: 20 }) } }));
+
+  const input = screen.getByRole("searchbox", { name: "搜索立项申请" });
+  fireEvent.change(input, { target: { value: "试点" } });
+  fireEvent.keyDown(input, { key: "Enter", keyCode: 13 });
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith("/api/v1/annotation-projects/applications/candidates",
+    expect.objectContaining({ params: { query: expect.objectContaining({ search: "试点", offset: 0 }) } })));
+
+  fireEvent.click(screen.getByRole("button", { name: "清除条件" }));
+  expect(screen.getByRole("searchbox", { name: "搜索立项申请" })).toHaveValue("");
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith("/api/v1/annotation-projects/applications/candidates",
+    expect.objectContaining({ params: { query: expect.objectContaining({ search: "", offset: 0 }) } })));
 });

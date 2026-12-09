@@ -3,8 +3,10 @@ import { formatCashDisplay } from "./cashDisplay";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 import { canReadField, permittedCashQuery, type FieldAccessMap } from "../../shared/finance/fieldAccess";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import dayjs from "dayjs";
 import { Alert, Button, Card, Drawer, Select, Space, Spin, Tooltip, Typography } from "antd";
 import type { EChartsOption } from "echarts";
+import { usePersistedState } from "../../shared/navigation/usePersistedState";
 import { cashApi, type CashEntriesQuery, type CashQuery } from "./cashApi";
 import { canQueryCashEntries } from "./cashQueryAccess";
 import { CashFilters } from "./CashFilters";
@@ -25,24 +27,89 @@ const categoryLabels: Record<string, string> = {
 const formatCategoryLabel = (category: string) => categoryLabels[category] ?? category;
 const exclusionLabels: Record<string, string> = { opening: "期初", zero: "零收支", invalid_date: "日期无效", invalid_amount: "金额无效", negative_amount: "负金额", both_directions: "同时有收入与支出", voided: "已作废", pending_review: "待核对", excluded: "不计入资金" };
 
+type CashOverviewPersistedState = {
+  query: CashQuery;
+  presetName: string;
+};
+
+const initialCashOverviewState: CashOverviewPersistedState = {
+  query: { grain: "day" },
+  presetName: "all",
+};
+
+function inferPresetName(query: CashQuery): string {
+  if (!query.date_from && !query.date_to) return "all";
+  const today = dayjs(
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Shanghai",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date()),
+  );
+  const todayStr = today.format("YYYY-MM-DD");
+  if (query.date_to === todayStr) {
+    if (query.date_from === todayStr) return "today";
+    if (query.date_from === today.startOf("month").format("YYYY-MM-DD")) return "month";
+    if (query.date_from === today.startOf("year").format("YYYY-MM-DD")) return "year";
+  }
+  return "custom";
+}
+
+function normalizeCashOverviewState(
+  raw: unknown,
+  fallback: CashOverviewPersistedState,
+): CashOverviewPersistedState {
+  if (!raw || typeof raw !== "object") return fallback;
+  const obj = raw as Record<string, unknown>;
+  const rawQuery = obj.query && typeof obj.query === "object" ? (obj.query as Record<string, unknown>) : undefined;
+  const query: CashQuery = {
+    grain: rawQuery?.grain === "month" ? "month" : "day",
+    ...(typeof rawQuery?.date_from === "string" && rawQuery.date_from ? { date_from: rawQuery.date_from } : {}),
+    ...(typeof rawQuery?.date_to === "string" && rawQuery.date_to ? { date_to: rawQuery.date_to } : {}),
+    ...(typeof rawQuery?.payer === "string" && rawQuery.payer ? { payer: rawQuery.payer } : {}),
+  };
+  const presetName =
+    typeof obj.presetName === "string" && ["all", "today", "month", "year", "custom"].includes(obj.presetName)
+      ? obj.presetName
+      : inferPresetName(query);
+  return { query, presetName };
+}
+
 type CashOverviewProps = { canViewBankAccounts?: boolean; cashAccess?: FieldAccessMap; overviewAccess?: FieldAccessMap; balanceAccess?: FieldAccessMap; canViewBalance?: boolean; canViewJournal?: boolean; canManage: boolean; canAllocate?: boolean; navigate: (path: string) => void };
 export function CashOverview(props: CashOverviewProps) {
   return props.canViewJournal === false ? <BalanceOnlyOverview access={props.balanceAccess} enabled={props.canViewBalance === true} canViewBankAccounts={props.canViewBankAccounts} navigate={props.navigate} /> : <LoadedCashOverview {...props} />;
 }
 function BalanceOnlyOverview({ access, canViewBankAccounts, navigate }: { access?: FieldAccessMap; enabled: boolean; canViewBankAccounts?: boolean; navigate: (path: string) => void }) {
-  const [query, setQuery] = useState<CashQuery>({ grain: "day" });
+  const [persisted, setPersisted] = usePersistedState<CashOverviewPersistedState>(
+    "finance.home.cashOverview",
+    initialCashOverviewState,
+    { normalize: normalizeCashOverviewState },
+  );
+  const { query } = persisted;
+  const setQuery = (next: CashQuery) => setPersisted({ query: next, presetName: inferPresetName(next) });
+  const setPresetName = (presetName: string) => setPersisted((previous) => ({ ...previous, presetName }));
   const dates = canReadField(access, "date_from") && canReadField(access, "date_to");
-  return <section className="cash-overview" aria-label="财务概览"><CashFilters showPresets canFilterDates={dates} canFilterPayer={false} value={query} onChange={setQuery} showGrain={false} />{canViewBankAccounts && <BankAccountBalancePanel dateFrom={dates ? query.date_from : undefined} dateTo={dates ? query.date_to : undefined} navigate={navigate} />}</section>;
+  return <section className="cash-overview" aria-label="财务概览"><CashFilters showPresets presetName={persisted.presetName} onPresetChange={setPresetName} showClear={Boolean(query.date_from || query.date_to)} onClear={() => setPersisted(initialCashOverviewState)} canFilterDates={dates} canFilterPayer={false} value={query} onChange={setQuery} showGrain={false} />{canViewBankAccounts && <BankAccountBalancePanel dateFrom={dates ? query.date_from : undefined} dateTo={dates ? query.date_to : undefined} navigate={navigate} />}</section>;
 }
 function LoadedCashOverview({ canViewBankAccounts = false, cashAccess, overviewAccess, canManage, canAllocate = false, navigate }: CashOverviewProps) {
-  const [query, setQuery] = useState<CashQuery>({ grain: "day" });
+  const [persisted, setPersisted, resetPersisted] = usePersistedState<CashOverviewPersistedState>(
+    "finance.home.cashOverview",
+    initialCashOverviewState,
+    { normalize: normalizeCashOverviewState },
+  );
+  const { query } = persisted;
+  const setQuery = useCallback(
+    (next: CashQuery) => setPersisted({ query: next, presetName: inferPresetName(next) }),
+    [setPersisted],
+  );
   const [drill, setDrill] = useState<{ title: string; query: CashEntriesQuery }>();
   const effectiveQuery = useMemo(() => permittedCashQuery(query, cashAccess, overviewAccess ?? {}), [query, cashAccess, overviewAccess]);
   useEffect(() => {
-    const clear = () => { setDrill(undefined); setQuery({ grain: "day" }); };
+    const clear = () => { setDrill(undefined); resetPersisted(); };
     window.addEventListener(PERMISSIONS_CHANGED_EVENT, clear);
     return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, clear);
-  }, []);
+  }, [resetPersisted]);
   const key = JSON.stringify(effectiveQuery);
   const state = useCashResource(useCallback((signal) => cashApi.overview(effectiveQuery, signal), [effectiveQuery]), key);
   const data = state.data;
@@ -79,8 +146,13 @@ function LoadedCashOverview({ canViewBankAccounts = false, cashAccess, overviewA
   // The journal reads `from`/`to`, so it opens on the period being analysed instead of its own default.
   const journalDates = new URLSearchParams({ ...(effectiveQuery.date_from ? { from: effectiveQuery.date_from } : {}), ...(effectiveQuery.date_to ? { to: effectiveQuery.date_to } : {}) }).toString();
   const journalPath = journalDates ? `/workbench/cash?${journalDates}` : "/workbench/cash";
+  const setPresetName = useCallback(
+    (presetName: string) => setPersisted((previous) => ({ ...previous, presetName })),
+    [setPersisted],
+  );
+  const hasFilters = Boolean(effectiveQuery.date_from || effectiveQuery.date_to || effectiveQuery.payer);
   return <section aria-label="财务概览" className="cash-overview">
-    <CashFilters showPresets canFilterDates={canFilterDates} canFilterPayer={canFilterPayer} showGrain={false} value={effectiveQuery} onChange={(value) => { setQuery(value); setDrill(undefined); }} actions={<><Button onClick={state.reload}>刷新财务数据</Button><Button type={canManage ? "primary" : "default"} onClick={() => navigate(journalPath)}>{canManage ? "维护日记账" : "查看日记账"}</Button></>} />
+    <CashFilters showPresets presetName={persisted.presetName} onPresetChange={setPresetName} showClear={hasFilters} onClear={() => { resetPersisted(); setDrill(undefined); }} canFilterDates={canFilterDates} canFilterPayer={canFilterPayer} showGrain={false} value={effectiveQuery} onChange={(value) => { setQuery(value); setDrill(undefined); }} actions={<><Button onClick={state.reload}>刷新财务数据</Button><Button type={canManage ? "primary" : "default"} onClick={() => navigate(journalPath)}>{canManage ? "维护日记账" : "查看日记账"}</Button></>} />
     <div className="cash-analysis-heading"><div><Typography.Title level={4}>收支分析</Typography.Title><Typography.Text type="secondary">{effectiveQuery.date_from || "最早登记"} 至 {effectiveQuery.date_to || "最新登记"}</Typography.Text></div></div>
     {state.error && <Alert type="error" showIcon title={state.error.message} description={data ? `保留上次成功数据，更新时间 ${new Date(data.computed_at ?? "").toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" })}。` : "财务数据尚未成功读取。"} action={<Button onClick={state.reload}>重试</Button>} />}
     {!data && !state.error && <Spin aria-label="正在读取财务概览" />}

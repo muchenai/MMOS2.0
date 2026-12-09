@@ -1,8 +1,10 @@
 import { amountAllowed } from './amountVisibility';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { RightOutlined } from '@ant-design/icons';
 import { useStickyStack } from '@mmos/ui';
 import { Button, Checkbox, ConfigProvider, Dropdown, Input, Segmented, Space, Table, Tooltip, Typography, type TableColumnsType } from 'antd';
+import { PilotNavigationContext } from '../../shared/navigation/pilotNavigation';
+import { useClampPage, usePersistedState } from '../../shared/navigation/usePersistedState';
 import { ResourceState } from '../projects/ResourceState';
 import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
 import { useWeeklyResource } from './useWeeklyResource';
@@ -26,13 +28,23 @@ const optionalColumns = [
   ['extra_cost', '额外成本（元）'], ['measures', '应对措施'], ['plan_quantity', '下周计划完成量'],
   ['staffing_plan', '下周上人计划'], ['remarks', '补充备注'], ['pmo_comment', 'PMO批注'],
 ];
+const defaultColumns = optionalColumns.slice(0, 8).map(([key]) => key);
+
+function normalizeColumns(raw: unknown, fallback: string[]): string[] {
+  if (Array.isArray(raw) && raw.every(item => typeof item === 'string')) {
+    return raw.filter(key => optionalColumns.some(([allowed]) => allowed === key));
+  }
+  return fallback;
+}
+
 function savedColumns(): string[] {
   try {
     const value: unknown = JSON.parse(sessionStorage.getItem(COLUMN_KEY) ?? 'null');
-    if (Array.isArray(value) && value.every(item => typeof item === 'string')) return value.filter(key => optionalColumns.some(([allowed]) => allowed === key));
+    return normalizeColumns(value, defaultColumns);
   } catch { /* Column preferences are optional. */ }
-  return optionalColumns.slice(0, 8).map(([key]) => key);
+  return defaultColumns;
 }
+
 function savedState(scope: string): { offset: number; search: string; expandedProjects: number[] } {
   try {
     const raw: unknown = JSON.parse(sessionStorage.getItem(RETURN_KEY) ?? '{}');
@@ -46,6 +58,57 @@ function savedState(scope: string): { offset: number; search: string; expandedPr
 
 type ListProps = { groupId?: number; navigate: (path: string) => void; projectId?: number; pmId?: number; start?: string; end?: string; onCountChanged?: (count: number | undefined) => void };
 type Mode = 'ALL' | 'CONFIRMED' | 'UNSUBMITTED' | 'FAILED';
+type ReportView = 'records' | 'groups';
+type PersistedReportsState = {
+  view: ReportView;
+  scope: string;
+  mode: Mode;
+  search: string;
+  offset: number;
+  expandedProjects: number[];
+};
+
+const VALID_MODES: readonly Mode[] = ['ALL', 'CONFIRMED', 'UNSUBMITTED', 'FAILED'];
+const INITIAL_PERSISTED_REPORTS: PersistedReportsState = {
+  view: 'records',
+  scope: '',
+  mode: 'ALL',
+  search: '',
+  offset: 0,
+  expandedProjects: [],
+};
+
+function isMode(value: unknown): value is Mode {
+  return typeof value === 'string' && (VALID_MODES as readonly string[]).includes(value);
+}
+
+function normalizePersistedReports(raw: unknown, fallback: PersistedReportsState): PersistedReportsState {
+  if (!raw || typeof raw !== 'object') return fallback;
+  const candidate = raw as Record<string, unknown>;
+  const view: ReportView = candidate.view === 'records' || candidate.view === 'groups' ? candidate.view : fallback.view;
+  const scope = typeof candidate.scope === 'string' ? candidate.scope : fallback.scope;
+  const mode: Mode = isMode(candidate.mode) ? candidate.mode : fallback.mode;
+  const search = typeof candidate.search === 'string' ? candidate.search : fallback.search;
+  const offset = typeof candidate.offset === 'number' && Number.isSafeInteger(candidate.offset) && candidate.offset >= 0 ? candidate.offset : fallback.offset;
+  const expandedProjects = Array.isArray(candidate.expandedProjects)
+    ? candidate.expandedProjects.filter((id): id is number => typeof id === 'number' && Number.isSafeInteger(id) && id > 0)
+    : fallback.expandedProjects;
+  return { view, scope, mode, search, offset, expandedProjects };
+}
+
+function writeReportStatusParam(nextMode: Mode) {
+  if (typeof window === 'undefined') return;
+  const params = new URLSearchParams(window.location.search);
+  if (nextMode === 'ALL') params.delete('reportStatus');
+  else params.set('reportStatus', nextMode);
+  const query = params.toString();
+  const nextUrl = `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`;
+  const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  if (nextUrl !== currentUrl) {
+    window.history.replaceState(window.history.state, '', nextUrl);
+  }
+}
+
 type ReportRow = WeeklyReport | UnsubmittedReport;
 const reportRowKey = (row: ReportRow) => row.id != null ? `report-${row.id}` : `preview-${row.project_id}-${row.week_start}`;
 type DisplayRow = ReportRow & { history?: DisplayRow[]; historicalPm?: 'same' | 'different' };
@@ -114,31 +177,82 @@ function ReportListSection({ label, children }: { label: string; children: React
 
 export default function WeeklyReportList(props: ListProps) {
   const scope = JSON.stringify([props.projectId, props.pmId, props.start, props.end]);
-  const [view, setView] = useState<'records'|'groups'>('records');
-  const grouped = props.groupId != null || view === 'groups';
+  const [persisted, setPersisted] = usePersistedState<PersistedReportsState>('workbench.reports', INITIAL_PERSISTED_REPORTS, { normalize: normalizePersistedReports });
+  const setView = useCallback((nextView: ReportView) => setPersisted(prev => ({ ...prev, view: nextView })), [setPersisted]);
+  const grouped = props.groupId != null || persisted.view === 'groups';
   return <ConfigProvider tooltip={{ mouseEnterDelay: 0.5 }}>
-    <Segmented aria-label="周报视图" value={grouped ? 'groups' : 'records'} onChange={setView} options={[{ value: 'records', label: '周报明细', disabled: props.groupId != null }, { value: 'groups', label: '按周合计' }]} />
+    <Segmented<ReportView> aria-label="周报视图" value={grouped ? 'groups' : 'records'} onChange={setView} options={[{ value: 'records', label: '周报明细', disabled: props.groupId != null }, { value: 'groups', label: '按周合计' }]} />
     {grouped && <p className="weekly-note">项目成本按所选期间汇总。失败试标期间由公司承担的内部成本从项目成本中扣除。</p>}
-    {grouped ? <WeeklyGroupTotals key={`${scope}:${props.groupId}`} {...props} /> : <ReportLists key={scope} {...props} scope={scope} />}
+    {grouped ? <WeeklyGroupTotals key={`${scope}:${props.groupId}`} {...props} /> : <ReportLists key={scope} {...props} scope={scope} persisted={persisted} setPersisted={setPersisted} />}
   </ConfigProvider>;
 }
 
-function ReportLists(props: ListProps & { scope: string }) {
+function ReportLists(props: ListProps & { scope: string; persisted: PersistedReportsState; setPersisted: Dispatch<SetStateAction<PersistedReportsState>> }) {
+  const pilotContext = useContext(PilotNavigationContext);
+  const inPilot = pilotContext !== null;
   const root = useRef<HTMLDivElement>(null);
   useStickyStack(root, statusLayers);
-  const [mode, setMode] = useState<Mode>(() => { const value = new URLSearchParams(window.location.search).get('reportStatus'); return value === 'CONFIRMED' || value === 'UNSUBMITTED' || value === 'FAILED' ? value : 'ALL'; });
-  const { navigate, projectId, pmId, start, end, scope, onCountChanged } = props;
-  const [offset, setOffset] = useState(() => savedState(scope).offset);
-  const [search, setSearch] = useState(() => savedState(scope).search);
+  const { navigate, projectId, pmId, start, end, scope, onCountChanged, persisted, setPersisted } = props;
+  const [mode, setMode] = useState<Mode>(() => {
+    const value = new URLSearchParams(window.location.search).get('reportStatus');
+    if (value === 'CONFIRMED' || value === 'UNSUBMITTED' || value === 'FAILED') return value;
+    return inPilot ? persisted.mode : 'ALL';
+  });
+  const [offset, setOffset] = useState(() => (inPilot ? (persisted.scope === scope ? persisted.offset : 0) : savedState(scope).offset));
+  const [search, setSearch] = useState(() => (inPilot ? (persisted.scope === scope ? persisted.search : '') : savedState(scope).search));
   const [editing, setEditing] = useState<ReportRow>();
-  const [expandedProjects, setExpandedProjects] = useState(() => savedState(scope).expandedProjects);
+  const [expandedProjects, setExpandedProjects] = useState<number[]>(() => (inPilot ? (persisted.scope === scope ? persisted.expandedProjects : []) : savedState(scope).expandedProjects));
   const singleWeek = sameBusinessWeek(start, end);
   const groupWeeks = !singleWeek && (mode === 'ALL' || mode === 'CONFIRMED');
-  const [selectedColumns, setSelectedColumns] = useState(savedColumns);
+  const [persistedColumns, setPersistedColumns] = usePersistedState<string[]>('workbench.reports.columns', defaultColumns, { normalize: normalizeColumns });
+  const [legacyColumns, setLegacyColumns] = useState<string[]>(savedColumns);
+  const selectedColumns = inPilot ? persistedColumns : legacyColumns;
   function changeColumns(values: string[]) {
-    setSelectedColumns(values);
-    try { sessionStorage.setItem(COLUMN_KEY, JSON.stringify(values)); } catch { /* Keep in-memory preferences when storage is unavailable. */ }
+    if (inPilot) {
+      setPersistedColumns(values);
+    } else {
+      setLegacyColumns(values);
+      try { sessionStorage.setItem(COLUMN_KEY, JSON.stringify(values)); } catch { /* Keep in-memory preferences when storage is unavailable. */ }
+    }
   }
+  useEffect(() => {
+    if (!inPilot) return;
+    writeReportStatusParam(mode);
+  }, [inPilot, mode]);
+  const changeMode = (value: Mode) => {
+    setMode(value);
+    setExpandedProjects([]);
+    setOffset(0);
+    setEditing(undefined);
+    writeReportStatusParam(value);
+    setPersisted(prev => ({ ...prev, scope, mode: value, search, offset: 0, expandedProjects: [] }));
+  };
+  const changeSearch = (value: string) => {
+    setSearch(value);
+    setExpandedProjects([]);
+    setOffset(0);
+    setPersisted(prev => ({ ...prev, scope, mode, search: value, offset: 0, expandedProjects: [] }));
+  };
+  const changeOffset = useCallback((nextOffset: number) => {
+    setOffset(nextOffset);
+    setPersisted(prev => ({ ...prev, scope, offset: nextOffset }));
+  }, [scope, setPersisted]);
+  const toggleExpanded = (projectKey: number, currentlyExpanded: boolean) => {
+    setExpandedProjects(ids => {
+      const next = currentlyExpanded ? ids.filter(id => id !== projectKey) : [...ids, projectKey];
+      setPersisted(prev => ({ ...prev, scope, mode, search, offset, expandedProjects: next }));
+      return next;
+    });
+  };
+  const clearFilters = () => {
+    setMode('ALL');
+    setSearch('');
+    setExpandedProjects([]);
+    setOffset(0);
+    setEditing(undefined);
+    writeReportStatusParam('ALL');
+    setPersisted(prev => ({ ...prev, scope, mode: 'ALL', search: '', offset: 0, expandedProjects: [] }));
+  };
   const serverOffset = singleWeek ? offset : 0;
   const state = useWeeklyResource(useCallback(async (signal: AbortSignal): Promise<{ items: ReportRow[]; total: number }> => {
     const filters = { project_id: projectId, pm_id: pmId, start, end, search };
@@ -164,7 +278,10 @@ function ReportLists(props: ListProps & { scope: string }) {
   const rows = useMemo(() => singleWeek ? (data?.items ?? []) as DisplayRow[] : arrangeWeeks(data?.items ?? [], groupWeeks), [data, singleWeek, groupWeeks]);
   const hasHistory = rows.some(row => row.history?.length);
   const total = singleWeek ? data?.total ?? 0 : rows.length;
-  const currentPage = Math.min(offset / pageSize + 1, Math.max(1, Math.ceil(total / pageSize)));
+  const rawPage = Math.floor(offset / pageSize) + 1;
+  const currentPage = Math.min(rawPage, Math.max(1, Math.ceil(total / pageSize)));
+  const clampToPage = useCallback((nextPage: number) => changeOffset((nextPage - 1) * pageSize), [changeOffset]);
+  useClampPage(data ? total : undefined, rawPage, pageSize, clampToPage, data !== undefined);
   useEffect(() => { onCountChanged?.(data?.total); }, [onCountChanged, data?.total]);
   useEffect(() => {
     const close = () => setEditing(undefined);
@@ -177,17 +294,22 @@ function ReportLists(props: ListProps & { scope: string }) {
     return () => window.clearTimeout(timeout);
   }, [data, reload, editing]);
   function open(row: ReportRow) {
-    try {
-      const query = new URLSearchParams(window.location.search); query.set('tab', 'reports');
-      if (projectId) query.set('project', String(projectId)); else query.delete('project');
-      if (pmId) query.set('pm', String(pmId)); else query.delete('pm');
-      if (start) query.set('start', start); else query.delete('start');
-      if (end) query.set('end', end); else query.delete('end');
-      query.set('reportStatus', mode);
-      sessionStorage.setItem(RETURN_KEY, JSON.stringify({ scope, offset, search, expandedProjects, query: `?${query}` }));
-    } catch { /* Storage is an optional navigation convenience. */ }
+    if (inPilot) {
+      setPersisted(prev => ({ ...prev, scope, mode, search, offset, expandedProjects }));
+    } else {
+      try {
+        const query = new URLSearchParams(window.location.search); query.set('tab', 'reports');
+        if (projectId) query.set('project', String(projectId)); else query.delete('project');
+        if (pmId) query.set('pm', String(pmId)); else query.delete('pm');
+        if (start) query.set('start', start); else query.delete('start');
+        if (end) query.set('end', end); else query.delete('end');
+        query.set('reportStatus', mode);
+        sessionStorage.setItem(RETURN_KEY, JSON.stringify({ scope, offset, search, expandedProjects, query: `?${query}` }));
+      } catch { /* Storage is an optional navigation convenience. */ }
+    }
     navigate(row.id != null ? `/workbench/reports/${row.id}` : `/workbench/projects/${row.project_id}/weeks/${row.week_start}`);
   }
+  const hasActiveFilters = mode !== 'ALL' || search.trim() !== '';
   const columns: TableColumnsType<DisplayRow> = [
       { title: '项目 / PM', key: 'project', fixed: 'left', width: 245, render: (_, row) => {
         if (row.historicalPm === 'same') return null;
@@ -199,7 +321,7 @@ function ReportLists(props: ListProps & { scope: string }) {
             <Button className="weekly-project-link" type="link" onClick={() => open(row)}><span>{row.project_name}</span></Button>
           </Tooltip>
           <div className="weekly-note">{row.pm_name || '未指定PM'} · {row.project_code}</div>
-          {row.history && <button className="weekly-history-toggle" type="button" aria-expanded={expanded} onClick={() => setExpandedProjects(ids => expanded ? ids.filter(id => id !== row.project_id) : [...ids, row.project_id])}>
+          {row.history && <button className="weekly-history-toggle" type="button" aria-expanded={expanded} onClick={() => toggleExpanded(row.project_id, expanded)}>
             <RightOutlined aria-hidden="true" rotate={expanded ? 90 : 0} />历史 {row.history.length} 周{pending > 0 && <span> · {pending} 份未提交</span>}
           </button>}
         </>;
@@ -226,21 +348,21 @@ function ReportLists(props: ListProps & { scope: string }) {
           <Button type="link" onClick={() => setEditing(row)}>{row.id != null ? '修改周报' : '填写周报'}</Button>}
       </Space> },
     ];
-  return <div ref={root} className="weekly-report-groups"><div className="weekly-list-controls"><Segmented<Mode> aria-label="周报状态" value={mode} onChange={value => { setMode(value); setExpandedProjects([]); setOffset(0); setEditing(undefined); }} options={[{ value: 'ALL', label: '全部' }, { value: 'CONFIRMED', label: '已提交' }, { value: 'UNSUBMITTED', label: '未提交' }, { value: 'FAILED', label: '数据或计算异常' }]} /></div>
+  return <div ref={root} className="weekly-report-groups"><div className="weekly-list-controls"><Segmented<Mode> aria-label="周报状态" value={mode} onChange={changeMode} options={[{ value: 'ALL', label: '全部' }, { value: 'CONFIRMED', label: '已提交' }, { value: 'UNSUBMITTED', label: '未提交' }, { value: 'FAILED', label: '数据或计算异常' }]} /></div>
     <ReportListSection label="详细周报">
-    <div className="weekly-report-toolbar"><Space wrap><div className="weekly-list-title"><h3>{{ ALL: '全部周报', CONFIRMED: '已提交周报', UNSUBMITTED: '未提交周报', FAILED: '数据或计算异常周报' }[mode]}</h3><span>共 {state.data?.total ?? '—'} 份周报</span></div><Input aria-label="搜索周报项目" placeholder="项目、经理、业务周或#编号" allowClear value={search} onChange={event => { setSearch(event.target.value); setExpandedProjects([]); setOffset(0); }} /></Space><Space><Dropdown trigger={['click']} popupRender={() => <div className="weekly-column-picker"><p>项目、业务周和操作始终显示</p><Checkbox.Group options={optionalColumns.map(([value, label]) => ({ value, label }))} value={selectedColumns} onChange={changeColumns} /></div>}><Button>显示列</Button></Dropdown><Button onClick={state.reload}>刷新周报</Button></Space></div>
+    <div className="weekly-report-toolbar"><Space wrap><div className="weekly-list-title"><h3>{{ ALL: '全部周报', CONFIRMED: '已提交周报', UNSUBMITTED: '未提交周报', FAILED: '数据或计算异常周报' }[mode]}</h3><span>共 {state.data?.total ?? '—'} 份周报</span></div><Input aria-label="搜索周报项目" placeholder="项目、经理、业务周或#编号" allowClear value={search} onChange={event => changeSearch(event.target.value)} />{hasActiveFilters && <Button onClick={clearFilters}>清除条件</Button>}</Space><Space><Dropdown trigger={['click']} popupRender={() => <div className="weekly-column-picker"><p>项目、业务周和操作始终显示</p><Checkbox.Group options={optionalColumns.map(([value, label]) => ({ value, label }))} value={selectedColumns} onChange={changeColumns} /></div>}><Button>显示列</Button></Dropdown><Button onClick={state.reload}>刷新周报</Button></Space></div>
     {state.data && <WeeklyRefreshWarning error={state.error} />}
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<DisplayRow> sticky rowKey={reportRowKey} dataSource={rows}
       expandable={{ childrenColumnName: 'history', expandIcon: () => null, indentSize: 0,
         expandedRowKeys: rows.filter(row => expandedProjects.includes(row.project_id)).map(reportRowKey) }}
-      rowClassName={row => row.historicalPm ? 'weekly-history-row' : ''} loading={state.loading} scroll={{ x: 1600 }} size="small" pagination={{ current: currentPage, pageSize, total, showSizeChanger: false, onChange: page => setOffset((page - 1) * pageSize), showTotal: total => hasHistory ? `共 ${total} 个项目` : `共 ${total} 份` }} columns={columns.filter(column => ['project', 'week', 'actions'].includes(String(column.key)) || selectedColumns.includes(String(column.key)))} />}
+      rowClassName={row => row.historicalPm ? 'weekly-history-row' : ''} loading={state.loading} scroll={{ x: 1600 }} size="small" pagination={{ current: currentPage, pageSize, total, showSizeChanger: false, onChange: page => changeOffset((page - 1) * pageSize), showTotal: total => hasHistory ? `共 ${total} 个项目` : `共 ${total} 份` }} columns={columns.filter(column => ['project', 'week', 'actions'].includes(String(column.key)) || selectedColumns.includes(String(column.key)))} />}
     {editing && <WeeklySupplementDrawer
       projectId={editing.project_id} projectName={editing.project_name}
       {...(editing.id != null ? { report: editing } : { preview: editing })}
       onClose={() => setEditing(undefined)}
       onSaved={() => {
         setEditing(undefined);
-        if (singleWeek && editing.id == null && mode === 'UNSUBMITTED' && offset > 0 && data?.items.length === 1) setOffset(offset - pageSize);
+        if (singleWeek && editing.id == null && mode === 'UNSUBMITTED' && offset > 0 && data?.items.length === 1) changeOffset(offset - pageSize);
         else state.reload();
       }}
     />}

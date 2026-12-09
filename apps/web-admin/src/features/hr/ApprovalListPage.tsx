@@ -1,6 +1,6 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { DateInput, EntityListPage, FilterPanel, SummaryCards, clickableRow } from '@mmos/ui';
-import { Alert, Button, DatePicker, Input, Select, Table, Tag } from 'antd';
+import { Alert, Button, DatePicker, Select, Table, Tag } from 'antd';
 import dayjs from 'dayjs';
 import type { Schema } from '../projects/api';
 import { ResourceState } from '../projects/ResourceState';
@@ -13,13 +13,36 @@ import { approvalCategoryPath, clearApprovalReturnPath, hasApprovalCategoryPage,
 import { AttendanceApprovalBackfillModal } from './AttendanceApprovalBackfillModal';
 import { formSummary } from './approvalFormDetail';
 import { usePilotFilters, type HrFilterSlot } from '../../shared/navigation/pilotNavigation';
-import { usePersistedListState } from '../../shared/navigation/listFilterPersistence';
+import { ControlledSearchInput } from '../../shared/navigation/ControlledSearchInput';
+import { useClampPage, usePersistedEntityState, usePersistedState } from '../../shared/navigation/usePersistedState';
 import './approval-list.css';
 
 const filterSlots: Partial<Record<NonNullable<ApprovalQuery['approval_type']>, HrFilterSlot>> = {
   PROBATION_CONVERSION: 'hrProbation', POSITION_TRANSFER: 'hrTransfer', RESIGNATION: 'hrResignation',
 };
 
+const DEFAULT_APPROVAL_QUERY: ApprovalQuery = { q: '', offset: 0, limit: 20 };
+
+function normalizeApprovalQuery(raw: unknown, fallback: ApprovalQuery): ApprovalQuery {
+  if (!raw || typeof raw !== 'object') return fallback;
+  const candidate = raw as Partial<ApprovalQuery>;
+  const limit = typeof candidate.limit === 'number' && Number.isInteger(candidate.limit) && candidate.limit > 0 ? candidate.limit : 20;
+  const offset = typeof candidate.offset === 'number' && Number.isInteger(candidate.offset) && candidate.offset >= 0 ? candidate.offset : 0;
+  const next: ApprovalQuery = {
+    q: typeof candidate.q === 'string' ? candidate.q : '',
+    offset,
+    limit,
+  };
+  if (typeof candidate.approval_type === 'string') next.approval_type = candidate.approval_type;
+  if (typeof candidate.form_kind === 'string' && candidate.form_kind) next.form_kind = candidate.form_kind;
+  if (typeof candidate.feishu_status === 'string') next.feishu_status = candidate.feishu_status;
+  if (typeof candidate.erp_status === 'string') next.erp_status = candidate.erp_status;
+  if (typeof candidate.received_from === 'string' && candidate.received_from) next.received_from = candidate.received_from;
+  if (typeof candidate.received_to === 'string' && candidate.received_to) next.received_to = candidate.received_to;
+  if (typeof candidate.occurred_from === 'string' && candidate.occurred_from) next.occurred_from = candidate.occurred_from;
+  if (typeof candidate.occurred_to === 'string' && candidate.occurred_to) next.occurred_to = candidate.occurred_to;
+  return next;
+}
 const READ_ONLY_APPROVAL_TYPES = new Set<NonNullable<ApprovalQuery['approval_type']>>([
   'BUSINESS_TRIP',
   'REMOTE_WORK',
@@ -100,6 +123,7 @@ export function ApprovalTable({
   onPage,
   sticky = false,
   approvalType,
+  embedded = false,
 }: {
   sticky?: boolean;
   data: Schema['ApprovalDisplayPage'];
@@ -107,6 +131,7 @@ export function ApprovalTable({
   page?: number;
   onPage?: (page: number) => void;
   approvalType?: ApprovalQuery['approval_type'];
+  embedded?: boolean;
 }) {
   const isReadOnlyCategory = Boolean(approvalType && READ_ONLY_APPROVAL_TYPES.has(approvalType));
   const showForm = data.items.some(row => row.form_detail) || isReadOnlyCategory || approvalType === 'PERSONAL_INFO_CHANGE';
@@ -160,11 +185,13 @@ export function ApprovalTable({
       pagination={{ current: page, pageSize: 20, total: data.count, showSizeChanger: false, onChange: onPage }}
       onRow={row =>
         clickableRow(() => {
-          const targetCategory = approvalType ?? row.approval_type;
-          if (hasApprovalCategoryPage(targetCategory)) {
-            rememberApprovalReturnPath(approvalCategoryPath(targetCategory));
-          } else {
-            clearApprovalReturnPath();
+          if (!embedded) {
+            const targetCategory = approvalType ?? row.approval_type;
+            if (hasApprovalCategoryPage(targetCategory)) {
+              rememberApprovalReturnPath(approvalCategoryPath(targetCategory));
+            } else {
+              clearApprovalReturnPath();
+            }
           }
           navigate(approvalPath(row.instance_code));
         })
@@ -175,57 +202,92 @@ export function ApprovalTable({
 }
 export function ApprovalListPage({ navigate, personId, embedded = false, approvalType, title = '人事审批', description }: { navigate: (path: string) => void; personId?: number; embedded?: boolean; approvalType?: ApprovalQuery['approval_type']; title?: string; description?: string }) {
   const filterSlot = approvalType ? filterSlots[approvalType] : undefined;
-  // Top-level categories with pilot slots reuse account memory; other standalone
-  // typed categories persist per route key in sessionStorage so back-navigation restores filters.
-  const rememberPilot = !!filterSlot && !embedded && personId === undefined;
-  const rememberStandalone = Boolean(approvalType && !filterSlot && !embedded && personId === undefined);
-  const [localQuery, setLocalQuery] = usePersistedListState<ApprovalQuery>(
-    `hr:approvals:${approvalType ?? 'all'}`,
-    { q: '', offset: 0, limit: 20 },
-    { enabled: rememberStandalone },
+  const isPilotStandalone = Boolean(filterSlot && !embedded && personId === undefined);
+  const isOtherStandalone = Boolean(approvalType && !filterSlot && !embedded && personId === undefined);
+  const isEmbeddedPerson = Boolean(embedded && personId !== undefined);
+  const [pilotQuery, setPilotQuery] = usePilotFilters(filterSlot ?? 'hrTransfer', isPilotStandalone);
+  const [categoryQuery, setCategoryQuery] = usePersistedState<ApprovalQuery>(
+    `hr.approvals.${approvalType ?? 'generic'}`,
+    DEFAULT_APPROVAL_QUERY,
+    { enabled: isOtherStandalone, normalize: normalizeApprovalQuery },
   );
-  const [savedQuery, setSavedQuery] = usePilotFilters(filterSlot ?? 'hrTransfer');
-  const query: ApprovalQuery = rememberPilot ? savedQuery : localQuery;
+  const [personQuery, setPersonQuery] = usePersistedEntityState<ApprovalQuery>(
+    'detail.person.approvals',
+    personId,
+    DEFAULT_APPROVAL_QUERY,
+    { enabled: isEmbeddedPerson, normalize: normalizeApprovalQuery },
+  );
+  const [localQuery, setLocalQuery] = useState<ApprovalQuery>(DEFAULT_APPROVAL_QUERY);
+  const query: ApprovalQuery = isPilotStandalone
+    ? pilotQuery
+    : isOtherStandalone
+      ? categoryQuery
+      : isEmbeddedPerson
+        ? personQuery
+        : localQuery;
   const setQuery = useCallback(
     (updater: (value: ApprovalQuery) => ApprovalQuery) => {
-      if (rememberPilot) {
-        setSavedQuery(updater);
-        return;
+      if (isPilotStandalone) {
+        setPilotQuery(updater);
+      } else if (isOtherStandalone) {
+        setCategoryQuery(updater);
+      } else if (isEmbeddedPerson) {
+        setPersonQuery(updater);
+      } else {
+        setLocalQuery(updater);
       }
-      setLocalQuery(updater);
     },
-    [rememberPilot, setSavedQuery, setLocalQuery],
+    [isPilotStandalone, isOtherStandalone, isEmbeddedPerson, setPilotQuery, setCategoryQuery, setPersonQuery],
   );
-  const searchScopeKey = `${approvalType ?? 'all'}:${query.q ?? ''}`;
-  const [searchDraft, setSearchDraft] = useState<{ key: string; value: string }>();
-  const search = searchDraft?.key === searchScopeKey ? searchDraft.value : (query.q ?? '');
   const attendance = approvalType === 'LEAVE' || approvalType === 'OVERTIME';
   const isReadOnlyCategory = Boolean(approvalType && READ_ONLY_APPROVAL_TYPES.has(approvalType));
   const state = useResource(useCallback((signal: AbortSignal) => hrApi.approvals({ ...query, person_id: personId, ...(approvalType ? { approval_type: approvalType } : {}) }, signal), [query, personId, approvalType]), { refreshOnPermissionsChanged: true });
+  const currentPage = Math.floor((query.offset ?? 0) / 20) + 1;
+  const handleClampPage = useCallback((nextPage: number) => {
+    const nextOffset = (nextPage - 1) * 20;
+    setQuery(value => ((value.offset ?? 0) === nextOffset ? value : { ...value, offset: nextOffset }));
+  }, [setQuery]);
+  useClampPage(state.data?.count, currentPage, 20, handleClampPage);
   const sync = useMutation(state.deny);
   const [backfillOpen, setBackfillOpen] = useState(false);
   const formKindLabel = (approvalType && FORM_KIND_LABELS[approvalType]) || '表单选项';
   const formKindOptions = state.data?.form_kind_options ?? [];
   const visibleFormKindOptions = [...new Set(query.form_kind ? [query.form_kind, ...formKindOptions] : formKindOptions)];
   const update = (patch: Partial<ApprovalQuery>) => setQuery((value: ApprovalQuery) => ({ ...value, offset: 0, ...patch }));
-  const filters = <div className="hr-approval-filters"><FilterPanel>
-    <Input.Search
-      allowClear
+  const selectedMonth = useMemo(() => {
+    if (!query.occurred_from || !query.occurred_to) return null;
+    const start = dayjs(query.occurred_from);
+    if (!start.isValid()) return null;
+    if (
+      query.occurred_from === start.startOf('month').format('YYYY-MM-DD') &&
+      query.occurred_to === start.endOf('month').format('YYYY-MM-DD')
+    ) {
+      return start;
+    }
+    return null;
+  }, [query.occurred_from, query.occurred_to]);
+  const hasFilters = Boolean(
+    query.q ||
+    (!approvalType && query.approval_type) ||
+    (approvalType !== 'RESIGNATION' && query.form_kind) ||
+    query.feishu_status ||
+    (!isReadOnlyCategory && query.erp_status) ||
+    query.received_from ||
+    query.received_to ||
+    query.occurred_from ||
+    query.occurred_to,
+  );
+  const filters = <div className="hr-approval-filters"><FilterPanel onClear={hasFilters ? () => setQuery(() => DEFAULT_APPROVAL_QUERY) : undefined}>
+    <ControlledSearchInput
       aria-label="搜索审批"
       placeholder="审批编号、工号或姓名"
       maxLength={128}
-      value={search}
-      onChange={event => {
-        const value = event.target.value;
-        setSearchDraft({ key: searchScopeKey, value });
-        if (!value && query.q) update({ q: '' });
-      }}
-      onSearch={q => {
-        setSearchDraft(undefined);
-        update({ q });
-      }}
+      value={query.q ?? ''}
+      trim={false}
+      submitOnEmptyChange
+      onSearch={q => update({ q })}
     />
-    {!approvalType && <Select aria-label="审批类型" placeholder="审批类型" value={localQuery.approval_type} allowClear style={{ minWidth: 140 }} options={typeOptions.map(value => ({ value, label: enumLabel('hrApprovalType', value) }))} onChange={approval_type => update({ approval_type, form_kind: undefined })} />}
+    {!approvalType && <Select aria-label="审批类型" placeholder="审批类型" value={query.approval_type} allowClear style={{ minWidth: 140 }} options={typeOptions.map(value => ({ value, label: enumLabel('hrApprovalType', value) }))} onChange={approval_type => update({ approval_type, form_kind: undefined })} />}
     {approvalType !== 'RESIGNATION' && visibleFormKindOptions.length > 0 && (
       <Select
         aria-label={formKindLabel}
@@ -243,7 +305,7 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
     {!embedded && <Button loading={sync.pending} onClick={() => void sync.run(hrApi.syncApprovals, () => { state.reload(); })}>同步飞书记录</Button>}
     {!embedded && attendance && <Button onClick={() => setBackfillOpen(true)}>补读历史审批</Button>}
     {attendance ? <>
-      <DatePicker aria-label="审批实际发生月份" picker="month" onChange={value => update({ occurred_from: value?.startOf('month').format('YYYY-MM-DD'), occurred_to: value?.endOf('month').format('YYYY-MM-DD') })} />
+      <DatePicker aria-label="审批实际发生月份" picker="month" value={selectedMonth} onChange={value => update({ occurred_from: value?.startOf('month').format('YYYY-MM-DD'), occurred_to: value?.endOf('month').format('YYYY-MM-DD') })} />
       <DatePicker.RangePicker aria-label="审批实际发生日期区间" value={query.occurred_from && query.occurred_to ? [dayjs(query.occurred_from), dayjs(query.occurred_to)] : undefined} onChange={value => update({ occurred_from: value?.[0]?.format('YYYY-MM-DD'), occurred_to: value?.[1]?.format('YYYY-MM-DD') })} />
     </> : <>
       <label className="hr-approval-date-field">接收日期起<DateInput aria-label="接收日期起" value={query.received_from ?? ''} onChange={value => update({ received_from: value || undefined })} /></label>
@@ -261,7 +323,7 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
     )}
     {!!state.data.read_failures && <Alert type="warning" title="部分审批读取失败，当前结果可能尚未完整" />}
     {!!state.data.pending_reads && <Alert type="info" title="部分审批正在读取" />}
-    <ApprovalTable sticky={!embedded} approvalType={approvalType} data={state.data} navigate={navigate} page={(query.offset ?? 0) / 20 + 1} onPage={page => update({ offset: (page - 1) * 20 })} />
+    <ApprovalTable sticky={!embedded} embedded={embedded} approvalType={approvalType} data={state.data} navigate={navigate} page={currentPage} onPage={page => update({ offset: (page - 1) * 20 })} />
     {!embedded && attendance && backfillOpen && (
       <AttendanceApprovalBackfillModal
         open

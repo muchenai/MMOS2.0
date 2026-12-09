@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Alert, Button, Descriptions, Form, Modal, Space, Typography, type ButtonProps } from "antd";
 import dayjs from "dayjs";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
+import { spaLinkProps } from "../../shared/navigation/spaLink";
 import type { Project } from "../projects/api";
 import { useMutation } from "../projects/useResource";
 import { initialTaxFields, syncTaxFormOnChange, taxValues } from "./validation";
@@ -99,7 +100,7 @@ export function AcceptanceV2Actions({ batch, navigate, onChanged, onDenied }: { 
   const mutation = useMutation(onDenied);
   const act = (action: "submit" | "withdraw" | "retry-billing") => void mutation.run(() => action === "submit" ? settlementApi.submit(batch.acceptance_id, { version: batch.version }) : action === "withdraw" ? settlementApi.withdraw(batch.acceptance_id, { version: batch.version }) : settlementApi.retryBilling(batch.acceptance_id, { version: batch.version }), onChanged);
   return <Space wrap>
-    {batch.approval_group_id && <a href={`/acceptance-groups/${batch.approval_group_id}`}>查看合并组</a>}
+    {batch.approval_group_id && <a {...spaLinkProps(`/acceptance-groups/${batch.approval_group_id}`, navigate)}>查看合并组</a>}
     {batch.can_review && batch.review_todo_id && <Button type="link" onClick={() => { const path = `/todos/${batch.review_todo_id}`; if (navigate) navigate(path); else window.location.assign(path); }}>审核验收</Button>}
     {batch.can_edit && <AcceptanceV2Editor batch={batch} projectId={batch.project_id} acceptanceSource={batch.source} onChanged={onChanged} onDenied={onDenied} />}
     {batch.can_submit && <Button loading={mutation.pending} disabled={mutation.pending} onClick={() => act("submit")}>提交验收</Button>}

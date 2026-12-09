@@ -12,6 +12,7 @@ import { hrApi } from './api';
 import { formDetailRows } from './approvalFormDetail';
 import { canReadChanges } from './permissions';
 import { approvalCategoryPath, approvalDetailTitle, clearApprovalReturnPath, hasApprovalCategoryPage, HR_APPROVAL_ROOT, lastApprovalReturnPath, rememberApprovalReturnPath } from './approvalSections';
+import { useReturnOrigin } from '../../shared/navigation/pilotNavigation';
 
 const metadataErrorLabels: Record<string, string> = {
   approval_detail_invalid: '飞书审批详情格式异常，暂无法解析展示信息',
@@ -117,8 +118,17 @@ export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { i
   const returnTarget = row
     ? (hasApprovalCategoryPage(row.approval_type) ? approvalCategoryPath(row.approval_type) : HR_APPROVAL_ROOT)
     : (lastApprovalReturnPath() ?? HR_APPROVAL_ROOT);
+  const encodedOrigin = useReturnOrigin(`hr-approval:${encodeURIComponent(instanceCode)}`);
+  const rawOrigin = useReturnOrigin(`hr-approval:${instanceCode}`);
+  const origin = encodedOrigin ?? rawOrigin;
+  const backTarget =
+    origin && /^\/people\/[1-9]\d*$/.test(origin.pathname)
+      ? { label: '返回人员详情', path: origin.path }
+      : origin && /^\/personnel-changes\/[1-9]\d*$/.test(origin.pathname)
+        ? { label: '返回人事异动', path: origin.path }
+        : { label: '返回审批列表', path: returnTarget };
   const detailTitle = approvalDetailTitle(row?.approval_type ?? lastApprovalReturnPath());
-  return <div className="hr-detail-page" style={{ overflowWrap: 'anywhere' }}><ObjectDetailPage title={detailTitle} back={{ label: '返回审批列表', onClick: () => navigate(returnTarget) }}
+  return <div className="hr-detail-page" style={{ overflowWrap: 'anywhere' }}><ObjectDetailPage title={detailTitle} back={{ label: backTarget.label, onClick: () => navigate(backTarget.path) }}
     actions={row?.can_retry_execution && canOperate(capabilities, 'integration.configure_hr_approvals') ? <RetryExecution key={row.instance_code} instanceCode={row.instance_code} reload={state.reload} deny={state.deny} /> : undefined}>
     {!row ? <ResourceState error={state.error} reload={state.reload} /> : <>
       {row.erp_status === 'OBSERVED' && <p className="ant-typography-secondary">{isLifecycle ? '仅观察，未变更人事资料。' : '只读审批记录，仅作查看留存，不变更人员主库。'}</p>}

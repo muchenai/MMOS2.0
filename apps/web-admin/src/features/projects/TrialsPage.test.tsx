@@ -1,3 +1,5 @@
+import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
+import { fillDateInput } from "../../test/dateInput";
 import { legacyCapabilities } from "../../test/fixtures";
 import { Suspense } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -440,15 +442,24 @@ it.each([403, 404, 500])("clears old detail when a newly opened trial returns %s
 
 it("searches all trial records and preserves filters when returning", async () => {
   get.mockResolvedValue(ok({ count: 1, items: [trialItem] }));
-  const view = render(<TrialsList navigate={vi.fn()} />);
+  const view = render(
+    <PilotNavigationProvider path="/trials" userId={7}>
+      <TrialsList navigate={vi.fn()} />
+    </PilotNavigationProvider>,
+  );
   await screen.findByText("合成试标项目");
   const input = screen.getByRole("searchbox", { name: "搜索试标" });
   fireEvent.change(input, { target: { value: "AC2026" } });
   fireEvent.keyDown(input, { key: "Enter", code: "Enter", charCode: 13 });
   await waitFor(() => expect(get).toHaveBeenLastCalledWith("/api/v1/annotation-projects/trials", expect.objectContaining({params: {query: expect.objectContaining({ search: "AC2026", offset: 0 })}})));
   view.unmount();
-  render(<TrialsList navigate={vi.fn()} />);
+  render(
+    <PilotNavigationProvider path="/trials" userId={7}>
+      <TrialsList navigate={vi.fn()} />
+    </PilotNavigationProvider>,
+  );
   await waitFor(() => expect(get).toHaveBeenLastCalledWith("/api/v1/annotation-projects/trials", expect.objectContaining({params: {query: expect.objectContaining({ search: "AC2026" })}})));
+  expect(screen.getByRole("searchbox", { name: "搜索试标" })).toHaveValue("AC2026");
   expect(screen.queryByLabelText("试标中数量")).not.toBeInTheDocument();
 });
 
@@ -495,4 +506,45 @@ it("combines multi-select trial filters before pagination, including later serve
   expect(data.count).toBe(4);
   expect(data.items.map(item => item.trial_id)).toEqual([151, 143, 51, 49]);
   expect(get).toHaveBeenCalledTimes(5);
+});
+
+it("preserves toolbar search when resetting modal filters and shows filtered empty text", async () => {
+  get.mockImplementation((path: string) => Promise.resolve(ok(
+    path.includes("filter-options")
+      ? { items: [{ value: "4", label: "客户甲" }] }
+      : { count: 0, items: [] },
+  )));
+  const renderList = () => (
+    <PilotNavigationProvider path="/trials" userId={7}>
+      <TrialsList navigate={vi.fn()} />
+    </PilotNavigationProvider>
+  );
+  const view = render(renderList());
+  await screen.findByText("暂无试标");
+
+  const input = screen.getByRole("searchbox", { name: "搜索试标" });
+  fireEvent.change(input, { target: { value: "关键词" } });
+  fireEvent.keyDown(input, { key: "Enter", code: "Enter", keyCode: 13 });
+  expect(await screen.findByText("没有符合条件的试标")).toBeInTheDocument();
+
+  // Open modal, set a date filter, apply, then reset modal filters — toolbar search must remain!
+  fireEvent.click(screen.getByRole("button", { name: /^筛\s*选$/ }));
+  const dialog = within(await screen.findByRole("dialog", { name: "试标筛选" }));
+  fillDateInput(dialog.getByLabelText("开始日期起"), "2026-10-01");
+  fireEvent.click(dialog.getByRole("button", { name: "应用筛选" }));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(
+    "/api/v1/annotation-projects/trials",
+    expect.objectContaining({ params: { query: expect.objectContaining({ search: "关键词", started_from: "2026-10-01" }) } }),
+  ));
+
+  fireEvent.click(screen.getByRole("button", { name: /^筛\s*选$/ }));
+  const reopened = within(await screen.findByRole("dialog", { name: "试标筛选" }));
+  fireEvent.click(reopened.getByRole("button", { name: /重\s*置/ }));
+  fireEvent.click(reopened.getByRole("button", { name: "应用筛选" }));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(
+    "/api/v1/annotation-projects/trials",
+    expect.objectContaining({ params: { query: { offset: 0, limit: 20, search: "关键词" } } }),
+  ));
+  expect(sessionStorage.getItem("trial-list-filters")).toBeNull();
+  view.unmount();
 });

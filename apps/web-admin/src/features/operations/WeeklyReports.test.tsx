@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { ConfigProvider } from 'antd';
 import type { PropsWithChildren } from 'react';
 import { AppProviders as ApplicationProviders } from '../../app/AppProviders';
+import { PilotNavigationProvider } from '../../shared/navigation/PilotNavigationProvider';
 import { ApiError } from '../projects/api';
 import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
 import WeeklySupplementDrawer from './WeeklySupplementDrawer';
@@ -55,12 +56,13 @@ it('backfills the displayed historical week and explains inclusion without chang
   fireEvent.change(screen.getByLabelText('应对措施'), { target: { value: '核对源表' } });
   fireEvent.click(screen.getByRole('button', { name: '提交周报' }));
   await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ project_id: 7, week_start: '2026-10-23' })));
-  await waitFor(() => expect(navigate).toHaveBeenCalledWith('/workbench/reports/1'));
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith('/workbench/reports/1', { replace: true }));
 });
 
 beforeEach(() => {
   vi.resetAllMocks();
   sessionStorage.clear();
+  window.history.replaceState({}, '', '/');
   outputMocks.job.mockRejectedValue(new ApiError(403, '无权读取产出任务'));
   mocks.detail.mockResolvedValue(report);
   mocks.list.mockResolvedValue({ items: [report], total: 21 });
@@ -845,4 +847,66 @@ it.each([[true, false], [false, true], [true, true]])('separates quote visibilit
   }
   if (canViewQuote && canViewValue) expect(tables.getByText('918.45')).toBeVisible();
   else expect(tables.queryByText('918.45')).not.toBeInTheDocument();
+});
+
+it('syncs reportStatus in URL on mode change so changing top-level scope never reverts to stale URL mode', async () => {
+  window.history.replaceState({}, '', '/?tab=reports&reportStatus=CONFIRMED');
+  const view = render(
+    <AppProviders>
+      <PilotNavigationProvider userId={1} path="/">
+        <WeeklyReportList navigate={vi.fn()} projectId={7} start="2026-10-23" end="2026-10-29" />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  await screen.findByText('甲项目');
+  expect(screen.getByRole('heading', { name: '已提交周报' })).toBeVisible();
+  fireEvent.click(screen.getByRole('radio', { name: '未提交' }));
+  await waitFor(() => expect(new URLSearchParams(window.location.search).get('reportStatus')).toBe('UNSUBMITTED'));
+  view.rerender(
+    <AppProviders>
+      <PilotNavigationProvider userId={1} path="/">
+        <WeeklyReportList navigate={vi.fn()} projectId={8} start="2026-10-23" end="2026-10-29" />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  await waitFor(() => expect(screen.getByRole('heading', { name: '未提交周报' })).toBeVisible());
+  fireEvent.click(screen.getByRole('button', { name: '清除条件' }));
+  await waitFor(() => expect(screen.getByRole('heading', { name: '全部周报' })).toBeVisible());
+  expect(new URLSearchParams(window.location.search).get('reportStatus')).toBeNull();
+});
+
+it('returns from weekly report detail and preview to their real navigation origin and persists active detail tab', async () => {
+  const navigate = vi.fn();
+  window.history.replaceState({}, '', '/todos?todo_category=OPERATING');
+  const view = render(
+    <AppProviders>
+      <PilotNavigationProvider userId={1} path="/todos">
+        <div />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  window.history.replaceState({}, '', '/workbench/reports/1');
+  view.rerender(
+    <AppProviders>
+      <PilotNavigationProvider userId={1} path="/workbench/reports/1" previousLocation="/todos?todo_category=OPERATING">
+        <WeeklyReportDetail id={1} navigate={navigate} />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  await screen.findByText('甲项目');
+  fireEvent.click(screen.getByRole('tab', { name: '财务与记录' }));
+  expect(screen.getByRole('tab', { name: '财务与记录' })).toHaveAttribute('aria-selected', 'true');
+  fireEvent.click(screen.getByRole('button', { name: '返回待办中心' }));
+  expect(navigate).toHaveBeenCalledWith('/todos?todo_category=OPERATING');
+  view.unmount();
+
+  // Remounting report #1 restores the persisted sub-tab.
+  render(
+    <AppProviders>
+      <PilotNavigationProvider userId={1} path="/workbench/reports/1">
+        <WeeklyReportDetail id={1} navigate={vi.fn()} />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  expect(await screen.findByRole('tab', { name: '财务与记录' })).toHaveAttribute('aria-selected', 'true');
 });

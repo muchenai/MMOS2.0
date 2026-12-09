@@ -2,6 +2,8 @@ import { legacyCapabilities } from "../../test/fixtures";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
+import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
+import { clearAllPersistedPageStates } from "../../shared/navigation/pageStateStore";
 import { OrganizationPage } from "./OrganizationPage";
 
 const { get, post, patch } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn() }));
@@ -10,6 +12,8 @@ const ok = (data: unknown) => ({ data, response: new Response() });
 const capabilities = { ...legacyCapabilities, permissions_mode: "GRANULAR" as const, operations: Object.fromEntries(["view_departments", "view_positions", "view_work_locations", "edit_work_location", "create_department", "create_position", "delete_position", "set_department_status", "set_position_status"].map((action) => [`organization.${action}`, true])) };
 
 beforeEach(() => {
+  clearAllPersistedPageStates();
+  window.history.replaceState(null, "", "/organization");
   vi.resetAllMocks();
   get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/department-options") ? [{ id: 1, name: "本公司", company_id: 1, kind: "COMPANY", version: 0 }] : [])));
   post.mockResolvedValue(ok({ organization_id: 1 }));
@@ -101,6 +105,33 @@ it("shows company positions regardless of the selected department without depart
   } finally {
     window.history.replaceState(null, "", "/");
   }
+});
+
+it("persists active tab and department search across unmount and mirrors ?department= URL", async () => {
+  get.mockImplementation((path: string) => Promise.resolve(ok(
+    path.endsWith("/department-options")
+      ? [{ id: 1, name: "本公司", company_id: 1, kind: "COMPANY", version: 0 }]
+      : path.endsWith("/departments")
+        ? [{ organization_id: 9, organization_code: "D9", organization_name: "研发部", parent_id: 1, company_id: 1, company_name: "本公司", status: "ACTIVE", version: 0 }]
+        : [{ position_id: 1, position_code: "P1", position_name: "工程师", organization_id: null, company_id: 1, company_name: "本公司", status: "ACTIVE", version: 0 }],
+  )));
+  const renderOrg = (show: boolean, userId = 1) => (
+    <AppProviders>
+      <PilotNavigationProvider key={userId} path={show ? "/organization" : "/people"} userId={userId}>
+        {show ? <OrganizationPage capabilities={capabilities} /> : <div data-testid="away" />}
+      </PilotNavigationProvider>
+    </AppProviders>
+  );
+  const view = render(renderOrg(true, 1));
+  await screen.findByRole("cell", { name: "研发部" });
+  fireEvent.click(screen.getByRole("tab", { name: "职位" }));
+  expect(screen.getByRole("tab", { name: "职位" })).toHaveAttribute("aria-selected", "true");
+  view.rerender(renderOrg(false, 1));
+  expect(screen.getByTestId("away")).toBeInTheDocument();
+  view.rerender(renderOrg(true, 1));
+  expect(await screen.findByRole("tab", { name: "职位" })).toHaveAttribute("aria-selected", "true");
+  view.rerender(renderOrg(true, 2));
+  expect(await screen.findByRole("tab", { name: "部门" })).toHaveAttribute("aria-selected", "true");
 });
 
 it("renders departments in a left-tree right-table split, shows company column, and filters subtree in place", async () => {

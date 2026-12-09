@@ -9,6 +9,7 @@ import { enumLabel } from '../../shared/presentation/enumPresentation';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { approvalPath, hrApi } from './api';
 import { canReadApprovals, canReleasePastChange } from './permissions';
+import { useReturnOrigin } from '../../shared/navigation/pilotNavigation';
 
 const fields: { key: keyof Schema['PersonnelChangeSummary']; label: string }[] = [
   { key: 'company_name', label: '公司' },
@@ -27,9 +28,16 @@ export function PersonnelChangeDetailPage({ id, capabilities, navigate }: { id: 
   const sourceApproval = row?.source_instance_code && canReadApprovals(capabilities)
     ? approvalPath(row.source_instance_code)
     : null;
-  const back = sourceApproval
-    ? { label: '返回来源审批', onClick: () => navigate(sourceApproval) }
-    : { label: row ? '返回人员详情' : '返回人员主库', onClick: () => navigate(row ? `/people/${row.person_id}` : '/people') };
+  const origin = useReturnOrigin(`personnel-change:${id}`);
+  const back = origin?.pathname === '/personnel-changes'
+    ? { label: '返回人事变动', onClick: () => navigate(origin.path) }
+    : origin && /^\/people\/[1-9]\d*$/.test(origin.pathname)
+      ? { label: '返回人员详情', onClick: () => navigate(origin.path) }
+      : origin && origin.pathname.startsWith('/hr-approvals/')
+        ? { label: '返回来源审批', onClick: () => navigate(origin.path) }
+        : sourceApproval
+          ? { label: '返回来源审批', onClick: () => navigate(sourceApproval) }
+          : { label: row ? '返回人员详情' : '返回人员主库', onClick: () => navigate(row ? `/people/${row.person_id}` : '/people') };
   const missingText = row?.status === 'WAITING' ? '待生效时确认' : '历史未采集';
   const display = (key: keyof Schema['PersonnelChangeSummary'], value: string | number | null) => value === null ? missingText : key === 'employment_status' ? enumLabel('employment', String(value)) : key === 'probation_status' ? enumLabel('probation', String(value)) : value;
   return (

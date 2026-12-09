@@ -51,10 +51,33 @@ def test_rejected_type_preserves_fact_but_excludes_it_until_valid_observation(
 
 
 def test_type_error_business_key_excludes_retained_multiline_facts(sync_fixture):
+    from modules.annotation.models import OutputPersonType
+    from modules.annotation.use_cases import output_person_type_settings as settings_service
+    from modules.annotation.use_cases.output_person_type_registry import registry_snapshot
+    from modules.iam.models import User
+
     f = sync_fixture
-    f.sync([f.row(产出量="10"), f.row(产出量="20")])
+    f.sync(
+        [
+            f.row(工号="", 姓名="外部甲", 人员类型="兼职", 产出量="10"),
+            f.row(工号="", 姓名="外部甲", 人员类型="兼职", 产出量="20"),
+        ]
+    )
     facts = list(ProjectOutputFact.objects.all())
-    rejected = f.sync([f.row(人员类型="Unknown")])
+    admin = User.objects.create(username="type-rejection-admin", is_superuser=True)
+    item = OutputPersonType.objects.get(billing_key="兼职")
+    settings_service.update_output_person_type(
+        admin,
+        item.pk,
+        name=item.name,
+        aliases=[],
+        enabled=False,
+        notes="",
+        version=item.version,
+        registry_version=registry_snapshot()["version"],
+    )
+    rejected = f.sync([f.row(工号="", 姓名="外部甲", 人员类型="兼职", 产出量="15")])
+    assert rejected.row_errors.get().code == "person_type_disabled"
     assert rejected.row_errors.get().source_record_key == facts[0].business_key
     issues = rejected_number_issues(
         f.project, f.config.logical_source_id, date(2026, 10, 1), date(2026, 10, 31)
@@ -101,7 +124,12 @@ def test_operating_calculation_excludes_type_rejected_fact_and_recovers(sync_fix
     # Source 有效产出量 only replaces 产出量 inside an accepted period.
     accepted(f, end=date(2026, 10, 11))
     f.sync([f.row(有效产出量="10", 出勤工时="8")])
-    f.sync([f.row(人员类型="Unknown"), f.row(日期="2026-10-11", 有效产出量="7", 出勤工时="4")])
+    f.sync(
+        [
+            f.row(人员类型="外部", 外部人员类型="Unknown"),
+            f.row(日期="2026-10-11", 有效产出量="7", 出勤工时="4"),
+        ]
+    )
     report = SimpleNamespace(
         project=f.project,
         week_start=date(2026, 10, 9),
@@ -171,7 +199,11 @@ def test_type_rejection_scopes_by_retained_fact_not_changed_source_fields(
             integration.ProjectTableRow(
                 "r1",
                 f.row(
-                    人员类型="Unknown", 确认状态="待确认", 日期="2026-10-11", 工作类型="质检"
+                    人员类型="外部",
+                    外部人员类型="Unknown",
+                    确认状态="待确认",
+                    日期="2026-10-11",
+                    工作类型="质检",
                 ).values,
             )
         ]
@@ -196,7 +228,7 @@ def test_operating_type_exclusion_survives_same_source_config_version_change(syn
 
     f = sync_fixture
     f.sync([f.row(有效产出量="10")])
-    f.sync([f.row(人员类型="Unknown")])
+    f.sync([f.row(人员类型="外部", 外部人员类型="Unknown")])
     f.config.version += 1
     f.config.save()
     report = SimpleNamespace(

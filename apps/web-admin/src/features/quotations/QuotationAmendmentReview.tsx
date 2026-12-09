@@ -10,6 +10,7 @@ import { formatDateTime } from "../../shared/presentation/dateTime";
 import { safeLink } from "../projects/fieldDefinitions";
 import { refreshTodos } from "../todos/api";
 import { amendmentApi } from "./amendmentApi";
+import { useClampPage } from "../../shared/navigation/usePersistedState";
 
 const amendmentStatus: Record<string, string> = { SUBMITTED: "待审核", APPLIED: "已生效", RETURNED: "已退回", WITHDRAWN: "已撤回" };
 const fields = [["pricing_method", "计价方式"], ["unit_price", "单价（CNY）"], ["project_plan", "项目计划"], ["theoretical_output", "理论产值"], ["profit_url", "利润测算链接"], ["profit_file_id", "利润附件"]] as const;
@@ -42,8 +43,23 @@ export function QuotationAmendmentReview({ projectId, amendmentId, navigate }: {
   const row = state.data;
   return <ReviewWorkspace description="" title="报价修改记录" back={{ label: "返回项目报价", onClick: () => navigate(`/quotations/${projectId}`) }} status={<span>{amendmentStatus[row.status] ?? "未知状态"}</span>} metadata={[{ key: "created", label: "申请时间", value: formatDateTime(row.created_at) }, { key: "decided", label: "处理时间", value: formatDateTime(row.decided_at) }]} decision={<AmendmentDecision key={row.version} amendment={row} onChanged={state.reload} onDenied={state.deny} />} history={<p>{row.review_reason || "暂无审核意见"}</p>}><Alert type="info" showIcon title={row.status === "SUBMITTED" ? "修改尚待审核，当前有效报价保持不变。" : `此修改${amendmentStatus[row.status] ?? "已处理"}，原签单审核记录另行保留。`} /><section className="stage-detail-section"><h2>修改原因</h2><p className="quotation-multiline">{row.reason}</p></section><AmendmentComparison before={row.before} after={row.after} history={row.history} /></ReviewWorkspace>;
 }
-export function QuotationAmendmentRecords({ projectId, navigate, onDenied }: { projectId: number; navigate?: (path: string) => void; onDenied: (error: Error) => void }) {
-  const [page, setPage] = useState(1);
+export function QuotationAmendmentRecords({
+  projectId,
+  page: controlledPage,
+  onPageChange,
+  navigate,
+  onDenied,
+}: {
+  projectId: number;
+  page?: number;
+  onPageChange?: (page: number) => void;
+  navigate?: (path: string) => void;
+  onDenied: (error: Error) => void;
+}) {
+  const [localPage, setLocalPage] = useState(1);
+  const page = controlledPage ?? localPage;
+  const setPage = onPageChange ?? setLocalPage;
   const state = useResource(useCallback(async (signal: AbortSignal) => { try { return await amendmentApi.list(projectId, (page - 1) * 20, signal); } catch (e) { if (!signal.aborted && e instanceof ApiError && [401, 403, 404].includes(e.status)) onDenied(e); throw e; } }, [projectId, page, onDenied]), { refreshOnPermissionsChanged: true });
+  useClampPage(state.data?.count, page, 20, setPage);
   return state.data ? <Table rowKey="id" size="small" dataSource={state.data.items} scroll={{ x: 640 }} pagination={{ current: page, pageSize: 20, total: state.data.count, showSizeChanger: false, onChange: setPage }} columns={[{ title: "申请时间", dataIndex: "created_at", render: formatDateTime }, { title: "状态", dataIndex: "status", render: v => amendmentStatus[v] ?? "未知状态" }, { title: "修改原因", dataIndex: "reason" }, { title: "操作", render: (_, row) => navigate && <Button type="link" onClick={() => navigate(`/quotations/${projectId}/amendments/${row.id}`)}>查看修改</Button> }]} /> : <ResourceState error={state.error} reload={state.reload} />;
 }

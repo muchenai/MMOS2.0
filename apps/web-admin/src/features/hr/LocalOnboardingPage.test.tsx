@@ -1,8 +1,14 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { ApiError } from "../projects/api";
+import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
+import { clearAllPersistedPageStates } from "../../shared/navigation/pageStateStore";
 import { hrApi, type LocalOnboardingAccountPage, type LocalOnboardingRow, type LocalTrainingRow, type OnboardingPreparation } from "./api";
 import { LocalOnboardingPage } from "./LocalOnboardingPage";
+
+beforeEach(() => {
+  clearAllPersistedPageStates();
+});
 
 vi.mock("./api", () => ({ hrApi: { localOnboardingAccounts: vi.fn(), localOnboardingAccountsPage: vi.fn(), simulateLocalContractLaunch: vi.fn(),
   localTrainingCandidates: vi.fn(), simulateLocalOnboardingAccount: vi.fn(), localRegistrationOptions: vi.fn(),
@@ -483,6 +489,98 @@ it("keeps verified recruitment link and complete materials in 已完成 when num
   expect(panel.getByText(/正式候选身份或归属待核对/)).toBeInTheDocument();
 });
 
+it("persists onboarding filters and pagination per account, syncs initialId, and returns to external origin on modal close", async () => {
+  const rows: LocalOnboardingRow[] = Array.from({ length: 22 }, (_, index) => ({
+    id: 100 + index,
+    recruitment_number: `ONB-${100 + index}`,
+    person_name: `新人${index}`,
+    employee_no: null,
+    project: index === 0 ? "项目甲" : "项目乙",
+    training_passed_date: null,
+    hiring_confirmed: true,
+    registration_completed: index === 0,
+    account: { status: "activated" },
+    contract_status: index === 0 ? "signed" : "unsigned",
+    contract_launch: { status: "pending", task_id: null, missing: [] },
+    registration_blockers: [],
+    recruitment_link_verified: true,
+    training_account_followup_required: false,
+    can_manage: false,
+    can_simulate: false,
+    formal_registration: index === 0 ? { state: "registered", version: "v1", can_retry: false, person_id: 84 } : undefined,
+  }));
+  vi.mocked(hrApi.localOnboardingAccounts).mockReset().mockResolvedValue(rows);
+  vi.mocked(hrApi.localOnboardingAccountsPage).mockReset().mockImplementation(async (query) => {
+    const q = (query.q ?? "").trim().toLowerCase();
+    const filtered = q
+      ? rows.filter(r => (r.recruitment_number ?? "").toLowerCase().includes(q) || (r.person_name ?? "").toLowerCase().includes(q))
+      : rows;
+    const page = query.page ?? 1;
+    const pageSize = query.page_size ?? 20;
+    const start = (page - 1) * pageSize;
+    return {
+      items: filtered.slice(start, start + pageSize),
+      total: filtered.length,
+      page,
+      page_size: pageSize,
+      filter_options: { projects: ["项目甲", "项目乙"] },
+    };
+  });
+
+  const first = render(
+    <PilotNavigationProvider path="/hr/onboarding" userId={1}>
+      <LocalOnboardingPage />
+    </PilotNavigationProvider>,
+  );
+  await screen.findByText("ONB-100");
+  fireEvent.click(screen.getByTitle("2"));
+  expect(await screen.findByText("ONB-120")).toBeInTheDocument();
+  fireEvent.change(screen.getByRole("textbox", { name: "搜索姓名或编号" }), { target: { value: "ONB-100" } });
+  expect(await screen.findByText("共 1 条")).toBeInTheDocument();
+  first.unmount();
+
+  const restored = render(
+    <PilotNavigationProvider path="/hr/onboarding" userId={1}>
+      <LocalOnboardingPage />
+    </PilotNavigationProvider>,
+  );
+  await screen.findByText("ONB-100");
+  expect(screen.getByRole("textbox", { name: "搜索姓名或编号" })).toHaveValue("ONB-100");
+  expect(await screen.findByText("共 1 条")).toBeInTheDocument();
+  restored.unmount();
+
+  // Different user starts with clean filters.
+  const other = render(
+    <PilotNavigationProvider path="/hr/onboarding" userId={2}>
+      <LocalOnboardingPage />
+    </PilotNavigationProvider>,
+  );
+  await screen.findByText("ONB-100");
+  expect(screen.getByRole("textbox", { name: "搜索姓名或编号" })).toHaveValue("");
+  expect(await screen.findByText("共 22 条")).toBeInTheDocument();
+  other.unmount();
+
+  // External origin navigation + stable prop sync + SPA person link.
+  const navigate = vi.fn();
+  const onCloseInitial = vi.fn();
+  const routed = render(
+    <PilotNavigationProvider path="/people/7" userId={1}>
+      <LocalOnboardingPage navigate={navigate} onCloseInitial={onCloseInitial} />
+    </PilotNavigationProvider>,
+  );
+  routed.rerender(
+    <PilotNavigationProvider path="/hr/onboarding/100" userId={1}>
+      <LocalOnboardingPage initialId={100} navigate={navigate} onCloseInitial={onCloseInitial} />
+    </PilotNavigationProvider>,
+  );
+  const dialog = within(await screen.findByRole("dialog"));
+  fireEvent.click(dialog.getByRole("link", { name: "查看人员档案" }));
+  expect(navigate).toHaveBeenCalledWith("/people/84");
+  fireEvent.click(dialog.getByRole("button", { name: /close|关闭/i }));
+  expect(navigate).toHaveBeenLastCalledWith("/people/7");
+  expect(onCloseInitial).not.toHaveBeenCalled();
+});
+
 it("surfaces historical_name, material_identity, and account_directory instead of hiding them under green-style labels", async () => {
   const row: LocalOnboardingRow = {
     id: 81,
@@ -585,7 +683,11 @@ it("persists onboarding filters and page across unmount and clears on reset", as
     page_size: 20,
     filter_options: { projects: ["项目甲"] },
   });
-  const first = render(<LocalOnboardingPage />);
+  const first = render(
+    <PilotNavigationProvider path="/hr/onboarding" userId={1}>
+      <LocalOnboardingPage />
+    </PilotNavigationProvider>,
+  );
   fireEvent.change(await screen.findByPlaceholderText("姓名或编号"), { target: { value: "入职检索" } });
   await waitFor(() => expect(hrApi.localOnboardingAccountsPage).toHaveBeenLastCalledWith(
     expect.objectContaining({ q: "入职检索", page: 1 }),
@@ -594,7 +696,11 @@ it("persists onboarding filters and page across unmount and clears on reset", as
   first.unmount();
 
   vi.mocked(hrApi.localOnboardingAccountsPage).mockClear();
-  render(<LocalOnboardingPage />);
+  render(
+    <PilotNavigationProvider path="/hr/onboarding" userId={1}>
+      <LocalOnboardingPage />
+    </PilotNavigationProvider>,
+  );
   expect(await screen.findByPlaceholderText("姓名或编号")).toHaveValue("入职检索");
   await waitFor(() => expect(hrApi.localOnboardingAccountsPage).toHaveBeenLastCalledWith(
     expect.objectContaining({ q: "入职检索" }),

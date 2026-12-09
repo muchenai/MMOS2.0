@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
+import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
 import { fullFinanceAccess } from "../../test/financeFixtures";
 import { EMPTY_CAPABILITIES } from "../projects/permissions";
 import { InvoiceLedger } from "./FinanceLedgers";
@@ -14,7 +15,9 @@ const rows = [
   { key: "GROUP:7", source_type: "GROUP", source_id: 7, target_url: "/finance-groups/7", status: "COMPLETED", source_status: "COMPLETED", total_amount: "80.00", customer_name: "合并事项客户", company_snapshot: {}, created_at: "2026-11-10T08:00:00Z", field_access: access, members: [] },
 ];
 beforeEach(() => {
-  vi.resetAllMocks(); window.history.replaceState(null, "", "/invoices");
+  vi.resetAllMocks();
+  window.sessionStorage.clear();
+  window.history.replaceState(null, "", "/invoices");
   get.mockImplementation((path: string) => Promise.resolve({ data: path.endsWith("/invoice-matters") ? { count: 41, items: rows, field_access: access } : { count: 0, items: [] }, response: new Response() }));
 });
 it("defaults to one complete server-paginated matters list and exposes only the two finance tabs", async () => {
@@ -83,4 +86,69 @@ it.each(["customer_name", "project_name", "project_code", "acceptance_no"])("rev
   view.rerender(<AppProviders><InvoiceLedger canManage={false} capabilities={{ ...caps, finance_fields: { invoice: { ...access, [field]: { ...access[field as keyof typeof access], read: 'hidden' } } } }} /></AppProviders>);
   await waitFor(() => expect(screen.queryByRole("searchbox", { name: "搜索开票申请" })).not.toBeInTheDocument());
   await waitFor(() => expect(get.mock.lastCall?.[1].params.query.search).toBeUndefined());
+});
+
+it.each(["application_search", "billing_search"])("clears legacy %s param permanently when resetting filters", async legacyParam => {
+  window.history.replaceState(null, "", `/invoices?${legacyParam}=OLD-KEY`);
+  const view = render(
+    <AppProviders>
+      <PilotNavigationProvider path="/invoices" userId={1}>
+        <InvoiceLedger canManage={false} capabilities={caps} />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  const input = await screen.findByRole("searchbox", { name: "搜索开票申请" });
+  expect(input).toHaveValue("OLD-KEY");
+  fireEvent.click(screen.getByRole("button", { name: "清除条件" }));
+  await waitFor(() => expect(get.mock.lastCall?.[1].params.query).toMatchObject({ search: "", offset: 0 }));
+  expect(input).toHaveValue("");
+  expect(window.location.search).toBe("");
+  view.unmount();
+
+  render(
+    <AppProviders>
+      <PilotNavigationProvider path="/invoices" userId={1}>
+        <InvoiceLedger canManage={false} capabilities={caps} />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  expect(await screen.findByRole("searchbox", { name: "搜索开票申请" })).toHaveValue("");
+});
+
+it("restores saved invoice tab on bare breadcrumb return and lets explicit URL override", async () => {
+  const first = render(
+    <AppProviders>
+      <PilotNavigationProvider path="/invoices" userId={1}>
+        <InvoiceLedger canManage={false} capabilities={caps} />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  fireEvent.click(await screen.findByRole("tab", { name: "发票" }));
+  await screen.findByRole("columnheader", { name: "发票号码" });
+  first.unmount();
+
+  // Bare breadcrumb return to /invoices restores the saved "invoices" tab and mirrors URL.
+  window.history.replaceState(null, "", "/invoices");
+  const second = render(
+    <AppProviders>
+      <PilotNavigationProvider path="/invoices" userId={1}>
+        <InvoiceLedger canManage={false} capabilities={caps} />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  expect(await screen.findByRole("tab", { name: "发票" })).toHaveAttribute("aria-selected", "true");
+  expect(new URLSearchParams(window.location.search).get("invoice_tab")).toBe("invoices");
+  second.unmount();
+
+  // Explicit deep link from FinanceHome overrides the saved tab.
+  window.history.replaceState(null, "", "/invoices?invoice_tab=matters&matter_status=PENDING");
+  render(
+    <AppProviders>
+      <PilotNavigationProvider path="/invoices" userId={1}>
+        <InvoiceLedger canManage={false} capabilities={caps} />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  expect(await screen.findByRole("tab", { name: "开票申请" })).toHaveAttribute("aria-selected", "true");
+  await waitFor(() => expect(get.mock.lastCall?.[1].params.query).toMatchObject({ status: "PENDING" }));
 });

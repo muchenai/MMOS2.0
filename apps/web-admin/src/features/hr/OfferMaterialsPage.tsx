@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CopyOutlined } from "@ant-design/icons";
-import { Alert, Button, Input, Pagination, Popover, Select, Space, Table, Tabs, Tag, Typography } from "antd";
+import { Alert, Button, Pagination, Popover, Select, Space, Table, Tabs, Tag, Typography } from "antd";
 import { EntityListPage, FilterPanel } from "@mmos/ui";
 import { formatDateTime } from "../../shared/presentation/dateTime";
+import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
+import { useClampPage, usePersistedState } from "../../shared/navigation/usePersistedState";
 import { ApiError, type Schema } from "../projects/api";
 import { ResourceState } from "../projects/ResourceState";
 import { useMutation, useResource } from "../projects/useResource";
@@ -11,8 +13,44 @@ import { materialCheckLabels, materialMatchIssues } from "./materialMatchIssues"
 import { SubmittedMaterialDialog } from "./SubmittedMaterialDialog";
 import { useMaterialRematch } from "./useMaterialRematch";
 
+const statuses = { REVIEW: "关联异常", PENDING: "待关联", MATCHED: "已关联" } as const;
+const pageSize = 25;
+type ReviewStatus = keyof typeof statuses | "all";
+type MaterialSubmissions = Awaited<ReturnType<typeof hrApi.materialSubmissions>>;
+type OfferMaterialsViewState = {
+  activeTab: "review" | "direct-entry";
+  status: ReviewStatus;
+  search: string;
+  page: number;
+};
+
+const VALID_REVIEW_STATUSES = new Set<ReviewStatus>(["REVIEW", "PENDING", "MATCHED", "all"]);
+
+function normalizeOfferMaterialsState(raw: unknown, fallback: OfferMaterialsViewState): OfferMaterialsViewState {
+  if (!raw || typeof raw !== "object") return fallback;
+  const candidate = raw as Partial<OfferMaterialsViewState>;
+  return {
+    activeTab: candidate.activeTab === "direct-entry" ? "direct-entry" : "review",
+    status: typeof candidate.status === "string" && VALID_REVIEW_STATUSES.has(candidate.status as ReviewStatus)
+      ? (candidate.status as ReviewStatus)
+      : fallback.status,
+    search: typeof candidate.search === "string" ? candidate.search : "",
+    page: typeof candidate.page === "number" && Number.isInteger(candidate.page) && candidate.page >= 1 ? candidate.page : 1,
+  };
+}
+
 export function OfferMaterialsPage({ canIssue, canReview }: { canIssue: boolean; canReview: boolean }) {
-  const [activeTab, setActiveTab] = useState(canReview ? "review" : "direct-entry");
+  const [viewState, setViewState] = usePersistedState<OfferMaterialsViewState>(
+    "hr.onboardingMaterials",
+    () => ({ activeTab: canReview ? "review" : "direct-entry", status: "all", search: "", page: 1 }),
+    { normalize: normalizeOfferMaterialsState },
+  );
+  const activeTab =
+    viewState.activeTab === "direct-entry" && canIssue
+      ? "direct-entry"
+      : canReview
+        ? "review"
+        : "direct-entry";
   const [manualLink, setManualLink] = useState<{ url: string; expires: string | null }>();
   const [manualPending, setManualPending] = useState(false);
   const [manualError, setManualError] = useState<Error>();
@@ -41,6 +79,15 @@ export function OfferMaterialsPage({ canIssue, canReview }: { canIssue: boolean;
     const timer = window.setTimeout(() => { void generateManualLink(); }, 0);
     return () => window.clearTimeout(timer);
   }, [activeTab, canIssue, generateManualLink, manualLink, manualPending]);
+  const updateReviewFilters = useCallback(
+    (patch: Partial<Pick<OfferMaterialsViewState, "status" | "search" | "page">>) => {
+      setViewState(prev => ({ ...prev, ...patch }));
+    },
+    [setViewState],
+  );
+  const clearReviewFilters = useCallback(() => {
+    setViewState(prev => ({ ...prev, status: "all", search: "", page: 1 }));
+  }, [setViewState]);
   const directEntry = canIssue ? {
     key: "direct-entry",
     label: <span className="hr-material-direct-tab">打开入职资料填写页</span>,
@@ -49,10 +96,23 @@ export function OfferMaterialsPage({ canIssue, canReview }: { canIssue: boolean;
   return <EntityListPage title="入职资料表" showHeader={false}
     >
     <Tabs activeKey={activeTab} onChange={key => {
-      setActiveTab(key);
-      if (key === "direct-entry" && !manualLink && !manualPending) void generateManualLink();
+      const nextTab = key === "direct-entry" ? "direct-entry" : "review";
+      setViewState(prev => ({ ...prev, activeTab: nextTab }));
+      if (nextTab === "direct-entry" && !manualLink && !manualPending) void generateManualLink();
     }} items={[
-      ...(canReview ? [{ key: "review", label: "已提交资料", children: <MaterialReview /> }] : []),
+      ...(canReview ? [{
+        key: "review",
+        label: "已提交资料",
+        children: (
+          <MaterialReview
+            status={viewState.status}
+            search={viewState.search}
+            page={viewState.page}
+            onChange={updateReviewFilters}
+            onClear={clearReviewFilters}
+          />
+        ),
+      }] : []),
       ...(directEntry ? [directEntry] : []),
     ]} destroyOnHidden />
   </EntityListPage>;
@@ -102,27 +162,40 @@ function ManualIntakePanel({ link, pending, error, generate }: {
   </Space>;
 }
 
-const statuses = { REVIEW: "关联异常", PENDING: "待关联", MATCHED: "已关联" } as const;
-const pageSize = 25;
-type ReviewStatus = keyof typeof statuses | "all";
-type MaterialSubmissions = Awaited<ReturnType<typeof hrApi.materialSubmissions>>;
-
-function MaterialReview() {
-  const [status, setStatus] = useState<ReviewStatus>("all");
-  const [search, setSearch] = useState("");
-  const [page, setPage] = useState(1);
+function MaterialReview({
+  status,
+  search,
+  page,
+  onChange,
+  onClear,
+}: {
+  status: ReviewStatus;
+  search: string;
+  page: number;
+  onChange: (patch: Partial<Pick<OfferMaterialsViewState, "status" | "search" | "page">>) => void;
+  onClear: () => void;
+}) {
   const load = useCallback((signal: AbortSignal) =>
     hrApi.materialSubmissions(status, search, (page - 1) * pageSize, signal), [status, search, page]);
   const state = useResource(load, { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
+  const handleClampPage = useCallback((nextPage: number) => {
+    onChange({ page: nextPage });
+  }, [onChange]);
+  useClampPage(state.data?.count, page, pageSize, handleClampPage);
   const offerSync = useMutation(state.deny);
   const [offerSyncResult, setOfferSyncResult] = useState<Schema["OnboardingOfferSourceSyncOut"]>();
   const offerSyncAvailable = state.data?.offer_sync_available ?? true;
   const accessDenied = state.error instanceof ApiError && [401, 403, 404].includes(state.error.status);
+  const hasFilters = Boolean(search || status !== "all");
   return <>
-    <FilterPanel>
-      <Input.Search aria-label="搜索姓名、资料编号、招聘编号或员工编号" placeholder="姓名、资料编号、招聘编号、员工编号或 Offer 来源" allowClear
-        onSearch={value => { setPage(1); setSearch(value.trim()); }} />
-      <Select aria-label="关联状态" value={status} onChange={value => { setPage(1); setStatus(value); }}
+    <FilterPanel onClear={hasFilters ? onClear : undefined}>
+      <ControlledSearchInput
+        aria-label="搜索姓名、资料编号、招聘编号或员工编号"
+        placeholder="姓名、资料编号、招聘编号、员工编号或 Offer 来源"
+        value={search}
+        onSearch={value => onChange({ page: 1, search: value })}
+      />
+      <Select aria-label="关联状态" value={status} onChange={value => onChange({ page: 1, status: value })}
         options={[...Object.entries(statuses).map(([value, label]) => ({ value, label })), { value: "all", label: "全部" }]} />
       <Button
         loading={offerSync.pending}
@@ -143,7 +216,7 @@ function MaterialReview() {
       style={{ marginBottom: 12 }}
       title={`飞书 Offer 源表同步完成：已同步 ${offerSyncResult.synced} 条，待人工核对 ${offerSyncResult.needs_review} 条，停用 ${offerSyncResult.deactivated} 条`} />}
     {accessDenied ? <ResourceState error={state.error} reload={state.reload} /> :
-      <MaterialReviewRows state={state} status={status} page={page} onPageChange={setPage} />}
+      <MaterialReviewRows state={state} status={status} page={page} onPageChange={nextPage => onChange({ page: nextPage })} />}
   </>;
 }
 

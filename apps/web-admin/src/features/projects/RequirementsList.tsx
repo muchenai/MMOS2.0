@@ -1,9 +1,20 @@
 import { RequirementCustomerFilter } from "./RequirementCustomerFilter";
-import { readRequirementFilters, requirementListUrl, requirementDetailUrl } from "./requirementFilters";
-import { useCallback, useEffect, useState } from "react";
-import { Alert, Button, Input, Select, Table } from "antd";
+import {
+  DEFAULT_REQUIREMENT_FILTERS,
+  normalizeRequirementFilters,
+  readRequirementFiltersFromParams,
+  REQUIREMENT_OWNED_PARAMS,
+  requirementDetailUrl,
+  requirementListUrl,
+  writeRequirementFiltersToParams,
+  type RequirementFilterState,
+} from "./requirementFilters";
+import { useCallback, useState } from "react";
+import { Alert, Button, Select, Table } from "antd";
 import { CommercialListPage, ProjectNameCell } from "@mmos/ui";
 import { FileTextOutlined } from "@ant-design/icons";
+import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
+import { useClampPage, useUrlSyncedPersistedState } from "../../shared/navigation/usePersistedState";
 import { api, type RequirementQuery, type Schema } from "./api";
 import { ResourceState } from "./ResourceState";
 import { useMutation, useResource } from "./useResource";
@@ -14,15 +25,7 @@ import { RequirementTableLoading } from "./RequirementListLoading";
 import { requirementSections } from "./requirementSections";
 import { PmoApplicationPicker } from "./PmoApplicationPicker";
 
-export function RequirementsList({
-  navigate,
-  readOnly = false,
-  canCreate = !readOnly,
-  canClaim = readOnly,
-  fixedStatus,
-  canViewApplications = true,
-  canPmoInitiate = false,
-}: {
+type RequirementsListProps = {
   navigate: (path: string) => void;
   readOnly?: boolean;
   canCreate?: boolean;
@@ -30,24 +33,46 @@ export function RequirementsList({
   fixedStatus?: RequirementQuery["status"];
   canViewApplications?: boolean;
   canPmoInitiate?: boolean;
-}) {
-  const [filters, setFilters] = useState(readRequirementFilters);
+};
+
+export function RequirementsList(props: RequirementsListProps) {
+  const listPath = requirementSections.find(section => section.status === props.fixedStatus)?.path ?? "/requirements";
+  return <RequirementsListContent key={listPath} listPath={listPath} {...props} />;
+}
+
+function RequirementsListContent({
+  listPath,
+  navigate,
+  readOnly = false,
+  canCreate = !readOnly,
+  canClaim = readOnly,
+  fixedStatus,
+  canViewApplications = true,
+  canPmoInitiate = false,
+}: RequirementsListProps & { listPath: string }) {
+  const [filters, setFilters, resetFilters] = useUrlSyncedPersistedState<RequirementFilterState>({
+    slotKey: `requirements.list.${listPath}`,
+    defaultValue: DEFAULT_REQUIREMENT_FILTERS,
+    ownedParams: REQUIREMENT_OWNED_PARAMS,
+    readFromUrl: (params) => readRequirementFiltersFromParams(params),
+    writeToUrl: (value, params) => writeRequirementFiltersToParams(listPath, value, params),
+    normalize: normalizeRequirementFilters,
+  });
   const { search, page, status, customerId } = filters;
-  const [searchInput, setSearchInput] = useState(search);
   const [pmoRequirement, setPmoRequirement] = useState<Schema["PmoRequirementPage"]["items"][number]>();
-  const listPath = requirementSections.find(section => section.status === fixedStatus)?.path ?? "/requirements";
   const listUrl = requirementListUrl(listPath, filters);
-  const changeFilters = (patch: Partial<typeof filters>) => {
-    const next = { ...filters, ...patch };
-    setFilters(next);
-    window.history.replaceState(window.history.state, "", requirementListUrl(listPath, next));
-    state.reload();
-  };
-  useEffect(() => {
-    const restore = () => { const next = readRequirementFilters(); setFilters(next); setSearchInput(next.search); };
-    window.addEventListener("popstate", restore);
-    return () => window.removeEventListener("popstate", restore);
-  }, []);
+  const changeFilters = useCallback(
+    (patch: Partial<RequirementFilterState>) => {
+      setFilters((current) => ({ ...current, ...patch }));
+    },
+    [setFilters],
+  );
+  const setPage = useCallback(
+    (nextPage: number) => {
+      setFilters((current) => ({ ...current, page: nextPage }));
+    },
+    [setFilters],
+  );
   const claimMutation = useMutation();
   const loader = useCallback(
     (signal: AbortSignal) =>
@@ -58,6 +83,8 @@ export function RequirementsList({
     [search, page, status, fixedStatus, customerId],
   );
   const state = useResource(loader);
+  useClampPage(state.data?.count, page, 20, setPage);
+  const hasFilters = Boolean(customerId || search || (!fixedStatus && status !== "ALL"));
   return (
     <CommercialListPage label="需求列表" className="requirement-list"
       toolbar={<>
@@ -79,15 +106,15 @@ export function RequirementsList({
             { value: "OFFLINE", label: enumLabel("requirement", "OFFLINE") },
           ]}
         />}
-        <Input.Search
+        <ControlledSearchInput
           aria-label="搜索需求"
           placeholder="需求名称或需求 ID"
-          value={searchInput}
-          onChange={event => setSearchInput(event.target.value)}
+          value={search}
           onSearch={(value) => {
-            changeFilters({ search: value.trim(), page: 1 });
+            changeFilters({ search: value, page: 1 });
           }}
         />
+        {hasFilters && <Button onClick={resetFilters}>清除条件</Button>}
         {canCreate && <Button className="commercial-toolbar-action" type="primary" onClick={() => navigate("/requirements/new")}>
           创建需求
         </Button>}

@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Alert, Button, Descriptions, Space, Tag } from 'antd';
 import { DetailPageHeader, useStickyStack } from '@mmos/ui';
+import { PilotNavigationContext, useReturnOrigin } from '../../shared/navigation/pilotNavigation';
 import { ResourceState } from '../projects/ResourceState';
 import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
 import { useWeeklyResource } from './useWeeklyResource';
 import { WeeklyRefreshWarning } from './WeeklyRefreshWarning';
 import { previewApi } from './previewApi';
+import { legacyWeeklyReturnPath, resolveWeeklyReturnTarget } from './reportLink';
 import WeeklySupplementDrawer from './WeeklySupplementDrawer';
 import './weekly-reports.css';
 import { WeeklyAmount, WeeklyCalculationTables, WeeklyCostBreakdown, WeeklyMetricAmount, WeeklyReportStatus, WeeklySourceVerification, WeeklyStaffing } from './WeeklyCalculation';
@@ -14,7 +16,9 @@ import { WeeklyBillingBasis, WeeklySystemQuantity } from './WeeklyBillingQuantit
 
 const previewLayers = [':scope > .erp-detail-header'];
 
-export default function WeeklyReportPreview({ projectId, weekStart, navigate }: { projectId: number; weekStart: string; navigate: (path: string) => void }) {
+export default function WeeklyReportPreview({ projectId, weekStart, navigate }: { projectId: number; weekStart: string; navigate: (path: string, options?: { replace?: boolean }) => void }) {
+  const inPilot = useContext(PilotNavigationContext) !== null;
+  const origin = useReturnOrigin(`weekly-preview:${projectId}:${weekStart}`);
   const state = useWeeklyResource(useCallback((signal: AbortSignal) => previewApi.detail(projectId, weekStart, signal), [projectId, weekStart]));
   const root = useRef<HTMLElement>(null);
   useStickyStack(root, state.data ? previewLayers : undefined);
@@ -25,16 +29,17 @@ export default function WeeklyReportPreview({ projectId, weekStart, navigate }: 
   const detail = calculationDetail(row);
   const required = row.confirmation_status === 'UNSUBMITTED';
   const reconciliation = row.confirmation_status === 'RECONCILIATION_REQUIRED';
-  function back() {
-    let query = `?tab=reports&project=${projectId}&start=${row.week_start}&end=${row.week_end}`;
-    try { const raw: unknown = JSON.parse(sessionStorage.getItem('mmos:operating-report-return') ?? '{}'); if (raw && typeof raw === 'object' && 'query' in raw && typeof raw.query === 'string' && raw.query.startsWith('?')) query = raw.query; } catch { /* Direct preview links have no prior filters. */ }
-    navigate('/' + query);
-  }
+  const fallbackPath = `/?tab=reports&project=${projectId}&start=${row.week_start}&end=${row.week_end}`;
+  const backTarget = resolveWeeklyReturnTarget(
+    origin,
+    inPilot ? fallbackPath : legacyWeeklyReturnPath(fallbackPath),
+    '返回',
+  );
   return <article ref={root} className="weekly-report-detail">
     <WeeklyRefreshWarning error={state.error} />
     <DetailPageHeader
       title={row.project_name}
-      back={{ label: '返回', onClick: back }}
+      back={{ label: backTarget.label, onClick: () => navigate(backTarget.path) }}
       status={<WeeklyReportStatus report={row} submitted={false} />}
       description={`${row.week_start} 至 ${row.week_end} · ${row.pm_name || '未指定PM'}`}
       actions={<Space wrap><Button onClick={state.reload}>刷新</Button>{required && row.can_create && <Button type="primary" onClick={() => setCreating(true)}>填写周报</Button>}</Space>}
@@ -55,6 +60,6 @@ export default function WeeklyReportPreview({ projectId, weekStart, navigate }: 
     <WeeklyStaffing report={row} />
     <section className="weekly-report-section"><h3>周补充</h3><p className="weekly-note">核对有效量尚未填写，产值采用系统统计；项目补贴和额外成本留空按0计算，计划说明待提交。</p></section></>}
     <WeeklySourceVerification detail={detail} issues={[...row.issues, ...row.warnings]} warnings={row.warnings} projectId={projectId} navigate={navigate} />
-    {creating && required && row.can_create && <WeeklySupplementDrawer projectId={projectId} projectName={row.project_name} preview={row} onClose={() => setCreating(false)} onSaved={saved => { setCreating(false); navigate(`/workbench/reports/${saved.id}`); }} />}
+    {creating && required && row.can_create && <WeeklySupplementDrawer projectId={projectId} projectName={row.project_name} preview={row} onClose={() => setCreating(false)} onSaved={saved => { setCreating(false); navigate(`/workbench/reports/${saved.id}`, { replace: true }); }} />}
   </article>;
 }

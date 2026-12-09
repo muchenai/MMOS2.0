@@ -26,7 +26,7 @@ import { formatSourceTime } from "./candidateSourceLabels";
 import { hrApi } from "./api";
 import { copyNameText } from "@mmos/ui";
 import { CandidateProfileValue } from "./CandidateProfileGroups";
-import { usePersistedListState } from "../../shared/navigation/listFilterPersistence";
+import { useClampPage, usePersistedState } from "../../shared/navigation/usePersistedState";
 import "./formal-candidates.css";
 
 function trimText(value?: string) {
@@ -41,6 +41,24 @@ function buildStringOptions(values?: readonly string[]) {
 function mergeOptions(prev: readonly string[], next?: readonly string[]) {
   if (!next?.length) return [...prev];
   return Array.from(new Set([...prev, ...next]));
+}
+
+function isIsoDate(raw: unknown): raw is string {
+  return typeof raw === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw) && dayjs(raw).isValid();
+}
+
+type ArrivalFilters = Omit<ArrivalQuery, "unsigned">;
+
+function normalizeArrivalFilters(raw: unknown, fallback: ArrivalFilters): ArrivalFilters {
+  if (!raw || typeof raw !== "object") return fallback;
+  const candidate = raw as Partial<ArrivalFilters>;
+  return {
+    day: isIsoDate(candidate.day) ? candidate.day : fallback.day,
+    q: trimText(typeof candidate.q === "string" ? candidate.q : undefined),
+    project: trimText(typeof candidate.project === "string" ? candidate.project : undefined),
+    recruiter: trimText(typeof candidate.recruiter === "string" ? candidate.recruiter : undefined),
+    first_day_status: typeof candidate.first_day_status === "string" && candidate.first_day_status ? candidate.first_day_status : undefined,
+  };
 }
 
 export function TrainingCheckoutCode() {
@@ -122,17 +140,23 @@ type ArrivalFilterValues = {
 
 export function CandidateArrivals({
   unsigned,
+  day: controlledDay,
+  onDayChange,
   navigate,
 }: {
   unsigned: boolean;
+  day?: string;
+  onDayChange?: (day: string) => void;
   navigate?: (path: string) => void;
 }) {
   const [form] = Form.useForm<ArrivalFilterValues>();
-  const defaultDay = dayjs().format("YYYY-MM-DD");
-  const [filters, setFilters, resetPersistedFilters] = usePersistedListState<Omit<ArrivalQuery, "unsigned">>(
-    unsigned ? "hr:candidates:unsigned" : "hr:candidates:arrivals",
+  const [defaultDay] = useState(() => dayjs().format("YYYY-MM-DD"));
+  const [filters, setFilters, resetPersistedFilters] = usePersistedState<ArrivalFilters>(
+    unsigned ? "hr.candidates.unsigned" : "hr.candidates.arrivals",
     { day: defaultDay },
+    { normalize: normalizeArrivalFilters },
   );
+  const activeDay = controlledDay ?? filters.day ?? defaultDay;
   const [cachedOptions, setCachedOptions] = useState<{
     key: string;
     projects: string[];
@@ -143,8 +167,8 @@ export function CandidateArrivals({
   const state = useResource(
     useCallback(
       (signal: AbortSignal) =>
-        projectTrainingApi.arrivals({ ...filters, unsigned }, signal).then((data) => {
-          const scopeKey = `${filters.day ?? ""}:${unsigned}`;
+        projectTrainingApi.arrivals({ ...filters, day: activeDay, unsigned }, signal).then((data) => {
+          const scopeKey = `${activeDay}:${unsigned}`;
           const opts = data.filter_options;
           setCachedOptions((prev) => {
             const sameScope = prev.key === scopeKey;
@@ -160,14 +184,16 @@ export function CandidateArrivals({
           });
           return data;
         }),
-      [filters, unsigned],
+      [filters, activeDay, unsigned],
     ),
     { refreshOnPermissionsChanged: true },
   );
 
   function applyFilters(values: ArrivalFilterValues) {
+    const nextDay = (values.day ?? dayjs()).format("YYYY-MM-DD");
+    onDayChange?.(nextDay);
     setFilters({
-      day: (values.day ?? dayjs()).format("YYYY-MM-DD"),
+      day: nextDay,
       q: trimText(values.q),
       project: values.project,
       recruiter: values.recruiter,
@@ -184,10 +210,11 @@ export function CandidateArrivals({
       recruiter: undefined,
       first_day_status: undefined,
     });
+    onDayChange?.(today.format("YYYY-MM-DD"));
     resetPersistedFilters();
   }
 
-  const scopeKey = `${filters.day ?? ""}:${unsigned}`;
+  const scopeKey = `${activeDay}:${unsigned}`;
   const liveOptions = state.data?.filter_options;
   const projectOptions = buildStringOptions(
     cachedOptions.key === scopeKey ? cachedOptions.projects : liveOptions?.projects,
@@ -208,7 +235,7 @@ export function CandidateArrivals({
         className="formal-candidates-filter-form"
         layout="vertical"
         initialValues={{
-          day: filters.day ? dayjs(filters.day) : dayjs(),
+          day: activeDay ? dayjs(activeDay) : dayjs(),
           q: filters.q,
           project: filters.project,
           recruiter: filters.recruiter,
@@ -391,19 +418,51 @@ const checkoutMatchStateOptions = [
   { label: "待核对", value: "pending" },
 ];
 
+type CheckoutFilters = Omit<TrainingCheckoutQuery, "page" | "page_size">;
 type CheckoutPersistedState = {
   page: number;
-  filters: Omit<TrainingCheckoutQuery, "page" | "page_size">;
+  filters: CheckoutFilters;
 };
 
-export function CandidateCheckouts({ navigate }: { navigate?: (path: string) => void }) {
+function normalizeCheckoutState(raw: unknown, fallback: CheckoutPersistedState): CheckoutPersistedState {
+  if (!raw || typeof raw !== "object") return fallback;
+  const candidate = raw as Partial<CheckoutPersistedState>;
+  const rawFilters = candidate.filters && typeof candidate.filters === "object" ? candidate.filters : {};
+  return {
+    page: typeof candidate.page === "number" && Number.isInteger(candidate.page) && candidate.page >= 1 ? candidate.page : 1,
+    filters: {
+      q: trimText(typeof rawFilters.q === "string" ? rawFilters.q : undefined),
+      submitted_from: isIsoDate(rawFilters.submitted_from) ? rawFilters.submitted_from : undefined,
+      submitted_to: isIsoDate(rawFilters.submitted_to) ? rawFilters.submitted_to : undefined,
+      intention: typeof rawFilters.intention === "string" && rawFilters.intention ? rawFilters.intention : undefined,
+      match_state: typeof rawFilters.match_state === "string" && rawFilters.match_state ? rawFilters.match_state : undefined,
+      project: trimText(typeof rawFilters.project === "string" ? rawFilters.project : undefined),
+      training_location: trimText(typeof rawFilters.training_location === "string" ? rawFilters.training_location : undefined),
+    },
+  };
+}
+
+export function CandidateCheckouts({
+  page: controlledPage,
+  onPageChange,
+  navigate,
+}: {
+  page?: number;
+  onPageChange?: (page: number) => void;
+  navigate?: (path: string) => void;
+}) {
   const [form] = Form.useForm<CheckoutFilterValues>();
-  const [persisted, setPersisted, resetPersisted] = usePersistedListState<CheckoutPersistedState>(
-    "hr:candidates:checkouts",
+  const [persisted, setPersisted, resetPersisted] = usePersistedState<CheckoutPersistedState>(
+    "hr.candidates.checkouts",
     { page: 1, filters: {} },
+    { normalize: normalizeCheckoutState },
   );
-  const { page, filters } = persisted;
-  const setPage = (nextPage: number) => setPersisted((prev) => ({ ...prev, page: nextPage }));
+  const { filters } = persisted;
+  const page = controlledPage ?? persisted.page;
+  const setPage = useCallback((nextPage: number) => {
+    setPersisted((prev) => (prev.page === nextPage ? prev : { ...prev, page: nextPage }));
+    onPageChange?.(nextPage);
+  }, [setPersisted, onPageChange]);
   const [resolving, setResolving] = useState<Checkout>();
   const [cachedOptions, setCachedOptions] = useState<{
     projects: string[];
@@ -425,9 +484,11 @@ export function CandidateCheckouts({ navigate }: { navigate?: (path: string) => 
     ),
     { refreshOnPermissionsChanged: true },
   );
+  useClampPage(state.data?.total, page, 20, setPage);
   const mutation = useMutation(state.deny);
 
   function applyFilters(values: CheckoutFilterValues) {
+    onPageChange?.(1);
     setPersisted({
       page: 1,
       filters: {
@@ -452,6 +513,7 @@ export function CandidateCheckouts({ navigate }: { navigate?: (path: string) => 
       project: undefined,
       training_location: undefined,
     });
+    onPageChange?.(1);
     resetPersisted();
   }
 

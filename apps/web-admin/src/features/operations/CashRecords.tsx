@@ -7,6 +7,7 @@ import { ledgerSlot } from "../../shared/finance/ledgerSlot";
 import { ScrollListNotices } from "../../shared/finance/scrollListSlots";
 import { Alert, Button, Descriptions, Modal, Pagination, Space, Spin, Tag, Typography, type TableColumnsType } from "antd";
 import { clickableRow } from "@mmos/ui";
+import { useClampPage } from "../../shared/navigation/usePersistedState";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { cashApi, type CashEntry, type CashEntriesQuery } from "./cashApi";
 import { CashJournalEditor } from "./CashJournalEditor";
@@ -40,15 +41,21 @@ function renderJournalAmount(_: unknown, entry: CashEntry) {
   return income === 0n && expense === 0n ? "0.00" : "—";
 }
 
-export function CashRecords({ query, canManage, readOnly = false, journalView = false, onChanged, approvalContext, sticky, pager }: {
-  query: CashEntriesQuery; canManage: boolean; onChanged?: () => void; approvalContext?: { id: number; label: string }; sticky?: boolean;
+export function CashRecords({ query, page: controlledPage, onPageChange, canManage, readOnly = false, journalView = false, onChanged, approvalContext, sticky, pager }: {
+  query: CashEntriesQuery; page?: number; onPageChange?: (page: number) => void; canManage: boolean; onChanged?: () => void; approvalContext?: { id: number; label: string }; sticky?: boolean;
   /** Browsing context (bank account pages): entry actions are handled in the journal, not here. */
   readOnly?: boolean;
   journalView?: boolean;
   /** Footer slot of a viewport-locked frame; the frame then owns the scrolling and the pager. */
   pager?: RefObject<HTMLDivElement | null>;
 }) {
-  const [page, setPage] = useState(1);
+  const [localPage, setLocalPage] = useState(1);
+  const controlled = controlledPage !== undefined && onPageChange !== undefined;
+  const page = controlled ? controlledPage : localPage;
+  const setPage = useCallback((nextPage: number) => {
+    if (controlled) onPageChange(nextPage);
+    else setLocalPage(nextPage);
+  }, [controlled, onPageChange]);
   const [detail, setDetail] = useState<number>();
   const [detailOpen, setDetailOpen] = useState(false);
   const trigger = useRef<HTMLElement | null>(null);
@@ -64,8 +71,12 @@ export function CashRecords({ query, canManage, readOnly = false, journalView = 
   };
   const key = JSON.stringify(query);
   const [previousKey, setPreviousKey] = useState(key);
-  if (previousKey !== key) { setPreviousKey(key); setPage(1); }
+  if (previousKey !== key) {
+    setPreviousKey(key);
+    if (!controlled) setLocalPage(1);
+  }
   const state = useCashResource(useCallback((signal) => cashApi.entries({ ...query, offset: (page - 1) * 20, limit: 20 }, signal), [query, page]), `${key}:${page}`);
+  useClampPage(state.data?.total, page, 20, setPage, state.data !== undefined);
   const changed = () => { state.reload(); onChanged?.(); window.dispatchEvent(new Event("cash-journal:changed")); };
   const failure = state.error && <Alert type="error" showIcon title={state.error.message} description={state.data ? "保留上次成功读取的记录，可重试获取最新结果。" : undefined} action={<Button onClick={state.reload}>重试</Button>} />;
   const statusColors = journalView ? journalStatusColors : sharedStatusColors;

@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import { Alert, Button, Collapse, Input, Tag, Modal, Space, Table, Tabs } from "antd";
 import { EntityListPage, useStickyStack } from "@mmos/ui";
+import { usePersistedState, useUrlSyncedPersistedState } from "../../shared/navigation/usePersistedState";
 import { ResourceState } from "../projects/ResourceState";
 import { useResource } from "../projects/useResource";
 import { type Schema } from "../projects/api";
@@ -10,7 +11,7 @@ import { PersonSelect } from "./PersonSelect";
 import { AuthorizationHistory } from "./AuthorizationHistory";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { formatDateTime } from "../../shared/presentation/dateTime";
-import { PermissionLocator, type LocatorActions } from "./PermissionLocatorPanel";
+import { PermissionLocator, type LocatorActions, type LocatorFilters } from "./PermissionLocatorPanel";
 import { AddToRoleDialog } from "./AddToRoleDialog";
 import { AuthorizationBindings } from "./AuthorizationBindings";
 import { PermissionDeleteDialog } from "./PermissionDeleteDialog";
@@ -20,25 +21,79 @@ import { OperationDiagnosis } from "./OperationDiagnosis";
 import { authorizationChangeRows } from "./authorizationChangeRows";
 import { MenuPagesContext, syncableBindings } from "./permissionLocator";
 import { defaultScopeInput, type CatalogPermission, type MenuPage } from "./permissionCatalog";
-import { useSearchParam, writeSearchParams } from "./urlState";
 
 const NO_PAGES: MenuPage[] = [];
 const TABS = ["locator", "roles", "bindings", "people", "diagnosis", "events", "archives"];
-const LOCATOR_PARAMS = { code: null, q: null, page: null, kinds: null, grantable: null, unused: null, historical: null };
+const PERMISSION_OWNED_PARAMS = ["tab", "q", "page", "code", "kinds", "grantable", "unused", "historical"] as const;
 
-// ?tab= deep links; "catalog" is the former read-only catalogue tab replaced by the locator.
-function usePermissionTab(canDiagnose: boolean): [string, (tab: string) => void] {
-  const [requested, setRequested] = useSearchParam("tab");
-  const tab = requested === "catalog" ? "locator" : requested;
-  const active = TABS.includes(tab) && (tab !== "diagnosis" || canDiagnose) ? tab : "locator";
-  return [active, next => {
-    if (next !== "locator") writeSearchParams(LOCATOR_PARAMS);
-    setRequested(next);
-  }];
+type PermissionsUrlState = {
+  tab: string;
+  locator: LocatorFilters;
+};
+
+const EMPTY_LOCATOR: LocatorFilters = {
+  q: "",
+  page: "",
+  code: "",
+  kinds: "",
+  grantable: "",
+  unused: "",
+  historical: "",
+};
+
+const DEFAULT_PERMISSIONS_URL: PermissionsUrlState = {
+  tab: "locator",
+  locator: EMPTY_LOCATOR,
+};
+
+function readLocatorFromParams(params: URLSearchParams): LocatorFilters {
+  return {
+    q: params.get("q") ?? "",
+    page: params.get("page") ?? "",
+    code: params.get("code") ?? "",
+    kinds: params.get("kinds") ?? "",
+    grantable: params.get("grantable") ?? "",
+    unused: params.get("unused") ?? "",
+    historical: params.get("historical") ?? "",
+  };
+}
+
+function normalizePermissionsUrl(raw: unknown, fallback: PermissionsUrlState): PermissionsUrlState {
+  if (!raw || typeof raw !== "object") return fallback;
+  const candidate = raw as Record<string, unknown>;
+  const rawTab = candidate.tab === "catalog" ? "locator" : candidate.tab;
+  const tab = typeof rawTab === "string" && TABS.includes(rawTab) ? rawTab : fallback.tab;
+  const rawLocator = candidate.locator && typeof candidate.locator === "object"
+    ? (candidate.locator as Record<string, unknown>)
+    : undefined;
+  const locator: LocatorFilters = {
+    q: typeof rawLocator?.q === "string" ? rawLocator.q : "",
+    page: typeof rawLocator?.page === "string" ? rawLocator.page : "",
+    code: typeof rawLocator?.code === "string" ? rawLocator.code : "",
+    kinds: typeof rawLocator?.kinds === "string" ? rawLocator.kinds : "",
+    grantable: typeof rawLocator?.grantable === "string" ? rawLocator.grantable : "",
+    unused: typeof rawLocator?.unused === "string" ? rawLocator.unused : "",
+    historical: typeof rawLocator?.historical === "string" ? rawLocator.historical : "",
+  };
+  return { tab, locator };
+}
+
+type PersonQueryState = { personId?: number; filter: string };
+const INITIAL_PERSON_QUERY: PersonQueryState = { personId: undefined, filter: "" };
+
+function normalizePersonQuery(raw: unknown, fallback: PersonQueryState): PersonQueryState {
+  if (!raw || typeof raw !== "object") return fallback;
+  const candidate = raw as Record<string, unknown>;
+  return {
+    personId: typeof candidate.personId === "number" && Number.isSafeInteger(candidate.personId) && candidate.personId > 0
+      ? candidate.personId
+      : undefined,
+    filter: typeof candidate.filter === "string" ? candidate.filter : fallback.filter,
+  };
 }
 
 const permissionLayers = [
-  ":scope > .erp-table-region > .ant-tabs > .ant-tabs-nav",
+  ":scope > .erp-table-region > .permission-tabs-shell:not([hidden]) > .ant-tabs > .ant-tabs-nav",
   ":scope > .erp-table-region > .role-editor-workspace > .role-toolbar",
 ];
 const personQueryLayers = [":scope > .permission-person-filter", ":scope > .permission-operation-filter"];
@@ -84,15 +139,19 @@ export function OperationTable({ rows, data, compact = false }: { rows: Operatio
 function PersonQuery({ data, legacy }: { data: State; legacy: boolean }) {
   const query = useRef<HTMLDivElement>(null);
   useStickyStack(query, personQueryLayers);
-  const [personId, setPersonId] = useState<number>();
+  const [personQuery, setPersonQuery] = usePersistedState<PersonQueryState>(
+    "system.permissions.people",
+    INITIAL_PERSON_QUERY,
+    { normalize: normalizePersonQuery },
+  );
+  const { personId, filter } = personQuery;
   const loader = useCallback((signal: AbortSignal) => personId ? permissionApi.explain(personId, signal) : Promise.resolve(null), [personId]);
   const state = useResource(loader);
-  const [filter, setFilter] = useState("");
   const person = state.data?.person_id === personId ? state.data : null;
   const names = new Map(data.catalog.map(item => [item.code, item.name]));
   return <div ref={query} className="permission-person-query">
     <div className="permission-person-filter"><div className="permission-picker"><PersonSelect compact label="查询人员" value={personId} known={data.people}
-      onChange={value => { setPersonId(value as number); setFilter(""); }} /></div></div>
+      onChange={value => setPersonQuery({ personId: value as number | undefined, filter: "" })} /></div></div>
     {state.error && <ResourceState error={state.error} reload={state.reload} />}
     {personId && !person && !state.error && <ResourceState reload={state.reload} />}
     {person && <>
@@ -100,20 +159,55 @@ function PersonQuery({ data, legacy }: { data: State; legacy: boolean }) {
       {person.status !== "ready" && <EnumTag domain="permissionPerson" value={person.status} />}
       {!person.login_ready && <Alert type="warning" showIcon title="未完成登录关联" />}
       {person.is_superuser && <Alert type="info" showIcon title="超级管理员不受普通禁止规则限制" />}
-      <div className="permission-operation-filter"><Input className="permission-picker" aria-label="筛选操作" placeholder="按操作名称筛选" allowClear value={filter} onChange={e => setFilter(e.target.value)} /></div>
+      <div className="permission-operation-filter"><Input className="permission-picker" aria-label="筛选操作" placeholder="按操作名称筛选" allowClear value={filter} onChange={e => setPersonQuery(prev => ({ ...prev, filter: e.target.value }))} /></div>
       <OperationTable key={person.person_id} compact rows={person.operations.filter(row =>
         (names.get(row.permission_code) ?? row.permission_code).includes(filter.trim()))} data={data} />
     </>}
   </div>;
 }
 
-export function PermissionManagementPage({ canManage, canDiagnose = false, permissionsMode }: { canManage: boolean; canDiagnose?: boolean; permissionsMode?: Schema["Capabilities"]["permissions_mode"] }) {
+export function PermissionManagementPage({ canManage, canDiagnose = false, permissionsMode, navigate }: { canManage: boolean; canDiagnose?: boolean; permissionsMode?: Schema["Capabilities"]["permissions_mode"]; navigate?: (path: string) => void }) {
   const state = useResource(permissionApi.state);
   const [editor, setEditor] = useState<Change>();
   const [preset, setPreset] = useState<Partial<Change>>();
   const [adding, setAdding] = useState<CatalogPermission>();
   const [deletion, setDeletion] = useState<State["bindings"][number]>();
-  const [activeTab, setActiveTab] = usePermissionTab(canDiagnose);
+  const [urlState, setUrlState] = useUrlSyncedPersistedState<PermissionsUrlState>({
+    slotKey: "system.permissions",
+    defaultValue: DEFAULT_PERMISSIONS_URL,
+    ownedParams: PERMISSION_OWNED_PARAMS,
+    readFromUrl: (params, fallback) => {
+      const rawTab = params.get("tab") ?? "";
+      const mapped = rawTab === "catalog" ? "locator" : rawTab;
+      const tab = TABS.includes(mapped) ? mapped : fallback.tab;
+      return { tab, locator: readLocatorFromParams(params) };
+    },
+    writeToUrl: (value, params) => {
+      const resolvedTab = TABS.includes(value.tab) && (value.tab !== "diagnosis" || canDiagnose) ? value.tab : "locator";
+      if (resolvedTab !== "locator") {
+        params.set("tab", resolvedTab);
+        return;
+      }
+      if (value.locator.q) params.set("q", value.locator.q);
+      if (value.locator.page) params.set("page", value.locator.page);
+      if (value.locator.code) params.set("code", value.locator.code);
+      if (value.locator.kinds) params.set("kinds", value.locator.kinds);
+      if (value.locator.grantable) params.set("grantable", value.locator.grantable);
+      if (value.locator.unused) params.set("unused", value.locator.unused);
+      if (value.locator.historical) params.set("historical", value.locator.historical);
+    },
+    normalize: normalizePermissionsUrl,
+  });
+  const activeTab = TABS.includes(urlState.tab) && (urlState.tab !== "diagnosis" || canDiagnose) ? urlState.tab : "locator";
+  const setActiveTab = useCallback((next: string) => {
+    setUrlState(prev => ({
+      tab: next,
+      locator: next === "locator" ? prev.locator : { ...prev.locator, code: "", historical: "" },
+    }));
+  }, [setUrlState]);
+  const updateLocator = useCallback((patch: Partial<LocatorFilters>) => {
+    setUrlState(prev => ({ ...prev, locator: { ...prev.locator, ...patch } }));
+  }, [setUrlState]);
   const [success, setSuccess] = useState("");
   const [event, setEvent] = useState<State["events"][number]>();
   const closeEditor = () => { setEditor(undefined); setPreset(undefined); };
@@ -140,8 +234,8 @@ export function PermissionManagementPage({ canManage, canDiagnose = false, permi
   const editRole = (row: State["roles"][number], copy = false) => setEditor({ ...roleDraft(row), id: copy ? null : row.id, name: copy ? `${row.name}（副本）` : row.name, permission_codes: copy ? row.permission_codes.filter((code) => { const definition = data?.catalog.find((item) => item.code === code); return definition && !permissionIsReadOnly(definition); }) : row.permission_codes });
   return <MenuPagesContext.Provider value={data?.menu_pages ?? NO_PAGES}><EntityListPage title="权限管理" showHeader={false} className="erp-sticky-list" stickyLayers={permissionLayers}>
     {success && <Alert type="success" showIcon title={success} closable onClose={() => setSuccess("")} style={{ marginBottom: 16 }} />}
-    {!data ? <ResourceState error={state.error} reload={state.reload} /> : editor?.kind === "role" ? null : <Tabs activeKey={activeTab} onChange={setActiveTab} items={[
-      { key: "locator", label: "找权限", children: <PermissionLocator data={data} canManage={canManage} legacy={permissionsMode === "LEGACY"} actions={locatorActions} /> },
+    {!data ? <ResourceState error={state.error} reload={state.reload} /> : <div className="permission-tabs-shell" hidden={editor?.kind === "role"}><Tabs activeKey={activeTab} onChange={setActiveTab} items={[
+      { key: "locator", label: "找权限", children: <PermissionLocator data={data} canManage={canManage} legacy={permissionsMode === "LEGACY"} actions={locatorActions} filters={urlState.locator} onFiltersChange={updateLocator} suspended={editor?.kind === "role"} /> },
       { key: "roles", label: "角色管理", children: <RoleWorkspace data={data} canManage={canManage} onCreate={() => setEditor(create("role"))} onEditRole={editRole} onToggle={row => setEditor({ ...roleDraft(row), is_active: !row.is_active })} onEditBinding={setEditor} onDeleteBinding={setDeletion} onEvent={setEvent} onHistory={() => setActiveTab("events")} /> },
       { key: "bindings", label: "授权管理", children: <>
         {canManage && <><Button type="primary" onClick={() => setEditor(create("binding"))}>新增授权</Button><Collapse style={{ marginTop: 12 }} items={[{ key: "advanced", label: "高级：人员例外", children: <Button onClick={() => setEditor(create("exception"))}>人员额外授予 / 禁止</Button> }]} /></>}
@@ -149,10 +243,10 @@ export function PermissionManagementPage({ canManage, canDiagnose = false, permi
         <Collapse items={[{ key: "legacy", label: "兼容授权（只读）", children: <AuthorizationHistory kind="legacy" /> }]} />
       </> },
       { key: "people", label: "人员权限查询", children: <PersonQuery data={data} legacy={permissionsMode === "LEGACY"} /> },
-      ...(canDiagnose ? [{ key: "diagnosis", label: "操作诊断", children: <OperationDiagnosis knownPeople={data.people} locate={{ codes: new Set(data.catalog.map(item => item.code)), open: code => { setActiveTab("locator"); writeSearchParams({ code }); } }} /> }] : []),
+      ...(canDiagnose ? [{ key: "diagnosis", label: "操作诊断", children: <OperationDiagnosis knownPeople={data.people} navigate={navigate} locate={{ codes: new Set(data.catalog.map(item => item.code)), open: code => setUrlState(prev => ({ tab: "locator", locator: { ...prev.locator, code } })) }} /> }] : []),
       { key: "events", label: "变更记录", children: <AuthorizationHistory kind="events" onEvent={setEvent} /> },
       { key: "archives", label: "已删除授权", children: <><Alert type="info" showIcon title="已删除授权永久归档，仅供查看，不支持恢复或修改。" /><AuthorizationHistory kind="archives" onEvent={setEvent} /></> },
-    ]} />}
+    ]} /></div>}
     {adding && data && canManage && <AddToRoleDialog permission={adding} data={data} onCancel={() => setAdding(undefined)} onNext={addToRole} />}
     {editor && data && canManage && <PermissionEditor initial={editor} preset={preset} data={data} onClose={closeEditor} onSaved={() => { if (preset) setSuccess("权限配置已保存，找权限中的使用情况已刷新。"); closeEditor(); state.reload(); }} onDenied={(error) => { closeEditor(); state.deny(error); }} />}
     {deletion && data && canManage && <PermissionDeleteDialog initial={deletion} data={data} onClose={() => setDeletion(undefined)} onSaved={() => { setDeletion(undefined); setSuccess("授权已撤销并永久归档"); state.reload(); }} onDenied={(error) => { setDeletion(undefined); state.deny(error); }} />}

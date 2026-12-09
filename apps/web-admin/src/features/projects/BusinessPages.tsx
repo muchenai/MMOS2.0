@@ -4,7 +4,7 @@ import { lazy, Suspense } from "react";
 import { ObjectDetailPage, PageState } from "@mmos/ui";
 import { Alert, Button, Space } from "antd";
 import type { Capabilities } from "./api";
-import { financeReturnTo } from "../../shared/navigation/financeNavigation";
+import { financeReturnPathname, financeReturnTo } from "../../shared/navigation/financeNavigation";
 import { canViewCustomerSummary, canViewRequirements, hasBusinessAccess } from "./permissions";
 import { projectStages } from "./projectStages";
 import { CustomerDetail } from "./CustomerDetail";
@@ -52,7 +52,7 @@ const OrganizationPage = lazy(() => import("./OrganizationPage").then((module) =
 type BusinessPagesProps = {
   path: string;
   capabilities: Capabilities;
-  navigate: (path: string) => void;
+  navigate: (path: string, options?: { replace?: boolean }) => void;
   userId: number;
   approvalDirectory?: ApprovalDirectory;
 };
@@ -82,7 +82,8 @@ function BusinessRoute({
   }
   const onboarding = /^\/hr\/onboarding(?:\/(\d+))?$/.exec(path);
   if (onboarding && can("hr.view_onboarding_cases")) {
-    return <LocalOnboardingPage key={path} initialId={onboarding[1] ? Number(onboarding[1]) : undefined}
+    return <LocalOnboardingPage key="hr-onboarding" initialId={onboarding[1] ? Number(onboarding[1]) : undefined}
+      navigate={navigate}
       onCloseInitial={() => navigate("/hr/onboarding")} />;
   }
   if (path === "/hr/onboarding-materials") {
@@ -102,7 +103,7 @@ function BusinessRoute({
     }} navigate={navigate} />;
   }
   if (path === "/people" && can("hr.view_people"))
-    return <MasterDataPage key={`people:${new URLSearchParams(window.location.search).get('identity_links') === '1'}`} kind="people" capabilities={capabilities} navigate={navigate} manageAssignments={capabilities.manage_assignments} manageDirectorySync={can('integration.view_sync')} />;
+    return <MasterDataPage key="people" kind="people" capabilities={capabilities} navigate={navigate} manageAssignments={capabilities.manage_assignments} manageDirectorySync={can('integration.view_sync')} />;
   const person = /^\/people\/(\d+)$/.exec(path);
   if (person && canReadPersonDetail(capabilities)) return <PersonDetailPage key={path} id={Number(person[1])} capabilities={capabilities} navigate={navigate} />;
   if (canReadApprovals(capabilities)) {
@@ -141,7 +142,7 @@ function BusinessRoute({
     if (kind === "invoices") return <InvoiceRecordPage projectId={projectId} id={id} capabilities={capabilities} navigate={navigate} />;
     if (kind === "receipts") return <ReceiptRecordPage projectId={projectId} id={id} capabilities={capabilities} navigate={navigate} />;
     if (kind === "requests") return <ProjectFinancialRead><BillingRequestRecordPage projectId={projectId} id={id} navigate={navigate} /></ProjectFinancialRead>;
-    return <ProjectFinancialRead><ObjectDetailPage title="项目合并开票申请" back={{ label: "返回项目财务", onClick: () => navigate(`/projects/${projectId}/finance`) }}><AcceptanceGroupDetail groupId={id} projectId={projectId} finance /></ObjectDetailPage></ProjectFinancialRead>;
+    return <ProjectFinancialRead><ObjectDetailPage title="项目合并开票申请" back={{ label: "返回项目财务", onClick: () => navigate(financeReturnTo(`/projects/${projectId}/finance?finance_tab=requests`, [`/projects/${projectId}/finance`])) }}><AcceptanceGroupDetail groupId={id} projectId={projectId} finance /></ObjectDetailPage></ProjectFinancialRead>;
   }
   const customer = /^\/finance\/customers\/(\d+)$/.exec(path);
   if (customer && finance && can("annotation.view_customers")) return <CustomerDetail key={path} id={Number(customer[1])} capabilities={capabilities} navigate={navigate} />;
@@ -184,7 +185,7 @@ function BusinessRoute({
   if (acceptanceGroup && can("annotation.view_project") && can(acceptanceGroup[1] === "finance-groups" ? "annotation.view_settlement_invoice" : "annotation.view_acceptance")) {
     if (acceptanceGroup[1] === "finance-groups") {
       if (!finance) return <PageState state="forbidden" />;
-      const source = new URLSearchParams(window.location.search).get("return_to")?.split("?")[0];
+      const source = financeReturnPathname();
       const back = financeReturnTo("/invoices?invoice_tab=matters", source && /^\/projects\/[1-9]\d*\/finance$/.test(source) ? ["/invoices", "/todos", source] : ["/invoices", "/todos"]);
       return <ObjectDetailPage title="合并开票申请" back={{ label: back.startsWith("/todos") ? "返回待开票" : back.startsWith("/projects/") ? "返回项目财务" : "返回开票申请", onClick: () => navigate(back) }}><AcceptanceGroupDetail key={path} groupId={Number(acceptanceGroup[2])} finance /></ObjectDetailPage>;
     }

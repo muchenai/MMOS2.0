@@ -1,12 +1,14 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { AppProviders } from '../../app/AppProviders';
+import { PilotNavigationProvider } from '../../shared/navigation/PilotNavigationProvider';
 import ProjectPersonnelSummary from './ProjectPersonnelSummary';
 
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock('../../shared/api/client', () => ({ erpApi: { GET: get } }));
 
 beforeEach(() => {
+  sessionStorage.clear();
   get.mockReset();
   get.mockResolvedValue({ data: { count: 2, people_count: 1, items: [{
     key: 'person:1', project_id: 12, project_code: 'TEST-12', project_name: '合成项目',
@@ -67,4 +69,53 @@ it('translates English work type codes and deduplicates repeated labels', async 
   render(<AppProviders><ProjectPersonnelSummary navigate={vi.fn()} /></AppProviders>);
   expect(await screen.findByText('标注、试标')).toBeInTheDocument();
   expect(screen.queryByText(/ANNOTATION/)).not.toBeInTheDocument();
+});
+
+it('persists directory filters and selected project label across remount and clears cleanly', async () => {
+  get.mockImplementation((path: string) => Promise.resolve({
+    data: path.endsWith('/projects')
+      ? { count: 1, items: [{ project_id: 12, project_name: '合成项目' }] }
+      : {
+          count: 1, people_count: 1, items: [{
+            key: 'person:1', project_id: 12, project_code: 'TEST-12', project_name: '合成项目',
+            name: '合成人员', employee_no: 'MCE00000001', position: '标注员', member_type: 'INTERNAL',
+            work_types: ['标注'], special_plans: [], training_stage: '', onboarding_anomalies: [], relation_review_state: 'NORMAL',
+          }],
+        },
+    response: new Response(),
+  }));
+  const renderSummary = () => (
+    <AppProviders>
+      <PilotNavigationProvider path="/project-people?view=directory" userId={7}>
+        <ProjectPersonnelSummary navigate={vi.fn()} />
+      </PilotNavigationProvider>
+    </AppProviders>
+  );
+  const view = render(renderSummary());
+  await screen.findByRole('cell', { name: /合成人员/ });
+
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: '项目筛选' }));
+  fireEvent.click(await screen.findByText('合成项目', { selector: '.ant-select-item-option-content' }));
+  const search = screen.getByRole('searchbox', { name: '搜索项目人员' });
+  fireEvent.change(search, { target: { value: 'MCE00000001' } });
+  fireEvent.keyDown(search, { key: 'Enter', code: 'Enter' });
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(
+    '/api/v1/annotation-projects/project-personnel',
+    expect.objectContaining({ params: { query: expect.objectContaining({ project_id: 12, search: 'MCE00000001' }) } }),
+  ));
+  view.unmount();
+
+  // Remount — selected project keeps label (not numeric "12") and search stays filled.
+  render(renderSummary());
+  expect(await screen.findByText('合成项目', { selector: '.ant-select-content' })).toBeInTheDocument();
+  expect(screen.getByRole('searchbox', { name: '搜索项目人员' })).toHaveValue('MCE00000001');
+
+  fireEvent.click(screen.getByRole('button', { name: '清除条件' }));
+  expect(screen.getByRole('searchbox', { name: '搜索项目人员' })).toHaveValue('');
+  await waitFor(() => {
+    const [path, options] = get.mock.lastCall ?? [];
+    expect(path).toBe('/api/v1/annotation-projects/project-personnel');
+    expect(options?.params?.query).toMatchObject({ search: '', offset: 0 });
+    expect(options?.params?.query?.project_id).toBeUndefined();
+  });
 });

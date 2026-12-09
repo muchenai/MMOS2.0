@@ -1,6 +1,8 @@
 import { useRef, useState } from "react";
 import { useStickyStack } from "@mmos/ui";
-import { Button, Input, Select, Space, Table, Tabs, Typography } from "antd";
+import { Button, Select, Space, Table, Tabs, Typography } from "antd";
+import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
+import { usePersistedState } from "../../shared/navigation/usePersistedState";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { scopeLabels, type Change, type State } from "./api";
@@ -10,6 +12,22 @@ const bindingLayers = [":scope > .ant-tabs", ":scope > .authorization-filters"];
 
 type Record = State["bindings"][number];
 type Group = { key: string; first: Record; rows: Record[] };
+type BindingsViewState = {
+  source: "current" | "legacy";
+  search: string;
+  activeFilter?: boolean;
+};
+const INITIAL_BINDINGS_STATE: BindingsViewState = { source: "current", search: "", activeFilter: undefined };
+
+function normalizeBindingsState(raw: unknown, fallback: BindingsViewState): BindingsViewState {
+  if (!raw || typeof raw !== "object") return fallback;
+  const candidate = raw as { [key: string]: unknown };
+  return {
+    source: candidate.source === "legacy" ? "legacy" : "current",
+    search: typeof candidate.search === "string" ? candidate.search : fallback.search,
+    activeFilter: typeof candidate.activeFilter === "boolean" ? candidate.activeFilter : undefined,
+  };
+}
 
 function groupRecords(rows: Record[]): Group[] {
   const groups = new Map<string, Group>();
@@ -26,14 +44,17 @@ function groupRecords(rows: Record[]): Group[] {
   return [...groups.values()];
 }
 
-export function AuthorizationBindings({ data, canManage, onEdit, onDelete }: {
-  data: State; canManage: boolean; onEdit: (record: Change) => void; onDelete: (record: Record) => void;
+export function AuthorizationBindings({ data, canManage, onEdit, onDelete, persist = true }: {
+  data: State; canManage: boolean; onEdit: (record: Change) => void; onDelete: (record: Record) => void; persist?: boolean;
 }) {
   const list = useRef<HTMLDivElement>(null);
   useStickyStack(list, bindingLayers);
-  const [source, setSource] = useState("current");
-  const [search, setSearch] = useState("");
-  const [activeFilter, setActiveFilter] = useState<boolean>();
+  const [bindingState, setBindingState] = usePersistedState<BindingsViewState>(
+    "system.permissions.bindings",
+    INITIAL_BINDINGS_STATE,
+    { normalize: normalizeBindingsState, enabled: persist },
+  );
+  const { source, search, activeFilter } = bindingState;
   const [expanded, setExpanded] = useState<React.Key[]>([]);
   const records = [...data.bindings, ...data.exceptions];
   const legacyCount = records.filter(row => row.is_legacy_source).length;
@@ -60,17 +81,24 @@ export function AuthorizationBindings({ data, canManage, onEdit, onDelete }: {
         : canManage ? <Space wrap><Button onClick={() => onEdit(row)}>管理授权</Button><Button danger onClick={() => onDelete(row)}>删除授权</Button></Space> : "只读" },
     ]} />;
 
+  const changeSearch = (value: string) => {
+    setBindingState(prev => ({ ...prev, search: value }));
+    setExpanded([]);
+  };
+  const hasActiveFilters = search !== "" || activeFilter !== undefined;
+
   return <div ref={list}>
-    <Tabs activeKey={source} onChange={key => { setSource(key); setExpanded([]); }} items={[
+    <Tabs activeKey={source} onChange={key => { setBindingState(prev => ({ ...prev, source: key === "legacy" ? "legacy" : "current" })); setExpanded([]); }} items={[
       { key: "current", label: `当前授权配置（${records.length - legacyCount}）` },
       { key: "legacy", label: `历史迁移来源（${legacyCount}）` },
     ]} />
     <Space wrap className="authorization-filters" style={{ width: "100%", marginBlock: 16 }}>
-      <Input.Search aria-label="搜索授权对象或角色" placeholder="搜索部门、职位、人员或角色" value={search}
-        onChange={e => { setSearch(e.target.value); setExpanded([]); }} />
-      <Select aria-label="筛选授权状态" placeholder="全部状态" allowClear style={{ width: 150 }} value={activeFilter}
-        onChange={value => { setActiveFilter(value); setExpanded([]); }}
+      <ControlledSearchInput aria-label="搜索授权对象或角色" placeholder="搜索部门、职位、人员或角色" value={search}
+        onDraftChange={changeSearch} onSearch={changeSearch} />
+      <Select id="authorization-binding-status" aria-label="筛选授权状态" placeholder="全部状态" allowClear style={{ width: 150 }} value={activeFilter}
+        onChange={value => { setBindingState(prev => ({ ...prev, activeFilter: value })); setExpanded([]); }}
         options={[{ value: true, label: "启用配置" }, { value: false, label: "停用配置" }]} />
+      {hasActiveFilters && <Button onClick={() => { setBindingState(prev => ({ ...prev, search: "", activeFilter: undefined })); setExpanded([]); }}>清除条件</Button>}
     </Space>
     <Table<Group> sticky rowKey="key" dataSource={groupRecords(rows)} scroll={{ x: 700 }}
       locale={{ emptyText: "暂无符合条件的授权" }}

@@ -6,6 +6,8 @@ import { canOperate } from '../projects/permissions';
 import { ResourceState } from '../projects/ResourceState';
 import { useMutation, useResource } from '../projects/useResource';
 import { syncApi } from '../organization-sync/api';
+import { ControlledSearchInput } from '../../shared/navigation/ControlledSearchInput';
+import { useClampPage, usePersistedEntityState } from '../../shared/navigation/usePersistedState';
 import { hrApi } from './api';
 
 type Kind = 'departments' | 'positions';
@@ -23,18 +25,51 @@ export function ApprovalExecutionMappings(props: Props) {
 
 const mappingLayers = [':scope > .approval-mapping-filters'];
 
+type ExecutionMappingViewState = { kind: Kind; q: string; page: number };
+
 function MappingList({ configId, configVersion, capabilities, onSaved, onDenied, options }: Props & { options: typeof choices }) {
   const list = useRef<HTMLDivElement>(null);
   useStickyStack(list, mappingLayers);
-  const [kind, setKind] = useState<Kind>(options[0].value);
-  const [q, setQ] = useState('');
-  const [page, setPage] = useState(1);
+  const [view, setView] = usePersistedEntityState<ExecutionMappingViewState>(
+    'hr.directorySync.executionMappings',
+    configId,
+    () => ({ kind: options[0].value, q: '', page: 1 }),
+    {
+      normalize: (raw, fallback) => {
+        if (!raw || typeof raw !== 'object') return fallback;
+        const candidate = raw as Partial<ExecutionMappingViewState>;
+        const kind = options.some(option => option.value === candidate.kind)
+          ? (candidate.kind as Kind)
+          : fallback.kind;
+        return {
+          kind,
+          q: typeof candidate.q === 'string' ? candidate.q : '',
+          page: typeof candidate.page === 'number' && Number.isInteger(candidate.page) && candidate.page >= 1 ? candidate.page : 1,
+        };
+      },
+    },
+  );
+  const kind = options.some(option => option.value === view.kind) ? view.kind : options[0].value;
+  const { q, page } = view;
   const rows = useResource(useCallback((signal: AbortSignal) => syncApi.approvalMappings(configId, kind, signal, (page - 1) * 20, q), [configId, kind, q, page]), { refreshOnPermissionsChanged: true });
+  const handleClampPage = useCallback((nextPage: number) => {
+    setView(prev => (prev.page === nextPage ? prev : { ...prev, page: nextPage }));
+  }, [setView]);
+  useClampPage(rows.data?.total, page, 20, handleClampPage);
   const canWrite = canOperate(capabilities, options.find(option => option.value === kind)?.writePermission ?? '');
   return <div ref={list}>
     <Typography.Title level={3}>审批选项映射</Typography.Title>
-    <Space wrap className="approval-mapping-filters" style={{ width: '100%' }}><Select aria-label="审批目标映射类型" value={kind} options={options} onChange={value => { setKind(value); setPage(1); setQ(''); }} /><Input.Search key={kind} aria-label="搜索审批选项映射" placeholder="搜索审批选项原文" onSearch={value => { setQ(value); setPage(1); }} /></Space>
-    {!rows.data ? <ResourceState error={rows.error} reload={rows.reload} /> : <LoadedMappings key={`${configId}:${kind}:${q}:${page}:${canWrite}`} canWrite={canWrite} configId={configId} configVersion={configVersion} kind={kind} data={rows.data} page={page} onPage={setPage} onSaved={() => { rows.reload(); onSaved(); }} onDenied={error => { rows.deny(error); onDenied(error); }} />}
+    <Space wrap className="approval-mapping-filters" style={{ width: '100%' }}>
+      <Select aria-label="审批目标映射类型" value={kind} options={options} onChange={value => setView({ kind: value, page: 1, q: '' })} />
+      <ControlledSearchInput
+        aria-label="搜索审批选项映射"
+        placeholder="搜索审批选项原文"
+        value={q}
+        onSearch={value => setView(prev => ({ ...prev, q: value, page: 1 }))}
+      />
+      {q && <Button onClick={() => setView(prev => ({ ...prev, q: '', page: 1 }))}>清除条件</Button>}
+    </Space>
+    {!rows.data ? <ResourceState error={rows.error} reload={rows.reload} /> : <LoadedMappings key={`${configId}:${kind}:${q}:${page}:${canWrite}`} canWrite={canWrite} configId={configId} configVersion={configVersion} kind={kind} data={rows.data} page={page} onPage={nextPage => setView(prev => ({ ...prev, page: nextPage }))} onSaved={() => { rows.reload(); onSaved(); }} onDenied={error => { rows.deny(error); onDenied(error); }} />}
   </div>;
 }
 

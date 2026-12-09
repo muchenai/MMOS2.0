@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
 import { RequirementsList } from "./RequirementsList";
 import { RequirementDetail } from "./RequirementsPage";
 import { requirementFixture } from "../../test/fixtures";
@@ -8,6 +9,7 @@ import { requirementReturnTo } from "./requirementFilters";
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get } }));
 beforeEach(() => {
+  sessionStorage.clear();
   window.history.replaceState({}, "", "/requirements");
   get.mockReset();
   get.mockImplementation((url: string) => Promise.resolve({ response: new Response(), data:
@@ -90,4 +92,48 @@ it("pages and searches customer choices beyond the first page", async () => {
   await waitFor(() => expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/requirements/customer-options", expect.objectContaining({
     params: { query: { search: "KH21", offset: 0, limit: 20 } },
   })));
+});
+
+it("restores persisted requirement filters on bare return, respects explicit URL, and resets via clear button", async () => {
+  const view = render(
+    <PilotNavigationProvider path="/requirements" userId={7}>
+      <RequirementsList navigate={vi.fn()} />
+    </PilotNavigationProvider>,
+  );
+  const input = screen.getByRole("searchbox", { name: "搜索需求" });
+  fireEvent.change(input, { target: { value: "视觉" } });
+  fireEvent.keyDown(input, { key: "Enter", keyCode: 13 });
+  await waitFor(() => expect(new URLSearchParams(window.location.search).get("search")).toBe("视觉"));
+  view.unmount();
+
+  // Bare URL return restores from account session cache and mirrors back to URL.
+  window.history.replaceState({}, "", "/requirements");
+  const restored = render(
+    <PilotNavigationProvider path="/requirements" userId={7}>
+      <RequirementsList navigate={vi.fn()} />
+    </PilotNavigationProvider>,
+  );
+  expect(screen.getByRole("searchbox", { name: "搜索需求" })).toHaveValue("视觉");
+  await waitFor(() => expect(new URLSearchParams(window.location.search).get("search")).toBe("视觉"));
+
+  fireEvent.click(screen.getByRole("button", { name: "清除条件" }));
+  expect(screen.getByRole("searchbox", { name: "搜索需求" })).toHaveValue("");
+  await waitFor(() => expect(new URLSearchParams(window.location.search).has("search")).toBe(false));
+  restored.unmount();
+});
+
+it.each([
+  ["/applications", "返回立项申请", "/applications"],
+  ["/projects/42", "返回项目详情", "/projects/42"],
+])("returns RequirementDetail to its recorded %s origin when return_to is absent", async (origin, label, expectedPath) => {
+  window.history.replaceState({}, "", "/requirements/1");
+  const navigate = vi.fn();
+  const view = render(<PilotNavigationProvider path={origin} userId={7}><div>Origin</div></PilotNavigationProvider>);
+  view.rerender(
+    <PilotNavigationProvider path="/requirements/1" userId={7}>
+      <RequirementDetail id={1} navigate={navigate} canClaim={false} />
+    </PilotNavigationProvider>,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: label }));
+  expect(navigate).toHaveBeenCalledWith(expectedPath);
 });

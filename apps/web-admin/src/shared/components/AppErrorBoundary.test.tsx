@@ -1,4 +1,4 @@
-import { type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { AppErrorBoundary } from "./AppErrorBoundary";
@@ -82,5 +82,45 @@ describe("AppErrorBoundary", () => {
 
     expect(screen.queryByText("页面加载出现异常")).not.toBeInTheDocument();
     expect(screen.getByText("已切换至正常路由")).toBeInTheDocument();
+  });
+
+  it("recovers on resetKey change without unmounting healthy children", () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let mounts = 0;
+
+    function HealthyCounter({ label }: { label: string }) {
+      const [id] = useState(() => ++mounts);
+      return <div>{`${label}#${id}`}</div>;
+    }
+
+    const { rerender } = render(
+      <AppErrorBoundary resetKey="/hr/onboarding">
+        <HealthyCounter label="list" />
+      </AppErrorBoundary>,
+    );
+    expect(screen.getByText("list#1")).toBeInTheDocument();
+
+    rerender(
+      <AppErrorBoundary resetKey="/hr/onboarding/5">
+        <HealthyCounter label="drawer" />
+      </AppErrorBoundary>,
+    );
+    expect(screen.getByText("drawer#1")).toBeInTheDocument();
+    expect(mounts).toBe(1);
+
+    rerender(
+      <AppErrorBoundary resetKey="/broken">
+        <Boom error={new Error("route crash")} />
+      </AppErrorBoundary>,
+    );
+    expect(screen.getByText("页面加载出现异常")).toBeInTheDocument();
+
+    rerender(
+      <AppErrorBoundary resetKey="/recovered">
+        <div>已恢复正常路由</div>
+      </AppErrorBoundary>,
+    );
+    expect(screen.queryByText("页面加载出现异常")).not.toBeInTheDocument();
+    expect(screen.getByText("已恢复正常路由")).toBeInTheDocument();
   });
 });

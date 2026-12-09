@@ -1,11 +1,13 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
+import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
+import { clearAllPersistedPageStates } from "../../shared/navigation/pageStateStore";
 import RecruitmentPage from "./RecruitmentPage";
 const { detail, options, review, assign, reassign, list, retry } = vi.hoisted(() => ({ detail: vi.fn(), options: vi.fn(), review: vi.fn(), assign: vi.fn(), reassign: vi.fn(), list: vi.fn(), retry: vi.fn() }));
 vi.mock("./api", () => ({ recruitmentApi: { detail, options, review, assign, reassign, list, retry } }));
 const record = { id: 4, version: 2, assignment_version: 1, status: "PENDING_REVIEW", applicant_name: "张经理", department_name: "开发部", ownership_name: "项目甲", position_name: "标注员", headcount: 3, deadline: "2026-12-31", form: {}, snapshot: {}, events: [], deliveries: [], capabilities: { can_review: true } };
-beforeEach(() => { vi.clearAllMocks(); detail.mockResolvedValue(record); options.mockResolvedValue({ hr_people: [{ id: 9, name: "招聘HR" }], capabilities: {} }); review.mockResolvedValue(record); });
+beforeEach(() => { clearAllPersistedPageStates(); vi.clearAllMocks(); detail.mockResolvedValue(record); options.mockResolvedValue({ hr_people: [{ id: 9, name: "招聘HR" }], capabilities: {} }); review.mockResolvedValue(record); });
 it("requires a rejection reason and reviews the current version", async () => {
   render(<AppProviders><RecruitmentPage path="/recruitment-requests/4" navigate={vi.fn()} /></AppProviders>);
   fireEvent.click(await screen.findByRole("button", { name: /驳\s*回/ }));
@@ -197,6 +199,61 @@ it("filters list directly by 申请时间范围 using submitted_from and submitt
   await waitFor(() => expect(list.mock.lastCall?.[0]).toEqual(expect.objectContaining({ submitted_from: "2026-12-01", submitted_to: "2026-12-04" })));
 });
 
+it("persists recruitment list filters, date ranges, and page per account with conditional clear", async () => {
+  list.mockResolvedValue({ items: [{ ...record, status: "ACTIVE" }], total: 45 });
+  options.mockResolvedValue({ hr_people: [{ id: 9, name: "招聘HR" }], capabilities: {} });
+  const renderPage = (path: string, userId: number) => (
+    <AppProviders>
+      <PilotNavigationProvider key={userId} path={path} userId={userId}>
+        <RecruitmentPage path={path} navigate={vi.fn()} />
+      </PilotNavigationProvider>
+    </AppProviders>
+  );
+  const view = render(renderPage("/recruitment-requests", 1));
+  expect(await screen.findByText("进行中")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "清除条件" })).not.toBeInTheDocument();
+
+  const searchBox = screen.getByRole("searchbox", { name: "搜索招聘提报" });
+  fireEvent.change(searchBox, { target: { value: "项目甲" } });
+  fireEvent.keyDown(searchBox, { key: "Enter" });
+  const [from, to] = screen.getAllByRole("textbox", { name: "申请时间范围" });
+  fireEvent.change(from, { target: { value: "2026-12-01" } });
+  fireEvent.keyDown(from, { key: "Enter" });
+  fireEvent.change(to, { target: { value: "2026-12-04" } });
+  fireEvent.keyDown(to, { key: "Enter" });
+  await waitFor(() => expect(list.mock.lastCall?.[0]).toEqual(expect.objectContaining({ search: "项目甲", submitted_from: "2026-12-01", submitted_to: "2026-12-04", offset: 0 })));
+  fireEvent.click(screen.getByTitle("2"));
+  await waitFor(() => expect(list.mock.lastCall?.[0]).toEqual(expect.objectContaining({ search: "项目甲", offset: 20 })));
+
+  // Navigate to detail and return -> restores search, dates, and page 2
+  view.rerender(renderPage("/recruitment-requests/4", 1));
+  await screen.findByRole("tab", { name: "招聘内容" });
+  view.rerender(renderPage("/recruitment-requests", 1));
+  await waitFor(() => expect(screen.getByRole("searchbox", { name: "搜索招聘提报" })).toHaveValue("项目甲"));
+  expect(screen.getAllByRole("textbox", { name: "申请时间范围" })[0]).toHaveValue("2026-12-01");
+  expect(screen.getAllByRole("textbox", { name: "申请时间范围" })[1]).toHaveValue("2026-12-04");
+  expect(screen.getByTitle("2")).toHaveClass("ant-pagination-item-active");
+
+  // Account switch -> clean slate
+  view.rerender(renderPage("/recruitment-requests", 2));
+  await waitFor(() => expect(screen.getByRole("searchbox", { name: "搜索招聘提报" })).toHaveValue(""));
+  expect(screen.queryByRole("button", { name: "清除条件" })).not.toBeInTheDocument();
+
+  // Clear button resets filters
+  fireEvent.change(screen.getByRole("searchbox", { name: "搜索招聘提报" }), { target: { value: "临时" } });
+  fireEvent.keyDown(screen.getByRole("searchbox", { name: "搜索招聘提报" }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("button", { name: "清除条件" }));
+  await waitFor(() => expect(screen.getByRole("searchbox", { name: "搜索招聘提报" })).toHaveValue(""));
+  expect(screen.queryByRole("button", { name: "清除条件" })).not.toBeInTheDocument();
+});
+
+it("renders forbidden PageState for non-numeric recruitment detail routes instead of loading the list", async () => {
+  render(<AppProviders><RecruitmentPage path="/recruitment-requests/foo" navigate={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText("对象不存在或当前账号无权访问")).toBeInTheDocument();
+  expect(list).not.toHaveBeenCalled();
+  expect(detail).not.toHaveBeenCalled();
+});
+
 it("offers UNKNOWN filter and renders consistent FAILED/UNKNOWN delivery status across list and detail", async () => {
   const unknownRow = {
     ...record,
@@ -211,7 +268,13 @@ it("offers UNKNOWN filter and renders consistent FAILED/UNKNOWN delivery status 
   options.mockResolvedValue({ hr_people: [], capabilities: {} });
   detail.mockResolvedValue(unknownRow);
 
-  const view = render(<AppProviders><RecruitmentPage path="/recruitment-requests" navigate={vi.fn()} /></AppProviders>);
+  const view = render(
+    <AppProviders>
+      <PilotNavigationProvider path="/recruitment-requests" userId={1}>
+        <RecruitmentPage path="/recruitment-requests" navigate={vi.fn()} />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
   expect(await screen.findByText("回写状态待核")).toBeInTheDocument();
   const selects = screen.getAllByRole("combobox");
   fireEvent.mouseDown(selects[selects.length - 1]);
@@ -219,14 +282,26 @@ it("offers UNKNOWN filter and renders consistent FAILED/UNKNOWN delivery status 
   fireEvent.click(unknownOption);
   await waitFor(() => expect(list.mock.lastCall?.[0]).toEqual(expect.objectContaining({ delivery_status: "UNKNOWN" })));
 
-  view.rerender(<AppProviders><RecruitmentPage path="/recruitment-requests/14" navigate={vi.fn()} /></AppProviders>);
+  view.rerender(
+    <AppProviders>
+      <PilotNavigationProvider path="/recruitment-requests/14" userId={1}>
+        <RecruitmentPage path="/recruitment-requests/14" navigate={vi.fn()} />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
   expect(await screen.findByText("回写：回写状态待核")).toBeInTheDocument();
 
   // Clicking back restores saved deliveryStatus filter from sessionStorage.
   list.mockClear();
-  view.rerender(<AppProviders><RecruitmentPage path="/recruitment-requests" navigate={vi.fn()} /></AppProviders>);
+  view.rerender(
+    <AppProviders>
+      <PilotNavigationProvider path="/recruitment-requests" userId={1}>
+        <RecruitmentPage path="/recruitment-requests" navigate={vi.fn()} />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
   await waitFor(() => expect(list.mock.lastCall?.[0]).toEqual(expect.objectContaining({ delivery_status: "UNKNOWN" })));
-  fireEvent.click(screen.getByRole("button", { name: /重\s*置/ }));
+  fireEvent.click(screen.getByRole("button", { name: "清除条件" }));
   await waitFor(() => expect(list.mock.lastCall?.[0]).toEqual(expect.objectContaining({ search: "", delivery_status: undefined, offset: 0 })));
 });
 

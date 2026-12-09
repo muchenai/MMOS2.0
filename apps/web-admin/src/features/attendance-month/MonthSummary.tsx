@@ -1,9 +1,15 @@
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import { Alert, Table } from "antd";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
+import { useClampPage, usePersistedState } from "../../shared/navigation/usePersistedState";
 import { displayValue } from "./presentation";
 import { monthApi } from "./api";
+
+function normalizePage(raw: unknown): number {
+  return typeof raw === "number" && Number.isInteger(raw) && raw >= 1 ? raw : 1;
+}
+
 export function MonthSummary({
   month,
   ownerId,
@@ -11,7 +17,7 @@ export function MonthSummary({
   month: string;
   ownerId?: number;
 }) {
-  const [page, setPage] = useState(1);
+  const [page, setPage] = usePersistedState("attendance.summary.page", 1, { normalize: normalizePage });
   const state = useResource(
     useCallback(
       (signal: AbortSignal) =>
@@ -20,6 +26,7 @@ export function MonthSummary({
     ),
     { refreshOnPermissionsChanged: true },
   );
+  useClampPage(state.data?.total, page, 20, setPage);
   return (
     <>
       <Alert

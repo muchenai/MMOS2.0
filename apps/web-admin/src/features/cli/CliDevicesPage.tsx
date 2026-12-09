@@ -3,9 +3,10 @@ import { Alert, Button, Popconfirm, Space, Table, Typography } from 'antd';
 import { ObjectDetailPage } from '@mmos/ui';
 import { erpApi } from '../../shared/api/client';
 import { formatDateTime } from '../../shared/presentation/dateTime';
+import { spaLinkProps } from '../../shared/navigation/spaLink';
 import { cliFailure, scopeLabels, type GrantInfo } from './presentation';
 
-export function CliDevicesPage() {
+export function CliDevicesPage({ navigate }: { navigate?: (path: string) => void } = {}) {
   const [items, setItems] = useState<GrantInfo[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -56,7 +57,7 @@ export function CliDevicesPage() {
           { title: '状态', render: (_, row) => row.revoked_at ? '已撤销' : active(row) ? '有效' : '已过期' },
           { title: '操作', render: (_, row) => <Button danger type="link" aria-label={`撤销 ${row.device_name}`} disabled={loading || busy || !active(row)} onClick={() => void revoke(row.id)}>撤销</Button> },
         ]} />
-      <Typography.Link href="/account">返回我的账号</Typography.Link>
+      <Typography.Link {...spaLinkProps('/account', navigate)}>返回我的账号</Typography.Link>
     </Space>
   </ObjectDetailPage>;
 }

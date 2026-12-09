@@ -3,9 +3,10 @@ const Table = financeTable("contract");
 import { financeTable } from "../../shared/finance/FinanceTable";
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Button, DatePicker, Descriptions, Drawer, Input, Modal, Pagination, Select, Space, Table as AntTable } from 'antd';
-import type { Dayjs } from 'dayjs';
+import dayjs, { type Dayjs } from 'dayjs';
 import { EntityListPage, FilterPanel, PageState, ScrollableListPage, SummaryCards } from '@mmos/ui';
 import { formatDateTime } from '../../shared/presentation/dateTime';
+import { useClampPage, usePersistedState } from '../../shared/navigation/usePersistedState';
 import { withheld } from '../../shared/finance/totals';
 import { ApiError, type Capabilities, type Schema } from '../projects/api';
 import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
@@ -36,16 +37,63 @@ function archiveLabel(row: LocalOnboardingContractRow) {
   return row.archive_status ? archiveLabels[row.archive_status] : row.contract_status === "signed" ? "待归档" : "—";
 }
 
+type OnboardingContractViewState = {
+  search: string;
+  status: LocalOnboardingContractRow["contract_status"] | undefined;
+  executionStatus: NonNullable<LocalOnboardingContractRow["execution"]>["state"] | undefined;
+  contractType: string | undefined;
+  signedDates: [string, string] | null;
+  page: number;
+};
+
+const initialOnboardingContractViewState: OnboardingContractViewState = {
+  search: "",
+  status: undefined,
+  executionStatus: undefined,
+  contractType: undefined,
+  signedDates: null,
+  page: 1,
+};
+
+function normalizeOnboardingContractViewState(
+  raw: unknown,
+  fallback: OnboardingContractViewState,
+): OnboardingContractViewState {
+  if (!raw || typeof raw !== "object") return fallback;
+  const obj = raw as Record<string, unknown>;
+  return {
+    search: typeof obj.search === "string" ? obj.search : fallback.search,
+    status:
+      typeof obj.status === "string" && Object.hasOwn(signingLabels, obj.status)
+        ? (obj.status as LocalOnboardingContractRow["contract_status"])
+        : undefined,
+    executionStatus:
+      typeof obj.executionStatus === "string" && Object.hasOwn(executionLabels, obj.executionStatus)
+        ? (obj.executionStatus as NonNullable<LocalOnboardingContractRow["execution"]>["state"])
+        : undefined,
+    contractType: typeof obj.contractType === "string" && obj.contractType ? obj.contractType : undefined,
+    signedDates:
+      Array.isArray(obj.signedDates) &&
+      obj.signedDates.length === 2 &&
+      typeof obj.signedDates[0] === "string" &&
+      typeof obj.signedDates[1] === "string"
+        ? [obj.signedDates[0], obj.signedDates[1]]
+        : null,
+    page: typeof obj.page === "number" && Number.isInteger(obj.page) && obj.page >= 1 ? obj.page : fallback.page,
+  };
+}
+
 export function OnboardingContracts({ navigate, canReadHistory = false }: { navigate: (path: string) => void; canReadHistory?: boolean }) {
-  const [page, setPage] = useState(1);
-  const [search, setSearch] = useState("");
-  const [status, setStatus] = useState<LocalOnboardingContractRow["contract_status"]>();
-  const [executionStatus, setExecutionStatus] = useState<NonNullable<LocalOnboardingContractRow["execution"]>["state"]>();
-  const [contractType, setContractType] = useState<string>();
-  const [signedRange, setSignedRange] = useState<[Dayjs | null, Dayjs | null] | null>(null);
+  const [view, setView, resetView] = usePersistedState<OnboardingContractViewState>(
+    "hr.contracts",
+    initialOnboardingContractViewState,
+    { normalize: normalizeOnboardingContractViewState },
+  );
+  const { search, status, executionStatus, contractType, signedDates, page } = view;
   const [cachedTypes, setCachedTypes] = useState<string[]>(["劳动合同", "实习生协议", "兼职劳务合同"]);
-  const signedFrom = signedRange?.[0]?.format("YYYY-MM-DD");
-  const signedTo = signedRange?.[1]?.format("YYYY-MM-DD");
+  const signedRange: [Dayjs, Dayjs] | null = signedDates ? [dayjs(signedDates[0]), dayjs(signedDates[1])] : null;
+  const signedFrom = signedDates?.[0];
+  const signedTo = signedDates?.[1];
   const load = useCallback(
     (signal: AbortSignal) =>
       hrApi.localOnboardingContractsPage(
@@ -73,6 +121,8 @@ export function OnboardingContracts({ navigate, canReadHistory = false }: { navi
     preserveDataOnReload: true,
     refreshOnPermissionsChanged: true,
   });
+  const clampPage = useCallback((nextPage: number) => setView(prev => ({ ...prev, page: nextPage })), [setView]);
+  useClampPage(state.data?.total, page, 20, clampPage);
   const [detailId, setDetailId] = useState<number>();
   const [exportSelection, setExportSelection] = useState<number[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -95,28 +145,25 @@ export function OnboardingContracts({ navigate, canReadHistory = false }: { navi
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   return <EntityListPage title="人员合同管理" description="本地入职合同" showHeader={false}
-    filters={<FilterPanel onClear={hasFilters ? () => {
-      setPage(1);
-      setSearch("");
-      setStatus(undefined);
-      setExecutionStatus(undefined);
-      setContractType(undefined);
-      setSignedRange(null);
-    } : undefined}>
+    filters={<FilterPanel onClear={hasFilters ? resetView : undefined}>
       <Input aria-label="搜索姓名、招聘编号或签署任务编号" placeholder="姓名、招聘编号或签署任务编号" allowClear value={search}
-        onChange={event => { setPage(1); setSearch(event.target.value); }} />
+        onChange={event => setView(prev => ({ ...prev, search: event.target.value, page: 1 }))} />
       <Select aria-label="筛选合同类型" placeholder="合同类型" allowClear value={contractType}
-        style={{ width: 150 }} onChange={value => { setPage(1); setContractType(value); }}
+        style={{ width: 150 }} onChange={value => setView(prev => ({ ...prev, contractType: value, page: 1 }))}
         options={cachedTypes.map(value => ({ value, label: value }))} />
       <Select aria-label="筛选签署状态" placeholder="签署状态" allowClear value={status}
-        style={{ width: 140 }} onChange={value => { setPage(1); setStatus(value); }}
+        style={{ width: 140 }} onChange={value => setView(prev => ({ ...prev, status: value, page: 1 }))}
         options={Object.entries(signingLabels).map(([value, label]) => ({ value, label }))} />
       <Select aria-label="筛选执行状态" placeholder="执行状态" allowClear value={executionStatus}
-        style={{ width: 140 }} onChange={value => { setPage(1); setExecutionStatus(value); }}
+        style={{ width: 140 }} onChange={value => setView(prev => ({ ...prev, executionStatus: value, page: 1 }))}
         options={Object.entries(executionLabels).map(([value, label]) => ({ value, label }))} />
       <DatePicker.RangePicker aria-label="筛选签署日期" allowEmpty={[true, true]}
         placeholder={["签署日期起", "签署日期止"]} value={signedRange}
-        onChange={dates => { setPage(1); setSignedRange(dates); }} />
+        onChange={dates => setView(prev => ({
+          ...prev,
+          signedDates: dates?.[0] && dates?.[1] ? [dates[0].format("YYYY-MM-DD"), dates[1].format("YYYY-MM-DD")] : null,
+          page: 1,
+        }))} />
       {canReadHistory && <Button onClick={() => setHistoryOpen(true)}>历史合同</Button>}
       {canExport && <Button loading={exporting.pending}
         disabled={!selectedForExport.length || selectedForExport.length > 30 || state.loading}
@@ -134,7 +181,7 @@ export function OnboardingContracts({ navigate, canReadHistory = false }: { navi
           pageSize: 20,
           total: state.data?.total ?? 0,
           showSizeChanger: false,
-          onChange: setPage,
+          onChange: nextPage => setView(prev => ({ ...prev, page: nextPage })),
         }}
         rowSelection={canExport ? {
           selectedRowKeys: selectedForExport,
@@ -253,7 +300,23 @@ function ContractRecoveryDialog({ action, onboardingId, reference, close, saved 
 }
 
 type ContractFilters = { search: string; type: string; status: string };
+type ContractListState = { filters: ContractFilters; offset: number };
 const emptyFilters: ContractFilters = { search: "", type: "", status: "" };
+const initialContractListState: ContractListState = { filters: emptyFilters, offset: 0 };
+
+function normalizeContractListState(raw: unknown, fallback: ContractListState): ContractListState {
+  if (!raw || typeof raw !== "object") return fallback;
+  const obj = raw as Record<string, unknown>;
+  const rawFilters = obj.filters && typeof obj.filters === "object" ? (obj.filters as Record<string, unknown>) : undefined;
+  return {
+    filters: {
+      search: rawFilters && typeof rawFilters.search === "string" ? rawFilters.search : fallback.filters.search,
+      type: rawFilters && typeof rawFilters.type === "string" ? rawFilters.type : fallback.filters.type,
+      status: rawFilters && typeof rawFilters.status === "string" ? rawFilters.status : fallback.filters.status,
+    },
+    offset: typeof obj.offset === "number" && Number.isInteger(obj.offset) && obj.offset >= 0 ? obj.offset : fallback.offset,
+  };
+}
 
 /** Counts of the whole ledger by contract dates, unaffected by the filters below them. */
 function ContractTotals({ totals }: { totals: { data?: Schema['ContractSummary']; error?: Error } }) {
@@ -270,10 +333,14 @@ export default function ContractsPage({ capabilities }: { capabilities: Capabili
   // `draft` follows the inputs; `filters` drives the request. Typing in the search box applies
   // after a 300ms pause so each keystroke does not reload the list; picking a type or status
   // from its dropdown, or clearing any field, applies at once.
-  const [draft, setDraft] = useState<ContractFilters>(emptyFilters);
-  const [filters, setFilters] = useState<ContractFilters>(emptyFilters);
+  const [listState, setListState, resetListState] = usePersistedState<ContractListState>(
+    "finance.contracts",
+    initialContractListState,
+    { normalize: normalizeContractListState },
+  );
+  const { filters, offset } = listState;
+  const [draft, setDraft] = useState<ContractFilters>(() => listState.filters);
   const filterTimer = useRef<number | undefined>(undefined);
-  const [offset, setOffset] = useState(0);
   const [selected, setSelected] = useState<number>();
   const [revoked, setRevoked] = useState(false);
   const [permissionRevision, setPermissionRevision] = useState(0);
@@ -286,8 +353,13 @@ export default function ContractsPage({ capabilities }: { capabilities: Capabili
     const next = { ...draft, [key]: value };
     setDraft(next);
     window.clearTimeout(filterTimer.current);
-    const apply = () => { setFilters(next); setOffset(0); };
+    const apply = () => setListState({ filters: next, offset: 0 });
     if (immediate || value === "") apply(); else filterTimer.current = window.setTimeout(apply, 300);
+  };
+  const clearFilters = () => {
+    window.clearTimeout(filterTimer.current);
+    setDraft(emptyFilters);
+    resetListState();
   };
   const canView = capabilities.contracts?.view === true;
   const state = useResource(useCallback(async (signal: AbortSignal) => {
@@ -299,20 +371,26 @@ export default function ContractsPage({ capabilities }: { capabilities: Capabili
       throw error;
     }
   }, [canView, effectiveSearch, effectiveType, effectiveStatus, offset]), { refreshOnPermissionsChanged: true });
+  const currentPage = Math.floor(offset / 20) + 1;
+  const clampPage = useCallback((nextPage: number) => {
+    setListState(prev => ({ ...prev, offset: (nextPage - 1) * 20 }));
+  }, [setListState]);
+  useClampPage(state.data?.count, currentPage, 20, clampPage, canView);
   // Declared after the list so the list request still goes out first; a failure stays on the cards.
   const totals = useResource(useCallback(async (signal: AbortSignal) => canView ? contractsApi.summary(signal) : undefined, [canView]), { refreshOnPermissionsChanged: true });
   const refresh = () => { state.reload(); totals.reload(); };
   useEffect(() => {
-    const clear = () => { window.clearTimeout(filterTimer.current); setSyncOpen(false); setSelected(undefined); setDraft(emptyFilters); setFilters(emptyFilters); setOffset(0); setPermissionRevision(value => value + 1); };
+    const clear = () => { window.clearTimeout(filterTimer.current); setSyncOpen(false); setSelected(undefined); setDraft(emptyFilters); resetListState(); setPermissionRevision(value => value + 1); };
     window.addEventListener(PERMISSIONS_CHANGED_EVENT, clear);
     return () => { window.removeEventListener(PERMISSIONS_CHANGED_EVENT, clear); window.clearTimeout(filterTimer.current); };
-  }, []);
+  }, [resetListState]);
   const { deny: denyState } = state;
   const denyAll = useCallback((error: Error) => { setSyncOpen(false); setSelected(undefined); setRevoked(true); denyState(error); }, [denyState]);
   if (revoked) return <PageState state="forbidden" />;
   const caps = capabilities.contracts ?? {};
   const canManage = caps.configure || caps.delete || caps.sync || caps.retry || caps.history;
   if (!canView && !canManage) return <PageState state="forbidden" />;
+  const hasFilters = Boolean(effectiveSearch || effectiveType || effectiveStatus);
   return <div className="contracts"><ScrollableListPage title="公司合同" showTitle={false}
     summary={canView ? <ContractTotals totals={totals} /> : undefined}
     filters={<div role="search" aria-label="公司合同筛选" className="commercial-toolbar">
@@ -320,12 +398,13 @@ export default function ContractsPage({ capabilities }: { capabilities: Capabili
         {canSearch && <Input aria-label="搜索合同" placeholder="搜索编号或名称" allowClear value={draft.search} onChange={e => changeFilter("search", e.target.value)} />}
         {canReadField(fieldAccess, "contract_type") && <ContractFilterSelect key={`type-${permissionRevision}`} kind="contract_type" label="合同类型" value={draft.type} onChange={value => changeFilter("type", value, true)} />}
         {canReadField(fieldAccess, "status") && <ContractFilterSelect key={`status-${permissionRevision}`} kind="status" label="合同状态" value={draft.status} onChange={value => changeFilter("status", value, true)} />}
+        {hasFilters && <Button onClick={clearFilters}>清除条件</Button>}
         <Button onClick={refresh}>刷新</Button>
       </>}
       {canManage && <Button className="commercial-toolbar-action" onClick={() => setSyncOpen(true)}>同步管理</Button>}
     </div>}
     footer={canView && state.data ? <>
-      <Pagination size="small" current={offset / 20 + 1} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={page => setOffset((page - 1) * 20)} />
+      <Pagination size="small" current={currentPage} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={page => setListState(prev => ({ ...prev, offset: (page - 1) * 20 }))} />
       <span className="erp-scroll-list-total">共 {state.data.count} 条</span>
     </> : undefined}>
     {!canView ? <PageState state="empty" description="当前账号可管理合同同步，无合同台账查看权限。" /> : !state.data ? <ResourceState error={state.error} reload={state.reload} /> :

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Collapse, Descriptions, Space, Tag, Typography } from "antd";
 import type { CandidateDetail } from "./api";
 import { formatDateTime } from "../../shared/presentation/dateTime";
+import { spaLinkProps } from "../../shared/navigation/spaLink";
 
 function safeLink(value: string) {
   try {
@@ -72,7 +73,7 @@ function isLinkField(value: unknown): boolean {
   return false;
 }
 
-export function CandidateProfileGroups({ groups }: { groups: CandidateDetail["detail_groups"] }) {
+export function CandidateProfileGroups({ groups, navigate }: { groups: CandidateDetail["detail_groups"]; navigate?: (path: string) => void }) {
   return <Collapse defaultActiveKey={groups.map(group => group.key)} items={groups.map(group => ({
     key: group.key,
     label: group.label,
@@ -88,7 +89,7 @@ export function CandidateProfileGroups({ groups }: { groups: CandidateDetail["de
             <Space size={6} wrap>
               <span>
                 {field.key === "person_link" && typeof field.value === "number" && Number.isInteger(field.value) && field.value > 0
-                  ? <Typography.Link href={`/people/${field.value}`}>查看人员主库</Typography.Link>
+                  ? <Typography.Link {...spaLinkProps(`/people/${field.value}`, navigate)}>查看人员主库</Typography.Link>
                   : field.key === "source_record_id"
                     ? formatSourceRecordLabel(field.value)
                     : profileValue(field.value)}

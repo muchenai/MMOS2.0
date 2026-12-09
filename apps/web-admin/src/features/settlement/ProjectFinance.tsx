@@ -1,6 +1,6 @@
 import { ProjectFinancialRead } from "../../shared/finance/ProjectFinancialRead";
 import { financeAllowed } from "../../shared/finance/fieldAccess";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useState } from "react";
 import { Alert, Button, Descriptions, Table, Tabs } from "antd";
 import { ApiError, type Capabilities, type Project } from "../projects/api";
 import { useResource } from "../projects/useResource";
@@ -8,6 +8,8 @@ import { ResourceState } from "../projects/ResourceState";
 import { settlementApi } from "./api";
 import { InvoiceLedger, ReceiptList, ReceivableList } from "./FinanceLedgers";
 import { updateFinanceQuery } from "../../shared/navigation/financeNavigation";
+import { PilotNavigationContext } from "../../shared/navigation/pilotNavigation";
+import { usePersistedEntityState } from "../../shared/navigation/usePersistedState";
 import { InvoiceMatters } from "./InvoiceMatters";
 import { QuotationAdjustmentPanel } from "../quotations/QuotationAdjustmentPanel";
 
@@ -39,9 +41,41 @@ function FinanceSummary({ projectId, capabilities, onDenied, onAdjustments }: { 
   </>;
 }
 
-export function ProjectFinance({ projectId, projectType, permissions, capabilities, canViewQuotation = false, canManage = false, canRecord = false, canAllocate = false, initialTab, onTabChange, onDenied, onChanged, navigate }: { projectId: number; projectType?: Project["project_type"]; permissions: FinancePermissions; capabilities?: Capabilities; canViewQuotation?: boolean; canManage?: boolean; canRecord?: boolean; canAllocate?: boolean; initialTab?: string; onTabChange?: (key: string) => void; onDenied?: (error: Error) => void; onChanged?: () => void; navigate?: (path: string) => void }) {
-  const [activeTab, setActiveTab] = useState(initialTab ?? new URLSearchParams(window.location.search).get("finance_tab") ?? "batches");
-  const changeTab = (key: string) => { setActiveTab(key); updateFinanceQuery({ finance_tab: key }); onTabChange?.(key); };
+type ProjectFinanceProps = { projectId: number; projectType?: Project["project_type"]; permissions: FinancePermissions; capabilities?: Capabilities; canViewQuotation?: boolean; canManage?: boolean; canRecord?: boolean; canAllocate?: boolean; initialTab?: string; onTabChange?: (key: string) => void; onDenied?: (error: Error) => void; onChanged?: () => void; navigate?: (path: string) => void };
+
+export function ProjectFinance(props: ProjectFinanceProps) {
+  return <ProjectFinanceView key={props.projectId} {...props} />;
+}
+
+function ProjectFinanceView({ projectId, projectType, permissions, capabilities, canViewQuotation = false, canManage = false, canRecord = false, canAllocate = false, initialTab, onTabChange, onDenied, onChanged, navigate }: ProjectFinanceProps) {
+  const navStore = useContext(PilotNavigationContext)?.store ?? null;
+  const [persistedTab, setPersistedTab] = usePersistedEntityState<string>("detail.projectFinance.tab", projectId, "batches", {
+    normalize: (raw, fallback) => (typeof raw === "string" && raw ? raw : fallback),
+  });
+  const [activeTab, setActiveTab] = useState<string>(() => new URLSearchParams(window.location.search).get("finance_tab") || initialTab || persistedTab);
+  useEffect(() => {
+    if (navStore && activeTab) {
+      navStore.writeLru("detail.projectFinance.tab", String(projectId), activeTab);
+    }
+    const current = new URLSearchParams(window.location.search).get("finance_tab");
+    if (!current && activeTab && activeTab !== "batches") {
+      updateFinanceQuery({ finance_tab: activeTab });
+    }
+  }, [navStore, projectId, activeTab]);
+  useEffect(() => {
+    const onPopState = () => {
+      const next = new URLSearchParams(window.location.search).get("finance_tab");
+      if (next) {
+        setActiveTab(next);
+        setPersistedTab(next);
+      } else {
+        setActiveTab(initialTab ?? "batches");
+      }
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [initialTab, setPersistedTab]);
+  const changeTab = (key: string) => { setActiveTab(key); setPersistedTab(key); updateFinanceQuery({ finance_tab: key }); onTabChange?.(key); };
   const [revision, setRevision] = useState(0);
   const [error, setError] = useState<Error>();
   const deny = useCallback((denied: Error) => { setError(denied); onDenied?.(denied); }, [onDenied]);

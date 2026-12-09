@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Button, DatePicker, Descriptions, Input, Modal, Select, Space, Table, Tag } from "antd";
+import { Alert, Button, DatePicker, Descriptions, Modal, Select, Space, Table, Tag } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { EntityListPage, FilterPanel } from "@mmos/ui";
 import { erpApi } from "../../shared/api/client";
@@ -8,7 +8,8 @@ import { ApiError, result, type Schema } from "../projects/api";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 import { ResourceState } from "../projects/ResourceState";
 import { useMutation, useResource } from "../projects/useResource";
-import { usePersistedListState } from "../../shared/navigation/listFilterPersistence";
+import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
+import { useClampPage, usePersistedState } from "../../shared/navigation/usePersistedState";
 
 const base = "/api/v1/integrations/feishu/outing-approvals";
 const labels: Record<string, string> = {
@@ -83,7 +84,7 @@ function OutingDetail({ id, onClose, onChanged, onDenied }: { id: number; onClos
 
 type OutingFeishuStatus = (typeof feishuStatusFilterOptions)[number];
 type OutingReadStatus = (typeof readStatusFilterOptions)[number];
-type OutingPersistedState = {
+type OutingFiltersState = {
   offset: number;
   q: string;
   feishuStatus?: OutingFeishuStatus;
@@ -92,13 +93,47 @@ type OutingPersistedState = {
   occurredTo?: string;
 };
 
+const DEFAULT_OUTING_FILTERS: OutingFiltersState = {
+  offset: 0,
+  q: "",
+  feishuStatus: undefined,
+  readStatus: undefined,
+  occurredFrom: undefined,
+  occurredTo: undefined,
+};
+
+const VALID_FEISHU_STATUSES = new Set<OutingFeishuStatus>(feishuStatusFilterOptions);
+const VALID_READ_STATUSES = new Set<OutingReadStatus>(readStatusFilterOptions);
+
+function normalizeOutingFilters(raw: unknown, fallback: OutingFiltersState): OutingFiltersState {
+  if (typeof raw === "number" && Number.isInteger(raw) && raw >= 0) {
+    return { ...fallback, offset: raw };
+  }
+  if (!raw || typeof raw !== "object") return fallback;
+  const candidate = raw as Partial<OutingFiltersState>;
+  return {
+    offset: typeof candidate.offset === "number" && Number.isInteger(candidate.offset) && candidate.offset >= 0 ? candidate.offset : 0,
+    q: typeof candidate.q === "string" ? candidate.q : "",
+    feishuStatus:
+      typeof candidate.feishuStatus === "string" && VALID_FEISHU_STATUSES.has(candidate.feishuStatus as OutingFeishuStatus)
+        ? (candidate.feishuStatus as OutingFeishuStatus)
+        : undefined,
+    readStatus:
+      typeof candidate.readStatus === "string" && VALID_READ_STATUSES.has(candidate.readStatus as OutingReadStatus)
+        ? (candidate.readStatus as OutingReadStatus)
+        : undefined,
+    occurredFrom: typeof candidate.occurredFrom === "string" && candidate.occurredFrom ? candidate.occurredFrom : undefined,
+    occurredTo: typeof candidate.occurredTo === "string" && candidate.occurredTo ? candidate.occurredTo : undefined,
+  };
+}
+
 export function OutingApprovalPage() {
-  const [persisted, setPersisted, resetPersisted] = usePersistedListState<OutingPersistedState>(
-    "hr:approvals:OUTING",
-    { offset: 0, q: "" },
+  const [filtersState, setFiltersState, resetFilters] = usePersistedState<OutingFiltersState>(
+    "hr.approvals.OUTING_REQUEST",
+    DEFAULT_OUTING_FILTERS,
+    { normalize: normalizeOutingFilters },
   );
-  const { offset, q, feishuStatus, readStatus, occurredFrom, occurredTo } = persisted;
-  const [searchDraft, setSearchDraft] = useState(q);
+  const { offset, q, feishuStatus, readStatus, occurredFrom, occurredTo } = filtersState;
   const [detail, setDetail] = useState<number>();
   const occurredRange: [Dayjs | null, Dayjs | null] | null =
     occurredFrom || occurredTo
@@ -121,29 +156,28 @@ export function OutingApprovalPage() {
     },
     signal,
   })), [offset, q, feishuStatus, readStatus, occurredFrom, occurredTo]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
+  const currentPage = Math.floor(offset / 20) + 1;
+  const handleClampPage = useCallback((nextPage: number) => {
+    const nextOffset = (nextPage - 1) * 20;
+    setFiltersState(prev => (prev.offset === nextOffset ? prev : { ...prev, offset: nextOffset }));
+  }, [setFiltersState]);
+  useClampPage(state.data?.count, currentPage, 20, handleClampPage);
   const sync = useMutation(state.deny);
   useEffect(() => {
     const close = () => { setDetail(undefined); };
     window.addEventListener(PERMISSIONS_CHANGED_EVENT, close);
     return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, close);
   }, []);
-  const hasFilters = Boolean(q || searchDraft || feishuStatus || readStatus || occurredFrom || occurredTo);
-  const filters = <div className="hr-approval-filters"><FilterPanel onClear={hasFilters ? () => {
-    setSearchDraft("");
-    resetPersisted();
-  } : undefined}>
-    <Input.Search
-      allowClear
+  const hasFilters = Boolean(q || feishuStatus || readStatus || occurredFrom || occurredTo);
+  const filters = <div className="hr-approval-filters"><FilterPanel onClear={hasFilters ? resetFilters : undefined}>
+    <ControlledSearchInput
       aria-label="搜索外出审批"
       placeholder="飞书单号或申请人"
       maxLength={128}
-      value={searchDraft}
-      onChange={event => {
-        const value = event.target.value;
-        setSearchDraft(value);
-        if (!value && q) { setPersisted(prev => ({ ...prev, q: "", offset: 0 })); }
-      }}
-      onSearch={value => { setPersisted(prev => ({ ...prev, q: value, offset: 0 })); }}
+      value={q}
+      trim={false}
+      submitOnEmptyChange
+      onSearch={value => setFiltersState(prev => ({ ...prev, q: value, offset: 0 }))}
     />
     <DatePicker.RangePicker
       aria-label="外出日期"
@@ -151,7 +185,7 @@ export function OutingApprovalPage() {
       placeholder={["外出日期起", "外出日期止"]}
       value={occurredRange}
       onChange={dates => {
-        setPersisted(prev => ({
+        setFiltersState(prev => ({
           ...prev,
           occurredFrom: dates?.[0]?.format("YYYY-MM-DD"),
           occurredTo: dates?.[1]?.format("YYYY-MM-DD"),
@@ -166,7 +200,7 @@ export function OutingApprovalPage() {
       allowClear
       style={{ minWidth: 150 }}
       options={feishuStatusFilterOptions.map(value => ({ value, label: labels[value] }))}
-      onChange={value => { setPersisted(prev => ({ ...prev, feishuStatus: value, offset: 0 })); }}
+      onChange={value => setFiltersState(prev => ({ ...prev, feishuStatus: value, offset: 0 }))}
     />
     <Select
       aria-label="读取状态"
@@ -175,7 +209,7 @@ export function OutingApprovalPage() {
       allowClear
       style={{ minWidth: 150 }}
       options={readStatusFilterOptions.map(value => ({ value, label: labels[value] }))}
-      onChange={value => { setPersisted(prev => ({ ...prev, readStatus: value, offset: 0 })); }}
+      onChange={value => setFiltersState(prev => ({ ...prev, readStatus: value, offset: 0 }))}
     />
     <Button onClick={state.reload}>刷新记录</Button>
     <Button loading={sync.pending} onClick={() => void sync.run(
@@ -191,7 +225,7 @@ export function OutingApprovalPage() {
       {state.data.feishu_pending_reads && <Alert type="info" showIcon title="有飞书外出审批等待读取" />}
       <Table<Schema["OutingRecord"]> rowKey="id" dataSource={state.data.items} scroll={{ x: 900 }}
         locale={{ emptyText: state.data.feishu_configured ? "暂无已读取且在当前权限范围内的外出记录" : "暂无本地测试记录" }}
-        pagination={{ current: 1 + offset / 20, total: state.data.count, pageSize: 20, showSizeChanger: false, onChange: page => setPersisted(prev => ({ ...prev, offset: (page - 1) * 20 })) }}
+        pagination={{ current: currentPage, total: state.data.count, pageSize: 20, showSizeChanger: false, onChange: page => setFiltersState(prev => ({ ...prev, offset: (page - 1) * 20 })) }}
         columns={[
           { title: "来源", render: (_, row) => <Source value={row.source} /> },
           { title: "飞书单号", render: (_, row) => row.serial_number ?? "—" },

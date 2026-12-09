@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeEach, expect, it, vi } from "vitest";
 import { ConfigProvider } from "antd";
 import { AppProviders } from "../../app/AppProviders";
+import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
 import { ProjectPricingSettings } from "./ProjectPricingSettings";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 
@@ -186,4 +187,26 @@ it('rounds the displayed rate to three decimals and retains the stored rate when
   expect((await screen.findByText('0.000')).closest('td')).toHaveTextContent('元/件');
   fireEvent.click(screen.getByRole('button', { name: '修改费率' }));
   expect(await screen.findByLabelText('成本单价（元/件）')).toHaveValue('0.0004');
+});
+
+it('returns to weekly report detail when standalone pricing settings were opened from a report', async () => {
+  sessionStorage.clear();
+  get.mockResolvedValue(ok({ ...data, project_name: '甲项目', project_code: 'P03' }));
+  const navigate = vi.fn();
+  const view = render(
+    <AppProviders>
+      <PilotNavigationProvider userId={1} path="/workbench/reports/12">
+        <div />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  view.rerender(
+    <AppProviders>
+      <PilotNavigationProvider userId={1} path="/projects/3/pricing" previousLocation="/workbench/reports/12">
+        <ProjectPricingSettings projectId={3} navigate={navigate} standalone />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: '返回周报详情' }));
+  expect(navigate).toHaveBeenCalledWith('/workbench/reports/12');
 });

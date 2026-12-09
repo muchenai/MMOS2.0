@@ -1,6 +1,7 @@
 import { CheckCircleOutlined, FileTextOutlined, WalletOutlined } from "@ant-design/icons";
 import { Progress, Spin, Tabs, Tag, Tooltip, type TabsProps } from "antd";
 import { lazy, Suspense, useCallback, useEffect, type ReactNode } from "react";
+import { usePersistedEntityState } from "../../shared/navigation/usePersistedState";
 import { settlementApi } from "../settlement/api";
 import { ApiError, type Capabilities, type Project, type Schema } from "./api";
 import { ResourceState } from "./ResourceState";
@@ -80,10 +81,17 @@ function AuthorizedStatusCards({ project, onDenied }: { project: Project; onDeni
   return <StatusCards project={project} summary={state.data} />;
 }
 
-export function ProjectAcceptanceFinance({ project, capabilities, canViewAcceptance, canCreateAcceptance, navigate, onChanged, onDenied }: {
+type ProjectAcceptanceFinanceProps = {
   project: Project; capabilities?: Capabilities; canViewAcceptance: boolean; canCreateAcceptance: boolean;
   navigate: (path: string) => void; onChanged: () => void; onDenied: (error: Error) => void;
-}) {
+};
+
+export function ProjectAcceptanceFinance(props: ProjectAcceptanceFinanceProps) {
+  return <ProjectAcceptanceFinanceView key={props.project.project_id} {...props} />;
+}
+
+function ProjectAcceptanceFinanceView({ project, capabilities, canViewAcceptance, canCreateAcceptance, navigate, onChanged, onDenied }: ProjectAcceptanceFinanceProps) {
+  const returnBasePath = `/projects/${project.project_id}`;
   const records: NonNullable<TabsProps["items"]> = [];
   if (canViewAcceptance || canCreateAcceptance || project.member_actions?.includes("acceptance_read")) {
     records.push({
@@ -94,19 +102,27 @@ export function ProjectAcceptanceFinance({ project, capabilities, canViewAccepta
   if (project.can_view_settlement_invoice) {
     records.push({
       key: "invoices", label: "开票记录",
-      children: <Suspense fallback={recordFallback}><InvoiceLedger embedded canManage={false} projectId={project.project_id} capabilities={capabilities} navigate={navigate} onChanged={onChanged} onDenied={onDenied} /></Suspense>,
+      children: <Suspense fallback={recordFallback}><InvoiceLedger embedded canManage={false} projectId={project.project_id} returnBasePath={returnBasePath} capabilities={capabilities} navigate={navigate} onChanged={onChanged} onDenied={onDenied} /></Suspense>,
     });
   }
   if (project.can_view_settlement_receipt) {
     records.push({
       key: "receipts", label: "回款记录",
-      children: <Suspense fallback={recordFallback}><ReceiptList canRecord={false} projectId={project.project_id} capabilities={capabilities} navigate={navigate} onDenied={onDenied} /></Suspense>,
+      children: <Suspense fallback={recordFallback}><ReceiptList canRecord={false} projectId={project.project_id} returnBasePath={returnBasePath} capabilities={capabilities} navigate={navigate} onDenied={onDenied} /></Suspense>,
     });
   }
+  const defaultTab = records[0]?.key ?? "acceptances";
+  const [savedTab, setSavedTab] = usePersistedEntityState<string>(
+    "detail.projectAcceptanceFinance.tab",
+    project.project_id,
+    defaultTab,
+    { normalize: (raw, fallback) => (typeof raw === "string" && raw ? raw : fallback) },
+  );
+  const activeTab = records.some(item => item.key === savedTab) ? savedTab : defaultTab;
   return <div className="project-acceptance-finance">
     {project.can_view_settlement_summary
       ? <AuthorizedStatusCards key={`${project.project_id}:${project.version}`} project={project} onDenied={onDenied} />
       : <StatusCards project={project} />}
-    {records.length > 0 && <Tabs key={project.project_id} className="project-commercial-records" aria-label="验收与回款明细" type="card" tabBarGutter={0} items={records} />}
+    {records.length > 0 && <Tabs key={project.project_id} className="project-commercial-records" aria-label="验收与回款明细" type="card" tabBarGutter={0} activeKey={activeTab} onChange={setSavedTab} items={records} />}
   </div>;
 }

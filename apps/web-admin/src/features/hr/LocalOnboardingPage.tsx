@@ -4,6 +4,9 @@ import { useCallback, useRef, useState } from "react";
 import { Alert, Button, Checkbox, Descriptions, Form, Input, Modal, Select, Space, Table, Tag, Typography } from "antd";
 import { EntityListPage, FilterPanel } from "@mmos/ui";
 import { formatDateTime } from "../../shared/presentation/dateTime";
+import { useReturnOrigin, type ReturnOrigin } from "../../shared/navigation/pilotNavigation";
+import { spaLinkProps } from "../../shared/navigation/spaLink";
+import { useClampPage, usePersistedState } from "../../shared/navigation/usePersistedState";
 import { useResource } from "../projects/useResource";
 import { ApiError } from "../projects/api";
 import { hrApi, type LocalContractAction, type LocalOnboardingRow, type LocalRegistrationInput } from "./api";
@@ -12,7 +15,6 @@ import { materialCheckLabels } from "./materialMatchIssues";
 import { OnboardingPreparationPanel } from "./OnboardingPreparationPanel";
 import { OnboardingRegistrationOptions } from "./OnboardingRegistrationOptions";
 import { SubmittedMaterialDialog } from "./SubmittedMaterialDialog";
-import { usePersistedListState } from "../../shared/navigation/listFilterPersistence";
 import "./local-onboarding.css";
 
 const labels = { pending: "待开通", created: "已创建、待激活", activated: "已激活" };
@@ -285,9 +287,10 @@ function materialsStatus(row: LocalOnboardingRow) {
   return row.registration_blockers.some(code => materialCodes.has(code)) ? "有待核验项" : "齐全";
 }
 
-function RecruitmentLinkReview({ row, candidateUrl, busy, onConfirm, onCancel }: {
+function RecruitmentLinkReview({ row, candidateUrl, navigate, busy, onConfirm, onCancel }: {
   row: LocalOnboardingRow;
   candidateUrl: string;
+  navigate?: (path: string) => void;
   busy: boolean;
   onConfirm: () => void;
   onCancel: () => void;
@@ -324,7 +327,7 @@ function RecruitmentLinkReview({ row, candidateUrl, busy, onConfirm, onCancel }:
     ]} />
     <Typography.Text type="secondary">{feedback}</Typography.Text>
     <Space wrap>
-      <Button href={candidateUrl}>查看候选人记录</Button>
+      <Button {...spaLinkProps(candidateUrl, navigate)}>查看候选人记录</Button>
       <Button disabled={busy} onClick={onCancel}>取消</Button>
       <Button type="primary" disabled={busy || candidates.loading || !match?.number_verified}
         onClick={onConfirm}>确认关联</Button>
@@ -332,32 +335,69 @@ function RecruitmentLinkReview({ row, candidateUrl, busy, onConfirm, onCancel }:
   </section>;
 }
 
-type OnboardingPersistedState = {
-  page: number;
+type OnboardingFiltersState = {
   query: string;
   contractFilter?: LocalOnboardingRow["contract_status"];
   projectFilter?: string;
   processingFilter?: string;
   materialsFilter?: string;
+  page: number;
 };
 
-export function LocalOnboardingPage({ initialId, onCloseInitial }: { initialId?: number; onCloseInitial?: () => void }) {
-  const [persisted, setPersisted, resetPersistedFilters] = usePersistedListState<OnboardingPersistedState>(
-    "hr:onboarding",
-    { page: 1, query: "" },
-    { enabled: initialId === undefined },
+const DEFAULT_ONBOARDING_FILTERS: OnboardingFiltersState = {
+  query: "",
+  contractFilter: undefined,
+  projectFilter: undefined,
+  processingFilter: undefined,
+  materialsFilter: undefined,
+  page: 1,
+};
+
+const VALID_CONTRACT_STATUSES = new Set<LocalOnboardingRow["contract_status"]>(["unknown", "unsigned", "signed"]);
+
+function normalizeOnboardingFilters(raw: unknown, fallback: OnboardingFiltersState): OnboardingFiltersState {
+  if (!raw || typeof raw !== "object") return fallback;
+  const candidate = raw as Partial<OnboardingFiltersState>;
+  return {
+    query: typeof candidate.query === "string" ? candidate.query : "",
+    contractFilter:
+      typeof candidate.contractFilter === "string" && VALID_CONTRACT_STATUSES.has(candidate.contractFilter as LocalOnboardingRow["contract_status"])
+        ? (candidate.contractFilter as LocalOnboardingRow["contract_status"])
+        : undefined,
+    projectFilter: typeof candidate.projectFilter === "string" && candidate.projectFilter ? candidate.projectFilter : undefined,
+    processingFilter: typeof candidate.processingFilter === "string" && candidate.processingFilter ? candidate.processingFilter : undefined,
+    materialsFilter: typeof candidate.materialsFilter === "string" && candidate.materialsFilter ? candidate.materialsFilter : undefined,
+    page: typeof candidate.page === "number" && Number.isInteger(candidate.page) && candidate.page >= 1 ? candidate.page : 1,
+  };
+}
+
+function isExternalOnboardingOrigin(origin: ReturnOrigin | undefined): origin is ReturnOrigin {
+  if (!origin) return false;
+  return (
+    /^\/hr\/candidates\/[1-9]\d*$/.test(origin.pathname) ||
+    /^\/people\/[1-9]\d*$/.test(origin.pathname) ||
+    origin.pathname === "/hr/contracts" ||
+    /^\/todos(?:\/[1-9]\d*)?$/.test(origin.pathname) ||
+    /^\/projects\/[1-9]\d*(?:\/.*)?$/.test(origin.pathname) ||
+    origin.pathname === "/project-people"
   );
-  const { page, query, contractFilter, projectFilter, processingFilter, materialsFilter } = persisted;
-  const setPage = (nextPage: number) => setPersisted(prev => ({ ...prev, page: nextPage }));
-  const setQuery = (nextQuery: string) => setPersisted(prev => ({ ...prev, page: 1, query: nextQuery }));
-  const setContractFilter = (value: LocalOnboardingRow["contract_status"] | undefined) =>
-    setPersisted(prev => ({ ...prev, page: 1, contractFilter: value }));
-  const setProjectFilter = (value: string | undefined) =>
-    setPersisted(prev => ({ ...prev, page: 1, projectFilter: value }));
-  const setProcessingFilter = (value: string | undefined) =>
-    setPersisted(prev => ({ ...prev, page: 1, processingFilter: value }));
-  const setMaterialsFilter = (value: string | undefined) =>
-    setPersisted(prev => ({ ...prev, page: 1, materialsFilter: value }));
+}
+
+export function LocalOnboardingPage({
+  initialId,
+  onCloseInitial,
+  navigate,
+}: {
+  initialId?: number;
+  onCloseInitial?: () => void;
+  navigate?: (path: string) => void;
+}) {
+  const [filters, setFilters, resetFilters] = usePersistedState<OnboardingFiltersState>(
+    "hr.onboarding",
+    DEFAULT_ONBOARDING_FILTERS,
+    { enabled: initialId === undefined, normalize: normalizeOnboardingFilters },
+  );
+  const { query, contractFilter, projectFilter, processingFilter, materialsFilter, page } = filters;
   const [cachedProjects, setCachedProjects] = useState<string[]>([]);
   const load = useCallback(
     (signal: AbortSignal) =>
@@ -386,7 +426,9 @@ export function LocalOnboardingPage({ initialId, onCloseInitial }: { initialId?:
     preserveDataOnError: true,
     refreshOnPermissionsChanged: true,
   });
+  const [prevInitialId, setPrevInitialId] = useState(initialId);
   const [selectedId, setSelectedId] = useState(initialId);
+  const initialOrigin = useReturnOrigin(initialId !== undefined ? `onboarding:${initialId}` : null);
   const pageItems = state.data?.items ?? [];
   const selectedOnPage = pageItems.find(row => row.id === selectedId);
   const loadSelected = useCallback(
@@ -416,6 +458,16 @@ export function LocalOnboardingPage({ initialId, onCloseInitial }: { initialId?:
   const [intakeOpen, setIntakeOpen] = useState(false);
   const [recruitmentReviewOpen, setRecruitmentReviewOpen] = useState(false);
   const [error, setError] = useState("");
+  if (prevInitialId !== initialId) {
+    setPrevInitialId(initialId);
+    setSelectedId(initialId);
+    setError("");
+    setRegistrationOpen(false);
+    setPreparationOpen(false);
+    setExitReason(undefined);
+    setIntakeOpen(false);
+    setRecruitmentReviewOpen(false);
+  }
   const canManage = selected?.can_manage ?? selected?.can_simulate;
   const canAdvance = Boolean(selected && canAdvanceRow(selected));
   const accountDetailsRef = useRef<HTMLDetailsElement>(null);
@@ -550,21 +602,25 @@ export function LocalOnboardingPage({ initialId, onCloseInitial }: { initialId?:
   const search = query.trim();
   const projects = cachedProjects.length ? cachedProjects : (state.data?.filter_options?.projects ?? []);
   const hasFilters = Boolean(search || contractFilter || projectFilter || processingFilter || materialsFilter);
+  const handleClampPage = useCallback((nextPage: number) => {
+    setFilters(prev => (prev.page === nextPage ? prev : { ...prev, page: nextPage }));
+  }, [setFilters]);
+  useClampPage(state.data?.total, page, 20, handleClampPage);
   const step = selected ? currentStep(selected) : undefined;
   const conditionItems = selected ? registrationConditions(selected) : [];
 
   return <EntityListPage title="入职清单" showHeader={false} filters={<FilterPanel
-    onClear={hasFilters ? resetPersistedFilters : undefined}>
+    onClear={hasFilters ? resetFilters : undefined}>
     <Input allowClear aria-label="搜索姓名或编号" placeholder="姓名或编号"
-      value={query} onChange={event => { setPage(1); setQuery(event.target.value); }} />
+      value={query} onChange={event => setFilters(prev => ({ ...prev, query: event.target.value, page: 1 }))} />
     <Select allowClear aria-label="办理状态" placeholder="办理状态" style={{ width: 130 }}
       value={processingFilter} options={processingOptions.map(value => ({ value }))}
-      onChange={value => { setPage(1); setProcessingFilter(value); }} />
+      onChange={value => setFilters(prev => ({ ...prev, processingFilter: value, page: 1 }))} />
     <Select allowClear aria-label="合同签署情况" placeholder="合同签署情况" style={{ width: 160 }}
       value={contractFilter} options={contractOptions}
-      onChange={value => { setPage(1); setContractFilter(value); }} />
+      onChange={value => setFilters(prev => ({ ...prev, contractFilter: value, page: 1 }))} />
     <Select allowClear aria-label="资料完整情况" placeholder="资料完整情况" style={{ width: 170 }}
-      value={materialsFilter} onChange={value => { setPage(1); setMaterialsFilter(value); }} options={[
+      value={materialsFilter} onChange={value => setFilters(prev => ({ ...prev, materialsFilter: value, page: 1 }))} options={[
         { label: "资料状态", options: materialStatuses.map(value => ({ value })) },
         ...blockerGroups.slice(0, 2).map(group => ({
           label: group.label, options: group.codes.map(value => ({ value, label: blockerLabels[value] })),
@@ -572,7 +628,7 @@ export function LocalOnboardingPage({ initialId, onCloseInitial }: { initialId?:
       ]} />
     <Select allowClear aria-label="需求项目" placeholder="需求项目" style={{ width: 160 }}
       value={projectFilter} options={projects.map(value => ({ value }))}
-      onChange={value => { setPage(1); setProjectFilter(value); }} />
+      onChange={value => setFilters(prev => ({ ...prev, projectFilter: value, page: 1 }))} />
     <Button loading={state.loading} onClick={reloadList}>刷新</Button>
     {state.data && !state.error && <Typography.Text type="secondary">共 {state.data.total} 条</Typography.Text>}
   </FilterPanel>}>
@@ -584,7 +640,7 @@ export function LocalOnboardingPage({ initialId, onCloseInitial }: { initialId?:
         pageSize: 20,
         total: state.data?.total ?? 0,
         showSizeChanger: false,
-        onChange: setPage,
+        onChange: nextPage => setFilters(prev => ({ ...prev, page: nextPage })),
       }}
       locale={{ emptyText: hasFilters ? "没有符合条件的入职记录" : "暂无入职记录" }} columns={[
         { title: "姓名", dataIndex: "person_name", width: 88, ellipsis: true, render: value => value || "—" },
@@ -618,7 +674,13 @@ export function LocalOnboardingPage({ initialId, onCloseInitial }: { initialId?:
         setIntakeOpen(false);
         setRecruitmentReviewOpen(false);
         setSelectedId(undefined);
-        if (initialId !== undefined) onCloseInitial?.();
+        if (initialId !== undefined) {
+          if (isExternalOnboardingOrigin(initialOrigin) && navigate) {
+            navigate(initialOrigin.path);
+          } else {
+            onCloseInitial?.();
+          }
+        }
       }} footer={null}>
       {error && <Alert type="error" title={error} />}
       {!selected && <Typography.Text>{state.loading ? "正在读取办理记录…" : "当前记录不可用"}</Typography.Text>}
@@ -633,7 +695,7 @@ export function LocalOnboardingPage({ initialId, onCloseInitial }: { initialId?:
           </div>} />
         {recruitmentReviewOpen && canManage && !selected.account.abandoned_at &&
           !selected.registration_completed && !selected.recruitment_link_verified &&
-          <RecruitmentLinkReview row={selected} candidateUrl={candidateUrl}
+          <RecruitmentLinkReview row={selected} candidateUrl={candidateUrl} navigate={navigate}
             busy={disabled} onCancel={() => { setRecruitmentReviewOpen(false); setError(""); }}
             onConfirm={() => void simulate(selected, "verify_materials")} />}
         <Descriptions className="onboarding-dialog__summary" size="small"
@@ -722,7 +784,7 @@ export function LocalOnboardingPage({ initialId, onCloseInitial }: { initialId?:
           {selected.formal_registration?.can_retry && <Button type="primary" disabled={disabled}
             onClick={() => void retryRegistration(selected)}>重新建档</Button>}
           {selected.formal_registration?.person_id && <Button
-            href={`/people/${selected.formal_registration.person_id}`}>查看人员档案</Button>}
+            {...spaLinkProps(`/people/${selected.formal_registration.person_id}`, navigate)}>查看人员档案</Button>}
           {selected.can_simulate && !selected.account.abandoned_at &&
             !selected.registration_completed && selected.hiring_confirmed &&
             selected.account.status === "activated" && selected.recruitment_link_verified &&

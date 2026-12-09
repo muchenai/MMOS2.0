@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useState, type RefObject } from "react";
-import { Button, Input, Pagination, Select, Space, Table, Tag, Typography } from "antd";
+import { useCallback, useEffect, type RefObject } from "react";
+import { Button, Pagination, Select, Space, Table, Tag, Typography } from "antd";
 import { EntityListPage, FilterPanel, clickableRow } from "@mmos/ui";
 import { ledgerSlot } from "./ledgerSlot";
 import { erpApi } from "../../shared/api/client";
 import { canReadField, canSearchInvoiceFields, financialResponse, type FieldAccessMap } from "../../shared/finance/fieldAccess";
-import { financePage, updateFinanceQuery, withFinanceReturnTo } from "../../shared/navigation/financeNavigation";
+import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
+import { financePageFromParams, withFinanceReturnTo } from "../../shared/navigation/financeNavigation";
+import { useClampPage, useUrlSyncedPersistedState } from "../../shared/navigation/usePersistedState";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { ApiError, result, type Schema } from "../projects/api";
 import { companyLabel } from "../projects/customerContactDefinitions";
@@ -17,11 +19,68 @@ const labels: Record<Status, string> = { PENDING: "待开票", PROCESSING: "处�
 const sourceLabels = { APPLICATION: "开票申请", REQUEST: "历史开票申请", GROUP: "历史合并开票申请" };
 const text = (value: unknown) => value == null ? "无权查看" : String(value || "—");
 
-export function InvoiceMatters({ projectId, access, navigate, onDenied, filters: filterTarget, pager }: { projectId?: number; access?: FieldAccessMap; navigate?: (path: string) => void; onDenied?: (error: Error) => void; filters?: RefObject<HTMLDivElement | null>; pager?: RefObject<HTMLDivElement | null> }) {
-  const query = new URLSearchParams(window.location.search);
-  const [page, setPage] = useState(() => financePage("matter_page"));
-  const [search, setSearch] = useState(() => query.get("matter_search") ?? query.get("application_search") ?? query.get("billing_search") ?? "");
-  const [status, setStatus] = useState<Status | undefined>(() => { const value = query.get("matter_status"); return value && Object.hasOwn(labels, value) ? value as Status : undefined; });
+const MATTER_OWNED_PARAMS = [
+  "matter_search",
+  "application_search",
+  "billing_search",
+  "matter_status",
+  "matter_page",
+] as const;
+
+type MatterFiltersState = {
+  search: string;
+  status: Status | undefined;
+  page: number;
+};
+
+const defaultMatterFilters: MatterFiltersState = { search: "", status: undefined, page: 1 };
+
+function normalizeMatterFilters(raw: unknown, fallback: MatterFiltersState): MatterFiltersState {
+  if (!raw || typeof raw !== "object") return fallback;
+  const obj = raw as Record<string, unknown>;
+  const status =
+    typeof obj.status === "string" && Object.hasOwn(labels, obj.status) ? (obj.status as Status) : undefined;
+  return {
+    search: typeof obj.search === "string" ? obj.search : fallback.search,
+    status,
+    page: typeof obj.page === "number" && Number.isInteger(obj.page) && obj.page >= 1 ? obj.page : fallback.page,
+  };
+}
+
+type InvoiceMattersProps = {
+  projectId?: number;
+  access?: FieldAccessMap;
+  navigate?: (path: string) => void;
+  onDenied?: (error: Error) => void;
+  filters?: RefObject<HTMLDivElement | null>;
+  pager?: RefObject<HTMLDivElement | null>;
+};
+
+export function InvoiceMatters(props: InvoiceMattersProps) {
+  return <InvoiceMattersView key={props.projectId ?? "workspace"} {...props} />;
+}
+
+function InvoiceMattersView({ projectId, access, navigate, onDenied, filters: filterTarget, pager }: InvoiceMattersProps) {
+  const [queryState, setQueryState, resetQueryState] = useUrlSyncedPersistedState<MatterFiltersState>({
+    slotKey: projectId === undefined ? "finance.invoices.matters" : `detail.projectFinance.matters.${projectId}`,
+    defaultValue: defaultMatterFilters,
+    ownedParams: MATTER_OWNED_PARAMS,
+    readFromUrl: params => {
+      const value = params.get("matter_status");
+      return {
+        search: (params.get("matter_search") ?? params.get("application_search") ?? params.get("billing_search") ?? "").trim(),
+        status: value && Object.hasOwn(labels, value) ? (value as Status) : undefined,
+        page: financePageFromParams(params, "matter_page"),
+      };
+    },
+    writeToUrl: (value, params) => {
+      if (value.search) params.set("matter_search", value.search);
+      if (value.status) params.set("matter_status", value.status);
+      if (value.page > 1) params.set("matter_page", String(value.page));
+    },
+    normalize: normalizeMatterFilters,
+  });
+  const { page, search, status } = queryState;
   const canSearch = projectId !== undefined || canSearchInvoiceFields(access);
   const canFilterStatus = projectId !== undefined || ["status", "amount"].every(key => access?.[key]?.read === "full");
   const state = useResource(useCallback((signal: AbortSignal) => {
@@ -30,15 +89,19 @@ export function InvoiceMatters({ projectId, access, navigate, onDenied, filters:
       ? result(erpApi.GET("/api/v1/annotation-projects/projects/{project_id}/invoice-matters", { params: { path: { project_id: projectId }, query: filters }, signal }))
       : financialResponse(result(erpApi.GET("/api/v1/annotation-projects/finance/invoice-matters", { params: { query: filters }, signal })), "invoice");
   }, [projectId, search, status, page, canSearch, canFilterStatus]), { refreshOnPermissionsChanged: true });
+  const clampPage = useCallback((nextPage: number) => setQueryState(prev => ({ ...prev, page: nextPage })), [setQueryState]);
+  useClampPage(state.data?.count, page, 20, clampPage);
   useEffect(() => { if (state.error instanceof ApiError && [401, 403, 404].includes(state.error.status)) onDenied?.(state.error); }, [state.error, onDenied]);
   const open = (row: Matter) => {
     if (!row.target_url) return;
     const path = withFinanceReturnTo(row.target_url);
     if (navigate) navigate(path); else window.location.assign(path);
   };
+  const hasFilters = (canSearch && Boolean(search)) || (canFilterStatus && Boolean(status));
   const filters = (canSearch || canFilterStatus) && <>
-    {canSearch && <Input.Search aria-label="搜索开票申请" placeholder="搜索客户、项目名称、编号或验收编号" allowClear defaultValue={search} onSearch={value => { setSearch(value.trim()); setPage(1); updateFinanceQuery({ matter_search: value.trim(), matter_page: undefined }); }} />}
-    {canFilterStatus && <Select<Status> aria-label="开票申请状态" allowClear placeholder="全部状态" value={status} style={{ minWidth: 160 }} options={Object.entries(labels).map(([value, label]) => ({ value, label }))} onChange={value => { setStatus(value); setPage(1); updateFinanceQuery({ matter_status: value, matter_page: undefined }); }} />}
+    {canSearch && <ControlledSearchInput aria-label="搜索开票申请" placeholder="搜索客户、项目名称、编号或验收编号" value={search} onSearch={value => setQueryState(prev => ({ ...prev, search: value, page: 1 }))} />}
+    {canFilterStatus && <Select<Status> aria-label="开票申请状态" allowClear placeholder="全部状态" value={status} style={{ minWidth: 160 }} options={Object.entries(labels).map(([value, label]) => ({ value, label }))} onChange={value => setQueryState(prev => ({ ...prev, status: value, page: 1 }))} />}
+    {hasFilters && <Button onClick={resetQueryState}>清除条件</Button>}
   </>;
   const content = !state.data ? <ResourceState error={state.error} reload={state.reload} /> : <>
     {projectId !== undefined && <Typography.Paragraph>当前条件共 {state.data.count} 项</Typography.Paragraph>}
@@ -53,7 +116,7 @@ export function InvoiceMatters({ projectId, access, navigate, onDenied, filters:
       { title: "操作", fixed: "right", width: 100, render: (_, row) => row.target_url && <Button type="link" onClick={event => { event.stopPropagation(); open(row); }}>查看详情</Button> },
     ]} />
     {ledgerSlot(pager, <>
-      <Pagination size={projectId === undefined ? "small" : "medium"} current={page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={value => { setPage(value); updateFinanceQuery({ matter_page: value === 1 ? undefined : value }); }} />
+      <Pagination size={projectId === undefined ? "small" : "medium"} current={page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={value => setQueryState(prev => ({ ...prev, page: value }))} />
       {projectId === undefined && <span className="erp-scroll-list-total">共 {state.data.count} 条</span>}
     </>)}
   </>;

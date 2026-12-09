@@ -8,6 +8,7 @@ import { ApiError } from "../projects/api";
 import { ResourceState } from "../projects/ResourceState";
 import { useMutation, useResource } from "../projects/useResource";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
+import { spaLinkProps } from "../../shared/navigation/spaLink";
 
 export function RecruitmentEntry({ projectId, trialId, source, optionsData, onSaved, navigate, label = "招聘提报" }: { onSaved?: (request: RecruitmentRequest) => void; navigate?: (path: string) => void; label?: string; projectId?: number; trialId?: number; source: "PROJECT" | "TRIAL" | "RECRUITMENT"; optionsData?: RecruitmentOptions }) {
   const { modal } = App.useApp();
@@ -51,7 +52,7 @@ export function RecruitmentEditor({ projectId, trialId, source = "RECRUITMENT", 
     return <Result status={ended ? "warning" : "success"}
       title={ended ? `招聘提报 #${saved.id} 已结束` : `招聘提报 #${saved.id} 已保存`}
       subTitle={ended ? (saved.end_reason ? (endReasons[saved.end_reason] ?? "已结束") : (statuses[saved.status] ?? "已结束")) : `状态：${statuses[saved.status] ?? saved.status} · 回写状态：${deliveryText}`}
-      extra={navigate ? <Button type="primary" onClick={() => navigate(`/recruitment-requests/${saved.id}`)}>查看提报详情</Button> : <Button href={`/recruitment-requests/${saved.id}`}>查看提报详情</Button>} />;
+      extra={<Button type={navigate ? "primary" : "default"} {...spaLinkProps(`/recruitment-requests/${saved.id}`, navigate)}>查看提报详情</Button>} />;
   }
   if (!(request ? request.capabilities?.can_resubmit : state.data.capabilities?.can_submit)) return <Alert type="warning" title="当前无招聘提报权限" />;
   const conditionalChanged = Boolean(request && state.data.conditional_fields?.some(field => !request.snapshot?.form || !(field in (request.snapshot.form as Record<string, unknown>))));

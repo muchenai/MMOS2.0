@@ -277,3 +277,18 @@ def test_historical_source_rejects_unverified_records(
         content_type="application/json",
     )
     assert preview.status_code == 409
+
+
+@pytest.mark.parametrize(
+    ("raw_value", "expected"),
+    [
+        ("实习转全职", "FULL_TIME"),
+        ("全职", "FULL_TIME"),
+        ("在校实习生", "INTERN"),
+        ("往届实习生", "INTERN"),
+        ("兼职劳务", "PART_TIME"),
+        ("劳务返聘", "REEMPLOYED"),
+    ],
+)
+def test_extract_employment_type_maps_intern_to_full_time_as_full_time(raw_value, expected):
+    assert historical_person_source._extract_employment_type({"用工类型": raw_value}) == expected

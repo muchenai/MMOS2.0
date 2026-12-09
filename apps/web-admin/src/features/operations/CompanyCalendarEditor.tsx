@@ -3,16 +3,42 @@ import { Alert, Button, Select, Space, Table, Tag, Typography } from "antd";
 import { DatePicker } from "@mmos/ui";
 import dayjs from "dayjs";
 import type { Key } from "react";
+import { usePersistedState } from "../../shared/navigation/usePersistedState";
 import { ApiError } from "../projects/api";
 import { useMutation, useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 import { sourceApi, type SourceOptions } from "./sourceApi";
 import { CompanyCalendarAutomation } from "./CompanyCalendarAutomation";
 
+type CalendarViewState = { companyId?: number; month: string };
+const MONTH_PATTERN = /^\d{4}-\d{2}$/;
+
+function normalizeCalendarView(raw: unknown, fallback: CalendarViewState): CalendarViewState {
+  if (!raw || typeof raw !== "object") return fallback;
+  const candidate = raw as Record<string, unknown>;
+  const companyId = typeof candidate.companyId === "number" && Number.isSafeInteger(candidate.companyId) && candidate.companyId > 0
+    ? candidate.companyId
+    : undefined;
+  const month = typeof candidate.month === "string" && MONTH_PATTERN.test(candidate.month) && dayjs(`${candidate.month}-01`).isValid()
+    ? candidate.month
+    : fallback.month;
+  return { companyId, month };
+}
+
 export function CompanyCalendarEditor({ companies }: { companies: SourceOptions["companies"] }) {
-  const [selectedCompanyId, setSelectedCompanyId] = useState<number>();
-  const companyId = selectedCompanyId ?? (companies.length === 1 ? companies[0].id : undefined);
-  const [month, setMonth] = useState(() => dayjs().format("YYYY-MM"));
+  const [calendarView, setCalendarView] = usePersistedState<CalendarViewState>(
+    "org.companyCalendar",
+    () => ({ companyId: companies.length === 1 ? companies[0].id : undefined, month: dayjs().format("YYYY-MM") }),
+    { normalize: normalizeCalendarView },
+  );
+  const companyId = companies.some((item) => item.id === calendarView.companyId)
+    ? calendarView.companyId
+    : companies.length === 1
+      ? companies[0].id
+      : undefined;
+  const month = calendarView.month;
+  const setCompanyId = (value: number | undefined) => setCalendarView((prev) => ({ ...prev, companyId: value }));
+  const setMonth = (value: string) => setCalendarView((prev) => ({ ...prev, month: value }));
   const [calendarRevision, setCalendarRevision] = useState(0);
   const [manualRevision, setManualRevision] = useState(0);
   const [denied, setDenied] = useState<Error>();
@@ -20,7 +46,7 @@ export function CompanyCalendarEditor({ companies }: { companies: SourceOptions[
   if (denied) return <Alert type="error" title={denied.message} />;
   return <div className="cash-overview">
     <Alert type="info" showIcon title="明确维护公司工作日历" description="未登记日期保持缺失；人工维护优先。" />
-    <Space wrap><Select aria-label="日历所属公司" value={companyId} onChange={setSelectedCompanyId} placeholder="请选择公司" style={{ minWidth: 240 }} options={companies.map((item) => ({ value: item.id, label: item.label }))} /><DatePicker aria-label="日历月份" picker="month" format="YYYY-MM" value={dayjs(`${month}-01`)} allowClear={false} onChange={(value) => { if (value) setMonth(value.format("YYYY-MM")); }} /></Space>
+    <Space wrap><Select aria-label="日历所属公司" value={companyId} onChange={setCompanyId} placeholder="请选择公司" style={{ minWidth: 240 }} options={companies.map((item) => ({ value: item.id, label: item.label }))} /><DatePicker aria-label="日历月份" picker="month" format="YYYY-MM" value={dayjs(`${month}-01`)} allowClear={false} onChange={(value) => { if (value) setMonth(value.format("YYYY-MM")); }} /></Space>
     {companyId === undefined ? <Alert type="info" title="请选择日历所属公司" /> : <>
       <CompanyCalendarAutomation key={`annual:${companyId}:${month.slice(0, 4)}`} companyId={companyId} year={Number(month.slice(0, 4))} manualRevision={manualRevision} onApplied={() => setCalendarRevision((value) => value + 1)} onDenied={deny} />
       <CalendarMonth key={`${companyId}:${month}:${calendarRevision}`} companyId={companyId} month={month} onDenied={deny} onSaved={() => setManualRevision((value) => value + 1)} />

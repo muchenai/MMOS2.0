@@ -2,6 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Descriptions, Drawer, Form, Grid, Input, Modal, Pagination, Select, Space, Switch, Table, Tabs, Tooltip, Typography } from 'antd';
 import { ledgerSlot } from '../../shared/finance/ledgerSlot';
 import { ScrollListNotices, SlottedScrollList } from '../../shared/finance/scrollListSlots';
+import { ControlledSearchInput } from '../../shared/navigation/ControlledSearchInput';
+import { updateFinanceQuery } from '../../shared/navigation/financeNavigation';
+import { useClampPage, usePersistedState } from '../../shared/navigation/usePersistedState';
 import { BalanceAction } from './BankBalanceAction';
 import { BALANCE_HINTS } from './balanceHints';
 import { CashRecords } from '../operations/CashRecords';
@@ -17,6 +20,31 @@ import { BankImportDetail, BankImportHistory } from './BankImports';
 import './banking.css';
 
 const accountStates: Record<string, string> = { ACTIVE: '启用', DISABLED: '停用', CLOSED: '已关闭' };
+type BankingViewState = {
+  tab: string;
+  bankId: number | undefined;
+  search: string;
+  status: string | undefined;
+  page: number;
+};
+const initialBankingState: BankingViewState = {
+  tab: 'banks',
+  bankId: undefined,
+  search: '',
+  status: undefined,
+  page: 1,
+};
+function normalizeBankingState(raw: unknown, fallback: BankingViewState): BankingViewState {
+  if (!raw || typeof raw !== 'object') return fallback;
+  const obj = raw as Record<string, unknown>;
+  return {
+    tab: obj.tab === 'banks' || obj.tab === 'accounts' ? obj.tab : fallback.tab,
+    bankId: typeof obj.bankId === 'number' && Number.isSafeInteger(obj.bankId) && obj.bankId > 0 ? obj.bankId : undefined,
+    search: typeof obj.search === 'string' ? obj.search : fallback.search,
+    status: typeof obj.status === 'string' && Object.hasOwn(accountStates, obj.status) ? obj.status : undefined,
+    page: typeof obj.page === 'number' && Number.isInteger(obj.page) && obj.page >= 1 ? obj.page : fallback.page,
+  };
+}
 function bankAmount(account: BankAccount, key: 'current_balance' | 'opening_amount' | 'period_opening' | 'period_income' | 'period_expense' | 'period_closing'): string {
   if (!canReadField(account.field_access, key)) return '无权限';
   return account[key] == null ? account.readiness === 'OPENING_UNCONFIRMED' || !account.opening_date ? '期初未确认' : '—' : formatCashDisplay(account[key]);
@@ -25,12 +53,13 @@ export default function BankingPage({ capabilities }: { capabilities: Capabiliti
   const screens = Grid.useBreakpoint();
   const [flowsOpen, setFlowsOpen] = useState(false);
   const can = (action: string) => capabilities.operations?.[`annotation.${action}`] === true;
-  const [tab, setTab] = useState('banks');
-  const [bankId, setBankId] = useState<number>();
-  const [search, setSearch] = useState('');
-  const [status, setStatus] = useState<string>();
-  const [page, setPage] = useState(1);
+  const [view, setView, resetView] = usePersistedState<BankingViewState>('finance.banking', initialBankingState, {
+    normalize: normalizeBankingState,
+  });
+  const { tab, bankId, search, status, page } = view;
   const accounts = useResource(useCallback(signal => bankingApi.accounts({ bank_id: bankId, search, status, offset: (page - 1) * 20, limit: 20 }, signal), [bankId, search, status, page]), { refreshOnPermissionsChanged: true });
+  const clampPage = useCallback((nextPage: number) => setView(prev => ({ ...prev, page: nextPage })), [setView]);
+  useClampPage(accounts.data?.count, page, 20, clampPage, tab === 'accounts');
   const banks = useResource(useCallback(signal => bankingApi.banks(signal), []), { refreshOnPermissionsChanged: true });
   const balances = useResource(useCallback(signal => bankingApi.balances({}, signal), []), { refreshOnPermissionsChanged: true });
   const [editor, setEditor] = useState<'bank' | 'account'>();
@@ -41,7 +70,17 @@ export default function BankingPage({ capabilities }: { capabilities: Capabiliti
     const id = Number(new URLSearchParams(window.location.search).get('batch'));
     return Number.isSafeInteger(id) && id > 0 ? id : undefined;
   });
-  useEffect(() => { const clear = () => { setTab('banks'); setBankId(undefined); setFlowsOpen(false); setEditor(undefined); setAction(undefined); setSourceBatchId(undefined); }; window.addEventListener(PERMISSIONS_CHANGED_EVENT, clear); return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, clear); }, []);
+  useEffect(() => {
+    const clear = () => {
+      resetView();
+      setFlowsOpen(false);
+      setEditor(undefined);
+      setAction(undefined);
+      setSourceBatchId(undefined);
+    };
+    window.addEventListener(PERMISSIONS_CHANGED_EVENT, clear);
+    return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, clear);
+  }, [resetView]);
   const changed = () => { accounts.reload(); banks.reload(); balances.reload(); window.dispatchEvent(new Event('cash-journal:changed')); };
   const rows = (accounts.data?.items ?? []).map(account => ({ ...account, ...balances.data?.items.find(row => row.id === account.id) }));
   const summaryAmount = (key: 'total_balance' | 'period_income' | 'period_expense') => {
@@ -57,11 +96,13 @@ export default function BankingPage({ capabilities }: { capabilities: Capabiliti
   const balanceSummary = <Space className="banking-status" size={16} wrap aria-label="银行余额汇总"><Typography.Text strong>全部银行余额：{summaryAmount('total_balance')} 元</Typography.Text>{(['period_income', 'period_expense'] as const).map(key => <Typography.Text key={key} type="secondary">{key === 'period_income' ? '收入' : '支出'}：{summaryAmount(key)}</Typography.Text>)}</Space>;
   const balanceError = balances.error && <Alert key="balances" type="error" title={balances.error instanceof ApiError && balances.error.status === 403 ? "无银行汇总查看权限" : balances.error instanceof ApiError && balances.error.status === 401 ? "登录已失效" : "银行汇总加载失败"} action={<Button onClick={balances.reload}>重试</Button>} />;
   const bankFlows = bankId != null && can('view_cash_journal');
+  const hasAccountFilters = bankId != null || Boolean(search) || Boolean(status);
   const filters = <div role="search" aria-label="银行账户筛选" className="commercial-toolbar banking-toolbar">
     {tab === 'accounts' && <>
-      {bankId != null && <Button onClick={() => setBankId(undefined)}>全部账户</Button>}
-      <Input.Search aria-label="搜索账户" placeholder="账户名称、开户名称或账号" allowClear onSearch={value => { setSearch(value); setPage(1); }} />
-      <Select aria-label="账户状态" value={status} allowClear placeholder="全部状态" style={{ width: 140 }} options={Object.entries(accountStates).map(([value, label]) => ({ value, label }))} onChange={value => { setStatus(value); setPage(1); }} />
+      {bankId != null && <Button onClick={() => setView(prev => ({ ...prev, bankId: undefined, page: 1 }))}>全部账户</Button>}
+      <ControlledSearchInput aria-label="搜索账户" placeholder="账户名称、开户名称或账号" value={search} onSearch={value => setView(prev => ({ ...prev, search: value, page: 1 }))} />
+      <Select aria-label="账户状态" value={status} allowClear placeholder="全部状态" style={{ width: 140 }} options={Object.entries(accountStates).map(([value, label]) => ({ value, label }))} onChange={value => setView(prev => ({ ...prev, status: value, page: 1 }))} />
+      {hasAccountFilters && <Button onClick={() => setView(prev => ({ ...prev, bankId: undefined, search: '', status: undefined, page: 1 }))}>清除条件</Button>}
       {bankFlows && <Button onClick={() => setFlowsOpen(true)}>查看该银行流水</Button>}
       {can('manage_bank_accounts') && <Button type="primary" onClick={() => { setSelectedAccount(undefined); setEditor('account'); }}>新增账户</Button>}
     </>}
@@ -69,7 +110,7 @@ export default function BankingPage({ capabilities }: { capabilities: Capabiliti
   </div>;
   const bankRows = balances.data?.banks ?? [];
   return <>
-    <SlottedScrollList title="银行账户" showTitle={false} activeKey={tab} onTabChange={setTab} tabs={tabs}
+    <SlottedScrollList title="银行账户" showTitle={false} activeKey={tab} onTabChange={nextTab => setView(prev => ({ ...prev, tab: nextTab }))} tabs={tabs}
       actions={<Space>
         {can('manage_banks') && <Button onClick={() => { setSelectedBank(undefined); setEditor('bank'); }}>新增银行</Button>}
         <Button onClick={changed}>刷新</Button>
@@ -79,7 +120,7 @@ export default function BankingPage({ capabilities }: { capabilities: Capabiliti
         <ScrollListNotices>{balanceError}{tab === 'accounts' && accounts.error && <Alert key="accounts" type="error" title={accounts.error.message} action={<Button onClick={accounts.reload}>重试</Button>} />}</ScrollListNotices>
         {tab === 'banks' && <>
           <Table<Schema['BankSummaryOut']> rowKey="id" dataSource={bankRows} loading={balances.loading} scroll={{ x: 1000 }} locale={{ emptyText: '暂无银行' }} pagination={false} columns={[
-            { title: '银行名称', dataIndex: 'bank_name', render: (value, row) => <Button type="link" disabled={row.bank_id == null} onClick={() => { setBankId(row.bank_id!); setPage(1); setTab('accounts'); }}>{value ?? '无权限'}</Button> },
+            { title: '银行名称', dataIndex: 'bank_name', render: (value, row) => <Button type="link" disabled={row.bank_id == null} onClick={() => setView(prev => ({ ...prev, bankId: row.bank_id!, page: 1, tab: 'accounts' }))}>{value ?? '无权限'}</Button> },
             { title: '账户数', dataIndex: 'account_count', align: 'right', render: value => value ?? '无权限' },
             ...(['period_opening', 'period_income', 'period_expense', 'period_closing'] as const).map((key, index) => ({ title: ['期初', '收入', '支出', '期末余额'][index], align: 'right' as const, render: (_: unknown, row: Schema['BankSummaryOut']) => !canReadField(row.field_access, key) ? '无权限' : row[key] == null ? '待完善' : formatCashDisplay(row[key]) })),
             { title: '操作', width: 100, render: (_, row) => can('manage_banks') && <Button disabled={!banks.data?.items.some(bank => bank.id === row.id)} onClick={() => { setSelectedBank(banks.data?.items.find(bank => bank.id === row.id)); setEditor('bank'); }}>编辑</Button> },
@@ -93,7 +134,7 @@ export default function BankingPage({ capabilities }: { capabilities: Capabiliti
             { title: '操作', fixed: screens.md ? 'right' : undefined, width: 360, render: (_, row) => <Space wrap>{row.can_manage && <Button size="small" onClick={() => { setSelectedAccount(row); setEditor('account'); }}>编辑</Button>}{row.can_open && <Tooltip title={BALANCE_HINTS.opening}><Button size="small" onClick={() => { setSelectedAccount(row); setAction('opening'); }}>确认期初</Button></Tooltip>}{row.can_reconcile && <Tooltip title={BALANCE_HINTS.reconcile}><Button size="small" onClick={() => { setSelectedAccount(row); setAction('reconcile'); }}>余额核对</Button></Tooltip>}<Button size="small" onClick={() => { setSelectedAccount(row); setAction('history'); }}>账户详情</Button></Space> },
           ]} />
           {accounts.data && ledgerSlot(slots.pager, <>
-            <Pagination size="small" current={page} pageSize={20} total={accounts.data.count} showSizeChanger={false} onChange={setPage} />
+            <Pagination size="small" current={page} pageSize={20} total={accounts.data.count} showSizeChanger={false} onChange={nextPage => setView(prev => ({ ...prev, page: nextPage }))} />
             <span className="erp-scroll-list-total">共 {accounts.data.count} 条</span>
           </>)}
         </>}
@@ -105,7 +146,7 @@ export default function BankingPage({ capabilities }: { capabilities: Capabiliti
     {editor === 'account' && <AccountEditor account={selectedAccount} banks={banks.data?.items ?? []} onClose={() => setEditor(undefined)} onChanged={() => { setEditor(undefined); changed(); }} />}
     {action && action !== 'history' && <BalanceAction kind={action} account={selectedAccount} onClose={() => setAction(undefined)} onChanged={() => { setAction(undefined); changed(); }} />}
     {action === 'history' && selectedAccount && <AccountHistory canJournal={can('view_cash_journal')} canImport={can('import_bank_statements')} account={selectedAccount} onClose={() => setAction(undefined)} />}
-    {can('import_bank_statements') && sourceBatchId != null && <BankImportDetail id={sourceBatchId} onClose={() => setSourceBatchId(undefined)} onChanged={changed} />}
+    {can('import_bank_statements') && sourceBatchId != null && <BankImportDetail id={sourceBatchId} onClose={() => { setSourceBatchId(undefined); updateFinanceQuery({ batch: undefined }); }} onChanged={changed} />}
   </>;
 }
 function BankEditor({ bank, onClose, onChanged }: { bank?: Bank; onClose: () => void; onChanged: () => void }) {

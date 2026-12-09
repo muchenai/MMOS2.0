@@ -13,7 +13,12 @@ import {
 import type { Schema } from "../projects/api";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
+import { useClampPage, usePersistedState } from "../../shared/navigation/usePersistedState";
 import { monthApi } from "./api";
+
+function normalizePage(raw: unknown): number {
+  return typeof raw === "number" && Number.isInteger(raw) && raw >= 1 ? raw : 1;
+}
 function ScopeForm({
   initial,
   done,
@@ -227,8 +232,8 @@ function ScopeForm({
   );
 }
 export function MonthScopeConfiguration() {
-  const [page, setPage] = useState(1),
-    [editing, setEditing] = useState<Schema["AttendanceScopeOut"] | "NEW">();
+  const [page, setPage] = usePersistedState("attendance.scope.page", 1, { normalize: normalizePage });
+  const [editing, setEditing] = useState<Schema["AttendanceScopeOut"] | "NEW">();
   const state = useResource(
     useCallback(
       (signal: AbortSignal) => monthApi.scopes((page - 1) * 20, signal),
@@ -236,6 +241,7 @@ export function MonthScopeConfiguration() {
     ),
     { refreshOnPermissionsChanged: true },
   );
+  useClampPage(state.data?.total, page, 20, setPage);
   return (
     <Space orientation="vertical" style={{ width: "100%" }}>
       <Space>

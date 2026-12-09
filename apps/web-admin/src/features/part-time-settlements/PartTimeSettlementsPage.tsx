@@ -1,10 +1,12 @@
-import { useCallback, useState, type ReactNode } from 'react';
-import { Alert, Button, Grid, Input, Popover, Select } from 'antd';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { Alert, Button, Grid, Popover, Select } from 'antd';
 import { clickableRow, PageState } from '@mmos/ui';
 import { ledgerSlot, type ScrollListSlots } from '../../shared/finance/ledgerSlot';
 import { ScrollListNotices, SlottedScrollList } from '../../shared/finance/scrollListSlots';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
-import { financePage, updateFinanceQuery, withFinanceReturnTo } from '../../shared/navigation/financeNavigation';
+import { ControlledSearchInput } from '../../shared/navigation/ControlledSearchInput';
+import { financePageFromParams, withFinanceReturnTo } from '../../shared/navigation/financeNavigation';
+import { useClampPage, useUrlSyncedPersistedState } from '../../shared/navigation/usePersistedState';
 import { canViewFinanceApprovals } from '../finance-approvals/access';
 import { conclusionLabels, paymentStatusLabel, readStatusLabels, sourceDiagnostic } from '../finance-approvals/presentation';
 import type { Capabilities } from '../projects/api';
@@ -42,34 +44,101 @@ export default function PartTimeSettlementsPage({ path, capabilities, navigate }
   return <PartTimeSettlementDetail key={`${match[1]}:${JSON.stringify(capabilities)}`} recordId={Number(match[1])} capabilities={capabilities} navigate={navigate} />;
 }
 
+const PAYMENT_TAB_PARAMS = ['payment_tab'] as const;
+const PEOPLE_OWNED_PARAMS = ['person_search', 'person_status', 'person_page'] as const;
+const RECORDS_OWNED_PARAMS = [
+  'approval_search',
+  'approval_status',
+  'approval_read_status',
+  'payment_status',
+  'attachment_status',
+  'approval_page',
+] as const;
+
+const defaultPeopleQuery: PeopleQuery = { search: '', status: undefined, offset: 0 };
+const defaultRecordsQuery: SettlementQuery = {
+  search: '',
+  approval_status: undefined,
+  read_status: undefined,
+  payment_status: undefined,
+  attachment_status: undefined,
+  offset: 0,
+  limit: 20,
+};
+
+function normalizePeopleQuery(raw: unknown, fallback: PeopleQuery): PeopleQuery {
+  if (!raw || typeof raw !== 'object') return fallback;
+  const obj = raw as Record<string, unknown>;
+  const offset = typeof obj.offset === 'number' && Number.isInteger(obj.offset) && obj.offset >= 0 ? obj.offset : 0;
+  return {
+    search: typeof obj.search === 'string' ? obj.search : '',
+    status: obj.status === 'PENDING' || obj.status === 'MATCHED' ? obj.status : undefined,
+    offset,
+  };
+}
+
+function normalizeRecordsQuery(raw: unknown, fallback: SettlementQuery): SettlementQuery {
+  if (!raw || typeof raw !== 'object') return fallback;
+  const obj = raw as Record<string, unknown>;
+  const offset = typeof obj.offset === 'number' && Number.isInteger(obj.offset) && obj.offset >= 0 ? obj.offset : 0;
+  return {
+    search: typeof obj.search === 'string' ? obj.search : '',
+    approval_status: typeof obj.approval_status === 'string' && Object.hasOwn(conclusionLabels, obj.approval_status) ? obj.approval_status : undefined,
+    read_status: typeof obj.read_status === 'string' && Object.hasOwn(readStatusLabels, obj.read_status) ? obj.read_status : undefined,
+    payment_status: typeof obj.payment_status === 'string' && paymentStates.includes(obj.payment_status) ? obj.payment_status : undefined,
+    attachment_status: typeof obj.attachment_status === 'string' && Object.hasOwn(attachmentStates, obj.attachment_status) ? obj.attachment_status : undefined,
+    offset,
+    limit: 20,
+  };
+}
+
 function SettlementList({ capabilities, navigate }: Omit<Props, 'path'>) {
-  const params = new URLSearchParams(window.location.search);
   const peopleAllowed = fieldAllowed(capabilities, 'attachments');
-  const [tab, setTab] = useState(() => peopleAllowed && params.get('payment_tab') === 'people' ? 'people' : 'records');
-  const [people, setPeople] = useState<PeopleQuery>(() => ({
-    search: params.get('person_search') ?? '', status: readOption(params, 'person_status', ['PENDING', 'MATCHED']),
-    offset: (financePage('person_page') - 1) * 20,
-  }));
+  const [tab, setTab] = useUrlSyncedPersistedState<'records' | 'people'>({
+    slotKey: 'finance.projectPayment.tab',
+    defaultValue: 'records',
+    ownedParams: PAYMENT_TAB_PARAMS,
+    readFromUrl: params => (peopleAllowed && params.get('payment_tab') === 'people' ? 'people' : 'records'),
+    writeToUrl: (value, params) => {
+      if (peopleAllowed && value === 'people') params.set('payment_tab', 'people');
+    },
+    normalize: (raw, fallback) => (raw === 'people' || raw === 'records' ? raw : fallback),
+  });
+  const activeTab = peopleAllowed && tab === 'people' ? 'people' : 'records';
+  const [people, setPeople] = useUrlSyncedPersistedState<PeopleQuery>({
+    slotKey: 'finance.projectPayment.people',
+    defaultValue: defaultPeopleQuery,
+    ownedParams: PEOPLE_OWNED_PARAMS,
+    enabled: peopleAllowed,
+    mirrorUrl: activeTab === 'people',
+    readFromUrl: params => ({
+      search: (params.get('person_search') ?? '').trim(),
+      status: readOption(params, 'person_status', ['PENDING', 'MATCHED']),
+      offset: (financePageFromParams(params, 'person_page') - 1) * 20,
+    }),
+    writeToUrl: (value, params) => {
+      if (value.search) params.set('person_search', value.search);
+      if (value.status) params.set('person_status', value.status);
+      if (value.offset > 0) params.set('person_page', String(Math.floor(value.offset / 20) + 1));
+    },
+    normalize: normalizePeopleQuery,
+  });
   const [revision, setRevision] = useState(0);
   const [accessError, setAccessError] = useState<Error>();
   const mutation = useMutation(setAccessError);
-  const changePeople = (next: PeopleQuery) => {
-    setPeople(next);
-    updateFinanceQuery({ person_search: next.search, person_status: next.status, person_page: next.offset ? next.offset / 20 + 1 : undefined });
-  };
   if (accessError) return <ResourceState error={accessError} reload={() => setAccessError(undefined)} />;
   const notices = [
     revision > 0 && <Alert key="refresh" type="info" title="已提交同步，新的飞书审批稍后出现在列表中" />,
     mutation.error && <Alert key="error" type="error" title={mutation.error.message} />,
   ];
-  return <SlottedScrollList title="项目付款" showTitle={false} activeKey={tab}
-    onTabChange={value => { setTab(value); updateFinanceQuery({ payment_tab: value === 'people' ? value : undefined }); }}
+  return <SlottedScrollList title="项目付款" showTitle={false} activeKey={activeTab}
+    onTabChange={value => setTab(value === 'people' && peopleAllowed ? 'people' : 'records')}
     tabs={[{ key: 'records', label: '付款记录' }, ...(peopleAllowed ? [{ key: 'people', label: '人员明细' }] : [])]}
     actions={canRefreshSettlements(capabilities) && <Button loading={mutation.pending}
       onClick={() => void mutation.run(() => settlementApi.refresh(createIdempotencyKey()), () => setRevision(value => value + 1))}>同步飞书审批</Button>}
-    render={slots => tab === 'people'
+    render={slots => activeTab === 'people'
       ? <PartTimeSettlementPeople key={revision} slots={slots} notices={notices} capabilities={capabilities} navigate={navigate}
-        savedQuery={people} onQueryChange={changePeople} />
+        savedQuery={people} onQueryChange={setPeople} />
       : <PaymentRecords key={revision} slots={slots} notices={notices} capabilities={capabilities} navigate={navigate} />} />;
 }
 
@@ -79,46 +148,72 @@ function PaymentRecords({ capabilities, navigate, slots, notices }: Omit<Props, 
   const mayFilterConclusion = fieldAllowed(capabilities, 'conclusion');
   const mayFilterPayment = mayFilterConclusion && fieldAllowed(capabilities, 'payment_status');
   const mayFilterAttachment = fieldAllowed(capabilities, 'attachments');
-  const [query, setQuery] = useState<SettlementQuery>(() => {
-    const params = new URLSearchParams(window.location.search);
-    return {
-      search: searchable ? params.get('approval_search') ?? '' : '',
+  const [query, setQuery, resetQuery] = useUrlSyncedPersistedState<SettlementQuery>({
+    slotKey: 'finance.projectPayment.records',
+    defaultValue: defaultRecordsQuery,
+    ownedParams: RECORDS_OWNED_PARAMS,
+    readFromUrl: params => ({
+      search: searchable ? (params.get('approval_search') ?? '').trim() : '',
       approval_status: mayFilterConclusion ? readOption(params, 'approval_status', Object.keys(conclusionLabels)) : undefined,
       read_status: readOption(params, 'approval_read_status', Object.keys(readStatusLabels)),
       payment_status: mayFilterPayment ? readOption(params, 'payment_status', paymentStates) : undefined,
       attachment_status: mayFilterAttachment ? readOption(params, 'attachment_status', Object.keys(attachmentStates)) : undefined,
-      offset: (financePage('approval_page') - 1) * 20, limit: 20,
-    };
+      offset: (financePageFromParams(params, 'approval_page') - 1) * 20,
+      limit: 20,
+    }),
+    writeToUrl: (value, params) => {
+      if (searchable && value.search) params.set('approval_search', value.search);
+      if (mayFilterConclusion && value.approval_status) params.set('approval_status', value.approval_status);
+      if (value.read_status) params.set('approval_read_status', value.read_status);
+      if (mayFilterPayment && value.payment_status) params.set('payment_status', value.payment_status);
+      if (mayFilterAttachment && value.attachment_status) params.set('attachment_status', value.attachment_status);
+      if (value.offset && value.offset > 0) params.set('approval_page', String(Math.floor(value.offset / 20) + 1));
+    },
+    normalize: normalizeRecordsQuery,
   });
-  const [draft, setDraft] = useState(query.search ?? '');
-  const state = useResource(useCallback((signal: AbortSignal) => settlementApi.list(query, signal), [query]), { refreshOnPermissionsChanged: true });
-  const apply = (changes: SettlementQuery) => {
-    const next = { ...query, offset: 0, ...changes };
-    setQuery(next);
-    updateFinanceQuery({
-      approval_search: next.search, approval_status: next.approval_status ?? undefined, approval_read_status: next.read_status ?? undefined,
-      payment_status: next.payment_status ?? undefined, attachment_status: next.attachment_status ?? undefined,
-      approval_page: next.offset ? next.offset / 20 + 1 : undefined,
-    });
-  };
+  const effectiveQuery = useMemo<SettlementQuery>(() => ({
+    search: searchable ? query.search ?? '' : '',
+    approval_status: mayFilterConclusion ? query.approval_status : undefined,
+    read_status: query.read_status,
+    payment_status: mayFilterPayment ? query.payment_status : undefined,
+    attachment_status: mayFilterAttachment ? query.attachment_status : undefined,
+    offset: query.offset ?? 0,
+    limit: 20,
+  }), [searchable, mayFilterConclusion, mayFilterPayment, mayFilterAttachment, query]);
+  const state = useResource(useCallback((signal: AbortSignal) => settlementApi.list(effectiveQuery, signal), [effectiveQuery]), { refreshOnPermissionsChanged: true });
+  const apply = useCallback((changes: SettlementQuery) => {
+    setQuery(previous => ({ ...previous, offset: 0, ...changes, limit: 20 }));
+  }, [setQuery]);
+  const currentPage = Math.floor((effectiveQuery.offset ?? 0) / 20) + 1;
+  const clampPage = useCallback((nextPage: number) => {
+    setQuery(previous => ({ ...previous, offset: (nextPage - 1) * 20, limit: 20 }));
+  }, [setQuery]);
+  useClampPage(state.data?.total, currentPage, 20, clampPage);
+  const hasFilters = Boolean(
+    (searchable && effectiveQuery.search) ||
+    effectiveQuery.approval_status ||
+    effectiveQuery.read_status ||
+    effectiveQuery.payment_status ||
+    effectiveQuery.attachment_status,
+  );
   const open = (row: { id: number }, approval = false) => navigate(withFinanceReturnTo(projectPaymentRecordPath(row.id) + (approval ? '?detail_tab=approval' : '')));
   const connection = canViewFinanceApprovals(capabilities) ? state.data?.connection : undefined;
   return <>
     {ledgerSlot(slots.filters, <div className="payment-list-filters" role="search" aria-label="付款记录筛选">
-      {searchable && <Input.Search role="searchbox" aria-label="搜索结算" placeholder="项目名称、编号、审批单号或事由"
-        allowClear value={draft} maxLength={128} onChange={event => setDraft(event.target.value)} enterButton={<Button aria-label="搜索">搜索</Button>}
-        onSearch={value => apply({ search: value.trim() })} />}
-      {mayFilterConclusion && <Select aria-label="审批状态" placeholder="审批状态" allowClear value={query.approval_status}
+      {searchable && <ControlledSearchInput role="searchbox" aria-label="搜索结算" placeholder="项目名称、编号、审批单号或事由"
+        allowClear value={effectiveQuery.search ?? ''} maxLength={128} enterButton={<Button aria-label="搜索">搜索</Button>}
+        onSearch={value => apply({ search: value })} />}
+      {mayFilterConclusion && <Select aria-label="审批状态" placeholder="审批状态" allowClear value={effectiveQuery.approval_status}
         onChange={value => apply({ approval_status: value })} options={options(conclusionLabels)} />}
-      {mayFilterPayment && <Select aria-label="付款状态" placeholder="付款状态" allowClear value={query.payment_status}
+      {mayFilterPayment && <Select aria-label="付款状态" placeholder="付款状态" allowClear value={effectiveQuery.payment_status}
         onChange={value => apply({ payment_status: value })} options={paymentStates.map(value => ({ value, label: paymentStatusLabel(value) }))} />}
       <Popover trigger="click" placement="bottom" content={<div className="payment-list-extra">
-        <Select aria-label="同步状态" placeholder="同步状态" allowClear value={query.read_status}
+        <Select aria-label="同步状态" placeholder="同步状态" allowClear value={effectiveQuery.read_status}
           onChange={value => apply({ read_status: value })} options={options(readStatusLabels)} />
-        {mayFilterAttachment && <Select aria-label="附件读取" placeholder="附件读取" allowClear value={query.attachment_status}
+        {mayFilterAttachment && <Select aria-label="附件读取" placeholder="附件读取" allowClear value={effectiveQuery.attachment_status}
           onChange={value => apply({ attachment_status: value })} options={options(attachmentStates)} />}
-      </div>}><Button>{query.read_status || query.attachment_status ? '更多（已选）' : '更多筛选'}</Button></Popover>
-      <Button onClick={() => { setDraft(''); apply({ search: '', approval_status: undefined, read_status: undefined, payment_status: undefined, attachment_status: undefined }); }}>重置</Button>
+      </div>}><Button>{effectiveQuery.read_status || effectiveQuery.attachment_status ? '更多（已选）' : '更多筛选'}</Button></Popover>
+      {hasFilters && <Button onClick={resetQuery}>清除条件</Button>}
     </div>)}
     <ScrollListNotices>
       {notices}
@@ -127,6 +222,6 @@ function PaymentRecords({ capabilities, navigate, slots, notices }: Omit<Props, 
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <PaymentListTable aria-label="付款记录"
       dataSource={state.data.items} tableLayout="fixed" scroll={{ x: narrow ? '100%' : 905 }} locale={{ emptyText: '暂无记录' }}
       onRow={row => clickableRow(() => open(row))} columns={paymentRecordColumns(open, canRefreshSettlements(capabilities), narrow)}
-      pager={slots.pager} offset={query.offset ?? 0} total={state.data.total} changePage={offset => apply({ offset })} />}
+      pager={slots.pager} offset={effectiveQuery.offset ?? 0} total={state.data.total} changePage={offset => apply({ offset })} />}
   </>;
 }

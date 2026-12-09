@@ -4,6 +4,7 @@ import { ObjectDetailPage } from '@mmos/ui';
 import type { components } from '@mmos/api-client';
 import { erpApi } from '../../shared/api/client';
 import { formatDateTime } from '../../shared/presentation/dateTime';
+import { spaLinkProps } from '../../shared/navigation/spaLink';
 import { cliFailure } from './presentation';
 
 type CleanupFile = components['schemas']['CleanupFile'];
@@ -23,7 +24,7 @@ function CleanupError({ code }: { code: string }) {
   if (!code) return null;
   return <div><Typography.Text type="danger">{cleanupErrors[code] ?? '清理未完成，请联系管理员核查。'}</Typography.Text><div><Typography.Text code>{code}</Typography.Text></div></div>;
 }
-export function CliFilesPage() {
+export function CliFilesPage({ navigate }: { navigate?: (path: string) => void } = {}) {
   const screens = Grid.useBreakpoint();
   const [items, setItems] = useState<CleanupFile[]>([]);
   const [loading, setLoading] = useState(true);
@@ -82,7 +83,7 @@ export function CliFilesPage() {
           { title: '状态', render: (_, row) => <><div>{statusLabels[row.status] ?? row.status}</div><CleanupError code={row.error_code} /></> },
           { title: '操作', render: (_, row) => <Button danger type="link" aria-label={`清理 ${row.original_name}`} disabled={loading || busy || row.status !== 'CANDIDATE'} onClick={() => setSelected(row)}>清理</Button> },
         ]} />}
-      <Typography.Link href="/account">返回我的账号</Typography.Link>
+      <Typography.Link {...spaLinkProps('/account', navigate)}>返回我的账号</Typography.Link>
     </Space>
     <Modal title="确认清理文件" open={Boolean(selected)} onCancel={() => { if (!busy) setSelected(undefined); }}
       onOk={() => void confirm()} okText="确认删除" cancelText="取消" confirmLoading={busy} closable={!busy}

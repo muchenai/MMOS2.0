@@ -30,13 +30,18 @@ it("keeps unspecified calendar dates missing and sends each selected day's visib
   const second = dayjs().startOf("month").add(1, "day").format("YYYY-MM-DD");
   get.mockImplementation(async (path: string) => ok(path.endsWith("/options") ? options : path.includes("calendar-days") ? { items: [{ id: 1, company_id: 1, day: first, is_working_day: true, version: 3 }], missing_days: [second] } : sources));
   render(<CompanyCalendarPage canManage />);
-  fireEvent.mouseDown(await screen.findByRole("combobox", { name: "日历所属公司" }));
-  fireEvent.click(await screen.findByText("测试公司"));
   fireEvent.click(await screen.findByRole("checkbox", { name: `选择 ${first}` }));
   fireEvent.click(screen.getByRole("checkbox", { name: `选择 ${second}` }));
   expect(screen.getAllByText("未登记").length).toBeGreaterThan(0);
   fireEvent.click(screen.getByRole("button", { name: "标记选中日为休息日" }));
-  await waitFor(() => expect(put).toHaveBeenCalledTimes(2));
-  expect(put).toHaveBeenCalledWith(expect.stringContaining("calendar-days"), { body: { company_id: 1, day: first, is_working_day: false, version: 3 } });
-  expect(put).toHaveBeenCalledWith(expect.stringContaining("calendar-days"), { body: { company_id: 1, day: second, is_working_day: false, version: null } });
+  await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+  expect(put).toHaveBeenCalledWith(expect.stringContaining("calendar-days/batch"), {
+    body: {
+      company_id: 1,
+      items: [
+        { day: first, is_working_day: false, version: 3 },
+        { day: second, is_working_day: false, version: null },
+      ],
+    },
+  });
 });

@@ -2,6 +2,8 @@ import { useCallback, useState } from "react";
 import { Alert, Button, Input, Space, Table, Tag, Typography } from "antd";
 import type { components } from "@mmos/api-client";
 import { formatDateTime } from "../../shared/presentation/dateTime";
+import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
+import { usePersistedState } from "../../shared/navigation/usePersistedState";
 import { ApiError } from "../projects/api";
 import { ResourceState } from "../projects/ResourceState";
 import { useResource } from "../projects/useResource";
@@ -10,8 +12,11 @@ import { parseTrainingDays, projectTrainingApi, TRAINING_DAYS_ERROR } from "./pr
 type PolicyItem = components["schemas"]["TrainingPolicyItem"];
 
 export function ProjectTrainingPolicySettings() {
-  const [searchInput, setSearchInput] = useState("");
-  const [search, setSearch] = useState("");
+  const [search, setSearch, resetSearch] = usePersistedState<string>(
+    "settings.trainingPolicies.search",
+    "",
+    { normalize: (raw, fallback) => (typeof raw === "string" ? raw : fallback) },
+  );
   const [drafts, setDrafts] = useState<Record<number, string>>({});
   const [rowErrors, setRowErrors] = useState<Record<number, string>>({});
   const [savingId, setSavingId] = useState<number>();
@@ -82,18 +87,14 @@ export function ProjectTrainingPolicySettings() {
         </div>
 
         <Space wrap>
-          <Input.Search
-            allowClear
+          <ControlledSearchInput
             placeholder="按项目名称或项目编码搜索"
-            value={searchInput}
-            onChange={(event) => {
-              const value = event.target.value;
-              setSearchInput(value);
-              if (!value) setSearch("");
-            }}
-            onSearch={(value) => setSearch(value.trim())}
+            value={search}
+            submitOnEmptyChange
+            onSearch={setSearch}
             style={{ width: 280 }}
           />
+          {search && <Button onClick={resetSearch}>清除条件</Button>}
           <Button onClick={state.reload} loading={state.loading}>
             刷新
           </Button>

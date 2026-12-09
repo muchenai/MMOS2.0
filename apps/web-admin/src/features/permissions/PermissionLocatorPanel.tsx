@@ -13,6 +13,15 @@ import { useSearchParam } from "./urlState";
 import "./permissionLocator.css";
 
 type Binding = State["bindings"][number];
+export type LocatorFilters = {
+  q: string;
+  page: string;
+  code: string;
+  kinds: string;
+  grantable: string;
+  unused: string;
+  historical: string;
+};
 export type LocatorActions = {
   addToRole: (permission: CatalogPermission) => void;
   grantException: (permission: CatalogPermission, effect: "allow" | "deny") => void;
@@ -98,15 +107,33 @@ function PermissionDetail({ permission, data, pages, catalog, canManage, actions
   </Space>;
 }
 
-export function PermissionLocator({ data, canManage, legacy, actions }: { data: State; canManage: boolean; legacy?: boolean; actions?: LocatorActions }) {
+export function PermissionLocator({ data, canManage, legacy, actions, filters, onFiltersChange, suspended = false }: {
+  data: State; canManage: boolean; legacy?: boolean; actions?: LocatorActions;
+  filters?: LocatorFilters; onFiltersChange?: (patch: Partial<LocatorFilters>) => void; suspended?: boolean;
+}) {
   const { menuPages, pages } = useMenuPages();
-  const [query, setQuery] = useSearchParam("q");
-  const [pageFilter, setPageFilter] = useSearchParam("page");
-  const [code, setCode] = useSearchParam("code");
-  const [kinds, setKinds] = useSearchParam("kinds");
-  const [onlyGrantable, setOnlyGrantable] = useSearchParam("grantable");
-  const [onlyUnused, setOnlyUnused] = useSearchParam("unused");
-  const [showHistorical, setShowHistorical] = useSearchParam("historical");
+  const [urlQuery, setUrlQuery] = useSearchParam("q");
+  const [urlPageFilter, setUrlPageFilter] = useSearchParam("page");
+  const [urlCode, setUrlCode] = useSearchParam("code");
+  const [urlKinds, setUrlKinds] = useSearchParam("kinds");
+  const [urlOnlyGrantable, setUrlOnlyGrantable] = useSearchParam("grantable");
+  const [urlOnlyUnused, setUrlOnlyUnused] = useSearchParam("unused");
+  const [urlShowHistorical, setUrlShowHistorical] = useSearchParam("historical");
+  const controlled = filters !== undefined && onFiltersChange !== undefined;
+  const query = controlled ? filters.q : urlQuery;
+  const pageFilter = controlled ? filters.page : urlPageFilter;
+  const code = controlled ? filters.code : urlCode;
+  const kinds = controlled ? filters.kinds : urlKinds;
+  const onlyGrantable = controlled ? filters.grantable : urlOnlyGrantable;
+  const onlyUnused = controlled ? filters.unused : urlOnlyUnused;
+  const showHistorical = controlled ? filters.historical : urlShowHistorical;
+  const setQuery = (value: string) => (controlled ? onFiltersChange({ q: value }) : setUrlQuery(value));
+  const setPageFilter = (value: string) => (controlled ? onFiltersChange({ page: value }) : setUrlPageFilter(value));
+  const setCode = (value: string) => (controlled ? onFiltersChange({ code: value }) : setUrlCode(value));
+  const setKinds = (value: string) => (controlled ? onFiltersChange({ kinds: value }) : setUrlKinds(value));
+  const setOnlyGrantable = (value: string) => (controlled ? onFiltersChange({ grantable: value }) : setUrlOnlyGrantable(value));
+  const setOnlyUnused = (value: string) => (controlled ? onFiltersChange({ unused: value }) : setUrlOnlyUnused(value));
+  const setShowHistorical = (value: string) => (controlled ? onFiltersChange({ historical: value }) : setUrlShowHistorical(value));
   const catalog = useMemo(() => new Map(data.catalog.map(item => [item.code, item])), [data.catalog]);
   const counts = useMemo(() => usageCounts(data), [data]);
   const selectedKinds = kinds ? kinds.split(",") : [];
@@ -170,7 +197,7 @@ export function PermissionLocator({ data, canManage, legacy, actions }: { data: 
           ]} /> : <Empty description="没有匹配的权限，换个关键词或清除筛选试试" />}
       </div>
     </div>
-    <Drawer open={Boolean(selected)} size={Math.min(640, window.innerWidth)} title={selected?.name} onClose={() => setCode("")} destroyOnHidden>
+    <Drawer open={Boolean(selected) && !suspended} size={Math.min(640, window.innerWidth)} title={selected?.name} onClose={() => setCode("")} destroyOnHidden>
       {selected && <PermissionDetail key={selected.code} permission={selected} data={data} pages={pages} catalog={catalog} canManage={canManage} actions={actions} onSelect={setCode} />}
     </Drawer>
   </div>;

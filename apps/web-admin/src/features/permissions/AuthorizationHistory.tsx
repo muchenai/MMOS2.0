@@ -1,7 +1,9 @@
 import { personName } from "../../shared/presentation/personName";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef } from "react";
 import { useStickyStack } from "@mmos/ui";
-import { Button, Flex, Input, Table } from "antd";
+import { Button, Flex, Space, Table } from "antd";
+import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
+import { useClampPage, usePersistedState } from "../../shared/navigation/usePersistedState";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 import { EnumTag } from "../../shared/presentation/EnumTag";
@@ -9,18 +11,56 @@ import { formatDateTime } from "../../shared/presentation/dateTime";
 import { permissionApi, type State } from "./api";
 
 const historyLayers = [":scope > .authorization-history-filter"];
+const PAGE_SIZE = 50;
+
+type HistoryViewState = { search: string; offset: number };
+const INITIAL_HISTORY_STATE: HistoryViewState = { search: "", offset: 0 };
+
+function normalizeHistoryState(raw: unknown, fallback: HistoryViewState): HistoryViewState {
+  if (!raw || typeof raw !== "object") return fallback;
+  const candidate = raw as Record<string, unknown>;
+  const search = typeof candidate.search === "string" ? candidate.search : fallback.search;
+  const offset = typeof candidate.offset === "number" && Number.isSafeInteger(candidate.offset) && candidate.offset >= 0
+    ? candidate.offset
+    : fallback.offset;
+  return { search, offset };
+}
 
 export function AuthorizationHistory({ kind, onEvent }: { kind: "legacy" | "events" | "archives"; onEvent?: (row: State["events"][number]) => void }) {
   const list = useRef<HTMLDivElement>(null);
   useStickyStack(list, historyLayers);
-  const [search, setSearch] = useState("");
-  const [offset, setOffset] = useState(0);
+  const [historyState, setHistoryState, resetHistoryState] = usePersistedState<HistoryViewState>(
+    `system.permissions.history.${kind}`,
+    INITIAL_HISTORY_STATE,
+    { normalize: normalizeHistoryState },
+  );
+  const { search, offset } = historyState;
   const loader = useCallback(async (signal: AbortSignal) => ({ kind, page: await permissionApi[kind](search, offset, signal) }), [kind, search, offset]);
   const state = useResource(loader);
-  const changeSearch = (value: string) => { setSearch(value); setOffset(0); state.reload(); };
-  const pagination = { current: offset / 50 + 1, pageSize: 50, total: state.data?.page.count ?? 0, showSizeChanger: false, showTotal: (total: number) => `共 ${total} 条`, onChange: (page: number) => { setOffset((page - 1) * 50); state.reload(); } };
+  const changeSearch = useCallback((value: string) => {
+    setHistoryState(prev => (prev.search === value && prev.offset === 0 ? prev : { search: value, offset: 0 }));
+  }, [setHistoryState]);
+  const changePage = useCallback((page: number) => {
+    const nextOffset = (page - 1) * PAGE_SIZE;
+    setHistoryState(prev => (prev.offset === nextOffset ? prev : { ...prev, offset: nextOffset }));
+  }, [setHistoryState]);
+  const currentPage = Math.floor(offset / PAGE_SIZE) + 1;
+  useClampPage(state.data?.page.count, currentPage, PAGE_SIZE, changePage, state.data !== undefined);
+  const pagination = { current: currentPage, pageSize: PAGE_SIZE, total: state.data?.page.count ?? 0, showSizeChanger: false, showTotal: (total: number) => `共 ${total} 条`, onChange: changePage };
   return <Flex ref={list} vertical gap="small" style={{ width: "100%" }}>
-    <div className="authorization-history-filter"><Input.Search aria-label={kind === "legacy" ? "搜索当前兼容授权" : kind === "archives" ? "搜索已删除授权" : "筛选变更记录"} placeholder={kind === "legacy" ? "搜索账号、姓名或工号" : "搜索操作者、动作或原因"} value={search} onChange={(e) => changeSearch(e.target.value)} style={{ maxWidth: 380 }} /></div>
+    <div className="authorization-history-filter">
+      <Space wrap>
+        <ControlledSearchInput
+          aria-label={kind === "legacy" ? "搜索当前兼容授权" : kind === "archives" ? "搜索已删除授权" : "筛选变更记录"}
+          placeholder={kind === "legacy" ? "搜索账号、姓名或工号" : "搜索操作者、动作或原因"}
+          value={search}
+          onDraftChange={changeSearch}
+          onSearch={changeSearch}
+          style={{ maxWidth: 380 }}
+        />
+        {search !== "" && <Button onClick={resetHistoryState}>清除条件</Button>}
+      </Space>
+    </div>
     {state.error && <ResourceState error={state.error} reload={state.reload} />}
     {kind === "legacy" ? <Table sticky rowKey="user_id" loading={state.loading} dataSource={state.data?.page.items as State["legacy"] | undefined} pagination={pagination} scroll={{ x: 700 }} columns={[
       { title: "姓名", dataIndex: "display_name", render: personName }, { title: "状态", render: (_, row) => <EnumTag domain="account" value={row.is_active ? "ACTIVE" : "INACTIVE"} /> },

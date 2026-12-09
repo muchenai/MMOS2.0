@@ -104,6 +104,8 @@ def feishu_employee_type(value=None) -> int:
         return value
     text = str(value or "").strip()
     upper = text.upper()
+    if "全职" in text or upper in {"FULL_TIME", "FULLTIME"}:
+        return 1
     if "实习" in text or upper in {"INTERN", "INTERNSHIP", "STUDENT_INTERN", "FORMER_INTERN"}:
         return 2
     if "外包" in text or upper in {"OUTSOURCING", "OUTSOURCE"}:

@@ -7,6 +7,16 @@ import { ApiError, result, type Capabilities, type Schema } from '../projects/ap
 import { hasBusinessAccess } from '../projects/permissions';
 import { ResourceState } from '../projects/ResourceState';
 import { useMutation, useResource } from '../projects/useResource';
+import { ControlledSearchInput } from '../../shared/navigation/ControlledSearchInput';
+import { useClampPage, usePersistedState } from '../../shared/navigation/usePersistedState';
+
+type WorkLocationsFilters = {
+  search: string;
+  statusFilter?: Location['status'];
+  selectableFilter?: boolean;
+  page: number;
+};
+const DEFAULT_WORK_LOCATIONS_FILTERS: WorkLocationsFilters = { search: '', page: 1 };
 
 // 使用后端生成的类型，字段变化时由TypeScript帮助发现前后端不一致。
 type Location = Schema['WorkLocationOut'];
@@ -86,9 +96,23 @@ function WorkLocationsContent({
     onLoadingChange?.(loading);
   }, [loading, onLoadingChange]);
   const [editor, setEditor] = useState<{ row?: Location }>();
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<Location['status']>();
-  const [selectableFilter, setSelectableFilter] = useState<boolean>();
+  const [filters, setFilters, resetFilters] = usePersistedState<WorkLocationsFilters>(
+    'org.workLocations',
+    DEFAULT_WORK_LOCATIONS_FILTERS,
+    {
+      normalize: (raw, fallback) => {
+        if (!raw || typeof raw !== 'object') return fallback;
+        const candidate = raw as Partial<WorkLocationsFilters>;
+        return {
+          search: typeof candidate.search === 'string' ? candidate.search : '',
+          statusFilter: candidate.statusFilter && statuses.some(s => s.value === candidate.statusFilter) ? candidate.statusFilter : undefined,
+          selectableFilter: typeof candidate.selectableFilter === 'boolean' ? candidate.selectableFilter : undefined,
+          page: typeof candidate.page === 'number' && Number.isInteger(candidate.page) && candidate.page >= 1 ? candidate.page : 1,
+        };
+      },
+    },
+  );
+  const { search, statusFilter, selectableFilter, page } = filters;
   const [deleting, setDeleting] = useState<Location>();
   // 一旦撤权或列表失效，关闭删除确认，不能继续使用旧权限。
   if (deleting && (!state.data || !canDelete)) setDeleting(undefined);
@@ -102,16 +126,19 @@ function WorkLocationsContent({
     (!statusFilter || row.status === statusFilter) &&
     (selectableFilter === undefined || row.selectable === selectableFilter)
   ) ?? [];
+  const handleClampPage = useCallback((nextPage: number) => {
+    setFilters(prev => (prev.page === nextPage ? prev : { ...prev, page: nextPage }));
+  }, [setFilters]);
+  useClampPage(state.data ? items.length : undefined, page, 10, handleClampPage);
   return <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
       <Space wrap>
-        <Input.Search
-          allowClear
+        <ControlledSearchInput
           aria-label="搜索工作地点"
           placeholder="地点名称或编号"
           value={search}
-          onChange={event => setSearch(event.target.value)}
-          onSearch={setSearch}
+          submitOnEmptyChange
+          onSearch={nextSearch => setFilters(prev => ({ ...prev, search: nextSearch, page: 1 }))}
         />
         <Select
           aria-label="筛选工作地点状态"
@@ -119,7 +146,7 @@ function WorkLocationsContent({
           allowClear
           style={{ width: 120 }}
           value={statusFilter}
-          onChange={setStatusFilter}
+          onChange={nextStatus => setFilters(prev => ({ ...prev, statusFilter: nextStatus, page: 1 }))}
           options={statuses}
         />
         <Select
@@ -128,10 +155,10 @@ function WorkLocationsContent({
           allowClear
           style={{ width: 120 }}
           value={selectableFilter}
-          onChange={setSelectableFilter}
+          onChange={nextSelectable => setFilters(prev => ({ ...prev, selectableFilter: nextSelectable, page: 1 }))}
           options={[{ value: true, label: '可选' }, { value: false, label: '不可选' }]}
         />
-        {hasFilters && <Button onClick={() => { setSearch(''); setStatusFilter(undefined); setSelectableFilter(undefined); }}>重置</Button>}
+        {hasFilters && <Button onClick={resetFilters}>重置</Button>}
       </Space>
       <Space wrap>
         {!embedded && <Button aria-label="刷新列表" loading={state.loading} onClick={state.reload}>刷新列表</Button>}
@@ -140,7 +167,7 @@ function WorkLocationsContent({
     </div>
     {state.error && state.data && <Alert type="error" title="地点更新失败，保留上次读取结果" action={<Button onClick={state.reload}>重试</Button>} />}
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<Location>
-      rowKey="id" dataSource={items} scroll={{ x: 1118 }} pagination={{ pageSize: 10 }} columns={[
+      rowKey="id" dataSource={items} scroll={{ x: 1118 }} pagination={{ current: page, pageSize: 10, showSizeChanger: false, onChange: nextPage => setFilters(prev => ({ ...prev, page: nextPage })) }} columns={[
         { title: '编号', dataIndex: 'code', width: 100, ellipsis: true },
         { title: '工作地点', dataIndex: 'name', width: 116, ellipsis: true },
         { title: '地址', dataIndex: 'address', width: 140, ellipsis: true },

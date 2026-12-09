@@ -2,6 +2,7 @@ import { ConfigProvider } from 'antd';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { AppProviders } from '../../app/AppProviders';
+import { PilotNavigationProvider } from '../../shared/navigation/PilotNavigationProvider';
 import { legacyCapabilities } from '../../test/fixtures';
 import BankingPage from './BankingPage';
 import { BALANCE_HINTS } from './balanceHints';
@@ -12,7 +13,7 @@ const access = Object.fromEntries(['account_number', 'opening_amount', 'current_
 const account = { id: 1, bank_id: 1, bank_name: '测试银行', name: '基本户', holder_name: '测试公司', branch_name: '测试支行', account_number: '000123456789', currency: 'CNY', status: 'ACTIVE', version: 1, opening_version: 0, opening_amount: null, opening_date: null, field_access: access, can_manage: true, can_open: true, can_reconcile: true };
 const caps = { ...legacyCapabilities, finance_access: true, operations: Object.fromEntries(['view_cash_journal', 'view_bank_accounts', 'manage_banks', 'manage_bank_accounts', 'import_bank_statements', 'post_bank_statements', 'match_bank_statements', 'reconcile_bank_accounts', 'cancel_bank_imports', 'view_bank_sources', 'manage_bank_transfers'].map(code => [`annotation.${code}`, true])) };
 const ok = (data: unknown) => ({ data, response: new Response() });
-beforeEach(() => { vi.clearAllMocks(); get.mockImplementation(async (path: string) => ok(path.endsWith('/banks') ? { items: [{ id: 1, name: '测试银行', is_active: true, version: 1 }], count: 1 } : path.endsWith('/bank-balances') ? { items: [{ ...account, current_balance: null, readiness: 'OPENING_UNCONFIRMED' }, { ...account, id: 2, name: '零余额户', opening_amount: '0.00', current_balance: '0.00', readiness: 'READY' }], total_balance: null, account_mode_active: false, version: 1, can_activate: true, field_access: access } : path.endsWith('/bank-accounts') ? { items: [account, { ...account, id: 2, name: '零余额户' }], count: 2, account_mode_active: false, field_access: access } : { items: [], count: 0 })); post.mockResolvedValue(ok(account)); });
+beforeEach(() => { vi.clearAllMocks(); window.sessionStorage.clear(); get.mockImplementation(async (path: string) => ok(path.endsWith('/banks') ? { items: [{ id: 1, name: '测试银行', is_active: true, version: 1 }], count: 1 } : path.endsWith('/bank-balances') ? { items: [{ ...account, current_balance: null, readiness: 'OPENING_UNCONFIRMED' }, { ...account, id: 2, name: '零余额户', opening_amount: '0.00', current_balance: '0.00', readiness: 'READY' }], total_balance: null, account_mode_active: false, version: 1, can_activate: true, field_access: access } : path.endsWith('/bank-accounts') ? { items: [account, { ...account, id: 2, name: '零余额户' }], count: 2, account_mode_active: false, field_access: access } : { items: [], count: 0 })); post.mockResolvedValue(ok(account)); });
 const openPage = (capabilities = caps) => render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}><BankingPage capabilities={capabilities} /></ConfigProvider></AppProviders>);
 
 it('keeps tabs, actions and filters in the fixed chrome and each tab table in the scrolling body', async () => {
@@ -185,6 +186,75 @@ it.each([500, 403])('distinguishes balance request failure from denied permissio
   const { container } = openPage();
   await waitFor(() => expect(container.querySelector('.banking-status')).toHaveTextContent(status === 403 ? '无权限' : '加载失败'));
   if (status === 500) expect(container.querySelector('.banking-status')).not.toHaveTextContent('无权限');
+});
+
+it('keeps search synced across tab switches, resets page on 全部账户, persists view, and clears ?batch= on close', async () => {
+  const originalGet = get.getMockImplementation()!;
+  get.mockImplementation(async (path: string, options: unknown) => {
+    if (path.includes('{batch_id}')) {
+      return ok({ id: 71, version: 1, status: 'CONFIRMED', rows: [], field_access: access, capabilities: {}, warnings: [] });
+    }
+    if (path.endsWith('/bank-balances')) {
+      return ok({
+        ...(await originalGet(path, options)).data,
+        banks: [{ id: 1, bank_id: 1, bank_name: '测试银行', account_count: 2, period_opening: '0.00', period_income: '0.00', period_expense: '0.00', period_closing: '0.00', field_access: { ...access, bank_id: access.name } }],
+      });
+    }
+    if (path.endsWith('/bank-accounts')) {
+      return ok({ items: [account, { ...account, id: 2, name: '零余额户' }], count: 45, account_mode_active: false, field_access: access });
+    }
+    return originalGet(path, options);
+  });
+  window.history.replaceState(null, '', '/finance/banking?batch=71');
+  try {
+    const view = render(
+      <AppProviders>
+        <ConfigProvider theme={{ token: { motion: false } }}>
+          <PilotNavigationProvider path="/finance/banking" userId={1}>
+            <BankingPage capabilities={caps} />
+          </PilotNavigationProvider>
+        </ConfigProvider>
+      </AppProviders>,
+    );
+    const batchDialog = await screen.findByRole('dialog');
+    expect(within(batchDialog).getByText('导入批次 #71')).toBeInTheDocument();
+    fireEvent.click(within(batchDialog).getByRole('button', { name: /close|关闭/i }));
+    await waitFor(() => expect(window.location.search).toBe(''));
+
+    // Drill into 测试银行 -> sets bankId=1, tab='accounts'
+    fireEvent.click(await screen.findByRole('button', { name: '测试银行' }));
+    const searchInput = await screen.findByLabelText('搜索账户');
+    fireEvent.change(searchInput, { target: { value: '基本户' } });
+    fireEvent.keyDown(searchInput, { key: 'Enter', code: 'Enter' });
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/api/v1/annotation-projects/bank-accounts', expect.objectContaining({ params: { query: expect.objectContaining({ bank_id: 1, search: '基本户', offset: 0 }) } })));
+
+    // Switch to 银行汇总 and back to 银行账户: search input stays synced!
+    fireEvent.click(screen.getByRole('tab', { name: '银行汇总' }));
+    fireEvent.click(screen.getByRole('tab', { name: '银行账户' }));
+    expect(await screen.findByLabelText('搜索账户')).toHaveValue('基本户');
+
+    // Go to page 2, then click 全部账户 -> resets bankId AND page to 1!
+    fireEvent.click(await screen.findByTitle('2'));
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/api/v1/annotation-projects/bank-accounts', expect.objectContaining({ params: { query: expect.objectContaining({ bank_id: 1, offset: 20 }) } })));
+    fireEvent.click(screen.getByRole('button', { name: '全部账户' }));
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/api/v1/annotation-projects/bank-accounts', expect.objectContaining({ params: { query: expect.objectContaining({ bank_id: undefined, offset: 0 }) } })));
+
+    // Unmount and remount inside PilotNavigationProvider: restores tab='accounts' and search='基本户'
+    view.unmount();
+    render(
+      <AppProviders>
+        <ConfigProvider theme={{ token: { motion: false } }}>
+          <PilotNavigationProvider path="/finance/banking" userId={1}>
+            <BankingPage capabilities={caps} />
+          </PilotNavigationProvider>
+        </ConfigProvider>
+      </AppProviders>,
+    );
+    expect(await screen.findByRole('tab', { name: '银行账户' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByLabelText('搜索账户')).toHaveValue('基本户');
+  } finally {
+    window.history.replaceState(null, '', '/');
+  }
 });
 
 it('rejects negative zero, oversized balance, invalid account number and formats opening history time', async () => {

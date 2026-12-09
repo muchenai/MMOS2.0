@@ -5,9 +5,10 @@ import { reportLink } from './reportLink';
 import { operatingIssueLabel } from './issueLabels';
 import { ExclamationCircleOutlined, InfoCircleOutlined } from '@ant-design/icons';
 import { ContextHint } from '@mmos/ui';
-import { memo, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
+import { memo, useCallback, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
 import { Alert, Button, Card, Drawer, Empty, Segmented, Space, Table, Tooltip, Typography } from 'antd';
 import type { EChartsOption } from 'echarts';
+import { usePersistedState } from '../../shared/navigation/usePersistedState';
 import type { Schema } from '../projects/api';
 import type { DashboardQuery } from './dashboardApi';
 import { useDashboardPanels } from './useDashboardPanels';
@@ -29,6 +30,45 @@ function MetricAmount({ metric }: { metric: Schema['OperatingMetric'] }) {
 }
 const colors = ['#3563E9', '#8299B3', '#249B77', '#D34F5B'];
 type ComparisonSelection = { mode: string; selected?: number[] };
+type DashboardViewState = {
+  grain: string;
+  trendSelected?: number[];
+  amount: ComparisonSelection;
+  margin: ComparisonSelection;
+};
+
+const VALID_GRAINS = ['day', 'week', 'month'];
+const VALID_COMPARISON_MODES = ['default', 'positive', 'negative', 'custom'];
+const INITIAL_DASHBOARD_VIEW: DashboardViewState = {
+  grain: 'day',
+  trendSelected: undefined,
+  amount: { mode: 'default' },
+  margin: { mode: 'default' },
+};
+
+function normalizeIdList(raw: unknown): number[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  return raw.filter((id): id is number => typeof id === 'number' && Number.isSafeInteger(id) && id > 0);
+}
+
+function normalizeComparison(raw: unknown, fallback: ComparisonSelection): ComparisonSelection {
+  if (!raw || typeof raw !== 'object') return fallback;
+  const candidate = raw as Record<string, unknown>;
+  const mode = typeof candidate.mode === 'string' && VALID_COMPARISON_MODES.includes(candidate.mode) ? candidate.mode : fallback.mode;
+  const selected = normalizeIdList(candidate.selected);
+  return selected !== undefined ? { mode, selected } : { mode };
+}
+
+function normalizeDashboardView(raw: unknown, fallback: DashboardViewState): DashboardViewState {
+  if (!raw || typeof raw !== 'object') return fallback;
+  const candidate = raw as Record<string, unknown>;
+  return {
+    grain: typeof candidate.grain === 'string' && VALID_GRAINS.includes(candidate.grain) ? candidate.grain : fallback.grain,
+    trendSelected: normalizeIdList(candidate.trendSelected),
+    amount: normalizeComparison(candidate.amount, fallback.amount),
+    margin: normalizeComparison(candidate.margin, fallback.margin),
+  };
+}
 
 function sameProjects(before: number[], after: number[]) {
   return before.length === after.length && before.every(id => after.includes(id));
@@ -41,10 +81,18 @@ function inScope(selection: ComparisonSelection, candidates: ChartProject[]) {
 }
 
 export function OperatingDashboard({ active = true, query, projects, isFinance, navigate }: { active?: boolean; query: DashboardQuery; projects: ChartProject[]; isFinance: boolean; navigate: (url: string) => void }) {
-  const [trendSelected, setTrendSelected] = useState<number[] | undefined>();
-  const [grain, setGrain] = useState('day');
-  const [amount, setAmount] = useState<ComparisonSelection>({ mode: 'default' });
-  const [margin, setMargin] = useState<ComparisonSelection>({ mode: 'default' });
+  const [view, setView] = usePersistedState<DashboardViewState>('workbench.dashboard', INITIAL_DASHBOARD_VIEW, { normalize: normalizeDashboardView });
+  const { grain, trendSelected, amount, margin } = view;
+  const setTrendSelected = useCallback((ids: number[]) => setView(prev => ({ ...prev, trendSelected: ids })), [setView]);
+  const setGrain = useCallback((value: string) => setView(prev => ({ ...prev, grain: value })), [setView]);
+  const setAmount = useCallback<Dispatch<SetStateAction<ComparisonSelection>>>(
+    action => setView(prev => ({ ...prev, amount: typeof action === 'function' ? action(prev.amount) : action })),
+    [setView],
+  );
+  const setMargin = useCallback<Dispatch<SetStateAction<ComparisonSelection>>>(
+    action => setView(prev => ({ ...prev, margin: typeof action === 'function' ? action(prev.margin) : action })),
+    [setView],
+  );
   const candidates = useMemo(() => {
     const ids = query.project_ids?.split(',');
     const groups = query.group_ids?.split(',');

@@ -55,6 +55,7 @@ export function AuthenticatedApp({
     };
   }, [todos.reload]);
   const [path, setPath] = useState(() => normalizePath(window.location.pathname));
+  const [previousLocation, setPreviousLocation] = useState<string | undefined>(undefined);
   const [, setCrumbVersion] = useState(0);
   useEffect(() => {
     const refreshBreadcrumbs = () => setCrumbVersion(value => value + 1);
@@ -85,9 +86,13 @@ export function AuthenticatedApp({
         return;
       }
       historyIndex.current = window.history.state?.mmosNavigationIndex ?? historyIndex.current;
+      const prevUrl = new URL(currentUrl.current, window.location.origin);
       const nextPath = normalizePath(window.location.pathname);
       if (/^\/customers\/?$/.test(window.location.pathname)) {
         window.history.replaceState(window.history.state, "", nextPath + window.location.search + window.location.hash);
+      }
+      if (normalizePath(prevUrl.pathname) !== nextPath) {
+        setPreviousLocation(normalizePath(prevUrl.pathname) + prevUrl.search);
       }
       setPath(nextPath);
       currentUrl.current = window.location.href;
@@ -101,9 +106,13 @@ export function AuthenticatedApp({
 
   const navigate = (destination: string, options?: { replace?: boolean }) => {
     if (!canLeavePage()) return;
+    const prevLocation = normalizePath(window.location.pathname) + window.location.search;
+    const prevPath = normalizePath(window.location.pathname);
     if (options?.replace) window.history.replaceState({ ...window.history.state, mmosNavigationIndex: historyIndex.current }, "", destination);
     else window.history.pushState({ mmosNavigationIndex: ++historyIndex.current }, "", destination);
-    setPath(normalizePath(window.location.pathname));
+    const nextPath = normalizePath(window.location.pathname);
+    if (prevPath !== nextPath) setPreviousLocation(prevLocation);
+    setPath(nextPath);
     currentUrl.current = window.location.href;
     window.requestAnimationFrame(() =>
       document.getElementById("page-title")?.focus(),
@@ -121,6 +130,11 @@ export function AuthenticatedApp({
   const navigateWithSearch = (destination: string) => {
     const previousPath = window.location.pathname;
     const previousSearch = window.location.search;
+    // Clicking the already-active bare sidebar/menu link keeps the current page's
+    // active query filters intact instead of wiping them.
+    if (!destination.includes("?") && !destination.includes("#") && normalizePath(destination) === normalizePath(previousPath)) {
+      return;
+    }
     navigate(destination);
     // Notify the mounted page when a shortcut or menu click changes only the query.
     if (previousPath === window.location.pathname && previousSearch !== window.location.search)
@@ -128,7 +142,7 @@ export function AuthenticatedApp({
   };
 
   return (
-    <PilotNavigationProvider key={user.id} path={path}>
+    <PilotNavigationProvider key={user.id} userId={user.id} path={path} previousLocation={previousLocation}>
     <AttendanceTestClockProvider key={user.id} enabled={path === "/system-status" || path === "/output-attendance" || /^\/attendance(?:\/|$)/.test(path)}>
     <AppShell
       title={PRODUCT_NAME}
@@ -156,7 +170,7 @@ export function AuthenticatedApp({
           style={{ marginBottom: 16 }}
         />
       )}
-      <AppErrorBoundary key={path} scope="route">
+      <AppErrorBoundary resetKey={path} scope="route">
         <Suspense fallback={path === "/" || /^\/workbench(?:\/|$)/.test(path) ? <OperationsWorkbenchLoadingState /> : <PageState state="loading" />}>
           <AppRoutes
             path={path}

@@ -1,4 +1,5 @@
-import { useProjectListReturn } from "../../shared/navigation/pilotNavigation";
+import { useProjectBackTarget } from "../../shared/navigation/pilotNavigation";
+import { usePersistedEntityState } from "../../shared/navigation/usePersistedState";
 import { DetailPageHeader } from "@mmos/ui";
 import { lazy, Suspense, useCallback, useState } from "react";
 import { App, Button, Modal, Space, Spin } from "antd";
@@ -37,14 +38,42 @@ const panelFallback = <div style={{ padding: 24, textAlign: "center" }}><Spin />
 export type ProjectSection = "overview" | "personnel" | "stages" | "acceptances" | "finance" | "history" | "signing" | "startup" | "pricing" | "external-metrics";
 import { canUseObjectAction, hasBusinessAccess } from "./permissions";
 
-export function ProjectDetail({ id, manageAll, navigate, section = "overview", stageKey, startupKind, capabilities }: {
+type ProjectDetailPersistedState = {
+  category?: string;
+  financeTab?: string;
+};
+
+function normalizeProjectDetailState(
+  raw: unknown,
+  fallback: ProjectDetailPersistedState,
+): ProjectDetailPersistedState {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return fallback;
+  const obj = raw as Record<string, unknown>;
+  return {
+    category: typeof obj.category === "string" ? obj.category : undefined,
+    financeTab: typeof obj.financeTab === "string" ? obj.financeTab : undefined,
+  };
+}
+
+export function ProjectDetail(props: {
+  id: number; manageAll: boolean; navigate: (path: string) => void; section?: ProjectSection; stageKey?: ProjectStageKey; startupKind?: "MANAGEMENT" | "OUTPUT"; capabilities?: Capabilities;
+}) {
+  return <ProjectDetailContent key={props.id} {...props} />;
+}
+
+function ProjectDetailContent({ id, manageAll, navigate, section = "overview", stageKey, startupKind, capabilities }: {
   id: number; manageAll: boolean; navigate: (path: string) => void; section?: ProjectSection; stageKey?: ProjectStageKey; startupKind?: "MANAGEMENT" | "OUTPUT"; capabilities?: Capabilities;
 }) {
   const { message } = App.useApp();
   const state = useResource(useCallback((signal: AbortSignal) => api.project(id, signal), [id]), { refreshOnPermissionsChanged: true });
-  const listReturn = useProjectListReturn(id);
-  const [category, setCategory] = useState<{ projectId: number; title: string }>();
-  const [financeTab, setFinanceTab] = useState<{ projectId: number; key: string }>();
+  const backTarget = useProjectBackTarget(id);
+  const [detailState, setDetailState] = usePersistedEntityState<ProjectDetailPersistedState>(
+    "detail.project",
+    id,
+    { category: undefined, financeTab: undefined },
+    { normalize: normalizeProjectDetailState },
+  );
+  const [sectionCategoryOverride, setSectionCategoryOverride] = useState<{ section: ProjectSection; title: string }>();
   const [mode, setMode] = useState<"edit" | "reassign" | null>(null);
   const [authority, setAuthority] = useState(capabilities);
   const startupIntentKey = `${id}:${section}:${stageKey || ""}:${startupKind || ""}`;
@@ -86,7 +115,14 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
   const lifecycleActions = (project.lifecycle_actions ?? []).filter((action): action is Schema["DeliveryAction"]["action"] => (!capabilities || capabilities.permissions_mode === "LEGACY" || Boolean(lifecycleCodes[action as Schema["DeliveryAction"]["action"]] && can(lifecycleCodes[action as Schema["DeliveryAction"]["action"]]!))));
   const fromExternalPeople = section === "external-metrics";
   const activeSection = section === "personnel" || section === "signing" || section === "startup" || section === "pricing" || fromExternalPeople ? "overview" : section === "stages" ? (stageKey === "acceptance" ? "acceptances" : stageKey === "settlement" ? "finance" : stageKey === "initiation" ? "history" : "overview") : section;
-  const activeCategory = category?.projectId === id ? category.title : section === "personnel" ? "项目人员" : section === "pricing" ? "规则与经营" : section === "startup" ? "文档与附件" : section === "signing" ? "客户标识与签单" : fromExternalPeople ? "产量" : undefined;
+  const sectionCategory = section === "personnel" ? "项目人员" : section === "pricing" ? "规则与经营" : section === "startup" ? "文档与附件" : section === "signing" ? "客户标识与签单" : fromExternalPeople ? "产量" : undefined;
+  const activeCategory = sectionCategory
+    ? (sectionCategoryOverride?.section === section ? sectionCategoryOverride.title : sectionCategory)
+    : detailState.category;
+  const handleCategoryChange = (title: string) => {
+    if (sectionCategory) setSectionCategoryOverride({ section, title });
+    setDetailState((prev) => ({ ...prev, category: title }));
+  };
   const categoryContent = {
     "验收与回款": memberRead
       ? <MemberFinancialSummary key={id} projectId={id} actions={memberActions} />
@@ -101,17 +137,22 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
       <ProjectOutputConfig key={id} projectId={id} projectCode={project.project_code} projectName={project.project_name} onSaved={refresh} onDenied={state.deny} />)
       : <ProjectDocuments key={startupIntentKey} projectId={id} projectCode={project.project_code} projectName={project.project_name} focusKind={startupIntent.key !== startupIntentKey || !startupIntent.consumed ? startupKind : undefined} onAutoOpenConsumed={() => setStartupIntent({ key: startupIntentKey, consumed: true })} onChanged={refresh} onDenied={state.deny} />,
   };
-  const content = activeSection === "overview" ? <ProjectDetailOverview key={id} categoryContent={categoryContent} project={project} initialCategory={activeCategory} onCategoryChange={title => setCategory({ projectId: id, title })} capabilities={capabilities} navigate={navigate} onDenied={state.deny} onChanged={refresh} manageAll={manageAll} />
+  const content = activeSection === "overview" ? <ProjectDetailOverview key={id} categoryContent={categoryContent} project={project} initialCategory={activeCategory} onCategoryChange={handleCategoryChange} capabilities={capabilities} navigate={navigate} onDenied={state.deny} onChanged={refresh} manageAll={manageAll} />
     : activeSection === "acceptances" ? canViewAcceptance || canCreateAcceptance || memberActions.includes("acceptance_read") ? <ProjectAcceptances capabilities={capabilities} canView={canViewAcceptance} canCreate={canCreateAcceptance} projectId={id} workflowVersion={project.commercial_workflow_version} projectSource={project} navigate={navigate} onChanged={refresh} onDenied={state.deny} /> : <PageState state="forbidden" />
     : activeSection === "finance" && memberRead && !canViewFinance ? <MemberFinancialSummary key={id} projectId={id} actions={memberActions} />
-    : activeSection === "finance" ? canViewFinance ? <ProjectFinance navigate={navigate} projectId={id} projectType={project.project_type} capabilities={capabilities} permissions={financePermissions} canViewQuotation={Boolean(project.quotation_summary) && (!capabilities || legacy || can("annotation.view_quotation"))} canManage={can("annotation.create_settlement_invoice")} canRecord={can("annotation.create_settlement_receipt")} canAllocate={can("annotation.allocate_settlement_receipt")} initialTab={financeTab?.projectId === id ? financeTab.key : undefined} onTabChange={key => setFinanceTab({ projectId: id, key })} onChanged={refresh} onDenied={state.deny} /> : <PageState state="forbidden" />
+    : activeSection === "finance" ? canViewFinance ? <ProjectFinance navigate={navigate} projectId={id} projectType={project.project_type} capabilities={capabilities} permissions={financePermissions} canViewQuotation={Boolean(project.quotation_summary) && (!capabilities || legacy || can("annotation.view_quotation"))} canManage={can("annotation.create_settlement_invoice")} canRecord={can("annotation.create_settlement_receipt")} canAllocate={can("annotation.allocate_settlement_receipt")} initialTab={detailState.financeTab} onTabChange={(key) => setDetailState((prev) => ({ ...prev, financeTab: key }))} onChanged={refresh} onDenied={state.deny} /> : <PageState state="forbidden" />
     : project.can_view_history ? <><ProjectHistoryPanel projectId={id} onDenied={state.deny} />{project.flow_revision >= 7 && <ProjectMaintenance projectId={id} projectVersion={project.version} onChanged={refresh} onDenied={state.deny} />}</> : <PageState state="forbidden" />;
   return <div className="project-detail-page pd-screen">
     <section className="pd-hero" aria-label="项目摘要">
       <DetailPageHeader
         title={project.project_name}
         status={<><EnumTag domain="project" value={project.status} /><EnumTag domain="projectType" value={project.project_type} /></>}
-        back={fromExternalPeople ? { label: "返回外部人员库", onClick: () => navigate("/external-people") } : { label: activeSection === "overview" ? listReturn === "/quotations" ? "返回报价列表" : listReturn === "/acceptances" ? "返回验收列表" : "返回项目列表" : "返回项目详情", onClick: () => navigate(activeSection === "overview" ? listReturn : base) }}
+        back={fromExternalPeople
+          ? { label: "返回外部人员库", onClick: () => navigate("/external-people") }
+          : {
+              label: activeSection === "overview" ? backTarget.label : "返回项目详情",
+              onClick: () => navigate(activeSection === "overview" ? backTarget.path : base),
+            }}
         actions={
         <Space wrap className="pd-screen-actions">
           {canEditBasics && <Button icon={<EditOutlined aria-hidden />} onClick={() => setMode("edit")}>{legacy ? "编辑资料" : "编辑基础信息"}</Button>}
