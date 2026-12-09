@@ -14,7 +14,7 @@
 .grid > div { min-width: 0; grid-column: span 2; }
 .grid > .wide { grid-column: span 3; }
 .grid > .full { grid-column: 1 / -1; }
-.page :global(.ant-form-item) { margin-bottom: 22px; scroll-margin-top: 90px; }
+.page :global(.ant-form-item) { margin-bottom: 22px; scroll-margin-top: 90px; scroll-margin-bottom: 96px; }
 .page :global(.ant-form-item-label) { padding-bottom: 8px; }
 .page :global(.ant-input:not(textarea)), .page :global(.ant-select), .page :global(.ant-picker) { min-height: 40px; width: 100%; }
 .page :global(.ant-btn) { min-height: 40px; }

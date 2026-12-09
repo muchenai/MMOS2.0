@@ -132,3 +132,20 @@ it('shows only duplicate-name reason without stale-version guidance on 409 name 
   expect(await screen.findByText('名称或别名已被其他类型使用；历史别名不可转移')).toBeInTheDocument();
   expect(screen.queryByText('类型已更新。请记录修改，关闭窗口并刷新后重试。')).not.toBeInTheDocument();
 });
+it('maps empty and unauthenticated system updated_by_name to 系统预置 while preserving real names and minute timestamps', async () => {
+  get.mockResolvedValue(ok({
+    ...list,
+    total: 3,
+    items: [
+      { ...row, id: 1, code: 'SEED_EMPTY', name: '空更新人', updated_by_name: '', updated_at: '2026-11-04T01:05:00Z' },
+      { ...row, id: 2, code: 'SEED_SYS', name: '未认证种子', updated_by_name: '系统/未认证', updated_at: '2026-11-04T02:10:00Z' },
+      { ...row, id: 3, code: 'REAL_USER', name: '真人修改', updated_by_name: '合成管理员', updated_at: '2026-11-04T03:15:00Z' },
+    ],
+  }));
+  mount(false);
+  expect(await screen.findByText('空更新人')).toBeInTheDocument();
+  expect(screen.getAllByText('系统预置')).toHaveLength(2);
+  expect(screen.queryByText('系统/未认证')).not.toBeInTheDocument();
+  expect(screen.getByText('合成管理员')).toBeInTheDocument();
+  expect(screen.getAllByText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/)).toHaveLength(3);
+});

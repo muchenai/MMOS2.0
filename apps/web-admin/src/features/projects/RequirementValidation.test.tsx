@@ -1,3 +1,4 @@
+import { Form } from 'antd';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import RequirementCreate from '../../pages/requirement-create';
@@ -62,6 +63,34 @@ it.each(['javascript:alert(1)', 'not-a-url', 'http://not-a-url'])('rejects inval
   fireEvent.click(screen.getByRole('button', { name: '创建需求' }));
   expect(await within(document.querySelector('[data-field-key="rule_document_url"]') as HTMLElement).findByText('文档链接须为有效 HTTP(S) 地址')).toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
+});
+
+it('centers the first invalid field when client-side validation fails on rule_document_url', async () => {
+  const realUseForm = Form.useForm;
+  const scrollToField = vi.fn();
+  const useFormSpy = vi.spyOn(Form, 'useForm').mockImplementation(((...args: Parameters<typeof Form.useForm>) => {
+    const [instance] = realUseForm(...args);
+    const originalScroll = instance.scrollToField;
+    instance.scrollToField = ((...scrollArgs: Parameters<typeof instance.scrollToField>) => {
+      scrollToField(...scrollArgs);
+      return originalScroll(...scrollArgs);
+    }) as typeof instance.scrollToField;
+    return [instance];
+  }) as typeof Form.useForm);
+  try {
+    await mount();
+    fireEvent.change(screen.getByLabelText('需求名称'), { target: { value: '测试需求' } });
+    fireEvent.change(screen.getByLabelText('业务类型'), { target: { value: '标注' } });
+    fireEvent.change(screen.getByLabelText('规则文档'), { target: { value: 'not-a-url' } });
+    fireEvent.click(screen.getByRole('button', { name: '创建需求' }));
+    expect(await within(document.querySelector('[data-field-key="rule_document_url"]') as HTMLElement).findByText('文档链接须为有效 HTTP(S) 地址')).toBeInTheDocument();
+    await waitFor(() => expect(scrollToField).toHaveBeenCalledWith(
+      ['rule_document_url'],
+      expect.objectContaining({ block: 'center' }),
+    ));
+  } finally {
+    useFormSpy.mockRestore();
+  }
 });
 
 it('rejects invalid requirement_code and inverted resource dates on the client', async () => {
