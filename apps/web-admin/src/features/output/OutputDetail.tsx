@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import dayjs from "dayjs";
 import { DetailPageHeader, useStickyStack } from "@mmos/ui";
 import {
   Alert,
@@ -48,6 +49,14 @@ const DEFAULT_OUTPUT_DETAIL_STATE: OutputDetailPersistedState = {
 };
 
 const VALID_OUTPUT_TABS = new Set(["facts", "tasks", "source"]);
+
+function defaultDetailDates(today: string): [string, string] {
+  const base = dayjs(today);
+  return [
+    base.subtract(15, "day").format("YYYY-MM-DD"),
+    base.subtract(1, "day").format("YYYY-MM-DD"),
+  ];
+}
 
 function normalizeOutputDetailState(
   raw: unknown,
@@ -117,9 +126,10 @@ function OutputDetailContent({
     useCallback(
       async (signal: AbortSignal) => {
         const project = await outputApi.project(projectId, signal);
+        const [defaultFrom, defaultTo] = defaultDetailDates(project.today);
         const dateQuery = {
-          date_from: appliedFrom || project.today,
-          date_to: appliedTo || project.today,
+          date_from: appliedFrom || defaultFrom,
+          date_to: appliedTo || defaultTo,
         };
         const [records, summary, workspace] = await Promise.all([
           outputApi.records(
@@ -167,11 +177,12 @@ function OutputDetailContent({
   if (!state.data)
     return <ResourceState error={state.error} reload={state.reload} />;
   const { project, records, summary } = state.data;
-  const invalidRange = (from || project.today) > (to || project.today);
+  const [defaultFrom, defaultTo] = defaultDetailDates(project.today);
+  const invalidRange = (from || defaultFrom) > (to || defaultTo);
   const activeTab = tab === "source" && !canConfigure ? "facts" : tab;
   const hasFilters = Boolean(from || to || confirmation || work);
   const changeDates = (nextFrom: string, nextTo: string) => {
-    const valid = (nextFrom || project.today) <= (nextTo || project.today);
+    const valid = (nextFrom || defaultFrom) <= (nextTo || defaultTo);
     setDetailState((current) => ({
       ...current,
       from: nextFrom,
@@ -232,7 +243,7 @@ function OutputDetailContent({
                   <Input
                     aria-label="产出开始日期"
                     type="date"
-                    value={from || project.today}
+                    value={from || defaultFrom}
                     onChange={(event) => {
                       changeDates(event.target.value, to);
                     }}
@@ -240,7 +251,7 @@ function OutputDetailContent({
                   <Input
                     aria-label="产出结束日期"
                     type="date"
-                    value={to || project.today}
+                    value={to || defaultTo}
                     onChange={(event) => {
                       changeDates(from, event.target.value);
                     }}
@@ -347,7 +358,11 @@ function OutputDetailContent({
         ]}
       />
       {open && <OutputSyncModal projectId={project.project_id} project={project}
-        dates={[from || project.today, to || project.today]} onClose={() => setOpen(false)}
+        dates={
+          from || to
+            ? [from || defaultFrom, to || defaultTo]
+            : [project.recent_date_from || project.today, project.today]
+        } onClose={() => setOpen(false)}
         onDenied={error => { setOpen(false); state.deny(error); }}
         onSaved={() => { setOpen(false); state.reload(); }} />}
 

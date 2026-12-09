@@ -208,7 +208,7 @@ test("workspace binds explicit aliases, syncs once and retains legacy detail lin
       .getByLabel("飞书产出表格链接", { exact: true })
       .fill(project.table_url);
     await binding
-      .getByRole("button", { name: "预览字段", exact: true })
+      .getByRole("button", { name: "下一步：预览字段", exact: true })
       .click();
     // The UI requires a deliberate selection for each suggested alias.
     for (const [target, source] of Object.entries(aliases)) {
@@ -218,6 +218,9 @@ test("workspace binds explicit aliases, syncs once and retains legacy detail lin
         source,
       );
     }
+    await binding
+      .getByRole("button", { name: "下一步：确认配置", exact: true })
+      .click();
     await binding.getByLabel("确认使用以上字段映射", { exact: true }).check();
     mkdirSync(captures, { recursive: true });
     await page.screenshot({
@@ -311,6 +314,7 @@ test("workspace binds explicit aliases, syncs once and retains legacy detail lin
     ).json();
     expect(workspace.items[0].summary.totals.output_quantity).toBe("17.000000");
     await page.goto(`/outputs/projects/${project.id}`);
+    await page.getByLabel("产出结束日期", { exact: true }).fill(project.today);
     await page
       .getByRole("button", { name: "合成外部人员", exact: true })
       .click();

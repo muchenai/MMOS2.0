@@ -318,8 +318,8 @@ it("opens the existing source configuration modal and refreshes after saving", a
   expect(await screen.findByLabelText("飞书产出表格链接")).toBeInTheDocument();
   expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/projects/{project_id}/output-config", expect.objectContaining({ params: { path: { project_id: 7 } } }));
   fireEvent.change(await screen.findByLabelText("飞书产出表格链接"), { target: { value: "https://company.feishu.cn/base/abc?table=tbl1&view=vew1" } });
-  expect(screen.getByRole("button", { name: "保存产出配置" })).toBeEnabled();
-  fireEvent.click(screen.getByRole("button", { name: "保存产出配置" }));
+  expect(screen.getByRole("button", { name: "跳过预览直接保存" })).toBeEnabled();
+  fireEvent.click(screen.getByRole("button", { name: "跳过预览直接保存" }));
   await waitFor(() => expect(put).toHaveBeenCalled());
   await waitFor(() => expect(screen.queryByLabelText("飞书产出表格链接")).not.toBeInTheDocument());
 });

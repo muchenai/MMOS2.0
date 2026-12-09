@@ -1,15 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Modal } from "antd";
 import { outputApi } from "./api";
-import { OutputBasisNote, OutputSourceForm, OutputSourceSummary } from "./OutputSourceForm";
+import {
+  OutputBasisNote,
+  OutputSourceForm,
+  OutputSourceSummary,
+  type OutputSourceInitialStep,
+} from "./OutputSourceForm";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 import { ApiError } from "../projects/api";
 import { refreshTodos } from "../todos/api";
 
-export function OutputSourceModal({ projectId, projectCode, projectName, initialUrl, editable = true, onClose, onSaved, onDenied }: {
-  projectId: number; projectCode?: string; projectName?: string; initialUrl?: string; editable?: boolean;
+export function OutputSourceModal({ projectId, projectCode, projectName, initialUrl, initialStep = "source", editable = true, onClose, onSaved, onDenied }: {
+  projectId: number; projectCode?: string; projectName?: string; initialUrl?: string; initialStep?: OutputSourceInitialStep; editable?: boolean;
   onClose: () => void; onSaved: () => void; onDenied: (error: Error) => void;
 }) {
   const state = useResource(useCallback((signal: AbortSignal) => outputApi.config(projectId, signal), [projectId]));
@@ -39,8 +44,9 @@ export function OutputSourceModal({ projectId, projectCode, projectName, initial
     {!config ? <ResourceState error={state.error} reload={state.reload} /> : editable && config.can_edit ? <>
       <OutputBasisNote config={config} />
       <OutputSourceForm
-        key={config.version}
+        key={`${config.version}:${initialStep}`}
         savedConfig={config}
+        initialStep={initialStep}
         config={{ ...config, table_url: config.version === 0 ? initialUrl || config.table_url : config.table_url }}
         onDirtyChange={setDirty}
         onPendingChange={setPending}

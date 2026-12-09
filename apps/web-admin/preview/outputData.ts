@@ -292,7 +292,12 @@ export function outputPreview(url: URL, params: Record<string, string>, pages: R
       const synced = rows.filter(row => ranges.some(job => row.work_date >= String(job.date_from) && row.work_date <= String(job.date_to)));
       results.push(...selected(p.project_id, query, person, false, synced.map(row => ({ ...row, logical_source_id: sourceId }))));
     }
-    return results;
+    return results.sort(
+      (left, right) =>
+        right.work_date.localeCompare(left.work_date) ||
+        right.updated_at.localeCompare(left.updated_at) ||
+        right.id - left.id,
+    );
   }
   function lastSuccess(p: Project, config: Row) {
     const latest = savedJobs(p).find(job => job.logical_source_id === config.logical_source_id);
@@ -339,7 +344,7 @@ export function outputPreview(url: URL, params: Record<string, string>, pages: R
       today,
       date_from: range.get('date_from'),
       date_to: range.get('date_to'),
-      recent_date_from: '2026-11-01',
+      recent_date_from: '2026-11-09',
       runtime_health: {
         checked_at: today + 'T18:00:00+08:00',
         issues: [],
@@ -362,7 +367,7 @@ export function outputPreview(url: URL, params: Record<string, string>, pages: R
       : undefined);
   if (!p) return;
   if (path.startsWith('output-projects/'))
-    return { ...factProject(p), today, recent_date_from: '2026-11-01', active_job: null };
+    return { ...factProject(p), today, recent_date_from: '2026-11-09', active_job: null };
   if (path.endsWith('/cost-profit')) return projectCosts(p.project_id, q);
   if (path.endsWith('/metrics')) {
     const config = projectSource(p);

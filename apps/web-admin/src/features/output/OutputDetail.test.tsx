@@ -332,16 +332,77 @@ it.each([undefined, "2026-10-01"])(
       await screen.findByText("张三");
     }
     expect(screen.getByLabelText("产出开始日期")).toHaveValue(
-      start || project.today,
+      start || "2026-09-29",
     );
-    expect(screen.getByLabelText("产出结束日期")).toHaveValue(project.today);
+    expect(screen.getByLabelText("产出结束日期")).toHaveValue("2026-10-13");
     fireEvent.click(screen.getByRole("button", { name: "同步产出" }));
     expect(await screen.findByLabelText("开始日期")).toHaveValue(
-      start || project.today,
+      start || project.recent_date_from,
     );
-    expect(screen.getByLabelText("结束日期")).toHaveValue(project.today);
+    expect(screen.getByLabelText("结束日期")).toHaveValue(
+      start ? "2026-10-13" : project.today,
+    );
   },
 );
+
+it("defaults to recent 15 days excluding today, restores defaults on clear, and preserves time-descending rows", async () => {
+  mocks.records.mockResolvedValue({
+    count: 3,
+    items: [
+      { ...row, id: 30, work_date: "2026-10-13", person_name: "最新记录" },
+      { ...row, id: 20, work_date: "2026-10-05", person_name: "中间记录" },
+      { ...row, id: 10, work_date: "2026-09-29", person_name: "最早记录" },
+    ],
+  });
+  render(
+    <AppProviders>
+      <OutputDetail projectId={12} navigate={vi.fn()} />
+    </AppProviders>,
+  );
+  await screen.findByText("最新记录");
+  expect(screen.getByLabelText("产出开始日期")).toHaveValue("2026-09-29");
+  expect(screen.getByLabelText("产出结束日期")).toHaveValue("2026-10-13");
+  expect(mocks.records).toHaveBeenCalledWith(
+    12,
+    expect.objectContaining({ date_from: "2026-09-29", date_to: "2026-10-13" }),
+    expect.any(AbortSignal),
+  );
+  expect(mocks.summary).toHaveBeenCalledWith(
+    12,
+    { date_from: "2026-09-29", date_to: "2026-10-13" },
+    expect.any(AbortSignal),
+  );
+  expect(mocks.workspace).toHaveBeenCalledWith(
+    expect.objectContaining({ project_id: 12, date_from: "2026-09-29", date_to: "2026-10-13" }),
+    expect.any(AbortSignal),
+  );
+  const bodyRows = Array.from(document.querySelectorAll("tbody tr.ant-table-row"));
+  expect(bodyRows.map((tr) => tr.querySelector("td")?.textContent)).toEqual([
+    "2026-10-13",
+    "2026-10-05",
+    "2026-09-29",
+  ]);
+  fireEvent.change(screen.getByLabelText("产出结束日期"), {
+    target: { value: "2026-10-14" },
+  });
+  await waitFor(() =>
+    expect(mocks.records).toHaveBeenLastCalledWith(
+      12,
+      expect.objectContaining({ date_from: "2026-09-29", date_to: "2026-10-14" }),
+      expect.any(AbortSignal),
+    ),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "清除条件" }));
+  await waitFor(() =>
+    expect(mocks.records).toHaveBeenLastCalledWith(
+      12,
+      expect.objectContaining({ date_from: "2026-09-29", date_to: "2026-10-13" }),
+      expect.any(AbortSignal),
+    ),
+  );
+  expect(screen.getByLabelText("产出开始日期")).toHaveValue("2026-09-29");
+  expect(screen.getByLabelText("产出结束日期")).toHaveValue("2026-10-13");
+});
 
 it("keeps an end-first date edit recoverable without querying or syncing a reversed range", async () => {
   mocks.project.mockResolvedValue({ ...project, can_sync: true });
@@ -358,32 +419,32 @@ it("keeps an end-first date edit recoverable without querying or syncing a rever
   await screen.findByText("张三");
   const requests = mocks.workspace.mock.calls.length;
   fireEvent.change(screen.getByLabelText("产出结束日期"), {
-    target: { value: "2026-10-13" },
+    target: { value: "2026-09-28" },
   });
   expect(await screen.findByText("结束日期不能早于开始日期")).toBeVisible();
-  expect(screen.getByLabelText("产出开始日期")).toHaveValue("2026-10-14");
-  expect(screen.getByLabelText("产出结束日期")).toHaveValue("2026-10-13");
+  expect(screen.getByLabelText("产出开始日期")).toHaveValue("2026-09-29");
+  expect(screen.getByLabelText("产出结束日期")).toHaveValue("2026-09-28");
   expect(screen.getByRole("button", { name: "同步产出" })).toBeDisabled();
   expect(screen.queryByText("当前来源汇总")).not.toBeInTheDocument();
   expect(screen.queryByText("张三")).not.toBeInTheDocument();
   expect(mocks.workspace).toHaveBeenCalledTimes(requests);
 
   fireEvent.change(screen.getByLabelText("产出开始日期"), {
-    target: { value: "2026-10-12" },
+    target: { value: "2026-09-27" },
   });
   await screen.findByText("张三");
   expect(mocks.workspace).toHaveBeenLastCalledWith(
-    expect.objectContaining({ date_from: "2026-10-12", date_to: "2026-10-13" }),
+    expect.objectContaining({ date_from: "2026-09-27", date_to: "2026-09-28" }),
     expect.any(AbortSignal),
   );
   expect(mocks.records).toHaveBeenLastCalledWith(
     12,
-    expect.objectContaining({ date_from: "2026-10-12", date_to: "2026-10-13" }),
+    expect.objectContaining({ date_from: "2026-09-27", date_to: "2026-09-28" }),
     expect.any(AbortSignal),
   );
   fireEvent.click(screen.getByRole("button", { name: "同步产出" }));
-  expect(await screen.findByLabelText("开始日期")).toHaveValue("2026-10-12");
-  expect(screen.getByLabelText("结束日期")).toHaveValue("2026-10-13");
+  expect(await screen.findByLabelText("开始日期")).toHaveValue("2026-09-27");
+  expect(screen.getByLabelText("结束日期")).toHaveValue("2026-09-28");
 });
 
 it("repairs a range moved forward by changing start before end", async () => {
@@ -437,7 +498,7 @@ it.each([401, 403, 404])(
     );
     await screen.findByText("张三");
     fireEvent.change(screen.getByLabelText("产出结束日期"), {
-      target: { value: "2026-10-13" },
+      target: { value: "2026-09-28" },
     });
     mocks.project.mockRejectedValue(new ApiError(status, "无权访问项目"));
     await act(async () => {

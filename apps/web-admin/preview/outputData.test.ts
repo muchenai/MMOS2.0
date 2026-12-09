@@ -39,11 +39,16 @@ it('reconciles monthly output, person scopes, attendance and workspace for every
       read(
         'projects/' + id + '/metrics?month=' + month + '&person_scope=' + scope,
       ) as Schemas['ProjectMetricsOut'];
-    const all = metrics('all'),
-      records = read(
+    const all = metrics('all');
+    const records = read(
         'projects/' + id + '/output-records?date_from=2026-11-01&date_to=2026-11-30',
       ) as Schemas['OutputFactPage'];
+    const detail = read('output-projects/' + id) as Schemas['OutputProjectDetail'];
+    expect(detail.recent_date_from).toBe('2026-11-09');
     expect(records.count).toBeGreaterThan(0);
+    for (let i = 1; i < records.items.length; i++) {
+      expect(records.items[i - 1].work_date >= records.items[i].work_date).toBe(true);
+    }
     expect(all.output?.detail_count).toBe(records.count);
     const total = records.items.reduce((s, r) => s + Number(r.normalized_fields['产出量']), 0);
     expect(Number(all.output?.metrics.total_output.value)).toBe(total);

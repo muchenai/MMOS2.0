@@ -63,12 +63,14 @@ test("PA confirms output field aliases; read-only access and failed replacement 
     await modal.getByLabel("上传产出文件", { exact: true }).setInputFiles({ name: "产出接入.csv", mimeType: "text/csv", buffer: Buffer.from("工号,日期,姓名,实际产量,备注\n001,2026-10-14,合成人员,10,忽略说明\n", "utf8") });
     expect((await upload).status()).toBe(200);
     await expect(modal.getByText("产出接入.csv", { exact: true })).toBeVisible();
-    await modal.getByRole("button", { name: "预览字段", exact: true }).click();
+    await modal.getByRole("button", { name: "下一步：预览字段", exact: true }).click();
+    await modal.getByRole("button", { name: "查看列名详情", exact: true }).click();
     await expect(modal.getByText("跳过列：实际产量、备注", { exact: true })).toBeVisible();
     await expect(modal.getByLabel("确认使用以上字段映射", { exact: true })).toHaveCount(0);
     await modal.getByRole("button", { name: "采用建议映射", exact: true }).click();
     await expect(modal.getByText("已匹配列：工号、日期、姓名、产出量", { exact: true })).toBeVisible();
     await expect(modal.getByText("跳过列：备注", { exact: true })).toBeVisible();
+    await modal.getByRole("button", { name: "下一步：确认配置", exact: true }).click();
     await expect(modal.getByLabel("确认使用以上字段映射", { exact: true })).not.toBeChecked();
     await modal.getByRole("button", { name: "保存产出配置", exact: true }).click();
     await expect(modal.getByText("请确认使用以上字段映射", { exact: true })).toBeVisible();
