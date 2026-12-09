@@ -655,3 +655,114 @@ def test_archive_failure_keeps_safe_terminal_state(request, settings, monkeypatc
     assert row.state == "FAILED"
     assert row.next_attempt_at is None
     assert row.error_code == "attachment_archive_unavailable"
+
+
+def test_personnel_source_sync_backfills_dates_stage_and_preserves_mmos_confirmations(
+    settings, monkeypatch
+):
+    from datetime import date
+
+    from django.contrib.auth import get_user_model
+
+    from modules.hr.models import Person, ProbationConversion
+    from modules.integration.services import personnel_snapshot_resignation_dates
+    from modules.integration.use_cases import personnel_source_preflight
+
+    settings.FEISHU_HR_APP_ID = "sample-hr"
+    settings.FEISHU_HR_APP_SECRET = "sample-secret"
+    settings.FEISHU_ALLOWED_TENANT_KEYS = ["tenant"]
+    fields = {
+        "员工编号": "emp",
+        "入职日期": "hire",
+        "试用期开始日期": "prob_start",
+        "人员阶段": "stage",
+        "用工类型": "emp_type",
+        "最后工作日": "leave",
+    }
+    settings.FEISHU_PERSONNEL_SOURCE = {"tenant_key": "tenant", "fields": fields}
+
+    p_prob = Person.objects.create(
+        name="老员工甲",
+        employee_no="MCE1001",
+        employment_type="",
+        employment_status="EMPLOYED",
+    )
+    p_left = Person.objects.create(
+        name="离职老员工",
+        employee_no="MCE1002",
+        employment_status="LEFT",
+    )
+    p_mmos = Person.objects.create(
+        name="转正审批员工",
+        employee_no="MCE1003",
+        hire_date=date(2025, 1, 10),
+        employment_type="FULL_TIME",
+        probation_status="REGULAR",
+        employment_status="EMPLOYED",
+    )
+    ProbationConversion.objects.create(
+        person=p_mmos, status="APPLIED", conversion_date=date(2025, 4, 10)
+    )
+    admin = get_user_model().objects.create_superuser("sync_dates_hr", "hr@example.test", "pass")
+
+    monkeypatch.setattr(
+        personnel_source_preflight,
+        "_valid_id",
+        lambda v: True,
+    )
+    monkeypatch.setattr(
+        personnel_source,
+        "read_all_personnel_records",
+        lambda transport=None: {
+            "total_records": 3,
+            "mapped_fields": len(fields),
+            "is_auto_number": False,
+            "exact_ambiguous": set(),
+            "numeric_ambiguous": set(),
+            "numeric_records": {},
+            "exact_records": {
+                "MCE1001": {
+                    "source_record_id": "r-1001",
+                    "fields": {
+                        "员工编号": "MCE1001",
+                        "试用期开始日期": "2026-03-01",
+                        "人员阶段": "试用期",
+                        "用工类型": "全职",
+                    },
+                },
+                "MCE1002": {
+                    "source_record_id": "r-1002",
+                    "fields": {
+                        "员工编号": "MCE1002",
+                        "入职日期": "2024-06-01",
+                        "最后工作日": "2026-10-15",
+                        "人员阶段": "已转正",
+                    },
+                },
+                "MCE1003": {
+                    "source_record_id": "r-1003",
+                    "fields": {
+                        "员工编号": "MCE1003",
+                        "入职日期": "2024-01-01",
+                        "人员阶段": "试用期",
+                    },
+                },
+            },
+        },
+    )
+
+    personnel_source.sync_all_personnel_sources(admin)
+    p_prob.refresh_from_db()
+    p_left.refresh_from_db()
+    p_mmos.refresh_from_db()
+
+    assert p_prob.hire_date == date(2026, 3, 1)
+    assert p_prob.probation_start_date == date(2026, 3, 1)
+    assert p_prob.employment_type == "FULL_TIME"
+    assert p_prob.probation_status == "PROBATION"
+    assert p_left.hire_date == date(2024, 6, 1)
+    assert p_left.probation_status == "REGULAR"
+    # MMOS confirmed hire_date & applied probation conversion must not be overwritten.
+    assert p_mmos.hire_date == date(2025, 1, 10)
+    assert p_mmos.probation_status == "REGULAR"
+    assert personnel_snapshot_resignation_dates([p_left.pk]) == {p_left.pk: date(2026, 10, 15)}

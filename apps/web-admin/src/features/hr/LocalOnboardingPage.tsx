@@ -295,7 +295,16 @@ function RecruitmentLinkReview({ row, candidateUrl, navigate, busy, onConfirm, o
   onConfirm: () => void;
   onCancel: () => void;
 }) {
-  const candidates = useResource(hrApi.localTrainingCandidates, { refreshOnPermissionsChanged: true });
+  const candidates = useResource(
+    useCallback(
+      (signal: AbortSignal) =>
+        row.recruitment_number
+          ? hrApi.localTrainingCandidates(signal, row.recruitment_number)
+          : Promise.resolve([]),
+      [row.recruitment_number],
+    ),
+    { refreshOnPermissionsChanged: true },
+  );
   const matches = row.recruitment_number
     ? candidates.data?.filter(candidate => candidate.recruitment_number === row.recruitment_number) ?? []
     : [];
@@ -383,21 +392,60 @@ export function LocalOnboardingPage({
   onCloseInitial?: () => void;
   navigate?: (path: string) => void;
 }) {
-  const state = useResource(hrApi.localOnboardingAccounts, {
+  const [filters, setFilters, resetFilters] = usePersistedState<OnboardingFiltersState>(
+    "hr.onboarding",
+    DEFAULT_ONBOARDING_FILTERS,
+    { enabled: initialId === undefined, normalize: normalizeOnboardingFilters },
+  );
+  const { query, contractFilter, projectFilter, processingFilter, materialsFilter, page } = filters;
+  const [cachedProjects, setCachedProjects] = useState<string[]>([]);
+  const load = useCallback(
+    (signal: AbortSignal) =>
+      hrApi.localOnboardingAccountsPage(
+        {
+          page,
+          page_size: 20,
+          ...(query.trim() ? { q: query.trim() } : {}),
+          ...(contractFilter ? { contract_status: contractFilter } : {}),
+          ...(projectFilter ? { project: projectFilter } : {}),
+          ...(processingFilter ? { processing_status: processingFilter } : {}),
+          ...(materialsFilter ? { materials_status: materialsFilter } : {}),
+        },
+        signal,
+      ).then(data => {
+        const nextProjects = data.filter_options?.projects;
+        if (nextProjects?.length) {
+          setCachedProjects(prev => Array.from(new Set([...prev, ...nextProjects])));
+        }
+        return data;
+      }),
+    [page, query, contractFilter, projectFilter, processingFilter, materialsFilter],
+  );
+  const state = useResource(load, {
     preserveDataOnReload: true,
     preserveDataOnError: true,
     refreshOnPermissionsChanged: true,
   });
-  const [filters, setFilters, resetFilters] = usePersistedState<OnboardingFiltersState>(
-    "hr.onboarding",
-    DEFAULT_ONBOARDING_FILTERS,
-    { normalize: normalizeOnboardingFilters },
-  );
-  const { query, contractFilter, projectFilter, processingFilter, materialsFilter, page } = filters;
   const [prevInitialId, setPrevInitialId] = useState(initialId);
   const [selectedId, setSelectedId] = useState(initialId);
   const initialOrigin = useReturnOrigin(initialId !== undefined ? `onboarding:${initialId}` : null);
-  const selected = state.data?.find(row => row.id === selectedId);
+  const pageItems = state.data?.items ?? [];
+  const selectedOnPage = pageItems.find(row => row.id === selectedId);
+  const loadSelected = useCallback(
+    (signal: AbortSignal) =>
+      selectedId !== undefined && !selectedOnPage
+        ? hrApi.localOnboardingAccounts(signal, undefined, selectedId).then(rows => rows[0])
+        : Promise.resolve(undefined),
+    [selectedId, selectedOnPage],
+  );
+  const fallbackSelected = useResource(loadSelected, { refreshOnPermissionsChanged: true });
+  const selected = selectedOnPage ?? fallbackSelected.data;
+  const reloadList = () => {
+    state.reload();
+    if (selectedId !== undefined && !selectedOnPage) {
+      fallbackSelected.reload();
+    }
+  };
   const candidateQuery = selected && new URLSearchParams({
     recruitment_number: selected.recruitment_number ?? "",
     onboarding_id: String(selected.id),
@@ -551,21 +599,13 @@ export function LocalOnboardingPage({
   const registrationStatus = (row: LocalOnboardingRow) => row.training_terminated_at ? "已终止" : row.account.abandoned_at
     ? "已判定放弃入职"
     : row.registration_blockers.length ? `${row.registration_blockers.length} 项待核对` : "条件齐全";
-  const search = query.trim().toLowerCase();
-  const projects = [...new Set((state.data ?? []).flatMap(row => row.project ? [row.project] : []))].sort();
-  const visibleRows = (state.data ?? []).filter(row =>
-    (!search || [row.person_name, row.recruitment_number, row.employee_no]
-      .some(value => value?.toLowerCase().includes(search)) || String(row.id) === search) &&
-    (!contractFilter || row.contract_status === contractFilter) &&
-    (!projectFilter || row.project === projectFilter) &&
-    (!processingFilter || processingStatus(row) === processingFilter) &&
-    (!materialsFilter || materialsStatus(row) === materialsFilter ||
-      ((row.material_check || row.recruitment_link_verified) && row.registration_blockers.includes(materialsFilter))));
+  const search = query.trim();
+  const projects = cachedProjects.length ? cachedProjects : (state.data?.filter_options?.projects ?? []);
   const hasFilters = Boolean(search || contractFilter || projectFilter || processingFilter || materialsFilter);
   const handleClampPage = useCallback((nextPage: number) => {
     setFilters(prev => (prev.page === nextPage ? prev : { ...prev, page: nextPage }));
   }, [setFilters]);
-  useClampPage(state.data ? visibleRows.length : undefined, page, 10, handleClampPage);
+  useClampPage(state.data?.total, page, 20, handleClampPage);
   const step = selected ? currentStep(selected) : undefined;
   const conditionItems = selected ? registrationConditions(selected) : [];
 
@@ -574,9 +614,11 @@ export function LocalOnboardingPage({
     <Input allowClear aria-label="搜索姓名或编号" placeholder="姓名或编号"
       value={query} onChange={event => setFilters(prev => ({ ...prev, query: event.target.value, page: 1 }))} />
     <Select allowClear aria-label="办理状态" placeholder="办理状态" style={{ width: 130 }}
-      value={processingFilter} options={processingOptions.map(value => ({ value }))} onChange={value => setFilters(prev => ({ ...prev, processingFilter: value, page: 1 }))} />
+      value={processingFilter} options={processingOptions.map(value => ({ value }))}
+      onChange={value => setFilters(prev => ({ ...prev, processingFilter: value, page: 1 }))} />
     <Select allowClear aria-label="合同签署情况" placeholder="合同签署情况" style={{ width: 160 }}
-      value={contractFilter} options={contractOptions} onChange={value => setFilters(prev => ({ ...prev, contractFilter: value, page: 1 }))} />
+      value={contractFilter} options={contractOptions}
+      onChange={value => setFilters(prev => ({ ...prev, contractFilter: value, page: 1 }))} />
     <Select allowClear aria-label="资料完整情况" placeholder="资料完整情况" style={{ width: 170 }}
       value={materialsFilter} onChange={value => setFilters(prev => ({ ...prev, materialsFilter: value, page: 1 }))} options={[
         { label: "资料状态", options: materialStatuses.map(value => ({ value })) },
@@ -585,16 +627,18 @@ export function LocalOnboardingPage({
         })),
       ]} />
     <Select allowClear aria-label="需求项目" placeholder="需求项目" style={{ width: 160 }}
-      value={projectFilter} options={projects.map(value => ({ value }))} onChange={value => setFilters(prev => ({ ...prev, projectFilter: value, page: 1 }))} />
-    <Button loading={state.loading} onClick={state.reload}>刷新</Button>
-    {state.data && !state.error && <Typography.Text type="secondary">共 {visibleRows.length} 条</Typography.Text>}
+      value={projectFilter} options={projects.map(value => ({ value }))}
+      onChange={value => setFilters(prev => ({ ...prev, projectFilter: value, page: 1 }))} />
+    <Button loading={state.loading} onClick={reloadList}>刷新</Button>
+    {state.data && !state.error && <Typography.Text type="secondary">共 {state.data.total} 条</Typography.Text>}
   </FilterPanel>}>
     {state.error && <Alert type="error" title="无法读取入职清单" />}
     <Table<LocalOnboardingRow> sticky scroll={{ x: 1140 }} rowKey="id" loading={state.loading && selectedId === undefined} size="middle"
-      dataSource={visibleRows}
+      dataSource={pageItems}
       pagination={{
         current: page,
-        pageSize: 10,
+        pageSize: 20,
+        total: state.data?.total ?? 0,
         showSizeChanger: false,
         onChange: nextPage => setFilters(prev => ({ ...prev, page: nextPage })),
       }}

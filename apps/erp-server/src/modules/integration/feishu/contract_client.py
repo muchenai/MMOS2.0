@@ -76,7 +76,7 @@ def _pairs(pairs):
 
 
 class BitableViewReader:
-    def __init__(self, source, *, app_profile, transport=None, table_only=False):
+    def __init__(self, source, *, app_profile, transport=None, table_only=False, timeout=15):
         self.app = business_app(app_profile)
         if not self.app.app_id or not self.app.app_secret or self.app.app_id != source.app_id:
             raise ContractClientError("contract_app_invalid")
@@ -87,6 +87,7 @@ class BitableViewReader:
         self.table = _identifier(source.table_id)
         self.view = None if table_only else _identifier(source.view_id)
         self.transport = transport
+        self.timeout = timeout
         self._token = None
         self._token_cache_key = None
 
@@ -99,10 +100,12 @@ class BitableViewReader:
     def _stream_once(self, method, url, **kwargs):
         if self.transport is None:
             client = _shared_http_client()
-            with client.stream(method, url, **kwargs) as response:
+            with client.stream(method, url, timeout=self.timeout, **kwargs) as response:
                 return self._read_response(response)
         with (
-            httpx.Client(timeout=15, follow_redirects=False, transport=self.transport) as client,
+            httpx.Client(
+                timeout=self.timeout, follow_redirects=False, transport=self.transport
+            ) as client,
             client.stream(method, url, **kwargs) as response,
         ):
             return self._read_response(response)

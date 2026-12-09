@@ -1,16 +1,19 @@
 """授权范围先于查询、计数和分页；不返回原始快照或旧 JSON 证据。"""
 
 from collections import defaultdict
+from datetime import datetime, time
+from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.db.models import Count, Exists, F, OuterRef, Q
 from django.shortcuts import get_object_or_404
+from ninja.errors import HttpError
 
 from erp_server.business import validated
 from modules.hr.models import Person
 from modules.organization.models import Organization
 
-from ..dto.directory_review import SyncQuery
+from ..dto.directory_review import SyncBatchQuery, SyncQuery
 from ..models import IntegrationSyncBatch, IntegrationSyncItem
 from ..types import PREVIEW_ERROR_CODES
 from .sync_access import full_scope, object_scope, structured_batches, sync_context
@@ -103,10 +106,38 @@ def _result(batch, summary, context):
     )
 
 
-def recent_directory_batches(actor, *, limit=20, offset=0, q=""):
-    data = validated(SyncQuery, dict(limit=limit, offset=offset, q=q))
+def recent_directory_batches(
+    actor, *, limit=20, offset=0, q="", status=None, created_from=None, created_to=None
+):
+    data = validated(
+        SyncBatchQuery,
+        dict(
+            limit=limit,
+            offset=offset,
+            q=q,
+            status=status,
+            created_from=created_from,
+            created_to=created_to,
+        ),
+    )
+    if data["created_from"] and data["created_to"] and data["created_from"] > data["created_to"]:
+        raise HttpError(422, "同步开始日期不能晚于结束日期")
     context = sync_context(actor)
     rows = visible_batches(context)
+    if data["status"]:
+        rows = rows.filter(status=data["status"])
+    if data["created_from"]:
+        rows = rows.filter(
+            created_at__gte=datetime.combine(
+                data["created_from"], time.min, ZoneInfo("Asia/Shanghai")
+            )
+        )
+    if data["created_to"]:
+        rows = rows.filter(
+            created_at__lte=datetime.combine(
+                data["created_to"], time.max, ZoneInfo("Asia/Shanghai")
+            )
+        )
     if data["q"]:
         matches = _search(visible_items(context), data["q"])
         rows = rows.filter(pk__in=matches.values("batch_id"))

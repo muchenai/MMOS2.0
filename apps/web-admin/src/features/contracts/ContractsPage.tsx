@@ -2,7 +2,8 @@ import { canReadField } from "../../shared/finance/fieldAccess";
 const Table = financeTable("contract");
 import { financeTable } from "../../shared/finance/FinanceTable";
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Button, Descriptions, Drawer, Input, Modal, Pagination, Select, Space, Table as AntTable } from 'antd';
+import { Alert, Button, DatePicker, Descriptions, Drawer, Input, Modal, Pagination, Select, Space, Table as AntTable } from 'antd';
+import dayjs, { type Dayjs } from 'dayjs';
 import { EntityListPage, FilterPanel, PageState, ScrollableListPage, SummaryCards } from '@mmos/ui';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { useClampPage, usePersistedState } from '../../shared/navigation/usePersistedState';
@@ -40,6 +41,8 @@ type OnboardingContractViewState = {
   search: string;
   status: LocalOnboardingContractRow["contract_status"] | undefined;
   executionStatus: NonNullable<LocalOnboardingContractRow["execution"]>["state"] | undefined;
+  contractType: string | undefined;
+  signedDates: [string, string] | null;
   page: number;
 };
 
@@ -47,6 +50,8 @@ const initialOnboardingContractViewState: OnboardingContractViewState = {
   search: "",
   status: undefined,
   executionStatus: undefined,
+  contractType: undefined,
+  signedDates: null,
   page: 1,
 };
 
@@ -66,40 +71,71 @@ function normalizeOnboardingContractViewState(
       typeof obj.executionStatus === "string" && Object.hasOwn(executionLabels, obj.executionStatus)
         ? (obj.executionStatus as NonNullable<LocalOnboardingContractRow["execution"]>["state"])
         : undefined,
+    contractType: typeof obj.contractType === "string" && obj.contractType ? obj.contractType : undefined,
+    signedDates:
+      Array.isArray(obj.signedDates) &&
+      obj.signedDates.length === 2 &&
+      typeof obj.signedDates[0] === "string" &&
+      typeof obj.signedDates[1] === "string"
+        ? [obj.signedDates[0], obj.signedDates[1]]
+        : null,
     page: typeof obj.page === "number" && Number.isInteger(obj.page) && obj.page >= 1 ? obj.page : fallback.page,
   };
 }
 
 export function OnboardingContracts({ navigate, canReadHistory = false }: { navigate: (path: string) => void; canReadHistory?: boolean }) {
-  const state = useResource(hrApi.localOnboardingContracts, {
-    preserveDataOnReload: true,
-    refreshOnPermissionsChanged: true,
-  });
   const [view, setView, resetView] = usePersistedState<OnboardingContractViewState>(
     "hr.contracts",
     initialOnboardingContractViewState,
     { normalize: normalizeOnboardingContractViewState },
   );
-  const { search, status, executionStatus, page } = view;
+  const { search, status, executionStatus, contractType, signedDates, page } = view;
+  const [cachedTypes, setCachedTypes] = useState<string[]>(["劳动合同", "实习生协议", "兼职劳务合同"]);
+  const signedRange: [Dayjs, Dayjs] | null = signedDates ? [dayjs(signedDates[0]), dayjs(signedDates[1])] : null;
+  const signedFrom = signedDates?.[0];
+  const signedTo = signedDates?.[1];
+  const load = useCallback(
+    (signal: AbortSignal) =>
+      hrApi.localOnboardingContractsPage(
+        {
+          page,
+          page_size: 20,
+          ...(search.trim() ? { q: search.trim() } : {}),
+          ...(status ? { contract_status: status } : {}),
+          ...(executionStatus ? { execution_state: executionStatus } : {}),
+          ...(contractType ? { contract_type: contractType } : {}),
+          ...(signedFrom ? { signed_from: signedFrom } : {}),
+          ...(signedTo ? { signed_to: signedTo } : {}),
+        },
+        signal,
+      ).then(data => {
+        const nextTypes = data.filter_options?.contract_types;
+        if (nextTypes?.length) {
+          setCachedTypes(prev => Array.from(new Set([...prev, ...nextTypes])));
+        }
+        return data;
+      }),
+    [page, search, status, executionStatus, contractType, signedFrom, signedTo],
+  );
+  const state = useResource(load, {
+    preserveDataOnReload: true,
+    refreshOnPermissionsChanged: true,
+  });
+  const clampPage = useCallback((nextPage: number) => setView(prev => ({ ...prev, page: nextPage })), [setView]);
+  useClampPage(state.data?.total, page, 20, clampPage);
   const [detailId, setDetailId] = useState<number>();
   const [exportSelection, setExportSelection] = useState<number[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
   const exporting = useMutation();
   const [recoveryAction, setRecoveryAction] = useState<"existing" | "retry" | "relaunch">();
   const [termAction, setTermAction] = useState<"terms" | "termination">();
-  const detail = state.data?.find(row => row.onboarding_id === detailId);
-  const query = search.trim().toLowerCase();
-  const rows = state.data?.filter(row =>
-    (!query || [row.person_name, row.recruitment_number, row.task_id]
-      .some(value => value?.toLowerCase().includes(query))) &&
-    (!status || row.contract_status === status) &&
-    (!executionStatus || row.execution?.state === executionStatus));
-  const clampPage = useCallback((nextPage: number) => setView(prev => ({ ...prev, page: nextPage })), [setView]);
-  useClampPage(rows?.length, page, 10, clampPage, rows !== undefined);
-  const canExport = rows?.some(row => row.can_export_original);
-  const selectedForExport = (rows ?? []).filter(row =>
+  const rows = state.data?.items ?? [];
+  const detail = rows.find(row => row.onboarding_id === detailId);
+  const canExport = rows.some(row => row.can_export_original);
+  const selectedForExport = rows.filter(row =>
     row.can_export_original && exportSelection.includes(row.onboarding_id),
   ).map(row => row.onboarding_id);
+  const hasFilters = Boolean(search.trim() || status || executionStatus || contractType || signedFrom || signedTo);
   function downloadExport(blob: Blob) {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -109,15 +145,25 @@ export function OnboardingContracts({ navigate, canReadHistory = false }: { navi
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   return <EntityListPage title="人员合同管理" description="本地入职合同" showHeader={false}
-    filters={<FilterPanel onClear={query || status || executionStatus ? resetView : undefined}>
+    filters={<FilterPanel onClear={hasFilters ? resetView : undefined}>
       <Input aria-label="搜索姓名、招聘编号或签署任务编号" placeholder="姓名、招聘编号或签署任务编号" allowClear value={search}
         onChange={event => setView(prev => ({ ...prev, search: event.target.value, page: 1 }))} />
+      <Select aria-label="筛选合同类型" placeholder="合同类型" allowClear value={contractType}
+        style={{ width: 150 }} onChange={value => setView(prev => ({ ...prev, contractType: value, page: 1 }))}
+        options={cachedTypes.map(value => ({ value, label: value }))} />
       <Select aria-label="筛选签署状态" placeholder="签署状态" allowClear value={status}
         style={{ width: 140 }} onChange={value => setView(prev => ({ ...prev, status: value, page: 1 }))}
         options={Object.entries(signingLabels).map(([value, label]) => ({ value, label }))} />
       <Select aria-label="筛选执行状态" placeholder="执行状态" allowClear value={executionStatus}
         style={{ width: 140 }} onChange={value => setView(prev => ({ ...prev, executionStatus: value, page: 1 }))}
         options={Object.entries(executionLabels).map(([value, label]) => ({ value, label }))} />
+      <DatePicker.RangePicker aria-label="筛选签署日期" allowEmpty={[true, true]}
+        placeholder={["签署日期起", "签署日期止"]} value={signedRange}
+        onChange={dates => setView(prev => ({
+          ...prev,
+          signedDates: dates?.[0] && dates?.[1] ? [dates[0].format("YYYY-MM-DD"), dates[1].format("YYYY-MM-DD")] : null,
+          page: 1,
+        }))} />
       {canReadHistory && <Button onClick={() => setHistoryOpen(true)}>历史合同</Button>}
       {canExport && <Button loading={exporting.pending}
         disabled={!selectedForExport.length || selectedForExport.length > 30 || state.loading}
@@ -129,16 +175,23 @@ export function OnboardingContracts({ navigate, canReadHistory = false }: { navi
     {exporting.error && <Alert type="error" title={exporting.error.message} />}
     {selectedForExport.length > 30 && <Alert type="warning" title="每次可导出最多 30 份合同。" />}
     {state.error ? <ResourceState error={state.error} reload={state.reload} /> :
-      <AntTable<LocalOnboardingContractRow> sticky scroll={{ x: 960 }} rowKey="onboarding_id" loading={state.loading} dataSource={rows ?? []}
-        pagination={{ current: page, pageSize: 10, showSizeChanger: false, onChange: nextPage => setView(prev => ({ ...prev, page: nextPage })) }}
+      <AntTable<LocalOnboardingContractRow> sticky scroll={{ x: 1080 }} rowKey="onboarding_id" loading={state.loading} dataSource={rows}
+        pagination={{
+          current: page,
+          pageSize: 20,
+          total: state.data?.total ?? 0,
+          showSizeChanger: false,
+          onChange: nextPage => setView(prev => ({ ...prev, page: nextPage })),
+        }}
         rowSelection={canExport ? {
           selectedRowKeys: selectedForExport,
           onChange: keys => setExportSelection(keys.map(Number)),
           getCheckboxProps: row => ({ disabled: !row.can_export_original }),
         } : undefined}
-        locale={{ emptyText: query || status || executionStatus ? "没有符合条件的入职合同" : "暂无入职合同" }} columns={[
+        locale={{ emptyText: hasFilters ? "没有符合条件的入职合同" : "暂无入职合同" }} columns={[
           { title: "姓名", dataIndex: "person_name", width: 120, render: value => value || "—" },
           { title: "招聘编号", dataIndex: "recruitment_number", width: 160, render: value => value || "—" },
+          { title: "合同类型", dataIndex: "contract_type", width: 120, render: value => value || "—" },
           { title: "发起状态", width: 120, render: (_, row) => launchLabels[row.launch_status] },
           { title: "签署状态", width: 110, render: (_, row) => signingLabels[row.contract_status] },
           { title: "执行状态", width: 120, render: (_, row) => row.execution ? executionLabels[row.execution.state] : "—" },

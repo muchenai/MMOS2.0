@@ -660,3 +660,54 @@ it("omits the redundant page header bar and places sync actions on the tabs row"
   expect(within(tabsExtra!).getByRole("button", { name: /培训签退二维码/ })).toBeVisible();
   expect(within(tabsExtra!).getByRole("button", { name: "从飞书同步" })).toBeVisible();
 });
+
+it("persists candidate filters and active tab across unmount, respects URL override, and clears on reset", async () => {
+  const view = render(
+    <PilotNavigationProvider path="/hr/candidates" userId={1}>
+      <FormalCandidatesPage syncPermissions={{ view: false, sync: false, supplement: false }} />
+    </PilotNavigationProvider>,
+  );
+  await screen.findByRole("button", { name: "查看 候选甲" });
+  fireEvent.change(screen.getByPlaceholderText("姓名、员工编号或招聘编号"), { target: { value: "保留关键字" } });
+  fireEvent.click(screen.getByRole("button", { name: "查询候选人" }));
+  await waitFor(() => expect(api.candidatePage).toHaveBeenLastCalledWith(
+    expect.objectContaining({ q: "保留关键字", page: 1 }),
+    expect.any(AbortSignal),
+  ));
+  fireEvent.click(screen.getByRole("tab", { name: "应到名单" }));
+  view.unmount();
+
+  vi.mocked(api.candidatePage).mockClear();
+  const remounted = render(
+    <PilotNavigationProvider path="/hr/candidates" userId={1}>
+      <FormalCandidatesPage syncPermissions={{ view: false, sync: false, supplement: false }} />
+    </PilotNavigationProvider>,
+  );
+  expect(screen.getByRole("tab", { name: "应到名单" })).toHaveAttribute("aria-selected", "true");
+  fireEvent.click(screen.getByRole("tab", { name: "候选人" }));
+  await waitFor(() => expect(api.candidatePage).toHaveBeenLastCalledWith(
+    expect.objectContaining({ q: "保留关键字" }),
+    expect.any(AbortSignal),
+  ));
+  expect(screen.getByPlaceholderText("姓名、员工编号或招聘编号")).toHaveValue("保留关键字");
+
+  fireEvent.click(screen.getByRole("button", { name: /重\s*置/ }));
+  await waitFor(() => expect(api.candidatePage).toHaveBeenLastCalledWith(
+    expect.objectContaining({ page: 1 }),
+    expect.any(AbortSignal),
+  ));
+  remounted.unmount();
+
+  window.history.replaceState(null, "", "/hr/candidates?recruitment_number=EXT-999");
+  vi.mocked(api.candidatePage).mockClear();
+  render(
+    <PilotNavigationProvider path="/hr/candidates" userId={1}>
+      <FormalCandidatesPage syncPermissions={{ view: false, sync: false, supplement: false }} />
+    </PilotNavigationProvider>,
+  );
+  await waitFor(() => expect(api.candidatePage).toHaveBeenLastCalledWith(
+    expect.objectContaining({ q: "EXT-999" }),
+    expect.any(AbortSignal),
+  ));
+  window.history.replaceState(null, "", "/");
+});

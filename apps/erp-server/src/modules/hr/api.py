@@ -38,6 +38,8 @@ from .candidate_sample_schemas import (
     LocalContractTerminationInput,
     LocalContractTermsInput,
     LocalOnboardingAccount,
+    LocalOnboardingAccountPage,
+    LocalOnboardingContractPage,
     LocalOnboardingContractRow,
     LocalOnboardingExit,
     LocalOnboardingExitInput,
@@ -439,6 +441,7 @@ def people(
     department_id: Annotated[int, Field(gt=0)] | None = None,
     position_id: Annotated[int, Field(gt=0)] | None = None,
     work_location_id: Annotated[int, Field(gt=0)] | None = None,
+    manager_id: Annotated[int, Field(gt=0)] | None = None,
     employment_type: Annotated[str, Field(min_length=1, max_length=32)] | None = None,
     include_filter_options: bool = False,
     cost_label_pending: bool = False,
@@ -457,6 +460,7 @@ def people(
         department_id=department_id,
         position_id=position_id,
         work_location_id=work_location_id,
+        manager_id=manager_id,
         employment_type=employment_type,
         include_filter_options=include_filter_options,
         cost_label_pending=cost_label_pending,
@@ -619,8 +623,41 @@ def candidate_copy_supplement(request, payload: CandidateCopySupplementInput):
     response={200: list[LocalOnboardingRow], **ERRORS},
     operation_id="localOnboardingAccounts",
 )
-def list_local_onboarding_accounts(request, person_id: Annotated[int, Field(ge=1)] | None = None):
-    return services.list_local_onboarding_accounts(request.auth, person_id=person_id)
+def list_local_onboarding_accounts(
+    request,
+    person_id: Annotated[int, Field(ge=1)] | None = None,
+    onboarding_id: Annotated[int, Field(ge=1)] | None = None,
+):
+    return services.list_local_onboarding_accounts(
+        request.auth, person_id=person_id, onboarding_id=onboarding_id
+    )
+
+
+@router.get(
+    "onboarding-samples/page",
+    response={200: LocalOnboardingAccountPage, **ERRORS},
+    operation_id="localOnboardingAccountsPage",
+)
+def list_local_onboarding_account_page(
+    request,
+    page: Annotated[int, Field(ge=1)] = 1,
+    page_size: Annotated[int, Field(ge=1, le=100)] = 20,
+    q: str = "",
+    processing_status: str | None = None,
+    contract_status: str | None = None,
+    materials_status: str | None = None,
+    project: str | None = None,
+):
+    return services.list_local_onboarding_account_page(
+        request.auth,
+        page=page,
+        page_size=page_size,
+        q=q,
+        processing_status=processing_status,
+        contract_status=contract_status,
+        materials_status=materials_status,
+        project=project,
+    )
 
 
 @router.post(
@@ -681,6 +718,35 @@ def list_onboarding_handoffs(
 )
 def list_local_onboarding_contracts(request, person_id: Annotated[int, Field(ge=1)] | None = None):
     return services.list_local_onboarding_contracts(request.auth, person_id=person_id)
+
+
+@router.get(
+    "onboarding-contract-samples/page",
+    response={200: LocalOnboardingContractPage, **ERRORS},
+    operation_id="localOnboardingContractsPage",
+)
+def list_local_onboarding_contract_page(
+    request,
+    page: Annotated[int, Field(ge=1)] = 1,
+    page_size: Annotated[int, Field(ge=1, le=100)] = 20,
+    q: str = "",
+    contract_status: str | None = None,
+    execution_state: str | None = None,
+    contract_type: str | None = None,
+    signed_from: date | None = None,
+    signed_to: date | None = None,
+):
+    return services.list_local_onboarding_contract_page(
+        request.auth,
+        page=page,
+        page_size=page_size,
+        q=q,
+        contract_status=contract_status,
+        execution_state=execution_state,
+        contract_type=contract_type,
+        signed_from=signed_from,
+        signed_to=signed_to,
+    )
 
 
 @router.get(
@@ -1183,8 +1249,8 @@ def simulate_local_contract_receipt(
     response={200: list[LocalTrainingRow], **ERRORS},
     operation_id="localTrainingCandidates",
 )
-def local_training_candidates(request):
-    return services.local_training_candidates(request.auth)
+def local_training_candidates(request, recruitment_number: str | None = None):
+    return services.local_training_candidates(request.auth, recruitment_number=recruitment_number)
 
 
 @router.get(

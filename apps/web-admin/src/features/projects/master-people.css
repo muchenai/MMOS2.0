@@ -2,6 +2,20 @@
   margin-bottom: 12px;
 }
 
+.master-people-page[data-sticky-stack] [data-sticky-layer="pinned"].master-people-tabs,
+.master-people-page[data-sticky-stack] [data-sticky-layer="pinned"].master-people-toolbar {
+  padding-top: 4px;
+  background: var(--mmos-surface, #fff);
+  z-index: 8;
+}
+
+.master-people-page[data-sticky-stack] [data-sticky-layer="pinned"].master-people-filter-panel {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--mmos-divider, #e8edf5);
+  background: var(--mmos-surface, #fff);
+  z-index: 7;
+}
+
 .master-people-toolbar {
   display: flex;
   justify-content: flex-end;

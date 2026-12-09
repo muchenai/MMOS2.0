@@ -11,6 +11,10 @@ export type CandidateCopyResult = paths['/api/v1/hr/candidate-samples/copy-suppl
 
 export type LocalContractAction = paths['/api/v1/hr/onboarding-samples/{onboarding_id}/contract-launch']['post']['requestBody']['content']['application/json']['action'];
 export type LocalOnboardingRow = paths['/api/v1/hr/onboarding-samples']['get']['responses'][200]['content']['application/json'][number];
+export type LocalOnboardingAccountQuery = NonNullable<paths['/api/v1/hr/onboarding-samples/page']['get']['parameters']['query']>;
+export type LocalOnboardingAccountPage = paths['/api/v1/hr/onboarding-samples/page']['get']['responses'][200]['content']['application/json'];
+export type LocalOnboardingContractQuery = NonNullable<paths['/api/v1/hr/onboarding-contract-samples/page']['get']['parameters']['query']>;
+export type LocalOnboardingContractPage = paths['/api/v1/hr/onboarding-contract-samples/page']['get']['responses'][200]['content']['application/json'];
 export type OnboardingAnomaly = paths['/api/v1/hr/onboarding-cases/{onboarding_id}/anomalies']['get']['responses'][200]['content']['application/json'][number];
 type LocalRegistrationOptionsQuery = paths['/api/v1/hr/onboarding-samples/{onboarding_id}/registration-options']['get']['parameters']['query'];
 export type LocalRegistrationOptionKind = NonNullable<LocalRegistrationOptionsQuery>['kind'];
@@ -317,7 +321,10 @@ export const hrApi = {
     result(erpApi.POST('/api/v1/hr/candidate-samples/training/{candidate_id}/scope', {
       params: { path: { candidate_id } }, body,
     })),
-  localTrainingCandidates: (signal: AbortSignal) => result(erpApi.GET('/api/v1/hr/candidate-samples/training', { signal })),
+  localTrainingCandidates: (signal: AbortSignal, recruitment_number?: string) => result(erpApi.GET('/api/v1/hr/candidate-samples/training', {
+    params: { query: recruitment_number ? { recruitment_number } : undefined },
+    signal,
+  })),
   recordLocalTrainingAction: (candidate_id: number, body: LocalTrainingAction) =>
     result(erpApi.POST('/api/v1/hr/candidate-samples/training/{candidate_id}', {
       params: { path: { candidate_id } }, body,
@@ -338,8 +345,11 @@ export const hrApi = {
     result(erpApi.POST('/api/v1/hr/onboarding-samples/{onboarding_id}/contract-receipt', {
       params: { path: { onboarding_id } }, body: { signed },
     })),
-  localOnboardingAccounts: (signal: AbortSignal, person_id?: number) => result(
-    erpApi.GET('/api/v1/hr/onboarding-samples', { params: { query: { person_id } }, signal }),
+  localOnboardingAccounts: (signal: AbortSignal, person_id?: number, onboarding_id?: number) => result(
+    erpApi.GET('/api/v1/hr/onboarding-samples', { params: { query: { person_id, onboarding_id } }, signal }),
+  ),
+  localOnboardingAccountsPage: (query: LocalOnboardingAccountQuery, signal: AbortSignal) => result(
+    erpApi.GET('/api/v1/hr/onboarding-samples/page', { params: { query }, signal }),
   ),
   recheckOnboardingAnomaly: (anomaly_id: number) => result(
     erpApi.POST('/api/v1/hr/onboarding-anomalies/{anomaly_id}/recheck', {
@@ -383,6 +393,9 @@ export const hrApi = {
     })),
   localOnboardingContracts: (signal: AbortSignal, person_id?: number) => result(
     erpApi.GET('/api/v1/hr/onboarding-contract-samples', { params: { query: { person_id } }, signal }),
+  ),
+  localOnboardingContractsPage: (query: LocalOnboardingContractQuery, signal: AbortSignal) => result(
+    erpApi.GET('/api/v1/hr/onboarding-contract-samples/page', { params: { query }, signal }),
   ),
   personAttendance: (person_id: number, month: string, signal: AbortSignal) => result(
     erpApi.GET('/api/v1/hr/people/{person_id}/attendance', { params: { path: { person_id }, query: { month } }, signal }),

@@ -159,3 +159,31 @@ it('uses 请选择 validation prompts for status, mode, and validity dates when 
   expect(within(dialog).getByText('请选择截止日期')).toBeInTheDocument();
   expect(within(dialog).queryByText(/请输入状态|请输入有效性模式|请输入启用时间|请输入截止日期/)).not.toBeInTheDocument();
 });
+
+it('filters work locations by status and selectable flag and resets cleanly', async () => {
+  get.mockResolvedValue({
+    data: {
+      items: [
+        { id: 1, code: 'WL1', name: '金山职场', address: 'A', status: 'IN_USE', validity_mode: 'ALWAYS_ENABLED', valid_from: null, valid_until: null, selectable: true, source_code: '', source_changed_location: '', version: 1 },
+        { id: 2, code: 'WL2', name: '筹备职场', address: 'B', status: 'PREPARING', validity_mode: 'ALWAYS_DISABLED', valid_from: null, valid_until: null, selectable: false, source_code: '', source_changed_location: '', version: 1 },
+      ],
+    },
+    response: new Response(),
+  });
+  render(<AppProviders><WorkLocationsPage capabilities={{ ...EMPTY_CAPABILITIES, operations: { 'organization.view_work_locations': true } }} /></AppProviders>);
+  expect(await screen.findByText('金山职场')).toBeInTheDocument();
+  expect(screen.getByText('筹备职场')).toBeInTheDocument();
+
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: '筛选工作地点状态' }));
+  fireEvent.click(await screen.findByText('筹备', { selector: '.ant-select-item-option-content' }));
+  expect(screen.queryByText('金山职场')).not.toBeInTheDocument();
+  expect(screen.getByText('筹备职场')).toBeInTheDocument();
+
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: '筛选当前可选' }));
+  fireEvent.click(await screen.findByText('可选', { selector: '.ant-select-item-option-content' }));
+  expect(screen.queryByText('筹备职场')).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: /重\s*置/ }));
+  expect(screen.getByText('金山职场')).toBeInTheDocument();
+  expect(screen.getByText('筹备职场')).toBeInTheDocument();
+});

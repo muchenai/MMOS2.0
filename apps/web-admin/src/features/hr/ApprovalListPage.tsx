@@ -43,7 +43,6 @@ function normalizeApprovalQuery(raw: unknown, fallback: ApprovalQuery): Approval
   if (typeof candidate.occurred_to === 'string' && candidate.occurred_to) next.occurred_to = candidate.occurred_to;
   return next;
 }
-
 const READ_ONLY_APPROVAL_TYPES = new Set<NonNullable<ApprovalQuery['approval_type']>>([
   'BUSINESS_TRIP',
   'REMOTE_WORK',

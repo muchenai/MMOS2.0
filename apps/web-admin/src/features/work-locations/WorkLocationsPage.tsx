@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Button, Checkbox, DatePicker, Form, Input, Modal, Select, Space, Table, Tag } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { erpApi } from '../../shared/api/client';
@@ -10,7 +10,12 @@ import { useMutation, useResource } from '../projects/useResource';
 import { ControlledSearchInput } from '../../shared/navigation/ControlledSearchInput';
 import { useClampPage, usePersistedState } from '../../shared/navigation/usePersistedState';
 
-type WorkLocationsFilters = { search: string; page: number };
+type WorkLocationsFilters = {
+  search: string;
+  statusFilter?: Location['status'];
+  selectableFilter?: boolean;
+  page: number;
+};
 const DEFAULT_WORK_LOCATIONS_FILTERS: WorkLocationsFilters = { search: '', page: 1 };
 
 // 使用后端生成的类型，字段变化时由TypeScript帮助发现前后端不一致。
@@ -30,18 +35,43 @@ const modes = [
   { value: 'ALWAYS_ENABLED', label: '永久启用' },
   { value: 'ALWAYS_DISABLED', label: '永久停用' },
 ];
+const statusColors: Record<string, string> = {
+  IN_USE: 'green',
+  PREPARING: 'blue',
+  ABANDONED: 'default',
+};
 const statusLabel = (value: string) => statuses.find(item => item.value === value)?.label ?? '需核对';
 const modeLabel = (value: string) => modes.find(item => item.value === value)?.label ?? '需核对';
 
-export function WorkLocationsPage({ capabilities }: { capabilities: Capabilities }) {
+export function WorkLocationsPage({
+  capabilities,
+  embedded = false,
+  refreshSignal,
+  onLoadingChange,
+}: {
+  capabilities: Capabilities;
+  embedded?: boolean;
+  refreshSignal?: number;
+  onLoadingChange?: (loading: boolean) => void;
+}) {
   // 页面权限只控制入口；实际读写仍由后端再次校验，未授权时不发送查询。
   if (!hasBusinessAccess(capabilities, 'organization.view_work_locations')) {
     return <Alert type="warning" title="无工作地点查看权限" />;
   }
-  return <WorkLocationsContent capabilities={capabilities} />;
+  return <WorkLocationsContent capabilities={capabilities} embedded={embedded} refreshSignal={refreshSignal} onLoadingChange={onLoadingChange} />;
 }
 
-function WorkLocationsContent({ capabilities }: { capabilities: Capabilities }) {
+function WorkLocationsContent({
+  capabilities,
+  embedded,
+  refreshSignal,
+  onLoadingChange,
+}: {
+  capabilities: Capabilities;
+  embedded: boolean;
+  refreshSignal?: number;
+  onLoadingChange?: (loading: boolean) => void;
+}) {
   const canCreate = hasBusinessAccess(capabilities, 'organization.create_work_location');
   // 删除独立授权：能编辑不代表能删除。
   const canDelete = hasBusinessAccess(capabilities, 'organization.delete_work_location');
@@ -54,6 +84,17 @@ function WorkLocationsContent({ capabilities }: { capabilities: Capabilities }) 
     preserveDataOnError: true,
     refreshOnPermissionsChanged: true,
   });
+  const { reload, loading } = state;
+  const lastSignal = useRef(refreshSignal);
+  useEffect(() => {
+    if (refreshSignal !== undefined && refreshSignal !== lastSignal.current) {
+      lastSignal.current = refreshSignal;
+      reload();
+    }
+  }, [refreshSignal, reload]);
+  useEffect(() => {
+    onLoadingChange?.(loading);
+  }, [loading, onLoadingChange]);
   const [editor, setEditor] = useState<{ row?: Location }>();
   const [filters, setFilters, resetFilters] = usePersistedState<WorkLocationsFilters>(
     'org.workLocations',
@@ -64,12 +105,14 @@ function WorkLocationsContent({ capabilities }: { capabilities: Capabilities }) 
         const candidate = raw as Partial<WorkLocationsFilters>;
         return {
           search: typeof candidate.search === 'string' ? candidate.search : '',
+          statusFilter: candidate.statusFilter && statuses.some(s => s.value === candidate.statusFilter) ? candidate.statusFilter : undefined,
+          selectableFilter: typeof candidate.selectableFilter === 'boolean' ? candidate.selectableFilter : undefined,
           page: typeof candidate.page === 'number' && Number.isInteger(candidate.page) && candidate.page >= 1 ? candidate.page : 1,
         };
       },
     },
   );
-  const { search, page } = filters;
+  const { search, statusFilter, selectableFilter, page } = filters;
   const [deleting, setDeleting] = useState<Location>();
   // 一旦撤权或列表失效，关闭删除确认，不能继续使用旧权限。
   if (deleting && (!state.data || !canDelete)) setDeleting(undefined);
@@ -77,31 +120,58 @@ function WorkLocationsContent({ capabilities }: { capabilities: Capabilities }) 
   if (editor && (!state.data || !(editor.row ? canEdit : canCreate))) setEditor(undefined);
   // 搜索只过滤已获授权的列表，不改变服务器的数据访问范围。
   const term = search.trim().toLowerCase();
-  const items = state.data?.items.filter(row => !term || row.name.toLowerCase().includes(term) || row.code.toLowerCase().includes(term)) ?? [];
+  const hasFilters = Boolean(term || statusFilter || selectableFilter !== undefined);
+  const items = state.data?.items.filter(row =>
+    (!term || row.name.toLowerCase().includes(term) || row.code.toLowerCase().includes(term)) &&
+    (!statusFilter || row.status === statusFilter) &&
+    (selectableFilter === undefined || row.selectable === selectableFilter)
+  ) ?? [];
   const handleClampPage = useCallback((nextPage: number) => {
     setFilters(prev => (prev.page === nextPage ? prev : { ...prev, page: nextPage }));
   }, [setFilters]);
   useClampPage(state.data ? items.length : undefined, page, 10, handleClampPage);
   return <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
-    <Space wrap>
-      <ControlledSearchInput
-        aria-label="搜索工作地点"
-        placeholder="地点名称或编号"
-        value={search}
-        submitOnEmptyChange
-        onSearch={nextSearch => setFilters({ search: nextSearch, page: 1 })}
-      />
-      {search && <Button onClick={resetFilters}>清除条件</Button>}
-      <Button aria-label="刷新列表" loading={state.loading} onClick={state.reload}>刷新列表</Button>
-      {canCreate && <Button type="primary" disabled={state.loading || !!state.error} onClick={() => setEditor({})}>新增地点</Button>}
-    </Space>
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+      <Space wrap>
+        <ControlledSearchInput
+          aria-label="搜索工作地点"
+          placeholder="地点名称或编号"
+          value={search}
+          submitOnEmptyChange
+          onSearch={nextSearch => setFilters(prev => ({ ...prev, search: nextSearch, page: 1 }))}
+        />
+        <Select
+          aria-label="筛选工作地点状态"
+          placeholder="状态"
+          allowClear
+          style={{ width: 120 }}
+          value={statusFilter}
+          onChange={nextStatus => setFilters(prev => ({ ...prev, statusFilter: nextStatus, page: 1 }))}
+          options={statuses}
+        />
+        <Select
+          aria-label="筛选当前可选"
+          placeholder="当前可选"
+          allowClear
+          style={{ width: 120 }}
+          value={selectableFilter}
+          onChange={nextSelectable => setFilters(prev => ({ ...prev, selectableFilter: nextSelectable, page: 1 }))}
+          options={[{ value: true, label: '可选' }, { value: false, label: '不可选' }]}
+        />
+        {hasFilters && <Button onClick={resetFilters}>重置</Button>}
+      </Space>
+      <Space wrap>
+        {!embedded && <Button aria-label="刷新列表" loading={state.loading} onClick={state.reload}>刷新列表</Button>}
+        {canCreate && <Button type="primary" disabled={state.loading || !!state.error} onClick={() => setEditor({})}>新增地点</Button>}
+      </Space>
+    </div>
     {state.error && state.data && <Alert type="error" title="地点更新失败，保留上次读取结果" action={<Button onClick={state.reload}>重试</Button>} />}
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<Location>
       rowKey="id" dataSource={items} scroll={{ x: 1118 }} pagination={{ current: page, pageSize: 10, showSizeChanger: false, onChange: nextPage => setFilters(prev => ({ ...prev, page: nextPage })) }} columns={[
         { title: '编号', dataIndex: 'code', width: 100, ellipsis: true },
         { title: '工作地点', dataIndex: 'name', width: 116, ellipsis: true },
         { title: '地址', dataIndex: 'address', width: 140, ellipsis: true },
-        { title: '状态', dataIndex: 'status', width: 72, render: statusLabel },
+        { title: '状态', dataIndex: 'status', width: 84, render: (value: string) => <Tag color={statusColors[value] ?? 'default'}>{statusLabel(value)}</Tag> },
         { title: '有效性', dataIndex: 'validity_mode', width: 84, render: modeLabel },
         { title: '启用时间', dataIndex: 'valid_from', width: 102, render: value => value ?? '—' },
         { title: '截止日期', dataIndex: 'valid_until', width: 102, render: value => value ?? '—' },
@@ -109,8 +179,8 @@ function WorkLocationsContent({ capabilities }: { capabilities: Capabilities }) 
         { title: '变更后工作地点', dataIndex: 'source_changed_location', width: 112, ellipsis: true, render: value => value || '—' },
         { title: '当前可选', dataIndex: 'selectable', width: 78, render: value => <Tag color={value ? 'green' : 'default'}>{value ? '可选' : '不可选'}</Tag> },
         { title: '操作', width: 116, fixed: 'right', render: (_, row) => <Space size={4}>
-          {canEdit && <Button size="small" disabled={state.loading || !!state.error} onClick={() => setEditor({ row })}>编辑</Button>}
-          {canDelete && <Button size="small" danger disabled={state.loading || !!state.error} onClick={() => { setDeleting(row); }}>删除</Button>}
+          {canEdit && <Button size="small" type="link" disabled={state.loading || !!state.error} onClick={() => setEditor({ row })}>编辑</Button>}
+          {canDelete && <Button size="small" type="link" danger disabled={state.loading || !!state.error} onClick={() => { setDeleting(row); }}>删除</Button>}
         </Space> },
       ]}
     />}

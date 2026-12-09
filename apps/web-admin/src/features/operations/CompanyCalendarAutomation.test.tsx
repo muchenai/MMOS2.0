@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
+import { AppProviders } from "../../app/AppProviders";
 import { CompanyCalendarAutomation } from "./CompanyCalendarAutomation";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 
@@ -77,8 +78,23 @@ it("does not resurrect a preview that finishes after permission invalidation", a
 
 it("shows a cancelled authorization as cancelled rather than running", async () => {
   get.mockResolvedValue(ok({ ...policy, year_status: { "2026": { status: "CANCELLED", error_code: "AUTHORIZATION_CHANGED", checked_at: "2026-10-27T09:00:00Z", attempts: 1 } } }));
-  render(<CompanyCalendarAutomation companyId={1} year={2026} onApplied={vi.fn()} onDenied={vi.fn()} />);
+  render(<AppProviders><CompanyCalendarAutomation companyId={1} year={2026} onApplied={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
   expect(await screen.findByText("2026 年：已取消（自动刷新授权已变更） · 待确认 0 天")).toBeInTheDocument();
   expect(screen.getByText("同步详情").closest("details")).not.toHaveAttribute("open");
   expect(screen.queryByText(/正在刷新/)).not.toBeInTheDocument();
+  expect(screen.getByText(/最近检查：2026-10-27 17:00/)).toBeInTheDocument();
+  expect(screen.getByText(/异常原因：自动刷新授权已变更/)).toBeInTheDocument();
+  expect(screen.queryByText(/2026-10-27T09:00:00Z/)).not.toBeInTheDocument();
+});
+
+it("formats preview timestamps in Beijing time and keeps confirm button wrapped inside Space", async () => {
+  render(<AppProviders><CompanyCalendarAutomation companyId={1} year={2026} onApplied={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "预览年度日历" }));
+  await screen.findByText("国庆节");
+  expect(screen.getByText(/首次抓取：2026-10-27 17:00/)).toBeInTheDocument();
+  expect(screen.getByText(/本次检查：2026-10-27 17:00/)).toBeInTheDocument();
+  expect(screen.getByText(/预览有效至：2100-01-01 08:00/)).toBeInTheDocument();
+  expect(screen.queryByText(/2026-10-27T09:00:00Z/)).not.toBeInTheDocument();
+  const applyButton = screen.getByRole("button", { name: "确认应用年度日历" });
+  expect(applyButton.closest(".ant-space")).not.toBeNull();
 });

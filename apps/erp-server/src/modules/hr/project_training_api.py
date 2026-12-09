@@ -84,8 +84,26 @@ def training_checkouts(
     request,
     page: Annotated[int, Field(ge=1)] = 1,
     page_size: Annotated[int, Field(ge=1, le=100)] = 20,
+    q: str = "",
+    submitted_from: date | None = None,
+    submitted_to: date | None = None,
+    intention: str = "",
+    match_state: str = "",
+    project: str = "",
+    training_location: str = "",
 ):
-    return services.training_checkout_page(request.auth, page=page, page_size=page_size)
+    return services.training_checkout_page(
+        request.auth,
+        page=page,
+        page_size=page_size,
+        q=q,
+        submitted_from=submitted_from,
+        submitted_to=submitted_to,
+        intention=intention,
+        match_state=match_state,
+        project=project,
+        training_location=training_location,
+    )
 
 
 @router.post(
@@ -96,8 +114,24 @@ def resolve_training_checkout(request, checkout_id: UUID, payload: CheckoutResol
 
 
 @router.get("candidate-arrivals", response={200: ArrivalCandidatePage, **ERRORS})
-def candidate_arrivals(request, day: date, unsigned: bool = False):
-    return services.arrival_candidate_page(request.auth, day=day, unsigned=unsigned)
+def candidate_arrivals(
+    request,
+    day: date | None = None,
+    unsigned: bool = False,
+    q: str = "",
+    project: str = "",
+    recruiter: str = "",
+    first_day_status: str = "",
+):
+    return services.arrival_candidate_page(
+        request.auth,
+        day=day,
+        unsigned=unsigned,
+        q=q,
+        project=project,
+        recruiter=recruiter,
+        first_day_status=first_day_status,
+    )
 
 
 @router.get("project-training-policies", response={200: TrainingPolicyListOut, **ERRORS})

@@ -654,7 +654,7 @@ def training_candidates_in_scope(actor, *, write=False, candidate_ids=None):
     ]
 
 
-def local_training_candidates(actor):
+def local_training_candidates(actor, *, recruitment_number=None):
     _authorize(actor, "hr.view_candidate")
     scope = _training_scope(actor)
     can_edit = permits_onboarding_action(actor, "hr.change_candidate")
@@ -665,6 +665,8 @@ def local_training_candidates(actor):
         .select_related("training_project", "training_department")
         .order_by("-pk")
     )
+    if recruitment_number is not None and recruitment_number.strip():
+        candidates = candidates.filter(details__recruitment_number=recruitment_number.strip())
     if scope is None and permits_material_review(actor):
         submitted = OnboardingMaterialIntake.objects.filter(
             Q(receipt__candidate_id=OuterRef("pk")) | Q(candidate_id=OuterRef("pk")),

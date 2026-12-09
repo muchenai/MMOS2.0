@@ -71,6 +71,7 @@ class HistoricalContractPage(Schema):
     items: list[HistoricalContractRow]
     count: int
     can_add: bool
+    contract_types: list[str] = Field(default_factory=list)
 
 
 class HistoricalContractCreated(Schema):

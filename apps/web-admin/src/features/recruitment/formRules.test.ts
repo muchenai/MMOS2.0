@@ -9,6 +9,9 @@ describe("recruitment request validation", () => {
   });
   it("accepts only HTTP(S) document links", () => {
     expect(validHttpUrl("https://example.com/doc")).toBe(true);
+    expect(validHttpUrl("https://192.168.1.10/doc")).toBe(true);
+    expect(validHttpUrl("http://localhost/doc")).toBe(false);
+    expect(validHttpUrl("https://intranet/doc")).toBe(false);
     expect(validHttpUrl("javascript:alert(1)")).toBe(false);
     expect(validHttpUrl("not a link")).toBe(false);
   });

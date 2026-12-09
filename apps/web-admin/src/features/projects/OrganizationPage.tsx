@@ -1,7 +1,7 @@
 import { InitialDepartmentsDialog } from '../organization-foundation/InitialDepartmentsDialog';
 import { FoundationEditor, StructureDeleteDialog } from '../organization-foundation/FoundationEditor';
 import { WorkLocationsPage } from '../work-locations/WorkLocationsPage';
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { Alert, Button, Checkbox, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Tree } from "antd";
 import { EntityListPage, FilterPanel } from "@mmos/ui";
 import { api, type Capabilities, type Schema } from "./api";
@@ -23,6 +23,8 @@ type OrgFoundationState = {
   departmentSearch: string;
   selectedDepartment?: number;
   positionSearch: string;
+  positionDepartment?: number;
+  positionStatus?: "ACTIVE" | "INACTIVE";
   positionsPage: number;
 };
 
@@ -31,6 +33,8 @@ const DEFAULT_ORG_STATE: OrgFoundationState = {
   departmentSearch: "",
   selectedDepartment: undefined,
   positionSearch: "",
+  positionDepartment: undefined,
+  positionStatus: undefined,
   positionsPage: 1,
 };
 const ORG_URL_PARAMS = ["department"] as const;
@@ -56,6 +60,8 @@ function normalizeOrgState(raw: unknown, fallback: OrgFoundationState): OrgFound
     departmentSearch: typeof candidate.departmentSearch === "string" ? candidate.departmentSearch : "",
     selectedDepartment,
     positionSearch: typeof candidate.positionSearch === "string" ? candidate.positionSearch : "",
+    positionDepartment: typeof candidate.positionDepartment === "number" && Number.isInteger(candidate.positionDepartment) && candidate.positionDepartment > 0 ? candidate.positionDepartment : undefined,
+    positionStatus: candidate.positionStatus === "ACTIVE" || candidate.positionStatus === "INACTIVE" ? candidate.positionStatus : undefined,
     positionsPage:
       typeof candidate.positionsPage === "number" && Number.isInteger(candidate.positionsPage) && candidate.positionsPage >= 1
         ? candidate.positionsPage
@@ -85,16 +91,59 @@ function collectSubtreeIds(rows: Department[], rootId: number): Set<number> {
   return result;
 }
 
-function treeData(rows: Department[], parent: number | null = null): { key: number; title: string; children: ReturnType<typeof treeData> }[] {
+function collectMatchedTreeData(rows: Department[], query: string) {
+  const trimmed = query.trim().toLowerCase();
+  if (!trimmed) {
+    return { rows, matchedIds: new Set<number>(), expandIds: undefined as number[] | undefined };
+  }
+  const byId = new Map(rows.map(row => [row.organization_id, row]));
+  const matchedIds = new Set<number>();
+  const visibleIds = new Set<number>();
+  for (const row of rows) {
+    if (
+      row.organization_name.toLowerCase().includes(trimmed) ||
+      row.organization_code.toLowerCase().includes(trimmed)
+    ) {
+      matchedIds.add(row.organization_id);
+      let cursor: Department | undefined = row;
+      while (cursor && !visibleIds.has(cursor.organization_id)) {
+        visibleIds.add(cursor.organization_id);
+        cursor = cursor.parent_id != null ? byId.get(cursor.parent_id) : undefined;
+      }
+    }
+  }
+  return {
+    rows: rows.filter(row => visibleIds.has(row.organization_id)),
+    matchedIds,
+    expandIds: Array.from(visibleIds),
+  };
+}
+
+function treeData(
+  rows: Department[],
+  parent: number | null = null,
+  matchedIds?: Set<number>,
+): { key: number; title: ReactNode; children: ReturnType<typeof treeData> }[] {
   // 局部范围可能不包含上级；只用已授权记录组成可见子树，不补查隐藏祖先。
   const visibleIds = new Set(rows.map((row) => row.organization_id));
-  return rows.filter((row) => parent === null ? row.company_id !== null && !visibleIds.has(row.parent_id ?? 0) : row.parent_id === parent).map((row) => ({ key: row.organization_id, title: `${row.organization_name}${row.status === "INACTIVE" ? "（已停用）" : ""}`, children: treeData(rows, row.organization_id) }));
+  return rows
+    .filter((row) => parent === null ? row.company_id !== null && !visibleIds.has(row.parent_id ?? 0) : row.parent_id === parent)
+    .map((row) => {
+      const label = `${row.organization_name}${row.status === "INACTIVE" ? "（已停用）" : ""}`;
+      return {
+        key: row.organization_id,
+        title: matchedIds?.has(row.organization_id) ? <span className="org-tree-node--matched">{label}</span> : label,
+        children: treeData(rows, row.organization_id, matchedIds),
+      };
+    });
 }
 
 export function OrganizationPage({ capabilities = EMPTY_CAPABILITIES }: { capabilities?: Capabilities }) {
   const can = (action: string) => hasBusinessAccess(capabilities, `organization.${action}`);
   const viewDepartments = can("view_departments");
   const viewPositions = can("view_positions");
+  const [locationsRefreshSignal, setLocationsRefreshSignal] = useState(0);
+  const [locationsLoading, setLocationsLoading] = useState(false);
   const state = useResource(useCallback(async (signal: AbortSignal) => {
     const [departments, positions] = await Promise.all([viewDepartments ? api.departments(signal) : Promise.resolve([]), viewPositions ? api.positions(signal) : Promise.resolve([])]);
     return { departments, positions };
@@ -117,7 +166,7 @@ export function OrganizationPage({ capabilities = EMPTY_CAPABILITIES }: { capabi
     },
     normalize: normalizeOrgState,
   });
-  const { activeTab, departmentSearch, selectedDepartment, positionSearch, positionsPage } = orgState;
+  const { activeTab, departmentSearch, selectedDepartment, positionSearch, positionDepartment, positionStatus, positionsPage } = orgState;
   const [includeSubdepartments, setIncludeSubdepartments] = useState(true);
   const [customExpandedKeys, setCustomExpandedKeys] = useState<number[] | null>(null);
   if (initializing && (!state.data || !can("create_department"))) setInitializing(false);
@@ -130,9 +179,23 @@ export function OrganizationPage({ capabilities = EMPTY_CAPABILITIES }: { capabi
     : `${editor.row ? "edit" : "create"}_${editor.kind}`);
   if (editor && (!editorAllowed || !state.data)) setEditor(undefined);
   const departments = useMemo(() => state.data?.departments ?? [], [state.data?.departments]);
-  const positions = state.data?.positions ?? [];
+  const positions = useMemo(() => state.data?.positions ?? [], [state.data?.positions]);
+  const positionDepartmentOptions = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const dept of departments) {
+      map.set(dept.organization_id, dept.organization_name);
+    }
+    for (const pos of positions) {
+      if (pos.department_id && pos.department_name && !map.has(pos.department_id)) {
+        map.set(pos.department_id, pos.department_name);
+      }
+    }
+    return Array.from(map.entries()).map(([value, label]) => ({ value, label }));
+  }, [departments, positions]);
+  const hasPositionFilters = Boolean(positionSearch || positionDepartment != null || positionStatus);
   const allDepartmentKeys = useMemo(() => departments.map(row => row.organization_id), [departments]);
-  const expandedKeys = customExpandedKeys ?? allDepartmentKeys;
+  const treeMatched = useMemo(() => collectMatchedTreeData(departments, departmentSearch), [departments, departmentSearch]);
+  const expandedKeys = treeMatched.expandIds ?? customExpandedKeys ?? allDepartmentKeys;
   const selectedDeptRecord = departments.find(row => row.organization_id === selectedDepartment);
   const selectedDeptScope = useMemo(
     () => selectedDepartment
@@ -142,7 +205,11 @@ export function OrganizationPage({ capabilities = EMPTY_CAPABILITIES }: { capabi
   );
   const matches = (query: string, ...values: string[]) =>
     values.some(value => value.toLowerCase().includes(query.trim().toLowerCase()));
-  const filteredPositions = positions.filter(row => matches(positionSearch, row.position_code, row.position_name));
+  const filteredPositions = positions.filter(row =>
+    matches(positionSearch, row.position_code, row.position_name) &&
+    (positionDepartment == null || row.department_id === positionDepartment) &&
+    (!positionStatus || row.status === positionStatus),
+  );
   const handleClampPositionsPage = useCallback((nextPage: number) => {
     setOrgState(prev => (prev.positionsPage === nextPage ? prev : { ...prev, positionsPage: nextPage }));
   }, [setOrgState]);
@@ -157,7 +224,7 @@ export function OrganizationPage({ capabilities = EMPTY_CAPABILITIES }: { capabi
   const positionActions = (_: unknown, row: Position) => <Space size={4} wrap>
     {can("edit_position") && <Button size="small" type="link" onClick={() => open({ kind: "position", row, category: "data" })}>编辑职位</Button>}
     {can("set_position_status") && <Button size="small" type="link" onClick={() => open({ kind: "position", row, category: "status" })}>启停职位</Button>}
-    {can("delete_position") && <Button size="small" type="link" danger onClick={() => setDeleting({ kind: 'position', id: row.position_id, name: row.position_name, version: row.version })}>删除岗位</Button>}
+    {can("delete_position") && <Button size="small" type="link" danger onClick={() => setDeleting({ kind: 'position', id: row.position_id, name: row.position_name, version: row.version })}>删除职位</Button>}
   </Space>;
   const tabItems = [
     ...(viewDepartments ? [{ key: "departments", label: "部门", children: <div className="org-departments-split">
@@ -177,9 +244,9 @@ export function OrganizationPage({ capabilities = EMPTY_CAPABILITIES }: { capabi
           <Tree
             aria-label="部门树"
             blockNode
-            treeData={treeData(departments)}
+            treeData={treeData(treeMatched.rows, null, treeMatched.matchedIds)}
             expandedKeys={expandedKeys}
-            onExpand={keys => setCustomExpandedKeys(keys.map(Number))}
+            onExpand={keys => { if (!departmentSearch.trim()) setCustomExpandedKeys(keys.map(Number)); }}
             selectedKeys={selectedDepartment ? [selectedDepartment] : []}
             onSelect={keys => setOrgState(prev => ({ ...prev, selectedDepartment: Number(keys[0]) || undefined }))}
           />
@@ -207,40 +274,72 @@ export function OrganizationPage({ capabilities = EMPTY_CAPABILITIES }: { capabi
             {can("create_department") && <Button type="primary" onClick={() => open({ kind: "department", category: "data" })}>新建部门</Button>}
           </Space>
         </div>
-        <Table scroll={{ x: 1120 }} rowKey="organization_id" dataSource={departments.filter(row =>
+        <Table className="org-departments-table" tableLayout="fixed" scroll={{ x: 1120 }} rowKey="organization_id" dataSource={departments.filter(row =>
           (!selectedDeptScope || selectedDeptScope.has(row.organization_id)) &&
           matches(departmentSearch, row.organization_code, row.organization_name))} pagination={false} columns={[
-          { title: "部门编码", dataIndex: "organization_code", width: 112, render: (value: string) => <CodeValue value={value} /> },
+          { title: "部门编码", dataIndex: "organization_code", width: 184, render: (value: string) => <CodeValue value={value} /> },
           { title: "部门名称", dataIndex: "organization_name", width: 160, ellipsis: true },
-          { title: "所属公司", dataIndex: "company_name", width: 180, ellipsis: true, render: (name: string | null | undefined) => name ?? "公司归属待确认" },
-          { title: "经理账号", width: 136, ellipsis: true, render: (_: unknown, row: Department) =>
+          { title: "所属公司", dataIndex: "company_name", width: 152, ellipsis: true, render: (name: string | null | undefined) => name ?? "公司归属待确认" },
+          { title: "经理账号", width: 120, ellipsis: true, render: (_: unknown, row: Department) =>
             row.manager_display_name || (row.manager_user_id ? "已配置，姓名待核对" : "未配置") },
           { title: "排序", dataIndex: "sort_order", width: 72 },
-          { title: "备注", dataIndex: "remarks", width: 140, ellipsis: true },
-          { title: "状态", dataIndex: "status", width: 88, render: (value: string) => <EnumTag domain="organization" value={value} /> },
-          { title: "操作", width: 232, fixed: "right", render: departmentActions },
+          { title: "备注", dataIndex: "remarks", width: 132, ellipsis: true },
+          { title: "状态", dataIndex: "status", width: 84, render: (value: string) => <EnumTag domain="organization" value={value} /> },
+          { title: "操作", width: 216, fixed: "right", render: departmentActions },
         ]} />
       </div>
     </div> }] : []),
     ...(viewPositions ? [{ key: "positions", label: "职位", children: <>
-      <FilterPanel onClear={positionSearch ? () => setOrgState(prev => ({ ...prev, positionSearch: "", positionsPage: 1 })) : undefined}>
-        <Input aria-label="搜索职位" placeholder="职位名称或编号" allowClear value={positionSearch} onChange={event => setOrgState(prev => ({ ...prev, positionSearch: event.target.value, positionsPage: 1 }))} />
+      <div className="org-positions-toolbar">
+        <FilterPanel onClear={hasPositionFilters ? () => setOrgState(prev => ({
+          ...prev,
+          positionSearch: "",
+          positionDepartment: undefined,
+          positionStatus: undefined,
+          positionsPage: 1,
+        })) : undefined}>
+          <Input aria-label="搜索职位" placeholder="职位名称或编号" allowClear value={positionSearch} onChange={event => setOrgState(prev => ({ ...prev, positionSearch: event.target.value, positionsPage: 1 }))} />
+          <Select<number>
+            aria-label="筛选所属部门"
+            placeholder="所属部门"
+            allowClear
+            showSearch
+            optionFilterProp="label"
+            style={{ minWidth: 160 }}
+            value={positionDepartment}
+            onChange={value => setOrgState(prev => ({ ...prev, positionDepartment: value, positionsPage: 1 }))}
+            options={positionDepartmentOptions}
+          />
+          <Select<"ACTIVE" | "INACTIVE">
+            aria-label="筛选职位状态"
+            placeholder="状态"
+            allowClear
+            style={{ width: 120 }}
+            value={positionStatus}
+            onChange={value => setOrgState(prev => ({ ...prev, positionStatus: value, positionsPage: 1 }))}
+            options={[{ value: "ACTIVE", label: "启用" }, { value: "INACTIVE", label: "停用" }]}
+          />
+        </FilterPanel>
         {can("create_position") && <Button type="primary" onClick={() => open({ kind: "position", category: "data" })}>新建职位</Button>}
-      </FilterPanel>
+      </div>
       <Table scroll={{ x: 1200 }} rowKey="position_id" dataSource={filteredPositions} pagination={{ current: positionsPage, pageSize: 10, showSizeChanger: false, onChange: nextPage => setOrgState(prev => ({ ...prev, positionsPage: nextPage })) }} columns={[
         { title: "职位编码", dataIndex: "position_code", render: (value: string) => <CodeValue value={value} /> }, { title: "职位名称", dataIndex: "position_name" },
         { title: "所属部门", dataIndex: "department_name", render: (name: string | null) => name ?? "部门待核对" },
         { title: "有效性", dataIndex: "validity_mode", render: (value: string) => ({ DATE_RANGE: "时间段", ALWAYS_ENABLED: "永久启用", ALWAYS_DISABLED: "永久停用" }[value] ?? "待核对") },
-        { title: "启用时间", dataIndex: "valid_from" }, { title: "截止日期", dataIndex: "valid_until" },
+        { title: "启用时间", dataIndex: "valid_from", render: (value: string | null | undefined) => value || "—" },
+        { title: "截止日期", dataIndex: "valid_until", render: (value: string | null | undefined) => value || "—" },
         { title: "所属公司", dataIndex: "company_name", render: (name: string | null) => name ?? "公司归属待确认" },
         { title: "状态", dataIndex: "status", render: (value: string) => <EnumTag domain="organization" value={value} /> }, { title: "操作", render: positionActions },
       ]} />
     </> }] : []),
-    ...(can("view_work_locations") ? [{ key: "locations", label: "工作地点", children: <WorkLocationsPage capabilities={capabilities} /> }] : []),
+    ...(can("view_work_locations") ? [{ key: "locations", label: "工作地点", children: <WorkLocationsPage capabilities={capabilities} embedded refreshSignal={locationsRefreshSignal} onLoadingChange={setLocationsLoading} /> }] : []),
   ];
   const resolvedTab = tabItems.some(tab => tab.key === activeTab) ? activeTab : tabItems[0]?.key;
   return <EntityListPage title="组织与职位维护" actions={<Space wrap>
-    <Button aria-label="刷新组织列表" loading={state.loading} onClick={state.reload}>刷新列表</Button>
+    <Button aria-label="刷新列表" loading={resolvedTab === "locations" ? locationsLoading : state.loading} onClick={() => {
+      if (resolvedTab === "locations") setLocationsRefreshSignal(n => n + 1);
+      else state.reload();
+    }}>刷新列表</Button>
   </Space>}>
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Tabs activeKey={resolvedTab} onChange={key => setOrgState(prev => ({ ...prev, activeTab: key as OrgTab }))} items={tabItems} />}
     {initializing && state.data && <InitialDepartmentsDialog onClose={() => setInitializing(false)} onSaved={() => { setInitializing(false); state.reload(); }} onDenied={error => { setInitializing(false); state.deny(error); }} />}
@@ -277,15 +376,15 @@ function OrganizationEditor({ editor, selectedDepartment, canSetStatus, onClose,
       }
       const common = { name: values.name, company_id: companyId, status: canSetStatus ? values.status : "ACTIVE" as const };
       if (editor.kind === "department") return api.createDepartment({ ...common, parent_id: values.parent_id });
-      throw new Error("岗位新增请使用完整岗位表单");
+      throw new Error("职位新增请使用完整职位表单");
     }, onSaved)}>
       <Form.Item label="所属公司"><span>{companyName ?? "本公司"}</span></Form.Item>
       {editor.category === "data" && <Form.Item name="name" label={editor.kind === "department" ? "部门名称" : "职位名称"} rules={[{ required: true }]}><Input maxLength={128} disabled={mutation.pending} /></Form.Item>}
-      {editor.category === "parent" && <Alert type="info" title="层级调整将影响整棵子树及授权范围。" />}
+      {editor.category === "parent" && <Alert type="info" style={{ marginBottom: 16 }} title="调整后，该部门及所有下级部门将一起移动，相关权限范围也会同步变化。" />}
       {needsOptions && editor.kind === "department" && <Form.Item name="parent_id" label="上级部门" rules={[{ required: true }]}><Select showSearch optionFilterProp="label" disabled={mutation.pending} options={(options.data ?? []).filter((item) => item.id !== editor.row?.organization_id).map((item) => ({ value: item.id, label: item.name }))} /></Form.Item>}
       {(editor.category === "status" || (!editor.row && canSetStatus)) && <Form.Item name="status" label="状态" rules={[{ required: true }]}><Select disabled={mutation.pending} options={[{ value: "ACTIVE", label: "启用" }, { value: "INACTIVE", label: "停用" }]} /></Form.Item>}
-      {mutation.error && <Alert type="error" title={mutation.error.message} />}
-      <Space><Button type="primary" htmlType="submit" loading={mutation.pending}>保存</Button><Button onClick={onClose} disabled={mutation.pending}>取消</Button></Space>
+      {mutation.error && <Alert type="error" style={{ marginBottom: 16 }} title={mutation.error.message} />}
+      <Space style={{ marginTop: 8 }}><Button type="primary" htmlType="submit" loading={mutation.pending}>保存</Button><Button onClick={onClose} disabled={mutation.pending}>取消</Button></Space>
     </Form>}
   </Modal>;
 }

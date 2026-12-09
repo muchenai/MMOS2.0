@@ -7,7 +7,15 @@ export type MappingKind = 'persons' | 'departments' | 'positions' | 'work-locati
 const batchParams = (batch_id: number) => ({ path: { batch_id } });
 export const syncApi = {
   configs: (signal: AbortSignal) => result(erpApi.GET('/api/v1/integrations/feishu/configs', { signal })),
-  batches: (signal: AbortSignal, offset = 0, q = '') => result(erpApi.GET('/api/v1/integrations/feishu/directory/batches', { signal, params: { query: { limit: 20, offset, q } } })),
+  batches: (
+    signal: AbortSignal,
+    offset = 0,
+    q = '',
+    filters: { status?: string; created_from?: string; created_to?: string } = {},
+  ) => result(erpApi.GET('/api/v1/integrations/feishu/directory/batches', {
+    signal,
+    params: { query: { limit: 20, offset, q, ...(filters as Record<string, string | undefined>) } },
+  })),
   batch: (batch_id: number, signal: AbortSignal) => result(erpApi.GET('/api/v1/integrations/feishu/directory/batches/{batch_id}', { params: batchParams(batch_id), signal })),
   items: (batch_id: number, signal: AbortSignal, offset = 0, q = '', filters: Pick<SyncSchema['SyncQuery'], 'status' | 'entity_kind'> = {}) => result(erpApi.GET('/api/v1/integrations/feishu/directory/batches/{batch_id}/items', { params: { ...batchParams(batch_id), query: { limit: 20, offset, q, ...filters } }, signal })),
   preview: (body: SyncSchema['DirectoryPreviewInput']) => result(erpApi.POST('/api/v1/integrations/feishu/directory/batches', { body })),

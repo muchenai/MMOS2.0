@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { DateInput } from "@mmos/ui";
-import { Alert, Button, Col, Form, Input, InputNumber, Row, Select } from "antd";
+import { Alert, Button, Col, Form, Input, InputNumber, Row, Select, Space } from "antd";
 import type { RecruitmentForm, RecruitmentOptions } from "./api";
 import { exclusiveSelection, validHttpUrl, validateRecruitmentDates } from "./formRules";
 
@@ -11,9 +11,11 @@ const optional = new Set<string>([...conditional, "remarks"]);
 const choices = (items: { id: number; name: string }[]) => items.map(item => ({ value: item.id, label: item.name }));
 const normalizeDeptName = (name: string) => name === "智能产品方案部" ? "AI产品与应用部" : name;
 
-export function RecruitmentRequestForm({ options, initial, projectId, lockProject = true, pending, onSubmit }: {
+export function RecruitmentRequestForm({ options, initial, projectId, lockProject = true, pending, onSubmit, onCancel, onDirtyChange }: {
   options: RecruitmentOptions; initial?: RecruitmentForm; projectId?: number; lockProject?: boolean; pending: boolean;
   onSubmit: (form: RecruitmentForm) => void;
+  onCancel?: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const [form] = Form.useForm<RecruitmentForm & { ownership: string }>();
   const [ownershipError, setOwnershipError] = useState("");
@@ -39,7 +41,7 @@ export function RecruitmentRequestForm({ options, initial, projectId, lockProjec
     void selectedOwnership;
     onSubmit(payload);
   };
-  return <Form form={form} layout="vertical" disabled={pending} onFinish={submit} initialValues={{
+  return <Form form={form} layout="vertical" disabled={pending} onValuesChange={() => onDirtyChange?.(form.isFieldsTouched())} onFinish={submit} initialValues={{
     ...initial,
     ownership: initial ? `${initial.ownership_type}:${initial.ownership_id}` : projectId ? `PROJECT:${projectId}` : undefined,
   }}>
@@ -62,7 +64,7 @@ export function RecruitmentRequestForm({ options, initial, projectId, lockProjec
       }} options={options.ownerships.map(item => ({ value: `${item.type}:${item.id}`, label: `${normalizeDeptName(item.name)}（${item.type === "PROJECT" ? "项目" : "职能部门"}）` }))} /></Form.Item>}</Col>
       {formFields.filter(([name]) => !conditional.has(name) || options.conditional_fields.includes(name)).map(([name, label, kind]) => {
         const required = !optional.has(name) || options.required_conditional_fields.includes(name);
-        const input = kind === "number" ? <InputNumber step={1} changeOnBlur={false} style={{ width: "100%" }} />
+        const input = kind === "number" ? <InputNumber step={1} changeOnBlur={false} aria-valuemin={1} aria-valuemax={9999} style={{ width: "100%" }} />
           : kind === "select" || kind === "multi" ? <Select allowClear={!required} showSearch optionFilterProp="label" mode={kind === "multi" ? "multiple" : undefined} options={[...new Set(options.fixed_options[name] ?? [])].map(value => ({ value, label: value }))} />
           : kind === "people" ? <Select mode="multiple" showSearch optionFilterProp="label" options={choices(options.reviewers)} />
           : kind === "date" ? <DateInput /> : <Input.TextArea autoSize={{ minRows: 1, maxRows: 5 }} maxLength={4000} />;
@@ -70,7 +72,10 @@ export function RecruitmentRequestForm({ options, initial, projectId, lockProjec
           normalize={kind === "multi" ? exclusiveSelection : undefined}
           rules={[
             { required, message: `请填写${label}` },
-            ...(name === "headcount" ? [{ type: "integer" as const, min: 1, message: "人数必须为大于零的整数" }] : []),
+            ...(name === "headcount" ? [
+              { type: "integer" as const, min: 1, message: "人数必须为大于零的整数" },
+              { type: "number" as const, max: 9999, message: "人数不能超过 9999" },
+            ] : []),
             ...(kind === "url" ? [{ validator: (_: unknown, value?: string) => !value?.trim() || validHttpUrl(value) ? Promise.resolve() : Promise.reject(new Error("请输入有效的 HTTP(S) 链接")) }] : []),
             ...(name === "deadline" ? [{ validator: (_: unknown, value?: string) => {
               const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
@@ -81,6 +86,9 @@ export function RecruitmentRequestForm({ options, initial, projectId, lockProjec
           ]}>{input}</Form.Item></Col>;
       })}
     </Row>
-    <Button type="primary" htmlType="submit" loading={pending}>提交招聘提报</Button>
+    <Space>
+      <Button type="primary" htmlType="submit" loading={pending}>提交招聘提报</Button>
+      {onCancel && <Button disabled={pending} onClick={onCancel}>取消</Button>}
+    </Space>
   </Form>;
 }

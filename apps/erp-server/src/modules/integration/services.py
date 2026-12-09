@@ -140,6 +140,7 @@ from .use_cases.personal_attendance_schedule import (
     schedule_monthly_personal_attendance,
 )
 from .use_cases.personnel_source import (
+    personnel_snapshot_resignation_dates,
     personnel_source_snapshot,
     refresh_personnel_source,
     sync_all_personnel_sources,
@@ -190,6 +191,7 @@ __all__ = [
     "check_personnel_source",
     "read_all_personnel_records",
     "read_personnel_record",
+    "personnel_snapshot_resignation_dates",
     "personnel_source_snapshot",
     "refresh_personnel_source",
     "sync_all_personnel_sources",
@@ -1361,10 +1363,30 @@ def active_candidate_number_scope_digest():
         return ""
 
 
-def read_candidate_source(source, record_id, *, transport=None):
+def clear_candidate_schema_cache() -> None:
+    from .use_cases.candidate_source import clear_candidate_schema_cache as execute
+
+    execute()
+
+
+def read_candidate_source(
+    source,
+    record_id,
+    *,
+    transport=None,
+    timeout=None,
+    use_schema_cache=None,
+):
+    from .use_cases.candidate_source import _LIVE_READ_TIMEOUT_SECONDS
     from .use_cases.candidate_source import read_candidate_source as execute
 
-    return execute(source, record_id, transport=transport)
+    return execute(
+        source,
+        record_id,
+        transport=transport,
+        timeout=_LIVE_READ_TIMEOUT_SECONDS if timeout is None else timeout,
+        use_schema_cache=use_schema_cache,
+    )
 
 
 def read_candidate_attachment(source, record_id, field, key, *, transport=None):

@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import Field, StrictInt
@@ -65,6 +65,25 @@ class SyncPageQuery(StrictSchema):
     limit: int = Field(default=20, ge=1, le=100)
     offset: int = Field(default=0, ge=0)
     q: str = Field(default="", max_length=128)
+
+
+class SyncBatchQuery(SyncPageQuery):
+    status: (
+        Literal[
+            "PENDING",
+            "READING",
+            "PREVIEW",
+            "CONFIRMED",
+            "RUNNING",
+            "SUCCEEDED",
+            "PARTIAL_FAILED",
+            "FAILED",
+            "CANCELLED",
+        ]
+        | None
+    ) = None
+    created_from: date | None = None
+    created_to: date | None = None
 
 
 class SyncQuery(SyncPageQuery):

@@ -1009,10 +1009,16 @@ def record_local_account_result(actor, onboarding_id, *, account_id, activated=F
     return execute(actor, onboarding_id, account_id=account_id, activated=activated)
 
 
-def list_local_onboarding_accounts(actor, *, person_id=None):
+def list_local_onboarding_accounts(actor, *, person_id=None, onboarding_id=None):
     from .use_cases.local_onboarding_account import list_local_onboarding_accounts as execute
 
-    return execute(actor, person_id=person_id)
+    return execute(actor, person_id=person_id, onboarding_id=onboarding_id)
+
+
+def list_local_onboarding_account_page(actor, **filters):
+    from .use_cases.local_onboarding_account import list_local_onboarding_account_page as execute
+
+    return execute(actor, **filters)
 
 
 def refresh_onboarding_anomalies(actor, *, run_date=None):
@@ -1202,6 +1208,12 @@ def list_local_onboarding_contracts(actor, *, person_id=None):
     return execute(actor, person_id=person_id)
 
 
+def list_local_onboarding_contract_page(actor, **filters):
+    from .use_cases.local_onboarding_account import list_local_onboarding_contract_page as execute
+
+    return execute(actor, **filters)
+
+
 def local_registration_options(actor, onboarding_id, **filters):
     from .use_cases.local_onboarding_account import local_registration_options as execute
 
@@ -1297,10 +1309,10 @@ def simulate_local_onboarding_account(actor, onboarding_id, *, stage):
     return execute(actor, onboarding_id, stage=stage)
 
 
-def local_training_candidates(actor):
+def local_training_candidates(actor, *, recruitment_number=None):
     from .use_cases.candidate_training import local_training_candidates as execute
 
-    return execute(actor)
+    return execute(actor, recruitment_number=recruitment_number)
 
 
 def verify_local_recruitment_number(actor, candidate_id, *, recruitment_number=None):

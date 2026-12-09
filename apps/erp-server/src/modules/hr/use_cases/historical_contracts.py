@@ -199,7 +199,15 @@ def list_historical_contracts(
         else _visible_ledger_contracts()
     ).annotate(person_ref=KeyTextTransform("person_id", "details"))
     refs = people.annotate(person_ref=Cast("pk", CharField())).values("person_ref")
-    records = records.filter(person_ref__in=refs)
+    base_records = records.filter(person_ref__in=refs)
+    found_types = {"劳动合同", "实习生协议", "兼职劳务合同"}
+    for base_type, corrected_type in base_records.values_list(
+        "details__contract_type", "details__ledger_correction__contract_type"
+    ).distinct():
+        resolved = corrected_type if corrected_type is not None else base_type
+        if isinstance(resolved, str) and resolved.strip():
+            found_types.add(resolved.strip())
+    records = base_records
     if search:
         matching_people = people.filter(
             Q(name__icontains=search) | Q(employee_no__icontains=search)
@@ -298,6 +306,7 @@ def list_historical_contracts(
         "items": items[offset : offset + 25] if python_filter else items,
         "count": count,
         "can_add": can_add,
+        "contract_types": sorted(found_types),
     }
 
 

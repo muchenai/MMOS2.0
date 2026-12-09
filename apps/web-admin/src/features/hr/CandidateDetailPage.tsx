@@ -1,13 +1,13 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { DetailPageHeader } from "@mmos/ui";
-import { Alert, Button, Descriptions, Space, Tag, Typography } from "antd";
+import { Alert, Button, Descriptions, Skeleton, Space, Tag, Typography } from "antd";
 import { CandidateTrainingPanel } from "./LocalCandidateTraining";
 import { SubmittedMaterialDialog } from "./SubmittedMaterialDialog";
 import { TrainingScopeDialog } from "./TrainingScopeDialog";
-import { hrApi } from "./api";
+import { ApiError } from "../projects/api";
+import { hrApi, type CandidateDetail } from "./api";
 import { candidateIssue, candidateTrainingPhase, candidateTrainingResult, formatSourceTime } from "./candidateSourceLabels";
-import { useMutation } from "../projects/useResource";
-import { useResource } from "../projects/useResource";
+import { useMutation, useResource } from "../projects/useResource";
 import { CandidateProfileGroups } from "./CandidateProfileGroups";
 import { useReturnOrigin } from "../../shared/navigation/pilotNavigation";
 
@@ -23,16 +23,58 @@ function displayValue(value: unknown): string {
 }
 
 export function CandidateDetailPage({ id, navigate }: { id: number; navigate: (path: string) => void }) {
-  const load = useCallback((signal: AbortSignal) => hrApi.candidateDetail(id, signal, true), [id]);
+  const load = useCallback((signal: AbortSignal) => hrApi.candidateDetail(id, signal, false), [id]);
   const record = useResource(load, { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
+  const [liveOverride, setLiveOverride] = useState<{ id: number; data: CandidateDetail }>();
+  const [liveLoading, setLiveLoading] = useState(false);
+  const [liveError, setLiveError] = useState<Error>();
+  const liveController = useRef<AbortController | null>(null);
   const [trainingBusy, setTrainingBusy] = useState(false);
   const [assignScope, setAssignScope] = useState(false);
   const [material, setMaterial] = useState(false);
   const [link, setLink] = useState<string>();
-  const candidate = record.data;
+  useEffect(() => () => {
+    liveController.current?.abort();
+  }, [id]);
+  const candidate = (liveOverride?.id === id ? liveOverride.data : undefined) ?? record.data;
   const mutation = useMutation(record.deny);
   const busy = trainingBusy || mutation.pending;
-  const save = () => { setLink(undefined); record.reload(); };
+  const reloadSnapshot = () => {
+    liveController.current?.abort();
+    setLiveOverride(undefined);
+    setLiveError(undefined);
+    setLiveLoading(false);
+    record.reload();
+  };
+  const save = () => {
+    setLink(undefined);
+    reloadSnapshot();
+  };
+  const refreshLive = () => {
+    liveController.current?.abort();
+    const controller = new AbortController();
+    liveController.current = controller;
+    setLiveLoading(true);
+    setLiveError(undefined);
+    void hrApi.candidateDetail(id, controller.signal, true).then(
+      data => {
+        if (controller.signal.aborted) return;
+        setLiveLoading(false);
+        setLiveOverride({ id, data });
+      },
+      (error: unknown) => {
+        if (controller.signal.aborted) return;
+        setLiveLoading(false);
+        const resolved = error instanceof Error ? error : new Error("刷新来源资料失败");
+        if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
+          setLiveOverride(undefined);
+          record.deny(resolved);
+          return;
+        }
+        setLiveError(resolved);
+      },
+    );
+  };
   const origin = useReturnOrigin(`candidate:${id}`);
   const backTarget =
     origin && /^\/people\/[1-9]\d*$/.test(origin.pathname)
@@ -46,13 +88,20 @@ export function CandidateDetailPage({ id, navigate }: { id: number; navigate: (p
       description={candidate && <Space wrap>
         <Typography.Text>招聘编号 {displayValue(candidate.recruitment_number)}</Typography.Text>
         <Typography.Text type="secondary">培训阶段 {candidateTrainingPhase(candidate)}</Typography.Text>
+        <Typography.Text type="secondary">当前展示本地已保存快照，点击右上角可实时刷新来源</Typography.Text>
       </Space>}
-      actions={<Button aria-label="刷新来源资料" loading={record.loading}
-        disabled={busy || record.loading} onClick={record.reload}>刷新来源资料</Button>}
+      actions={<Button aria-label="刷新来源资料" loading={liveLoading}
+        disabled={busy || liveLoading || (record.loading && !candidate)} onClick={refreshLive}>刷新来源资料</Button>}
     />
     {record.error && <Alert type="error" showIcon title={record.error.message} />}
-    {!candidate ? <Typography.Text type="secondary">{record.loading ? "正在读取候选人详情…" : "候选人详情不可用"}</Typography.Text> : <>
+    {!candidate ? (
+      record.loading
+        ? <Skeleton active paragraph={{ rows: 8 }} aria-label="正在加载候选人详情" />
+        : <Typography.Text type="secondary">候选人详情不可用</Typography.Text>
+    ) : <>
       <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
+        {liveError && <Alert type="warning" showIcon
+          title="本次刷新来源资料失败，当前保留已展示资料" description={liveError.message} />}
         {candidate.source_read?.state === "failed" && <Alert type="warning" showIcon
           title="本次来源读取失败，当前展示已保存资料" description={candidateIssue(candidate.source_read.error_code ?? "candidate_source_unavailable")} />}
         <Descriptions size="small" column={{ xs: 1, sm: 2, lg: 3 }} items={[
@@ -72,7 +121,7 @@ export function CandidateDetailPage({ id, navigate }: { id: number; navigate: (p
           {candidate.can_issue_material_link && !candidate.material_intake_id && <Button disabled={trainingBusy}
             loading={mutation.pending} onClick={() => void mutation.run(() => hrApi.issueOnboardingMaterialsLink(id), receipt => {
               setLink(new URL(receipt.path, window.location.origin).href);
-              record.reload();
+              reloadSnapshot();
             })}>生成入职资料链接</Button>}
           {candidate.onboarding_id && <Button type="link" onClick={() => navigate(`/hr/onboarding/${candidate.onboarding_id}`)}>查看入职清单</Button>}
         </Space>

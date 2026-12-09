@@ -608,6 +608,20 @@ it("shows the consistent forbidden state instead of read failure when PM visits 
   expect(get.mock.calls.some(([requestPath]) => String(requestPath).includes("/integrations/feishu/directory/"))).toBe(false);
 });
 
+it("blocks unauthorized direct navigation to /recruitment-requests without firing list or options requests", async () => {
+  window.history.replaceState(null, "", "/recruitment-requests");
+  get.mockImplementation((requestPath: string) => Promise.resolve({
+    data: requestPath === "/api/v1/iam/session"
+      ? authorized
+      : { ...pmCapabilities, permissions_mode: "GRANULAR", operations: { "finance.view": true } },
+    response: new Response(null, { status: 200 }),
+  }));
+  renderApp();
+  await screen.findByText("对象不存在或当前账号无权访问");
+  expect(screen.queryByRole("search", { name: "招聘提报筛选" })).not.toBeInTheDocument();
+  expect(get.mock.calls.some(([requestPath]) => String(requestPath).includes("/recruitment-requests"))).toBe(false);
+});
+
 it("returns to the default scheduling tab when clicking 在项人员 from /project-people?view=directory while keeping URL filters on other routes", async () => {
   await Promise.all([
     import("../features/personnel-scheduling/ProjectPeoplePage"),

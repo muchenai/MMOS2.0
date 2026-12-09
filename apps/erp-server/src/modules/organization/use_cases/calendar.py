@@ -92,25 +92,19 @@ def list_calendar_days(actor, *, company_id, date_from, date_to):
     }
 
 
-@transaction.atomic
-def save_calendar_day(actor, *, company_id, day, is_working_day, version=None):
-    _require_manager(actor)
-    Organization.objects.select_for_update().filter(pk=company_id).first()
-    _require_manager(actor)
-    company = require_calendar_company(company_id)
+def _prepare_calendar_day_update(actor, company, *, day, is_working_day, version, row):
     if type(is_working_day) is not bool:
         raise HttpError(422, "必须明确指定是否工作日")
-    row = CompanyCalendarDay.objects.select_for_update().filter(company=company, day=day).first()
     before = {"is_working_day": row.is_working_day, "source": row.source} if row else {}
     if row is None:
         if version not in (0, None):
-            raise HttpError(409, "日历版本已变化，请刷新")
+            return None, before, True
         row = CompanyCalendarDay(
             company=company, day=day, is_working_day=is_working_day, updated_by=actor
         )
     else:
         if version != row.version:
-            raise HttpError(409, "日历版本已变化，请刷新")
+            return None, before, True
         row.is_working_day = is_working_day
         row.version += 1
         row.updated_by = actor
@@ -118,6 +112,23 @@ def save_calendar_day(actor, *, company_id, day, is_working_day, version=None):
     row.category = "MANUAL"
     row.holiday_name = ""
     row.dataset = None
+    return row, before, False
+
+
+@transaction.atomic
+def save_calendar_day(actor, *, company_id, day, is_working_day, version=None):
+    _require_manager(actor)
+    Organization.objects.select_for_update().filter(pk=company_id).first()
+    _require_manager(actor)
+    company = require_calendar_company(company_id)
+    existing = (
+        CompanyCalendarDay.objects.select_for_update().filter(company=company, day=day).first()
+    )
+    row, before, conflicted = _prepare_calendar_day_update(
+        actor, company, day=day, is_working_day=is_working_day, version=version, row=existing
+    )
+    if conflicted:
+        raise HttpError(409, "日历版本已变化，请刷新")
     row.save()
     record_business_operation(
         actor=actor,
@@ -138,6 +149,66 @@ def save_calendar_day(actor, *, company_id, day, is_working_day, version=None):
     if not before or before["is_working_day"] != is_working_day:
         services.invalidate_operating_calendar(company.pk, day)
     return row
+
+
+@transaction.atomic
+def save_calendar_days_batch(actor, *, company_id, items):
+    _require_manager(actor)
+    Organization.objects.select_for_update().filter(pk=company_id).first()
+    _require_manager(actor)
+    company = require_calendar_company(company_id)
+    if not items or len(items) > 62:
+        raise HttpError(422, "批量保存日期数量须在 1 到 62 天之间")
+    days = [item["day"] for item in items]
+    if len(set(days)) != len(days):
+        raise HttpError(422, "批量保存日期不能重复")
+    ordered_items = sorted(items, key=lambda item: item["day"])
+    existing_by_day = {
+        row.day: row
+        for row in CompanyCalendarDay.objects.select_for_update()
+        .filter(company=company, day__in=days)
+        .order_by("day")
+    }
+    prepared = []
+    conflicts = []
+    for item in ordered_items:
+        row, before, conflicted = _prepare_calendar_day_update(
+            actor,
+            company,
+            day=item["day"],
+            is_working_day=item["is_working_day"],
+            version=item.get("version"),
+            row=existing_by_day.get(item["day"]),
+        )
+        if conflicted:
+            conflicts.append(item["day"].isoformat())
+        else:
+            prepared.append((row, before))
+    if conflicts:
+        raise HttpError(409, f"以下日期日历版本已变化，请刷新：{', '.join(conflicts)}")
+    from modules.annotation import services
+
+    saved_rows = []
+    for row, before in prepared:
+        row.save()
+        saved_rows.append(row)
+        if not before or before["is_working_day"] != row.is_working_day:
+            services.invalidate_operating_calendar(company.pk, row.day)
+    record_business_operation(
+        actor=actor,
+        action="company_calendar.batch_saved",
+        object_type="company_calendar",
+        object_id=company.pk,
+        after={
+            "company_id": company.pk,
+            "saved": len(saved_rows),
+            "days": [
+                {"day": row.day, "version": row.version, "is_working_day": row.is_working_day}
+                for row in saved_rows
+            ],
+        },
+    )
+    return {"saved": len(saved_rows), "items": saved_rows}
 
 
 def operating_calendar_companies(actor):

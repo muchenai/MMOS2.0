@@ -348,3 +348,16 @@ def test_outing_page_supports_read_only_search_and_status_filters(official, sett
     assert [row["status"] for row in by_read["items"]] == ["FAILED"]
     assert by_read["items"][0]["serial_number"] is None
     assert r.client.get(BASE, {"q": "OUT-20261207-02"}).json()["items"] == []
+
+    by_date_hit = r.client.get(
+        BASE, {"occurred_from": "2026-12-07", "occurred_to": "2026-12-07"}
+    ).json()
+    assert [row["serial_number"] for row in by_date_hit["items"]] == ["OUT-20261207-01"]
+    by_date_miss = r.client.get(
+        BASE, {"occurred_from": "2026-12-08", "occurred_to": "2026-12-08"}
+    ).json()
+    assert by_date_miss["items"] == []
+    assert (
+        r.client.get(BASE, {"occurred_from": "2026-12-09", "occurred_to": "2026-12-08"}).status_code
+        == 422
+    )

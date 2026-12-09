@@ -352,3 +352,33 @@ it('exposes work-locations mapping on approval sync configs and translates item 
   expect(await screen.findByText('飞书主部门归属不唯一')).toBeInTheDocument();
   expect(screen.queryByText('primary_department_ambiguous')).not.toBeInTheDocument();
 });
+
+it('filters directory sync batches by status and created date range', async () => {
+  page();
+  fireEvent.click(await screen.findByRole('button', { name: '同步记录' }));
+  fireEvent.mouseDown(await screen.findByRole('combobox', { name: '筛选同步状态' }));
+  fireEvent.click(await screen.findByText('全部成功', { selector: '.ant-select-item-option-content' }));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(
+    '/api/v1/integrations/feishu/directory/batches',
+    expect.objectContaining({ params: { query: expect.objectContaining({ status: 'SUCCEEDED', offset: 0 }) } }),
+  ));
+  const startInput = screen.getByPlaceholderText('同步日期起');
+  const endInput = screen.getByPlaceholderText('同步日期止');
+  fireEvent.mouseDown(startInput);
+  fireEvent.change(startInput, { target: { value: '2026-12-01' } });
+  fireEvent.keyDown(startInput, { key: 'Enter', code: 'Enter' });
+  fireEvent.mouseDown(endInput);
+  fireEvent.change(endInput, { target: { value: '2026-12-08' } });
+  fireEvent.keyDown(endInput, { key: 'Enter', code: 'Enter' });
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(
+    '/api/v1/integrations/feishu/directory/batches',
+    expect.objectContaining({
+      params: { query: expect.objectContaining({ status: 'SUCCEEDED', created_from: '2026-12-01', created_to: '2026-12-08', offset: 0 }) },
+    }),
+  ));
+  fireEvent.click(screen.getByRole('button', { name: /重\s*置/ }));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(
+    '/api/v1/integrations/feishu/directory/batches',
+    expect.objectContaining({ params: { query: { limit: 20, offset: 0, q: '' } } }),
+  ));
+});

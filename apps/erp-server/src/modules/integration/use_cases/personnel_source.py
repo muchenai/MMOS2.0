@@ -15,6 +15,15 @@ from ninja.errors import HttpError
 
 from ..feishu.contract_client import BitableViewReader, ContractClientError
 from ..models import FeishuPersonnelSourceSnapshot
+from .historical_person_source import (
+    _extract_date as _extract_source_date,
+)
+from .historical_person_source import (
+    _extract_employment_type as _extract_source_employment_type,
+)
+from .historical_person_source import (
+    _extract_text as _extract_source_text,
+)
 from .personal_information import BANK_FIELD, EDUCATION_FIELD
 from .personnel_attachment_archive import (
     APPROVAL_PREFIX,
@@ -723,6 +732,184 @@ def personnel_source_attachment(actor, person_id, field_id, key, *, transport=No
         return {"content": data, "name": filename}
 
 
+_HIRE_DATE_KEYS = ("入职日期", "入职时间", "到岗日期", "实际入职日期")
+_PROBATION_START_KEYS = ("试用期开始日期", "试用开始日期", "试用期起始日期")
+_STAGE_KEYS = ("人员阶段", "试用阶段", "试用状态", "在职阶段", "状态阶段")
+_EMP_TYPE_KEYS = ("用工类型", "员工类型", "人员类型", "聘用类型")
+_RESIGNATION_DATE_KEYS = (
+    "最后工作日",
+    "离职日期",
+    "实际离职日期",
+    "离职时间",
+    "离职生效日期",
+    "停用日期",
+)
+
+
+def _snapshot_value(snapshot, keys):
+    if not isinstance(snapshot, dict):
+        return None
+    for key in keys:
+        if key in snapshot and snapshot[key] not in (None, "", []):
+            return snapshot[key]
+    canonical_targets = {_canonical_field_name(key) for key in keys}
+    for name, value in snapshot.items():
+        if value not in (None, "", []) and _canonical_field_name(name) in canonical_targets:
+            return value
+    return None
+
+
+def _extract_snapshot_resignation_date(snapshot):
+    return _extract_source_date(_snapshot_value(snapshot, _RESIGNATION_DATE_KEYS))
+
+
+def _extract_snapshot_probation_status(snapshot):
+    from modules.hr.models import Person
+
+    raw = _extract_source_text(_snapshot_value(snapshot, _STAGE_KEYS))
+    if not raw:
+        return None
+    text = raw.strip()
+    upper = text.upper()
+    if upper == "PROBATION" or "试用" in text or "待转正" in text or "未转正" in text:
+        return Person.ProbationStatus.PROBATION
+    if upper == "REGULAR" or "转正" in text or "正式" in text:
+        return Person.ProbationStatus.REGULAR
+    return None
+
+
+def _extract_snapshot_employment_type(snapshot):
+    from modules.hr.use_cases.employment_types import normalize_onboarding_employment_type
+
+    raw = _extract_source_text(_snapshot_value(snapshot, _EMP_TYPE_KEYS))
+    if raw:
+        canonical = normalize_onboarding_employment_type(raw)
+        if canonical:
+            return canonical
+        extracted = _extract_source_employment_type({"用工类型": raw})
+        if extracted:
+            return extracted
+    stage_raw = _extract_source_text(_snapshot_value(snapshot, _STAGE_KEYS))
+    if stage_raw:
+        canonical = normalize_onboarding_employment_type(stage_raw)
+        if canonical:
+            return canonical
+        if "实习" in stage_raw:
+            return "INTERN"
+        if "返聘" in stage_raw or "劳务" in stage_raw:
+            return "REEMPLOYED"
+    return None
+
+
+def _extract_snapshot_person_facts(snapshot):
+    probation_start = _extract_source_date(_snapshot_value(snapshot, _PROBATION_START_KEYS))
+    hire_date = _extract_source_date(_snapshot_value(snapshot, _HIRE_DATE_KEYS)) or probation_start
+    return {
+        "hire_date": hire_date,
+        "probation_start_date": probation_start,
+        "employment_type": _extract_snapshot_employment_type(snapshot),
+        "probation_status": _extract_snapshot_probation_status(snapshot),
+        "resignation_date": _extract_snapshot_resignation_date(snapshot),
+    }
+
+
+def _sync_person_fields_from_snapshots(person_snapshots, *, now):
+    """把飞书主库已核实事实幂等补齐到 Person，不覆盖 MMOS 内已确认流程事实。"""
+    from modules.hr.models import PendingOnboarding, Person, PersonnelChange, ProbationConversion
+
+    if not person_snapshots:
+        return
+    person_ids = [person.pk for person, _ in person_snapshots]
+    applied_probation_ids = set(
+        ProbationConversion.objects.filter(person_id__in=person_ids, status="APPLIED").values_list(
+            "person_id", flat=True
+        )
+    ) | set(
+        PersonnelChange.objects.filter(
+            person_id__in=person_ids,
+            change_type="PROBATION_CONVERSION",
+            status__in=["APPLIED", "COMPENSATION_REQUIRED"],
+        ).values_list("person_id", flat=True)
+    )
+    probation_change_ids = set(
+        PersonnelChange.objects.filter(
+            person_id__in=person_ids,
+            change_type="PROBATION_CONVERSION",
+        ).values_list("person_id", flat=True)
+    )
+    onboarding_person_ids = set(
+        PendingOnboarding.objects.filter(person_id__in=person_ids).values_list(
+            "person_id", flat=True
+        )
+    )
+    updated_people = []
+    changed_field_names = set()
+    for person, snapshot in person_snapshots:
+        facts = _extract_snapshot_person_facts(snapshot)
+        had_hire_date = person.hire_date is not None
+        person_changed = []
+        if person.hire_date is None and facts["hire_date"] is not None:
+            person.hire_date = facts["hire_date"]
+            person_changed.append("hire_date")
+        if person.probation_start_date is None and facts["probation_start_date"] is not None:
+            person.probation_start_date = facts["probation_start_date"]
+            person_changed.append("probation_start_date")
+        extracted_type = facts["employment_type"]
+        if extracted_type:
+            current_type = (person.employment_type or "").strip()
+            if not current_type or (
+                current_type == "FULL_TIME"
+                and extracted_type != "FULL_TIME"
+                and person.pk not in onboarding_person_ids
+                and not had_hire_date
+            ):
+                person.employment_type = extracted_type
+                person_changed.append("employment_type")
+        extracted_probation = facts["probation_status"]
+        if (
+            extracted_probation
+            in (Person.ProbationStatus.PROBATION, Person.ProbationStatus.REGULAR)
+            and person.pk not in applied_probation_ids
+        ):
+            if person.probation_status == Person.ProbationStatus.UNKNOWN:
+                person.probation_status = extracted_probation
+                person_changed.append("probation_status")
+            elif (
+                extracted_probation == Person.ProbationStatus.REGULAR
+                and person.probation_status == Person.ProbationStatus.PROBATION
+                and person.pk not in probation_change_ids
+                and person.pk not in onboarding_person_ids
+            ):
+                person.probation_status = Person.ProbationStatus.REGULAR
+                person_changed.append("probation_status")
+        if person_changed:
+            person.updated_at = now
+            updated_people.append(person)
+            changed_field_names.update(person_changed)
+    if updated_people:
+        changed_field_names.add("updated_at")
+        Person.objects.bulk_update(updated_people, sorted(changed_field_names), batch_size=500)
+
+
+def personnel_snapshot_resignation_dates(person_ids):
+    """读取已核实飞书人员主库快照中的历史离职日期（仅用于无 MMOS 审批记录的老员工兜底）。"""
+    if not person_ids:
+        return {}
+    rows = FeishuPersonnelSourceSnapshot.objects.filter(
+        source=SOURCE,
+        state=FeishuPersonnelSourceSnapshot.State.AVAILABLE,
+        person_id__in=person_ids,
+        last_success_at__isnull=False,
+        employee_no_snapshot=F("person__employee_no"),
+    ).values_list("person_id", "snapshot")
+    dates = {}
+    for person_id, snapshot in rows:
+        dt = _extract_snapshot_resignation_date(snapshot)
+        if dt is not None:
+            dates[person_id] = dt
+    return dates
+
+
 @sensitive_variables()
 def refresh_personnel_source(actor, person_id, *, transport=None):
     person = _person(actor, person_id)
@@ -775,6 +962,7 @@ def refresh_personnel_source(actor, person_id, *, transport=None):
             row.last_success_at = attempted_at
             row.failure_reason = ""
             _reserve_master_attachments(row)
+            _sync_person_fields_from_snapshots([(person, row.snapshot)], now=attempted_at)
         else:
             row.state = FeishuPersonnelSourceSnapshot.State.FAILED
             row.failure_reason = reason
@@ -906,7 +1094,16 @@ def sync_all_personnel_sources(actor=None, *, transport=None):
             "ambiguous": 0,
             "synced_at": attempted_at,
         }
-    people = list(people_qs.only("pk", "employee_no").order_by("pk"))
+    people = list(
+        people_qs.only(
+            "pk",
+            "employee_no",
+            "hire_date",
+            "probation_start_date",
+            "employment_type",
+            "probation_status",
+        ).order_by("pk")
+    )
     existing = {
         row.person_id: row
         for row in FeishuPersonnelSourceSnapshot.objects.filter(
@@ -918,6 +1115,7 @@ def sync_all_personnel_sources(actor=None, *, transport=None):
     to_update = []
     previous_changed_rows = []
     changed_rows = []
+    matched_person_snapshots = []
     synced = 0
     unmatched = 0
     ambiguous = 0
@@ -952,6 +1150,7 @@ def sync_all_personnel_sources(actor=None, *, transport=None):
 
         synced += 1
         safe_snapshot = _json_safe(record["fields"])
+        matched_person_snapshots.append((person, safe_snapshot))
         record_id = record["source_record_id"]
         if row is None:
             new_row = FeishuPersonnelSourceSnapshot(
@@ -1028,6 +1227,7 @@ def sync_all_personnel_sources(actor=None, *, transport=None):
             )
         for row in changed_rows:
             _reserve_master_attachments(row)
+        _sync_person_fields_from_snapshots(matched_person_snapshots, now=attempted_at)
         if actor is not None:
             from modules.audit.services import record_business_operation
 

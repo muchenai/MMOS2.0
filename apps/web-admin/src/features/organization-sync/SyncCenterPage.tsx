@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { EntityListPage, PageState } from '@mmos/ui';
-import { Alert, Button, Empty, Flex, Select, Space, Table, Tabs } from 'antd';
+import { Alert, Button, DatePicker, Empty, Flex, Select, Space, Table, Tabs } from 'antd';
+import dayjs, { type Dayjs } from 'dayjs';
 import { ApiError, type Capabilities } from '../projects/api';
 import { canOperate, hasBusinessAccess } from '../projects/permissions';
 import { ResourceState } from '../projects/ResourceState';
@@ -25,6 +26,8 @@ type DirectorySyncViewState = {
   batchId?: number;
   configId?: number;
   q: string;
+  batchStatus?: string;
+  createdDates: [string, string] | null;
   offset: number;
 };
 
@@ -34,6 +37,8 @@ const DEFAULT_SYNC_VIEW: DirectorySyncViewState = {
   batchId: undefined,
   configId: undefined,
   q: '',
+  batchStatus: undefined,
+  createdDates: null,
   offset: 0,
 };
 
@@ -58,12 +63,22 @@ function normalizeSyncViewState(raw: unknown, fallback: DirectorySyncViewState):
     typeof candidate.offset === 'number' && Number.isInteger(candidate.offset) && candidate.offset >= 0
       ? candidate.offset
       : 0;
+  const batchStatus = typeof candidate.batchStatus === 'string' && candidate.batchStatus ? candidate.batchStatus : undefined;
+  const createdDates =
+    Array.isArray(candidate.createdDates) &&
+    candidate.createdDates.length === 2 &&
+    typeof candidate.createdDates[0] === 'string' &&
+    typeof candidate.createdDates[1] === 'string'
+      ? [candidate.createdDates[0], candidate.createdDates[1]] as [string, string]
+      : null;
   return {
     section,
     settingsTab,
     batchId,
     configId,
     q: typeof candidate.q === 'string' ? candidate.q : '',
+    batchStatus,
+    createdDates,
     offset,
   };
 }
@@ -84,6 +99,18 @@ export function SyncCenterPage({ capabilities, navigate }: { capabilities: Capab
   return <PageState state="forbidden" />;
 }
 
+const batchStatusOptions = [
+  { value: 'PENDING', label: '待读取' },
+  { value: 'READING', label: '读取中' },
+  { value: 'PREVIEW', label: '待确认' },
+  { value: 'CONFIRMED', label: '已确认待执行' },
+  { value: 'RUNNING', label: '导入中' },
+  { value: 'SUCCEEDED', label: '全部成功' },
+  { value: 'PARTIAL_FAILED', label: '部分失败' },
+  { value: 'FAILED', label: '失败' },
+  { value: 'CANCELLED', label: '已取消' },
+];
+
 function DirectorySyncCenter({ capabilities, navigate }: { capabilities: Capabilities; navigate: (path: string) => void }) {
   const configs = useResource(useCallback((signal: AbortSignal) => syncApi.configs(signal), []), { refreshOnPermissionsChanged: true });
   const [view, setView] = usePersistedState<DirectorySyncViewState>(
@@ -91,8 +118,16 @@ function DirectorySyncCenter({ capabilities, navigate }: { capabilities: Capabil
     DEFAULT_SYNC_VIEW,
     { normalize: normalizeSyncViewState },
   );
-  const { configId, batchId, settingsTab, section, offset, q } = view;
-  const batches = useResource(useCallback((signal: AbortSignal) => syncApi.batches(signal, offset, q), [offset, q]), { refreshOnPermissionsChanged: true });
+  const { configId, batchId, settingsTab, section, offset, q, batchStatus, createdDates } = view;
+  const createdFrom = createdDates?.[0];
+  const createdTo = createdDates?.[1];
+  const createdPickerValue: [Dayjs, Dayjs] | null =
+    createdDates ? [dayjs(createdDates[0]), dayjs(createdDates[1])] : null;
+  const batches = useResource(useCallback((signal: AbortSignal) => syncApi.batches(signal, offset, q, {
+    ...(batchStatus ? { status: batchStatus } : {}),
+    ...(createdFrom ? { created_from: createdFrom } : {}),
+    ...(createdTo ? { created_to: createdTo } : {}),
+  }), [offset, q, batchStatus, createdFrom, createdTo]), { refreshOnPermissionsChanged: true });
   const detail = useResource(useCallback((signal: AbortSignal) => batchId ? syncApi.batch(batchId, signal) : Promise.resolve(null), [batchId]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
   const handleClampBatchesPage = useCallback((nextPage: number) => {
     const nextOffset = (nextPage - 1) * 20;
@@ -178,10 +213,33 @@ function DirectorySyncCenter({ capabilities, navigate }: { capabilities: Capabil
             aria-label="搜索同步批次"
             placeholder="搜索人员或部门"
             value={q}
+            submitOnEmptyChange
             onSearch={value => setView(prev => ({ ...prev, q: value, offset: 0 }))}
-            style={{ maxWidth: 320 }}
+            style={{ width: 260, maxWidth: '100%' }}
           />
-          {q && <Button onClick={() => setView(prev => ({ ...prev, q: '', offset: 0 }))}>清除条件</Button>}
+          <Select
+            allowClear
+            aria-label="筛选同步状态"
+            placeholder="同步状态"
+            style={{ width: 150 }}
+            value={batchStatus}
+            onChange={value => setView(prev => ({ ...prev, batchStatus: value, offset: 0 }))}
+            options={batchStatusOptions}
+          />
+          <DatePicker.RangePicker
+            aria-label="筛选同步日期"
+            allowEmpty={[true, true]}
+            placeholder={['同步日期起', '同步日期止']}
+            value={createdPickerValue}
+            onChange={dates => setView(prev => ({
+              ...prev,
+              createdDates: dates?.[0] && dates?.[1] ? [dates[0].format('YYYY-MM-DD'), dates[1].format('YYYY-MM-DD')] : null,
+              offset: 0,
+            }))}
+          />
+          {(q || batchStatus || createdDates) && (
+            <Button onClick={() => setView(prev => ({ ...prev, q: '', batchStatus: undefined, createdDates: null, offset: 0 }))}>重置</Button>
+          )}
         </Space>
         {!batches.data ? <ResourceState error={batches.error} reload={batches.reload} /> : <>
           <Table sticky rowKey="id" dataSource={batches.data} pagination={false} scroll={{ x: 650 }} columns={[

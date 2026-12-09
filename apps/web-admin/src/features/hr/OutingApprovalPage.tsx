@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Button, Descriptions, Modal, Select, Space, Table, Tag } from "antd";
+import { Alert, Button, DatePicker, Descriptions, Modal, Select, Space, Table, Tag } from "antd";
+import dayjs, { type Dayjs } from "dayjs";
 import { EntityListPage, FilterPanel } from "@mmos/ui";
 import { erpApi } from "../../shared/api/client";
 import { formatDateTime } from "../../shared/presentation/dateTime";
@@ -83,12 +84,13 @@ function OutingDetail({ id, onClose, onChanged, onDenied }: { id: number; onClos
 
 type OutingFeishuStatus = (typeof feishuStatusFilterOptions)[number];
 type OutingReadStatus = (typeof readStatusFilterOptions)[number];
-
 type OutingFiltersState = {
   offset: number;
   q: string;
   feishuStatus?: OutingFeishuStatus;
   readStatus?: OutingReadStatus;
+  occurredFrom?: string;
+  occurredTo?: string;
 };
 
 const DEFAULT_OUTING_FILTERS: OutingFiltersState = {
@@ -96,6 +98,8 @@ const DEFAULT_OUTING_FILTERS: OutingFiltersState = {
   q: "",
   feishuStatus: undefined,
   readStatus: undefined,
+  occurredFrom: undefined,
+  occurredTo: undefined,
 };
 
 const VALID_FEISHU_STATUSES = new Set<OutingFeishuStatus>(feishuStatusFilterOptions);
@@ -118,6 +122,8 @@ function normalizeOutingFilters(raw: unknown, fallback: OutingFiltersState): Out
       typeof candidate.readStatus === "string" && VALID_READ_STATUSES.has(candidate.readStatus as OutingReadStatus)
         ? (candidate.readStatus as OutingReadStatus)
         : undefined,
+    occurredFrom: typeof candidate.occurredFrom === "string" && candidate.occurredFrom ? candidate.occurredFrom : undefined,
+    occurredTo: typeof candidate.occurredTo === "string" && candidate.occurredTo ? candidate.occurredTo : undefined,
   };
 }
 
@@ -127,8 +133,15 @@ export function OutingApprovalPage() {
     DEFAULT_OUTING_FILTERS,
     { normalize: normalizeOutingFilters },
   );
-  const { offset, q, feishuStatus, readStatus } = filtersState;
+  const { offset, q, feishuStatus, readStatus, occurredFrom, occurredTo } = filtersState;
   const [detail, setDetail] = useState<number>();
+  const occurredRange: [Dayjs | null, Dayjs | null] | null =
+    occurredFrom || occurredTo
+      ? [
+          occurredFrom ? dayjs(occurredFrom) : null,
+          occurredTo ? dayjs(occurredTo) : null,
+        ]
+      : null;
   const state = useResource(useCallback((signal: AbortSignal) => result(erpApi.GET(base, {
     params: {
       query: {
@@ -137,10 +150,12 @@ export function OutingApprovalPage() {
         ...(q ? { q } : {}),
         ...(feishuStatus ? { feishu_status: feishuStatus } : {}),
         ...(readStatus ? { status: readStatus } : {}),
+        ...(occurredFrom ? { occurred_from: occurredFrom } : {}),
+        ...(occurredTo ? { occurred_to: occurredTo } : {}),
       },
     },
     signal,
-  })), [offset, q, feishuStatus, readStatus]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
+  })), [offset, q, feishuStatus, readStatus, occurredFrom, occurredTo]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
   const currentPage = Math.floor(offset / 20) + 1;
   const handleClampPage = useCallback((nextPage: number) => {
     const nextOffset = (nextPage - 1) * 20;
@@ -153,7 +168,7 @@ export function OutingApprovalPage() {
     window.addEventListener(PERMISSIONS_CHANGED_EVENT, close);
     return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, close);
   }, []);
-  const hasFilters = Boolean(q || feishuStatus || readStatus);
+  const hasFilters = Boolean(q || feishuStatus || readStatus || occurredFrom || occurredTo);
   const filters = <div className="hr-approval-filters"><FilterPanel onClear={hasFilters ? resetFilters : undefined}>
     <ControlledSearchInput
       aria-label="搜索外出审批"
@@ -163,6 +178,20 @@ export function OutingApprovalPage() {
       trim={false}
       submitOnEmptyChange
       onSearch={value => setFiltersState(prev => ({ ...prev, q: value, offset: 0 }))}
+    />
+    <DatePicker.RangePicker
+      aria-label="外出日期"
+      allowEmpty={[true, true]}
+      placeholder={["外出日期起", "外出日期止"]}
+      value={occurredRange}
+      onChange={dates => {
+        setFiltersState(prev => ({
+          ...prev,
+          occurredFrom: dates?.[0]?.format("YYYY-MM-DD"),
+          occurredTo: dates?.[1]?.format("YYYY-MM-DD"),
+          offset: 0,
+        }));
+      }}
     />
     <Select
       aria-label="飞书审批状态"

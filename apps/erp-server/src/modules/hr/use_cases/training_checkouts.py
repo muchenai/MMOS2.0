@@ -415,8 +415,31 @@ def _checkout_row(checkout, actor):
     }
 
 
-def training_checkout_page(actor, *, page=1, page_size=20):
+def training_checkout_page(
+    actor,
+    *,
+    page=1,
+    page_size=20,
+    q="",
+    submitted_from=None,
+    submitted_to=None,
+    intention="",
+    match_state="",
+    project="",
+    training_location="",
+):
     from .formal_candidate_queries import _candidate_query
+
+    if page < 1 or not 1 <= page_size <= 100:
+        raise HttpError(422, "分页参数无效")
+    if submitted_from and submitted_to and submitted_from > submitted_to:
+        raise HttpError(422, "提交日期起点不能晚于终点")
+    intention_val = (intention or "").strip()
+    if intention_val and intention_val not in {"participate", "decline"}:
+        raise HttpError(422, "无效的培训意向筛选")
+    match_val = (match_state or "").strip()
+    if match_val and match_val not in {"matched", "pending"}:
+        raise HttpError(422, "无效的关联结果筛选")
 
     rows, scope = _candidate_query(actor)
     checkouts = TrainingCheckout.objects.filter(candidate_id__in=rows.values("pk"))
@@ -424,29 +447,102 @@ def training_checkout_page(actor, *, page=1, page_size=20):
         checkouts = TrainingCheckout.objects.filter(
             Q(candidate_id__in=rows.values("pk")) | Q(candidate__isnull=True)
         )
+
+    option_rows = list(checkouts.values_list("candidate__details__project", "training_location"))
+    projects = sorted({p for p, _ in option_rows if isinstance(p, str) and p.strip()})
+    locations = sorted({loc for _, loc in option_rows if isinstance(loc, str) and loc.strip()})
+
+    term = (q or "").strip()
+    if term:
+        checkouts = checkouts.filter(Q(name__icontains=term) | Q(phone__icontains=term))
+    if submitted_from:
+        checkouts = checkouts.filter(business_date__gte=submitted_from)
+    if submitted_to:
+        checkouts = checkouts.filter(business_date__lte=submitted_to)
+    if intention_val:
+        checkouts = checkouts.filter(intention=intention_val)
+    if match_val:
+        checkouts = checkouts.filter(match_state=match_val)
+    project_val = (project or "").strip()
+    if project_val:
+        checkouts = checkouts.filter(candidate__details__project=project_val)
+    location_val = (training_location or "").strip()
+    if location_val:
+        checkouts = checkouts.filter(training_location=location_val)
+
     return {
         "total": checkouts.count(),
         "can_resolve": training_permission(actor, "hr.review_training_checkout"),
+        "filter_options": {
+            "projects": projects,
+            "training_locations": locations,
+        },
         "items": [
             _checkout_row(row, actor)
             for row in checkouts.select_related("candidate__formal_source").order_by(
-                "-submitted_at"
+                "-submitted_at", "-pk"
             )[(page - 1) * page_size : page * page_size]
         ],
     }
 
 
-def arrival_candidate_page(actor, *, day, unsigned=False):
+def arrival_candidate_page(
+    actor,
+    *,
+    day=None,
+    unsigned=False,
+    q="",
+    project="",
+    recruiter="",
+    first_day_status="",
+):
     from .formal_candidate_queries import _candidate_query
 
+    if day is None:
+        day = timezone.now().astimezone(BUSINESS_TZ).date()
     rows, _ = _candidate_query(actor)
     rows = rows.filter(pk__in=arrival_candidates(day).values("pk"))
     if unsigned:
         rows = rows.exclude(training_checkouts__match_state="matched")
+
+    option_rows = list(
+        rows.values_list("details__project", "details__recruiter", "details__first_day_status")
+    )
+    projects = sorted({p for p, _, _ in option_rows if isinstance(p, str) and p.strip()})
+    recruiters = sorted({r for _, r, _ in option_rows if isinstance(r, str) and r.strip()})
+    statuses = sorted(
+        {(s.strip() if isinstance(s, str) and s.strip() else "待确定") for _, _, s in option_rows}
+    )
+
+    term = (q or "").strip()
+    if term:
+        rows = rows.filter(
+            Q(details__name__icontains=term)
+            | Q(details__role__icontains=term)
+            | Q(details__recruitment_number__icontains=term)
+        )
+    project_val = (project or "").strip()
+    if project_val:
+        rows = rows.filter(details__project=project_val)
+    recruiter_val = (recruiter or "").strip()
+    if recruiter_val:
+        rows = rows.filter(details__recruiter=recruiter_val)
+    status_val = (first_day_status or "").strip()
+    if status_val:
+        if status_val in {"待确定", "__empty__"}:
+            rows = rows.filter(
+                Q(details__first_day_status="待确定")
+                | Q(details__first_day_status="")
+                | Q(details__first_day_status__isnull=True)
+            )
+        else:
+            rows = rows.filter(details__first_day_status=status_val)
+
     items = [
         {
             "id": c.pk,
             "name": c.details.get("name"),
+            "recruitment_number": c.details.get("recruitment_number"),
             "project": c.details.get("project"),
             "project_owner": c.formal_source.snapshot.get("project_owner"),
             "recruiter": c.details.get("recruiter"),
@@ -456,4 +552,13 @@ def arrival_candidate_page(actor, *, day, unsigned=False):
         }
         for c in rows.select_related("formal_source").order_by("pk")
     ]
-    return {"day": day, "total": len(items), "items": items}
+    return {
+        "day": day,
+        "total": len(items),
+        "filter_options": {
+            "projects": projects,
+            "recruiters": recruiters,
+            "first_day_statuses": statuses,
+        },
+        "items": items,
+    }

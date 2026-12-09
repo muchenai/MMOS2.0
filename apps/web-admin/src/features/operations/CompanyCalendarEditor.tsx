@@ -28,10 +28,14 @@ function normalizeCalendarView(raw: unknown, fallback: CalendarViewState): Calen
 export function CompanyCalendarEditor({ companies }: { companies: SourceOptions["companies"] }) {
   const [calendarView, setCalendarView] = usePersistedState<CalendarViewState>(
     "org.companyCalendar",
-    () => ({ companyId: undefined, month: dayjs().format("YYYY-MM") }),
+    () => ({ companyId: companies.length === 1 ? companies[0].id : undefined, month: dayjs().format("YYYY-MM") }),
     { normalize: normalizeCalendarView },
   );
-  const companyId = companies.some((item) => item.id === calendarView.companyId) ? calendarView.companyId : undefined;
+  const companyId = companies.some((item) => item.id === calendarView.companyId)
+    ? calendarView.companyId
+    : companies.length === 1
+      ? companies[0].id
+      : undefined;
   const month = calendarView.month;
   const setCompanyId = (value: number | undefined) => setCalendarView((prev) => ({ ...prev, companyId: value }));
   const setMonth = (value: string) => setCalendarView((prev) => ({ ...prev, month: value }));
@@ -44,7 +48,7 @@ export function CompanyCalendarEditor({ companies }: { companies: SourceOptions[
     <Alert type="info" showIcon title="明确维护公司工作日历" description="未登记日期保持缺失；人工维护优先。" />
     <Space wrap><Select aria-label="日历所属公司" value={companyId} onChange={setCompanyId} placeholder="请选择公司" style={{ minWidth: 240 }} options={companies.map((item) => ({ value: item.id, label: item.label }))} /><DatePicker aria-label="日历月份" picker="month" format="YYYY-MM" value={dayjs(`${month}-01`)} allowClear={false} onChange={(value) => { if (value) setMonth(value.format("YYYY-MM")); }} /></Space>
     {companyId === undefined ? <Alert type="info" title="请选择日历所属公司" /> : <>
-      <CompanyCalendarAutomation key={`annual:${companyId}:${month.slice(0, 4)}:${manualRevision}`} companyId={companyId} year={Number(month.slice(0, 4))} onApplied={() => setCalendarRevision((value) => value + 1)} onDenied={deny} />
+      <CompanyCalendarAutomation key={`annual:${companyId}:${month.slice(0, 4)}`} companyId={companyId} year={Number(month.slice(0, 4))} manualRevision={manualRevision} onApplied={() => setCalendarRevision((value) => value + 1)} onDenied={deny} />
       <CalendarMonth key={`${companyId}:${month}:${calendarRevision}`} companyId={companyId} month={month} onDenied={deny} onSaved={() => setManualRevision((value) => value + 1)} />
     </>}
   </div>;
@@ -68,23 +72,20 @@ function CalendarMonth({ companyId, month, onDenied, onSaved }: { companyId: num
   });
   const save = (working: boolean) => {
     const snapshot = selected.map((key) => days.find((row) => row.day === String(key))).filter((row) => row !== undefined);
-    void mutation.run(async () => {
-      const failed: string[] = [];
-      let saved = 0;
-      for (const row of snapshot) {
-        try { await sourceApi.saveDay({ company_id: companyId, day: row.day, is_working_day: working, version: row.version }); saved++; }
-        catch (error) {
-          if (error instanceof ApiError && [401, 403, 404].includes(error.status)) throw error;
-          failed.push(row.day);
-        }
-      }
-      return { saved, failed };
-    }, ({ saved, failed }) => {
-      setSelected(failed);
-      setNotice({ message: `已保存 ${saved} 天${failed.length ? `；${failed.length} 天保存失败，请核对最新版本后重试：${failed.join("、")}` : "，公司日历已更新。"}`, failed: failed.length > 0 });
-      state.reload();
-      if (saved) onSaved();
-    });
+    if (!snapshot.length) return;
+    setNotice(undefined);
+    void mutation.run(
+      () => sourceApi.saveDaysBatch({
+        company_id: companyId,
+        items: snapshot.map((row) => ({ day: row.day, is_working_day: working, version: row.version })),
+      }),
+      (result) => {
+        setSelected([]);
+        setNotice({ message: `已保存 ${result.saved} 天，公司日历已更新。`, failed: false });
+        state.reload();
+        if (result.saved) onSaved();
+      },
+    );
   };
   return <>
     {notice && <Alert showIcon type={notice.failed ? "warning" : "success"} title={notice.message} />}

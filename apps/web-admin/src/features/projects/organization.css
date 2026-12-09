@@ -35,6 +35,27 @@
   overflow-y: auto;
 }
 
+.org-tree-node--matched {
+  color: #1677ff;
+  font-weight: 600;
+}
+
+.org-departments-table .erp-code-value {
+  white-space: nowrap;
+}
+
+.org-positions-toolbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.org-positions-toolbar .erp-filter-panel {
+  flex: 1 1 auto;
+}
+
 .org-table-panel {
   flex: 1;
   min-width: 0;

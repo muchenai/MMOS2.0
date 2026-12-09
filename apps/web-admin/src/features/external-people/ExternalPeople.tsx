@@ -137,7 +137,7 @@ export function ExternalPeoplePage({ navigate }: { navigate: (path: string) => v
     }}>重置筛选</Button>
     <Button onClick={state.reload} loading={state.loading}>刷新名单</Button>
     {state.data && !state.loading && !state.error && <Typography.Text type="secondary">
-      {query.current_only ? "当前在项" : "参与历史"} · 共 {state.data.count} 人
+      {current_only ? "当前在项" : "参与历史"} · 共 {state.data.count} 人
     </Typography.Text>}
   </FilterPanel>}>
     {state.data && state.error && <Alert type="warning" title="名单刷新失败，显示上次结果"

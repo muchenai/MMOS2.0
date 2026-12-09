@@ -12,7 +12,14 @@ const api = vi.hoisted(() => ({ candidateDetail: vi.fn(), issueOnboardingMateria
 
 vi.mock("./api", () => ({ hrApi: api }));
 vi.mock("./LocalCandidateTraining", () => ({
-  CandidateTrainingPanel: () => <div>培训操作区</div>,
+  CandidateTrainingPanel: ({ saved }: { saved: () => void }) => (
+    <div>
+      <span>培训操作区</span>
+      <button type="button" onClick={saved}>
+        触发本地保存
+      </button>
+    </div>
+  ),
 }));
 vi.mock("./TrainingScopeDialog", () => ({ TrainingScopeDialog: () => null }));
 vi.mock("./SubmittedMaterialDialog", () => ({ SubmittedMaterialDialog: () => null }));
@@ -40,7 +47,11 @@ it("renders the seven document groups and returns to the candidate register", as
   expect(screen.getByText("合成样本大学")).toBeVisible();
   expect(screen.getByText("日语N1")).toBeVisible();
   expect(screen.getByRole("link", { name: "合成简历.pdf" })).toHaveAttribute("href", expect.stringContaining("/api/v1/hr/candidates/42/attachments/"));
-  expect(api.candidateDetail).toHaveBeenCalledWith(42, expect.any(AbortSignal), true);
+  expect(api.candidateDetail).toHaveBeenCalledWith(42, expect.any(AbortSignal), false);
+  fireEvent.click(screen.getByRole("button", { name: "触发本地保存" }));
+  await waitFor(() =>
+    expect(api.candidateDetail).toHaveBeenLastCalledWith(42, expect.any(AbortSignal), false),
+  );
   fireEvent.click(screen.getByRole("button", { name: "返回候选人库" }));
   expect(navigate).toHaveBeenCalledWith("/hr/candidates");
 });
@@ -164,4 +175,47 @@ it.each([
   </ConfigProvider></AppProviders>);
   expect((await screen.findAllByText(expectedLabel)).length).toBeGreaterThanOrEqual(1);
   expect(screen.queryByText("待项目签退")).not.toBeInTheDocument();
+});
+
+it("renders a Skeleton while loading and keeps content visible during explicit live refresh", async () => {
+  let resolveLive!: (value: typeof candidate) => void;
+  const pendingLive = new Promise<typeof candidate>((resolve) => {
+    resolveLive = resolve;
+  });
+  let resolveInitial!: (value: typeof candidate) => void;
+  api.candidateDetail
+    .mockImplementationOnce(
+      () =>
+        new Promise<typeof candidate>((resolve) => {
+          resolveInitial = resolve;
+        }),
+    )
+    .mockImplementationOnce(() => pendingLive);
+
+  const { container } = render(
+    <AppProviders>
+      <ConfigProvider theme={{ token: { motion: false } }}>
+        <CandidateDetailPage id={42} navigate={vi.fn()} />
+      </ConfigProvider>
+    </AppProviders>,
+  );
+
+  expect(container.querySelector(".ant-skeleton")).toBeInTheDocument();
+  expect(screen.queryByText("正在读取候选人详情…")).not.toBeInTheDocument();
+
+  resolveInitial(candidate);
+  expect(await screen.findByText("合成样本大学")).toBeVisible();
+  expect(api.candidateDetail).toHaveBeenCalledWith(42, expect.any(AbortSignal), false);
+
+  const refreshButton = screen.getByRole("button", { name: "刷新来源资料" });
+  fireEvent.click(refreshButton);
+
+  expect(api.candidateDetail).toHaveBeenLastCalledWith(42, expect.any(AbortSignal), true);
+  expect(screen.getByText("合成样本大学")).toBeVisible();
+
+  resolveLive({
+    ...candidate,
+    source_read: { state: "live", read_at: "2026-12-08T10:00:00+08:00", error_code: null },
+  });
+  expect(await screen.findByText("本次读取成功")).toBeVisible();
 });

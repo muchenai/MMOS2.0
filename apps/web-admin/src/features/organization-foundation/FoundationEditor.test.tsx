@@ -134,3 +134,29 @@ it('shows 请选择 validation messages for select fields when creating a positi
   expect(screen.queryByText('请输入所属部门')).not.toBeInTheDocument();
   expect(screen.queryByText('请输入有效性模式')).not.toBeInTheDocument();
 });
+
+it('debounces manager search by 300ms, passes selected_user_id, and keeps Save enabled while loading', async () => {
+  let resolvePendingManagers: (value: unknown) => void = () => undefined;
+  get.mockImplementation((path: string) => {
+    if (path.endsWith('/manager-options')) {
+      return new Promise(resolve => { resolvePendingManagers = resolve; });
+    }
+    return Promise.resolve(ok([]));
+  });
+  render(<AppProviders><FoundationEditor {...callbacks} kind="department" department={{ ...row, manager_user_id: 77 }} canSetStatus={false} /></AppProviders>);
+  await waitFor(() => expect(get).toHaveBeenCalledWith(
+    '/api/v1/organization/structure/manager-options',
+    expect.objectContaining({ params: { query: expect.objectContaining({ selected_user_id: 77, company_id: 1, department_id: 2 }) } }),
+  ));
+  expect(screen.getByRole('button', { name: /^保\s*存$/ })).toBeEnabled();
+  resolvePendingManagers(ok([{ person_id: 50, employee_no: 'E050', name: '张经理', user_id: 77 }]));
+
+  const select = await screen.findByRole('combobox', { name: '部门经理账号' });
+  const callsBeforeSearch = get.mock.calls.length;
+  fireEvent.change(select, { target: { value: '张' } });
+  fireEvent.change(select, { target: { value: '张经' } });
+  expect(get).toHaveBeenCalledTimes(callsBeforeSearch);
+
+  await waitFor(() => expect(get).toHaveBeenCalledTimes(callsBeforeSearch + 1), { timeout: 2000 });
+  expect(get.mock.lastCall?.[1].params.query.search).toBe('张经');
+});

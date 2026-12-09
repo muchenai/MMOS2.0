@@ -255,3 +255,65 @@ it('translates NO_RECORD status and all attendance failure codes into Chinese wi
   expect(screen.getByText('无打卡记录')).toBeVisible();
   expect(screen.queryByText(/attendance_|NO_RECORD/)).toBeNull();
 });
+
+it('renders full monthly attendance summary fields and multi-segment punch locations cleanly', async () => {
+  vi.mocked(hrApi.personAttendance).mockResolvedValue({
+    can_refresh: false,
+    state: 'AVAILABLE',
+    month: '2026-11',
+    total_hours: '160.000',
+    total_days: '20.000',
+    raw_total_hours: '160',
+    raw_total_days: '20',
+    summary: {
+      actual_days: '20',
+      required_days: '21',
+      leave_hours: '4',
+      overtime_hours: '6',
+      late_count: '1',
+      early_count: '1',
+      lack_count: '1',
+      absent_days: '0',
+    },
+    read_at: '2026-11-30T10:00:00+08:00',
+    source: 'FEISHU_PERSONAL_ATTENDANCE',
+    failure_reason: null,
+    last_attempt_at: '2026-11-30T10:00:00+08:00',
+    last_success_at: '2026-11-30T10:00:00+08:00',
+    daily: [
+      {
+        date: '2026-11-01',
+        status: 'Early',
+        values: {
+          hours: '7.500',
+          note: '下午提前签退',
+          segments: [
+            {
+              check_in_at: '2026-11-01T09:00:00+08:00',
+              check_in_result: 'Normal',
+              check_in_location: '渝中办公室',
+              check_out_at: '2026-11-01T12:00:00+08:00',
+              check_out_result: 'Normal',
+            },
+            {
+              check_in_at: '2026-11-01T13:30:00+08:00',
+              check_in_result: 'Normal',
+              check_out_at: '2026-11-01T17:30:00+08:00',
+              check_out_result: 'Early',
+            },
+          ],
+        },
+      },
+    ],
+    history: [],
+  });
+
+  render(<PersonAttendanceRecords personId={7} />);
+  expect(await screen.findByText('21 天')).toBeVisible();
+  expect(screen.getByText('20 天')).toBeVisible();
+  expect(screen.getByText('4 小时')).toBeVisible();
+  expect(screen.getByText('6 小时')).toBeVisible();
+  expect(screen.getAllByText('1 次')).toHaveLength(3);
+  expect(screen.getByText('0 天')).toBeVisible();
+  expect(screen.getByText(/第1段.*渝中办公室.*第2段.*早退.*工时 7\.500 小时.*下午提前签退/)).toBeVisible();
+});

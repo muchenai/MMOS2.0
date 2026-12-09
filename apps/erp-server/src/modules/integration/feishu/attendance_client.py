@@ -51,7 +51,7 @@ class FeishuAttendanceClient:
                 "end_date": int(end_date.strftime("%Y%m%d")),
                 "user_ids": [user_id],
                 "need_history": True,
-                "current_group_only": True,
+                "current_group_only": False,
                 "user_id": user_id,
             },
         )

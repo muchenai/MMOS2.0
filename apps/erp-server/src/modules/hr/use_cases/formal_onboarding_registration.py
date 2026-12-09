@@ -388,6 +388,7 @@ def _create_profile(row, actor, facts):
     targets = facts.targets
     department = targets["department"]
     training_start = confirmed_candidate_dates(facts.candidate)
+    employment_type = _preparation_facts(row)["employment_type"] or ""
     person = Person.objects.create(
         employee_no=facts.reservation.employee_no,
         name=facts.candidate.formal_source.snapshot["name"].strip(),
@@ -398,7 +399,12 @@ def _create_profile(row, actor, facts):
         probation_start_date=training_start,
         first_work_date=training_start,
         special_plans=special_plan_labels(facts.candidate.details.get("training_plan")) or [],
-        employment_type=_preparation_facts(row)["employment_type"] or "",
+        employment_type=employment_type,
+        probation_status=(
+            Person.ProbationStatus.PROBATION
+            if employment_type == "FULL_TIME"
+            else Person.ProbationStatus.UNKNOWN
+        ),
         employment_status=Person.EmploymentStatus.PENDING_ONBOARDING,
     )
     transfer_formal_number(facts.reservation, source_key=facts.candidate.source_key, person=person)

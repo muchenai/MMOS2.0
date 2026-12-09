@@ -65,13 +65,13 @@ class DashboardFact:
 
 @dataclass(frozen=True)
 class ResignationFact:
-    """已通过且未撤销审批对应的一条离职结果；人员三方一致后才会进入统计。"""
+    """已通过且未撤销审批或已核实历史来源对应的一条离职结果。"""
 
     person_id: int
     last_working_date: date
-    change_id: int
-    evidence_id: int
-    source_type: Literal["RESIGNATION", "RESIGNATION_SCHEDULED"]
+    change_id: int | None
+    evidence_id: int | None
+    source_type: Literal["RESIGNATION", "RESIGNATION_SCHEDULED", "FEISHU_PERSONNEL_SOURCE"]
     source_version: int | None
     # 同一审批多条结果时的取舍顺序：已生效优先，其次结果版本，最后变动编号。
     rank: tuple[int, int, int]
@@ -271,7 +271,7 @@ def _verified_hire_date(person):
     hire_date = dashboard_field_sources()["hire_date"]
     if isinstance(hire_date, FieldSource) and hire_date.status != "VERIFIED":
         return None
-    return person.hire_date
+    return person.hire_date or person.probation_start_date
 
 
 def _cycle_start(person, assignment, business_day):
@@ -489,6 +489,30 @@ def _collect_resignations(people_by_id):
                 )
             )
 
+    mmos_resigned_ids = {item.person_id for item in chosen}
+    left_without_mmos = [
+        pk
+        for pk, person in people_by_id.items()
+        if person.employment_status == Person.EmploymentStatus.LEFT and pk not in mmos_resigned_ids
+    ]
+    if left_without_mmos:
+        from modules.integration import services as integration_services
+
+        for person_id, leave_date in integration_services.personnel_snapshot_resignation_dates(
+            left_without_mmos
+        ).items():
+            chosen.append(
+                ResignationFact(
+                    person_id=person_id,
+                    last_working_date=leave_date,
+                    change_id=None,
+                    evidence_id=None,
+                    source_type="FEISHU_PERSONNEL_SOURCE",
+                    source_version=None,
+                    rank=(0, 0, 0),
+                )
+            )
+
     chosen.sort(key=lambda item: (item.person_id, item.last_working_date, item.rank), reverse=True)
     latest: dict[int, ResignationFact] = {}
     unique_rows: list[ResignationFact] = []
@@ -582,7 +606,8 @@ def _build_facts(sources: DashboardSources, date_from: date, date_to: date, toda
                 source_id=person.pk,
             )
             continue
-        if person.employment_status in active_statuses and person.hire_date is None:
+        verified_hire_date = _verified_hire_date(person)
+        if person.employment_status in active_statuses and verified_hire_date is None:
             _issue(
                 issues,
                 "hire_date_missing",
@@ -605,7 +630,6 @@ def _build_facts(sources: DashboardSources, date_from: date, date_to: date, toda
                 source_type="PERSON",
                 source_id=person.pk,
             )
-        verified_hire_date = _verified_hire_date(person)
         excluded_from_active = (
             (person.employment_status == Person.EmploymentStatus.LEFT and last_working_date is None)
             or (last_working_date is not None and last_working_date < date_to)
@@ -645,17 +669,17 @@ def _build_facts(sources: DashboardSources, date_from: date, date_to: date, toda
                 )
             )
 
-        if person.hire_date is not None and date_from <= person.hire_date <= date_to:
-            assignment = _assignment_for_day(person_assignments, person.hire_date)
-            values, attribution = _attributed_values(assignment, person, person.hire_date, today)
+        if verified_hire_date is not None and date_from <= verified_hire_date <= date_to:
+            assignment = _assignment_for_day(person_assignments, verified_hire_date)
+            values, attribution = _attributed_values(assignment, person, verified_hire_date, today)
             facts.append(
                 DashboardFact(
                     person_id=person.pk,
                     employee_no=person.employee_no,
                     name=person.name,
                     event_type="HIRE",
-                    business_date=person.hire_date,
-                    cycle_start=person.hire_date,
+                    business_date=verified_hire_date,
+                    cycle_start=verified_hire_date,
                     **values,
                     source_type="PERSON_HIRE_DATE",
                     attribution=attribution,

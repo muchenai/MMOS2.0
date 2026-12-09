@@ -16,27 +16,57 @@ vi.mock('../../shared/api/client', () => ({
 vi.mock('@mmos/api-client', () => ({ createErpApiClient: () => ({ GET: get }) }));
 beforeEach(() => { get.mockReset(); post.mockReset(); put.mockReset(); window.sessionStorage.clear(); });
 
-it('opens the matching onboarding record from a refreshed local contract', async () => {
+it('opens the matching onboarding record from a refreshed local contract and filters server-side', async () => {
   const navigate = vi.fn();
-  const contract = { id: 12, onboarding_id: 42, recruitment_number: 'DEMO-042', person_name: '合同测试人员', task_id: 'demo-contract-42', launch_status: 'launched' };
-  get.mockResolvedValue({ data: [{ ...contract, contract_status: 'unknown' }], response: new Response() });
+  const contract = {
+    id: 12,
+    onboarding_id: 42,
+    recruitment_number: 'DEMO-042',
+    person_name: '合同测试人员',
+    contract_type: '劳动合同',
+    task_id: 'demo-contract-42',
+    launch_status: 'launched',
+  };
+  const contractPage = (items: Record<string, unknown>[]) => ({
+    items,
+    total: items.length,
+    page: 1,
+    page_size: 20,
+    filter_options: { contract_types: ['劳动合同', '实习生协议', '兼职劳务合同'] },
+  });
+  get.mockImplementation((_path: string, init?: { params?: { query?: { q?: string; contract_type?: string } } }) => {
+    const q = init?.params?.query?.q;
+    const type = init?.params?.query?.contract_type;
+    const matched = (!q || ['合同测试人员', 'DEMO-042', 'demo-contract-42'].some(v => v.includes(q))) &&
+      (!type || type === '劳动合同');
+    return Promise.resolve({
+      data: contractPage(matched ? [{ ...contract, contract_status: 'unknown' }] : []),
+      response: new Response(),
+    });
+  });
   render(<AppProviders><OnboardingContracts navigate={navigate} /></AppProviders>);
   expect(await screen.findByText('待确认')).toBeInTheDocument();
+  expect(screen.getByText('劳动合同')).toBeInTheDocument();
   const search = screen.getByRole('textbox', { name: '搜索姓名、招聘编号或签署任务编号' });
   fireEvent.change(search, { target: { value: '未知人员' } });
-  expect(screen.queryByText('DEMO-042')).not.toBeInTheDocument();
-  for (const value of ['合同测试人员', 'demo-contract-42']) {
-    fireEvent.change(search, { target: { value } });
-    expect(screen.getByText('DEMO-042')).toBeInTheDocument();
-  }
-  get.mockResolvedValue({ data: [{ ...contract, contract_status: 'signed' }], response: new Response() });
+  await waitFor(() => expect(screen.queryByText('DEMO-042')).not.toBeInTheDocument());
+  fireEvent.change(search, { target: { value: '合同测试人员' } });
+  expect(await screen.findByText('DEMO-042')).toBeInTheDocument();
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: '筛选合同类型' }));
+  fireEvent.click(await screen.findByText('实习生协议', { selector: '.ant-select-item-option-content' }));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(
+    '/api/v1/hr/onboarding-contract-samples/page',
+    expect.objectContaining({ params: expect.objectContaining({ query: expect.objectContaining({ contract_type: '实习生协议', page: 1 }) }) }),
+  ));
+  fireEvent.click(screen.getByRole('button', { name: '清除条件' }));
+  get.mockResolvedValue({ data: contractPage([{ ...contract, contract_status: 'signed' }]), response: new Response() });
   fireEvent.click(screen.getByRole('button', { name: '刷新入职合同' }));
   expect(await screen.findByText('已签署')).toBeInTheDocument();
   expect(screen.getByText('待归档')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '查看详情' }));
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '查看入职办理' }));
   expect(navigate).toHaveBeenCalledWith('/hr/onboarding/42');
-  expect(get.mock.calls.map(([path]) => path)).toEqual(Array(2).fill('/api/v1/hr/onboarding-contract-samples'));
+  expect(get.mock.calls.every(([path]) => path === '/api/v1/hr/onboarding-contract-samples/page')).toBe(true);
 });
 
 it('shows the original PDF link only when the server grants access', async () => {
@@ -44,12 +74,19 @@ it('shows the original PDF link only when the server grants access', async () =>
     id: 12, onboarding_id: 42, person_name: '归档人员', launch_status: 'launched',
     contract_status: 'signed', archive_status: 'archived',
   };
-  get.mockResolvedValue({ data: [{ ...contract, can_view_original: false }], response: new Response() });
+  const pageData = (canView: boolean) => ({
+    items: [{ ...contract, can_view_original: canView }],
+    total: 1,
+    page: 1,
+    page_size: 20,
+    filter_options: { contract_types: ['劳动合同'] },
+  });
+  get.mockResolvedValue({ data: pageData(false), response: new Response() });
   render(<AppProviders><OnboardingContracts navigate={vi.fn()} /></AppProviders>);
   fireEvent.click(await screen.findByRole('button', { name: '查看详情' }));
   expect(within(screen.getByRole('dialog')).queryByRole('link', { name: '查看合同原件' })).not.toBeInTheDocument();
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '关闭' }));
-  get.mockResolvedValue({ data: [{ ...contract, can_view_original: true }], response: new Response() });
+  get.mockResolvedValue({ data: pageData(true), response: new Response() });
   fireEvent.click(screen.getByRole('button', { name: '刷新入职合同' }));
   await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
   fireEvent.click(await screen.findByRole('button', { name: '查看详情' }));
@@ -60,11 +97,11 @@ it('shows the original PDF link only when the server grants access', async () =>
 it('gates the historical contract entry and keeps original download separate from preview', async () => {
   get.mockImplementation((path: string) => Promise.resolve({
     data: path === '/api/v1/hr/historical-contracts' ? {
-      count: 1, can_add: false, items: [{
+      count: 1, can_add: false, contract_types: ['劳动合同', '实习生协议', '兼职劳务合同'], items: [{
         id: 15, person_name: '历史合同人员', execution: { state: 'expired' },
         has_original: true, can_view_original: true, can_download_original: false,
       }],
-    } : [], response: new Response(),
+    } : { items: [], total: 0, page: 1, page_size: 20, filter_options: { contract_types: [] } }, response: new Response(),
   }));
   const view = render(<AppProviders><OnboardingContracts navigate={vi.fn()} /></AppProviders>);
   expect(screen.queryByRole('button', { name: '历史合同' })).not.toBeInTheDocument();
@@ -74,6 +111,13 @@ it('gates the historical contract entry and keeps original download separate fro
     .toHaveAttribute('href', '/api/v1/hr/historical-contracts/15/pdf?download=false');
   expect(screen.queryByRole('link', { name: '下载原件' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '补录合同' })).not.toBeInTheDocument();
+  const drawer = screen.getByRole('dialog');
+  fireEvent.mouseDown(within(drawer).getByRole('combobox', { name: '筛选合同类型' }));
+  fireEvent.click(await screen.findByText('兼职劳务合同', { selector: '.ant-select-item-option-content' }));
+  await waitFor(() => expect(get).toHaveBeenCalledWith(
+    '/api/v1/hr/historical-contracts',
+    expect.objectContaining({ params: expect.objectContaining({ query: expect.objectContaining({ contract_type: '兼职劳务合同' }) }) }),
+  ));
 });
 
 it('records a historical contract termination with its current revision and evidence', async () => {
@@ -135,7 +179,7 @@ it('exports selected historical contract originals through the protected endpoin
         contract_number: 'H-15', has_original: true, can_view_original: true,
         can_download_original: true, can_edit: false, can_restore: false, deleted: false,
       }],
-    } : [], response: new Response(),
+    } : { items: [], total: 0, page: 1, page_size: 20, filter_options: { contract_types: [] } }, response: new Response(),
   }));
   post.mockResolvedValue({ data: new Blob(['zip']), response: new Response() });
   render(<AppProviders><OnboardingContracts navigate={vi.fn()} canReadHistory /></AppProviders>);
@@ -151,10 +195,19 @@ it('exports selected historical contract originals through the protected endpoin
 });
 
 it('recovers the existing provider task from the original reference', async () => {
-  get.mockResolvedValue({ data: [{
-    id: 12, onboarding_id: 42, recruitment_number: 'DEMO-042', person_name: '待核对人员',
-    contract_status: 'unknown', launch_status: 'needs_review', recovery_reference: 'request-reference',
-  }], response: new Response() });
+  get.mockResolvedValue({
+    data: {
+      items: [{
+        id: 12, onboarding_id: 42, recruitment_number: 'DEMO-042', person_name: '待核对人员',
+        contract_status: 'unknown', launch_status: 'needs_review', recovery_reference: 'request-reference',
+      }],
+      total: 1,
+      page: 1,
+      page_size: 20,
+      filter_options: { contract_types: [] },
+    },
+    response: new Response(),
+  });
   post.mockResolvedValue({ data: true, response: new Response() });
   render(<AppProviders><OnboardingContracts navigate={vi.fn()} /></AppProviders>);
   fireEvent.click(await screen.findByRole('button', { name: '查看详情' }));
@@ -170,14 +223,23 @@ it('recovers the existing provider task from the original reference', async () =
 });
 
 it('saves verified contract terms with the displayed revision', async () => {
-  get.mockResolvedValue({ data: [{
-    id: 12, onboarding_id: 42, person_name: '期限核对人员', launch_status: 'launched',
-    contract_status: 'signed', archive_status: 'archived', can_record_terms: true,
-    execution: {
-      state: 'needs_review', term_type: null, starts_on: null, ends_on: null,
-      revision: 3, issue: 'term_type_missing',
+  get.mockResolvedValue({
+    data: {
+      items: [{
+        id: 12, onboarding_id: 42, person_name: '期限核对人员', launch_status: 'launched',
+        contract_status: 'signed', archive_status: 'archived', can_record_terms: true,
+        execution: {
+          state: 'needs_review', term_type: null, starts_on: null, ends_on: null,
+          revision: 3, issue: 'term_type_missing',
+        },
+      }],
+      total: 1,
+      page: 1,
+      page_size: 20,
+      filter_options: { contract_types: [] },
     },
-  }], response: new Response() });
+    response: new Response(),
+  });
   post.mockResolvedValue({ data: true, response: new Response() });
   render(<AppProviders><OnboardingContracts navigate={vi.fn()} /></AppProviders>);
   expect(await screen.findByText('执行待核对')).toBeInTheDocument();
@@ -763,7 +825,7 @@ it('shows actor_name in historical contract change history modal', async () => {
 });
 
 it('persists OnboardingContracts filters and controlled pagination across unmount and remount', async () => {
-  const rows = Array.from({ length: 15 }, (_, index) => ({
+  const rows = Array.from({ length: 25 }, (_, index) => ({
     id: index + 1,
     onboarding_id: index + 100,
     recruitment_number: `REC-${String(index + 1).padStart(3, '0')}`,
@@ -773,7 +835,21 @@ it('persists OnboardingContracts filters and controlled pagination across unmoun
     contract_status: 'signed',
     execution: { state: 'in_effect' },
   }));
-  get.mockResolvedValue({ data: rows, response: new Response() });
+  get.mockImplementation((_path: string, init?: { params?: { query?: { page?: number; page_size?: number } } }) => {
+    const page = init?.params?.query?.page ?? 1;
+    const pageSize = init?.params?.query?.page_size ?? 20;
+    const start = (page - 1) * pageSize;
+    return Promise.resolve({
+      data: {
+        items: rows.slice(start, start + pageSize),
+        total: rows.length,
+        page,
+        page_size: pageSize,
+        filter_options: { contract_types: ['劳动合同'] },
+      },
+      response: new Response(),
+    });
+  });
 
   const first = render(
     <AppProviders>
@@ -786,8 +862,8 @@ it('persists OnboardingContracts filters and controlled pagination across unmoun
   fireEvent.change(screen.getByRole('textbox', { name: '搜索姓名、招聘编号或签署任务编号' }), { target: { value: '筛选员工' } });
   fireEvent.mouseDown(screen.getByRole('combobox', { name: '筛选签署状态' }));
   fireEvent.click(await screen.findByText('已签署', { selector: '.ant-select-item-option-content' }));
-  fireEvent.click(screen.getByTitle('2'));
-  expect(await screen.findByText('筛选员工-11')).toBeInTheDocument();
+  fireEvent.click(await screen.findByTitle('2'));
+  expect(await screen.findByText('筛选员工-21')).toBeInTheDocument();
   first.unmount();
 
   render(
@@ -797,13 +873,13 @@ it('persists OnboardingContracts filters and controlled pagination across unmoun
       </PilotNavigationProvider>
     </AppProviders>,
   );
-  expect(await screen.findByText('筛选员工-11')).toBeInTheDocument();
+  expect(await screen.findByText('筛选员工-21')).toBeInTheDocument();
   expect(screen.getByRole('textbox', { name: '搜索姓名、招聘编号或签署任务编号' })).toHaveValue('筛选员工');
-  expect(screen.getByTitle('2')).toHaveClass('ant-pagination-item-active');
+  expect(await screen.findByTitle('2')).toHaveClass('ant-pagination-item-active');
 
   fireEvent.click(screen.getByRole('button', { name: '清除条件' }));
   expect(await screen.findByText('筛选员工-1')).toBeInTheDocument();
-  expect(screen.getByTitle('1')).toHaveClass('ant-pagination-item-active');
+  expect(await screen.findByTitle('1')).toHaveClass('ant-pagination-item-active');
 });
 
 it('persists HistoricalContractsDrawer filters across close and reopen', async () => {

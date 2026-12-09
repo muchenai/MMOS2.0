@@ -3,17 +3,26 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { ApiError } from "../projects/api";
 import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
 import { clearAllPersistedPageStates } from "../../shared/navigation/pageStateStore";
-import { hrApi, type LocalOnboardingRow, type LocalTrainingRow, type OnboardingPreparation } from "./api";
+import { hrApi, type LocalOnboardingAccountPage, type LocalOnboardingRow, type LocalTrainingRow, type OnboardingPreparation } from "./api";
 import { LocalOnboardingPage } from "./LocalOnboardingPage";
 
 beforeEach(() => {
   clearAllPersistedPageStates();
 });
 
-vi.mock("./api", () => ({ hrApi: { localOnboardingAccounts: vi.fn(), simulateLocalContractLaunch: vi.fn(),
+vi.mock("./api", () => ({ hrApi: { localOnboardingAccounts: vi.fn(), localOnboardingAccountsPage: vi.fn(), simulateLocalContractLaunch: vi.fn(),
   localTrainingCandidates: vi.fn(), simulateLocalOnboardingAccount: vi.fn(), localRegistrationOptions: vi.fn(),
   retryFormalRegistration: vi.fn(), requestCompanyAccount: vi.fn(), onboardingPreparation: vi.fn(), saveOnboardingPreparation: vi.fn(), onboardingPreparationOptions: vi.fn(),
   recheckOnboardingAnomaly: vi.fn(), resolveOnboardingAnomaly: vi.fn() } }));
+
+function pageOf(rows: LocalOnboardingRow[], total = rows.length): LocalOnboardingAccountPage {
+  const projects = Array.from(new Set(rows.flatMap(row => row.project ? [row.project] : [])));
+  return { items: rows, total, page: 1, page_size: 20, filter_options: { projects } };
+}
+
+beforeEach(() => {
+  vi.mocked(hrApi.localOnboardingAccounts).mockReset().mockResolvedValue([]);
+});
 
 it.each([
   ["review", "created", "激活待核对"],
@@ -28,7 +37,7 @@ it.each([
     registration_blockers: [], recruitment_link_verified: true, training_account_followup_required: false,
     can_manage: false, can_simulate: false, can_request_account: false,
   };
-  vi.mocked(hrApi.localOnboardingAccounts).mockReset().mockResolvedValue([row]);
+  vi.mocked(hrApi.localOnboardingAccountsPage).mockReset().mockResolvedValue(pageOf([row]));
   vi.mocked(hrApi.requestCompanyAccount).mockClear();
   vi.mocked(hrApi.simulateLocalOnboardingAccount).mockClear();
   render(<LocalOnboardingPage initialId={row.id} />);
@@ -58,7 +67,7 @@ it("shows all onboarding anomalies with handoff and review reasons", async () =>
         dispatches: [{ id: 301, channel: "INTERNAL_TODO", recipient_key: "hr:1", recipient_user_id: null, state: "NOT_REQUIRED", attempt_count: 0, queued_at: "2026-11-10T00:00:00Z", last_attempt_at: null, sent_at: null, provider_reference: null, failure_reason: "异常已解决，无需发送提醒" }] },
     ],
   };
-  vi.mocked(hrApi.localOnboardingAccounts).mockReset().mockResolvedValue([row]);
+  vi.mocked(hrApi.localOnboardingAccountsPage).mockReset().mockResolvedValue(pageOf([row]));
   render(<LocalOnboardingPage initialId={row.id} />);
   const dialog = within(await screen.findByRole("dialog"));
   const panel = within(dialog.getByRole("region", { name: "入职异常提醒" }));
@@ -79,7 +88,7 @@ it("keeps an empty anomaly section for rows from older API responses", async () 
     contract_launch: { status: "pending", task_id: null, missing: [] }, registration_blockers: [],
     recruitment_link_verified: false, training_account_followup_required: false, can_manage: false, can_simulate: false,
   };
-  vi.mocked(hrApi.localOnboardingAccounts).mockReset().mockResolvedValue([row]);
+  vi.mocked(hrApi.localOnboardingAccountsPage).mockReset().mockResolvedValue(pageOf([row]));
   render(<LocalOnboardingPage initialId={row.id} />);
   const dialog = within(await screen.findByRole("dialog"));
   expect(within(dialog.getByRole("region", { name: "入职异常提醒" })).getByText("暂无异常提醒")).toBeInTheDocument();
@@ -96,7 +105,7 @@ it("rechecks anomalies and only offers resolve to a user who can process onboard
       recipient_name: "人事", reminder_date: "2026-11-20", priority: false, reason: "合同尚未取得有效签署结果",
       handoff_basis: null, resolved_at: null }],
   };
-  vi.mocked(hrApi.localOnboardingAccounts).mockReset().mockResolvedValue([row]);
+  vi.mocked(hrApi.localOnboardingAccountsPage).mockReset().mockResolvedValue(pageOf([row]));
   vi.mocked(hrApi.recheckOnboardingAnomaly).mockResolvedValue({ ...row.anomalies![0], state: "RESOLVED", reason: null });
   vi.mocked(hrApi.resolveOnboardingAnomaly).mockResolvedValue({ ...row.anomalies![0], state: "RESOLVED", reason: null });
   render(<LocalOnboardingPage initialId={row.id} />);
@@ -117,7 +126,7 @@ it("puts account handling on the top step when simulation is unavailable", async
     registration_blockers: ["account_activation"], recruitment_link_verified: true, training_account_followup_required: false,
     can_manage: true, can_simulate: false, can_request_account: true,
   };
-  vi.mocked(hrApi.localOnboardingAccounts).mockReset().mockResolvedValue([row]);
+  vi.mocked(hrApi.localOnboardingAccountsPage).mockReset().mockResolvedValue(pageOf([row]));
   let resolveRequest!: (value: { state: "queued"; reference: string }) => void;
   vi.mocked(hrApi.requestCompanyAccount).mockReturnValue(new Promise(resolve => { resolveRequest = resolve; }));
   render(<LocalOnboardingPage initialId={row.id} />);
@@ -141,7 +150,7 @@ it("shows unknown creation separately, retries the original request and lets a r
     can_manage: true, can_simulate: false, can_request_account: true,
     account_request: { state: "unknown", reference: "original-request", reason: "原请求结果尚未查明" },
   };
-  vi.mocked(hrApi.localOnboardingAccounts).mockReset().mockResolvedValue([row]);
+  vi.mocked(hrApi.localOnboardingAccountsPage).mockReset().mockResolvedValue(pageOf([row]));
   vi.mocked(hrApi.requestCompanyAccount).mockResolvedValue({ state: "queued", reference: "original-request" });
   render(<LocalOnboardingPage initialId={82} />);
   const dialog = await screen.findByRole("dialog");
@@ -150,11 +159,11 @@ it("shows unknown creation separately, retries the original request and lets a r
   expect(details).toHaveAttribute("open");
   expect(await within(dialog).findByText("已受理，请刷新查看办理结果。")).toBeInTheDocument();
   expect(hrApi.requestCompanyAccount).toHaveBeenCalledWith(82);
-  vi.mocked(hrApi.localOnboardingAccounts).mockResolvedValue([{ ...row, can_request_account: false,
+  vi.mocked(hrApi.localOnboardingAccountsPage).mockResolvedValue(pageOf([{ ...row, can_request_account: false,
     account_request: { state: "bound", reference: "original-request" },
     account: { status: "created", evidence_source: "original_request", activation_state: "review",
       last_confirmed_activation_state: "waiting", last_confirmed_activation_at: "2026-11-10T05:00:00Z" },
-  }]);
+  }]));
   const refreshAccount = within(dialog).getByRole("button", { name: "刷新账号结果" });
   await waitFor(() => expect(refreshAccount).toBeEnabled());
   fireEvent.click(refreshAccount);
@@ -176,10 +185,10 @@ it("retries the original formal case and opens the same waiting employee", async
     formal_registration: { state: "failed", version: "case-version", can_retry: true },
   };
   vi.mocked(hrApi.retryFormalRegistration).mockResolvedValue({ state: "registered", person_id: 84, blockers: [] });
-  vi.mocked(hrApi.localOnboardingAccounts).mockReset().mockResolvedValueOnce([row]).mockResolvedValue([{
+  vi.mocked(hrApi.localOnboardingAccountsPage).mockReset().mockResolvedValueOnce(pageOf([row])).mockResolvedValue(pageOf([{
     ...row, registration_completed: true, registration_blockers: [],
     formal_registration: {state: "registered", version: "new-version", can_retry: false, person_id: 84},
-  }]);
+  }]));
   render(<LocalOnboardingPage initialId={row.id} />);
   const dialog = within(await screen.findByRole("dialog"));
   fireEvent.click(await dialog.findByRole("button", {name: "重新建档"}));
@@ -197,7 +206,7 @@ it("shows a verified company task on the completed case and identifies missing s
     contract_launch: {status: "launched", task_id: "QA-company-task", missing: []},
     registration_blockers: [], recruitment_link_verified: true, training_account_followup_required: false, can_manage: false, can_simulate: false,
   };
-  vi.mocked(hrApi.localOnboardingAccounts).mockReset().mockResolvedValue([row]);
+  vi.mocked(hrApi.localOnboardingAccountsPage).mockReset().mockResolvedValue(pageOf([row]));
   render(<LocalOnboardingPage initialId={27} />);
   const dialog = within(await screen.findByRole("dialog"));
   expect(within(dialog.getByRole("region", { name: "建档条件" })).getByText("已完成", { exact: true })).toBeInTheDocument();
@@ -215,12 +224,23 @@ it("combines a specific missing item with search and signing status without trea
     registration_blockers: ["personal_data", "account_activation"],
     recruitment_link_verified: true, training_account_followup_required: false, can_manage: false, can_simulate: false,
   };
-  vi.mocked(hrApi.localOnboardingAccounts).mockResolvedValue([
+  const allRows = [
     base,
-    { ...base, id: 2, recruitment_number: "DEMO-102", contract_status: "unsigned" },
+    { ...base, id: 2, recruitment_number: "DEMO-102", contract_status: "unsigned" as const },
     { ...base, id: 3, recruitment_number: "DEMO-103", recruitment_link_verified: false },
     { ...base, id: 4, recruitment_number: "OTHER-104", registration_blockers: ["account_activation"] },
-  ]);
+  ];
+  const load = vi.mocked(hrApi.localOnboardingAccountsPage).mockReset().mockImplementation(async (query) => {
+    const q = (query.q ?? "").trim().toLowerCase();
+    const filtered = allRows.filter(item =>
+      (!q || (item.recruitment_number ?? "").toLowerCase().includes(q)) &&
+      (!query.contract_status || item.contract_status === query.contract_status) &&
+      (!query.materials_status ||
+        ((item.material_check || item.recruitment_link_verified) &&
+          item.registration_blockers.includes(query.materials_status))),
+    );
+    return pageOf(filtered);
+  });
   render(<LocalOnboardingPage />);
   const table = within(screen.getByRole("region", { name: "入职清单表格区" }));
   expect(await table.findByText("关联待核对")).toBeInTheDocument();
@@ -236,13 +256,18 @@ it("combines a specific missing item with search and signing status without trea
   fireEvent.change(screen.getByRole("textbox", { name: "搜索姓名或编号" }), { target: { value: "demo" } });
   select("资料完整情况", "入职资料待核验");
   select("合同签署情况", "已签署");
+  await waitFor(() => expect(load).toHaveBeenLastCalledWith(
+    { page: 1, page_size: 20, q: "demo", materials_status: "personal_data", contract_status: "signed" },
+    expect.any(AbortSignal),
+  ));
+  await waitFor(() => expect(table.queryByText("DEMO-103")).not.toBeInTheDocument());
   expect(table.getByText("DEMO-101")).toBeInTheDocument();
   expect(table.queryByText("DEMO-102")).not.toBeInTheDocument();
-  expect(table.queryByText("DEMO-103")).not.toBeInTheDocument();
   expect(table.queryByText("OTHER-104")).not.toBeInTheDocument();
   expect(screen.getByText("共 1 条")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "清除条件" }));
-  expect(screen.getByText("共 4 条")).toBeInTheDocument();
+  await waitFor(() => expect(load).toHaveBeenLastCalledWith({ page: 1, page_size: 20 }, expect.any(AbortSignal)));
+  expect(await screen.findByText("共 4 条")).toBeInTheDocument();
 });
 
 it("keeps the dialog and list visible while reloading after a contract launch", async () => {
@@ -253,10 +278,10 @@ it("keeps the dialog and list visible while reloading after a contract launch", 
     contract_launch: { status: "pending", task_id: null, missing: [] },
     registration_blockers: [], recruitment_link_verified: false, training_account_followup_required: false, can_manage: true, can_simulate: true,
   };
-  let resolveRefresh!: (rows: LocalOnboardingRow[]) => void;
-  const refresh = new Promise<LocalOnboardingRow[]>(resolve => { resolveRefresh = resolve; });
-  const load = vi.mocked(hrApi.localOnboardingAccounts).mockReset()
-    .mockResolvedValueOnce([row]).mockReturnValueOnce(refresh);
+  let resolveRefresh!: (rows: LocalOnboardingAccountPage) => void;
+  const refresh = new Promise<LocalOnboardingAccountPage>(resolve => { resolveRefresh = resolve; });
+  const load = vi.mocked(hrApi.localOnboardingAccountsPage).mockReset()
+    .mockResolvedValueOnce(pageOf([row])).mockReturnValueOnce(refresh);
   const launch = { status: "launched", task_id: "demo-contract-7", missing: [] } as const;
   vi.mocked(hrApi.simulateLocalContractLaunch).mockResolvedValue({ ...launch, missing: [] });
   render(<LocalOnboardingPage />);
@@ -273,7 +298,7 @@ it("keeps the dialog and list visible while reloading after a contract launch", 
   expect(screen.getByRole("cell", { name: "DEMO-107" })).toBeInTheDocument();
   expect(dialog).toContainElement(account);
   expect(account).toHaveAttribute("open");
-  await act(async () => resolveRefresh([{ ...row, contract_launch: { ...launch, missing: [] } }]));
+  await act(async () => resolveRefresh(pageOf([{ ...row, contract_launch: { ...launch, missing: [] } }])));
   expect(within(dialog).getByText("demo-contract-7")).toBeInTheDocument();
   expect(within(dialog).getByText("等待签署结果。")).toBeInTheDocument();
 });
@@ -293,13 +318,14 @@ it("shows both recruitment numbers before confirming the onboarding link", async
     onboarding_id: null, reserve_requirement: null, subsidy_amount: null, subsidy_days: null,
     can_edit: true, can_correct: false, can_create_onboarding: true,
   };
-  vi.mocked(hrApi.localOnboardingAccounts).mockReset().mockResolvedValue([row]);
+  vi.mocked(hrApi.localOnboardingAccountsPage).mockReset().mockResolvedValue(pageOf([row]));
   vi.mocked(hrApi.localTrainingCandidates).mockResolvedValue([candidate]);
   const confirm = vi.mocked(hrApi.simulateLocalOnboardingAccount).mockResolvedValue(row.account);
   render(<LocalOnboardingPage initialId={7} />);
   fireEvent.click(await screen.findByRole("button", { name: "核对招聘编号关联" }));
   const review = within(screen.getByRole("region", { name: "招聘编号核对" }));
   expect(await review.findByText("候选人库已核验该编号。请确认是同一位候选人。")).toBeInTheDocument();
+  expect(hrApi.localTrainingCandidates).toHaveBeenCalledWith(expect.any(AbortSignal), "DEMO-107");
   expect(review.getAllByText("DEMO-107")).toHaveLength(2);
   expect(confirm).not.toHaveBeenCalled();
   fireEvent.click(review.getByRole("button", { name: "确认关联" }));
@@ -315,7 +341,7 @@ it("searches registration options and loads positions and managers for the selec
     contract_launch: { status: "pending", task_id: null, missing: [] },
     registration_blockers: [], recruitment_link_verified: true, training_account_followup_required: false, can_manage: true, can_simulate: true,
   };
-  vi.mocked(hrApi.localOnboardingAccounts).mockReset().mockResolvedValue([row]);
+  vi.mocked(hrApi.localOnboardingAccountsPage).mockReset().mockResolvedValue(pageOf([row]));
   const list = vi.mocked(hrApi.localRegistrationOptions).mockImplementation(async (_, kind) =>
     kind === "departments" ? [{ id: 12, label: "交付部 · 沐晨" }] : []);
   render(<LocalOnboardingPage initialId={7} />);
@@ -350,7 +376,7 @@ it("shows applicant and HR gaps and saves a formal intention using the latest ca
     department: null, position: null, manager: null, work_location: null, fields_to_review: [],
   };
   const updated = { ...current, version: "2026-11-18T07:30:01Z" };
-  vi.mocked(hrApi.localOnboardingAccounts).mockReset().mockResolvedValue([row]);
+  vi.mocked(hrApi.localOnboardingAccountsPage).mockReset().mockResolvedValue(pageOf([row]));
   vi.mocked(hrApi.onboardingPreparation).mockReset().mockResolvedValueOnce(current).mockResolvedValue(updated);
   vi.mocked(hrApi.onboardingPreparationOptions).mockResolvedValue([]);
   const simulate = vi.mocked(hrApi.simulateLocalOnboardingAccount).mockClear();
@@ -413,7 +439,7 @@ it("shows a terminated checklist, pending account exit and the separate payroll 
       money: { days: "1.8", unit_rate: 80, amount: 144, history: [] },
     },
   };
-  vi.mocked(hrApi.localOnboardingAccounts).mockReset().mockResolvedValue([row]);
+  vi.mocked(hrApi.localOnboardingAccountsPage).mockReset().mockResolvedValue(pageOf([row]));
   render(<LocalOnboardingPage initialId={row.id} />);
   const dialog = within(await screen.findByRole("dialog"));
   expect(await dialog.findByText("已终止")).toBeInTheDocument();
@@ -447,7 +473,7 @@ it("keeps verified recruitment link and complete materials in 已完成 when num
     can_manage: true,
     can_simulate: false,
   };
-  vi.mocked(hrApi.localOnboardingAccounts).mockReset().mockResolvedValue([row]);
+  vi.mocked(hrApi.localOnboardingAccountsPage).mockReset().mockResolvedValue(pageOf([row]));
   render(<LocalOnboardingPage initialId={80} />);
   const dialog = within(await screen.findByRole("dialog"));
   const panel = within(dialog.getByRole("region", { name: "建档条件" }));
@@ -464,7 +490,7 @@ it("keeps verified recruitment link and complete materials in 已完成 when num
 });
 
 it("persists onboarding filters and pagination per account, syncs initialId, and returns to external origin on modal close", async () => {
-  const rows: LocalOnboardingRow[] = Array.from({ length: 12 }, (_, index) => ({
+  const rows: LocalOnboardingRow[] = Array.from({ length: 22 }, (_, index) => ({
     id: 100 + index,
     recruitment_number: `ONB-${100 + index}`,
     person_name: `新人${index}`,
@@ -484,6 +510,22 @@ it("persists onboarding filters and pagination per account, syncs initialId, and
     formal_registration: index === 0 ? { state: "registered", version: "v1", can_retry: false, person_id: 84 } : undefined,
   }));
   vi.mocked(hrApi.localOnboardingAccounts).mockReset().mockResolvedValue(rows);
+  vi.mocked(hrApi.localOnboardingAccountsPage).mockReset().mockImplementation(async (query) => {
+    const q = (query.q ?? "").trim().toLowerCase();
+    const filtered = q
+      ? rows.filter(r => (r.recruitment_number ?? "").toLowerCase().includes(q) || (r.person_name ?? "").toLowerCase().includes(q))
+      : rows;
+    const page = query.page ?? 1;
+    const pageSize = query.page_size ?? 20;
+    const start = (page - 1) * pageSize;
+    return {
+      items: filtered.slice(start, start + pageSize),
+      total: filtered.length,
+      page,
+      page_size: pageSize,
+      filter_options: { projects: ["项目甲", "项目乙"] },
+    };
+  });
 
   const first = render(
     <PilotNavigationProvider path="/hr/onboarding" userId={1}>
@@ -492,9 +534,9 @@ it("persists onboarding filters and pagination per account, syncs initialId, and
   );
   await screen.findByText("ONB-100");
   fireEvent.click(screen.getByTitle("2"));
-  expect(await screen.findByText("ONB-110")).toBeInTheDocument();
+  expect(await screen.findByText("ONB-120")).toBeInTheDocument();
   fireEvent.change(screen.getByRole("textbox", { name: "搜索姓名或编号" }), { target: { value: "ONB-100" } });
-  expect(screen.getByText("共 1 条")).toBeInTheDocument();
+  expect(await screen.findByText("共 1 条")).toBeInTheDocument();
   first.unmount();
 
   const restored = render(
@@ -504,7 +546,7 @@ it("persists onboarding filters and pagination per account, syncs initialId, and
   );
   await screen.findByText("ONB-100");
   expect(screen.getByRole("textbox", { name: "搜索姓名或编号" })).toHaveValue("ONB-100");
-  expect(screen.getByText("共 1 条")).toBeInTheDocument();
+  expect(await screen.findByText("共 1 条")).toBeInTheDocument();
   restored.unmount();
 
   // Different user starts with clean filters.
@@ -515,7 +557,7 @@ it("persists onboarding filters and pagination per account, syncs initialId, and
   );
   await screen.findByText("ONB-100");
   expect(screen.getByRole("textbox", { name: "搜索姓名或编号" })).toHaveValue("");
-  expect(screen.getByText("共 12 条")).toBeInTheDocument();
+  expect(await screen.findByText("共 22 条")).toBeInTheDocument();
   other.unmount();
 
   // External origin navigation + stable prop sync + SPA person link.
@@ -560,7 +602,7 @@ it("surfaces historical_name, material_identity, and account_directory instead o
     can_simulate: false,
     can_request_account: false,
   };
-  vi.mocked(hrApi.localOnboardingAccounts).mockReset().mockResolvedValue([row]);
+  vi.mocked(hrApi.localOnboardingAccountsPage).mockReset().mockResolvedValue(pageOf([row]));
   render(<LocalOnboardingPage initialId={81} />);
   const dialog = within(await screen.findByRole("dialog"));
   const panel = within(dialog.getByRole("region", { name: "建档条件" }));
@@ -606,7 +648,7 @@ it("lets HR choose employment_type with live contract type preview in preparatio
     work_location: null,
     fields_to_review: [],
   };
-  vi.mocked(hrApi.localOnboardingAccounts).mockReset().mockResolvedValue([row]);
+  vi.mocked(hrApi.localOnboardingAccountsPage).mockReset().mockResolvedValue(pageOf([row]));
   vi.mocked(hrApi.onboardingPreparation).mockReset().mockResolvedValue(current);
   vi.mocked(hrApi.onboardingPreparationOptions).mockResolvedValue([]);
   const save = vi.mocked(hrApi.saveOnboardingPreparation).mockReset().mockResolvedValue({
@@ -631,4 +673,42 @@ it("lets HR choose employment_type with live contract type preview in preparatio
     employment_type: "STUDENT_INTERN",
     reason: "确认实习生分类",
   })));
+});
+
+it("persists onboarding filters and page across unmount and clears on reset", async () => {
+  vi.mocked(hrApi.localOnboardingAccountsPage).mockReset().mockResolvedValue({
+    items: [],
+    total: 35,
+    page: 1,
+    page_size: 20,
+    filter_options: { projects: ["项目甲"] },
+  });
+  const first = render(
+    <PilotNavigationProvider path="/hr/onboarding" userId={1}>
+      <LocalOnboardingPage />
+    </PilotNavigationProvider>,
+  );
+  fireEvent.change(await screen.findByPlaceholderText("姓名或编号"), { target: { value: "入职检索" } });
+  await waitFor(() => expect(hrApi.localOnboardingAccountsPage).toHaveBeenLastCalledWith(
+    expect.objectContaining({ q: "入职检索", page: 1 }),
+    expect.any(AbortSignal),
+  ));
+  first.unmount();
+
+  vi.mocked(hrApi.localOnboardingAccountsPage).mockClear();
+  render(
+    <PilotNavigationProvider path="/hr/onboarding" userId={1}>
+      <LocalOnboardingPage />
+    </PilotNavigationProvider>,
+  );
+  expect(await screen.findByPlaceholderText("姓名或编号")).toHaveValue("入职检索");
+  await waitFor(() => expect(hrApi.localOnboardingAccountsPage).toHaveBeenLastCalledWith(
+    expect.objectContaining({ q: "入职检索" }),
+    expect.any(AbortSignal),
+  ));
+  fireEvent.click(screen.getByRole("button", { name: "清除条件" }));
+  await waitFor(() => expect(hrApi.localOnboardingAccountsPage).toHaveBeenLastCalledWith(
+    { page: 1, page_size: 20 },
+    expect.any(AbortSignal),
+  ));
 });

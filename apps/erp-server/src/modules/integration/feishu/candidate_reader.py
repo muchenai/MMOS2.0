@@ -228,9 +228,13 @@ def _normalize(value, field_type):
 
 
 class CandidateReader(BitableViewReader):
-    def __init__(self, source, *, transport=None):
+    def __init__(self, source, *, transport=None, timeout=15):
         super().__init__(
-            SimpleNamespace(**source), app_profile="hr", transport=transport, table_only=True
+            SimpleNamespace(**source),
+            app_profile="hr",
+            transport=transport,
+            table_only=True,
+            timeout=timeout,
         )
 
     @property
