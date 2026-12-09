@@ -566,6 +566,7 @@ def test_r7_reassigned_target_pm_cannot_hijack_same_pm_transfer(settings):
         person_type="INTERNAL",
         employment_type="FULL_TIME",
         employment_status="EMPLOYED",
+        manager=pm1_person,
     )
     for p in (pm1_person, pm2_person):
         grant_operation(p, "annotation.view_project", "self")

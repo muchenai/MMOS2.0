@@ -40,7 +40,11 @@ from .use_cases.employment_sync import (
     apply_directory_employment_states,
     require_employment_sync_admin,
 )
-from .use_cases.employment_types import scheduling_employment_category
+from .use_cases.employment_types import (
+    contract_template_blocker,
+    resolve_contract_type,
+    scheduling_employment_category,
+)
 from .use_cases.execution_recruitment import execution_recruitment_demands
 from .use_cases.group_audience import group_department_staff, group_people, group_person_options
 from .use_cases.historical_assignments import (
@@ -52,6 +56,11 @@ from .use_cases.historical_person import (
     apply_historical_person,
     historical_person_options,
     preview_historical_person,
+)
+from .use_cases.manager_sync import (
+    PersonManagerSyncError,
+    update_person_manager_for_project_transfer,
+    validate_person_manager_for_project_transfer,
 )
 from .use_cases.monthly_cost_labels import (
     import_monthly_cost_label,
@@ -1592,4 +1601,12 @@ def is_person_in_training_on(person_id: int, day) -> bool:
     return False
 
 
-__all__ += ["is_person_in_training_on", "require_people_admin"]
+__all__ += [
+    "PersonManagerSyncError",
+    "contract_template_blocker",
+    "is_person_in_training_on",
+    "require_people_admin",
+    "resolve_contract_type",
+    "update_person_manager_for_project_transfer",
+    "validate_person_manager_for_project_transfer",
+]

@@ -31391,6 +31391,44 @@
         "title": "GrantPage",
         "type": "object"
       },
+      "GroupAutomaticMemberRule": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "group_role": {
+            "enum": [
+              "OWNER",
+              "MEMBER",
+              "BOT"
+            ],
+            "title": "Group Role",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "required": {
+            "title": "Required",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "description",
+          "group_role",
+          "required"
+        ],
+        "title": "GroupAutomaticMemberRule",
+        "type": "object"
+      },
       "GroupConfigurationInput": {
         "additionalProperties": false,
         "properties": {
@@ -31467,6 +31505,13 @@
           "app_id": {
             "title": "App Id",
             "type": "string"
+          },
+          "automatic_members": {
+            "items": {
+              "$ref": "#/components/schemas/GroupAutomaticMemberRule"
+            },
+            "title": "Automatic Members",
+            "type": "array"
           },
           "company_id": {
             "title": "Company Id",
@@ -56153,6 +56198,11 @@
           "member_count": {
             "title": "Member Count",
             "type": "integer"
+          },
+          "owner_name": {
+            "default": "",
+            "title": "Owner Name",
+            "type": "string"
           },
           "reason": {
             "title": "Reason",

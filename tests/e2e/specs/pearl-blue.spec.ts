@@ -58,10 +58,18 @@ for (const [path, title, ready] of [
       ? page.getByRole("tab", { name: "产出收集" })
       : path === "/permissions"
         ? page.getByRole("tab", { name: "找权限" })
-        : path === "/finance/customers"
-          ? page.getByRole("button", { name: "新建客户" })
-          : page.getByRole("heading", { name: title, exact: true });
-    if (path === "/finance/customers" || path === "/permissions") await expect(page.getByRole("region", { name: title, exact: true })).toBeVisible();
+        : path === "/people"
+          ? page.getByRole("tab", { name: "全部" })
+          : path === "/hr-approvals/transfer"
+            ? page.getByRole("button", { name: "同步飞书记录" })
+            : path === "/directory-sync"
+              ? page.getByRole("button", { name: "配置", exact: true })
+              : path === "/finance/customers"
+                ? page.getByRole("button", { name: "新建客户" })
+                : page.getByRole("heading", { name: title, exact: true });
+    if (["/people", "/hr-approvals/transfer", "/directory-sync", "/finance/customers", "/permissions"].includes(path)) {
+      await expect(page.getByRole("region", { name: title, exact: true })).toBeVisible();
+    }
     await expect(pageLabel).toBeVisible();
     await expect(page.getByText(ready, { exact: true }).first()).toBeVisible();
     // 720 CSS px models the effective width of a 1440px desktop at 200% zoom.

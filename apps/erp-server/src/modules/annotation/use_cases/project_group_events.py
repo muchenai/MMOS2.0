@@ -177,5 +177,6 @@ def project_group_undelivered_result(project_id):
                 else "审核已通过，等待建群任务投递",
                 "member_count": len(audience.get("members", [])),
                 "verified_member_count": 0,
+                "owner_name": "",
             }
     return None

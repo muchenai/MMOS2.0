@@ -1713,34 +1713,34 @@ def retry_recruitment_request(actor, request_id, *, delivery_id=None):
 
 def recruitment_task_scope(actor, *, tab, authorization=None):
     if authorization is not None:
-        from modules.annotation.services import member_project_ids
-
-        scope = authorization["scopes"].get("hr.view_recruitment_requests", "none")
         eligible = authorization.get("recruitment_manager_eligible")
         if eligible is None:
             eligible = recruitment_manager_eligible(actor)
+        if tab == "PENDING":
+            can_review = (
+                authorization["scopes"].get("hr.review_recruitment_request") == "all" and eligible
+            )
+            if not can_review:
+                return RecruitmentRequest.objects.none().values("pk")
+        scope = authorization["scopes"].get("hr.view_recruitment_requests", "none")
         rows = RecruitmentRequest.objects.all()
         independent = (
             RecruitmentRequest.objects.none()
             if scope == "none"
             else _visible_scope(rows, actor, scope, eligible)
         )
-        member_ids = member_project_ids(actor, "recruitment")
-        rows = (
-            independent | rows.filter(applicant=actor, project_id__in=member_ids)
-            if member_ids
-            else independent
-        )
+        if scope not in {"self", "all"}:
+            from modules.annotation.services import member_project_ids
+
+            member_ids = member_project_ids(actor, "recruitment")
+            if member_ids:
+                independent = independent | rows.filter(applicant=actor, project_id__in=member_ids)
+        rows = independent
     else:
+        if tab == "PENDING" and not _manager(actor, "review_recruitment_request"):
+            return RecruitmentRequest.objects.none().values("pk")
         rows = _visible(actor)
     if tab == "PENDING":
-        can_review = (
-            authorization["scopes"].get("hr.review_recruitment_request") == "all" and eligible
-            if authorization is not None
-            else _manager(actor, "review_recruitment_request")
-        )
-        if not can_review:
-            return rows.none().values("pk")
         rows = rows.filter(status="PENDING_REVIEW")
     elif tab == "INITIATED":
         rows = rows.filter(applicant=actor)

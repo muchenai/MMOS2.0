@@ -37,6 +37,7 @@ it.each([['NOT_REQUIRED', '本周无需填报'], ['RECONCILIATION_REQUIRED', '�
   previewMocks.detail.mockResolvedValue({ ...report, id: null, first_submitted_at: null, confirmation_status: status, calculation_status: 'PREVIEW', warnings: [], issues: [], can_create: false });
   render(<AppProviders><WeeklyReportPreview projectId={7} weekStart="2026-10-23" navigate={vi.fn()} /></AppProviders>);
   expect(await screen.findByText(label, { exact: true })).toBeVisible();
+  expect(screen.getByRole('article')).toHaveClass('erp-sticky-list');
   expect(screen.queryByText('本项目周尚未提交')).not.toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: '周补充' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '填写周报' })).not.toBeInTheDocument();
@@ -183,6 +184,7 @@ it('shows five detail groups and unknown values without granting write actions t
 it('keeps the overview compact and opens source issues and cumulative finance on demand', async () => {
   render(<AppProviders><WeeklyReportDetail id={1} navigate={vi.fn()} /></AppProviders>);
   expect(await screen.findByRole('tab', { name: '周报概览' })).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByRole('article')).toHaveClass('erp-sticky-list');
   expect(screen.getByText(/业务周：/).closest('[data-sticky-layer]')).toContainElement(screen.getByText('已提交'));
   expect(screen.getByRole('tablist')).toHaveAttribute('data-sticky-layer');
   const metrics = screen.getByLabelText('本周经营指标');

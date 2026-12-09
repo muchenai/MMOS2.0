@@ -511,10 +511,12 @@ def roster_rows(f, **query):
     [
         ("verified", "FULL_TIME", "", True),
         ("intern-to-full-time", "FULL_TIME", "", True),
-        # 类型来自人员主库；缺少可用管理期间时仍显示类型，但写明原因且不能办理。
-        ("missing", "FULL_TIME", "NO_MANAGEMENT_PERIOD", False),
-        ("unverified", "FULL_TIME", "MANAGEMENT_PERIOD_UNVERIFIED", False),
-        ("overlap", "FULL_TIME", "MANAGEMENT_PERIOD_CONFLICT", False),
+        # 所属 PM 直接读取人员主库直属经理；管理期间缺失、未核实或重叠不再阻断当前在项显示与办理。
+        ("no-period", "FULL_TIME", "", True),
+        ("unverified", "FULL_TIME", "", True),
+        ("overlap", "FULL_TIME", "", True),
+        # 人员主库未设置直属经理时仍显示类型，但写明原因且不能办理。
+        ("missing-manager", "FULL_TIME", "NO_MANAGER", False),
         # 兼职劳务等未对应的员工类型保持待核实。
         ("unmapped", "UNKNOWN", "EMPLOYMENT_TYPE_UNMAPPED", False),
         # 期间里记录的类型不再决定当前办理。
@@ -525,8 +527,11 @@ def roster_rows(f, **query):
 def test_roster_person_type_follows_person_master(
     roster, case, classification, reason, can_publish
 ):
-    if case == "missing":
+    if case == "no-period":
         roster.period.delete()
+    elif case == "missing-manager":
+        roster.worker.manager = None
+        roster.worker.save(update_fields=["manager"])
     elif case == "unverified":
         roster.evidence.verified = False
         roster.evidence.save(update_fields=["verified"])
@@ -556,6 +561,12 @@ def test_roster_person_type_follows_person_master(
     (row,) = roster_rows(roster)
     assert row["classification"] == classification
     assert row["classification_reason"] == reason
+    if case == "missing-manager":
+        assert row["manager_id"] is None
+        assert row["manager_name"] == ""
+    else:
+        assert row["manager_id"] == roster.original_person.pk
+        assert row["manager_name"] == roster.original_person.name
     # A person whose type awaits verification still has no published plan.
     assert row["status"] == "UNPUBLISHED"
     assert roster_rows(roster, status="UNPUBLISHED") == [row]
@@ -915,7 +926,10 @@ def second_worker(f):
     from modules.hr.models import Person
 
     worker = Person.objects.create(
-        employee_no="WORKER-2", name="调配员工二", employment_status="EMPLOYED"
+        employee_no="WORKER-2",
+        name="调配员工二",
+        employment_status="EMPLOYED",
+        manager=f.original_person,
     )
     evidence = PersonnelScheduleEvidence.objects.create(
         source_system="roster", source_key="worker-2", source_version="2026", verified=True

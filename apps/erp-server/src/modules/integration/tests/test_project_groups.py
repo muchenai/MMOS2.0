@@ -69,7 +69,7 @@ def group_fixture(review_fixture, settings, monkeypatch):
             "department_ids": [department.pk],
         },
     )
-    calls, name, members = [], [], []
+    calls, name, members, owner = [], [], [], []
     member_statuses = {
         f"ou_{p.pk}": {"is_frozen": False, "is_resigned": False}
         for p in (f.person, f.pa_person, f.reviewer_person, staff)
@@ -98,8 +98,11 @@ def group_fixture(review_fixture, settings, monkeypatch):
             )
         if request.method == "POST":
             data = json.loads(request.content)
+            assert "owner_id" in data and data["owner_id"] not in data["user_id_list"]
+            assert "set_bot_manager" not in request.url.params
             name[:] = [data["name"]]
-            members[:] = data["user_id_list"]
+            owner[:] = [data["owner_id"]]
+            members[:] = [data["owner_id"], *data["user_id_list"]]
             return httpx.Response(200, json={"code": 0, "data": {"chat_id": "oc_test"}})
         if path.endswith("/is_in_chat"):
             data = {"is_in_chat": True}
@@ -112,8 +115,11 @@ def group_fixture(review_fixture, settings, monkeypatch):
                 "has_more": False,
             }
         else:
+            assert request.url.params.get("user_id_type") == "open_id"
             data = {
                 "name": name[0],
+                "owner_id": owner[0] if owner else "",
+                "owner_id_type": "open_id",
                 "chat_mode": "group",
                 "chat_type": "private",
                 "external": False,
@@ -139,7 +145,9 @@ def group_fixture(review_fixture, settings, monkeypatch):
         sync=sync,
         config=config,
         calls=calls,
+        name=name,
         members=members,
+        owner=owner,
         member_statuses=member_statuses,
         transport=transport,
         enqueue=real_enqueue,
@@ -747,6 +755,7 @@ def test_result_scope_no_leaks_and_http_serializes_every_state(group_fixture):
             "member_count",
             "verified_member_count",
             "excluded_member_count",
+            "owner_name",
         }
         assert f.staff.employee_no not in response.content.decode()
     f.creator.is_active = False
@@ -1116,3 +1125,210 @@ def test_selection_rejects_foreign_and_inactive_targets_without_changing_configu
         )
     result = services.project_group_configurations(f.reviewer)[0]
     assert result["person_ids"] == [f.reviewer_person.pk] and result["version"] == 1
+
+
+def test_group_creation_assigns_pm_as_owner_verifies_owner_and_exposes_owner_name(group_fixture):
+    import json
+
+    f = group_fixture
+    row = approved_request(f)
+    assert services.execute_project_group_creation(row.pk) == "SUCCEEDED"
+    row.refresh_from_db()
+    assert row.owner_person_id == f.person.pk
+    assert f.owner == [f"ou_{f.person.pk}"]
+    create_request = next(
+        r for r in f.calls if r.method == "POST" and r.url.path.endswith("/chats")
+    )
+    payload = json.loads(create_request.content)
+    assert payload["owner_id"] == f"ou_{f.person.pk}"
+    assert f"ou_{f.person.pk}" not in payload["user_id_list"]
+    assert "set_bot_manager" not in create_request.url.params
+    result = services.project_group_result(f.creator, row.project_id)
+    assert result["owner_name"] == f.person.name
+    assert "open_id" not in str(result)
+    assert f.person.employee_no not in str(result)
+
+
+@pytest.mark.parametrize("fault", ["wrong_owner", "missing_owner", "wrong_type"])
+def test_owner_mismatch_or_missing_owner_fails_verification_without_recreate(
+    group_fixture, monkeypatch, fault
+):
+    from modules.integration.feishu.project_group_client import FeishuProjectGroupClient
+    from modules.integration.use_cases import project_groups
+
+    f = group_fixture
+    row = approved_request(f)
+
+    def transport(request):
+        response = f.transport(request)
+        if request.method == "GET" and request.url.path == "/open-apis/im/v1/chats/oc_test":
+            body = response.json()
+            if fault == "wrong_owner":
+                body["data"]["owner_id"] = f"ou_{f.pa_person.pk}"
+            elif fault == "missing_owner":
+                body["data"].pop("owner_id", None)
+            else:
+                body["data"]["owner_id_type"] = "user_id"
+            return httpx.Response(200, json=body)
+        return response
+
+    monkeypatch.setattr(
+        project_groups,
+        "group_client",
+        lambda: FeishuProjectGroupClient(httpx.MockTransport(transport)),
+    )
+    assert services.execute_project_group_creation(row.pk) == "UNKNOWN"
+    row.refresh_from_db()
+    assert row.state == "UNKNOWN"
+    assert row.reason_code == "verification_mismatch"
+    assert row.chat_id == "oc_test"
+    assert row.owner_person_id == f.person.pk
+    result = services.project_group_result(f.creator, row.project_id)
+    assert result["owner_name"] == ""
+    assert len([r for r in f.calls if r.method == "POST" and r.url.path.endswith("/chats")]) == 1
+
+
+def test_single_pm_member_group_sends_empty_user_id_list_and_verifies(group_fixture):
+    import json
+
+    f = group_fixture
+    services.update_project_group_configuration(
+        f.reviewer,
+        f.sync.pk,
+        {
+            "version": 1,
+            "idempotency_key": "solo-pm",
+            "enabled": True,
+            "person_ids": [],
+            "department_ids": [],
+        },
+    )
+    f.parent.role_assignments.all().delete()
+    row = approved_request(f)
+    assert [m["person_id"] for m in row.snapshot["audience"]["members"]] == [f.person.pk]
+    assert services.execute_project_group_creation(row.pk) == "SUCCEEDED"
+    create_request = next(
+        r for r in f.calls if r.method == "POST" and r.url.path.endswith("/chats")
+    )
+    payload = json.loads(create_request.content)
+    assert payload["owner_id"] == f"ou_{f.person.pk}"
+    assert payload["user_id_list"] == []
+    assert f.members == [f"ou_{f.person.pk}"]
+    result = services.project_group_result(f.creator, row.project_id)
+    assert result["member_count"] == result["verified_member_count"] == 1
+    assert result["owner_name"] == f.person.name
+
+
+@pytest.mark.parametrize(
+    "status",
+    [
+        {"is_frozen": True, "is_resigned": False},
+        {"is_frozen": False, "is_resigned": True},
+    ],
+)
+def test_inactive_pm_blocks_group_creation_before_post(group_fixture, status):
+    f = group_fixture
+    row = approved_request(f)
+    f.member_statuses[f"ou_{f.person.pk}"] = status
+    assert services.execute_project_group_creation(row.pk) == "FAILED"
+    row.refresh_from_db()
+    assert row.reason_code == "pm_inactive"
+    assert row.attempt_started_at is None
+    assert row.owner_person_id is None
+    assert not row.chat_id
+    assert not [r for r in f.calls if r.method == "POST" and r.url.path.endswith("/chats")]
+    result = services.project_group_result(f.creator, row.project_id)
+    assert "责任 PM" in result["reason"]
+    assert result["owner_name"] == ""
+
+
+def test_legacy_unknown_request_without_owner_person_id_reconciles_safely(
+    group_fixture, monkeypatch
+):
+    from django.utils import timezone
+
+    from modules.integration.feishu.project_group_client import FeishuProjectGroupClient
+    from modules.integration.use_cases import project_groups
+
+    f = group_fixture
+    row = approved_request(f)
+    row.state = "UNKNOWN"
+    row.chat_id = "oc_legacy"
+    row.attempt_started_at = timezone.now()
+    row.owner_person_id = None
+    row.save(update_fields=["state", "chat_id", "attempt_started_at", "owner_person_id"])
+    f.name[:] = [row.group_name]
+    f.members[:] = [m["open_id"] for m in row.snapshot["audience"]["members"]]
+    f.owner[:] = []
+
+    def transport(request):
+        response = f.transport(request)
+        if request.method == "GET" and request.url.path == "/open-apis/im/v1/chats/oc_legacy":
+            body = response.json()
+            body["data"].pop("owner_id", None)
+            body["data"].pop("owner_id_type", None)
+            return httpx.Response(200, json=body)
+        return response
+
+    monkeypatch.setattr(
+        project_groups,
+        "group_client",
+        lambda: FeishuProjectGroupClient(httpx.MockTransport(transport)),
+    )
+    assert services.reconcile_project_group_results() == 1
+    row.refresh_from_db()
+    assert row.state == "SUCCEEDED"
+    assert row.owner_person_id is None
+    assert services.project_group_result(f.creator, row.project_id)["owner_name"] == ""
+    assert not [r for r in f.calls if r.method == "POST" and r.url.path.endswith("/chats")]
+
+
+def test_automatic_members_catalog_matches_capture_roles_and_replays_legacy_command(group_fixture):
+    from django.test import Client
+
+    from modules.annotation.project_roles import MULTI_ROLES
+    from modules.iam.models import FeishuIdentity
+    from modules.integration.models import ProjectGroupConfigurationCommand
+
+    f = group_fixture
+    config = services.project_group_configurations(f.reviewer)[0]
+    rules = {item["code"]: item for item in config["automatic_members"]}
+    assert set(rules) == {"pm", *MULTI_ROLES.keys(), "deputy_pm", "mentor_pm", "initiator", "bot"}
+    assert rules["pm"]["group_role"] == "OWNER" and rules["pm"]["required"] is True
+    assert rules["initiator"]["required"] is True
+    assert rules["bot"]["group_role"] == "BOT"
+
+    data = {
+        "version": 1,
+        "idempotency_key": "legacy-replay",
+        "enabled": True,
+        "person_ids": [f.reviewer_person.pk],
+        "department_ids": [f.department.pk],
+    }
+    services.update_project_group_configuration(f.reviewer, f.sync.pk, data)
+    cmd = ProjectGroupConfigurationCommand.objects.get(actor=f.reviewer, key="legacy-replay")
+    legacy_result = dict(cmd.result)
+    legacy_result.pop("automatic_members", None)
+    cmd.result = legacy_result
+    cmd.save(update_fields=["result"])
+
+    replayed = services.update_project_group_configuration(f.reviewer, f.sync.pk, data)
+    assert [item["code"] for item in replayed["automatic_members"]] == [
+        item["code"] for item in config["automatic_members"]
+    ]
+
+    client = Client()
+    client.force_login(f.reviewer)
+    session = client.session
+    session["iam_identity_id"] = FeishuIdentity.objects.get(user=f.reviewer).pk
+    session["iam_auth_version"] = f.reviewer.auth_version
+    session.save()
+    response = client.put(
+        f"/api/v1/integrations/project-groups/configurations/{f.sync.pk}",
+        data,
+        content_type="application/json",
+    )
+    assert response.status_code == 200, response.content
+    assert [item["code"] for item in response.json()["automatic_members"]] == [
+        item["code"] for item in config["automatic_members"]
+    ]

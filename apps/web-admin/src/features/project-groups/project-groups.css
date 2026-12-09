@@ -2,13 +2,27 @@
 .project-group-settings h1 { color: var(--mmos-heading); font-size: 24px; font-weight: 650; margin: 0 0 12px; }
 .group-note { color: var(--mmos-muted); font-size: 12px; line-height: 1.7; }
 .group-config-section > .ant-alert { margin-bottom: 20px; }
+.group-auto-members { margin-bottom: 24px; padding: 16px 20px; background: var(--mmos-subtle, #f7faff); border: 1px solid var(--mmos-border, #dce6f5); border-radius: var(--mmos-radius, 10px); min-width: 0; }
+.group-auto-members-header h3 { margin: 0 0 4px; color: var(--mmos-heading); font-size: 14px; font-weight: 600; }
+.group-auto-members-header .group-note { margin: 0 0 14px; }
+.group-auto-member-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; }
+.group-auto-member-item { min-width: 0; padding: 10px 12px; background: var(--mmos-surface, #fff); border: 1px solid var(--mmos-divider, #e6eef9); border-radius: 8px; }
+.group-auto-member-title { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+.group-auto-member-label { color: var(--mmos-heading); font-size: 13px; font-weight: 600; }
+.group-auto-member-title .ant-tag { margin-inline-end: 0; }
+.group-auto-member-desc { margin: 0; color: var(--mmos-muted); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.group-auto-members-footnote { margin: 12px 0 0; }
 .group-config-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; }
 .group-result { min-width: 0; margin-top: 20px; }
 .group-result-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
 .group-result-heading h2 { margin: 0; font-size: 16px; font-weight: 600; }
 .group-full-value { white-space: normal; overflow-wrap: anywhere; }
 .project-group-settings .ant-select { width: 100%; min-width: 0; }
-@media (max-width: 600px) { .group-config-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) {
+  .group-config-grid,
+  .group-auto-member-list { grid-template-columns: minmax(0, 1fr); }
+  .group-auto-members { padding: 14px; }
+}
 
 .settings-intro { margin: 0 0 20px; }
 .project-settings-tabs > .ant-tabs-nav { margin-bottom: 0; }

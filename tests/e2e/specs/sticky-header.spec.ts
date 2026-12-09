@@ -66,7 +66,7 @@ test("recruitment filters and column headers stay visible when the filters wrap"
   await expect(page.getByRole("button", { name: "#20", exact: true })).toBeAttached();
   const filters = page.getByRole("search", { name: "招聘提报筛选" });
   const nav = page.locator(".erp-topbar");
-  const column = page.getByRole("columnheader", { name: "提报编号" });
+  const column = page.getByRole("columnheader", { name: "需求ID" });
   const initialHeight = (await filters.boundingBox())!.height;
   await page.evaluate(() => window.scrollTo({ top: 400, behavior: "instant" }));
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(200);
@@ -237,3 +237,257 @@ for (const [path, selector] of [
     expect(overlap).toBeNull();
   });
 }
+
+test("workbench weekly report list fixed columns stay below sticky tabs, filters, toolbars, and column headers", async ({ page }, testInfo) => {
+  const reports = Array.from({ length: 20 }, (_, index) => ({
+    id: index + 1,
+    project_id: index + 101,
+    project_name: `周报吸顶验证项目 ${index + 1}`,
+    project_code: `ZJ2026120${String(index + 1).padStart(3, "0")}`,
+    pm_id: 9,
+    pm_name: "何贵杰",
+    week_start: "2026-12-04",
+    week_end: "2026-12-10",
+    first_submitted_at: "2026-12-07T08:00:00Z",
+    updated_at: "2026-12-07T08:00:00Z",
+    version: 1,
+    comment_version: 0,
+    checked_quantity: "120",
+    subsidy: "0",
+    extra_cost: "0",
+    deviation: "无偏差",
+    measures: "正常推进",
+    plan_quantity: null,
+    staffing_plan: "",
+    remarks: "",
+    pmo_comment: "",
+    can_edit: true,
+    can_comment: false,
+    confirmation_status: "CONFIRMED",
+    calculation_status: "SUCCEEDED",
+    computed_at: "2026-12-07T08:05:00Z",
+    input_version: 1,
+    calculated_version: 1,
+    baseline_version: "MMOS1.0-WEEKLY-20261204-V1",
+    automatic_quantity: "120",
+    output_value: "18150.94",
+    total_cost: "11478.86",
+    profit: "6672.08",
+    profit_margin: "0.3676",
+    quantity_unit: "件",
+    reference_unit: "件",
+    inclusion_reasons: [],
+    scope_issues: [],
+    issues: [],
+    audit: [],
+    metrics: [],
+    lookups: {},
+    financial_summary: null,
+  }));
+  await page.route("**/api/v1/annotation-projects/operations/**", async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/operations/capabilities")) {
+      return route.fulfill({ json: { can_view: true, can_view_cash: false, scope: "all", can_submit: true, current_week_start: "2026-12-04" } });
+    }
+    if (path.endsWith("/operations/projects")) {
+      return route.fulfill({ json: { total: 1, items: [{ id: 101, name: "周报吸顶验证项目 1", code: "ZJ2026120001", pm_id: 9, pm_name: "何贵杰", managers: [{ id: 9, name: "何贵杰" }] }] } });
+    }
+    if (path.endsWith("/operations/reports")) {
+      return route.fulfill({ json: { total: reports.length, items: reports } });
+    }
+    if (path.endsWith("/operations/unsubmitted")) {
+      return route.fulfill({ json: { total: 0, items: [] } });
+    }
+    return route.fulfill({ json: { total: 0, items: [] } });
+  });
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/workbench?tab=reports");
+  await expect(page.getByRole("button", { name: "周报吸顶验证项目 20", exact: true })).toBeAttached();
+
+  await page.evaluate(() => window.scrollTo({ top: 480, behavior: "instant" }));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(350);
+  await page.screenshot({ path: testInfo.outputPath("weekly-report-list-scrolled.png"), animations: "disabled" });
+
+  // Probe the exact fixed-left column x-band (where Ant Design fixed cells previously escaped over tabs/filters/headers).
+  for (const [label, locator] of [
+    ["topbar", page.locator(".erp-topbar")],
+    ["primary-tabs", page.locator(".operating-primary-tabs > .ant-tabs-nav")],
+    ["operating-filters", page.locator(".operating-filters")],
+    ["weekly-list-controls", page.locator(".weekly-list-controls")],
+    ["weekly-report-toolbar", page.locator(".weekly-report-toolbar")],
+    ["table-sticky-header", page.locator(".weekly-report-list .ant-table-sticky-holder")],
+  ] as const) {
+    const blocked = await locator.evaluate(element => {
+      const box = element.getBoundingClientRect();
+      if (box.height <= 0 || box.width <= 0) return [{ reason: "empty-box", box }];
+      const probes = [24, 90, 180, Math.min(240, box.width - 24), box.width / 2, box.width - 40];
+      return probes
+        .map(offset => {
+          const x = box.left + offset;
+          const y = box.top + box.height / 2;
+          const hit = document.elementFromPoint(x, y);
+          return element.contains(hit) ? null : { offset, x, y, hitTag: hit?.tagName, hitClass: hit?.className, hitText: hit?.textContent?.slice(0, 40) };
+        })
+        .filter(Boolean);
+    });
+    expect(blocked, `${label} must not be covered by scrolling fixed columns`).toEqual([]);
+  }
+
+  // Sticky column header must sit directly below the pinned toolbar (not hidden at top: 0).
+  const [toolbarBox, headerBox] = await Promise.all([
+    page.locator(".weekly-report-toolbar").boundingBox(),
+    page.locator(".weekly-report-list .ant-table-sticky-holder").boundingBox(),
+  ]);
+  expect(toolbarBox).not.toBeNull();
+  expect(headerBox).not.toBeNull();
+  expect(Math.abs(headerBox!.y - (toolbarBox!.y + toolbarBox!.height))).toBeLessThanOrEqual(2);
+
+  // Horizontal scroll must keep fixed left/right column headers above non-fixed headers and body cells below headers.
+  await page.locator(".weekly-report-list .ant-table-body").evaluate(el => {
+    el.scrollLeft = 360;
+  });
+  for (const colName of ["项目 / PM", "操作"]) {
+    const colHeader = page.locator(".weekly-report-list .ant-table-sticky-holder").getByRole("columnheader", { name: colName, exact: true });
+    const blocked = await colHeader.evaluate(element => {
+      const box = element.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      return element.contains(hit) ? null : { hitTag: hit?.tagName, hitClass: hit?.className, hitText: hit?.textContent?.slice(0, 40) };
+    });
+    expect(blocked, `fixed header "${colName}" must remain clickable during horizontal + vertical scroll`).toBeNull();
+  }
+
+  // Shorter desktop viewport (e.g. 1440x720) must also never allow fixed columns to overlap pinned chrome.
+  await page.setViewportSize({ width: 1440, height: 720 });
+  await page.evaluate(() => window.scrollTo({ top: 480, behavior: "instant" }));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(350);
+  for (const [label, locator] of [
+    ["primary-tabs@720", page.locator(".operating-primary-tabs > .ant-tabs-nav")],
+    ["operating-filters@720", page.locator(".operating-filters")],
+  ] as const) {
+    const blocked = await locator.evaluate(element => {
+      const box = element.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.left + 90, box.top + box.height / 2);
+      return element.contains(hit) ? null : { hitTag: hit?.tagName, hitClass: hit?.className, hitText: hit?.textContent?.slice(0, 40) };
+    });
+    expect(blocked, `${label} must not be covered on 720px viewport`).toBeNull();
+  }
+});
+
+test("weekly report detail fixed columns stay below sticky header, tabs, and table column headers", async ({ page }, testInfo) => {
+  const rows = Array.from({ length: 20 }, (_, index) => ({
+    source_id: `row-${index + 1}`,
+    date: "2026-12-04",
+    person_name: `测试人员 ${index + 1}`,
+    employee_no: `MCE0000${String(index + 1).padStart(4, "0")}`,
+    source_kind: "internal",
+    work_type: "标注",
+    position_name: "AI训练与评测专员",
+    quantity: "10",
+    settlement_hours: "8",
+    attendance_hours: "8",
+    unit_price: "20",
+    hourly_cost: "15",
+    value: "200",
+    cost: "120",
+    additional_trial_cost: "0",
+    cost_quantity_field: "attendance_hours",
+    issues: [],
+  }));
+  const detailReport = {
+    id: 1,
+    project_id: 101,
+    project_name: "周报详情吸顶验证项目",
+    project_code: "ZJ2026120001",
+    pm_id: 9,
+    pm_name: "何贵杰",
+    week_start: "2026-12-04",
+    week_end: "2026-12-10",
+    first_submitted_at: "2026-12-07T08:00:00Z",
+    updated_at: "2026-12-07T08:00:00Z",
+    version: 1,
+    comment_version: 0,
+    checked_quantity: "200",
+    subsidy: "0",
+    extra_cost: "0",
+    deviation: "无偏差",
+    measures: "正常推进",
+    plan_quantity: null,
+    staffing_plan: "",
+    remarks: "",
+    pmo_comment: "",
+    can_edit: true,
+    can_comment: false,
+    confirmation_status: "CONFIRMED",
+    calculation_status: "SUCCEEDED",
+    computed_at: "2026-12-07T08:05:00Z",
+    input_version: 1,
+    calculated_version: 1,
+    baseline_version: "MMOS1.0-WEEKLY-20261204-V1",
+    automatic_quantity: "200",
+    output_value: "4000",
+    total_cost: "2400",
+    profit: "1600",
+    profit_margin: "0.4",
+    quantity_unit: "件",
+    reference_unit: "件",
+    inclusion_reasons: [],
+    scope_issues: [],
+    issues: [],
+    audit: [],
+    metrics: [],
+    lookups: {
+      pricing_method: "计件",
+    },
+    calculation_detail: {
+      status: "COMPLETE",
+      pricing_method: "计件",
+      metrics: [],
+      issues: [],
+      rows,
+      position_attendance: [],
+    },
+    financial_summary: null,
+  };
+  await page.route("**/api/v1/annotation-projects/operations/**", async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/operations/capabilities")) {
+      return route.fulfill({ json: { can_view: true, can_view_cash: false, scope: "all", can_submit: true, current_week_start: "2026-12-04" } });
+    }
+    if (path.endsWith("/operations/reports/1")) {
+      return route.fulfill({ json: detailReport });
+    }
+    return route.fulfill({ json: { total: 0, items: [] } });
+  });
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/workbench/reports/1");
+  await page.getByRole("tab", { name: "计算明细" }).click();
+  await expect(page.getByText("MCE00000020", { exact: true }).first()).toBeAttached();
+
+  await page.evaluate(() => window.scrollTo({ top: 520, behavior: "instant" }));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(400);
+  await page.screenshot({ path: testInfo.outputPath("weekly-report-detail-scrolled.png"), animations: "disabled" });
+
+  for (const [label, locator] of [
+    ["topbar", page.locator(".erp-topbar")],
+    ["detail-header", page.locator(".weekly-report-header")],
+    ["detail-tabs", page.locator(".weekly-report-tabs > .ant-tabs-nav")],
+    ["calc-table-sticky-header", page.locator(".weekly-calculation-table .ant-table-sticky-holder").first()],
+  ] as const) {
+    const blocked = await locator.evaluate(element => {
+      const box = element.getBoundingClientRect();
+      if (box.height <= 0 || box.width <= 0) return [{ reason: "empty-box", box }];
+      const probes = [24, 90, 180, box.width / 2, box.width - 40];
+      return probes
+        .map(offset => {
+          const x = box.left + offset;
+          const y = box.top + box.height / 2;
+          const hit = document.elementFromPoint(x, y);
+          return element.contains(hit) ? null : { offset, x, y, hitTag: hit?.tagName, hitClass: hit?.className, hitText: hit?.textContent?.slice(0, 40) };
+        })
+        .filter(Boolean);
+    });
+    expect(blocked, `${label} must not be covered by scrolling fixed columns`).toEqual([]);
+  }
+});

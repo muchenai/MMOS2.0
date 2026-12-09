@@ -20842,6 +20842,22 @@ export interface components {
             /** Items */
             items: components["schemas"]["GrantInfo"][];
         };
+        /** GroupAutomaticMemberRule */
+        GroupAutomaticMemberRule: {
+            /** Code */
+            code: string;
+            /** Description */
+            description: string;
+            /**
+             * Group Role
+             * @enum {string}
+             */
+            group_role: "OWNER" | "MEMBER" | "BOT";
+            /** Label */
+            label: string;
+            /** Required */
+            required: boolean;
+        };
         /** GroupConfigurationInput */
         GroupConfigurationInput: {
             /** Department Ids */
@@ -20866,6 +20882,8 @@ export interface components {
         GroupConfigurationOut: {
             /** App Id */
             app_id: string;
+            /** Automatic Members */
+            automatic_members?: components["schemas"]["GroupAutomaticMemberRule"][];
             /** Company Id */
             company_id: number;
             /** Company Name */
@@ -28767,6 +28785,11 @@ export interface components {
             group_name: string;
             /** Member Count */
             member_count: number;
+            /**
+             * Owner Name
+             * @default
+             */
+            owner_name: string;
             /** Reason */
             reason: string;
             /** Request Id */

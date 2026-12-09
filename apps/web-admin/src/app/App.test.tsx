@@ -621,3 +621,36 @@ it("blocks unauthorized direct navigation to /recruitment-requests without firin
   expect(screen.queryByRole("search", { name: "招聘提报筛选" })).not.toBeInTheDocument();
   expect(get.mock.calls.some(([requestPath]) => String(requestPath).includes("/recruitment-requests"))).toBe(false);
 });
+
+it("returns to the default scheduling tab when clicking 在项人员 from /project-people?view=directory while keeping URL filters on other routes", async () => {
+  await Promise.all([
+    import("../features/personnel-scheduling/ProjectPeoplePage"),
+    import("../features/projects/ProjectPersonnelSummary"),
+    import("../features/projects/BusinessPages"),
+  ]);
+  window.history.replaceState(null, "", "/project-people?view=directory");
+  get.mockImplementation((requestPath: string) => Promise.resolve({
+    data: requestPath === "/api/v1/iam/session"
+      ? authorized
+      : requestPath.endsWith("/capabilities")
+        ? { ...pmCapabilities, permissions_mode: "GRANULAR", operations: { "annotation.view_project": true, "annotation.read_personnel_schedule": true } }
+        : requestPath.endsWith("/scheduling/workspace")
+          ? { projects: [], reviews: 0 }
+          : { count: 0, total: 0, people_count: 0, items: [] },
+    response: new Response(null, { status: 200 }),
+  }));
+  renderApp();
+  const directoryTab = await screen.findByRole("tab", { name: "项目人员名册" }, { timeout: 10_000 });
+  expect(directoryTab).toHaveAttribute("aria-selected", "true");
+  const sidebar = within(screen.getByRole("navigation", { name: "主要导航" }));
+  fireEvent.click(sidebar.getByRole("menuitem", { name: "在项人员" }));
+  await waitFor(() => expect(window.location.pathname + window.location.search).toBe("/project-people"));
+  expect(await screen.findByRole("tab", { name: "人员调配" })).toHaveAttribute("aria-selected", "true");
+
+  fireEvent.click(sidebar.getByText("项目中心"));
+  fireEvent.click(await sidebar.findByRole("menuitem", { name: "项目主库" }));
+  await waitFor(() => expect(window.location.pathname).toBe("/projects"));
+  window.history.replaceState(window.history.state, "", "/projects?status=OPERATING");
+  fireEvent.click(sidebar.getByRole("menuitem", { name: "项目主库" }));
+  expect(window.location.pathname + window.location.search).toBe("/projects?status=OPERATING");
+});

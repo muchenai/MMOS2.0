@@ -2,6 +2,7 @@
 
 import json
 from contextlib import suppress
+from dataclasses import dataclass
 from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
 
@@ -40,8 +41,9 @@ BUSINESS_ZONE = ZoneInfo("Asia/Shanghai")
 TRANSFER_EVIDENCE_SOURCE = "personnel_transfer"
 OUTPUT_EVIDENCE_SOURCE = "project_output"
 REST_EVIDENCE_SOURCE = "personnel_rest"
-# 办理当时读取的人员主库员工类型；只由本模块生成，不接受调用方传入。
+# 办理当时读取的人员主库员工类型与直属经理；只由本模块生成，不接受调用方传入。
 EMPLOYMENT_TYPE_EVIDENCE_SOURCE = "hr_employment_type"
+PERSON_MANAGER_EVIDENCE_SOURCE = "hr_person_manager"
 # 可接收新安排的项目状态，必须与 TERMINAL_PROJECT_STATUSES 不相交（交付完成也是终态）。
 WORK_PROJECT_STATUSES = {
     ProjectStatus.ESTABLISHED,
@@ -85,6 +87,93 @@ def actual_intern_rests(person_id):
     )
 
 
+@dataclass(frozen=True)
+class LiveManagement:
+    """Live management ownership backed by hr.Person.manager (and optional matching period)."""
+
+    person_id: int
+    manager_id: int
+    evidence_id: int
+    evidence: PersonnelScheduleEvidence
+    period: PersonnelManagementPeriod | None = None
+
+    @property
+    def pk(self):
+        return self.period.pk if self.period is not None else None
+
+    @property
+    def version(self):
+        return self.period.version if self.period is not None else 0
+
+    @property
+    def starts_on(self):
+        return self.period.starts_on if self.period is not None else None
+
+    @property
+    def ends_on(self):
+        return self.period.ends_on if self.period is not None else None
+
+    @property
+    def confirmed_by_id(self):
+        return self.period.confirmed_by_id if self.period is not None else None
+
+    @property
+    def confirmed_at(self):
+        return self.period.confirmed_at if self.period is not None else None
+
+
+def person_manager_evidence(person):
+    """Record the person-master direct manager (hr.Person.manager) an action relied on."""
+    if person.manager_id is None:
+        raise SchedulingVerificationRequired("MANAGEMENT_UNVERIFIED")
+    snapshot = {"person_id": person.pk, "manager_id": person.manager_id}
+    evidence, _ = PersonnelScheduleEvidence.objects.get_or_create(
+        source_system=PERSON_MANAGER_EVIDENCE_SOURCE,
+        source_key=str(person.pk),
+        source_version=str(person.manager_id),
+        defaults={"snapshot": snapshot, "verified": True},
+    )
+    if not evidence.verified or evidence.snapshot != snapshot:
+        raise SchedulingConflict("MANAGER_EVIDENCE_CONFLICT")
+    return evidence
+
+
+def live_management_for(person, day=None):
+    """当前及未来调配直接读取人员主库直属经理（hr.Person.manager）。
+
+    若当日存在唯一已核实且与主库直属经理一致的 PersonnelManagementPeriod，
+    一并附带以便延续版本与区间边界校验；若不存在期间（或主库已变更经理），
+    直接以人员主库直属经理与 hr_person_manager 凭据为准。
+    """
+    if person.manager_id is None:
+        raise SchedulingVerificationRequired("MANAGEMENT_UNVERIFIED")
+    day = day or schedule_today()
+    periods = list(
+        covering_day(effective_management_periods(person.pk), day).select_related("evidence")[:2]
+    )
+    if (
+        len(periods) == 1
+        and periods[0].evidence.verified
+        and periods[0].manager_id == person.manager_id
+    ):
+        period = periods[0]
+        return LiveManagement(
+            person_id=person.pk,
+            manager_id=person.manager_id,
+            evidence_id=period.evidence_id,
+            evidence=period.evidence,
+            period=period,
+        )
+    evidence = person_manager_evidence(person)
+    return LiveManagement(
+        person_id=person.pk,
+        manager_id=person.manager_id,
+        evidence_id=evidence.pk,
+        evidence=evidence,
+        period=None,
+    )
+
+
 def management_on(person_id, day):
     periods = list(
         covering_day(effective_management_periods(person_id), day).select_related("evidence")[:2]
@@ -110,14 +199,14 @@ def scheduling_classification(person):
 
 def require_scheduling_person(person, classification, *, day=None):
     require_scheduling_employment(person)
-    # 管理期间仍决定管理 PM；人员类型不再读期间里记录的值。
-    period = management_on(person.pk, day or schedule_today())
+    # 当前和以后的办理以人员主库直属经理（hr.Person.manager）与员工类型为准。
+    management = live_management_for(person, day or schedule_today())
     current = scheduling_classification(person)
     if current == "UNKNOWN":
         raise SchedulingVerificationRequired("CLASSIFICATION_UNVERIFIED")
     if current != classification:
         raise SchedulingConflict("CLASSIFICATION_INELIGIBLE")
-    return period
+    return management
 
 
 def employment_type_evidence(person):

@@ -5,7 +5,7 @@ import type { components } from '../../../packages/api-client/src/generated/sche
 type Application = components['schemas']['InitiationApplicationOut'];
 type Configuration = components['schemas']['GroupConfigurationOut'];
 type Result = components['schemas']['ProjectGroupResult'];
-type Protocol = { creates: { uuid: string; chat_id: string; name: string; user_id_list: string[] }[]; reads: string[]; fail_next?: string };
+type Protocol = { creates: { uuid: string; chat_id: string; name: string; owner_id: string; user_id_list: string[] }[]; reads: string[]; fail_next?: string };
 const identities = JSON.parse(readFileSync(process.env.PROJECT_E2E_FIXTURES!, 'utf8'));
 const fixture = identities.project_groups;
 const base = '/api/v1/annotation-projects/';
@@ -80,6 +80,12 @@ test('real sessions, configuration, ordinary/child approvals and frozen group pr
     await page.goto('/project-group-settings');
     await expect(page.getByRole('heading', { name: '项目配置', exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: '自动建群设置', exact: true })).toBeVisible();
+    const autoMembers = page.getByRole('region', { name: '默认自动拉入人员', exact: true });
+    await expect(autoMembers).toBeVisible();
+    await expect(autoMembers.getByText('责任 PM', { exact: true })).toBeVisible();
+    await expect(autoMembers.getByText('自动设为群主', { exact: true })).toBeVisible();
+    await expect(autoMembers.getByText('PA', { exact: true })).toBeVisible();
+    await expect(autoMembers.getByText('QA 负责人', { exact: true })).toBeVisible();
     await page.getByRole('combobox', { name: '额外加入的人员', exact: true }).click();
     await page.locator('.ant-select-dropdown:visible .ant-select-item-option-content').filter({ hasText: '合成管理员' }).click();
     await page.keyboard.press('Escape');
@@ -109,7 +115,9 @@ test('real sessions, configuration, ordinary/child approvals and frozen group pr
     expect(result.state).toBe('SUCCEEDED');
     expect(protocol().creates).toHaveLength(start + 1);
     const created = protocol().creates[start];
-    expect(created.user_id_list.sort()).toEqual([identities.pm1.person_id, identities.output_pa.person_id, identities.subproject_pm.person_id, fixture.ceo_person_id, identities.pmo.person_id, identities.quotation_reviewer.person_id, fixture.staff_person_id].map(id => `ou_synthetic_${id}`).sort());
+    expect(created.owner_id).toBe(`ou_synthetic_${identities.pm1.person_id}`);
+    expect(created.user_id_list).not.toContain(created.owner_id);
+    expect([created.owner_id, ...created.user_id_list].sort()).toEqual([identities.pm1.person_id, identities.output_pa.person_id, identities.subproject_pm.person_id, fixture.ceo_person_id, identities.pmo.person_id, identities.quotation_reviewer.person_id, fixture.staff_person_id].map(id => `ou_synthetic_${id}`).sort());
     expect(created.name).toBe(`合成旧流程客户 · 合成建群验收项目-success · ${approved.project_code}`);
     expect(created.uuid).toBe(result.request_id);
     expect(protocol().reads.some(path => path.endsWith('/is_in_chat'))).toBe(true);
@@ -146,7 +154,10 @@ test('real sessions, configuration, ordinary/child approvals and frozen group pr
     const releasePreview = await write(admin, '/api/v1/iam/authorization/preview', release);
     await write(admin, '/api/v1/iam/authorization/save', { ...release, preview_token: releasePreview.preview_token });
     expect(protocol().creates).toHaveLength(start + 2);
-    expect(protocol().creates[start + 1].user_id_list.sort()).toEqual([identities.subproject_pm.person_id, identities.output_pa.person_id, fixture.ceo_person_id, identities.pmo.person_id, identities.quotation_reviewer.person_id, fixture.staff_person_id].map(id => `ou_synthetic_${id}`).sort());
+    const childCreated = protocol().creates[start + 1];
+    expect(childCreated.owner_id).toBe(`ou_synthetic_${identities.subproject_pm.person_id}`);
+    expect(childCreated.user_id_list).not.toContain(childCreated.owner_id);
+    expect([childCreated.owner_id, ...childCreated.user_id_list].sort()).toEqual([identities.subproject_pm.person_id, identities.output_pa.person_id, fixture.ceo_person_id, identities.pmo.person_id, identities.quotation_reviewer.person_id, fixture.staff_person_id].map(id => `ou_synthetic_${id}`).sort());
     expect((await (await child.request.get(`${base}projects/${childApproved.project_id}`)).json()).status).toBe('OPERATING');
     const childPage = await child.newPage(); await showResult(childPage, childApproved.project_id!, '建群成功');
     await childPage.reload(); await childPage.getByRole('tab', { name: '关联记录与配置', exact: true }).click();

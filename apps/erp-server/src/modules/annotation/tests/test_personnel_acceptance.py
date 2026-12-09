@@ -117,7 +117,10 @@ def test_batch_decisions_apply_approval_rejection_and_keep_invalid_row_pending(r
         subject = copy(f)
         if index:
             subject.worker = Person.objects.create(
-                employee_no=f"batch-{index}", name="混合测试", employment_status="EMPLOYED"
+                employee_no=f"batch-{index}",
+                name="混合测试",
+                employment_status="EMPLOYED",
+                manager=f.original_person,
             )
             for baseline in (
                 f.period,

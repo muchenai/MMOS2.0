@@ -16,6 +16,7 @@ from modules.annotation.models import (
     Project,
     ProjectMember,
 )
+from modules.hr import services as hr_services
 from modules.hr.models import Person
 from modules.iam.models import User
 
@@ -32,12 +33,14 @@ from .personnel_scheduling_access import personnel_schedule_project
 from .personnel_scheduling_state import (
     BUSINESS_ZONE,
     TRANSFER_EVIDENCE_SOURCE,
+    LiveManagement,
     active_memberships,
     arrangement_conflict,
     arrangement_for,
     arrangement_snapshot,
     authorize_project_row,
     check_version,
+    covering_day,
     day_start,
     effective_management_periods,
     employment_type_evidence,
@@ -85,11 +88,22 @@ def _verified_work(work):
     )
 
 
+def _require_valid_transfer_manager(person_id, current_pm_id, target_pm_id, *, version=0):
+    if target_pm_id == current_pm_id:
+        return
+    error_code = hr_services.validate_person_manager_for_project_transfer(person_id, target_pm_id)
+    if error_code is not None:
+        raise SchedulingConflict(error_code, current_version=version)
+
+
 def _transfer_conflicts(person_id, project_id, starts_on, period, *, existing=None, booking=True):
     version = existing.version if existing else 0
-    if (period.ends_on is not None and period.ends_on < starts_on) or (
-        effective_management_periods(person_id).filter(starts_on__gt=period.starts_on).exists()
-    ):
+    if period.pk is not None:
+        if (period.ends_on is not None and period.ends_on < starts_on) or (
+            effective_management_periods(person_id).filter(starts_on__gt=period.starts_on).exists()
+        ):
+            raise SchedulingConflict("OWNERSHIP_BOUNDARY", current_version=version)
+    elif effective_management_periods(person_id).filter(starts_on__gt=schedule_today()).exists():
         raise SchedulingConflict("OWNERSHIP_BOUNDARY", current_version=version)
     code, conflict = find_secondment_conflict(person_id, starts_on, booking=booking)
     if code:
@@ -206,6 +220,7 @@ def request_personnel_transfers(actor, *, request_key, rows):
         if original.pk == target.pk:
             raise SchedulingConflict("SAME_PROJECT")
         require_work_project(target, starts_on)
+        _require_valid_transfer_manager(item.person_id, period.manager_id, target.pm_id)
         same_pm = target.pm_id == period.manager_id
         release = None
         if same_pm:
@@ -242,7 +257,9 @@ def request_personnel_transfers(actor, *, request_key, rows):
         }
         if same_pm:
             source.update(
-                handling_management_period_id=period.pk, handling_management_version=period.version
+                handling_management_period_id=period.pk,
+                handling_management_version=period.version if period.pk is not None else None,
+                handling_manager_evidence_id=period.evidence_id,
             )
             source["confirmed_at"] = timezone.now().isoformat()
         transfer = PersonnelArrangement.objects.create(
@@ -301,6 +318,9 @@ def decide_personnel_transfers(actor, *, request_key, rows):
                 transfer.actor, transfer.project_id, transfer.manager_id, "request"
             )
             require_work_project(target, transfer.starts_on, current_version=transfer.version)
+            _require_valid_transfer_manager(
+                item.person_id, period.manager_id, target.pm_id, version=transfer.version
+            )
             _transfer_conflicts(
                 item.person_id, target.pk, transfer.starts_on, period, existing=transfer
             )
@@ -388,6 +408,9 @@ def _update_transfers(actor, request_key, rows, *, cancel):
             if original.pk == target.pk:
                 raise SchedulingConflict("SAME_PROJECT", current_version=transfer.version)
             require_work_project(target, starts_on, current_version=transfer.version)
+            _require_valid_transfer_manager(
+                item.person_id, period.manager_id, target.pm_id, version=transfer.version
+            )
             _transfer_conflicts(item.person_id, target.pk, starts_on, period, existing=transfer)
             transfer.project = target
             transfer.manager_id = target.pm_id
@@ -440,6 +463,9 @@ def _revalidate_activation(transfer, person, today):
         "request" if actor_pk is None else "change",
     )
     require_work_project(target, transfer.starts_on, current_version=transfer.version)
+    _require_valid_transfer_manager(
+        person.pk, period.manager_id, target.pm_id, version=transfer.version
+    )
     original = Project.objects.get(pk=handling_project(transfer))
     _require_origin(person.pk, original, period.manager_id, transfer.starts_on)
     approver_id = transfer.source.get("decision_actor_id")
@@ -539,34 +565,48 @@ def _apply_project_relationships(transfer, person, actor, evidence_id):
     }
 
 
-def _apply_management_period(transfer, period, actor, evidence):
+def _apply_management_period(transfer, management, actor, evidence):
     starts_on = transfer.starts_on
     # 新期间记下换项证据里的类型：当前生效取人员主库，历史补办沿用原期间。
     classification = evidence.snapshot["classification"]
-    if period.starts_on == starts_on:
-        # The original owner had no covered days; retain the previous value in transfer audit.
-        period.manager_id = transfer.manager_id
-        period.ends_on = None
-        period.classification = classification
+    period = management.period if isinstance(management, LiveManagement) else management
+    if period is not None:
+        if period.starts_on == starts_on:
+            # The original owner had no covered days; retain the previous value in transfer audit.
+            period.manager_id = transfer.manager_id
+            period.ends_on = None
+            period.classification = classification
+            period.version += 1
+            period.confirmed_by = actor
+            period.confirmed_at = timezone.now()
+            period.evidence = evidence
+            period.save(
+                update_fields=[
+                    "manager",
+                    "ends_on",
+                    "classification",
+                    "version",
+                    "confirmed_by",
+                    "confirmed_at",
+                    "evidence",
+                ]
+            )
+            return period
+        period.ends_on = starts_on - date.resolution
         period.version += 1
-        period.confirmed_by = actor
-        period.confirmed_at = timezone.now()
-        period.evidence = evidence
-        period.save(
-            update_fields=[
-                "manager",
-                "ends_on",
-                "classification",
-                "version",
-                "confirmed_by",
-                "confirmed_at",
-                "evidence",
-            ]
-        )
-        return period
-    period.ends_on = starts_on - date.resolution
-    period.version += 1
-    period.save(update_fields=["ends_on", "version"])
+        period.save(update_fields=["ends_on", "version"])
+    else:
+        # 清理可能残留于人员主库手工变更经理前的旧管理期间，避免新期间重叠。
+        for existing in covering_day(
+            effective_management_periods(transfer.person_id).select_for_update(), starts_on
+        ):
+            existing.version += 1
+            if existing.starts_on == starts_on:
+                existing.superseded_at = timezone.now()
+                existing.save(update_fields=["superseded_at", "version"])
+            else:
+                existing.ends_on = starts_on - date.resolution
+                existing.save(update_fields=["ends_on", "version"])
     return PersonnelManagementPeriod.objects.create(
         person_id=transfer.person_id,
         manager_id=transfer.manager_id,
@@ -647,38 +687,55 @@ def activate_personnel_transfer(arrangement_id, *, version):
     before = {
         **arrangement_snapshot(transfer),
         **_origin_details(transfer),
+        "prior_person_manager_id": person.manager_id,
         "management_period_id": period.pk,
-        "management_period_version": period.version,
+        "management_period_version": period.version if period.pk is not None else None,
         "management_confirmed_by_id": period.confirmed_by_id,
-        "management_confirmed_at": period.confirmed_at.isoformat(),
+        "management_confirmed_at": (
+            period.confirmed_at.isoformat() if period.confirmed_at is not None else None
+        ),
         "evidence_id": period.evidence_id,
     }
-    evidence = _transfer_evidence(
-        transfer, period, actor, classification_evidence=employment_type_evidence(person)
-    )
-    relationships = _apply_project_relationships(transfer, person, actor, evidence.pk)
-    management_period = _apply_management_period(transfer, period, actor, evidence)
-    transfer.status = "ACTIVE"
-    transfer.version += 1
-    transfer.source = {**transfer.source, "evidence_id": evidence.pk}
-    transfer.save(update_fields=["status", "version", "source"])
-    release = published_releases(person.pk).select_for_update().first()
-    if release is not None:
-        release.status = "TAKEN"
-        release.version += 1
-        release.save(update_fields=["status", "version"])
-    item = PersonnelScheduleItem.objects.get(pk=transfer.source["request_item_id"])
-    return record_arrangement_change(
-        item,
-        transfer,
-        "transfer_activated",
-        actor=actor,
-        before=before,
-        system=True,
-        **_origin_details(transfer),
-        management_period_id=management_period.pk,
-        evidence_id=evidence.pk,
-        authorized_actor_id=actor.pk,
-        taken_release_id=release.pk if release is not None else None,
-        **relationships,
-    )
+    try:
+        with transaction.atomic():
+            manager_sync = hr_services.update_person_manager_for_project_transfer(
+                actor,
+                person.pk,
+                manager_id=transfer.manager_id,
+                effective_date=transfer.starts_on,
+                transfer_id=transfer.pk,
+            )
+            evidence = _transfer_evidence(
+                transfer, period, actor, classification_evidence=employment_type_evidence(person)
+            )
+            relationships = _apply_project_relationships(transfer, person, actor, evidence.pk)
+            management_period = _apply_management_period(transfer, period, actor, evidence)
+            transfer.status = "ACTIVE"
+            transfer.version += 1
+            transfer.source = {**transfer.source, "evidence_id": evidence.pk}
+            transfer.save(update_fields=["status", "version", "source"])
+            release = published_releases(person.pk).select_for_update().first()
+            if release is not None:
+                release.status = "TAKEN"
+                release.version += 1
+                release.save(update_fields=["status", "version"])
+            item = PersonnelScheduleItem.objects.get(pk=transfer.source["request_item_id"])
+            return record_arrangement_change(
+                item,
+                transfer,
+                "transfer_activated",
+                actor=actor,
+                before=before,
+                system=True,
+                **_origin_details(transfer),
+                management_period_id=management_period.pk,
+                evidence_id=evidence.pk,
+                authorized_actor_id=actor.pk,
+                taken_release_id=release.pk if release is not None else None,
+                person_manager_changed=manager_sync["changed"],
+                person_manager_before_id=manager_sync["before_manager_id"],
+                person_manager_after_id=manager_sync["after_manager_id"],
+                **relationships,
+            )
+    except hr_services.PersonManagerSyncError as exc:
+        return {"status": "BLOCKED", "version": transfer.version, "error_code": exc.code}

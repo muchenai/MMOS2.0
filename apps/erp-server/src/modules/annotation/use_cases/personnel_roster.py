@@ -24,6 +24,7 @@ from .personnel_scheduling_state import (
     BUSINESS_ZONE,
     EMPLOYMENT_TYPE_EVIDENCE_SOURCE,
     OUTPUT_EVIDENCE_SOURCE,
+    PERSON_MANAGER_EVIDENCE_SOURCE,
     REST_EVIDENCE_SOURCE,
     TRANSFER_EVIDENCE_SOURCE,
     actual_intern_rests,
@@ -66,6 +67,7 @@ def _roster_evidence(row):
     if values["source_system"] in {
         TRANSFER_EVIDENCE_SOURCE,
         OUTPUT_EVIDENCE_SOURCE,
+        PERSON_MANAGER_EVIDENCE_SOURCE,
         REST_EVIDENCE_SOURCE,
         EMPLOYMENT_TYPE_EVIDENCE_SOURCE,
         "project_pm_change",

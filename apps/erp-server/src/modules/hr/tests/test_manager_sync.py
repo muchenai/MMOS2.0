@@ -1,0 +1,328 @@
+"""正式换项同步更新人员主库直属经理（项目经理）的边界测试。"""
+
+from datetime import date
+from types import SimpleNamespace
+from uuid import uuid4
+
+import pytest
+from django.utils import timezone
+from tests.granular_helpers import activate_granular_permissions
+
+from modules.audit.models import BusinessOperation
+from modules.hr import services
+from modules.hr.models import EmploymentAssignment, Person, PersonnelChange
+from modules.hr.types import AssignmentCommand
+from modules.iam.models import User
+from modules.iam.services import company_assignment_qualification
+from modules.organization import services as organization
+from modules.organization.models import Organization, WorkLocation
+from modules.organization.types import CompanyCommand, DepartmentCommand, PositionCommand
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
+def hr_company_fixture():
+    activate_granular_permissions()
+    actor = User.objects.create(username="hr-manager-sync-admin", is_superuser=True)
+    company = organization.save_company(actor, CompanyCommand("重庆沐晨人工智能科技有限公司"))
+    department = organization.save_department(
+        actor, DepartmentCommand("标注交付部", company.pk, company.pk)
+    )
+    position = organization.save_position(actor, PositionCommand("标注专员", company.pk))
+    location = WorkLocation.objects.create(
+        name="重庆总部",
+        code="CQ-SYNC",
+        status="IN_USE",
+        validity_mode="ALWAYS_ENABLED",
+        creation_key=uuid4(),
+        created_by=actor,
+    )
+    old_manager = Person.objects.create(
+        employee_no="PM-OLD", name="原项目经理", company=company, employment_status="EMPLOYED"
+    )
+    new_manager = Person.objects.create(
+        employee_no="PM-NEW", name="新项目经理", company=company, employment_status="EMPLOYED"
+    )
+    worker = Person.objects.create(
+        employee_no="EMP-SYNC-1",
+        name="换项员工",
+        company=company,
+        organization=department,
+        position=position,
+        manager=old_manager,
+        employment_status="EMPLOYED",
+        employment_type="全职",
+        job_level="P5",
+        work_location_ref=location,
+        assignment_version=1,
+    )
+    assignment = EmploymentAssignment.objects.create(
+        person=worker,
+        company=company,
+        organization=department,
+        position=position,
+        manager=old_manager,
+        employment_type=worker.employment_type,
+        job_level=worker.job_level,
+        work_location=location,
+        work_location_name_snapshot=location.name,
+        effective_from=timezone.localdate(),
+        is_primary=True,
+        status="ACTIVE",
+        changed_by=actor,
+        change_reason="初始任职",
+        company_name_snapshot=company.organization_name,
+        department_name_snapshot=department.organization_name,
+        position_name_snapshot=position.position_name,
+        manager_name_snapshot=old_manager.name,
+    )
+    return SimpleNamespace(
+        actor=actor,
+        company=company,
+        department=department,
+        position=position,
+        location=location,
+        old_manager=old_manager,
+        new_manager=new_manager,
+        worker=worker,
+        assignment=assignment,
+    )
+
+
+def test_update_person_manager_updates_person_and_active_assignment_in_place(hr_company_fixture):
+    f = hr_company_fixture
+    result = services.update_person_manager_for_project_transfer(
+        f.actor,
+        f.worker.pk,
+        manager_id=f.new_manager.pk,
+        effective_date=date(2026, 12, 8),
+        transfer_id=501,
+    )
+    assert result == {
+        "changed": True,
+        "before_manager_id": f.old_manager.pk,
+        "after_manager_id": f.new_manager.pk,
+        "assignment_id": f.assignment.pk,
+    }
+    f.worker.refresh_from_db()
+    f.assignment.refresh_from_db()
+    assert f.worker.manager_id == f.new_manager.pk
+    assert f.worker.assignment_version == 2
+    assert EmploymentAssignment.objects.filter(person=f.worker).count() == 1
+    assert PersonnelChange.objects.filter(person=f.worker).count() == 0
+    assert (
+        f.assignment.manager_id,
+        f.assignment.manager_name_snapshot,
+        f.assignment.company_id,
+        f.assignment.organization_id,
+        f.assignment.position_id,
+        f.assignment.employment_type,
+        f.assignment.job_level,
+        f.assignment.work_location_id,
+        f.assignment.status,
+        f.assignment.change_reason,
+    ) == (
+        f.new_manager.pk,
+        f.new_manager.name,
+        f.company.pk,
+        f.department.pk,
+        f.position.pk,
+        "全职",
+        "P5",
+        f.location.pk,
+        "ACTIVE",
+        "初始任职",
+    )
+    # 同步后人员主库与主任职投影保持一致，不触发 HR 投影冲突或资格失效。
+    assert company_assignment_qualification(f.worker.pk) == "VALID"
+    cmd = AssignmentCommand(
+        company_id=f.company.pk,
+        department_id=f.department.pk,
+        position_id=f.position.pk,
+        manager_id=f.old_manager.pk,
+        expected_version=f.worker.assignment_version,
+        idempotency_key="after-transfer-manual-check",
+        reason="核验后续手动任职变更不被投影阻断",
+    )
+    preview = services.preview_assignment(f.actor, f.worker.pk, cmd)
+    updated = services.change_primary_assignment(
+        f.actor, f.worker.pk, cmd, preview_token=preview["preview_token"]
+    )
+    assert updated.manager_id == f.old_manager.pk
+
+    log = BusinessOperation.objects.get(
+        action="hr.person_manager_updated_by_transfer",
+        object_type="person",
+        object_id=f.worker.pk,
+    )
+    assert log.before == {
+        "manager_id": f.old_manager.pk,
+        "manager_name": f.old_manager.name,
+        "assignment_version": 1,
+    }
+    assert log.after == {
+        "manager_id": f.new_manager.pk,
+        "manager_name": f.new_manager.name,
+        "assignment_id": f.assignment.pk,
+        "assignment_version": 2,
+        "transfer_id": 501,
+        "effective_date": "2026-12-08",
+    }
+
+
+def test_update_person_manager_is_idempotent_and_repairs_snapshot(hr_company_fixture):
+    f = hr_company_fixture
+    f.assignment.manager_name_snapshot = "过期快照"
+    f.assignment.save(update_fields=["manager_name_snapshot"])
+
+    result = services.update_person_manager_for_project_transfer(
+        f.actor,
+        f.worker.pk,
+        manager_id=f.old_manager.pk,
+        effective_date=date(2026, 12, 8),
+        transfer_id=502,
+    )
+    assert result == {
+        "changed": False,
+        "before_manager_id": f.old_manager.pk,
+        "after_manager_id": f.old_manager.pk,
+        "assignment_id": f.assignment.pk,
+    }
+    f.worker.refresh_from_db()
+    f.assignment.refresh_from_db()
+    assert f.worker.assignment_version == 1
+    assert f.assignment.manager_name_snapshot == f.old_manager.name
+    assert not BusinessOperation.objects.filter(
+        action="hr.person_manager_updated_by_transfer", object_id=f.worker.pk
+    ).exists()
+
+
+def test_update_person_manager_rejects_self_and_reporting_cycle(hr_company_fixture):
+    f = hr_company_fixture
+    with pytest.raises(services.PersonManagerSyncError) as self_err:
+        services.update_person_manager_for_project_transfer(
+            f.actor,
+            f.worker.pk,
+            manager_id=f.worker.pk,
+            effective_date=date(2026, 12, 8),
+            transfer_id=503,
+        )
+    assert self_err.value.code == "MANAGER_CYCLE"
+
+    subordinate = Person.objects.create(
+        employee_no="SUB-1",
+        name="下级成员",
+        company=f.company,
+        manager=f.worker,
+        employment_status="EMPLOYED",
+    )
+    f.new_manager.manager = subordinate
+    f.new_manager.save(update_fields=["manager"])
+    assert (
+        services.validate_person_manager_for_project_transfer(f.worker.pk, f.new_manager.pk)
+        == "MANAGER_CYCLE"
+    )
+    with pytest.raises(services.PersonManagerSyncError) as cycle_err:
+        services.update_person_manager_for_project_transfer(
+            f.actor,
+            f.worker.pk,
+            manager_id=f.new_manager.pk,
+            effective_date=date(2026, 12, 8),
+            transfer_id=504,
+        )
+    assert cycle_err.value.code == "MANAGER_CYCLE"
+    f.worker.refresh_from_db()
+    assert f.worker.manager_id == f.old_manager.pk
+
+
+def test_update_person_manager_rejects_inactive_external_or_cross_company_manager(
+    hr_company_fixture,
+):
+    f = hr_company_fixture
+    departed = Person.objects.create(
+        employee_no="PM-LEFT",
+        name="离职经理",
+        company=f.company,
+        employment_status="LEFT",
+    )
+    external = Person.objects.create(
+        employee_no="PM-EXT",
+        name="外部成员",
+        company=f.company,
+        person_type="EXTERNAL",
+        employment_status="EMPLOYED",
+    )
+    other_company = Organization.objects.create(
+        organization_code="COMP-OTHER",
+        organization_name="其他公司",
+        organization_type="COMPANY",
+        status="ACTIVE",
+    )
+    other_pm = Person.objects.create(
+        employee_no="PM-OTHER-COMP",
+        name="跨公司经理",
+        company=other_company,
+        employment_status="EMPLOYED",
+    )
+    no_company_pm = Person.objects.create(
+        employee_no="PM-NO-COMP",
+        name="未归属公司经理",
+        company=None,
+        employment_status="EMPLOYED",
+    )
+    for bad_manager in (departed, external, other_pm, no_company_pm):
+        assert (
+            services.validate_person_manager_for_project_transfer(f.worker.pk, bad_manager.pk)
+            == "INVALID_MANAGER"
+        )
+        with pytest.raises(services.PersonManagerSyncError) as caught:
+            services.update_person_manager_for_project_transfer(
+                f.actor,
+                f.worker.pk,
+                manager_id=bad_manager.pk,
+                effective_date=date(2026, 12, 8),
+                transfer_id=505,
+            )
+        assert caught.value.code == "INVALID_MANAGER"
+    f.worker.refresh_from_db()
+    assert f.worker.manager_id == f.old_manager.pk
+
+
+def test_update_person_manager_works_without_assignment_and_never_calls_feishu(
+    hr_company_fixture, monkeypatch
+):
+    f = hr_company_fixture
+    worker_no_assignment = Person.objects.create(
+        employee_no="EMP-NO-ASSIGN",
+        name="无任职记录员工",
+        company=f.company,
+        manager=f.old_manager,
+        employment_status="EMPLOYED",
+    )
+    feishu_calls = []
+
+    def fail_if_called(*args, **kwargs):
+        feishu_calls.append((args, kwargs))
+        raise AssertionError("正式换项改写直属经理不得调用飞书同步")
+
+    monkeypatch.setattr(
+        "modules.integration.services.FeishuOAuthClient", fail_if_called, raising=False
+    )
+    result = services.update_person_manager_for_project_transfer(
+        f.actor,
+        worker_no_assignment.pk,
+        manager_id=f.new_manager.pk,
+        effective_date=date(2026, 12, 8),
+        transfer_id=506,
+    )
+    assert result == {
+        "changed": True,
+        "before_manager_id": f.old_manager.pk,
+        "after_manager_id": f.new_manager.pk,
+        "assignment_id": None,
+    }
+    worker_no_assignment.refresh_from_db()
+    assert worker_no_assignment.manager_id == f.new_manager.pk
+    assert EmploymentAssignment.objects.filter(person=worker_no_assignment).count() == 0
+    assert feishu_calls == []
