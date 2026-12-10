@@ -555,22 +555,25 @@ def test_invoice_due_date_uses_customer_terms_not_input(terms, expected):
 
 
 @pytest.mark.parametrize(
-    "quantity,inclusive,unit_price,source",
+    "quantity,inclusive,expected_status,unit_price,source",
     [
-        ("2", True, "50.0000", "CALCULATED"),
-        ("0", True, None, ""),
-        ("2", None, None, ""),
-        ("2", False, None, ""),
+        ("2", True, 200, "50.0000", "CALCULATED"),
+        (None, True, 200, None, ""),
+        ("0", True, 422, None, ""),
+        ("2", None, 200, None, ""),
+        ("2", False, 200, None, ""),
     ],
 )
 def test_invoice_price_derivation_requires_known_inclusive_basis(
-    quantity, inclusive, unit_price, source
+    quantity, inclusive, expected_status, unit_price, source
 ):
     pmo, _, project, batch, group, request, work, body = one_acceptance_project()
     body = arranged_invoice_payload(pmo, body)
     body.update(quantity=quantity, is_tax_inclusive=inclusive, invoice_serial_number="serial-1")
     response = post(pmo, INVOICE_URL, body)
-    assert response.status_code == 200, response.content
+    assert response.status_code == expected_status, response.content
+    if expected_status != 200:
+        return
     result = response.json()
     assert result["invoice_serial_number"] == "serial-1"
     assert result["unit_price"] == unit_price

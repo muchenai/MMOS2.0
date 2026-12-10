@@ -96,7 +96,8 @@ def test_wire_protocol_uses_stable_uuid_bot_owner_complete_untruncated_name(sett
         assert dict(request.url.params) == {"uuid": request_id, "user_id_type": "open_id"}
         assert json.loads(request.content) == {
             "name": name,
-            "user_id_list": ["ou_a", "ou_b"],
+            "owner_id": "ou_a",
+            "user_id_list": ["ou_b"],
             "chat_mode": "group",
             "chat_type": "private",
             "group_message_type": "chat",
@@ -105,7 +106,10 @@ def test_wire_protocol_uses_stable_uuid_bot_owner_complete_untruncated_name(sett
 
     client = FeishuProjectGroupClient(httpx.MockTransport(transport))
     assert (
-        client.create(request_id=request_id, name=name, open_ids=["ou_a", "ou_b"]) == "oc_created"
+        client.create(
+            request_id=request_id, name=name, open_ids=["ou_a", "ou_b"], owner_open_id="ou_a"
+        )
+        == "oc_created"
     )
     assert len(calls) == 2
 
@@ -128,7 +132,12 @@ def test_missing_project_credentials_never_fall_back_or_call_http(settings, miss
 
     client = FeishuProjectGroupClient(httpx.MockTransport(transport))
     with pytest.raises(GroupClientError) as error:
-        client.create(request_id=str(uuid4()), name="customer · project", open_ids=["ou_a"])
+        client.create(
+            request_id=str(uuid4()),
+            name="customer · project",
+            open_ids=["ou_a"],
+            owner_open_id="ou_a",
+        )
     assert error.value.code == "configuration_invalid"
     assert error.value.uncertain is False
     assert calls == []
@@ -171,7 +180,10 @@ def test_create_failure_classification_never_retries(outcome, uncertain, setting
 
     with pytest.raises(GroupClientError) as error:
         FeishuProjectGroupClient(httpx.MockTransport(transport)).create(
-            request_id=str(uuid4()), name="customer · project · code", open_ids=["ou_a"]
+            request_id=str(uuid4()),
+            name="customer · project · code",
+            open_ids=["ou_a"],
+            owner_open_id="ou_a",
         )
     assert error.value.uncertain is uncertain
     assert "secret" not in str(error.value)

@@ -779,7 +779,7 @@ def _extract_snapshot_probation_status(snapshot):
 
 
 def _extract_snapshot_employment_type(snapshot):
-    from modules.hr.use_cases.employment_types import normalize_onboarding_employment_type
+    from modules.hr.services import normalize_onboarding_employment_type
 
     raw = _extract_source_text(_snapshot_value(snapshot, _EMP_TYPE_KEYS))
     if raw:
@@ -814,81 +814,16 @@ def _extract_snapshot_person_facts(snapshot):
 
 
 def _sync_person_fields_from_snapshots(person_snapshots, *, now):
-    """把飞书主库已核实事实幂等补齐到 Person，不覆盖 MMOS 内已确认流程事实。"""
-    from modules.hr.models import PendingOnboarding, Person, PersonnelChange, ProbationConversion
+    """把飞书主库已核实事实经 HR 公开服务幂等补齐到 Person，不覆盖 MMOS 内已确认流程事实。"""
+    from modules.hr.services import sync_person_fields_from_verified_facts
 
     if not person_snapshots:
         return
-    person_ids = [person.pk for person, _ in person_snapshots]
-    applied_probation_ids = set(
-        ProbationConversion.objects.filter(person_id__in=person_ids, status="APPLIED").values_list(
-            "person_id", flat=True
-        )
-    ) | set(
-        PersonnelChange.objects.filter(
-            person_id__in=person_ids,
-            change_type="PROBATION_CONVERSION",
-            status__in=["APPLIED", "COMPENSATION_REQUIRED"],
-        ).values_list("person_id", flat=True)
-    )
-    probation_change_ids = set(
-        PersonnelChange.objects.filter(
-            person_id__in=person_ids,
-            change_type="PROBATION_CONVERSION",
-        ).values_list("person_id", flat=True)
-    )
-    onboarding_person_ids = set(
-        PendingOnboarding.objects.filter(person_id__in=person_ids).values_list(
-            "person_id", flat=True
-        )
-    )
-    updated_people = []
-    changed_field_names = set()
-    for person, snapshot in person_snapshots:
-        facts = _extract_snapshot_person_facts(snapshot)
-        had_hire_date = person.hire_date is not None
-        person_changed = []
-        if person.hire_date is None and facts["hire_date"] is not None:
-            person.hire_date = facts["hire_date"]
-            person_changed.append("hire_date")
-        if person.probation_start_date is None and facts["probation_start_date"] is not None:
-            person.probation_start_date = facts["probation_start_date"]
-            person_changed.append("probation_start_date")
-        extracted_type = facts["employment_type"]
-        if extracted_type:
-            current_type = (person.employment_type or "").strip()
-            if not current_type or (
-                current_type == "FULL_TIME"
-                and extracted_type != "FULL_TIME"
-                and person.pk not in onboarding_person_ids
-                and not had_hire_date
-            ):
-                person.employment_type = extracted_type
-                person_changed.append("employment_type")
-        extracted_probation = facts["probation_status"]
-        if (
-            extracted_probation
-            in (Person.ProbationStatus.PROBATION, Person.ProbationStatus.REGULAR)
-            and person.pk not in applied_probation_ids
-        ):
-            if person.probation_status == Person.ProbationStatus.UNKNOWN:
-                person.probation_status = extracted_probation
-                person_changed.append("probation_status")
-            elif (
-                extracted_probation == Person.ProbationStatus.REGULAR
-                and person.probation_status == Person.ProbationStatus.PROBATION
-                and person.pk not in probation_change_ids
-                and person.pk not in onboarding_person_ids
-            ):
-                person.probation_status = Person.ProbationStatus.REGULAR
-                person_changed.append("probation_status")
-        if person_changed:
-            person.updated_at = now
-            updated_people.append(person)
-            changed_field_names.update(person_changed)
-    if updated_people:
-        changed_field_names.add("updated_at")
-        Person.objects.bulk_update(updated_people, sorted(changed_field_names), batch_size=500)
+    person_facts = [
+        (person.pk, _extract_snapshot_person_facts(snapshot))
+        for person, snapshot in person_snapshots
+    ]
+    sync_person_fields_from_verified_facts(person_facts, now=now)
 
 
 def personnel_snapshot_resignation_dates(person_ids):

@@ -1086,7 +1086,7 @@ def test_cross_project_hours_never_deliver_to_superseded_date_pm(
         services.deliver_personnel_notice(notice_id)
         services.deliver_personnel_notice(notice_id, manual_retry=True)
         assert not calls
-        assert page == {"count": 0, "unread_count": 0, "items": []}
+        assert page == {"count": 0, "unread_count": 0, "category_unread_count": 0, "items": []}
         assert unread_before_delivery == {"unread_count": 0}
         with pytest.raises(HttpError) as exc:
             services.notification_center_read(f.receiver, key)

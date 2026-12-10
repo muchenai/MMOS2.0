@@ -84,6 +84,7 @@ from .use_cases.employment_sync import (
 )
 from .use_cases.employment_types import (
     contract_template_blocker,
+    normalize_onboarding_employment_type,
     resolve_contract_type,
     scheduling_employment_category,
 )
@@ -127,6 +128,7 @@ from .use_cases.personnel_queries import (
     personnel_change_status_projection,
     personnel_changes_page,
 )
+from .use_cases.personnel_source_sync import sync_person_fields_from_verified_facts
 from .use_cases.project_training_periods import (
     save_training_policy,
     training_policies,
@@ -1675,8 +1677,10 @@ __all__ += [
     "cli_write_result",
     "contract_template_blocker",
     "is_person_in_training_on",
+    "normalize_onboarding_employment_type",
     "require_people_admin",
     "resolve_contract_type",
+    "sync_person_fields_from_verified_facts",
     "update_person_manager_for_project_transfer",
     "validate_person_manager_for_project_transfer",
 ]

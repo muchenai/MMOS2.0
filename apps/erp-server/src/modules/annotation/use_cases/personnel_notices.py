@@ -226,7 +226,10 @@ def _project_display_label(project_obj):
 
 def format_schedule_notice_titles(titles_or_rows):
     """Replace any legacy raw DB PK prefixes (人员#123 / 项目#456) with real names in bulk."""
-    raw_titles = [row.title if hasattr(row, "title") else str(row or "") for row in titles_or_rows]
+    raw_titles = [
+        row if isinstance(row, str) else str((row.title if hasattr(row, "title") else row) or "")
+        for row in titles_or_rows
+    ]
     person_ids: set[int] = set()
     project_ids: set[int] = set()
     for title in raw_titles:
