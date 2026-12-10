@@ -115,6 +115,10 @@ class PersonIdInput(StrictSchema):
     person_id: PositiveId
 
 
+class SyncJobIdInput(StrictSchema):
+    job_id: PositiveId
+
+
 class HistoricalPersonCheckInput(StrictSchema):
     employee_no: str = Field(pattern=r"^MCE[0-9]+$", max_length=64)
 
@@ -432,6 +436,16 @@ _READ_SPECS: tuple[OperationSpec, ...] = (
         domain="hr",
         group="hr",
         title_zh="查看人事异动详情",
+    ),
+    read_spec(
+        "hr.person.feishu-source.sync.status",
+        "hr:person:read",
+        SyncJobIdInput,
+        PersonnelSourceBatchSyncOut,
+        f"GET {_PREFIX}people/feishu-source/sync/{{job_id}}",
+        domain="hr",
+        group="hr",
+        title_zh="查询人员飞书花名册源表同步任务状态",
     ),
 )
 
@@ -792,6 +806,8 @@ def handle_read(actor, command_id: str, params: dict):
         return with_pagination(services.personnel_changes_page(actor, **params), params)
     if command_id == "hr.personnel-change.get":
         return services.personnel_change_detail(actor, params["change_id"])
+    if command_id == "hr.person.feishu-source.sync.status":
+        return services.personnel_source_sync_status(actor, params["job_id"])
     raise ValueError(f"Unknown hr people read: {command_id}")
 
 

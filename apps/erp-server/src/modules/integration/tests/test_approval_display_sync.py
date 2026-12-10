@@ -140,24 +140,34 @@ def test_execution_error_messages_surface_specific_reasons():
 
 
 def test_sync_hr_approvals_flushes_pending_display_reads(monkeypatch):
-    from modules.integration.use_cases import approval_display_access, approval_display_metadata
+    from modules.integration.use_cases import (
+        approval_display_access,
+        approval_display_metadata,
+        attendance_approval_reads,
+    )
 
-    queued = []
+    queued_display = []
+    queued_history = []
     monkeypatch.setattr(approval_display_access, "approval_read_scopes", lambda actor: (None, None))
     monkeypatch.setattr(
-        approval_display_sync,
-        "sync_hr_approval_instances",
-        lambda: {"discovered": 1, "created": 0, "enriched": 0, "failed": 0, "read_only": True},
+        attendance_approval_reads,
+        "request_attendance_approval_history",
+        lambda **kwargs: queued_history.append(kwargs) or [501],
     )
     monkeypatch.setattr(
         approval_display_metadata,
         "queue_approval_display_reads",
-        lambda *, limit=50: queued.append(limit) or 3,
+        lambda *, limit=50: queued_display.append(limit) or 3,
     )
 
-    result = approval_display_sync.sync_hr_approvals(actor=object())
-    assert result["discovered"] == 1
-    assert queued == [50]
+    result = approval_display_sync.sync_hr_approvals(actor=object(), approval_type="BUSINESS_TRIP")
+    assert result["queued"] is True
+    assert result["queued_count"] == 1
+    assert result["job_ids"] == [501]
+    assert result["approval_type"] == "BUSINESS_TRIP"
+    assert len(queued_history) == 1
+    assert len(queued_history[0]["approval_codes"]) == 1
+    assert queued_display == [50]
 
 
 def test_confirmed_poll_preserves_read_display_projection_when_status_unchanged(
@@ -645,3 +655,73 @@ def test_position_transfer_intern_location_change_matches_only_verified_mapping(
     )
     projection.refresh_from_db()
     assert projection.person_mapping_id == pm.pk
+
+
+def test_pending_approval_recheck_skips_duplicate_timeline_events(approval_config, settings):
+    from uuid import uuid4
+
+    from modules.iam.models import User
+    from modules.integration.feishu.approval_field_mapping import MAPPINGS
+    from modules.integration.models import ApprovalExecutionJob, ApprovalExecutionPolicy
+    from modules.integration.use_cases import approval_execution
+
+    settings.FEISHU_APPROVAL_EXECUTION_ENABLED = True
+    settings.FEISHU_APPROVAL_PROCESSING_ENABLED = True
+    settings.FEISHU_APPROVAL_APP_PROFILE = "hr"
+    settings.FEISHU_HR_APP_ID = approval_config.app_id
+    settings.FEISHU_HR_APP_SECRET = "synthetic-secret"
+    settings.FEISHU_ALLOWED_TENANT_KEYS = [approval_config.tenant.tenant_key]
+
+    from django.utils import timezone
+
+    principal = User.objects.create(username="exec-dedup-admin", is_active=True)
+    now = timezone.now()
+    policy = ApprovalExecutionPolicy.objects.create(
+        config=approval_config,
+        enabled=True,
+        enabled_types=["RESIGNATION"],
+        started_at=now - timedelta(days=2),
+        principal=principal,
+        valid_until=now + timedelta(days=30),
+    )
+    resignation_code = MAPPINGS["RESIGNATION"].approval_code
+    job = ApprovalExecutionJob.objects.create(
+        policy=policy,
+        config=approval_config,
+        instance_code="inst-pending-dedup-1",
+        approval_code=resignation_code,
+        state="RUNNING",
+        fence=uuid4(),
+        lease_until=now + timedelta(minutes=5),
+    )
+    detail = ApprovalInstanceDetail(
+        instance_code="inst-pending-dedup-1",
+        approval_code=resignation_code,
+        status="PENDING",
+        reverted=False,
+        initiator_open_id="ou_resign_1",
+        controls=({"id": "widget16510500485890001", "type": "textarea", "value": "个人原因"},),
+        start_time=now - timedelta(hours=1),
+        end_time=None,
+    )
+
+    first = approval_execution._confirm(job, detail)
+    assert isinstance(first, IntegrationInboxEvent)
+    first.status = "PROCESSED"
+    first.save(update_fields=["status"])
+
+    # Second poll with identical PENDING state reuses the existing event and increments check_count.
+    job.fence = uuid4()
+    job.lease_until = now + timedelta(minutes=10)
+    job.save(update_fields=["fence", "lease_until"])
+    second = approval_execution._confirm(job, detail)
+    assert isinstance(second, tuple) and second[0] == "UNCHANGED_PENDING"
+    assert (
+        IntegrationInboxEvent.objects.filter(
+            instance_code="inst-pending-dedup-1", transport="API_CONFIRMED"
+        ).count()
+        == 1
+    )
+    first.refresh_from_db()
+    assert first.details["check_count"] == 2
+    assert first.details.get("last_checked_at") is not None

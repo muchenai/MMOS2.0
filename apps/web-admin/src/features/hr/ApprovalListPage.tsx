@@ -1,6 +1,6 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DateInput, EntityListPage, FilterPanel, SummaryCards, clickableRow } from '@mmos/ui';
-import { Alert, Button, DatePicker, Select, Table, Tag } from 'antd';
+import { Alert, App, Button, DatePicker, Select, Table, Tag } from 'antd';
 import dayjs from 'dayjs';
 import type { Schema } from '../projects/api';
 import { ResourceState } from '../projects/ResourceState';
@@ -11,6 +11,7 @@ import { formatDate, formatDateTime } from '../../shared/presentation/dateTime';
 import { approvalPath, hrApi, type ApprovalQuery } from './api';
 import { approvalCategoryPath, clearApprovalReturnPath, hasApprovalCategoryPage, rememberApprovalReturnPath } from './approvalSections';
 import { AttendanceApprovalBackfillModal } from './AttendanceApprovalBackfillModal';
+import { formatBackfillProgressText } from './approvalBackfillProgress';
 import { formSummary } from './approvalFormDetail';
 import { usePilotFilters, type HrFilterSlot } from '../../shared/navigation/pilotNavigation';
 import { ControlledSearchInput } from '../../shared/navigation/ControlledSearchInput';
@@ -239,9 +240,10 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
     },
     [isPilotStandalone, isOtherStandalone, isEmbeddedPerson, setPilotQuery, setCategoryQuery, setPersonQuery],
   );
+  const { message } = App.useApp();
   const attendance = approvalType === 'LEAVE' || approvalType === 'OVERTIME';
   const isReadOnlyCategory = Boolean(approvalType && READ_ONLY_APPROVAL_TYPES.has(approvalType));
-  const state = useResource(useCallback((signal: AbortSignal) => hrApi.approvals({ ...query, person_id: personId, ...(approvalType ? { approval_type: approvalType } : {}) }, signal), [query, personId, approvalType]), { refreshOnPermissionsChanged: true });
+  const state = useResource(useCallback((signal: AbortSignal) => hrApi.approvals({ ...query, person_id: personId, ...(approvalType ? { approval_type: approvalType } : {}) }, signal), [query, personId, approvalType]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
   const currentPage = Math.floor((query.offset ?? 0) / 20) + 1;
   const handleClampPage = useCallback((nextPage: number) => {
     const nextOffset = (nextPage - 1) * 20;
@@ -250,6 +252,34 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
   useClampPage(state.data?.count, currentPage, 20, handleClampPage);
   const sync = useMutation(state.deny);
   const [backfillOpen, setBackfillOpen] = useState(false);
+  const isBackfillActive = Boolean(
+    state.data && (state.data.history_read_state === 'READING' || (state.data.pending_reads ?? 0) > 0),
+  );
+  const wasBackfillActive = useRef(false);
+  useEffect(() => {
+    if (wasBackfillActive.current && !isBackfillActive && state.data && !state.error) {
+      const progress = state.data.history_progress;
+      if (state.data.history_read_state === 'FAILED') {
+        void message.warning?.('历史审批补读存在失败项，请查看顶部提示');
+      } else {
+        const countText =
+          progress && progress.discovered_count > 0
+            ? `（已读取 ${progress.completed_count} / 共发现 ${progress.discovered_count} 条）`
+            : '';
+        void message.success?.(`历史审批同步/补读已完成${countText}`);
+      }
+    }
+    wasBackfillActive.current = isBackfillActive;
+  }, [isBackfillActive, message, state.data, state.error]);
+  const { reload } = state;
+  useEffect(() => {
+    if (!isBackfillActive) return;
+    const timer = window.setInterval(() => {
+      reload();
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [isBackfillActive, reload]);
+  const canBackfill = Boolean(!embedded && approvalType && state.data?.can_backfill !== false);
   const formKindLabel = (approvalType && FORM_KIND_LABELS[approvalType]) || '表单选项';
   const formKindOptions = state.data?.form_kind_options ?? [];
   const visibleFormKindOptions = [...new Set(query.form_kind ? [query.form_kind, ...formKindOptions] : formKindOptions)];
@@ -302,8 +332,27 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
     )}
     <Select aria-label="飞书审批状态" placeholder="飞书审批状态" value={query.feishu_status} allowClear style={{ minWidth: 150 }} options={feishuOptions.map(value => ({ value, label: enumLabel('feishuApproval', value) }))} onChange={feishu_status => update({ feishu_status })} />
     {!isReadOnlyCategory && <Select aria-label="系统同步状态" placeholder="系统同步状态" showSearch={{ optionFilterProp: 'label' }} value={query.erp_status} allowClear style={{ minWidth: 150 }} options={erpOptions.map(value => ({ value, label: enumLabel('hrExecution', value) }))} onChange={erp_status => update({ erp_status })} />}
-    {!embedded && <Button loading={sync.pending} onClick={() => void sync.run(hrApi.syncApprovals, () => { state.reload(); })}>同步飞书记录</Button>}
-    {!embedded && attendance && <Button onClick={() => setBackfillOpen(true)}>补读历史审批</Button>}
+    {!embedded && (
+      <Button
+        loading={sync.pending}
+        onClick={() =>
+          void sync.run(
+            () => hrApi.syncApprovals(approvalType),
+            (result) => {
+              void message.success?.(
+                result.queued
+                  ? '已提交飞书记录同步任务，后台正在异步拉取并自动刷新…'
+                  : '飞书审批记录同步完成',
+              );
+              state.reload();
+            },
+          )
+        }
+      >
+        同步飞书记录
+      </Button>
+    )}
+    {canBackfill && <Button onClick={() => setBackfillOpen(true)}>补读历史审批</Button>}
     {attendance ? <>
       <DatePicker aria-label="审批实际发生月份" picker="month" value={selectedMonth} onChange={value => update({ occurred_from: value?.startOf('month').format('YYYY-MM-DD'), occurred_to: value?.endOf('month').format('YYYY-MM-DD') })} />
       <DatePicker.RangePicker aria-label="审批实际发生日期区间" value={query.occurred_from && query.occurred_to ? [dayjs(query.occurred_from), dayjs(query.occurred_to)] : undefined} onChange={value => update({ occurred_from: value?.[0]?.format('YYYY-MM-DD'), occurred_to: value?.[1]?.format('YYYY-MM-DD') })} />
@@ -312,30 +361,40 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
       <label className="hr-approval-date-field">接收日期止<DateInput aria-label="接收日期止" value={query.received_to ?? ''} onChange={value => update({ received_to: value || undefined })} /></label>
     </>}
   </FilterPanel></div>;
+  const showProgressBanner = Boolean(
+    state.data &&
+      ((state.data.history_read_state && state.data.history_read_state !== 'COMPLETED') ||
+        (state.data.pending_reads ?? 0) > 0),
+  );
   const content = !state.data ? <ResourceState error={state.error} reload={state.reload} errorTitle="审批记录读取失败" /> : <>
     {sync.error && <Alert type="error" showIcon title={sync.error.message} />}
-    {state.data.history_read_state && state.data.history_read_state !== 'COMPLETED' && (
+    {showProgressBanner && (
       <Alert
-        type="info"
-        title={state.data.history_read_state === 'NOT_READ' ? '历史审批尚未补读，当前显示已取得的记录' : state.data.history_read_state === 'FAILED' ? '历史审批补读失败，当前结果尚未完整' : '正在补读历史审批，当前结果尚未完整'}
-        action={!embedded && state.data.history_read_state !== 'READING' ? <Button size="small" onClick={() => setBackfillOpen(true)}>补读历史审批</Button> : undefined}
+        type={state.data.history_read_state === 'FAILED' ? 'warning' : 'info'}
+        showIcon
+        title={formatBackfillProgressText(
+          state.data.history_read_state,
+          state.data.history_progress,
+          state.data.pending_reads,
+        )}
+        action={canBackfill && !isBackfillActive ? <Button size="small" onClick={() => setBackfillOpen(true)}>补读历史审批</Button> : undefined}
       />
     )}
-    {!!state.data.read_failures && <Alert type="warning" title="部分审批读取失败，当前结果可能尚未完整" />}
-    {!!state.data.pending_reads && <Alert type="info" title="部分审批正在读取" />}
+    {!!state.data.read_failures && <Alert type="warning" showIcon title={`部分审批读取失败（${state.data.read_failures} 条），当前结果可能尚未完整`} />}
     <ApprovalTable sticky={!embedded} embedded={embedded} approvalType={approvalType} data={state.data} navigate={navigate} page={currentPage} onPage={page => update({ offset: (page - 1) * 20 })} />
-    {!embedded && attendance && backfillOpen && (
-      <AttendanceApprovalBackfillModal
-        open
-        initialFrom={query.occurred_from}
-        initialThrough={query.occurred_to}
-        onClose={() => setBackfillOpen(false)}
-        onQueued={state.reload}
-        onDeny={state.deny}
-      />
-    )}
   </>;
-  if (embedded) return <>{filters}{content}</>;
+  const backfillModal = canBackfill && backfillOpen ? (
+    <AttendanceApprovalBackfillModal
+      open
+      approvalType={approvalType ?? undefined}
+      initialFrom={query.occurred_from ?? query.received_from}
+      initialThrough={query.occurred_to ?? query.received_to}
+      onClose={() => setBackfillOpen(false)}
+      onQueued={state.reload}
+      onDeny={state.deny}
+    />
+  ) : null;
+  if (embedded) return <>{filters}{content}{backfillModal}</>;
   const stats = state.data?.statistics;
   const summary = stats && <SummaryCards items={isReadOnlyCategory ? [
     { label: '待审批', value: stats?.pending },
@@ -350,14 +409,17 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
     { label: '仅观察', value: stats?.observed },
   ]} />;
   return (
-    <EntityListPage
-      title={title}
-      description={description}
-      showHeader={false}
-      filters={filters}
-      summary={summary}
-    >
-      {content}
-    </EntityListPage>
+    <>
+      <EntityListPage
+        title={title}
+        description={description}
+        showHeader={false}
+        filters={filters}
+        summary={summary}
+      >
+        {content}
+      </EntityListPage>
+      {backfillModal}
+    </>
   );
 }

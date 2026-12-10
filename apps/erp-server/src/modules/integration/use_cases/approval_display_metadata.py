@@ -200,7 +200,7 @@ def _expected_subject(event, payload, receipt):
 @sensitive_variables()
 def enrich_approval_display(event_id, *, client=None, _payload=None, _expected_receipt=None):
     with transaction.atomic():
-        event = current_event(event_id, lock=True, include_outing=_payload is None)
+        event = current_event(event_id, lock=True, include_outing=_expected_receipt is None)
         if event is None:
             return None
         if _expected_receipt is not None and not _expected_subject(
@@ -281,7 +281,7 @@ def enrich_approval_display(event_id, *, client=None, _payload=None, _expected_r
                     if exc.retryable:
                         raise
         with transaction.atomic():
-            current = current_event(event_id, lock=True, include_outing=_payload is None)
+            current = current_event(event_id, lock=True, include_outing=_expected_receipt is None)
             projection = ApprovalDisplayMetadata.objects.select_for_update().get(pk=projection.pk)
             if current is None or current.config.version != config_version:
                 if projection.lease_until == lease:

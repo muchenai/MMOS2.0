@@ -40,8 +40,8 @@ def source(settings, monkeypatch):
     config = FeishuSyncConfig.objects.create(
         app_id="attendance-app", tenant=tenant, company=company, read_enabled=True
     )
-    monkeypatch.setattr(reads, "_enqueue_read", lambda pk: None)
-    monkeypatch.setattr(reads, "_enqueue_history", lambda pk: None)
+    monkeypatch.setattr(reads, "_enqueue_read", lambda pk, **kwargs: None)
+    monkeypatch.setattr(reads, "_enqueue_history", lambda pk, **kwargs: None)
     detail = ApprovalInstanceDetail(
         instance_code="instance-one",
         approval_code=LEAVE_CODE,
@@ -154,9 +154,9 @@ def test_history_scan_resumes_across_pages_and_more_than_seven_days(source, monk
         services.read_attendance_approval_history(job.pk)
         job.refresh_from_db()
     assert job.cursor_at == end
-    assert len(calls) > 19
+    assert len(calls) == 3
     assert calls[1][1]["page_token"] == "next"
-    assert all(call[1]["end_time"] - call[1]["start_time"] <= timedelta(hours=10) for call in calls)
+    assert all(call[1]["end_time"] - call[1]["start_time"] <= timedelta(days=7) for call in calls)
     assert {row.approval_code for row in AttendanceApprovalRead.objects.all()} == {LEAVE_CODE}
     assert AttendanceApprovalRead.objects.count() == 2
     assert not any("status" in args for _, args in calls)
@@ -198,3 +198,108 @@ def test_attendance_reads_and_display_ignore_non_hr_login_config(source, setting
 
     AttendanceApprovalHistory.objects.filter(pk__in=ids).update(state="succeeded")
     assert reads.attendance_history_state(LEAVE_CODE) == "COMPLETED"
+
+
+def test_backfill_supports_all_ten_types_enforces_permission_and_tracks_progress(
+    source, settings, monkeypatch
+):
+    from datetime import date
+
+    from django.core.exceptions import PermissionDenied
+    from tests.granular_helpers import (
+        activate_granular_permissions,
+        create_ready_actor,
+        grant_operation,
+    )
+
+    from modules.integration.feishu.approval_field_mapping import DISPLAY_MAPPINGS
+    from modules.integration.feishu.outing import OUTING_CODE
+    from modules.integration.models import ApprovalExecutionJob
+
+    activate_granular_permissions()
+    viewer, viewer_person = create_ready_actor(settings, suffix="backfill-viewer")
+    grant_operation(viewer_person, "integration.view_approval_events")
+    grant_operation(viewer_person, "hr.view_people")
+
+    admin, admin_person = create_ready_actor(settings, suffix="backfill-admin")
+    grant_operation(admin_person, "integration.view_approval_events")
+    grant_operation(admin_person, "hr.view_people")
+    grant_operation(admin_person, "integration.configure_hr_approvals")
+    actor_tenant, _ = FeishuTenant.objects.get_or_create(
+        tenant_key=settings.FEISHU_ALLOWED_TENANT_KEYS[0]
+    )
+    source.config.tenant = actor_tenant
+    source.config.save(update_fields=["tenant"])
+
+    # Writable approval types require integration.configure_hr_approvals management permission.
+    with pytest.raises(PermissionDenied):
+        services.backfill_attendance_approval_history(
+            viewer,
+            start_date=date(2026, 11, 1),
+            through_date=date(2026, 11, 15),
+            approval_types=["RESIGNATION"],
+        )
+
+    # Admin can backfill writable types and outing approvals; only read-only records are created.
+    res = services.backfill_attendance_approval_history(
+        admin,
+        start_date=date(2026, 11, 1),
+        through_date=date(2026, 11, 15),
+        approval_types=["RESIGNATION", "OUTING_REQUEST"],
+    )
+    assert res["queued_count"] == 2
+    assert res["approval_types"] == ["RESIGNATION", "OUTING_REQUEST"]
+    resignation_code = DISPLAY_MAPPINGS["RESIGNATION"].approval_code
+    assert set(
+        AttendanceApprovalHistory.objects.filter(pk__in=res["job_ids"]).values_list(
+            "approval_code", flat=True
+        )
+    ) == {resignation_code, OUTING_CODE}
+
+    resignation_detail = ApprovalInstanceDetail(
+        instance_code="resign-hist-1",
+        approval_code=resignation_code,
+        status="APPROVED",
+        reverted=False,
+        initiator_open_id="ou_person",
+        controls=(),
+        start_time=datetime(2026, 11, 2, tzinfo=UTC),
+        end_time=datetime(2026, 11, 3, tzinfo=UTC),
+    )
+
+    returned = False
+
+    class Reader:
+        def __init__(self, **kwargs):
+            pass
+
+        def list_instances(self, code, **kwargs):
+            nonlocal returned
+            if code == resignation_code and not returned:
+                returned = True
+                return ApprovalInstancePage(("resign-hist-1",), False, None)
+            return ApprovalInstancePage((), False, None)
+
+        def fetch_display_metadata(self, instance_code, approval_code):
+            return ApprovalDisplayDetail(
+                instance=resignation_detail, serial_number="202611020001", form_fields={}
+            )
+
+    monkeypatch.setattr(reads, "FeishuApprovalClient", Reader)
+    resignation_job = AttendanceApprovalHistory.objects.get(approval_code=resignation_code)
+    services.read_attendance_approval_history(resignation_job.pk)
+    progress_mid = reads.approval_history_progress(resignation_code)
+    assert progress_mid["state"] == "READING"
+    assert progress_mid["discovered_count"] == 1
+    assert progress_mid["pending_count"] == 1
+    assert progress_mid["completed_count"] == 0
+
+    read_row = AttendanceApprovalRead.objects.get(instance_code="resign-hist-1")
+    services.read_attendance_approval(read_row.pk)
+    progress_done = reads.approval_history_progress(resignation_code)
+    assert progress_done["state"] == "COMPLETED"
+    assert progress_done["completed_count"] == 1
+    assert progress_done["pending_count"] == 0
+    # Historical backfill never creates HR execution jobs or triggers Person writes.
+    assert not ApprovalExecutionJob.objects.exists()
+    assert ApprovalDisplayMetadata.objects.filter(instance_code="resign-hist-1").exists()

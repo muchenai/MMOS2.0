@@ -135,6 +135,10 @@ class OnboardingIdInput(StrictSchema):
     onboarding_id: PositiveId
 
 
+class OfferSyncJobIdInput(StrictSchema):
+    job_id: PositiveId
+
+
 class AnomalyRefreshInput(StrictSchema):
     run_date: date | None = None
 
@@ -621,6 +625,16 @@ _READ_SPECS: tuple[OperationSpec, ...] = (
         domain="hr",
         group="hr",
         title_zh="查看合同续签详情",
+    ),
+    read_spec(
+        "hr.onboarding-material.offer-sources.sync.status",
+        "hr:onboarding-material:read",
+        OfferSyncJobIdInput,
+        OnboardingOfferSourceSyncOut,
+        f"GET {_PREFIX}onboarding-materials/offer-sources/sync/{{job_id}}",
+        domain="hr",
+        group="hr",
+        title_zh="查询入职材料 Offer 源表同步任务状态",
     ),
 )
 
@@ -1317,6 +1331,8 @@ def handle_read(actor, command_id: str, params: dict):
         return _sanitize_renewal_detail(
             services.contract_renewal_detail(actor, params["renewal_id"])
         )
+    if command_id == "hr.onboarding-material.offer-sources.sync.status":
+        return services.onboarding_offer_source_sync_status(actor, params["job_id"])
     raise ValueError(f"Unknown hr onboarding/contracts read: {command_id}")
 
 

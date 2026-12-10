@@ -16,6 +16,18 @@ ApprovalType = Literal[
     "LEAVE",
     "OVERTIME",
 ]
+BackfillApprovalType = Literal[
+    "RESIGNATION",
+    "PROBATION_CONVERSION",
+    "POSITION_TRANSFER",
+    "BUSINESS_TRIP",
+    "SALARY_ADJUSTMENT",
+    "REMOTE_WORK",
+    "PERSONAL_INFO_CHANGE",
+    "LEAVE",
+    "OVERTIME",
+    "OUTING_REQUEST",
+]
 ERPStatus = Literal[
     "OBSERVED",
     "RECEIVED",
@@ -94,8 +106,20 @@ class ApprovalDisplayStatistics(StrictSchema):
     observed: int
 
 
+class ApprovalHistoryProgress(StrictSchema):
+    state: Literal["NOT_READ", "READING", "FAILED", "COMPLETED"]
+    discovered_count: int = 0
+    completed_count: int = 0
+    failed_count: int = 0
+    pending_count: int = 0
+    start_date: date | None = None
+    through_date: date | None = None
+
+
 class ApprovalDisplayPage(StrictSchema):
     history_read_state: Literal["NOT_READ", "READING", "FAILED", "COMPLETED"] | None = None
+    history_progress: ApprovalHistoryProgress | None = None
+    can_backfill: bool = True
     read_failures: int = 0
     pending_reads: int = 0
     count: int
@@ -105,17 +129,26 @@ class ApprovalDisplayPage(StrictSchema):
     form_kind_options: list[str] = Field(default_factory=list)
 
 
+class ApprovalSyncIn(StrictSchema):
+    approval_type: BackfillApprovalType | None = None
+
+
 class ApprovalSyncResult(StrictSchema):
-    discovered: int
-    created: int
-    enriched: int
-    failed: int
+    discovered: int = 0
+    created: int = 0
+    enriched: int = 0
+    failed: int = 0
     read_only: bool = True
+    queued: bool = False
+    queued_count: int = 0
+    job_ids: list[int] = Field(default_factory=list)
+    approval_type: BackfillApprovalType | None = None
 
 
 class AttendanceApprovalBackfillIn(StrictSchema):
     start_date: date
     through_date: date
+    approval_types: list[BackfillApprovalType] | None = None
 
     @model_validator(mode="after")
     def validate_range(self):
@@ -123,6 +156,8 @@ class AttendanceApprovalBackfillIn(StrictSchema):
             raise ValueError("开始日期不能晚于结束日期")
         if (self.through_date - self.start_date).days > 366:
             raise ValueError("单次补读时间范围不能超过 366 天")
+        if self.approval_types is not None and len(self.approval_types) == 0:
+            raise ValueError("请至少选择一种审批类型")
         return self
 
 
@@ -131,6 +166,7 @@ class AttendanceApprovalBackfillOut(StrictSchema):
     queued_count: int
     start_date: date
     through_date: date
+    approval_types: list[BackfillApprovalType] = Field(default_factory=list)
 
 
 class ApprovalDisplayEvent(StrictSchema):
@@ -141,6 +177,8 @@ class ApprovalDisplayEvent(StrictSchema):
     transport: str
     occurred_at: datetime | None
     received_at: datetime
+    last_checked_at: datetime | None = None
+    check_count: int = 1
 
 
 class ApprovalSafeTarget(StrictSchema):

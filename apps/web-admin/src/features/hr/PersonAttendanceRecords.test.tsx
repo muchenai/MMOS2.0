@@ -197,6 +197,7 @@ it('renders uppercase duration units in Chinese and keeps empty overtime type ou
     read_failures: 0,
     statistics: { pending: 0, approved: 2, waiting: 0, needs_attention: 0, observed: 2 },
     history_read_state: 'COMPLETED',
+    can_backfill: true,
   });
 
   render(<PersonAttendanceRecords personId={7} />);
@@ -251,7 +252,7 @@ it('translates NO_RECORD status and all attendance failure codes into Chinese wi
 
   render(<PersonAttendanceRecords personId={7} />);
   expect(await screen.findByText(/飞书考勤应用未获得该人员权限/)).toBeVisible();
-  expect(screen.getByText(/人员主库档案信息不完整，暂无法同步考勤/)).toBeVisible();
+  expect(screen.getByText(/缺少飞书账号映射（可能已离职停用或尚未同步飞书账号），暂无法同步考勤/)).toBeVisible();
   expect(screen.getByText('无打卡记录')).toBeVisible();
   expect(screen.queryByText(/attendance_|NO_RECORD/)).toBeNull();
 });

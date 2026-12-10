@@ -613,11 +613,15 @@ it.each([
 });
 
 it('offers an explicit read-only sync for supported HR approval records', async () => {
-  post.mockResolvedValue(ok({ discovered: 1, created: 1, enriched: 1, failed: 0, read_only: true }));
+  post.mockResolvedValue(ok({ discovered: 0, created: 0, enriched: 0, failed: 0, read_only: true, queued: true, queued_count: 1 }));
   page('/hr-approvals/transfer');
   await screen.findByRole('cell', { name: '仅观察' });
   fireEvent.click(screen.getByRole('button', { name: '同步飞书记录' }));
-  await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/integrations/feishu/approvals/sync', {}));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith('/api/v1/integrations/feishu/approvals/sync', {
+      body: { approval_type: 'POSITION_TRANSFER' },
+    }),
+  );
 });
 
 it('clears the previous category rows and filters while another standalone page loads', async () => {
@@ -742,7 +746,7 @@ it.each(['probation', 'transfer', 'resignation'])('restores %s filters after rea
   fireEvent.click(await screen.findByText('已接收', { selector: '.ant-select-item-option-content' }));
   fillDateInput(screen.getByLabelText('接收日期起'), '2026-10-12');
   fillDateInput(screen.getByLabelText('接收日期止'), '2026-10-13');
-  fireEvent.click(screen.getByTitle('2'));
+  fireEvent.click(await screen.findByTitle('2'));
   const query = { q: 'Synthetic employee', feishu_status: 'APPROVED', erp_status: 'RECEIVED', received_from: '2026-10-12', received_to: '2026-10-13', offset: 20, limit: 20 };
   await waitFor(() => expect(get).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ params: { query: expect.objectContaining(query) } })));
   view.rerender(rememberedPage('/hr-approvals/instance-A'));
@@ -1334,4 +1338,111 @@ it('isolates global candidate navigation, /hr/candidates routes, and person cand
   const linkBtn = await screen.findByRole('button', { name: '查看候选记录' });
   fireEvent.click(linkBtn);
   expect(navigate).toHaveBeenCalledWith('/hr/candidates/42');
+});
+
+it('shows backfill modal with enabled_from safety notice on writable approval pages, auto-closes on submit, and displays live progress', async () => {
+  post.mockResolvedValue(ok({
+    job_ids: [88],
+    queued_count: 1,
+    start_date: '2026-11-01',
+    through_date: '2026-11-30',
+    approval_types: ['RESIGNATION'],
+  }));
+  get.mockImplementation((path: string) => {
+    if (path === '/api/v1/integrations/feishu/approvals') {
+      return Promise.resolve(ok({
+        count: 1,
+        items: [{ ...approval, approval_type: 'RESIGNATION' }],
+        statistics: { pending: 1, approved: 0, waiting: 0, attention: 0, observed: 1 },
+        history_read_state: 'READING',
+        history_progress: {
+          state: 'READING',
+          discovered_count: 30,
+          completed_count: 12,
+          failed_count: 0,
+          pending_count: 18,
+          start_date: '2026-11-01',
+          through_date: '2026-11-30',
+        },
+        pending_reads: 18,
+        can_backfill: true,
+      }));
+    }
+    return Promise.resolve(ok(person));
+  });
+
+  page('/hr-approvals/resignation');
+  expect(await screen.findByText(/正在补读历史审批：已读取 12 \/ 共发现 30 条，剩余 18 条/)).toBeVisible();
+
+  fireEvent.click(screen.getByRole('button', { name: '补读历史审批' }));
+  expect(await screen.findByText(/早于启用起点的历史单据导入后仅作只读留存展示/)).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: '开始补读' }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      '/api/v1/integrations/feishu/approvals/attendance-history/backfill',
+      expect.objectContaining({
+        body: expect.objectContaining({ approval_types: ['RESIGNATION'] }),
+      }),
+    ),
+  );
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+});
+
+it('shows distinct read-only detail copy for leave vs business trip and collapses consecutive duplicate API_CONFIRMED timeline rows', async () => {
+  get.mockImplementation((path: string, opts?: { params?: { path?: { instance_code?: string } } }) => {
+    const code = opts?.params?.path?.instance_code;
+    if (path === '/api/v1/integrations/feishu/approvals/{instance_code}' && code === 'leave-1') {
+      return Promise.resolve(ok({
+        ...approval,
+        instance_code: 'leave-1',
+        approval_type: 'LEAVE',
+        timeline: [],
+      }));
+    }
+    if (path === '/api/v1/integrations/feishu/approvals/{instance_code}' && code === 'trip-1') {
+      return Promise.resolve(ok({
+        ...approval,
+        instance_code: 'trip-1',
+        approval_type: 'BUSINESS_TRIP',
+        timeline: [
+          {
+            id: 101,
+            transport: 'API_CONFIRMED',
+            feishu_status: 'PENDING',
+            erp_status: 'PENDING_APPROVAL',
+            reason: '',
+            occurred_at: '2026-12-10T01:00:00Z',
+            received_at: '2026-12-10T01:00:00Z',
+            last_checked_at: '2026-12-10T01:10:00Z',
+            check_count: 2,
+          },
+          {
+            id: 102,
+            transport: 'API_CONFIRMED',
+            feishu_status: 'PENDING',
+            erp_status: 'PENDING_APPROVAL',
+            reason: '',
+            occurred_at: '2026-12-10T01:15:00Z',
+            received_at: '2026-12-10T01:15:00Z',
+            last_checked_at: '2026-12-10T01:15:00Z',
+            check_count: 1,
+          },
+        ],
+      }));
+    }
+    return Promise.resolve(ok(person));
+  });
+
+  const leaveView = page('/hr-approvals/leave-1');
+  expect(
+    await screen.findByText('只读审批记录，已关联至该员工「飞书出勤记录」供核对，不修改员工基础档案。'),
+  ).toBeVisible();
+  leaveView.unmount();
+
+  page('/hr-approvals/trip-1');
+  expect(
+    await screen.findByText('只读审批记录，仅作查看留存，不修改员工基础档案。'),
+  ).toBeVisible();
+  expect(await screen.findByText(/官方接口复核（最近复核于.*累计复核 3 次）/)).toBeVisible();
 });

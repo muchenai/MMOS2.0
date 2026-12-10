@@ -593,6 +593,7 @@ function LoadedMasterDataPage({
   onLinkFilters: (value: LinkFilters) => void;
   onClearFilters: () => void;
 }) {
+  const { message } = App.useApp();
   const [edit, setEdit] = useState<Row | null | undefined>();
   const [category, setCategory] = useState<"data" | "status">("data");
   const [selected, setSelected] = useState<number[]>([]);
@@ -601,6 +602,39 @@ function LoadedMasterDataPage({
   const [maintenanceOpen, setMaintenanceOpen] = useState(false);
   const sourceSync = useMutation(state.deny);
   const [sourceSyncResult, setSourceSyncResult] = useState<Schema["PersonnelSourceBatchSyncOut"]>();
+  const [sourceSyncJobId, setSourceSyncJobId] = useState<number | null>(null);
+  const [sourceSyncPollError, setSourceSyncPollError] = useState<string>();
+  useEffect(() => {
+    if (sourceSyncJobId === null) return;
+    let cancelled = false;
+    const controller = new AbortController();
+    const poll = async () => {
+      try {
+        const status = await hrApi.peopleFeishuSourceSyncStatus(sourceSyncJobId, controller.signal);
+        if (cancelled) return;
+        setSourceSyncResult(status);
+        if (status.state === "completed") {
+          setSourceSyncJobId(null);
+          void message.success?.(`已同步 ${status.synced} 名人员的飞书资料`);
+          state.reload();
+        } else if (status.state === "failed" || status.state === "unconfigured") {
+          setSourceSyncJobId(null);
+          setSourceSyncPollError(status.error_message || "飞书人员来源同步失败，请稍后重试");
+        }
+      } catch (err) {
+        if (!cancelled && !(err instanceof DOMException && err.name === "AbortError")) {
+          setSourceSyncJobId(null);
+          setSourceSyncPollError(err instanceof Error ? err.message : "同步状态查询失败");
+        }
+      }
+    };
+    const timer = window.setInterval(() => { void poll(); }, 3000);
+    return () => {
+      cancelled = true;
+      controller.abort();
+      window.clearInterval(timer);
+    };
+  }, [sourceSyncJobId, message, state]);
   const standardPeople = kind === "people" && capabilities.permissions_mode === "GRANULAR" && !identityMode;
   const title = kind === "people" ? "人员" : "客户";
   const can = (code: string) => hasBusinessAccess(capabilities, `hr.${code}`);
@@ -625,10 +659,22 @@ function LoadedMasterDataPage({
   ] : [];
   const peopleActions = (
     <Space wrap>
-      {can("view_people") && <Button loading={sourceSync.pending} onClick={() => void sourceSync.run(
-        () => hrApi.syncPeopleFeishuSources(),
-        summary => { setSourceSyncResult(summary); state.reload(); },
-      )}>同步人员</Button>}
+      {can("view_people") && <Button loading={sourceSync.pending || sourceSyncJobId !== null} onClick={() => {
+        setSourceSyncPollError(undefined);
+        void sourceSync.run(
+          () => hrApi.syncPeopleFeishuSources(),
+          summary => {
+            setSourceSyncResult(summary);
+            if ((summary.state === "queued" || summary.state === "running") && summary.job_id) {
+              setSourceSyncJobId(summary.job_id);
+              void message.success?.("已提交飞书人员资料同步任务，后台正在异步拉取…");
+            } else {
+              void message.success?.(`已同步 ${summary.synced} 名人员的飞书资料`);
+              state.reload();
+            }
+          },
+        );
+      }}>同步人员</Button>}
       {legacyPeopleWrite && can("create_person") && <Button type="primary" onClick={() => { setCategory("data"); setEdit(null); }}>
         新建人员
       </Button>}
@@ -678,8 +724,11 @@ function LoadedMasterDataPage({
       ) : (
         kind === "people" && <div className="master-people-toolbar">{peopleActions}</div>
       )}
-      {sourceSync.error && <Alert type="error" showIcon title={sourceSync.error.message} />}
-      {sourceSyncResult && <Alert type="success" showIcon closable onClose={() => setSourceSyncResult(undefined)}
+      {(sourceSync.error || sourceSyncPollError) && <Alert type="error" showIcon title={sourceSync.error?.message || sourceSyncPollError} />}
+      {sourceSyncResult && (sourceSyncResult.state === "queued" || sourceSyncResult.state === "running") && (
+        <Alert type="info" showIcon title="正在后台同步飞书人员来源资料，完成后将自动刷新列表…" />
+      )}
+      {sourceSyncResult && sourceSyncResult.state === "completed" && <Alert type="success" showIcon closable onClose={() => setSourceSyncResult(undefined)}
         title={`飞书人员来源同步完成：已同步 ${sourceSyncResult.synced} 人（飞书共 ${sourceSyncResult.source_records} 条，未匹配 ${sourceSyncResult.unmatched} 人${sourceSyncResult.ambiguous ? `，工号重复待核对 ${sourceSyncResult.ambiguous} 人` : ""}）`} />}
       {canCheckHistorical && historicalCheck && <HistoricalPersonCheck onClose={() => setHistoricalCheck(false)} onImported={id => { setHistoricalCheck(false); state.reload(); if (navigate && canReadPersonDetail(capabilities)) navigate(`/people/${id}`); }} />}
       {kind === "people" && can("edit_person") && maintenanceOpen && (

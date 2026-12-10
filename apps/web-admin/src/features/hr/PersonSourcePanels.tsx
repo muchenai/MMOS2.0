@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { Alert, Button, Descriptions, Flex, Space, Table, Tag, Typography } from 'antd';
+import { Alert, App, Button, Descriptions, Flex, Space, Table, Tag, Typography } from 'antd';
 import { ResourceState } from '../projects/ResourceState';
 import { useMutation, useResource } from '../projects/useResource';
 import { formatDateTime } from '../../shared/presentation/dateTime';
@@ -186,6 +186,7 @@ export function PersonFeishuSourcePanel({
   reload: () => void;
   deny: (error: Error) => void;
 }) {
+  const { message } = App.useApp();
   const refresh = useMutation(deny);
   const state = source?.state ?? 'NOT_READ';
   return <Flex vertical gap={16}>
@@ -196,7 +197,7 @@ export function PersonFeishuSourcePanel({
       <Typography.Text type="secondary">
         已映射 {source?.mapped_field_count ?? 0} 项，最近成功读取 {formatDateTime(source?.last_success_at)}
       </Typography.Text>
-      <Button loading={refresh.pending} onClick={() => void refresh.run(() => hrApi.refreshPersonFeishuSource(personId), reload)}>刷新飞书来源</Button>
+      <Button loading={refresh.pending} onClick={() => void refresh.run(() => hrApi.refreshPersonFeishuSource(personId), () => { void message.success?.('飞书来源资料已刷新'); reload(); })}>刷新飞书来源</Button>
     </Flex>
     {refresh.error && <Alert type="error" showIcon title={refresh.error.message} />}
     {source?.failure_reason && <Alert type="warning" showIcon title="最近一次读取失败" description={personnelSourceFailureLabels[source.failure_reason] ?? source.failure_reason} />}

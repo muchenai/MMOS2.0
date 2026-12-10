@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { Alert, Button, DatePicker, Descriptions, Modal, Select, Space, Table, Tag } from "antd";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Alert, App, Button, DatePicker, Descriptions, Modal, Select, Space, Table, Tag } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { EntityListPage, FilterPanel } from "@mmos/ui";
 import { erpApi } from "../../shared/api/client";
@@ -10,6 +10,8 @@ import { ResourceState } from "../projects/ResourceState";
 import { useMutation, useResource } from "../projects/useResource";
 import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
 import { useClampPage, usePersistedState } from "../../shared/navigation/usePersistedState";
+import { AttendanceApprovalBackfillModal } from "./AttendanceApprovalBackfillModal";
+import { formatBackfillProgressText } from "./approvalBackfillProgress";
 
 const base = "/api/v1/integrations/feishu/outing-approvals";
 const labels: Record<string, string> = {
@@ -128,6 +130,7 @@ function normalizeOutingFilters(raw: unknown, fallback: OutingFiltersState): Out
 }
 
 export function OutingApprovalPage() {
+  const { message } = App.useApp();
   const [filtersState, setFiltersState, resetFilters] = usePersistedState<OutingFiltersState>(
     "hr.approvals.OUTING_REQUEST",
     DEFAULT_OUTING_FILTERS,
@@ -135,6 +138,7 @@ export function OutingApprovalPage() {
   );
   const { offset, q, feishuStatus, readStatus, occurredFrom, occurredTo } = filtersState;
   const [detail, setDetail] = useState<number>();
+  const [backfillOpen, setBackfillOpen] = useState(false);
   const occurredRange: [Dayjs | null, Dayjs | null] | null =
     occurredFrom || occurredTo
       ? [
@@ -163,11 +167,42 @@ export function OutingApprovalPage() {
   }, [setFiltersState]);
   useClampPage(state.data?.count, currentPage, 20, handleClampPage);
   const sync = useMutation(state.deny);
+  const isBackfillActive = Boolean(
+    state.data &&
+      (state.data.history_read_state === "READING" ||
+        (state.data.pending_reads ?? 0) > 0 ||
+        state.data.feishu_pending_reads),
+  );
+  const wasBackfillActive = useRef(false);
+  useEffect(() => {
+    if (wasBackfillActive.current && !isBackfillActive && state.data && !state.error) {
+      const progress = state.data.history_progress;
+      if (state.data.history_read_state === "FAILED") {
+        void message.warning?.("外出审批历史补读存在失败项，请查看顶部提示");
+      } else {
+        const countText =
+          progress && progress.discovered_count > 0
+            ? `（已读取 ${progress.completed_count} / 共发现 ${progress.discovered_count} 条）`
+            : "";
+        void message.success?.(`外出审批同步/补读已完成${countText}`);
+      }
+    }
+    wasBackfillActive.current = isBackfillActive;
+  }, [isBackfillActive, message, state.data, state.error]);
+  const { reload } = state;
+  useEffect(() => {
+    if (!isBackfillActive) return;
+    const timer = window.setInterval(() => {
+      reload();
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [isBackfillActive, reload]);
   useEffect(() => {
     const close = () => { setDetail(undefined); };
     window.addEventListener(PERMISSIONS_CHANGED_EVENT, close);
     return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, close);
   }, []);
+  const canBackfill = state.data?.can_backfill !== false;
   const hasFilters = Boolean(q || feishuStatus || readStatus || occurredFrom || occurredTo);
   const filters = <div className="hr-approval-filters"><FilterPanel onClear={hasFilters ? resetFilters : undefined}>
     <ControlledSearchInput
@@ -211,33 +246,68 @@ export function OutingApprovalPage() {
       options={readStatusFilterOptions.map(value => ({ value, label: labels[value] }))}
       onChange={value => setFiltersState(prev => ({ ...prev, readStatus: value, offset: 0 }))}
     />
-    <Button onClick={state.reload}>刷新记录</Button>
+    <Button onClick={() => { state.reload(); void message.success?.("外出记录已刷新"); }}>刷新记录</Button>
     <Button loading={sync.pending} onClick={() => void sync.run(
       () => result(erpApi.POST('/api/v1/integrations/feishu/outing-approvals/sync', {})),
-      () => { state.reload(); },
+      (res) => {
+        void message.success?.(res.queued ? "已提交飞书外出记录同步任务，后台正在异步拉取并自动刷新…" : "飞书外出记录同步完成");
+        state.reload();
+      },
     )}>同步飞书记录</Button>
+    {canBackfill && <Button onClick={() => setBackfillOpen(true)}>补读历史审批</Button>}
   </FilterPanel></div>;
-  return <EntityListPage title="外出申请" description="可查看审批记录" showHeader={false} filters={filters}>
-    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Space orientation="vertical" style={{ width: "100%" }}>
-      {sync.error && <Alert type="error" showIcon title={sync.error.message} />}
-      {!state.data.feishu_configured && <Alert type="warning" showIcon title="飞书外出审批读取未配置" description={feishuReadinessMessages[state.data.feishu_readiness]} />}
-      {state.data.feishu_configured && !state.data.observation_enabled && <Alert type="info" showIcon title="飞书审批事件监听尚未启用" description="页面可以读取已保存记录，审批状态由受控刷新补偿。" />}
-      {state.data.feishu_pending_reads && <Alert type="info" showIcon title="有飞书外出审批等待读取" />}
-      <Table<Schema["OutingRecord"]> rowKey="id" dataSource={state.data.items} scroll={{ x: 900 }}
-        locale={{ emptyText: state.data.feishu_configured ? "暂无已读取且在当前权限范围内的外出记录" : "暂无本地测试记录" }}
-        pagination={{ current: currentPage, total: state.data.count, pageSize: 20, showSizeChanger: false, onChange: page => setFiltersState(prev => ({ ...prev, offset: (page - 1) * 20 })) }}
-        columns={[
-          { title: "来源", render: (_, row) => <Source value={row.source} /> },
-          { title: "飞书单号", render: (_, row) => row.serial_number ?? "—" },
-          { title: "申请人", render: (_, row) => row.applicant ?? "—" },
-          { title: "开始时间", render: (_, row) => stamp(row.start_at) },
-          { title: "结束时间", render: (_, row) => stamp(row.end_at) },
-          { title: "时长（小时）", render: (_, row) => row.duration_hours ?? "—" },
-          { title: "飞书审批状态", render: (_, row) => row.feishu_status ? labels[row.feishu_status] ?? row.feishu_status : "—" },
-          { title: "MMOS 记录状态", render: (_, row) => labels[row.status] },
-          { title: "操作", render: (_, row) => <Button type="link" onClick={() => setDetail(row.id)}>查看详情</Button> },
-        ]} />
-      {detail !== undefined && <OutingDetail key={detail} id={detail} onClose={() => setDetail(undefined)} onChanged={state.reload} onDenied={state.deny} />}
-    </Space>}
-  </EntityListPage>;
+  const showProgressBanner = Boolean(
+    state.data &&
+      ((state.data.history_read_state && state.data.history_read_state !== "COMPLETED") ||
+        (state.data.pending_reads ?? 0) > 0),
+  );
+  return <>
+    <EntityListPage title="外出申请" description="可查看审批记录" showHeader={false} filters={filters}>
+      {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Space orientation="vertical" style={{ width: "100%" }}>
+        {sync.error && <Alert type="error" showIcon title={sync.error.message} />}
+        {!state.data.feishu_configured && <Alert type="warning" showIcon title="飞书外出审批读取未配置" description={feishuReadinessMessages[state.data.feishu_readiness]} />}
+        {state.data.feishu_configured && !state.data.observation_enabled && <Alert type="info" showIcon title="飞书审批事件监听尚未启用" description="页面可以读取已保存记录，审批状态由受控刷新补偿。" />}
+        {showProgressBanner && (
+          <Alert
+            type={state.data.history_read_state === "FAILED" ? "warning" : "info"}
+            showIcon
+            title={formatBackfillProgressText(
+              state.data.history_read_state,
+              state.data.history_progress,
+              state.data.pending_reads,
+            )}
+            action={canBackfill && !isBackfillActive ? <Button size="small" onClick={() => setBackfillOpen(true)}>补读历史审批</Button> : undefined}
+          />
+        )}
+        {!!state.data.read_failures && <Alert type="warning" showIcon title={`部分外出审批读取失败（${state.data.read_failures} 条），当前结果可能尚未完整`} />}
+        {!showProgressBanner && state.data.feishu_pending_reads && <Alert type="info" showIcon title="有飞书外出审批等待读取" />}
+        <Table<Schema["OutingRecord"]> rowKey="id" dataSource={state.data.items} scroll={{ x: 900 }}
+          locale={{ emptyText: state.data.feishu_configured ? "暂无已读取且在当前权限范围内的外出记录" : "暂无本地测试记录" }}
+          pagination={{ current: currentPage, total: state.data.count, pageSize: 20, showSizeChanger: false, onChange: page => setFiltersState(prev => ({ ...prev, offset: (page - 1) * 20 })) }}
+          columns={[
+            { title: "来源", render: (_, row) => <Source value={row.source} /> },
+            { title: "飞书单号", render: (_, row) => row.serial_number ?? "—" },
+            { title: "申请人", render: (_, row) => row.applicant ?? "—" },
+            { title: "开始时间", render: (_, row) => stamp(row.start_at) },
+            { title: "结束时间", render: (_, row) => stamp(row.end_at) },
+            { title: "时长（小时）", render: (_, row) => row.duration_hours ?? "—" },
+            { title: "飞书审批状态", render: (_, row) => row.feishu_status ? labels[row.feishu_status] ?? row.feishu_status : "—" },
+            { title: "MMOS 记录状态", render: (_, row) => labels[row.status] },
+            { title: "操作", render: (_, row) => <Button type="link" onClick={() => setDetail(row.id)}>查看详情</Button> },
+          ]} />
+      </Space>}
+    </EntityListPage>
+    {detail !== undefined && <OutingDetail key={detail} id={detail} onClose={() => setDetail(undefined)} onChanged={state.reload} onDenied={state.deny} />}
+    {canBackfill && backfillOpen && (
+      <AttendanceApprovalBackfillModal
+        open
+        approvalType="OUTING_REQUEST"
+        initialFrom={occurredFrom}
+        initialThrough={occurredTo}
+        onClose={() => setBackfillOpen(false)}
+        onQueued={state.reload}
+        onDeny={state.deny}
+      />
+    )}
+  </>;
 }

@@ -310,6 +310,62 @@ def _confirm(job, detail):
         if detail.start_time > timezone.now():
             current.save()
             return "approval_creation_time_invalid"
+        state_fingerprint = scoped_digest(
+            "confirm-state",
+            current.config.version,
+            current.policy.version,
+            current.remote_status,
+            detail.start_time.isoformat(),
+            detail.end_time.isoformat() if detail.end_time else "",
+            detail.initiator_open_id,
+            detail.controls,
+        )
+        if (
+            retry_command is None
+            and current.remote_status == "PENDING"
+            and current.confirmed_event_id
+        ):
+            existing = (
+                IntegrationInboxEvent.objects.select_for_update()
+                .filter(pk=current.confirmed_event_id)
+                .first()
+            )
+            existing_details = (
+                existing.details if existing and isinstance(existing.details, dict) else {}
+            )
+            same_state = (
+                existing is not None
+                and existing.transport == "API_CONFIRMED"
+                and existing.status == "PROCESSED"
+                and existing.approval_status == "PENDING"
+                and existing.config_version == current.config.version
+                and existing.execution_policy_version == current.policy.version
+                and existing.approval_created_at == detail.start_time
+                and (
+                    existing_details.get("state_fingerprint") == state_fingerprint
+                    or "state_fingerprint" not in existing_details
+                )
+            )
+            if same_state:
+                now = timezone.now()
+                existing.verified_at = now
+                existing.details = {
+                    **existing_details,
+                    "state_fingerprint": state_fingerprint,
+                    "last_checked_at": now.isoformat(),
+                    "check_count": int(existing_details.get("check_count") or 1) + 1,
+                }
+                existing.save(update_fields=["verified_at", "details", "updated_at"])
+                current.last_checked_at = now
+                current.save(
+                    update_fields=[
+                        "source_created_at",
+                        "remote_status",
+                        "last_checked_at",
+                        "updated_at",
+                    ]
+                )
+                return ("UNCHANGED_PENDING", existing)
         # Different fences always receive different receipts. SDK payloads are untouched.
         correlation = scoped_digest(
             current.config.app_id, current.config.tenant.tenant_key, current.instance_code
@@ -322,6 +378,7 @@ def _confirm(job, detail):
         )
         version = max(int(timezone.now().timestamp() * 1000), latest + 1)
         key = scoped_digest("api-confirmed", current.pk, str(current.fence))
+        now = timezone.now()
         event = IntegrationInboxEvent.objects.create(
             config=current.config,
             config_version=current.config.version,
@@ -340,12 +397,15 @@ def _confirm(job, detail):
             correlation_key=correlation,
             event_version=version,
             payload_hash=scoped_digest(key, current.remote_status, detail.start_time.isoformat()),
-            occurred_at=timezone.now(),
-            verified_at=timezone.now(),
+            occurred_at=now,
+            verified_at=now,
             execution_job=current,
             execution_policy_version=current.policy.version,
             approval_created_at=detail.start_time,
             details={
+                "state_fingerprint": state_fingerprint,
+                "check_count": 1,
+                "last_checked_at": now.isoformat(),
                 **({"execution_retry_command_id": retry_command.pk} if retry_command else {}),
                 **(
                     {
@@ -394,6 +454,9 @@ def execute_approval_execution_job(job_id):
         )
         confirmed = _confirm(job, detail)
         if confirmed is None:
+            return
+        if isinstance(confirmed, tuple) and confirmed[0] == "UNCHANGED_PENDING":
+            _finish(job, "PENDING_APPROVAL", "")
             return
         if isinstance(confirmed, str):
             _finish(

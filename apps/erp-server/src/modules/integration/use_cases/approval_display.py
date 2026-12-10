@@ -610,13 +610,20 @@ def _approval_display_page(
             person_id=person_id,
         )
     )
-    history_state = None
-    if approval_type in {"LEAVE", "OVERTIME"}:
-        from .attendance_approval_reads import attendance_history_state
+    from .attendance_approval_reads import (
+        approval_history_progress,
+        can_backfill_approval_type,
+    )
 
-        history_state = attendance_history_state(DISPLAY_MAPPINGS[approval_type].approval_code)
+    history_state = None
+    history_progress = None
+    if approval_type and approval_type in DISPLAY_MAPPINGS:
+        raw_progress = approval_history_progress(DISPLAY_MAPPINGS[approval_type].approval_code)
+        if approval_type in {"LEAVE", "OVERTIME"} or raw_progress["state"] != "NOT_READ":
+            history_state = raw_progress["state"]
+            history_progress = raw_progress
     known_reads = AttendanceApprovalRead.objects.none()
-    if approval_type in {"LEAVE", "OVERTIME"}:
+    if approval_type and approval_type in DISPLAY_MAPPINGS:
         known_reads = AttendanceApprovalRead.objects.filter(
             Exists(
                 visible.filter(
@@ -635,10 +642,21 @@ def _approval_display_page(
         known_reads = known_reads.filter(
             approval_code=DISPLAY_MAPPINGS[approval_type].approval_code
         )
+    known_failures = known_reads.exclude(error_code="").count()
+    known_pending = known_reads.filter(state__in=["pending", "running"]).count()
+    if not _attendance_person and scope[1] and history_progress is not None:
+        known_failures = max(known_failures, history_progress["failed_count"])
+        known_pending = max(known_pending, history_progress["pending_count"])
     return {
         "history_read_state": history_state,
-        "read_failures": known_reads.exclude(error_code="").count(),
-        "pending_reads": known_reads.filter(state__in=["pending", "running"]).count(),
+        "history_progress": history_progress,
+        "can_backfill": (
+            can_backfill_approval_type(actor, approval_type)
+            if approval_type and not _attendance_person
+            else bool(_attendance_person and can_backfill_approval_type(actor, approval_type))
+        ),
+        "read_failures": known_failures,
+        "pending_reads": known_pending,
         "count": sum(summary.values()),
         "summary": summary,
         "statistics": statistics,
@@ -716,6 +734,16 @@ def _approval_display_detail(actor, instance_code):
                 transport=e.transport,
                 occurred_at=e.occurred_at,
                 received_at=e.created_at,
+                last_checked_at=(
+                    (e.details or {}).get("last_checked_at")
+                    if isinstance(e.details, dict)
+                    else None
+                ),
+                check_count=(
+                    int((e.details or {}).get("check_count") or 1)
+                    if isinstance(e.details, dict)
+                    else 1
+                ),
             )
             for e in timeline
         ],
