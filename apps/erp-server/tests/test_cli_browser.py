@@ -180,6 +180,9 @@ def test_cli_pair_query_revoke_browser(ctx, settings, live_server, tmp_path, mon
         )
         for index in range(2)
     ]
+    from tests.test_finance_1030_cash import default_cash_account
+
+    from finance_test_helpers import grant_finance
     from modules.annotation.models import AcceptanceBatch
     from modules.annotation.models.settlement import (
         InvoiceAllocation,
@@ -187,6 +190,8 @@ def test_cli_pair_query_revoke_browser(ctx, settings, live_server, tmp_path, mon
         SettlementReceivable,
     )
 
+    grant_finance(ctx.person, "bank", "cash", "invoice", "receipt", "receivable")
+    finance_account = default_cash_account()
     for code in (
         "view_cash_journal",
         "create_cash_entry",
@@ -328,6 +333,7 @@ def test_cli_pair_query_revoke_browser(ctx, settings, live_server, tmp_path, mon
         fixtures,
         {
             "finance_receivable_id": finance_debt.pk,
+            "finance_bank_account_id": finance_account.pk,
             "finance_date": timezone.localdate().isoformat(),
             "plan_requirement_ids": [row.pk for row in plan_requirements],
             "loss_marker": str(loss_marker),

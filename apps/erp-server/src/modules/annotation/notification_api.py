@@ -35,7 +35,7 @@ def list_notices(request, offset: int = 0, limit: int = 20):
     from ninja.errors import HttpError
 
     if offset < 0 or not 1 <= limit <= 100:
-        raise HttpError(422, "鍒嗛〉鍙傛暟鏃犳晥")
+        raise HttpError(422, "分页参数无效")
     return services.project_notification_list(request.auth, offset=offset, limit=limit)
 
 

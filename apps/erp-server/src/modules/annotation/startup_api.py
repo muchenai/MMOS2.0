@@ -42,8 +42,10 @@ def work_items(
     offset: Offset = 0,
     limit: Limit = 20,
     pending_startup: bool = False,
-    category: Literal["ALL", "PROJECT", "INVOICE_PENDING"] = "ALL",
+    category: Literal["ALL", "PROJECT", "PROJECT_PENDING", "INVOICE_PENDING"] = "ALL",
     search: str = "",
+    kind: str = "",
+    exclude_acceptance_task: bool = False,
 ):
     return services.project_work_items(
         request.auth,
@@ -52,4 +54,6 @@ def work_items(
         pending_startup=pending_startup,
         category=category,
         search=search,
+        kind=kind,
+        exclude_acceptance_task=exclude_acceptance_task,
     )

@@ -133,3 +133,46 @@ it('preserves the existing todo selection when operating capabilities arrive lat
   await screen.findByRole('radio', { name: '项目经理督办' });
   expect(screen.getByRole('tab', { name: '我已处理' })).toHaveAttribute('aria-selected', 'true');
 });
+
+it('navigates from manager business todos, maps all approval types, and distinguishes historical week actions', async () => {
+  api.supervision.mockResolvedValue({
+    count: 2,
+    items: [
+      { id: 'application:11', task_id: null, pm_id: 3, pm_name: '张经理', title: '子项目立项', type: 'PROJECT_SUBPROJECT', source: 'APPLICATION', owner_basis: 'ORIGINAL_CREATOR', status: 'EDITING', created_at: '2026-10-23T01:00:00Z', can_review: false, target_url: '/applications/11' },
+      { id: '3:12', task_id: 12, pm_id: 3, pm_name: '张经理', title: '入职跟进：张三', type: 'HR_ONBOARDING_FOLLOWUP', source: 'APPROVAL', owner_basis: 'TASK_ASSIGNEE', status: 'PENDING', created_at: '2026-10-23T02:00:00Z', can_review: false, target_url: '/todos/12' },
+    ],
+  });
+  const navigate = vi.fn();
+  mount(navigate);
+  fireEvent.click(await screen.findByRole('radio', { name: '项目经理督办' }));
+  fireEvent.click(await screen.findByRole('tab', { name: '业务待办' }));
+  expect(await screen.findByText('子项目立项审核')).toBeVisible();
+  expect(screen.getByText('入职跟进')).toBeVisible();
+  fireEvent.click(screen.getAllByRole('button', { name: '查看详情' })[0]);
+  expect(navigate).toHaveBeenCalledWith('/applications/11');
+
+  api.issues.mockResolvedValue({
+    count: 2,
+    items: [
+      { ...issue, id: 2, week_start: '2025-01-03', can_create: true, target_url: '/workbench/projects/7/weeks/2025-01-03' },
+      { ...issue, id: 3, week_start: '2025-01-10', can_create: false, target_url: '/workbench/projects/7/weeks/2025-01-10' },
+    ],
+  });
+  const issueNav = vi.fn();
+  render(<AppProviders><OperatingIssues navigate={issueNav} /></AppProviders>);
+  expect(await screen.findByRole('button', { name: '补填该周' })).toBeVisible();
+  expect(screen.getByRole('button', { name: '查看周报预览' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '查看周报预览' }));
+  expect(issueNav).toHaveBeenCalledWith('/workbench/projects/7/weeks/2025-01-10');
+});
+
+it('does not self-trigger a duplicate issues fetch when count changes', async () => {
+  api.issues.mockResolvedValueOnce({ count: 1, items: [issue] }).mockResolvedValueOnce({ count: 2, items: [issue, { ...issue, id: 2 }] });
+  render(<AppProviders><OperatingIssues navigate={vi.fn()} /></AppProviders>);
+  await screen.findByText('经营项目');
+  expect(api.issues).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button', { name: /刷\s*新/ }));
+  await waitFor(() => expect(api.issues).toHaveBeenCalledTimes(2));
+  await new Promise(resolve => setTimeout(resolve, 20));
+  expect(api.issues).toHaveBeenCalledTimes(2);
+});

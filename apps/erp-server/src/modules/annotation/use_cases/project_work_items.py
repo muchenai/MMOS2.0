@@ -1,5 +1,7 @@
 """Domain-owned work is completed by saved business evidence, never by viewing."""
 
+from contextlib import suppress
+
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import OuterRef, Q, Subquery
@@ -138,21 +140,123 @@ def pending_startup_count(actor, *, authorization=None):
     return pending_startup_rows(actor, authorization=auth).count()
 
 
+def invoice_todo_rows(actor, *, authorization=None):
+    from modules.iam.services import finance_field_access, finance_workspace_allowed
+
+    from ..models import AcceptanceGroupHandoff
+    from .acceptance_groups import scoped_group_rows
+    from .billing_applications import scoped_application_rows
+    from .billing_finance_scope import single_billing_work_rows
+    from .project_read_authorization import ProjectReadAuthorization
+
+    if not actor.is_active or not finance_workspace_allowed(actor):
+        return ProjectWorkItem.objects.none()
+    if finance_field_access(actor, "invoice").get("status", {}).get("read") != "full":
+        return ProjectWorkItem.objects.none()
+    auth = (
+        authorization
+        if isinstance(authorization, ProjectReadAuthorization)
+        else ProjectReadAuthorization(actor, snapshot=authorization)
+    )
+    try:
+        projects = visible_projects(actor, authorization=auth)
+    except PermissionDenied:
+        return ProjectWorkItem.objects.none()
+    allowed = Q(pk__in=[])
+    try:
+        finance_groups = scoped_group_rows(actor, finance=True, authorization=auth)
+        allowed |= Q(
+            pk__in=AcceptanceGroupHandoff.objects.filter(group__in=finance_groups).values(
+                "finance_work_item_id"
+            ),
+            audience="FINANCE",
+        )
+    except PermissionDenied:
+        pass
+    with suppress(PermissionDenied):
+        allowed |= Q(pk__in=single_billing_work_rows(actor, authorization=auth), audience="FINANCE")
+    try:
+        applications = scoped_application_rows(actor, finance=True, authorization=auth)
+        allowed |= Q(pk__in=applications.values("finance_work_item_id"), audience="FINANCE")
+    except PermissionDenied:
+        pass
+    return ProjectWorkItem.objects.filter(
+        project__in=projects,
+        kind__in=INVOICE_WORK_KINDS,
+        audience="FINANCE",
+        status="OPEN",
+    ).filter(allowed)
+
+
+def invoice_todo_count(actor, *, authorization=None):
+    if not ProjectWorkItem.objects.filter(
+        kind__in=INVOICE_WORK_KINDS, audience="FINANCE", status="OPEN"
+    ).exists():
+        return 0
+    return invoice_todo_rows(actor, authorization=authorization).count()
+
+
 def project_work_items(
-    actor, *, offset=0, limit=20, pending_startup=False, category="ALL", search=""
+    actor,
+    *,
+    offset=0,
+    limit=20,
+    pending_startup=False,
+    category="ALL",
+    search="",
+    kind="",
+    exclude_acceptance_task=False,
 ):
+    term = search.strip()
+    kind_filter = kind.strip()
     if pending_startup:
+        rows = pending_startup_rows(actor)
+        if kind_filter:
+            rows = rows.filter(kind=kind_filter)
+        if term:
+            rows = rows.filter(
+                Q(project__project_code__icontains=term)
+                | Q(project__project_name__icontains=term)
+                | Q(title__icontains=term)
+            )
         return _work_page(
-            pending_startup_rows(actor), actor=actor, offset=offset, limit=limit, pending=True
+            rows, actor=actor, offset=offset, limit=limit, pending=True, include_finance=False
         )
     from .personnel_todos import schedule_work_items
 
-    scheduling = (
-        list(schedule_work_items(actor, search.strip())) if category in {"ALL", "PROJECT"} else []
-    )
+    if category == "PROJECT_PENDING":
+        scheduling = [
+            row
+            for row in schedule_work_items(actor, term)
+            if row["kind"] == "PERSONNEL_COORDINATE"
+            and (not kind_filter or row["kind"] == kind_filter)
+        ]
+        rows = pending_startup_rows(actor)
+        if kind_filter:
+            rows = rows.filter(kind=kind_filter)
+        if term:
+            rows = rows.filter(
+                Q(project__project_code__icontains=term)
+                | Q(project__project_name__icontains=term)
+                | Q(title__icontains=term)
+            )
+        scheduled = scheduling[offset : offset + limit]
+        page = _work_page(
+            rows,
+            actor=actor,
+            offset=max(0, offset - len(scheduling)),
+            limit=limit - len(scheduled),
+            pending=True,
+            include_finance=False,
+        )
+        return {"count": page["count"] + len(scheduling), "items": scheduled + page["items"]}
+
+    scheduling = list(schedule_work_items(actor, term)) if category in {"ALL", "PROJECT"} else []
     has_scheduling_access = bool(scheduling)
     if category == "PROJECT":
         scheduling = [row for row in scheduling if row["kind"] == "PERSONNEL_COORDINATE"]
+    if kind_filter:
+        scheduling = [row for row in scheduling if row["kind"] == kind_filter]
     try:
         projects = visible_projects(actor)
     except PermissionDenied:
@@ -231,35 +335,39 @@ def project_work_items(
     )
     operating_kinds = {"OPERATING_RECONCILE", "OPERATING_STAFFING"}
     # Classify before any existence checks so PROJECT never evaluates finance work.
+    if category == "PROJECT" or exclude_acceptance_task:
+        rows = rows.exclude(kind__in=INVOICE_WORK_KINDS)
     if category == "PROJECT":
-        rows = rows.exclude(kind__in=INVOICE_WORK_KINDS | operating_kinds)
+        rows = rows.exclude(kind__in=operating_kinds)
     elif category == "INVOICE_PENDING":
         if rows.filter(kind__in=INVOICE_WORK_KINDS).exists():
             from .finance_projection import require_search
 
             require_search(actor, "invoice", ("status",))
         rows = rows.filter(kind__in=INVOICE_WORK_KINDS, audience="FINANCE", status="OPEN")
+    if kind_filter:
+        rows = rows.filter(kind=kind_filter)
     if rows.filter(kind__in=operating_kinds).exists():
         from .operations.work_items import operating_issue_projects
 
         rows = rows.filter(
             ~Q(kind__in=operating_kinds) | Q(project__in=operating_issue_projects(actor))
         )
-    if search.strip():
+    if term:
         if rows.filter(kind__in=INVOICE_WORK_KINDS).exists():
             from .finance_projection import require_search
 
             require_search(
                 actor, "invoice", ("project_code", "project_name", "customer_name", "acceptance_no")
             )
-        rows = _search_work(rows, search.strip())
+        rows = _search_work(rows, term)
     scheduled = scheduling[offset : offset + limit]
     page = _work_page(
         rows,
         actor=actor,
         offset=max(0, offset - len(scheduling)),
         limit=limit - len(scheduled),
-        include_finance=category != "PROJECT",
+        include_finance=category != "PROJECT" and not exclude_acceptance_task,
     )
     return {"count": page["count"] + len(scheduling), "items": scheduled + page["items"]}
 
@@ -287,6 +395,7 @@ def _search_work(rows, term):
     return rows.filter(
         Q(project__project_code__icontains=term)
         | Q(project__project_name__icontains=term)
+        | (~Q(kind__in=INVOICE_WORK_KINDS) & Q(title__icontains=term))
         | Q(pk__in=group_ids)
         | Q(source_key__in=single_keys)
         | Q(
@@ -372,6 +481,10 @@ def _work_item_out(row, *, pending=False, evidence=None):
     else:
         output["acceptance_task"] = False
     return output
+
+
+def work_item_target_url(row, *, evidence=None):
+    return _target_url(row, evidence=evidence)
 
 
 def _target_url(row, *, evidence=None):

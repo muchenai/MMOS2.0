@@ -16,6 +16,7 @@ export async function downloadFile(
   output: string,
   overwrite = false,
   timeouts: Timeouts = { connect: 15_000, idle: 15_000, total: 120_000 },
+  body?: unknown,
 ): Promise<{ output: string; bytes: number }> {
   const url = new URL(path, origin);
   if (url.origin !== origin || !path.startsWith('/')) throw new CliError('ORIGIN_MISMATCH', 6);
@@ -36,9 +37,16 @@ export async function downloadFile(
   let file: Awaited<ReturnType<typeof open>> | undefined;
   try {
     const response = await fetch(url, {
+      method: body === undefined ? 'GET' : 'POST',
       redirect: 'manual',
       signal: controller.signal,
-      headers: { Authorization: `Bearer ${token}`, Accept: 'application/octet-stream', 'Accept-Encoding': 'identity' },
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/octet-stream',
+        'Accept-Encoding': 'identity',
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     clearTimeout(connect);
     if (response.status >= 300 && response.status < 400) throw new CliError('REDIRECT_REJECTED', 6);

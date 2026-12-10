@@ -143,3 +143,23 @@ def test_mixed_business_projection_has_stable_pagination_and_total(setup):
     assert first["count"] == second["count"] == 2
     assert first["items"][0]["id"] == f"application:{application.pk}"
     assert second["items"][0]["id"] == f"work-item:{work.pk}"
+    assert first["items"][0]["target_url"] == f"/applications/{application.pk}"
+    assert second["items"][0]["target_url"] == f"/projects/{project.pk}/startup/OUTPUT"
+
+
+def test_supervision_distinguishes_subproject_type_and_returns_target_urls(setup):
+    pm, person, _, _, pmo, project, _ = setup
+    sub_app = ProjectInitiationRequest.objects.create(
+        actor=pm,
+        responsible_pm=person,
+        status="EDITING",
+        project_type="SUBPROJECT",
+        parent=project,
+        parent_version=project.version,
+        flow_revision=7,
+        snapshot={"project_name": "督办子项目"},
+    )
+    page = approval.project_manager_todos(pmo, pm_id=person.pk)
+    row = next(item for item in page["items"] if item["id"] == f"application:{sub_app.pk}")
+    assert row["type"] == "PROJECT_SUBPROJECT"
+    assert row["target_url"] == f"/applications/{sub_app.pk}"

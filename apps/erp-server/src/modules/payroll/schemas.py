@@ -11,7 +11,7 @@ from erp_server.business import StrictSchema
 from modules.iam.types import FinanceFieldAccessMap
 
 
-class PositionCostQuery(Schema):
+class PositionCostQuery(StrictSchema):
     mode: Literal["current", "history"] = "current"
     month: str | None = Field(None, pattern=r"^[0-9]{4}-[0-9]{2}$")
     search: str = Field("", max_length=128)

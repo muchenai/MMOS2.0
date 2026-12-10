@@ -68,7 +68,15 @@
 .operations-workbench .weekly-report-list .ant-table-wrapper { margin-top: 0; }
 .operations-workbench .weekly-report-list > .weekly-note + .ant-table-wrapper { margin-top: 12px; }
 .operations-workbench .weekly-report-list .ant-table-thead > tr > th { background: #f5f8fc; color: #52647e; }
-.operations-workbench .weekly-report-list .ant-table-cell { font-size: 13px; padding: 14px 16px; }
+.operations-workbench .weekly-report-list .ant-table-cell { font-size: 13px; padding: 12px 14px; }
+.weekly-report-list .ant-table-cell-fix-left,
+.weekly-report-list .ant-table-cell-fix-right,
+.weekly-report-list .ant-table-cell-fix-start,
+.weekly-report-list .ant-table-cell-fix-end { background: #fff; }
+.weekly-report-list .ant-table-thead > tr > th.ant-table-cell-fix-left,
+.weekly-report-list .ant-table-thead > tr > th.ant-table-cell-fix-right,
+.weekly-report-list .ant-table-thead > tr > th.ant-table-cell-fix-start,
+.weekly-report-list .ant-table-thead > tr > th.ant-table-cell-fix-end { background: #f5f8fc; }
 .operations-workbench .weekly-report-list .ant-table-cell:first-child .ant-btn-link { max-width: 100%; height: auto; padding: 0; white-space: normal; text-align: left; line-height: 1.55; }
 .operations-workbench .weekly-report-list .weekly-note { font-size: 12px; overflow-wrap: anywhere; }
 .operations-workbench .weekly-report-list .ant-table-pagination { margin: 16px 20px; }

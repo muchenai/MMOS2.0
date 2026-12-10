@@ -1,5 +1,6 @@
 """Per-person durable inbox and independently replayable Feishu deliveries."""
 
+import re
 from collections import defaultdict
 from functools import cache
 from urllib.parse import urlsplit
@@ -209,6 +210,60 @@ def visible_personnel_schedule_notices(actor, *, unread_only=False):
     return rows.filter(~Q(event__action=CROSS_PROJECT_HOURS_ACTION) | Q(pk__in=visible_hours_ids))
 
 
+_RAW_PERSON_REF = re.compile(r"人员#(\d+)")
+_RAW_PROJECT_REF = re.compile(r"(原?)项目#(\d+)")
+
+
+def _project_display_label(project_obj):
+    if not project_obj:
+        return "未知项目"
+    code = (project_obj.project_code or "").strip()
+    name = (project_obj.project_name or "").strip()
+    if name and code:
+        return f"{name}（{code}）"
+    return name or code or "未知项目"
+
+
+def format_schedule_notice_titles(titles_or_rows):
+    """Replace any legacy raw DB PK prefixes (人员#123 / 项目#456) with real names in bulk."""
+    raw_titles = [row.title if hasattr(row, "title") else str(row or "") for row in titles_or_rows]
+    person_ids: set[int] = set()
+    project_ids: set[int] = set()
+    for title in raw_titles:
+        person_ids.update(int(match) for match in _RAW_PERSON_REF.findall(title))
+        project_ids.update(int(pid) for _, pid in _RAW_PROJECT_REF.findall(title))
+    if not person_ids and not project_ids:
+        return raw_titles
+    people = (
+        dict(Person.objects.filter(pk__in=person_ids).values_list("pk", "name"))
+        if person_ids
+        else {}
+    )
+    projects = (
+        Project.objects.filter(pk__in=project_ids)
+        .only("pk", "project_name", "project_code")
+        .in_bulk()
+        if project_ids
+        else {}
+    )
+
+    def _replace_person(match):
+        pid = int(match.group(1))
+        name = (people.get(pid) or "").strip()
+        return name or "未知人员"
+
+    def _replace_project(match):
+        prefix = match.group(1)
+        pid = int(match.group(2))
+        label = _project_display_label(projects.get(pid))
+        return f"原项目 {label}" if prefix else label
+
+    return [
+        _RAW_PROJECT_REF.sub(_replace_project, _RAW_PERSON_REF.sub(_replace_person, title))
+        for title in raw_titles
+    ]
+
+
 def prepare_schedule_notices(event, *, system=False, coordinators=None):
     data, action = event.payload, event.action
     worker = data.get("person_id")
@@ -307,9 +362,26 @@ def prepare_schedule_notices(event, *, system=False, coordinators=None):
     else:
         proxy = None
     label = LABELS.get(action, "人员调配事项已处理")
-    prefix = f"人员#{worker} · " if worker else ""
+    worker_name = (
+        (Person.objects.filter(pk=worker).values_list("name", flat=True).first() or "").strip()
+        if worker
+        else ""
+    )
+    previous_plan = data.get("previous_plan") if action == "transfer_changed" else None
+    previous_project_id = (
+        previous_plan.get("project_id") if isinstance(previous_plan, dict) else None
+    )
+    project_ids = {pid for pid in (project, previous_project_id) if pid}
+    project_map = (
+        Project.objects.filter(pk__in=project_ids)
+        .only("pk", "project_name", "project_code")
+        .in_bulk()
+        if project_ids
+        else {}
+    )
+    prefix = f"{worker_name or '未知人员'} · " if worker else ""
     if project:
-        prefix += f"项目#{project} · "
+        prefix += f"{_project_display_label(project_map.get(project))} · "
     business_day = (
         data.get("restored_on")
         or (
@@ -329,9 +401,9 @@ def prepare_schedule_notices(event, *, system=False, coordinators=None):
         title += f" · 原计划恢复 {data['planned_restoration']}"
     if action == "rest_corrected" and data.get("ownership_uncertain"):
         title += " · 项目归属待核实"
-    if action == "transfer_changed" and data.get("previous_plan"):
-        previous = data["previous_plan"]
-        title += f" · 原项目#{previous['project_id']}，原计划 {previous['starts_on']}"
+    if action == "transfer_changed" and previous_plan:
+        prev_label = _project_display_label(project_map.get(previous_project_id))
+        title += f" · 原项目 {prev_label}，原计划 {previous_plan['starts_on']}"
     if action in {"transfer_rejected", "loan_rejected"} and data.get("decision_reason"):
         title += f" · {data['decision_reason']}"
     proxy_name = Person.objects.get(pk=proxy).name if proxy else ""

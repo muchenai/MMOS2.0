@@ -3,8 +3,8 @@ import { RecruitmentRequestDetail } from "../recruitment/RecruitmentRequestDetai
 import { AttendanceMonthTodo } from "../attendance-month/AttendanceMonthTodo";
 import { RoutingAssignment } from "../approval-routing/RoutingAssignment";
 import { personName } from "../../shared/presentation/personName";
-import { useCallback, useEffect, useRef } from "react";
-import { Alert, Button, Descriptions, Form, Input, Space, Table, Typography } from "antd";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Alert, Button, Descriptions, Form, Input, Modal, Space, Table, Typography } from "antd";
 import { ReviewWorkspace, PageState } from "@mmos/ui";
 import { ResourceState } from "../projects/ResourceState";
 import { useMutation, useResource } from "../projects/useResource";
@@ -49,11 +49,19 @@ function ReadonlyDecision() {
 
 function ContractRenewalTodo({ task, navigate, reload, deny }: { task: Schema["ContractRenewalTodoDetail"]; navigate: (path: string) => void; reload: () => void; deny: (error: Error) => void }) {
   const mutation = useMutation(deny);
+  const [confirmDecision, setConfirmDecision] = useState<"APPROVE" | "RETURN" | null>(null);
+  const [declineReason, setDeclineReason] = useState("");
   const submit = (decision: "APPROVE" | "RETURN") => {
     if (!task.can_review || mutation.pending) return;
+    const reason = decision === "RETURN" ? declineReason.trim() : "";
     void mutation.run(
-      () => todoApi.review(task.id, task.renewal.version, decision, ""),
-      () => { refreshTodos(); reload(); },
+      () => todoApi.review(task.id, task.renewal.version, decision, reason),
+      () => {
+        setConfirmDecision(null);
+        setDeclineReason("");
+        refreshTodos();
+        reload();
+      },
     );
   };
   const renewal = task.renewal;
@@ -66,9 +74,41 @@ function ContractRenewalTodo({ task, navigate, reload, deny }: { task: Schema["C
       {mutation.error && <Alert type="error" showIcon title={mutation.error.message} />}
       <h2>续签确认</h2>
       <Space wrap>
-        <Button type="primary" loading={mutation.pending} disabled={mutation.pending} onClick={() => submit("APPROVE")}>同意续签</Button>
-        <Button danger loading={mutation.pending} disabled={mutation.pending} onClick={() => submit("RETURN")}>不续签</Button>
+        <Button type="primary" loading={mutation.pending} disabled={mutation.pending} onClick={() => setConfirmDecision("APPROVE")}>同意续签</Button>
+        <Button danger loading={mutation.pending} disabled={mutation.pending} onClick={() => setConfirmDecision("RETURN")}>不续签</Button>
       </Space>
+      <Modal
+        open={confirmDecision !== null}
+        title={confirmDecision === "APPROVE" ? "确认同意续签" : "确认不续签"}
+        okText={confirmDecision === "APPROVE" ? "确认同意续签" : "确认不续签"}
+        cancelText="取消"
+        okButtonProps={{ danger: confirmDecision === "RETURN", loading: mutation.pending }}
+        cancelButtonProps={{ disabled: mutation.pending }}
+        onCancel={() => { if (!mutation.pending) setConfirmDecision(null); }}
+        onOk={() => { if (confirmDecision) submit(confirmDecision); }}
+      >
+        <Typography.Paragraph>
+          {confirmDecision === "APPROVE"
+            ? `确认同意「${renewal.person_name || "该员工"}」本次续签（${renewal.renewal_starts_on || "待核对"} 至 ${renewal.renewal_ends_on || "待核对"}）？提交后将进入待发放合同阶段。`
+            : `确认对「${renewal.person_name || "该员工"}」提交「不续签」决定？提交后将终止本轮续签流程并通知人事处理。`}
+        </Typography.Paragraph>
+        {confirmDecision === "RETURN" && (
+          <Form layout="vertical">
+            <Form.Item label="不续签原因（选填）" htmlFor="renewal-decline-reason" extra="原因将记录至操作留痕，便于人事和后续核对。">
+              <Input.TextArea
+                id="renewal-decline-reason"
+                rows={3}
+                maxLength={500}
+                showCount
+                placeholder="可填写项目结束、岗位调整等原因"
+                value={declineReason}
+                disabled={mutation.pending}
+                onChange={event => setDeclineReason(event.target.value)}
+              />
+            </Form.Item>
+          </Form>
+        )}
+      </Modal>
     </> : <ReadonlyDecision />}>
     <Descriptions bordered column={{ xs: 1, sm: 2 }} items={[
       { key: "person", label: "人员", children: `${renewal.person_name || "待核对"} · ${renewal.employee_no || "暂无工号"}` },

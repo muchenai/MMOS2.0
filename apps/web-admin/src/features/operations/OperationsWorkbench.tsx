@@ -1,6 +1,6 @@
 import { financeAllowed } from "../../shared/finance/fieldAccess";
 import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Alert, Button, DatePicker, Select, Tabs, TreeSelect } from 'antd';
+import { Alert, Button, DatePicker, Select, Tabs, Tooltip, TreeSelect } from 'antd';
 import dayjs from 'dayjs';
 import { PageState, useStickyStack } from '@mmos/ui';
 import { PilotNavigationContext } from '../../shared/navigation/pilotNavigation';
@@ -59,11 +59,15 @@ function locationPeriod(params: URLSearchParams) {
   const savedKind = params.get('kind');
   const kind = savedKind && (VALID_KINDS as readonly string[]).includes(savedKind) ? savedKind : params.get('start') && params.get('end') ? 'custom' : 'week';
   const now = today();
-  return {
-    kind,
-    anchor: kind === 'custom' ? validIsoDate(params.get('start')) || validIsoDate(params.get('date')) || now : now,
-    end: kind === 'custom' ? validIsoDate(params.get('end')) || now : now,
-  };
+  if (kind !== 'custom') {
+    return { kind, anchor: now, end: now, reversed: false };
+  }
+  const rawAnchor = validIsoDate(params.get('start')) || validIsoDate(params.get('date')) || now;
+  const rawEnd = validIsoDate(params.get('end')) || now;
+  if (rawAnchor > rawEnd) {
+    return { kind, anchor: rawEnd, end: rawAnchor, reversed: true };
+  }
+  return { kind, anchor: rawAnchor, end: rawEnd, reversed: false };
 }
 
 type WorkbenchNavigate = (url: string, options?: { replace?: boolean }) => void;
@@ -85,8 +89,9 @@ function normalizeWorkbenchState(raw: unknown, fallback: WorkbenchState, allowed
   const tab = typeof rawTab === 'string' && allowed.includes(rawTab) ? rawTab : fallback.tab;
   const kind = typeof candidate.kind === 'string' && (VALID_KINDS as readonly string[]).includes(candidate.kind) ? candidate.kind : fallback.kind;
   const now = today();
-  const anchor = kind === 'custom' ? validIsoDate(typeof candidate.anchor === 'string' ? candidate.anchor : undefined) ?? now : now;
-  const end = kind === 'custom' ? validIsoDate(typeof candidate.end === 'string' ? candidate.end : undefined) ?? now : now;
+  const rawAnchor = kind === 'custom' ? validIsoDate(typeof candidate.anchor === 'string' ? candidate.anchor : undefined) ?? now : now;
+  const rawEnd = kind === 'custom' ? validIsoDate(typeof candidate.end === 'string' ? candidate.end : undefined) ?? now : now;
+  const [anchor, end] = kind === 'custom' && rawAnchor > rawEnd ? [rawEnd, rawAnchor] : [rawAnchor, rawEnd];
   return {
     tab,
     kind,
@@ -225,6 +230,18 @@ function BusinessWorkbench({ caps, navigate, canViewPeopleDashboard, financeTab 
     },
     normalize: (raw, fallback) => normalizeWorkbenchState(raw, fallback, allowed),
   });
+  const [reversedDateNotice, setReversedDateNotice] = useState(() =>
+    typeof window !== 'undefined' && locationPeriod(new URLSearchParams(window.location.search)).reversed,
+  );
+  useEffect(() => {
+    const onPopState = () => {
+      if (locationPeriod(new URLSearchParams(window.location.search)).reversed) {
+        setReversedDateNotice(true);
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
   const tab = allowed.includes(workbench.tab) ? workbench.tab : landingTab(allowed);
   const { kind, anchor, end, project, group, pm } = workbench;
   const setTab = useCallback((nextTab: string) => setWorkbench(prev => ({ ...prev, tab: nextTab })), [setWorkbench]);
@@ -248,6 +265,7 @@ function BusinessWorkbench({ caps, navigate, canViewPeopleDashboard, financeTab 
     return { value: `g:${key}`, title: main ? `${label(main)}（整组）` : '授权成员所在组', children: members.map(p => ({value: `p:${p.id}`, title: label(p)})) };
   });
   const changeKind = (value: string) => {
+    setReversedDateNotice(false);
     const currentToday = today();
     setWorkbench(prev => ({
       ...prev,
@@ -256,17 +274,47 @@ function BusinessWorkbench({ caps, navigate, canViewPeopleDashboard, financeTab 
       end: value === 'custom' ? range.end : currentToday,
     }));
   };
+  const submitDisabledReason = selected?.can_submit
+    ? undefined
+    : !selected
+      ? '请先在左侧「项目范围」中选择单个项目后再填写本周周报'
+      : '当前所选项目暂无本周周报填报权限或本周无需填报';
   const filters = <>
     <div className="operating-filters">
       <div className="operating-filter-field"><span>统计周期</span><Select aria-label="经营统计周期" value={kind} onChange={changeKind} options={[{ value: 'day', label: '当日' }, { value: 'week', label: '当周' }, { value: 'month', label: '当月' }, { value: 'custom', label: '自定义' }]} /></div>
       <div className="operating-filter-field operating-filter-range"><span>{kind === 'custom' ? '自定义日期范围' : kind === 'week' ? '本周范围（周五至周四）' : kind === 'month' ? '本月范围' : '今日范围'}</span>
-        {kind === 'custom' ? <DatePicker.RangePicker placeholder={['开始日期', '结束日期']} value={[dayjs(anchor), dayjs(end)]} allowClear={false} onChange={values => { if (values?.[0] && values[1]) { setWorkbench(prev => ({ ...prev, anchor: values[0]!.format('YYYY-MM-DD'), end: values[1]!.format('YYYY-MM-DD') })); } }} />
+        {kind === 'custom' ? <DatePicker.RangePicker placeholder={['开始日期', '结束日期']} value={[dayjs(anchor), dayjs(end)]} allowClear={false} onChange={values => {
+          if (values?.[0] && values[1]) {
+            const first = values[0].format('YYYY-MM-DD');
+            const second = values[1].format('YYYY-MM-DD');
+            setReversedDateNotice(false);
+            setWorkbench(prev => ({ ...prev, anchor: first <= second ? first : second, end: first <= second ? second : first }));
+          }
+        }} />
           : <span className="operating-period-range" aria-label="实际统计范围">{range.start} 至 {range.end}</span>}
       </div>
       <div className="operating-filter-field operating-filter-project"><span>项目范围</span><TreeSelect<string> aria-label="经营项目" placeholder="全部授权项目" value={group ? `g:${group}` : project ? `p:${project}` : undefined} allowClear showSearch treeNodeFilterProp="title" treeData={tree} onChange={v => { const [type, id] = (v ?? '').split(':'); setWorkbench(prev => ({ ...prev, group: type === 'g' ? Number(id) : undefined, project: type === 'p' ? Number(id) : undefined })); }} /></div>
       {caps.scope !== 'self' && <div className="operating-filter-field"><span>项目经理</span><Select aria-label="经营项目经理" placeholder="全部项目经理" value={pm} allowClear showSearch optionFilterProp="label" onChange={value => setWorkbench(prev => ({ ...prev, pm: value }))} options={managerOptions(choices)} /></div>}
-      {caps.can_submit && <div className="operating-filter-action"><Button type="primary" disabled={!selected?.can_submit} onClick={() => setCreating(true)}>填写本周周报</Button></div>}
+      {caps.can_submit && (
+        <div className="operating-filter-action">
+          <Tooltip title={submitDisabledReason}>
+            <span>
+              <Button type="primary" disabled={!selected?.can_submit} onClick={() => setCreating(true)}>填写本周周报</Button>
+            </span>
+          </Tooltip>
+        </div>
+      )}
     </div>
+    {reversedDateNotice && (
+      <Alert
+        type="warning"
+        showIcon
+        closable
+        style={{ marginBottom: 16 }}
+        title="自定义日期区间有误，开始日期不能晚于结束日期，已自动调整为有效统计范围。"
+        onClose={() => setReversedDateNotice(false)}
+      />
+    )}
     {projects.error && <Alert type="error" title={projects.error.message} action={<Button onClick={projects.reload}>重试项目列表</Button>} />}
   </>;
   return <div className="operating-business">

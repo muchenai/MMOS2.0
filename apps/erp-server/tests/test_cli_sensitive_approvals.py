@@ -439,8 +439,29 @@ def test_direct_initiate_action_requires_real_ordinary_type(project_type, expect
 
 
 def test_other_review_commands_stay_unregistered():
-    commands = {spec.command_id for spec in services.cli_operations() if spec.risk == "write"}
-    assert commands == set(COMMANDS)
+    expected_writes = {
+        f"approval.{kind}.{decision}"
+        for kind in (
+            "application",
+            "quotation",
+            "acceptance",
+            "subproject",
+            "output-backfill",
+            "attendance-month",
+            "quotation-amendment",
+            "contract-renewal",
+            "recruitment-request",
+        )
+        for decision in ("approve", "return")
+    } | {
+        "approval.routing.save",
+        "approval.reassignment.save",
+        "approval.quotation-policy.save",
+    }
+    write_specs = [spec for spec in services.cli_operations() if spec.risk == "write"]
+    commands = {spec.command_id for spec in write_specs}
+    assert commands == expected_writes
+    assert all(spec.confirmation_mode == "session" for spec in write_specs)
     assert "approval.review" not in commands
 
 

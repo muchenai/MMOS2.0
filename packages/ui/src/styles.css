@@ -2,6 +2,7 @@
 @import "./feedback/context-hint.css";
 @import "./feedback/file-preview.css";
 @import "./forms/date-inputs.css";
+@import "./forms/paste-file-upload.css";
 @import "./theme/status-colors.css";
 @import "./data/StageProgress.css";
 @import "./data/identity-rows.css";

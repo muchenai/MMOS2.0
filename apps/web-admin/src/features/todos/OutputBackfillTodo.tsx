@@ -21,7 +21,7 @@ export function OutputBackfillTodo({ task, navigate, reload, deny }: { task: Sch
     stickyDecision decisionLayout={task.can_review ? 'sidebar' : 'summary'} historyExpanded={!task.can_review}
     history={<p className="review-history-empty">{task.handled_at ? `处理时间：${formatDateTime(task.handled_at)}` : '暂无处理记录'}</p>}
     decision={<>
-    {mutation.error && <Alert type="error" showIcon title="审核未完成，请刷新状态后重试。" />}
+    {mutation.error && <Alert type="error" showIcon title={mutation.error.message || "审核未完成，请刷新状态后重试。"} />}
     {task.can_review ? <><h2>补采审核</h2><Form form={form} layout="vertical" disabled={mutation.pending}><Form.Item name="reason" label="处理原因" extra="退回时必填；通过时可填写审核意见。"><Input.TextArea showCount maxLength={1000} rows={3} /></Form.Item><Space wrap><Button type="primary" disabled={mutation.pending} loading={mutation.pending} onClick={() => review('APPROVE')}>通过补采</Button><Button danger disabled={mutation.pending} loading={mutation.pending} onClick={() => review('RETURN')}>退回补采</Button></Space></Form></> : <p className="review-history-empty">此待办当前不可处理，可查看本次补采申请。</p>}
     </>}>
     <ReviewFacts title="补采范围" fields={[

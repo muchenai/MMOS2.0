@@ -2,6 +2,117 @@ import type { components } from '@mmos/api-client';
 
 export type DeviceInfo = components['schemas']['DeviceInfo'];
 export type GrantInfo = components['schemas']['GrantInfo'];
+export type ScopeDetail = components['schemas']['ScopeDetail'];
+
+const FALLBACK_GROUPS: Record<string, { domain: string; domain_label: string; group: string; group_label: string }> = {
+  project: { domain: 'annotation', domain_label: '项目经营与财务', group: 'project', group_label: '项目经营' },
+  requirement: { domain: 'annotation', domain_label: '项目经营与财务', group: 'project', group_label: '项目经营' },
+  application: { domain: 'annotation', domain_label: '项目经营与财务', group: 'project', group_label: '项目经营' },
+  trial: { domain: 'annotation', domain_label: '项目经营与财务', group: 'project', group_label: '项目经营' },
+  quotation: { domain: 'annotation', domain_label: '项目经营与财务', group: 'project', group_label: '项目经营' },
+  acceptance: { domain: 'annotation', domain_label: '项目经营与财务', group: 'project', group_label: '项目经营' },
+  settlement: { domain: 'annotation', domain_label: '项目经营与财务', group: 'settlement', group_label: '结算与财务' },
+  approval: { domain: 'approval', domain_label: '审批待办与治理', group: 'approval', group_label: '审批待办' },
+  file: { domain: 'integration', domain_label: '文件与外部集成', group: 'file', group_label: '受控文件' },
+};
+
+const FALLBACK_SESSION_SCOPES = new Set([
+  'requirement:unpublish',
+  'application:direct-initiate',
+  'project:reassign',
+  'trial:result',
+  'project:delivery:pause',
+  'project:delivery:resume',
+  'project:delivery:confirm-operating',
+  'settlement:billing-request:complete-zero',
+  'settlement:receipt:create',
+  'settlement:receipt:allocate',
+  'settlement:receipt:reverse',
+  'settlement:allocation:reverse',
+  'settlement:invoice:create',
+  'settlement:group-invoice:create',
+  'settlement:invoice:reverse',
+  'settlement:invoice:register-receipt',
+  'settlement:income:create',
+  'settlement:income:allocate',
+  'settlement:group:complete-zero',
+  'approval:application:approve',
+  'approval:application:return',
+  'approval:quotation:approve',
+  'approval:quotation:return',
+  'approval:acceptance:approve',
+  'approval:acceptance:return',
+]);
+
+export function resolveScopeDetails(
+  scopes: string[],
+  serverDetails?: ScopeDetail[],
+): { details: ScopeDetail[]; unknownScopes: string[] } {
+  const byScope = new Map((serverDetails ?? []).map(item => [item.scope, item]));
+  const details: ScopeDetail[] = [];
+  const unknownScopes: string[] = [];
+  for (const scope of scopes) {
+    const server = byScope.get(scope);
+    if (server) {
+      details.push(server);
+      continue;
+    }
+    const label = scopeLabels[scope];
+    if (!label) {
+      unknownScopes.push(scope);
+      continue;
+    }
+    const prefix = scope.split(':')[0] ?? 'project';
+    const meta = FALLBACK_GROUPS[prefix] ?? FALLBACK_GROUPS.project;
+    details.push({
+      scope,
+      domain: meta.domain,
+      domain_label: meta.domain_label,
+      group: meta.group,
+      group_label: meta.group_label,
+      label,
+      risk: scope.endsWith(':read') ? 'read' : 'write',
+      confirmation_mode: FALLBACK_SESSION_SCOPES.has(scope) ? 'session' : 'none',
+    });
+  }
+  return { details, unknownScopes };
+}
+
+export interface ScopeGroupBucket {
+  group: string;
+  group_label: string;
+  domain_label: string;
+  items: ScopeDetail[];
+}
+
+export function groupScopeDetails(details: ScopeDetail[]): ScopeGroupBucket[] {
+  const buckets = new Map<string, ScopeGroupBucket>();
+  for (const item of details) {
+    const existing = buckets.get(item.group);
+    if (existing) {
+      existing.items.push(item);
+    } else {
+      buckets.set(item.group, {
+        group: item.group,
+        group_label: item.group_label,
+        domain_label: item.domain_label,
+        items: [item],
+      });
+    }
+  }
+  return [...buckets.values()];
+}
+
+export function scopeRiskTag(detail: ScopeDetail): { color: string; text: string } {
+  if (detail.risk === 'read') return { color: 'blue', text: '只读' };
+  if (detail.confirmation_mode === 'session') return { color: 'red', text: '高危·需Session确认' };
+  return { color: 'orange', text: '写入' };
+}
+
+export function formatGrantScopes(scopes: string[], serverDetails?: ScopeDetail[]): string {
+  const byScope = new Map((serverDetails ?? []).map(item => [item.scope, item.label]));
+  return scopes.map(scope => byScope.get(scope) ?? scopeLabels[scope] ?? scope).join('、');
+}
 export const scopeLabels: Record<string, string> = {
   'requirement:unpublish': '下架需求',
   'application:direct-initiate': '直接立项',

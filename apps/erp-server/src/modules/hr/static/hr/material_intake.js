@@ -32,6 +32,169 @@ if (materials) {
   previous.addEventListener("change", updateFields);
   updateFields();
 
+  const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+  const PASTE_MIME_TO_EXT = { "image/png": ".png", "image/jpeg": ".jpg" };
+  const GENERIC_PASTE_NAME = /^(?:image|blob|clipboard|screenshot|pasted[-_ ]?image)(?:\.[a-z0-9]+)?$/i;
+  const shortcut = /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent || "") ? "⌘V" : "Ctrl+V";
+
+  function pad2(value) {
+    return String(value).padStart(2, "0");
+  }
+
+  function formatStamp(now) {
+    return (
+      now.getFullYear() +
+      pad2(now.getMonth() + 1) +
+      pad2(now.getDate()) +
+      "-" +
+      pad2(now.getHours()) +
+      pad2(now.getMinutes()) +
+      pad2(now.getSeconds())
+    );
+  }
+
+  function formatFileSize(bytes) {
+    if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+    if (bytes >= 1024) return Math.max(1, Math.round(bytes / 1024)) + " KB";
+    return bytes + " B";
+  }
+
+  function extractPasteFile(clipboardData) {
+    if (!clipboardData) return null;
+    const files = [];
+    if (clipboardData.items) {
+      for (let i = 0; i < clipboardData.items.length; i += 1) {
+        const item = clipboardData.items[i];
+        if (item && item.kind === "file" && typeof item.getAsFile === "function") {
+          const candidate = item.getAsFile();
+          if (candidate) files.push(candidate);
+        }
+      }
+    }
+    if (!files.length && clipboardData.files && clipboardData.files.length) {
+      for (let i = 0; i < clipboardData.files.length; i += 1) {
+        if (clipboardData.files[i]) files.push(clipboardData.files[i]);
+      }
+    }
+    return files.find(file => (file.type || "").startsWith("image/")) || files[0] || null;
+  }
+
+  function normalizeIntakeFile(file) {
+    const mime = (file.type || "").toLowerCase();
+    const ext = PASTE_MIME_TO_EXT[mime];
+    if (!ext) return file;
+    const trimmed = (file.name || "").trim();
+    if (!trimmed || GENERIC_PASTE_NAME.test(trimmed)) {
+      return new File([file], "粘贴截图-" + formatStamp(new Date()) + ext, {
+        type: mime,
+        lastModified: file.lastModified || Date.now(),
+      });
+    }
+    if (mime === "image/jpeg" && /\.jpeg$/i.test(trimmed)) {
+      return new File([file], trimmed.replace(/\.jpeg$/i, ".jpg"), {
+        type: mime,
+        lastModified: file.lastModified || Date.now(),
+      });
+    }
+    if (!/\.[a-z0-9]{1,8}$/i.test(trimmed)) {
+      return new File([file], trimmed + ext, {
+        type: mime,
+        lastModified: file.lastModified || Date.now(),
+      });
+    }
+    return file;
+  }
+
+  for (const fieldName of ["identity_file", "education_file"]) {
+    const input = materials.elements[fieldName];
+    if (!input || input.type !== "file") continue;
+    const pasteZoneLabel = fieldName === "identity_file" ? "证件粘贴上传区" : "学历证明粘贴上传区";
+    const box = document.createElement("div");
+    box.className = "paste-upload-box";
+
+    const zone = document.createElement("div");
+    zone.className = "paste-upload-zone";
+    zone.tabIndex = 0;
+    zone.dataset.pasteField = fieldName;
+    zone.setAttribute("aria-label", pasteZoneLabel);
+    const idleText = "或点击此处按 " + shortcut + " 粘贴截图（PNG / JPG）";
+    const readyText = "已就绪，请按 " + shortcut + " 粘贴截图（PNG / JPG）";
+    zone.textContent = idleText;
+
+    const status = document.createElement("p");
+    status.className = "paste-upload-status";
+    status.setAttribute("aria-live", "polite");
+    status.hidden = true;
+
+    const err = document.createElement("p");
+    err.className = "paste-upload-error";
+    err.setAttribute("role", "alert");
+    err.hidden = true;
+
+    box.append(zone, status, err);
+    const anchor = input.parentElement?.tagName === "LABEL" ? input.parentElement : input;
+    anchor.insertAdjacentElement("afterend", box);
+
+    zone.addEventListener("click", () => zone.focus());
+    zone.addEventListener("focus", () => {
+      zone.classList.add("is-focused");
+      zone.textContent = readyText;
+    });
+    zone.addEventListener("blur", () => {
+      zone.classList.remove("is-focused");
+      zone.textContent = idleText;
+    });
+
+    let lastPastedFile = null;
+
+    input.addEventListener("change", () => {
+      err.hidden = true;
+      const chosen = input.files?.[0];
+      if (!chosen || chosen !== lastPastedFile) {
+        lastPastedFile = null;
+        status.hidden = true;
+        status.textContent = "";
+      }
+    });
+
+    zone.addEventListener("paste", event => {
+      event.preventDefault();
+      event.stopPropagation();
+      err.hidden = true;
+      const raw = extractPasteFile(event.clipboardData);
+      if (!raw) {
+        err.textContent = "剪贴板中未检测到可上传的图片或文件。";
+        err.hidden = false;
+        return;
+      }
+      const normalized = normalizeIntakeFile(raw);
+      const mime = (normalized.type || "").toLowerCase();
+      const allowedMime = mime === "image/png" || mime === "image/jpeg" || mime === "application/pdf";
+      if (!allowedMime || !/\.(pdf|png|jpg)$/i.test(normalized.name)) {
+        err.textContent = "请上传或粘贴有效 PDF、PNG 或 JPG 文件。";
+        err.hidden = false;
+        return;
+      }
+      if (normalized.size > MAX_ATTACHMENT_BYTES) {
+        err.textContent = "文件超过 10MB 大小限制。";
+        err.hidden = false;
+        return;
+      }
+      if (typeof DataTransfer !== "function") {
+        err.textContent = "当前浏览器不支持直接粘贴文件，请点击上方按钮选择文件。";
+        err.hidden = false;
+        return;
+      }
+      const transfer = new DataTransfer();
+      transfer.items.add(normalized);
+      lastPastedFile = normalized;
+      input.files = transfer.files;
+      status.textContent = "已粘贴：" + normalized.name + "（" + formatFileSize(normalized.size) + "）";
+      status.hidden = false;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  }
+
   const feedback = document.getElementById("material-feedback");
   const submit = materials.querySelector("button[type=submit]");
 

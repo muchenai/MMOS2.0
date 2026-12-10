@@ -477,3 +477,32 @@ it('hides margin ranking for profit-only permission without hiding profit rankin
   expect(panel('项目金额对比').getByText('10,000.00')).toBeVisible();
   expect(panel('项目利润率对比').queryByText('81.00%')).not.toBeInTheDocument();
 });
+
+it('omits suffixes on empty metrics, renders unranked groups in Collapse, and paginates WeeklyGroupTotals', async () => {
+  const emptyPartial = { permitted: true, value: null, complete: false, confirmed: false, issues: [], missing_project_count: 1, subtotal: null, scope_label: '已知小计' };
+  const emptyTotals: Schema['OperatingTotals'] = { value: emptyPartial, cost: emptyPartial, profit: emptyPartial, margin: emptyPartial };
+  get.mockImplementation(async (path: string, options: Options) => {
+    if (path.endsWith('/weekly-groups')) {
+      return ok({ total: 25, items: [{ week_start: period.start, week_end: period.end, totals: emptyTotals, groups: [] }] });
+    }
+    const data = respond(path, options).data as Schema['OperatingDashboardOut'];
+    return ok({
+      ...data,
+      summary: { ...summary, company_borne_cost: emptyPartial, cost_including_company: emptyPartial, quick: { day: emptyTotals, week: emptyTotals, month: emptyTotals } },
+      comparison: { ...data.comparison, ranked_groups: [], unranked: [{ group_id: 9, group_name: '待核对组', rank: null, metrics: emptyTotals, members: [], reason: 'incomplete_amount' }] },
+    });
+  });
+  const { container } = render(<><OperatingDashboard query={query} projects={projects} isFinance navigate={vi.fn()} /><WeeklyGroupTotals navigate={vi.fn()} /></>);
+  await screen.findByText(/公司承担理论成本/);
+  expect(container.textContent).not.toContain('— 元');
+  expect(container.textContent).not.toContain('— 已知小计');
+  expect(container.textContent).not.toContain('—（已知小计）');
+  expect(container.querySelector('details')).toBeNull();
+  expect(screen.getByText('暂不参排（1 组）')).toBeVisible();
+  expect(screen.getByText('共 25 个业务周')).toBeVisible();
+  fireEvent.click(screen.getByTitle('2'));
+  await waitFor(() => expect(get).toHaveBeenCalledWith(
+    '/api/v1/annotation-projects/operations/reports/weekly-groups',
+    expect.objectContaining({ params: { query: expect.objectContaining({ offset: 20, limit: 20 }) } }),
+  ));
+});

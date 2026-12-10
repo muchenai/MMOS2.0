@@ -18,8 +18,30 @@ export const startupApi = {
     "/api/v1/annotation-projects/projects/{project_id}/startup/retry",
     { params: { path: { project_id: projectId } } },
   )),
-  work: (offset = 0, signal?: AbortSignal, pendingStartup = false, filters: { category?: "ALL" | "PROJECT" | "INVOICE_PENDING"; search?: string } = {}, limit = 20) => result(erpApi.GET(
-    "/api/v1/annotation-projects/project-work-items",
-    { params: { query: { offset, limit, pending_startup: pendingStartup, ...filters } }, signal },
-  )),
+  work: (
+    offset = 0,
+    signal?: AbortSignal,
+    pendingStartup = false,
+    filters: {
+      category?: "ALL" | "PROJECT" | "PROJECT_PENDING" | "INVOICE_PENDING";
+      search?: string;
+      kind?: string;
+      exclude_acceptance_task?: boolean;
+    } = {},
+    limit = 20,
+  ) => {
+    const query = {
+      offset,
+      limit,
+      pending_startup: pendingStartup,
+      ...(filters.category !== undefined ? { category: filters.category } : {}),
+      ...(filters.search !== undefined ? { search: filters.search } : {}),
+      ...(filters.kind ? { kind: filters.kind } : {}),
+      ...(filters.exclude_acceptance_task ? { exclude_acceptance_task: true } : {}),
+    };
+    return result(erpApi.GET(
+      "/api/v1/annotation-projects/project-work-items",
+      { params: { query }, signal },
+    ));
+  },
 };

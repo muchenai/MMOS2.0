@@ -332,3 +332,57 @@ def test_recheck_requires_assigned_recipient_for_scoped_processor(settings):
 
     with pytest.raises(PermissionDenied):
         recheck_onboarding_anomaly(actor, anomaly.pk)
+
+
+@pytest.mark.django_db
+def test_onboarding_followup_todos_hydrate_candidate_name_and_support_search(settings):
+    from modules.approval import services as approval_services
+    from modules.hr.models import Candidate
+
+    settings.HR_ONBOARDING_ENABLED = True
+    settings.CANDIDATE_SAMPLE_SUPPLEMENT_ENABLED = True
+    actor = User.objects.create_superuser(username="followup-hydrator")
+    candidate = Candidate.objects.create(
+        source_key="local-candidate-sample:followup-hydrator",
+        details={"name": "林小满"},
+    )
+    onboarding = PendingOnboarding.objects.create(
+        details={"local_training_candidate_id": str(candidate.pk)}
+    )
+    anomaly = OnboardingAnomaly.objects.create(
+        onboarding=onboarding,
+        kind=OnboardingAnomaly.Kind.CONTRACT_UNSIGNED,
+        state=OnboardingAnomaly.State.OPEN,
+        recipient_role=OnboardingAnomaly.RecipientRole.HR,
+        recipient_key=f"user:{actor.pk}",
+        recipient_user=actor,
+        reminder_date=date(2026, 11, 20),
+    )
+    dispatch = OnboardingAnomalyDispatch.objects.create(
+        anomaly=anomaly,
+        channel=OnboardingAnomalyDispatch.Channel.INTERNAL_TODO,
+        state=OnboardingAnomalyDispatch.State.SENT,
+        recipient_key=f"user:{actor.pk}",
+        recipient_user=actor,
+    )
+    # Legacy snapshot without candidate name must still hydrate live from dispatch/onboarding.
+    approval_services.open_business_task(
+        approval_type="HR_ONBOARDING_FOLLOWUP",
+        object_type="onboarding_anomaly_dispatch",
+        object_id=dispatch.pk,
+        initiator_id=None,
+        round=1,
+        snapshot={"anomaly_kind": "CONTRACT_UNSIGNED", "recipient_user_id": actor.pk},
+    )
+
+    inbox = approval_services.pending_inbox(
+        actor, search="林小满", task_type="HR_ONBOARDING_FOLLOWUP"
+    )
+    assert inbox["count"] == 1
+    row = inbox["items"][0]["approval"]
+    assert "林小满" in row["title"]
+    assert "林小满" in row["initiator_name"]
+    missed = approval_services.pending_inbox(
+        actor, search="不存在的候选人", task_type="HR_ONBOARDING_FOLLOWUP"
+    )
+    assert missed["count"] == 0

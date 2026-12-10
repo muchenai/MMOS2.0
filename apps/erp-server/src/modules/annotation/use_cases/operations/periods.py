@@ -37,7 +37,7 @@ class DateRange:
 
     def __post_init__(self):
         if self.end < self.start:
-            raise ValueError("Date range end must not precede its start.")
+            raise ValueError("结束日期不能早于开始日期")
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,7 +73,7 @@ def resolve_operating_periods(
     kind = PeriodKind(kind)
     if kind == PeriodKind.CUSTOM:
         if custom_end is None:
-            raise ValueError("A custom period requires an explicit end date.")
+            raise ValueError("自定义周期必须指定结束日期")
         return OperatingPeriods(
             query_range=DateRange(selected_date, custom_end),
             current_range=None,
@@ -82,7 +82,7 @@ def resolve_operating_periods(
             reason=ComparisonPeriodReason.CUSTOM_RANGE,
         )
     if custom_end is not None:
-        raise ValueError("Only a custom period accepts a custom end date.")
+        raise ValueError("仅自定义周期支持传入结束日期")
 
     query = _whole_period(kind, selected_date)
     if query.start > today:

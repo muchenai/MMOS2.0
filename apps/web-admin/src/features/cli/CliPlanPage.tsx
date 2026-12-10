@@ -10,20 +10,92 @@ type Plan = NonNullable<components['schemas']['CliEnvelope_dict_']['data']>;
 const labels: Record<string, string> = {
   id: '对象 ID', version: '对象版本', action: '实际动作', decision: '审批决定',
   amount: '金额', cumulative_amount: '累计回款金额', actual_amount: '实际收入金额',
+  income: '收入金额', expense: '支出金额', unit_price: '单价', quantity: '数量', tax_rate: '税率',
   evidence: '证据', members: '成员', downstream: '下游影响', creates: '将创建',
   name: '对象名称', status: '当前状态', from_status: '原状态', expires_at: '对象到期时间',
   flow_revision: '流程修订', result_reference: '结果关联', claims: '承接记录',
-  to_status: '目标状态', reason: '原因', pm_id: '项目经理 ID',
+  to_status: '目标状态', reason: '原因', pm_id: '项目经理 ID', task_id: '审批任务 ID',
+  project_id: '项目 ID', project_name: '项目名称', customer_id: '客户 ID',
+  company_id: '公司主体 ID', bank_account_id: '银行账户 ID', batch_id: '批次 ID',
+  person_id: '人员 ID', employee_no: '员工编号', department_id: '部门 ID', position_id: '岗位 ID',
+  contract_id: '合同 ID', renewal_id: '续签 ID', role_id: '角色 ID', job_id: '任务 ID',
+  month: '月份', effective_date: '生效日期', summary: '摘要', count: '数量统计',
+  added: '新增项', removed: '移除项', target: '目标对象', items: '明细列表',
+  purpose: '立项用途', member_count: '成员数', from_company_id: '原客户主体 ID',
+  to_company_id: '新客户主体 ID', from_state: '原签单状态', signing_file_id: '签单文件 ID',
+  from_result: '原试标结果', to_result: '新试标结果', pricing_method: '计价方式',
+  direct: '是否直接生效', history_count: '涉及历史验收数', tax_basis: '含税口径',
+  tax_amount: '税额', acceptance_ids: '验收单 ID 列表', item_count: '条目数',
+  parent_id: '父项目 ID', application_id: '立项申请 ID', initiation_entry: '立项入口',
+  scheduling_action: '调配动作', row_count: '明细行数', project_ids: '项目 ID 列表',
+  person_ids: '人员 ID 列表', subject_id: '外部人员主体 ID', display_name: '显示姓名',
+  apply: '是否落库生效', plan_id: '激励计划 ID', serial_number: '审批单号',
+  date_from: '开始日期', date_to: '结束日期', preview_id: '预览批次 ID',
+  changed_count: '受影响记录数', affected_report_count: '受影响周报数',
+  change_id: '变更批次 ID', owner_pm_name: '责任 PM', valid_count: '有效行数',
+  error_count: '异常行数', month_id: '月度出勤 ID', target_kind: '目标类型',
+  target_id: '目标 ID', effective_id: '生效记录 ID', outcome: '裁决结论',
+  note: '说明', line_id: '明细行 ID', target_subject_id: '目标外部人员 ID',
+  confirmed: '是否确认', person_type: '人员类型', work_stage: '作业阶段',
+  effective_from: '生效起始日', unit_rate: '外部单价', required_days: '月度折算天数',
+  account_id: '银行账户 ID', entry_id: '日记账 ID', allocation_id: '关联分配 ID',
+  transfer_id: '内部转账 ID', intent_id: '转账意向 ID', expense_id: '报销审批 ID',
+  offset_id: '冲抵记录 ID', invoice_no: '发票号码', issued_on: '开票日期',
+  invoice_file_id: '发票文件 ID', opening_date: '期初日期', opening_amount: '期初金额',
+  as_of_date: '核对截止日', actual_balance: '实际余额', evidence_reference: '依据说明',
+  outgoing_entry_id: '转出流水 ID', incoming_entry_id: '转入流水 ID',
+  target_account_id: '目标账户 ID', decision_count: '决策行数',
+  business_date: '业务发生日期', payer: '收付款人', total_amount: '总金额',
+  taxpayer_id: '纳税人识别号', short_name: '公司简称', full_name: '公司全称',
+  payment_terms_days: '账期（天）', lines: '冲抵明细', replacement: '替代流水',
+  project_type: '项目类型', enabled: '是否启用', kind: '策略类别', mode: '审批模式',
+  location_id: '工作地点 ID', confirm_history: '确认历史影响', daily_rate: '日成本标准',
+  daily_cost: '岗位日成本', group_count: '分组数', archive_id: '归档 ID',
+  request_id: '招聘需求 ID', candidate_id: '候选人 ID', onboarding_id: '入职个案 ID',
+  current_status: '当前状态', current_stage: '当前阶段', expected_version: '预期版本',
+  expected_revision: '预期修订号', subsidy_days: '补贴天数', organization_id: '部门 ID',
+  effective_to: '结束日期', cost_label: '成本标签', app_profile: '飞书应用配置',
+  batch_key: '同步批次键', result: '办理结果', current_revision: '当前修订号',
+  user_id: '登录账号 ID', source_id: '同步来源 ID', sync_config_id: '同步配置 ID',
+  sync_enabled: '启用同步', person_count: '人员数', department_count: '部门数',
+  instance_count: '审批实例数', config_id: '配置 ID', start_date: '起始日期',
+  through_date: '截止日期', enabled_types: '启用的审批类型', outing_type: '外出类型',
+  start_at: '开始时间', end_at: '结束时间', label: '成本标签', manager_id: '直属上级 ID',
+  taxpayer_id_updated: '是否更新税号', bank_account_updated: '是否更新银行账号',
+  account_number_updated: '是否更新账户号码',
 };
 function Facts({ value }: { value: unknown }) {
   if (value === null || value === undefined) return <span>—</span>;
-  if (Array.isArray(value)) return <ul>{value.map((item, index) => <li key={index}><Facts value={item} /></li>)}</ul>;
-  if (typeof value === 'object') return <Descriptions column={1} size="small" bordered items={Object.entries(value).map(([key, item]) => ({
-    key, label: labels[key] ? `${labels[key]} (${key})` : key, children: <Facts value={item} />,
-  }))} />;
+  if (Array.isArray(value)) {
+    if (value.length === 0) return <span>—</span>;
+    const content = (
+      <ul style={{ margin: 0, paddingLeft: 20 }}>
+        {value.map((item, index) => <li key={index}><Facts value={item} /></li>)}
+      </ul>
+    );
+    if (value.length > 5) {
+      return (
+        <div>
+          <Typography.Text type="secondary">共 {value.length} 项</Typography.Text>
+          <div style={{ maxHeight: 280, overflowY: 'auto', marginTop: 4 }}>{content}</div>
+        </div>
+      );
+    }
+    return content;
+  }
+  if (typeof value === 'object') return (
+    <div style={{ overflowX: 'auto' }}>
+      <Descriptions column={1} size="small" bordered items={Object.entries(value).map(([key, item]) => ({
+        key, label: labels[key] ? `${labels[key]} (${key})` : key, children: <Facts value={item} />,
+      }))} />
+    </div>
+  );
   return <span style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{String(value)}</span>;
 }
-export function CliPlanPage({ planId, navigate }: { planId: string; navigate?: (path: string) => void }) {
+export function CliPlanPage(props: { planId: string; navigate?: (path: string) => void }) {
+  return <CliPlanPageContent key={props.planId} {...props} />;
+}
+function CliPlanPageContent({ planId, navigate }: { planId: string; navigate?: (path: string) => void }) {
   const valid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(planId);
   const [plan, setPlan] = useState<Plan>();
   const [error, setError] = useState('');

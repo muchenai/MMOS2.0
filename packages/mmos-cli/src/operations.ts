@@ -31,17 +31,32 @@ export async function operation(command: Parsed, session: Session): Promise<Enve
   // Reading the plan has no business side effect. A read failure remains a read failure.
   const plan = await session.request<{command_id: string}>(path);
   if (!plan.data || typeof plan.data.command_id !== 'string') throw new CliError('PROTOCOL_MISMATCH', 6);
-  const commandId = commandSpec(plan.data.command_id).command_id;
+  const spec = commandSpec(plan.data.command_id);
+  const commandId = spec.command_id;
   const key = String(command.flags['idempotency-key']);
   invocationPayload({ ...command, id: commandId }, {});
-  return session.request(`${path}/execute`, { idempotency_key: key }, { executionContext: { commandId, idempotencyKey: key } });
+  const response = await session.request(`${path}/execute`, { idempotency_key: key }, { executionContext: { commandId, idempotencyKey: key } });
+  if (spec.async_mode === 'job') process.exitCode = 11;
+  return response;
 }
 export async function reviewCommand(command: Parsed, session: Session): Promise<string> {
   const spec = commandSpec('approval.get');
-  const response = await session.request<{id:number;type:string}>(`${base}/commands/approval.get/invoke`, {params:{id:command.params.task_id},operation_revision:spec.operation_revision});
-  const kinds: Record<string,string> = { PROJECT_INITIATION:'application', PROJECT_QUOTATION:'quotation', PROJECT_ACCEPTANCE:'acceptance' };
+  const response = await session.request<{ id: number; type: string; application?: { project_type?: string } | null }>(`${base}/commands/approval.get/invoke`, {params:{id:command.params.task_id},operation_revision:spec.operation_revision});
+  const kinds: Record<string,string> = {
+    PROJECT_INITIATION: 'application',
+    PROJECT_QUOTATION: 'quotation',
+    PROJECT_ACCEPTANCE: 'acceptance',
+    PROJECT_OUTPUT_BACKFILL: 'output-backfill',
+    PM_MONTH_ATTENDANCE: 'attendance-month',
+    PROJECT_QUOTATION_AMENDMENT: 'quotation-amendment',
+    HR_CONTRACT_RENEWAL: 'contract-renewal',
+    RECRUITMENT_REQUEST: 'recruitment-request',
+  };
   const task = response.data;
-  const kind = task && kinds[task.type];
+  let kind = task && kinds[task.type];
+  if (task?.type === 'PROJECT_INITIATION' && task.application?.project_type === 'SUBPROJECT') {
+    kind = 'subproject';
+  }
   if (!kind || task?.id !== command.params.task_id) throw new CliError('UNSUPPORTED_APPROVAL_TYPE');
   const id = `approval.${kind}.${command.flags.decision}`;
   return commandSpec(id).command_id;
