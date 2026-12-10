@@ -366,8 +366,16 @@ export function PeopleDashboardPage() {
           </Spin>
         </section>
 
-        <Modal open={structureOpen} title={`全部${dimensionLabel}（${data.structure.length} 项）`} footer={null} onCancel={() => setStructureOpen(false)} destroyOnHidden width={640}>
-          <Table size="small" rowKey="key" pagination={false} scroll={{ y: 420 }} dataSource={[...data.structure].sort((a, b) => b.people_count - a.people_count)} columns={[
+        <Modal
+          open={structureOpen}
+          className="people-dashboard-structure-modal"
+          title={`全部${dimensionLabel}（${data.structure.length} 项）`}
+          footer={<Button onClick={() => setStructureOpen(false)}>关闭</Button>}
+          onCancel={() => setStructureOpen(false)}
+          destroyOnHidden
+          width={640}
+        >
+          <Table size="small" rowKey="key" pagination={false} scroll={{ y: 392 }} dataSource={[...data.structure].sort((a, b) => b.people_count - a.people_count)} columns={[
             { title: dimensionLabel, dataIndex: "label" },
             { title: "人数", dataIndex: "people_count", align: "right", width: 90 },
             { title: "占比", dataIndex: "ratio", align: "right", width: 90, render: percent },

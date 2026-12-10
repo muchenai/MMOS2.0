@@ -5,6 +5,8 @@ from django.core.exceptions import PermissionDenied
 from django.db.models import Q
 from ninja.errors import HttpError
 
+from .cli import cli_operations as cli_operations
+from .cli import cli_read as cli_read
 from .context import cli_audit_context as cli_audit_context
 from .models import AuditEvent, BusinessOperation
 

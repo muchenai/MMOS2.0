@@ -11,8 +11,12 @@ def test_registry_is_explicit_and_parameters_bounded(client, employee):
     _, tokens = pair(client, browser)
     headers = {"HTTP_AUTHORIZATION": "Bearer " + tokens["access_token"]}
     commands = client.get(ASSISTANT, **headers)
+    from modules.assistant.services import command_specs
+
     assert commands.status_code == 200
-    assert {row["command_id"] for row in commands.json()["data"]["commands"]} == {
+    registered = {row["command_id"] for row in commands.json()["data"]["commands"]}
+    assert registered == set(command_specs())
+    assert {
         "project.list",
         "project.get",
         "quotation.context",
@@ -82,7 +86,7 @@ def test_registry_is_explicit_and_parameters_bounded(client, employee):
         "approval.quotation.return",
         "approval.acceptance.approve",
         "approval.acceptance.return",
-    }
+    } <= registered
     for command, params in [
         ("project.list", {"limit": 101}),
         ("project.get", {"id": 0}),

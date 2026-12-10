@@ -124,6 +124,14 @@ it('marks failed sources as 未能加载 without blocking the others', async () 
   expect(todos.getByLabelText('未关联支出')).toHaveTextContent('未能加载');
   expect(todos.getByRole('button', { name: '余额有差额的账户 未能加载' })).toBeVisible();
   expect(await screen.findByText('开票与回款对比未能加载')).toBeVisible();
+  expect(screen.getByText('部分财务汇总卡片未能加载')).toBeVisible();
+  const bankCallsBefore = requested(BANKS);
+  const journalCallsBefore = requested(JOURNAL);
+  fireEvent.click(screen.getByRole('button', { name: '重试失败项' }));
+  await waitFor(() => {
+    expect(requested(BANKS)).toBe(bankCallsBefore + 1);
+    expect(requested(JOURNAL)).toBe(journalCallsBefore + 1);
+  });
 });
 
 it('shows the month figure as 无权限 when journal dates cannot filter the overview', async () => {

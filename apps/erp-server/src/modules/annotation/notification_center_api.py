@@ -31,6 +31,7 @@ class NotificationOut(Schema):
 class NotificationPage(Schema):
     count: int
     unread_count: int
+    category_unread_count: int = 0
     items: list[NotificationOut]
 
 
@@ -61,8 +62,11 @@ def notification_unread_count(request):
 
 
 @router.post("/notifications/read-all", response={200: NotificationReadOut, **ERRORS})
-def notification_read_all(request):
-    return services.notification_center_read_all(request.auth)
+def notification_read_all(
+    request,
+    category: Literal["all", "project", "output", "operating", "system"] = "all",
+):
+    return services.notification_center_read_all(request.auth, category=category)
 
 
 @router.post("/notifications/{notification_id}/read", response={200: NotificationReadOut, **ERRORS})

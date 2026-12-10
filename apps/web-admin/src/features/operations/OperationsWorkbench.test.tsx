@@ -264,3 +264,23 @@ it('avoids operating URL pollution on finance/people tabs and restores tab & ope
   expect(new URLSearchParams(window.location.search).get('project')).toBe('7');
   expect(new URLSearchParams(window.location.search).get('pm')).toBe('9');
 });
+
+it('calibrates reversed custom URL dates without firing invalid requests and explains disabled submit button', async () => {
+  window.history.replaceState({}, '', '/workbench?kind=custom&start=2026-10-31&end=2026-10-01');
+  get.mockImplementation(async (path: string) => ok(path.endsWith('capabilities')
+    ? { can_view: true, can_view_cash: false, scope: 'all', can_submit: true, current_week_start: '2026-10-30' }
+    : { total: 0, items: [] }));
+  render(<OperationsWorkbench path="/workbench" navigate={vi.fn()} />);
+  expect(await screen.findByText(/开始日期不能晚于结束日期/)).toBeVisible();
+  expect(screen.getByPlaceholderText('开始日期')).toHaveValue('2026-10-01');
+  expect(screen.getByPlaceholderText('结束日期')).toHaveValue('2026-10-31');
+  await waitFor(() => expect(get).toHaveBeenCalledWith(
+    '/api/v1/annotation-projects/operations/projects',
+    expect.objectContaining({ params: { query: expect.objectContaining({ start: '2026-10-01', end: '2026-10-31' }) } }),
+  ));
+  expect(get.mock.calls.some(([, options]) => options?.params?.query?.start === '2026-10-31')).toBe(false);
+  const submitBtn = screen.getByRole('button', { name: '填写本周周报' });
+  expect(submitBtn).toBeDisabled();
+  fireEvent.mouseEnter(submitBtn.parentElement!);
+  expect(await screen.findByText(/请先在左侧「项目范围」中选择单个项目/)).toBeInTheDocument();
+});

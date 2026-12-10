@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { readFile } from 'node:fs/promises';
-import { parseCommand, manifest, commandSpec, mergePayload, validateParams, invocationPayload, type Parsed } from './commands.js';
+import { parseCommand, manifest, commandSpec, filterManifest, isDownloadSpec, listScopes, mergePayload, validateParams, invocationPayload, type Parsed } from './commands.js';
 import { CliError, result, failure, render, type Envelope } from './runtime/output.js';
 import { ProfileStore } from './runtime/profile.js';
 import { HttpClient } from './runtime/http.js';
@@ -10,15 +10,36 @@ import { Session } from './auth/session.js';
 
 import { operation, requireConfirmation, requireEnabled, reviewCommand } from './operations.js';
 
-const skills = ['mmos-shared', 'mmos-project', 'mmos-quotation', 'mmos-acceptance', 'mmos-settlement', 'mmos-approval'];
+const skills = [
+  'mmos-shared',
+  'mmos-project',
+  'mmos-quotation',
+  'mmos-acceptance',
+  'mmos-settlement',
+  'mmos-approval',
+  'mmos-output',
+  'mmos-attendance',
+  'mmos-operating',
+  'mmos-scheduling',
+  'mmos-finance',
+  'mmos-customer',
+  'mmos-organization',
+  'mmos-payroll',
+  'mmos-hr',
+  'mmos-hr-onboarding',
+  'mmos-hr-contracts',
+  'mmos-integration',
+  'mmos-iam-audit',
+];
 const help = `mmos-cli — employee-delegated MMOS client
 
 profile add NAME --url URL | profile list | profile use NAME
-auth login [--no-wait] [--scopes SCOPE,SCOPE] | auth wait [--request-id ID] | auth status | auth logout
-whoami | doctor | capabilities | schema [ID] | skills list | skills read NAME
+auth login [--no-wait] [--scopes SCOPE_OR_PRESET,...] | auth wait [--request-id ID] | auth status | auth logout
+whoami | doctor | capabilities [--domain DOMAIN] | scopes list [--domain DOMAIN]
+schema [ID] [--domain DOMAIN] [--search TEXT] [--list] | skills list | skills read NAME
 project list [--search TEXT] [--limit 1..100] [--offset N] [--page-all] [--max-pages 1..100]
 project get --id ID | quotation context --project-id ID
-project +brief --id ID | work +today
+project +brief --id ID | work +today | output +summary --project-id ID | attendance +month --month YYYY-MM | operating +dashboard | finance +overview | customer +brief --id ID | hr +person-brief --id ID | hr +onboarding-today
 file download --id ID --output PATH [--overwrite]
 file upload --project-id ID --purpose PURPOSE --file PATH --idempotency-key KEY
 file upload-result --idempotency-key KEY
@@ -33,8 +54,8 @@ approval review --task-id ID --version N --decision approve|return [--reason TEX
 Global options --profile NAME, --json (default), --format table, --help, --version.
 Business commands support --data @file.json|- and local-only --dry-run.
 Exit codes 0 success, 2 arguments, 3 login, 4 permission, 5 conflict,
-6 transport/local failure or unknown execution outcome, 10 Session confirmation required, 12 partial or truncated result.
-Authentication requires Windows CurrentUser DPAPI. MMOS_CLI_HOME selects the config directory.
+6 transport/local failure or unknown execution outcome, 10 Session confirmation required, 11 async job accepted, 12 partial or truncated result.
+Authentication requires OS secure storage (Windows CurrentUser DPAPI, macOS Keychain, or Linux Secret Service). MMOS_CLI_HOME selects the config directory.
 `;
 
 async function payload(command: Parsed): Promise<Record<string, unknown>> {
@@ -67,6 +88,7 @@ async function invoke(command: Parsed, params: Record<string, unknown>, session:
     return session.request<Page>(`/api/v1/assistant/commands/${spec.command_id}/invoke`, body, options);
   };
   const response = await send(params);
+  if (spec.async_mode === 'job') process.exitCode = 11;
   if (spec.pagination_mode !== 'offset' || !command.flags['page-all']) return response;
   const page = response.data;
   if (!page || !Array.isArray(page.items) || typeof page.has_more !== 'boolean') throw new CliError('PROTOCOL_MISMATCH', 6);
@@ -98,7 +120,16 @@ async function invoke(command: Parsed, params: Record<string, unknown>, session:
 }
 
 async function run(command: Parsed): Promise<Envelope> {
-  if (command.path[0] === 'schema') return result(command.path[1] ? commandSpec(command.path[1]) : manifest);
+  if (command.path[0] === 'schema') {
+    if (command.path[1]) return result(commandSpec(command.path[1]));
+    const domain = typeof command.flags.domain === 'string' ? command.flags.domain : undefined;
+    const search = typeof command.flags.search === 'string' ? command.flags.search : undefined;
+    const list = command.flags.list === true;
+    return result(domain || search || list ? filterManifest({ domain, search, list }) : manifest);
+  }
+  if (command.path.join(' ') === 'scopes list') {
+    return result(listScopes(typeof command.flags.domain === 'string' ? command.flags.domain : undefined));
+  }
   if (command.path[0] === 'skills') {
     if (command.path[1] === 'list') return result({ items: skills });
     const name = command.path[2];
@@ -109,12 +140,13 @@ async function run(command: Parsed): Promise<Envelope> {
     const params = await payload(command);
     validateParams(command.id, params);
     requireEnabled(command.id);
+    const active = commandSpec(command.id);
     const isPlan = command.path.join(' ') === 'operation plan';
-    const sensitiveDryRun = command.flags['dry-run'] && commandSpec(command.id).confirmation_mode === 'session';
+    const sensitiveDryRun = command.flags['dry-run'] && active.confirmation_mode === 'session';
     if (!isPlan && !sensitiveDryRun) requireConfirmation(command.id);
-    const invocation = isPlan || sensitiveDryRun ? { params, operation_revision: commandSpec(command.id).operation_revision } : invocationPayload(command, params);
+    const invocation = isPlan || sensitiveDryRun ? { params, operation_revision: active.operation_revision } : invocationPayload(command, params);
     if (command.flags['dry-run']) return result({ command_id: command.id, ...invocation, dry_run: true });
-    if (command.id === 'file.download' && typeof command.flags.output !== 'string') throw new CliError('OUTPUT_REQUIRED');
+    if (isDownloadSpec(active) && typeof command.flags.output !== 'string') throw new CliError('OUTPUT_REQUIRED');
     command.params = params;
   }
   const profiles = new ProfileStore();
@@ -152,11 +184,15 @@ async function run(command: Parsed): Promise<Envelope> {
   if (command.path[0] === 'whoami') return session.status();
   if (command.path[0] === 'doctor') {
     const status = await session.status();
-    return { ...status, data: { profile: selected.name, origin: selected.origin, node: process.versions.node, secure_store: 'Windows CurrentUser DPAPI', session: status.data } };
+    return { ...status, data: { profile: selected.name, origin: selected.origin, node: process.versions.node, secure_store: session.store.backendName, session: status.data } };
   }
-  if (command.path[0] === 'capabilities') return session.request('/api/v1/assistant/commands');
-  if (command.path[1] === '+brief' || command.path[1] === '+today') {
-    const data = await shortcut(command.path[0], command.params, async (id, params) => {
+  if (command.path[0] === 'capabilities') {
+    const query = typeof command.flags.domain === 'string' ? `?domain=${encodeURIComponent(command.flags.domain)}` : '';
+    return session.request(`/api/v1/assistant/commands${query}`);
+  }
+  if (['+brief', '+today', '+summary', '+month', '+dashboard', '+overview', '+person-brief', '+onboarding-today'].includes(command.path[1] ?? '')) {
+    const shortcutKind = command.path[0] === 'hr' ? command.path[1] : command.path[0];
+    const data = await shortcut(shortcutKind, command.params, async (id, params) => {
       const spec = commandSpec(id);
       const response = await session.request(`/api/v1/assistant/commands/${id}/invoke`, {params, operation_revision:spec.operation_revision});
       return response.data;
@@ -164,19 +200,28 @@ async function run(command: Parsed): Promise<Envelope> {
     if (data.partial) process.exitCode = 12;
     return result(data);
   }
-  if (command.id === 'file.download') {
-    if (typeof command.flags.output !== 'string') throw new CliError('OUTPUT_REQUIRED');
-    return result(await session.download(Number(command.params.id), command.flags.output, command.flags.overwrite === true));
+  if (command.id) {
+    const active = commandSpec(command.id);
+    if (isDownloadSpec(active)) {
+      if (typeof command.flags.output !== 'string') throw new CliError('OUTPUT_REQUIRED');
+      if (command.id === 'file.download') {
+        return result(await session.download(Number(command.params.id), command.flags.output, command.flags.overwrite === true));
+      }
+      return result(await session.downloadCommand(command.id, command.params, active.operation_revision, command.flags.output, command.flags.overwrite === true));
+    }
+    if (active.transport === 'multipart') {
+      if (command.id === 'file.upload') return session.upload(command.params, String(command.flags['idempotency-key']));
+      return session.uploadCommand(command.id, command.params, String(command.flags['idempotency-key']));
+    }
+    return invoke(command, command.params, session);
   }
-  if (command.id === 'file.upload') return session.upload(command.params, String(command.flags['idempotency-key']));
-  if (command.id) return invoke(command, command.params, session);
   throw new CliError('UNKNOWN_COMMAND');
 }
 
 try {
   const command = parseCommand(process.argv.length === 2 ? ['--help'] : process.argv.slice(2));
   if (command.flags.help) process.stdout.write(help + '\n停用命令\n' + manifest.commands.filter(spec => spec.availability === 'not_enabled').map(spec => `${spec.command_id} — ${spec.reason_code} ${spec.reason}`).join('\n') + '\n');
-  else if (command.flags.version === true) process.stdout.write('0.1.0\n');
+  else if (command.flags.version === true) process.stdout.write('0.2.0\n');
   else process.stdout.write(render(await run(command), command.format) + '\n');
 } catch (error) {
   const failed = failure(error);

@@ -12,12 +12,12 @@ from .project_read_authorization import ProjectReadAuthorization
 from .settlement_access import operation_rows
 
 
-def single_billing_work_rows(actor):
+def single_billing_work_rows(actor, *, authorization=None):
     """Work item ids the actor may see for standalone invoice to-dos."""
     from modules.iam.services import require_finance_workspace
 
     require_finance_workspace(actor)
-    authorization = ProjectReadAuthorization(actor)
+    authorization = authorization or ProjectReadAuthorization(actor)
     projects = operation_rows(
         actor,
         visible_projects(actor, authorization=authorization),

@@ -2,6 +2,7 @@ import { financialResponse } from "../../shared/finance/fieldAccess";
 import { financeTable } from "../../shared/finance/FinanceTable";
 import { useCallback, useEffect } from "react";
 import { Button, Space, Tag, Typography } from "antd";
+import { ReloadOutlined } from "@ant-design/icons";
 import { clickableRow } from "@mmos/ui";
 import type { Schema } from "../projects/api";
 import { startupApi } from "../projects/startupApi";
@@ -27,6 +28,14 @@ function normalizeInvoiceState(raw: unknown, fallback: InvoiceTodoState): Invoic
     ? candidate.page
     : fallback.page;
   return { search, page };
+}
+
+function memberProjectKey(member: NonNullable<Row["members"]>[number], index: number): string {
+  if (member.project_id != null) return `project:${member.project_id}`;
+  if (member.project_code && !member.project_code.includes("*")) return `code:${member.project_code}`;
+  if (member.billing_request_id != null) return `request:${member.billing_request_id}`;
+  if (member.batch_id != null) return `batch:${member.batch_id}`;
+  return `idx:${index}`;
 }
 
 export function InvoiceTodos({ navigate, canProcess = false, canSearch = false, permissionsLoading = false }: {
@@ -75,11 +84,14 @@ export function InvoiceTodos({ navigate, canProcess = false, canSearch = false, 
     navigate(withFinanceReturnTo(requestId ? `/invoices/requests/${requestId}` : row.target_url ?? "/invoices", source.pathname + source.search));
   };
   return <section className="invoice-todos" aria-label="待开票">
-    <div className="invoice-todo-toolbar"><Typography.Title level={4}>待开票{state.data && <Typography.Text type="secondary">（{state.data.count} 项）</Typography.Text>}</Typography.Title>
-      {canSearch ? <Space wrap>
-        <ControlledSearchInput value={term} aria-label="搜索待开票" placeholder="搜索客户、项目、验收编号" onSearch={next => setInvoiceState({ search: next, page: 1 })} />
-        {term !== "" && <Button onClick={resetInvoiceState}>清除条件</Button>}
-      </Space> : <Typography.Text type="secondary">当前可浏览列表；按关键词搜索需完整查看项目编号、项目名称、客户和验收编号。</Typography.Text>}
+    <div className="invoice-todo-toolbar"><Typography.Title level={4}>待开票{state.data && <Typography.Text type="secondary">（共 {state.data.count} 项）</Typography.Text>}</Typography.Title>
+      <Space wrap>
+        {canSearch ? <>
+          <ControlledSearchInput value={term} aria-label="搜索待开票" placeholder="搜索客户、项目、验收编号" onSearch={next => setInvoiceState({ search: next, page: 1 })} />
+          {term !== "" && <Button onClick={resetInvoiceState}>清除条件</Button>}
+        </> : <Typography.Text type="secondary">当前可浏览列表；按关键词搜索需完整查看项目编号、项目名称、客户和验收编号。</Typography.Text>}
+        <Button type="text" icon={<ReloadOutlined />} onClick={state.reload} disabled={state.loading}>刷新</Button>
+      </Space>
     </div>
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<Row>
       aria-label="待开票申请" rowKey="id" dataSource={state.data.items}
@@ -88,12 +100,12 @@ export function InvoiceTodos({ navigate, canProcess = false, canSearch = false, 
       locale={{ emptyText: "暂无待开票申请" }} columns={[
         { title: "客户", render: (_, row) => row.members?.[0]?.customer_name || "待补充" },
         { title: "关联项目", render: (_, row) => {
-          const projects = [...new Map((row.members ?? []).map(member => [member.project_code, member.project_name])).values()];
+          const projects = [...new Map((row.members ?? []).map((member, index) => [memberProjectKey(member, index), member.project_name])).values()].filter((name): name is string => Boolean(name));
           return <span className="invoice-todo-projects">{projects.length ? projects.join("、") : row.project_name}</span>;
         } },
         { title: "事项类型", render: (_, row) => {
           const members = row.members ?? [];
-          const count = new Set(members.map(member => member.project_code)).size;
+          const count = new Set(members.map((member, index) => memberProjectKey(member, index))).size;
           return <Tag>{count > 1 ? "跨项目合票" : members.length > 1 ? "同项目合票" : "单条验收"}</Tag>;
         } },
         { title: "待开票金额（元）", dataIndex: "current_target_total_amount", align: "right", render: value => <span className="invoice-todo-amount">{value ?? "待补充"}</span> },

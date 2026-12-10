@@ -246,19 +246,19 @@ def test_future_period_preserves_query_without_inventing_a_comparison(kind, star
 
 
 def test_custom_period_requires_an_explicit_end():
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="自定义周期必须指定结束日期"):
         resolve_operating_periods(
             PeriodKind.CUSTOM, selected_date=date(2026, 10, 1), today=date(2026, 10, 26)
         )
 
 
 def test_date_range_rejects_reversed_bounds():
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="结束日期不能早于开始日期"):
         DateRange(date(2026, 10, 26), date(2026, 10, 1))
 
 
 def test_standard_period_cannot_silently_ignore_custom_end():
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="仅自定义周期支持传入结束日期"):
         resolve_operating_periods(
             PeriodKind.MONTH,
             selected_date=date(2026, 10, 1),

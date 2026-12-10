@@ -22,9 +22,10 @@ it.each([
 ])('sensitive invocation %j needs Session confirmation before profiles or key', async (...args) => {
   const { execFile } = await import('node:child_process');
   const { promisify } = await import('node:util');
+  const { fileURLToPath } = await import('node:url');
   const run = promisify(execFile);
-  const entry = new URL('../dist/main.js', import.meta.url);
-  try { await run(process.execPath,[entry.pathname.replace(/^\/(\w:)/,'$1'),...args],{env:{...process.env,MMOS_CLI_HOME:'Z:/missing-profile'}}); throw new Error('expected exit'); }
+  const entry = fileURLToPath(new URL('../dist/main.js', import.meta.url));
+  try { await run(process.execPath,[entry,...args],{env:{...process.env,MMOS_CLI_HOME:'Z:/missing-profile'}}); throw new Error('expected exit'); }
   catch(error) {
     const child = error as {code:number;stdout:string;stderr:string};
     expect(child.code).toBe(10);

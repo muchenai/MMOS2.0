@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
+import { ConfigProvider } from "antd";
 import { AppProviders } from "../../app/AppProviders";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 import { peopleDashboardApi } from "./peopleDashboardApi";
@@ -65,7 +66,7 @@ beforeEach(() => {
   chart.option = {};
 });
 
-const mount = () => render(<AppProviders><PeopleDashboardPage /></AppProviders>);
+const mount = () => render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}><PeopleDashboardPage /></ConfigProvider></AppProviders>);
 const pick = (label: string, value: string) => {
   const input = screen.getByRole("textbox", { name: label });
   // A real click focuses the input; jsdom's mouseDown does not, so focus it explicitly.
@@ -301,6 +302,12 @@ it("keeps unverified groups out of the ranked slices and lists every group on de
   // The label and the state tag both read 未填写.
   expect(within(row).getAllByText("未填写")).toHaveLength(2);
   expect(within(row).getByText("5")).toBeInTheDocument();
+  const footer = dialog.querySelector(".ant-modal-footer") as HTMLElement;
+  expect(footer).not.toBeNull();
+  const closeButton = within(footer).getByRole("button", { name: /^关\s*闭$/ });
+  expect(closeButton).toBeInTheDocument();
+  fireEvent.click(closeButton);
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 });
 
 it("shows every group in the bar chart, pending groups last and in gray", async () => {

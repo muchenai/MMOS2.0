@@ -13,14 +13,16 @@ async function directory() { const value = await mkdtemp(join(tmpdir(), 'mmos-cl
 
 it('fails closed on unsupported platforms before creating any device request', () => {
   const original = Object.getOwnPropertyDescriptor(process, 'platform')!;
-  Object.defineProperty(process, 'platform', { value: 'linux' });
-  try { expect(() => new CredentialStore('unused', 'test', 'https://example.com')).toThrow('Windows CurrentUser DPAPI'); }
-  finally { Object.defineProperty(process, 'platform', original); }
+  Object.defineProperty(process, 'platform', { value: 'freebsd' });
+  try {
+    expect(() => new CredentialStore('unused', 'test', 'https://example.com')).toThrow(/Unsupported platform "freebsd"/);
+  } finally { Object.defineProperty(process, 'platform', original); }
 });
 
 it('stores secrets in CurrentUser DPAPI ciphertext and binds the origin', async () => {
   const root = await directory();
   const store = new CredentialStore(root, 'test', 'https://mmos.example');
+  expect(store.backendName).toBe('Windows CurrentUser DPAPI');
   await store.save({ origin: 'https://mmos.example', instance_id: 'instance', tokens: { access_token: 'access-secret', refresh_token: 'refresh-secret' } });
   const contents = await readFile(store.path, 'utf8');
   expect(contents).not.toContain('secret');

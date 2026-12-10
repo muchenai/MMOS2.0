@@ -14,6 +14,7 @@ from .aggregation import (
     uses_project_payment,
 )
 from .cost_basis import cost_basis_projection
+from .cost_detail import external_subject_identity
 from .formulas import FormulaResult, weekly_value
 from .position_attendance import position_attendance
 from .recalculation import issue_message
@@ -297,12 +298,15 @@ def build_calculation_detail(report, source, calculated, metrics, *, include_row
             def render(value, name):
                 return amount_text(number(value, name).value)
 
+            subject_id, subject_code = external_subject_identity(fact)
             detail_rows.append(
                 {
                     "source_id": row.source_id,
                     "job_id": fact.last_job_id,
                     "date": row.day.isoformat(),
                     "employee_no": fact.employee_no,
+                    "external_subject_id": subject_id,
+                    "external_subject_code": subject_code,
                     "person_name": row.name,
                     "source_kind": row.source_kind,
                     "position_name": row.role,

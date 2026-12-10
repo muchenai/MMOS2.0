@@ -2,6 +2,7 @@
 
 import hashlib
 import secrets
+from collections.abc import Set as AbstractSet
 from datetime import timedelta
 from ipaddress import ip_address, ip_network
 from uuid import UUID
@@ -17,54 +18,35 @@ from modules.audit.services import record_security_event
 
 from ..models import CliCredential, CliDeviceRequest, CliGrant
 
-SCOPES = frozenset(
-    {
-        "project:read",
-        "project:write",
-        "requirement:submit",
-        "requirement:unpublish",
-        "application:direct-initiate",
-        "project:reassign",
-        "trial:result",
-        "settlement:billing-request:complete-zero",
-        "settlement:invoice:create",
-        "settlement:group-invoice:create",
-        "settlement:invoice:reverse",
-        "settlement:invoice:register-receipt",
-        "settlement:income:create",
-        "settlement:income:allocate",
-        "settlement:group:complete-zero",
-        "settlement:receipt:create",
-        "settlement:receipt:allocate",
-        "settlement:receipt:reverse",
-        "settlement:allocation:reverse",
-        "project:delivery:pause",
-        "project:delivery:resume",
-        "project:delivery:confirm-operating",
-        "application:write",
-        "application:submit",
-        "quotation:write",
-        "quotation:submit",
-        "acceptance:write",
-        "acceptance:submit",
-        "quotation:read",
-        "requirement:read",
-        "requirement:write",
-        "application:read",
-        "trial:read",
-        "acceptance:read",
-        "settlement:read",
-        "approval:read",
-        "approval:application:approve",
-        "approval:application:return",
-        "approval:quotation:approve",
-        "approval:quotation:return",
-        "approval:acceptance:approve",
-        "approval:acceptance:return",
-        "file:read",
-        "file:write",
-    }
-)
+MAX_SCOPE_REQUEST = 512
+
+
+def _registered_scopes():
+    from modules.assistant import services as assistant_services
+
+    return assistant_services.registered_scopes()
+
+
+def _describe_scopes(scopes):
+    from modules.assistant import services as assistant_services
+
+    return assistant_services.describe_scopes(scopes)
+
+
+class _LiveRegisteredScopes(AbstractSet):
+    """Read-only live view of all scopes declared by registered CLI domains."""
+
+    def __contains__(self, item):
+        return item in _registered_scopes()
+
+    def __iter__(self):
+        return iter(sorted(_registered_scopes()))
+
+    def __len__(self):
+        return len(_registered_scopes())
+
+
+SCOPES = _LiveRegisteredScopes()
 
 
 def digest(value):
@@ -112,7 +94,8 @@ def client_address(request):
 
 
 def checked_scopes(scopes):
-    if not scopes or not set(scopes) <= SCOPES:
+    valid = _registered_scopes()
+    if not scopes or len(scopes) > len(valid) or not set(scopes) <= valid:
         raise CliError("INVALID_SCOPE", 422)
     return sorted(set(scopes))
 
@@ -124,6 +107,7 @@ def device_info(device):
         "device_name": device.device_name,
         "verification_code": device.verification_code,
         "scopes": device.scopes,
+        "scope_details": _describe_scopes(device.scopes),
         "status": "EXPIRED" if device.expires_at <= timezone.now() else device.status,
         "expires_at": device.expires_at.isoformat(),
         "object_scope": "all_visible_objects",
@@ -368,6 +352,7 @@ def grant_info(grant):
         "id": str(grant.pk),
         "device_name": grant.device_name,
         "scopes": grant.scopes,
+        "scope_details": _describe_scopes(grant.scopes),
         "expires_at": grant.expires_at.isoformat(),
         "revoked_at": grant.revoked_at.isoformat() if grant.revoked_at else None,
     }
@@ -401,8 +386,9 @@ def revoke(request, *, grant_id=None, grant=None):
         query = query.filter(pk=grant_id)
         if not query.exists():
             raise CliError("UNKNOWN_GRANT", 404)
-    ids = list(query.values_list("pk", flat=True))
-    query.update(revoked_at=timezone.now())
+    active_query = query.filter(revoked_at__isnull=True)
+    ids = list(active_query.values_list("pk", flat=True))
+    active_query.update(revoked_at=timezone.now())
     for revoked_id in ids:
         record_security_event(
             "cli_revoked",

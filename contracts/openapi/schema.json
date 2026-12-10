@@ -20405,7 +20405,7 @@
             "items": {
               "type": "string"
             },
-            "maxItems": 44,
+            "maxItems": 512,
             "title": "Scopes",
             "type": "array"
           }
@@ -27171,6 +27171,13 @@
             "title": "Object Scope",
             "type": "string"
           },
+          "scope_details": {
+            "items": {
+              "$ref": "#/components/schemas/ScopeDetail"
+            },
+            "title": "Scope Details",
+            "type": "array"
+          },
           "scopes": {
             "items": {
               "type": "string"
@@ -27229,6 +27236,13 @@
             "title": "Object Scope",
             "type": "string"
           },
+          "scope_details": {
+            "items": {
+              "$ref": "#/components/schemas/ScopeDetail"
+            },
+            "title": "Scope Details",
+            "type": "array"
+          },
           "scopes": {
             "items": {
               "type": "string"
@@ -27271,7 +27285,7 @@
             "items": {
               "type": "string"
             },
-            "maxItems": 44,
+            "maxItems": 512,
             "minItems": 1,
             "title": "Scopes",
             "type": "array"
@@ -31410,6 +31424,13 @@
             ],
             "title": "Revoked At"
           },
+          "scope_details": {
+            "items": {
+              "$ref": "#/components/schemas/ScopeDetail"
+            },
+            "title": "Scope Details",
+            "type": "array"
+          },
           "scopes": {
             "items": {
               "type": "string"
@@ -34627,6 +34648,17 @@
               }
             ],
             "title": "Project Code"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
           },
           "project_name": {
             "anyOf": [
@@ -37893,6 +37925,11 @@
       },
       "NotificationPage": {
         "properties": {
+          "category_unread_count": {
+            "default": 0,
+            "title": "Category Unread Count",
+            "type": "integer"
+          },
           "count": {
             "title": "Count",
             "type": "integer"
@@ -39461,6 +39498,28 @@
               }
             ],
             "title": "External Rate Date"
+          },
+          "external_subject_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Subject Code"
+          },
+          "external_subject_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Subject Id"
           },
           "external_trial_fee": {
             "anyOf": [
@@ -53865,6 +53924,7 @@
         "type": "object"
       },
       "PositionCostQuery": {
+        "additionalProperties": false,
         "properties": {
           "limit": {
             "default": 20,
@@ -55581,6 +55641,28 @@
             ],
             "title": "External Rate"
           },
+          "external_subject_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Subject Code"
+          },
+          "external_subject_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Subject Id"
+          },
           "hourly_cost": {
             "anyOf": [
               {
@@ -56886,6 +56968,11 @@
           },
           "status": {
             "title": "Status",
+            "type": "string"
+          },
+          "target_url": {
+            "default": "",
+            "title": "Target Url",
             "type": "string"
           },
           "task_id": {
@@ -69033,6 +69120,54 @@
         "title": "ScheduleWorkspace",
         "type": "object"
       },
+      "ScopeDetail": {
+        "properties": {
+          "confirmation_mode": {
+            "title": "Confirmation Mode",
+            "type": "string"
+          },
+          "domain": {
+            "title": "Domain",
+            "type": "string"
+          },
+          "domain_label": {
+            "title": "Domain Label",
+            "type": "string"
+          },
+          "group": {
+            "title": "Group",
+            "type": "string"
+          },
+          "group_label": {
+            "title": "Group Label",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "risk": {
+            "title": "Risk",
+            "type": "string"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope",
+          "domain",
+          "domain_label",
+          "group",
+          "group_label",
+          "label",
+          "risk",
+          "confirmation_mode"
+        ],
+        "title": "ScopeDetail",
+        "type": "object"
+      },
       "SecondmentRequestInput": {
         "additionalProperties": false,
         "properties": {
@@ -74143,6 +74278,11 @@
           },
           "count": {
             "title": "Count",
+            "type": "integer"
+          },
+          "invoice": {
+            "default": 0,
+            "title": "Invoice",
             "type": "integer"
           },
           "operating": {
@@ -95233,7 +95373,25 @@
     "/api/v1/annotation-projects/notifications/read-all": {
       "post": {
         "operationId": "modules_annotation_notification_center_api_notification_read_all",
-        "parameters": [],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "enum": [
+                "all",
+                "project",
+                "output",
+                "operating",
+                "system"
+              ],
+              "title": "Category",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -102006,6 +102164,16 @@
           },
           {
             "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "offset",
             "required": false,
             "schema": {
@@ -102147,6 +102315,7 @@
               "enum": [
                 "ALL",
                 "PROJECT",
+                "PROJECT_PENDING",
                 "INVOICE_PENDING"
               ],
               "title": "Category",
@@ -102161,6 +102330,26 @@
               "default": "",
               "title": "Search",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "exclude_acceptance_task",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Exclude Acceptance Task",
+              "type": "boolean"
             }
           }
         ],
@@ -117518,6 +117707,26 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "task_type",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Task Type",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -118743,6 +118952,26 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "task_type",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Task Type",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -119405,7 +119634,24 @@
     "/api/v1/assistant/commands": {
       "get": {
         "operationId": "modules_assistant_api_commands",
-        "parameters": [],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "domain",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Domain"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -119514,6 +119760,136 @@
           }
         ],
         "summary": "Commands",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/api/v1/assistant/commands/{command_id}/download": {
+      "post": {
+        "operationId": "modules_assistant_api_download_command",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "command_id",
+            "required": true,
+            "schema": {
+              "title": "Command Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvokeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliEnvelope_dict_"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliEnvelope_dict_"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliEnvelope_dict_"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliEnvelope_dict_"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliEnvelope_dict_"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliEnvelope_dict_"
+                }
+              }
+            },
+            "description": "Gone"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliEnvelope_dict_"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliEnvelope_dict_"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliEnvelope_dict_"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "CliBearerAuth": []
+          }
+        ],
+        "summary": "Download Command",
         "tags": [
           "assistant"
         ]
@@ -119778,6 +120154,175 @@
           }
         ],
         "summary": "Command Schema",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/api/v1/assistant/commands/{command_id}/upload": {
+      "post": {
+        "operationId": "modules_assistant_api_upload_command",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "command_id",
+            "required": true,
+            "schema": {
+              "title": "Command Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "file": {
+                    "anyOf": [
+                      {
+                        "format": "binary",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "File"
+                  },
+                  "idempotency_key": {
+                    "title": "Idempotency Key",
+                    "type": "string"
+                  },
+                  "operation_revision": {
+                    "title": "Operation Revision",
+                    "type": "string"
+                  },
+                  "params_json": {
+                    "title": "Params Json",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "params_json",
+                  "idempotency_key",
+                  "operation_revision"
+                ],
+                "title": "MultiPartBodyParams",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliEnvelope_dict_"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliEnvelope_dict_"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliEnvelope_dict_"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliEnvelope_dict_"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliEnvelope_dict_"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliEnvelope_dict_"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliEnvelope_dict_"
+                }
+              }
+            },
+            "description": "Gone"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliEnvelope_dict_"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliEnvelope_dict_"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliEnvelope_dict_"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "CliBearerAuth": []
+          }
+        ],
+        "summary": "Upload Command",
         "tags": [
           "assistant"
         ]

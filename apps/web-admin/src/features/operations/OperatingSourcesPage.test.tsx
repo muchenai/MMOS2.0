@@ -13,6 +13,8 @@ it("keeps old bookmarks as navigation guidance without a duplicate editor", () =
   const navigate = vi.fn();
   render(<OperatingSourcesPage canManageCalendar navigate={navigate} />);
   expect(screen.getByRole("region", { name: "配置入口已调整" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "经营数据配置入口" })).toBeVisible();
+  expect(screen.getByText("项目主库与项目参数")).toBeVisible();
   expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "前往项目主库" }));
   expect(navigate).toHaveBeenCalledWith("/projects");

@@ -65,6 +65,8 @@ def supervision_business_todos(actor, *, pm_id=None, managers=None):
     creators = {
         link.user_id: link.person_id for link in links if people.get(link.user_id) == link.person_id
     }
+    from ..project_work_items import work_item_target_url
+
     rows = []
     for application in _applications().filter(actor_id__in=creators).select_related("requirement"):
         owner = creators[application.actor_id]
@@ -76,12 +78,15 @@ def supervision_business_todos(actor, *, pm_id=None, managers=None):
                 "pm_name": names[owner],
                 "source": "APPLICATION",
                 "owner_basis": "ORIGINAL_CREATOR",
-                "type": "PROJECT_INITIATION",
+                "type": "PROJECT_SUBPROJECT"
+                if application.project_type == "SUBPROJECT"
+                else "PROJECT_INITIATION",
                 "title": application.snapshot.get("project_name")
                 or (application.requirement.name if application.requirement else "立项申请"),
                 "created_at": application.created_at,
                 "status": application.status,
                 "can_review": False,
+                "target_url": f"/applications/{application.pk}",
             }
         )
     for work in _work_items(actor).filter(assignee_id__in=names):
@@ -98,6 +103,7 @@ def supervision_business_todos(actor, *, pm_id=None, managers=None):
                 "created_at": work.created_at,
                 "status": work.status,
                 "can_review": False,
+                "target_url": work_item_target_url(work),
             }
         )
     return rows

@@ -255,6 +255,50 @@ def _sync_dispatch(anomaly, *, recipient_key, recipient_user, state):
     return dispatch
 
 
+def _onboarding_subject_metadata(dispatch, candidate=None):
+    onboarding = dispatch.anomaly.onboarding
+    details = onboarding.details if isinstance(onboarding.details, dict) else {}
+    cand_details = candidate.details if candidate and isinstance(candidate.details, dict) else {}
+    person_name = str(
+        (onboarding.person.name if onboarding.person_id and onboarding.person else "")
+        or cand_details.get("name")
+        or details.get("person_name")
+        or details.get("name")
+        or ""
+    ).strip()
+    employee_no = str(
+        (onboarding.person.employee_no if onboarding.person_id and onboarding.person else "")
+        or details.get("employee_no")
+        or cand_details.get("employee_no")
+        or ""
+    ).strip()
+    department_name = str(
+        (
+            candidate.training_department.organization_name
+            if candidate and candidate.training_department_id and candidate.training_department
+            else ""
+        )
+        or cand_details.get("department")
+        or (
+            candidate.training_project.project_name
+            if candidate and candidate.training_project_id and candidate.training_project
+            else ""
+        )
+        or cand_details.get("project")
+        or ""
+    ).strip()
+    kind_label = OnboardingAnomaly.Kind(dispatch.anomaly.kind).label
+    subject = f"{person_name}（{employee_no}）" if person_name and employee_no else person_name
+    title = f"{kind_label}：{subject}" if subject else kind_label
+    return {
+        "title": title,
+        "person_name": person_name,
+        "employee_no": employee_no,
+        "initiator_name": person_name,
+        "initiator_department": department_name or employee_no,
+    }
+
+
 def _publish_internal_todo(dispatch):
     from .local_onboarding_account import visible_project_onboarding_case_ids
 
@@ -281,12 +325,14 @@ def _publish_internal_todo(dispatch):
         return
     now = timezone.now()
     if not task or task.status != "PENDING":
+        candidate = _row_candidate(dispatch.anomaly.onboarding)
+        snapshot = _onboarding_subject_metadata(dispatch, candidate)
         task = approval.open_business_task(
             **references,
             object_type="onboarding_anomaly_dispatch",
             initiator_id=None,
             round=task.round + 1 if task else 1,
-            snapshot={"title": OnboardingAnomaly.Kind(dispatch.anomaly.kind).label},
+            snapshot=snapshot,
         )
     reference = str(task.pk)
     if dispatch.state != "SENT" or dispatch.provider_reference != reference:
@@ -333,6 +379,66 @@ def onboarding_followup_detail(actor, dispatch_id):
     if row is None:
         raise PermissionDenied
     return row.anomaly.onboarding_id
+
+
+def onboarding_followup_metadata(dispatch_ids) -> dict[int, dict]:
+    ids = {int(pk) for pk in dispatch_ids if pk}
+    if not ids:
+        return {}
+    dispatches = list(
+        OnboardingAnomalyDispatch.objects.filter(pk__in=ids).select_related(
+            "anomaly__onboarding__person"
+        )
+    )
+    cand_ids = set()
+    for dispatch in dispatches:
+        details = dispatch.anomaly.onboarding.details
+        if isinstance(details, dict):
+            raw = details.get("local_training_candidate_id")
+            try:
+                if raw is not None:
+                    cand_ids.add(int(raw))
+            except (TypeError, ValueError):
+                pass
+    candidates = (
+        Candidate.objects.select_related("training_project", "training_department").in_bulk(
+            cand_ids
+        )
+        if cand_ids
+        else {}
+    )
+    result: dict[int, dict] = {}
+    for dispatch in dispatches:
+        details = dispatch.anomaly.onboarding.details
+        candidate = None
+        if isinstance(details, dict):
+            try:
+                raw = details.get("local_training_candidate_id")
+                if raw is not None:
+                    candidate = candidates.get(int(raw))
+            except (TypeError, ValueError):
+                candidate = None
+        result[dispatch.pk] = _onboarding_subject_metadata(dispatch, candidate)
+    return result
+
+
+def onboarding_followup_search_ids(actor, term: str) -> list[int]:
+    needle = term.strip().casefold()
+    if not needle:
+        return []
+    dispatch_ids = list(onboarding_followup_scope(actor).values_list("pk", flat=True))
+    if not dispatch_ids:
+        return []
+    meta = onboarding_followup_metadata(dispatch_ids)
+    matched = []
+    for pk, item in meta.items():
+        haystack = " ".join(
+            str(item.get(key) or "")
+            for key in ("title", "person_name", "employee_no", "initiator_department")
+        ).casefold()
+        if needle in haystack:
+            matched.append(pk)
+    return matched
 
 
 def open_contract_failure_anomaly(

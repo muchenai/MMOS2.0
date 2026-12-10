@@ -80,7 +80,7 @@ def _content_bytes(content):
 
 
 @cost_response("import", page=False)
-def upload_position_cost_import_file(actor, upload):
+def upload_position_cost_import_file(actor, upload, *, durable=True):
     actor, company_id = authorize(actor, *CODES)
     require_cost_input(actor)
     if PurePath(upload.name.replace("\\", "/")).suffix.lower() != ".csv":
@@ -92,7 +92,7 @@ def upload_position_cost_import_file(actor, upload):
         data.decode("utf-8-sig")
     except UnicodeError:
         raise HttpError(422, "CSV 文件须使用 UTF-8 编码") from None
-    with transaction.atomic(durable=True):
+    with transaction.atomic(durable=durable):
         actor, current_scope = authorize(actor, *CODES, lock=True)
         require_cost_input(actor)
         if current_scope != company_id:
@@ -163,7 +163,9 @@ def _completed(actor, attempt_id):
 
 
 @cost_response("import", page=False)
-def import_position_costs(actor, *, content, apply=False, preview_digest=None, archive_id=None):
+def import_position_costs(
+    actor, *, content, apply=False, preview_digest=None, archive_id=None, durable=True
+):
     actor, company_id = authorize(actor, *CODES)
     require_cost_input(actor)
     data = _content_bytes(content)
@@ -197,7 +199,7 @@ def import_position_costs(actor, *, content, apply=False, preview_digest=None, a
         if completed is not None:
             return completed
         raise
-    with transaction.atomic(durable=True):
+    with transaction.atomic(durable=durable):
         actor, current_scope = authorize(actor, *CODES, lock=True)
         require_cost_input(actor)
         if current_scope != company_id:

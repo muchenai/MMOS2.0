@@ -430,3 +430,45 @@ it('keeps same-name records without an employee number separate and never pairs 
   expect(await dialog.findByText('未关联员工编号，无法匹配个人产值和成本')).toBeInTheDocument();
   expect(get).toHaveBeenCalledTimes(1);
 });
+
+it('merges external worker rows by external subject ID, shows EXT code, separates same-name subjects, and enables comparison', async () => {
+  const costRows = [
+    { ...data.rows[0], id: 21, work_date: '2026-10-16', employee_no: '', external_subject_id: 963, external_subject_code: 'EXT0000000963', person_name: '杜言', position_name: null, source_kind: 'external', amount: '32' },
+    { ...data.rows[0], id: 22, work_date: '2026-10-17', employee_no: '', external_subject_id: 963, external_subject_code: 'EXT0000000963', person_name: '杜言', position_name: null, source_kind: 'external', amount: '48' },
+    { ...data.rows[0], id: 23, work_date: '2026-10-16', employee_no: '', external_subject_id: 964, external_subject_code: 'EXT0000000964', person_name: '杜言', position_name: null, source_kind: 'external', amount: '10' },
+  ];
+  get.mockImplementation(async path => {
+    if (path.endsWith('/cost-profit')) return ok({ ...data, rows: costRows, row_count: 3, date_from: '2026-10-16', date_to: '2026-10-17' });
+    if (path.endsWith('/reports')) return ok({ items: [], total: 0 });
+    return ok({ calculation_detail: { pricing_method: '包时', rows: [
+      { source_id: 21, date: '2026-10-16', employee_no: '', external_subject_id: 963, external_subject_code: 'EXT0000000963', person_name: '杜言', position_name: null, source_kind: 'external', value: '100' },
+      { source_id: 22, date: '2026-10-17', employee_no: '', external_subject_id: 963, external_subject_code: 'EXT0000000963', person_name: '杜言', position_name: null, source_kind: 'external', value: '120' },
+      { source_id: 23, date: '2026-10-16', employee_no: '', external_subject_id: 964, external_subject_code: 'EXT0000000964', person_name: '杜言', position_name: null, source_kind: 'external', value: '50' },
+    ] } });
+  });
+  render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
+  await openPersonnel();
+  const extA = await screen.findByText('EXT0000000963');
+  const extB = screen.getByText('EXT0000000964');
+  expect(screen.queryByText('未关联员工编号')).not.toBeInTheDocument();
+  expect(within(extA.closest('tr')!).getByText('2')).toBeVisible();
+  expect(within(extA.closest('tr')!).getByText('80.00')).toBeVisible();
+  expect(within(extB.closest('tr')!).getByText('1')).toBeVisible();
+  expect(within(extB.closest('tr')!).getByText('10.00')).toBeVisible();
+
+  fireEvent.click(within(extA.closest('tr')!).getByRole('button', { name: '杜言' }));
+  const dialog = within(await screen.findByRole('dialog'));
+  fireEvent.click(dialog.getByRole('tab', { name: '产值与成本对比' }));
+  const comparison = await dialog.findByRole('tabpanel', { name: '产值与成本对比' });
+  await within(comparison).findByRole('region', { name: '人员每日经营趋势' }, { timeout: 5000 });
+  expect(dialog.queryByText('未关联员工编号，无法匹配个人产值和成本')).not.toBeInTheDocument();
+  fireEvent.click(dialog.getByRole('button', { name: /close|关闭/i }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+  fireEvent.click(screen.getByRole('tab', { name: '人员产值明细' }));
+  const valuePanel = within(await screen.findByRole('tabpanel', { name: '人员产值明细' }));
+  const valExtA = await valuePanel.findByText('EXT0000000963');
+  expect(within(valExtA.closest('tr')!).getByText('2')).toBeVisible();
+  expect(within(valExtA.closest('tr')!).getByText('220.00')).toBeVisible();
+  expect(within(valuePanel.getByText('EXT0000000964').closest('tr')!).getByText('50.00')).toBeVisible();
+});

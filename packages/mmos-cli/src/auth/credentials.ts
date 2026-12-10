@@ -1,10 +1,13 @@
-import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, open, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { components } from '@mmos/api-client';
-import { atomicJson, readJson } from '../runtime/profile.js';
 import { CliError } from '../runtime/output.js';
+import { KeyringEnvelopeBackend } from './backends/envelope.js';
+import { LinuxSecretServiceProvider } from './backends/linux-secret-service.js';
+import { MacOsKeychainProvider } from './backends/macos-keychain.js';
+import type { CommandRunner, CredentialBackend } from './backends/types.js';
+import { WindowsDpapiBackend } from './backends/windows-dpapi.js';
 
 export type Tokens = components['schemas']['TokenPair'];
 export type Device = components['schemas']['DeviceCreated'];
@@ -13,50 +16,70 @@ export interface Credentials {
   pending?: Device & { next_poll_at?: number }; repair_required?: boolean; auth_invalid?: boolean;
   recovery?: { previous_grant_id?: string; previous_request_id?: string };
 }
+export interface CredentialStoreOptions {
+  platform?: NodeJS.Platform;
+  backend?: CredentialBackend;
+  runner?: CommandRunner;
+}
+
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 
-async function dpapi(mode: 'Protect' | 'Unprotect', value: string): Promise<string> {
-  if (process.platform !== 'win32') throw new CliError('SECURE_STORE_UNSUPPORTED', 6, 'Windows CurrentUser DPAPI is required for authentication');
-  // Only the static program appears in argv. Sensitive data uses private stdin/stdout pipes.
-  const program = `Add-Type -AssemblyName System.Security; $ErrorActionPreference='Stop'; $v=[Console]::In.ReadToEnd(); $b=[Convert]::FromBase64String($v); $r=[Security.Cryptography.ProtectedData]::${mode}($b,$null,[Security.Cryptography.DataProtectionScope]::CurrentUser); [Console]::Out.Write([Convert]::ToBase64String($r))`;
-  return new Promise((resolve, reject) => {
-    const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', program], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
-    let output = '';
-    const timer = setTimeout(() => child.kill(), 10_000);
-    child.stdout.setEncoding('utf8').on('data', chunk => { output += chunk; });
-    child.stderr.resume();
-    child.on('error', () => { clearTimeout(timer); reject(new CliError('SECURE_STORE_FAILED', 6)); });
-    child.on('close', code => { clearTimeout(timer); if (code === 0 && output) resolve(output); else reject(new CliError('SECURE_STORE_FAILED', 6)); });
-    child.stdin.on('error', () => {});
-    child.stdin.end(value);
-  });
+export function createCredentialBackend(
+  directory: string,
+  profile: string,
+  origin: string,
+  key: string,
+  options?: CredentialStoreOptions,
+): CredentialBackend {
+  if (options?.backend) return options.backend;
+  const platform = options?.platform ?? process.platform;
+  switch (platform) {
+    case 'win32':
+      return new WindowsDpapiBackend(directory, key, options?.runner);
+    case 'darwin':
+      return new KeyringEnvelopeBackend(directory, profile, origin, key, new MacOsKeychainProvider(options?.runner));
+    case 'linux':
+      return new KeyringEnvelopeBackend(directory, profile, origin, key, new LinuxSecretServiceProvider(options?.runner));
+    default:
+      throw new CliError(
+        'SECURE_STORE_UNSUPPORTED',
+        6,
+        `Unsupported platform "${platform}" for authentication. Supported secure stores: Windows CurrentUser DPAPI, macOS Keychain, Linux Secret Service`,
+      );
+  }
 }
 
 export class CredentialStore {
   path: string;
   key: string;
-  constructor(public directory: string, profile: string, public origin: string) {
-    if (process.platform !== 'win32') throw new CliError('SECURE_STORE_UNSUPPORTED', 6, 'Windows CurrentUser DPAPI is required for authentication');
+  backendName: string;
+  private readonly backend: CredentialBackend;
+
+  constructor(public directory: string, profile: string, public origin: string, options?: CredentialStoreOptions) {
     this.key = digest(`${profile}\n${origin}`);
-    this.path = join(directory, `${this.key}.credentials.json`);
+    this.backend = createCredentialBackend(directory, profile, origin, this.key, options);
+    this.path = this.backend.location;
+    this.backendName = this.backend.name;
   }
+
   async save(value: Credentials): Promise<void> {
     if (value.origin !== this.origin || !value.instance_id) throw new CliError('INSTANCE_MISMATCH', 3);
-    await mkdir(this.directory, { recursive: true, mode: 0o700 });
-    const ciphertext = await dpapi('Protect', Buffer.from(JSON.stringify(value), 'utf8').toString('base64'));
-    await atomicJson(this.path, { version: 1, ciphertext });
+    await this.backend.save(JSON.stringify(value));
   }
+
   async load(): Promise<Credentials | null> {
-    const stored = await readJson<{ version: number; ciphertext: string } | null>(this.path, null);
-    if (!stored) return null;
-    if (stored.version !== 1 || typeof stored.ciphertext !== 'string') throw new CliError('SECURE_STORE_FAILED', 6);
+    const raw = await this.backend.load();
+    if (raw === null) return null;
     let value: Credentials;
-    try { value = JSON.parse(Buffer.from(await dpapi('Unprotect', stored.ciphertext), 'base64').toString('utf8')) as Credentials; }
+    try { value = JSON.parse(raw) as Credentials; }
     catch { throw new CliError('SECURE_STORE_FAILED', 6); }
-    if (value.origin !== this.origin || !value.instance_id) throw new CliError('INSTANCE_MISMATCH', 3);
+    if (!value || typeof value !== 'object' || value.origin !== this.origin || !value.instance_id) {
+      throw new CliError('INSTANCE_MISMATCH', 3);
+    }
     return value;
   }
-  async clear(): Promise<void> { await unlink(this.path).catch(error => { if (error.code !== 'ENOENT') throw error; }); }
+
+  async clear(): Promise<void> { await this.backend.clear(); }
   lock<T>(action: () => Promise<T>): Promise<T> { return withLock(this.directory, this.key, action); }
 }
 
@@ -76,3 +99,9 @@ export async function withLock<T>(directory: string, key: string, action: () => 
   try { await handle.writeFile(JSON.stringify({ pid: process.pid })); return await action(); }
   finally { await handle.close(); await unlink(path); }
 }
+
+export type { CommandOptions, CommandResult, CommandRunner, CredentialBackend, KeyringProvider } from './backends/types.js';
+export { KeyringEnvelopeBackend, decodeKeyMaterial, encodeKeyMaterial } from './backends/envelope.js';
+export { WindowsDpapiBackend } from './backends/windows-dpapi.js';
+export { MacOsKeychainProvider } from './backends/macos-keychain.js';
+export { LinuxSecretServiceProvider } from './backends/linux-secret-service.js';

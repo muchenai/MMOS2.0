@@ -1,7 +1,6 @@
-import { manifest } from '../commands.js';
 import { downloadFile } from '../runtime/download.js';
-import { uploadFile } from '../runtime/upload.js';
-import { commandSpec, validateParams, invocationPayload } from '../commands.js';
+import { uploadCommand, uploadFile } from '../runtime/upload.js';
+import { commandSpec, expandRequestedScopes, invocationPayload, validateParams } from '../commands.js';
 import { HttpClient, type RequestOptions } from '../runtime/http.js';
 import { CliError, result, type Envelope } from '../runtime/output.js';
 import { CredentialStore, withLock, type Credentials, type Device, type Tokens } from './credentials.js';
@@ -62,8 +61,7 @@ export class Session {
     });
   }
   async login(scopes?: string[]): Promise<Envelope> {
-    const requested = scopes ?? [...new Set(manifest.commands.filter(command => command.risk === 'read').map(command => command.scope))];
-    if (!requested.length || requested.some(scope => !manifest.commands.some(command => command.scope === scope))) throw new CliError('INVALID_SCOPE');
+    const requested = expandRequestedScopes(scopes);
     return this.store.lock(async () => {
       const previous = await this.store.load();
       const liveGrant = previous?.tokens && Date.parse(verifyTokens(previous.tokens, previous).grant_expires_at) > Date.now();
@@ -98,7 +96,12 @@ export class Session {
       if (!device || ['id', 'device_secret', 'instance_id', 'verification_code', 'verification_uri', 'expires_at'].some(key => typeof device[key as keyof Device] !== 'string' || !device[key as keyof Device]) || !Number.isFinite(Date.parse(device.expires_at)) || !Number.isFinite(device.interval) || device.interval < 1 || device.interval > 60) throw new CliError('PROTOCOL_MISMATCH', 6);
       const verification = new URL(device.verification_uri, this.http.origin);
       if (verification.origin !== this.http.origin) throw new CliError('ORIGIN_MISMATCH', 6);
-      await this.store.save({ origin: this.http.origin, instance_id: device.instance_id, pending: { ...device, next_poll_at: Date.now() + device.interval * 1000 }, ...(recovery ? { recovery } : {}) });
+      try {
+        await this.store.save({ origin: this.http.origin, instance_id: device.instance_id, pending: { ...device, next_poll_at: Date.now() + device.interval * 1000 }, ...(recovery ? { recovery } : {}) });
+      } catch (saveError) {
+        await this.http.request(`${base}/device-requests/${encodeURIComponent(device.id)}/cancel`, { device_secret: device.device_secret }).catch(() => {});
+        throw saveError;
+      }
       return { ...response, data: { request_id: device.id, verification_uri: verification.href, verification_code: device.verification_code, expires_at: device.expires_at, interval: device.interval, ...(recovery ? { ...recovery, revoke_uri: `${this.http.origin}/cli/devices` } : {}) } };
     });
   }
@@ -138,12 +141,39 @@ export class Session {
   async download(id: number, output: string, overwrite = false) {
     return this.authenticated(token => downloadFile(this.http.origin, `/api/v1/assistant/files/${id}/download`, token, output, overwrite));
   }
+  async downloadCommand(commandId: string, params: Record<string, unknown>, revision: string, output: string, overwrite = false) {
+    return this.authenticated(token => downloadFile(
+      this.http.origin,
+      `/api/v1/assistant/commands/${encodeURIComponent(commandId)}/download`,
+      token,
+      output,
+      overwrite,
+      undefined,
+      { params, operation_revision: revision },
+    ));
+  }
   async upload(params: Record<string, unknown>, key: string) {
     const spec = commandSpec('file.upload');
     if (spec.transport !== 'multipart' || spec.idempotency_mode !== 'upload_receipt') throw new CliError('PROTOCOL_MISMATCH', 6);
     validateParams(spec.command_id, params);
     invocationPayload({ id: spec.command_id, path: spec.cli_path, params, flags: { 'idempotency-key': key }, format: 'json' }, params);
     return this.authenticated(token => uploadFile(this.http.origin, token, params, key, spec.operation_revision));
+  }
+  async uploadCommand(commandId: string, params: Record<string, unknown>, key: string) {
+    const spec = commandSpec(commandId);
+    if (spec.transport !== 'multipart') throw new CliError('PROTOCOL_MISMATCH', 6);
+    validateParams(spec.command_id, params);
+    invocationPayload({ id: spec.command_id, path: spec.cli_path, params, flags: { 'idempotency-key': key }, format: 'json' }, params);
+    return this.authenticated(token => uploadCommand(
+      this.http.origin,
+      spec.command_id,
+      token,
+      params,
+      key,
+      spec.operation_revision,
+      spec.binary_spec?.file_field ?? 'file',
+      spec.binary_spec?.max_bytes ?? 20 * 1024 * 1024,
+    ));
   }
   private async authenticated<T>(action: (token:string) => Promise<T>): Promise<T> {
     const token = await this.token();

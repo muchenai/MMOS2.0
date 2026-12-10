@@ -46,6 +46,7 @@ READ_PERMISSION_CODES = (
     # Superset of the application detail projection delegated below.
     "annotation.assign_application_pm",
     "annotation.perform_project_quotation",
+    "annotation.view_settlement_invoice",
     "approval.reassign_project_approval",
     "annotation.create_subproject",
     "annotation.view_project_output_configuration",
@@ -575,7 +576,58 @@ def _todo_snapshot(approval_type, details, *, granular):
     }
 
 
-def _todo_result(actor, task, *, can_review, authorization):
+def _hydrate_onboarding_meta(tasks):
+    from modules.hr import services as hr_services
+
+    ids = [
+        task.instance.object_id
+        for task in tasks
+        if task.instance.approval_type == "HR_ONBOARDING_FOLLOWUP" and task.instance.object_id
+    ]
+    return hr_services.onboarding_followup_metadata(ids) if ids else {}
+
+
+def _apply_approval_filters(query, *, actor=None, search="", task_type=""):
+    from modules.hr import services as hr_services
+
+    kind = task_type.strip()
+    if kind == "PROJECT_SUBPROJECT":
+        query = query.filter(
+            instance__approval_type="PROJECT_INITIATION",
+            details__snapshot__project_type="SUBPROJECT",
+        )
+    elif kind == "PROJECT_INITIATION":
+        query = query.filter(instance__approval_type="PROJECT_INITIATION").exclude(
+            details__snapshot__project_type="SUBPROJECT"
+        )
+    elif kind:
+        query = query.filter(instance__approval_type=kind)
+    term = search.strip()
+    if term:
+        match = (
+            Q(details__snapshot__project_name__icontains=term)
+            | Q(details__snapshot__project_code__icontains=term)
+            | Q(details__snapshot__customer_name__icontains=term)
+            | Q(details__snapshot__initiator_name__icontains=term)
+            | Q(details__snapshot__person_name__icontains=term)
+            | Q(details__snapshot__employee_no__icontains=term)
+            | Q(details__snapshot__title__icontains=term)
+        )
+        if (
+            actor is not None
+            and query.filter(instance__approval_type="HR_ONBOARDING_FOLLOWUP").exists()
+        ):
+            onboarding_ids = hr_services.onboarding_followup_search_ids(actor, term)
+            if onboarding_ids:
+                match |= Q(
+                    instance__approval_type="HR_ONBOARDING_FOLLOWUP",
+                    instance__object_id__in=onboarding_ids,
+                )
+        query = query.filter(match)
+    return query
+
+
+def _todo_result(actor, task, *, can_review, authorization, onboarding_meta=None):
     from datetime import datetime, time
     from zoneinfo import ZoneInfo
 
@@ -583,12 +635,30 @@ def _todo_result(actor, task, *, can_review, authorization):
 
     from .routing import task_assignment_metadata
 
-    snapshot = _todo_snapshot(
-        task.instance.approval_type, task.details, granular=authorization["granular"]
+    snapshot = dict(
+        _todo_snapshot(
+            task.instance.approval_type, task.details, granular=authorization["granular"]
+        )
     )
     is_renewal = task.instance.approval_type == "HR_CONTRACT_RENEWAL"
     is_training = task.instance.approval_type == "HR_PROJECT_TRAINING"
     is_onboarding = task.instance.approval_type == "HR_ONBOARDING_FOLLOWUP"
+    if is_onboarding:
+        meta = (
+            onboarding_meta.get(task.instance.object_id)
+            if onboarding_meta is not None
+            else _hydrate_onboarding_meta([task]).get(task.instance.object_id)
+        )
+        if meta:
+            for key in (
+                "title",
+                "person_name",
+                "employee_no",
+                "initiator_name",
+                "initiator_department",
+            ):
+                if meta.get(key):
+                    snapshot[key] = meta[key]
     deadline = (
         datetime.combine(
             datetime.strptime(snapshot["deadline_on"], "%Y-%m-%d").date(),
@@ -600,7 +670,12 @@ def _todo_result(actor, task, *, can_review, authorization):
     )
     return {
         **task_assignment_metadata(actor, task, authorization=authorization),
-        "type": task.instance.approval_type,
+        "type": (
+            "PROJECT_SUBPROJECT"
+            if task.instance.approval_type == "PROJECT_INITIATION"
+            and snapshot.get("project_type") == "SUBPROJECT"
+            else task.instance.approval_type
+        ),
         "overdue": bool(deadline and task.status == "PENDING" and timezone.now() > deadline),
         "remaining_count": snapshot.get("remaining_count") if is_training else None,
         "customer_name": snapshot.get("customer_name", ""),
@@ -647,22 +722,44 @@ def _todo_result(actor, task, *, can_review, authorization):
     }
 
 
-def todos(actor, *, tab="PENDING", offset=0, limit=50):
+def todos(actor, *, tab="PENDING", offset=0, limit=50, search="", task_type=""):
     authorization = _read_authorization(actor)
-    query = _todo_query(actor, tab, authorization).order_by("-id")
+    query = _apply_approval_filters(
+        _todo_query(actor, tab, authorization),
+        actor=actor,
+        search=search,
+        task_type=task_type,
+    ).order_by("-id")
+    count = query.count()
+    page = list(query[offset : offset + limit])
+    onboarding_meta = _hydrate_onboarding_meta(page)
     return {
-        "count": query.count(),
+        "count": count,
         # The pending query already applies current reviewer eligibility, data
         # scope and self-review exclusion for both fixed business types.
         "items": [
-            _todo_result(actor, row, can_review=tab == "PENDING", authorization=authorization)
-            for row in query[offset : offset + limit]
+            _todo_result(
+                actor,
+                row,
+                can_review=tab == "PENDING",
+                authorization=authorization,
+                onboarding_meta=onboarding_meta,
+            )
+            for row in page
         ],
     }
 
 
+_EXTRA_INBOX_TYPES = {
+    "PERSONNEL_CONFIRM": "PERSONNEL_CONFIRM",
+    "PERSONNEL_BACKFILL": "PERSONNEL_BACKFILL",
+    "PERSONNEL_RETURN": "PERSONNEL_RETURN",
+    "PENDING_QUOTATION": "PROJECT_QUOTATION",
+}
+
+
 @authorization_read_scope
-def pending_inbox(actor, *, offset=0, limit=50):
+def pending_inbox(actor, *, offset=0, limit=50, search="", task_type=""):
     from datetime import UTC, datetime
 
     from modules.annotation.services import (
@@ -671,14 +768,39 @@ def pending_inbox(actor, *, offset=0, limit=50):
     )
 
     authorization = _read_authorization(actor)
-    approvals = _todo_query(actor, "PENDING", authorization).order_by("-created_at", "-pk")
-    extras = {
-        item["key"]: item
-        for item in (
+    kind = task_type.strip()
+    term = search.strip()
+    if kind in _EXTRA_INBOX_TYPES:
+        approvals = ApprovalTask.objects.none()
+        extra_kind = _EXTRA_INBOX_TYPES[kind]
+    else:
+        approvals = _apply_approval_filters(
+            _todo_query(actor, "PENDING", authorization),
+            actor=actor,
+            search=term,
+            task_type=kind,
+        ).order_by("-created_at", "-pk")
+        extra_kind = None
+    if kind and extra_kind is None:
+        raw_extras = ()
+    else:
+        raw_extras = (
             *scheduling_pending_inbox_items(actor),
             *quotation_pending_inbox_items(actor, authorization=authorization),
         )
-    }
+    needle = term.casefold()
+    extras = {}
+    for item in raw_extras:
+        if extra_kind and item["kind"] != extra_kind:
+            continue
+        if needle:
+            haystack = " ".join(
+                str(item.get(field) or "")
+                for field in ("title", "project_name", "person_name", "reason_label")
+            ).casefold()
+            if needle not in haystack:
+                continue
+        extras[item["key"]] = item
     count = approvals.count() + len(extras)
     if offset >= count:
         return {"count": count, "items": []}
@@ -694,13 +816,20 @@ def pending_inbox(actor, *, offset=0, limit=50):
     ranked.sort(reverse=True)
     page = ranked[offset - skip : offset - skip + limit]
     tasks = approvals.in_bulk([pk for _, pk, _ in page if pk])
+    onboarding_meta = _hydrate_onboarding_meta(tasks.values())
     items = []
     for _, pk, key in page:
         if not pk:
             items.append({**extras[key], "approval": None})
         elif pk in tasks:
             # Hydrate through the same visible PENDING query if an item changed mid-read.
-            approval = _todo_result(actor, tasks[pk], can_review=True, authorization=authorization)
+            approval = _todo_result(
+                actor,
+                tasks[pk],
+                can_review=True,
+                authorization=authorization,
+                onboarding_meta=onboarding_meta,
+            )
             items.append(
                 {
                     "key": key,
@@ -722,6 +851,7 @@ def pending_inbox(actor, *, offset=0, limit=50):
 @authorization_read_scope
 def todo_count_summary(actor):
     from modules.annotation.services import (
+        invoice_todo_count,
         operating_issue_count,
         pending_startup_count,
         personnel_schedule_todo_counts,
@@ -731,16 +861,20 @@ def todo_count_summary(actor):
 
     authorization = _read_authorization(actor)
     approvals = _pending_approval_count(actor, authorization)
+    invoice = invoice_todo_count(actor, authorization=authorization)
     operating = operating_issue_count(actor, authorization=authorization)
     startup = pending_startup_count(actor, authorization=authorization)
     personnel = personnel_schedule_todo_counts(actor, authorization=authorization)
     signing = signing_todo_count(actor, authorization=authorization)
     quotation = quotation_todo_count(actor, authorization=authorization)
     personnel_inbox = personnel["confirm"] + personnel["backfill"] + personnel["returns"]
-    total = approvals + operating + startup + sum(personnel.values()) + signing + quotation
+    total = (
+        approvals + invoice + operating + startup + sum(personnel.values()) + signing + quotation
+    )
     return {
         "count": total,
         "approval": approvals + personnel_inbox + quotation,
+        "invoice": invoice,
         "operating": operating,
         "project_work": startup + personnel["coordination"],
         "signing": signing,
@@ -874,6 +1008,7 @@ def _supervision_approval_rows(links, names, *, limit):
                 "supervision_pm",
                 "pk",
                 "instance__approval_type",
+                "instance__object_id",
                 "details",
                 "created_at",
                 "status",
@@ -884,12 +1019,39 @@ def _supervision_approval_rows(links, names, *, limit):
             collect()
     if parts:
         collect()
+    from modules.hr import services as hr_services
+
+    onboarding_ids = [
+        task["instance__object_id"]
+        for task in page
+        if task["instance__approval_type"] == "HR_ONBOARDING_FOLLOWUP"
+        and task["instance__object_id"]
+    ]
+    onboarding_meta = (
+        hr_services.onboarding_followup_metadata(onboarding_ids) if onboarding_ids else {}
+    )
     rows = []
     for task in page:
         pm = task["supervision_pm"]
-        snapshot = _todo_snapshot(
-            task["instance__approval_type"], task["details"], granular=granular
+        approval_type = task["instance__approval_type"]
+        snapshot = _todo_snapshot(approval_type, task["details"], granular=granular)
+        row_type = (
+            "PROJECT_SUBPROJECT"
+            if approval_type == "PROJECT_INITIATION"
+            and snapshot.get("project_type") == "SUBPROJECT"
+            else approval_type
         )
+        if approval_type == "HR_CONTRACT_RENEWAL":
+            title = f"续签确认：{snapshot.get('person_name', '待核对人员')}"
+        elif approval_type == "HR_ONBOARDING_FOLLOWUP":
+            meta = onboarding_meta.get(task["instance__object_id"]) or {}
+            title = meta.get("title") or snapshot.get("title") or "入职跟进"
+        elif approval_type == "HR_PROJECT_TRAINING":
+            title = snapshot.get("project_name") or "项目培训评定"
+        elif approval_type == "RECRUITMENT_REQUEST":
+            title = snapshot.get("project_name") or snapshot.get("title") or "招聘提报审批"
+        else:
+            title = snapshot.get("project_name", "待审核事项")
         rows.append(
             {
                 "id": task["supervision_id"],
@@ -898,11 +1060,12 @@ def _supervision_approval_rows(links, names, *, limit):
                 "owner_basis": "REVIEWER",
                 "pm_id": pm,
                 "pm_name": names[pm],
-                "type": task["instance__approval_type"],
-                "title": snapshot.get("project_name", "待审核事项"),
+                "type": row_type,
+                "title": title,
                 "created_at": task["created_at"],
                 "status": task["status"],
                 "can_review": False,
+                "target_url": f"/todos/{task['pk']}",
             }
         )
     return count, rows
@@ -1118,6 +1281,7 @@ def review_todo(actor, task_id, data):
             decision="approve" if data["decision"] == "APPROVE" else "not_renewed",
             expected_round=task.round,
             expected_version=data["version"],
+            reason=data.get("reason", ""),
         )
     from modules.annotation import services as annotation_services
     from modules.organization.services import lock_structure_mutation

@@ -5966,6 +5966,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/assistant/commands/{command_id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Download Command */
+        post: operations["modules_assistant_api_download_command"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/assistant/commands/{command_id}/invoke": {
         parameters: {
             query?: never;
@@ -5994,6 +6011,23 @@ export interface paths {
         get: operations["modules_assistant_api_command_schema"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assistant/commands/{command_id}/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload Command */
+        post: operations["modules_assistant_api_upload_command"];
         delete?: never;
         options?: never;
         head?: never;
@@ -19438,6 +19472,8 @@ export interface components {
             interval: number;
             /** Object Scope */
             object_scope: string;
+            /** Scope Details */
+            scope_details?: components["schemas"]["ScopeDetail"][];
             /** Scopes */
             scopes: string[];
             /** Status */
@@ -19459,6 +19495,8 @@ export interface components {
             instance_id: string;
             /** Object Scope */
             object_scope: string;
+            /** Scope Details */
+            scope_details?: components["schemas"]["ScopeDetail"][];
             /** Scopes */
             scopes: string[];
             /** Status */
@@ -20855,6 +20893,8 @@ export interface components {
             id: string;
             /** Revoked At */
             revoked_at: string | null;
+            /** Scope Details */
+            scope_details?: components["schemas"]["ScopeDetail"][];
             /** Scopes */
             scopes: string[];
         };
@@ -21921,6 +21961,8 @@ export interface components {
             pm_name?: string | null;
             /** Project Code */
             project_code?: string | null;
+            /** Project Id */
+            project_id?: number | null;
             /** Project Name */
             project_name?: string | null;
             /** Quantity */
@@ -22869,6 +22911,11 @@ export interface components {
         };
         /** NotificationPage */
         NotificationPage: {
+            /**
+             * Category Unread Count
+             * @default 0
+             */
+            category_unread_count: number;
             /** Count */
             count: number;
             /** Items */
@@ -23399,6 +23446,10 @@ export interface components {
             external_rate?: string | null;
             /** External Rate Date */
             external_rate_date?: string | null;
+            /** External Subject Code */
+            external_subject_code?: string | null;
+            /** External Subject Id */
+            external_subject_id?: number | null;
             /**
              * External Trial Fee
              * @description 来源表试标成本（元）：外部试标行的完整成本；外部正式作业行的独立附加试标费用。
@@ -28587,6 +28638,10 @@ export interface components {
             employee_no: string;
             /** External Rate */
             external_rate: string | null;
+            /** External Subject Code */
+            external_subject_code?: string | null;
+            /** External Subject Id */
+            external_subject_id?: number | null;
             /** Hourly Cost */
             hourly_cost: string | null;
             /** Id */
@@ -29078,6 +29133,11 @@ export interface components {
             source: "APPROVAL" | "APPLICATION" | "WORK_ITEM";
             /** Status */
             status: string;
+            /**
+             * Target Url
+             * @default
+             */
+            target_url: string;
             /** Task Id */
             task_id: number | null;
             /** Title */
@@ -33342,6 +33402,25 @@ export interface components {
             /** Todo Confirm */
             todo_confirm?: number | null;
         };
+        /** ScopeDetail */
+        ScopeDetail: {
+            /** Confirmation Mode */
+            confirmation_mode: string;
+            /** Domain */
+            domain: string;
+            /** Domain Label */
+            domain_label: string;
+            /** Group */
+            group: string;
+            /** Group Label */
+            group_label: string;
+            /** Label */
+            label: string;
+            /** Risk */
+            risk: string;
+            /** Scope */
+            scope: string;
+        };
         /** SecondmentRequestInput */
         SecondmentRequestInput: {
             /** Candidate Id */
@@ -34843,6 +34922,11 @@ export interface components {
             approval: number;
             /** Count */
             count: number;
+            /**
+             * Invoice
+             * @default 0
+             */
+            invoice: number;
             /**
              * Operating
              * @default 0
@@ -48023,7 +48107,9 @@ export interface operations {
     };
     modules_annotation_notification_center_api_notification_read_all: {
         parameters: {
-            query?: never;
+            query?: {
+                category?: "all" | "project" | "output" | "operating" | "system";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -52001,6 +52087,7 @@ export interface operations {
         parameters: {
             query?: {
                 status?: "OPEN" | "DONE" | "CANCELLED";
+                search?: string;
                 offset?: number;
                 limit?: number;
             };
@@ -52072,8 +52159,10 @@ export interface operations {
                 offset?: number;
                 limit?: number;
                 pending_startup?: boolean;
-                category?: "ALL" | "PROJECT" | "INVOICE_PENDING";
+                category?: "ALL" | "PROJECT" | "PROJECT_PENDING" | "INVOICE_PENDING";
                 search?: string;
+                kind?: string;
+                exclude_acceptance_task?: boolean;
             };
             header?: never;
             path?: never;
@@ -61787,6 +61876,8 @@ export interface operations {
             query?: {
                 offset?: number;
                 limit?: number;
+                search?: string;
+                task_type?: string;
             };
             header?: never;
             path?: never;
@@ -62613,6 +62704,8 @@ export interface operations {
                 tab?: "PENDING" | "HANDLED" | "INITIATED";
                 offset?: number;
                 limit?: number;
+                search?: string;
+                task_type?: string;
             };
             header?: never;
             path?: never;
@@ -63088,7 +63181,9 @@ export interface operations {
     };
     modules_assistant_api_commands: {
         parameters: {
-            query?: never;
+            query?: {
+                domain?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -63103,6 +63198,111 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CliEnvelope_dict_"];
                 };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CliEnvelope_dict_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CliEnvelope_dict_"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CliEnvelope_dict_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CliEnvelope_dict_"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CliEnvelope_dict_"];
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CliEnvelope_dict_"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CliEnvelope_dict_"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CliEnvelope_dict_"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CliEnvelope_dict_"];
+                };
+            };
+        };
+    };
+    modules_assistant_api_download_command: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                command_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvokeInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Bad Request */
             400: {
@@ -63304,6 +63504,122 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CliEnvelope_dict_"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CliEnvelope_dict_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CliEnvelope_dict_"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CliEnvelope_dict_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CliEnvelope_dict_"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CliEnvelope_dict_"];
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CliEnvelope_dict_"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CliEnvelope_dict_"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CliEnvelope_dict_"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CliEnvelope_dict_"];
+                };
+            };
+        };
+    };
+    modules_assistant_api_upload_command: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                command_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** File */
+                    file?: string | null;
+                    /** Idempotency Key */
+                    idempotency_key: string;
+                    /** Operation Revision */
+                    operation_revision: string;
+                    /** Params Json */
+                    params_json: string;
+                };
+            };
+        };
         responses: {
             /** @description OK */
             200: {

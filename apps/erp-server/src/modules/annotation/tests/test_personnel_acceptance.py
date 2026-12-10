@@ -328,7 +328,8 @@ def test_each_pa_action_notifies_the_represented_pm_once(roster, action):
     prepare_schedule_notices(event)
     notice = event.notices.get(person=f.original_person)
     assert f.pa_role.person.name in notice.title and "代办" in notice.title
-    assert str(f.worker.pk) in notice.title and "arrangement_id=1" in notice.target_url
+    assert f.worker.name in notice.title and f"人员#{f.worker.pk}" not in notice.title
+    assert "arrangement_id=1" in notice.target_url
     assert (TOMORROW if action == "loan_returned" else TODAY).isoformat() in notice.title
 
 

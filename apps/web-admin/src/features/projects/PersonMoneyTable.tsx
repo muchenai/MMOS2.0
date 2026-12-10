@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Button, Empty, Modal, Tabs, Table } from 'antd';
 import { useProjectTableDrag } from './useProjectTableDrag';
 import { clickableRow } from '@mmos/ui';
-import { group, personKey, moneyTotal, type LoadMoneyRows, type MoneyRow } from './personMoney';
+import { group, hasPersonIdentity, personKey, moneyTotal, type LoadMoneyRows, type MoneyRow } from './personMoney';
 import { PersonMoneyComparison } from './PersonMoneyComparison';
 import { personCategoryTag } from './personCategoryTag';
 
@@ -15,8 +15,10 @@ export function PersonMoneyTable<T extends { position_name: string | null }>({ r
     lines.sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
     const latest = lines[0];
     const positions = new Set(lines.map(row => row.source.position_name?.trim()).filter(Boolean));
-    return { key, name: latest.name || '姓名待核对', employee: latest.employee, kind: latest.kind,
-      position: [...positions].join('、') || '—',
+    const employee = lines.map(row => row.employee?.trim()).find(Boolean) ?? '';
+    const externalSubjectCode = lines.map(row => row.externalSubjectCode?.trim()).find(Boolean) ?? '';
+    return { key, name: latest.name || '姓名待核对', employee: employee || externalSubjectCode, canCompare: lines.some(hasPersonIdentity),
+      kind: latest.kind, position: [...positions].join('、') || '—',
       days: new Set(lines.map(row => row.date)).size, lines, amount: moneyTotal(lines).label };
   }).sort((a, b) => a.name.localeCompare(b.name, 'zh-CN')), [rows]);
   const person = people.find(item => item.key === selected);
@@ -40,7 +42,7 @@ export function PersonMoneyTable<T extends { position_name: string | null }>({ r
               {details(person.lines.map(row => row.source))}
             </div>
           </div> },
-        { key: 'compare', label: '产值与成本对比', children: !person.employee?.trim() ? <Empty description="未关联员工编号，无法匹配个人产值和成本" /> : loadOther
+        { key: 'compare', label: '产值与成本对比', children: !person.canCompare ? <Empty description="未关联员工编号，无法匹配个人产值和成本" /> : loadOther
           ? <PersonMoneyComparison lines={person.lines} metric={metric} loadOther={loadOther} />
           : <Empty description={'当前可查看的数据缺少人员' + (metric === '成本' ? '产值' : '成本') + '明细，无法生成对比图'} /> },
       ]} />

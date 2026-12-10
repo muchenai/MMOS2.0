@@ -25,7 +25,10 @@ def project_signing_update(request, project_id: PositiveId, payload: ProjectSign
 def project_signing_todos(
     request,
     status: Literal["OPEN", "DONE", "CANCELLED"] = "OPEN",
+    search: str = "",
     offset: Offset = 0,
     limit: Limit = 20,
 ):
-    return services.signing_todos(request.auth, status=status, offset=offset, limit=limit)
+    return services.signing_todos(
+        request.auth, status=status, search=search, offset=offset, limit=limit
+    )
