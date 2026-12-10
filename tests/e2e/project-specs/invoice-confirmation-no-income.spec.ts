@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Browser } from "@playwright/test";
+import { fullFinanceAccess } from "../../../apps/web-admin/src/test/financeFixtures";
 
 /**
  * Chapter 1.3 / 5.4 delivery gate.
@@ -87,7 +88,9 @@ test("finance invoice to-dos expose real buyer facts instead of placeholders", a
 test("finance inbox uses concise rows and returns from complete processing details", async ({ browser }, info) => {
   const admin = await session(browser, "permission_admin");
   try {
+    const invoiceAccess = fullFinanceAccess("invoice");
     const members = ["A", "B"].map((suffix, index) => ({
+      field_access: invoiceAccess,
       billing_request_id: 501 + index, batch_id: 601 + index, project_code: `DEMO-${suffix}`,
       project_name: `合票项目${suffix}`, acceptance_no: `DEMO-ACCEPT-${suffix}`,
       amount: "50.00", current_target_amount: "50.00", customer_name: "合成开票客户",
@@ -96,7 +99,7 @@ test("finance inbox uses concise rows and returns from complete processing detai
       invoice_serial_number: "", invoice_type: "", is_tax_inclusive: null, ocr_remark: "",
       quantity: null, unit_price: null, tax_rate: null, pm_name: "合成 PM", status: "PENDING",
     }));
-    const item = { id: 701, project_id: 801, project_code: "DEMO-A", project_name: "合票项目A", kind: "ACCEPTANCE_GROUP_FINANCE", title: "合成开票事项", status: "OPEN", created_at: "2026-10-29T10:00:00+08:00", completed_at: null, target_url: "/finance-groups/901", audience: "FINANCE", acceptance_task: true, total_amount: "100.00", current_target_total_amount: "100.00", member_count: 2, members };
+    const item = { field_access: invoiceAccess, id: 701, project_id: 801, project_code: "DEMO-A", project_name: "合票项目A", kind: "ACCEPTANCE_GROUP_FINANCE", title: "合成开票事项", status: "OPEN", created_at: "2026-10-29T10:00:00+08:00", completed_at: null, target_url: "/finance-groups/901", audience: "FINANCE", acceptance_task: true, total_amount: "100.00", current_target_total_amount: "100.00", member_count: 2, members };
     // Synthetic finance responses isolate presentation/navigation; server authorization and
     // confirmation are exercised separately by the database tests, not simulated here.
     const page = await admin.newPage();
@@ -105,7 +108,7 @@ test("finance inbox uses concise rows and returns from complete processing detai
       return route.fulfill({ json: query.get("category") === "INVOICE_PENDING" ? { count: 21, items: [item] } : { count: 0, items: [] } });
     });
     await page.route(`**${base}finance-groups/901`, route => route.fulfill({ json: {
-      id: 901, customer_id: 1, customer_name: "合成开票客户", total_amount: "100.00", current_target_amount: "100.00", approved_at: "2026-10-29T10:00:00+08:00", handoff_status: "READY", error_code: "", attempts: 1, can_retry: false, can_create_invoice: false, can_complete_zero: false, finance_status: "PENDING", invoice_facts: members,
+      field_access: invoiceAccess, id: 901, customer_id: 1, customer_name: "合成开票客户", total_amount: "100.00", current_target_amount: "100.00", approved_at: "2026-10-29T10:00:00+08:00", handoff_status: "READY", error_code: "", attempts: 1, can_retry: false, can_create_invoice: false, can_complete_zero: false, finance_status: "PENDING", invoice_facts: members,
       members: members.map(member => ({ ...member, project_id: member.batch_id, is_final: false, period_start: "2026-10-01", period_end: "2026-10-29", evidence_file_id: null })), history: [],
     } }));
     const source = "/todos?todo_category=INVOICE&invoice_todo_page=2&invoice_todo_search=合成";

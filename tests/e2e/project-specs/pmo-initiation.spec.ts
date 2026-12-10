@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
@@ -26,15 +27,17 @@ test(`PMO establishes projects without review from ${entry}`, async ({ browser }
     await context.route("**/*", route => new URL(route.request().url()).hostname === "127.0.0.1" ? route.continue() : route.abort());
     expect((await context.request.get("/api/v1/iam/session")).status()).toBe(200);
   }
+  const granted: Record<string, unknown>[] = [];
   try {
-    for (const code of ["assign_application_pm", "create_subproject", "view_application", "edit_application", "claim_requirement"]) {
+    for (const code of ["assign_application_pm", "create_subproject", "view_application", "edit_application", "claim_requirement", "bypass_quotation_review"]) {
       const change = { kind: "exception", person_id: identities.pmo.person_id, effect: "allow", reason: "合成PMO独立立项测试", scopes: [{ permission_code: `annotation.${code}`, scope: code === "claim_requirement" ? "self" : "all" }] };
       const preview = await write(admin, "/api/v1/iam/authorization/preview", change);
-      await write(admin, "/api/v1/iam/authorization/save", { ...change, preview_token: preview.preview_token });
+      const saved = await write(admin, "/api/v1/iam/authorization/save", { ...change, preview_token: preview.preview_token });
+      granted.push({ ...change, id: saved.id });
     }
     const capabilities = await (await actor.request.get(`${base}capabilities`)).json();
     expect(capabilities.operations["annotation.assign_application_pm"]).toBe(true);
-    const customer = await write(admin, `${base}customers`, { customer_name: `合成PMO指定客户-${entry}`, customer_full_name: `合成PMO指定客户-${entry}有限公司`, taxpayer_id: `SYNTHETIC-PMO-${entry}` });
+    const customer = await write(admin, `${base}customers`, { project_prefix: `P${randomUUID().replace(/-/g, "").slice(0, 11).toUpperCase()}`, customer_name: `合成PMO指定客户-${entry}` });
     const requirementName = `合成PMO指定需求-${entry}`;
     const requirement = await write(actor, `${base}requirements`, { name: requirementName, customer_id: customer.customer_id, business_type: "文本", pricing_method: "计件", resource_start_date: "2026-10-19" });
     const available = await write(actor, `${base}requirements/${requirement.id}/submit`, { version: requirement.version });
@@ -51,8 +54,10 @@ test(`PMO establishes projects without review from ${entry}`, async ({ browser }
     if (entry === "requirements-list") {
       await page.getByRole("searchbox", { name: "搜索需求", exact: true }).fill(requirementName);
       await page.getByRole("searchbox", { name: "搜索需求", exact: true }).press("Enter");
+      await page.getByRole("row", { name: new RegExp(requirementName) }).getByRole("button", { name: "发起立项申请", exact: true }).click();
+    } else {
+      await page.getByRole("button", { name: entry === "applications" ? "发起项目立项申请" : "发起立项申请", exact: true }).click();
     }
-    await page.getByRole("button", { name: entry === "applications" ? "发起项目立项申请" : "发起立项申请", exact: true }).click();
     if (entry === "applications") await page.getByRole("menuitem", { name: "普通立项", exact: true }).click();
     await choosePm(page);
     const picker = page.getByRole("dialog", { name: "发起立项申请", exact: true });
@@ -73,8 +78,11 @@ test(`PMO establishes projects without review from ${entry}`, async ({ browser }
     await expect(page.getByLabel("主项目名称", { exact: true })).toHaveCount(0);
     await page.screenshot({ path: info.outputPath("pmo-ordinary-draft.png"), fullPage: true, animations: "disabled" });
     await page.getByRole("button", { name: "确认立项", exact: true }).click();
+    const directInitiated = page.waitForResponse(response => response.request().method() === "POST"
+      && new URL(response.url()).pathname === `${base}applications/${id}/direct-initiate`);
     await page.getByRole("tooltip").getByRole("button", { name: "确认立项", exact: true }).click();
-    await expect.poll(async () => (await (await actor.request.get(`${base}applications/${id}`)).json()).status).toBe("APPROVED");
+    expect((await directInitiated).status()).toBe(200);
+    await expect.poll(async () => (await (await actor.request.get(`${base}applications/${id}`)).json()).status, { timeout: 15_000 }).toBe("APPROVED");
     const ordinary = await (await actor.request.get(`${base}applications/${id}`)).json();
     expect(ordinary.snapshot).not.toHaveProperty("main_project_name");
     expect(ordinary.parent_name).toBeNull();
@@ -155,7 +163,15 @@ test(`PMO establishes projects without review from ${entry}`, async ({ browser }
     expect(fixedChild.initiation_method).toBe("DIRECT");
     expect(errors).toEqual([]);
   } finally {
-    await actor.close(); await admin.close();
+    try {
+      for (const exception of granted) {
+        const revoke = { ...exception, is_active: false, reason: "结束合成PMO独立立项测试，撤回临时例外" };
+        const preview = await write(admin, "/api/v1/iam/authorization/preview", revoke);
+        await write(admin, "/api/v1/iam/authorization/save", { ...revoke, preview_token: preview.preview_token });
+      }
+    } finally {
+      await actor.close(); await admin.close();
+    }
   }
 });
 }
