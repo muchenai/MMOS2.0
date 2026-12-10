@@ -1,5 +1,6 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Button, Form, Input, Pagination, Select, Space, Spin, Typography } from "antd";
+import { PasteFileUpload, createSafeObjectUrl, revokeSafeObjectUrl } from "@mmos/ui";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { ApiError } from "../projects/api";
@@ -97,19 +98,50 @@ export function MaterialCorrection({ intakeId, access, category, deny, reload, o
 
 type AttachmentField = NonNullable<SubmittedOnboardingMaterial["attachment_correction"]>["fields"][number];
 
+const MATERIAL_ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024;
+const HR_IMAGE_OR_PDF_EXT = /\.(pdf|png|jpg)$/i;
+const HR_IMAGE_EXT = /\.(png|jpg)$/i;
+
 export function MaterialAttachmentCorrection({ intakeId, field, blockedReason, deny, reload, onSaved }: {
   intakeId: number; field: AttachmentField; blockedReason: string;
   deny: (error: Error) => void; reload: () => void; onSaved: () => void;
 }) {
   const label = attachmentLabels[field.key];
+  const allowsScreenshotPaste = field.key !== "bank_file";
   const [editing, setEditing] = useState(false);
   const [history, setHistory] = useState(false);
-  const [file, setFile] = useState<File>();
+  const [selection, setSelection] = useState<{ file: File; previewUrl?: string }>();
+  const [fileError, setFileError] = useState("");
   const attempt = useRef<{ file: File; reason: string; id: string } | null>(null);
   const mutation = useMutation(deny);
   const stale = mutation.error instanceof ApiError && mutation.error.status === 409;
   const readHistory = useCallback((id: number, offset: number, signal: AbortSignal) =>
     hrApi.materialAttachmentHistory(id, field.key, offset, signal), [field.key]);
+
+  const file = selection?.file;
+  const previewUrl = selection?.previewUrl;
+
+  useEffect(() => {
+    const url = selection?.previewUrl;
+    return () => {
+      revokeSafeObjectUrl(url);
+    };
+  }, [selection?.previewUrl]);
+
+  function selectImageOrPdf(next: File) {
+    if (next.size > MATERIAL_ATTACHMENT_MAX_BYTES) {
+      setFileError("附件不能超过 10MB");
+      return;
+    }
+    if (!HR_IMAGE_OR_PDF_EXT.test(next.name)) {
+      setFileError("仅支持 PDF、PNG 或 JPG 文件");
+      return;
+    }
+    setFileError("");
+    const isImage = next.type.startsWith("image/") || HR_IMAGE_EXT.test(next.name);
+    const nextPreview = isImage ? createSafeObjectUrl(next) : undefined;
+    setSelection({ file: next, previewUrl: nextPreview });
+  }
 
   function submit({ reason }: { reason: string }) {
     if (!file) return;
@@ -129,9 +161,54 @@ export function MaterialAttachmentCorrection({ intakeId, field, blockedReason, d
       </Button>}
     </Space>
     {editing && <Form<{ reason: string }> layout="vertical" disabled={mutation.pending || stale} onFinish={submit}>
-      <Form.Item label={label} htmlFor={field.key + "-correction"}>
-        <Input id={field.key + "-correction"} type="file" accept={field.key === "bank_file" ? ".pdf" : ".pdf,.png,.jpg"}
-          onChange={event => setFile(event.target.files?.[0])} />
+      <Form.Item
+        label={label}
+        htmlFor={field.key + "-correction"}
+        extra={allowsScreenshotPaste ? "支持选择文件或点击粘贴区按 Ctrl+V 粘贴截图（PDF、PNG、JPG，不超过 10MB）" : "仅支持 PDF 文件（正反面合并）"}
+      >
+        {allowsScreenshotPaste ? (
+          <Space orientation="vertical" size="small" style={{ width: "100%" }}>
+            <PasteFileUpload
+              accept=".pdf,.png,.jpg"
+              buttonLabel="选择文件"
+              inputId={field.key + "-correction"}
+              pasteZoneAriaLabel={field.key === "identity_file" ? "证件粘贴上传区" : "学历证明粘贴上传区"}
+              disabled={mutation.pending || stale}
+              strictJpg
+              onFile={(picked) => selectImageOrPdf(picked)}
+              onEmptyPaste={() => setFileError("剪贴板中未检测到可上传的图片或文件")}
+            />
+            {file && (
+              <div className="mmos-paste-upload-preview">
+                {previewUrl && (
+                  <img
+                    className="mmos-paste-upload-thumb"
+                    src={previewUrl}
+                    alt={`${file.name} 缩略图`}
+                  />
+                )}
+                <Typography.Text>{file.name}</Typography.Text>
+                <Button
+                  size="small"
+                  disabled={mutation.pending || stale}
+                  onClick={() => {
+                    setSelection(undefined);
+                    setFileError("");
+                  }}
+                >
+                  清除
+                </Button>
+              </div>
+            )}
+            {fileError && <Alert type="error" showIcon title={fileError} />}
+          </Space>
+        ) : (
+          <Input id={field.key + "-correction"} type="file" accept=".pdf"
+            onChange={event => {
+              const picked = event.target.files?.[0];
+              setSelection(picked ? { file: picked } : undefined);
+            }} />
+        )}
       </Form.Item>
       <Form.Item name="reason" label="更正原因" rules={[{ required: true, whitespace: true }]}>
         <Input.TextArea maxLength={300} />
@@ -140,7 +217,7 @@ export function MaterialAttachmentCorrection({ intakeId, field, blockedReason, d
       <Space>
         <Button type="primary" htmlType="submit" disabled={!file} loading={mutation.pending}>保存附件更正</Button>
         {stale ? <Button disabled={false} onClick={reload}>重新读取资料</Button> :
-          <Button onClick={() => { setEditing(false); setFile(undefined); }}>取消</Button>}
+          <Button onClick={() => { setEditing(false); setSelection(undefined); setFileError(""); }}>取消</Button>}
       </Space>
     </Form>}
     {history && <CorrectionHistory intakeId={intakeId} readHistory={readHistory} />}

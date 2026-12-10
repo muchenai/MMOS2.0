@@ -63,11 +63,11 @@ export function AcceptanceFormFields(props: Props) {
       <Input inputMode="decimal" placeholder="可以为 0" suffix="元" />
     </Form.Item></Col>
     <Col span={24}><AcceptanceTaxFields layout="row" required={() => props.requireSubmit.current} /></Col>
-    <Col span={24}><Form.Item label="验收依据截图" required extra="支持 PNG、JPG、WEBP，不超过 2MB">
-      <ControlledFileUpload projectId={props.projectId} purpose="EVIDENCE" value={props.evidenceId} originalName={props.evidenceName} disabled={props.pending} onChange={props.onEvidenceChange} onPendingChange={props.onEvidencePending} />
+    <Col span={24}><Form.Item label="验收依据截图" required extra="支持选择文件或粘贴截图（PNG、JPG、WEBP，不超过 2MB）">
+      <ControlledFileUpload projectId={props.projectId} purpose="EVIDENCE" value={props.evidenceId} originalName={props.evidenceName} disabled={props.pending} defaultPasteTarget onChange={props.onEvidenceChange} onPendingChange={props.onEvidencePending} />
       {props.missingEvidence && props.evidenceId == null && <span role="alert" style={{ color: "var(--status-red-text)" }}>请上传验收截图</span>}
     </Form.Item></Col>
-    <Col xs={24} md={12}><Form.Item label="验收单文件（选填）">
+    <Col xs={24} md={12}><Form.Item label="验收单文件（选填）" extra="支持选择文件或点击粘贴区粘贴截图（图片 ≤2MB，文档 ≤20MB）">
       <ControlledFileUpload projectId={props.projectId} purpose="ACCEPTANCE" value={props.attachmentId} originalName={props.attachmentName} disabled={props.pending} onChange={props.onAttachmentChange} onPendingChange={props.onAttachmentPending} />
     </Form.Item></Col>
     <Col xs={24} md={12}><Form.Item name="acceptance_url" label="验收单链接（选填）" rules={[{ validator: (_, value: string | undefined) => !value?.trim() || safeLink(value.trim()) ? Promise.resolve() : Promise.reject(new Error("请填写有效的 HTTP(S) 链接")) }]}>
