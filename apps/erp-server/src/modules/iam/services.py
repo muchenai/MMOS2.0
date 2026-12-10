@@ -21,6 +21,24 @@ from modules.hr.models import Person
 from modules.integration.services import AUTHORIZE_URL, FeishuError, FeishuOAuthClient
 from modules.organization.services import lock_structure_mutation
 
+from .cli_admin import (
+    cli_operations as cli_operations,
+)
+from .cli_admin import (
+    cli_read as cli_read,
+)
+from .cli_admin import (
+    cli_sensitive_execute as cli_sensitive_execute,
+)
+from .cli_admin import (
+    cli_sensitive_prepare as cli_sensitive_prepare,
+)
+from .cli_admin import (
+    cli_sensitive_preview as cli_sensitive_preview,
+)
+from .cli_admin import (
+    cli_sensitive_result as cli_sensitive_result,
+)
 from .models import FeishuIdentity, LoginGrant, OAuthAttempt, User, UserPersonLink
 from .permission_catalog import business_permission_dependencies  # noqa: F401
 from .read_scope import authorization_read_scope as authorization_read_scope

@@ -55,7 +55,12 @@ const labels: Record<string, string> = {
   current_status: '当前状态', current_stage: '当前阶段', expected_version: '预期版本',
   expected_revision: '预期修订号', subsidy_days: '补贴天数', organization_id: '部门 ID',
   effective_to: '结束日期', cost_label: '成本标签', app_profile: '飞书应用配置',
-  batch_key: '同步批次键', result: '办理结果',
+  batch_key: '同步批次键', result: '办理结果', current_revision: '当前修订号',
+  user_id: '登录账号 ID', source_id: '同步来源 ID', sync_config_id: '同步配置 ID',
+  sync_enabled: '启用同步', person_count: '人员数', department_count: '部门数',
+  instance_count: '审批实例数', config_id: '配置 ID', start_date: '起始日期',
+  through_date: '截止日期', enabled_types: '启用的审批类型', outing_type: '外出类型',
+  start_at: '开始时间', end_at: '结束时间',
 };
 function Facts({ value }: { value: unknown }) {
   if (value === null || value === undefined) return <span>—</span>;

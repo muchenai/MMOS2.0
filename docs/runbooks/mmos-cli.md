@@ -105,3 +105,24 @@ mmos-cli file upload-result --idempotency-key upload-001
 四项旧开票入口 `settlement.invoice.create`、`settlement.group-invoice.create`、`settlement.billing-request.complete-zero` 和 `settlement.group.complete-zero` 保留可发现元数据，状态为 `not_enabled`，原因码为 `BILLING_APPLICATION_REQUIRED`。请在 ERP 中通过 PMO 开票申请办理。
 
 收入登记及整票累计回款须提供有效 `bank_account_id`。收入登记支持成对填写 `transaction_reference` 和 `reference_scope`。预览、执行、回执和重放均遵守当前财务字段权限，隐藏字段返回空值，结果含 `field_access`。立项修改可显式传入 `company_id`，联系人须属于该公司。
+
+## 2026-12-10 全业务域完整接入（`@mmos/cli` `0.2.0`，Phase 0–5）
+
+在保留 M0–M3 零绕过安全边界（实时员工权限、独立 scope、显式幂等键、高危操作强制 ERP Session `CommandPlan` 确认、禁止 `--yes` 跳过）的前提下，CLI 扩展至全部 8 个业务域：
+
+| 业务域 | 命令数（可用 / 停用） | 代表能力 |
+| --- | --- | --- |
+| `annotation` | 364（351 / 13） | 项目经营全流程、子项目、人员调配、产出收集、PM 月度出勤、兼职结算、经营看板与周报、开票申请、资金日记账、银行流水导入、报销冲抵借款、客户 CRM |
+| `approval` | 36（36 / 0） | 待办查询、9 类固定审批类型 Session 确认审批、路由策略、改派与报价审批策略 |
+| `organization` | 30（30 / 0） | 公司/部门/岗位/工作地点/年度节假日与同步策略 |
+| `payroll` | 13（13 / 0） | 全局分级成本标准、岗位成本维护、批处理预览与应用、CSV 上传导入 |
+| `hr` | 130（130 / 0） | 招聘需求、候选人、项目培训与签退、入职准备/建档/异常/材料与更正、入职/历史合同与续签、花名册/看板/调岗/考勤/异动/全量飞书同步 |
+| `integration` | 93（92 / 1） | 运行状态、受控文件、合同/候选人同步、财务审批、项目群、项目激励、飞书通讯录/身份关联/人事审批/外出审批 |
+| `iam` | 15（15 / 0） | 细粒度权限配置查询/预览/诊断/发布、登录账号与人员关联 |
+| `audit` | 1（1 / 0） | 安全审计事件日志查询 |
+
+- **命令与权限发现**：支持 `mmos-cli schema --domain DOMAIN --list`、`--search TEXT`、`mmos-cli scopes list [--domain DOMAIN]`、`mmos-cli capabilities [--domain DOMAIN]`，以及 `auth login --scopes all:read` 或分域 preset；Web 授权页按领域与风险等级分组展示并支持搜索。
+- **敏感 PII 只读隔离**：`part-time-settlement:identity:read`、`hr:bank-account:read`、`hr:onboarding-material:sensitive:read`、`hr:candidate:attachment:read`、`hr:person:attachment:read` 属于受限只读 scope，不会包含在 `all:read` 或领域预设中，必须显式申请。
+- **通用文件流与异步任务**：支持通用 `/commands/{command_id}/download`（下载/ZIP 导出）与 `/commands/{command_id}/upload`（multipart 上传，兼容可选 PDF 附件）；异步后台任务统一标注 `async_mode="job"` 并返回退出码 `11`。
+- **打包安装**：`pnpm --dir packages/mmos-cli pack --pack-destination ../../scratch/cli-package` 生成 `mmos-cli-0.2.0.tgz`。macOS Keychain 与 Linux Secret Service 凭据后端作为后续 Phase 6 独立演进项。
+

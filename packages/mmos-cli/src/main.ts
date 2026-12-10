@@ -28,6 +28,8 @@ const skills = [
   'mmos-hr',
   'mmos-hr-onboarding',
   'mmos-hr-contracts',
+  'mmos-integration',
+  'mmos-iam-audit',
 ];
 const help = `mmos-cli — employee-delegated MMOS client
 
@@ -219,7 +221,7 @@ async function run(command: Parsed): Promise<Envelope> {
 try {
   const command = parseCommand(process.argv.length === 2 ? ['--help'] : process.argv.slice(2));
   if (command.flags.help) process.stdout.write(help + '\n停用命令\n' + manifest.commands.filter(spec => spec.availability === 'not_enabled').map(spec => `${spec.command_id} — ${spec.reason_code} ${spec.reason}`).join('\n') + '\n');
-  else if (command.flags.version === true) process.stdout.write('0.1.0\n');
+  else if (command.flags.version === true) process.stdout.write('0.2.0\n');
   else process.stdout.write(render(await run(command), command.format) + '\n');
 } catch (error) {
   const failed = failure(error);
