@@ -10,14 +10,36 @@ type Plan = NonNullable<components['schemas']['CliEnvelope_dict_']['data']>;
 const labels: Record<string, string> = {
   id: '对象 ID', version: '对象版本', action: '实际动作', decision: '审批决定',
   amount: '金额', cumulative_amount: '累计回款金额', actual_amount: '实际收入金额',
+  income: '收入金额', expense: '支出金额', unit_price: '单价', quantity: '数量', tax_rate: '税率',
   evidence: '证据', members: '成员', downstream: '下游影响', creates: '将创建',
   name: '对象名称', status: '当前状态', from_status: '原状态', expires_at: '对象到期时间',
   flow_revision: '流程修订', result_reference: '结果关联', claims: '承接记录',
-  to_status: '目标状态', reason: '原因', pm_id: '项目经理 ID',
+  to_status: '目标状态', reason: '原因', pm_id: '项目经理 ID', task_id: '审批任务 ID',
+  project_id: '项目 ID', project_name: '项目名称', customer_id: '客户 ID',
+  company_id: '公司主体 ID', bank_account_id: '银行账户 ID', batch_id: '批次 ID',
+  person_id: '人员 ID', employee_no: '员工编号', department_id: '部门 ID', position_id: '岗位 ID',
+  contract_id: '合同 ID', renewal_id: '续签 ID', role_id: '角色 ID', job_id: '任务 ID',
+  month: '月份', effective_date: '生效日期', summary: '摘要', count: '数量统计',
+  added: '新增项', removed: '移除项', target: '目标对象', items: '明细列表',
 };
 function Facts({ value }: { value: unknown }) {
   if (value === null || value === undefined) return <span>—</span>;
-  if (Array.isArray(value)) return <ul>{value.map((item, index) => <li key={index}><Facts value={item} /></li>)}</ul>;
+  if (Array.isArray(value)) {
+    const content = (
+      <ul style={{ margin: 0, paddingLeft: 20 }}>
+        {value.map((item, index) => <li key={index}><Facts value={item} /></li>)}
+      </ul>
+    );
+    if (value.length > 5) {
+      return (
+        <div>
+          <Typography.Text type="secondary">共 {value.length} 项</Typography.Text>
+          <div style={{ maxHeight: 280, overflowY: 'auto', marginTop: 4 }}>{content}</div>
+        </div>
+      );
+    }
+    return content;
+  }
   if (typeof value === 'object') return <Descriptions column={1} size="small" bordered items={Object.entries(value).map(([key, item]) => ({
     key, label: labels[key] ? `${labels[key]} (${key})` : key, children: <Facts value={item} />,
   }))} />;

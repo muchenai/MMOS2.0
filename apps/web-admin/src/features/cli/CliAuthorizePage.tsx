@@ -1,22 +1,32 @@
-import { useEffect, useState } from 'react';
-import { Alert, Button, Card, Checkbox, Descriptions, Space, Typography } from 'antd';
+import { useEffect, useMemo, useState } from 'react';
+import { Alert, Button, Card, Checkbox, Collapse, Descriptions, Input, Space, Tag, Typography } from 'antd';
 import { ObjectDetailPage, PageState } from '@mmos/ui';
 import { erpApi } from '../../shared/api/client';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { spaLinkProps } from '../../shared/navigation/spaLink';
-import { cliErrorMessage, cliFailure, scopeLabels, type DeviceInfo } from './presentation';
+import {
+  cliErrorMessage,
+  cliFailure,
+  groupScopeDetails,
+  resolveScopeDetails,
+  scopeRiskTag,
+  type DeviceInfo,
+} from './presentation';
 
 interface Props { user: { display_name: string; employee_no: string }; requestId: string; navigate?: (path: string) => void }
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export function CliAuthorizePage({ user, requestId, navigate }: Props) {
   const validId = uuid.test(requestId);
   const [device, setDevice] = useState<DeviceInfo>();
   const [scopes, setScopes] = useState<string[]>([]);
+  const [search, setSearch] = useState('');
   const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
   const [now, setNow] = useState(Date.now);
+
   useEffect(() => {
     if (!validId) return;
     const controller = new AbortController();
@@ -25,17 +35,62 @@ export function CliAuthorizePage({ user, requestId, navigate }: Props) {
     }).then(({ data, error: failure, response }) => {
       if (controller.signal.aborted) return;
       if (!response.ok || !data?.ok || !data.data) throw new Error(cliFailure(failure ?? data));
-      setDevice(data.data); setScopes(data.data.scopes); setError(''); setChecked(false);
+      setDevice(data.data); setScopes(data.data.scopes); setError(''); setChecked(false); setSearch('');
     }).catch(() => { if (!controller.signal.aborted) setError('无法读取授权请求，请检查登录状态后重试。'); });
     return () => controller.abort();
   }, [requestId, validId, retry]);
+
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
+
   const expired = device && Date.parse(device.expires_at) <= now;
   const pending = device?.status === 'PENDING' && !expired;
-  const knownScopes = device?.scopes.every(scope => scope in scopeLabels) ?? false;
+
+  const { details, unknownScopes } = useMemo(
+    () => (device ? resolveScopeDetails(device.scopes, device.scope_details) : { details: [], unknownScopes: [] }),
+    [device],
+  );
+  const knownScopes = device ? unknownScopes.length === 0 : false;
+  const hasWriteScope = details.some(item => item.risk !== 'read') || (device?.scopes.some(scope => !scope.endsWith(':read')) ?? false);
+  const hasSessionScope = details.some(item => item.confirmation_mode === 'session');
+
+  const filteredDetails = useMemo(() => {
+    const keyword = search.trim().toLowerCase();
+    if (!keyword) return details;
+    return details.filter(item =>
+      item.label.toLowerCase().includes(keyword) ||
+      item.scope.toLowerCase().includes(keyword) ||
+      item.group_label.toLowerCase().includes(keyword),
+    );
+  }, [details, search]);
+
+  const groups = useMemo(() => groupScopeDetails(filteredDetails), [filteredDetails]);
+  const selectedSet = useMemo(() => new Set(scopes), [scopes]);
+
+  function toggleScope(scope: string, nextChecked: boolean) {
+    setScopes(current => {
+      if (nextChecked) {
+        if (current.includes(scope)) return current;
+        const order = new Map((device?.scopes ?? []).map((item, idx) => [item, idx]));
+        return [...current, scope].sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
+      }
+      return current.filter(item => item !== scope);
+    });
+  }
+
+  function toggleGroup(groupScopes: string[], selectAll: boolean) {
+    setScopes(current => {
+      const next = new Set(current);
+      for (const scope of groupScopes) {
+        if (selectAll) next.add(scope);
+        else next.delete(scope);
+      }
+      return (device?.scopes ?? []).filter(scope => next.has(scope));
+    });
+  }
+
   async function decide(approved: boolean) {
     setBusy(true); setError('');
     try {
@@ -47,6 +102,7 @@ export function CliAuthorizePage({ user, requestId, navigate }: Props) {
     } catch (cause) { setError(`操作失败：${cliErrorMessage(cause)}。请刷新核实请求状态。`); }
     finally { setBusy(false); }
   }
+
   return <ObjectDetailPage
     title="CLI 设备授权"
     description="核对终端申请的操作能力，并通过你的员工身份委托访问 MMOS。"
@@ -66,11 +122,80 @@ export function CliAuthorizePage({ user, requestId, navigate }: Props) {
               { key: 'expires', label: '请求截止时间', children: formatDateTime(device.expires_at) },
             ]} />
             <Alert type="info" title="授权范围：你当前可见的全部对象" description="所选操作始终受你的实时业务权限限制；对象权限变化时同步生效，不按单个项目隔离。委托最长 8 小时，到期需重新授权。" />
-            {device.scopes.some(scope => !scope.endsWith(':read')) && <Alert type="warning" title="写入授权可创建、修改或提交业务数据，请逐项核对所选能力。" />}
+            {hasWriteScope && <Alert type="warning" title="写入授权可创建、修改或提交业务数据，请逐项核对所选能力。" />}
+            {hasSessionScope && <Alert type="warning" title="包含高危敏感操作权限" description="即便授予此权限，执行高危动作时仍必须先生成计划并在 ERP 页面完成二次 Session 确认。" />}
             {pending ? <>
               {!knownScopes && <Alert type="error" title="请求包含当前页面不支持的权限，请拒绝并升级客户端。" />}
-              <Checkbox.Group options={device.scopes.map(scope => ({ label: scopeLabels[scope] ?? scope, value: scope }))}
-                value={scopes} onChange={setScopes} disabled={busy} />
+              {details.length >= 6 && (
+                <Input.Search
+                  allowClear
+                  value={search}
+                  onChange={event => setSearch(event.target.value)}
+                  placeholder="按业务域、中文名称或权限标识筛选"
+                  aria-label="筛选申请权限"
+                />
+              )}
+              <Collapse
+                key={groups.map(group => group.group).join(',')}
+                defaultActiveKey={groups.map(group => group.group)}
+                items={groups.map(bucket => {
+                  const groupScopeKeys = bucket.items.map(item => item.scope);
+                  const selectedInGroup = groupScopeKeys.filter(scope => selectedSet.has(scope)).length;
+                  const allSelected = selectedInGroup === groupScopeKeys.length;
+                  const hasGroupSession = bucket.items.some(item => item.confirmation_mode === 'session');
+                  const hasGroupWrite = bucket.items.some(item => item.risk !== 'read');
+                  return {
+                    key: bucket.group,
+                    label: (
+                      <Space wrap size={8}>
+                        <Typography.Text strong>{bucket.group_label}</Typography.Text>
+                        <Typography.Text type="secondary">已选 {selectedInGroup}/{groupScopeKeys.length}</Typography.Text>
+                        {hasGroupSession ? <Tag color="red">含高危确认项</Tag> : hasGroupWrite ? <Tag color="orange">含写入</Tag> : <Tag color="blue">仅只读</Tag>}
+                      </Space>
+                    ),
+                    extra: (
+                      <Button
+                        size="small"
+                        type="link"
+                        disabled={busy}
+                        onClick={event => {
+                          event.stopPropagation();
+                          toggleGroup(groupScopeKeys, !allSelected);
+                        }}
+                      >
+                        {allSelected ? '取消本组' : '全选本组'}
+                      </Button>
+                    ),
+                    children: (
+                      <Space orientation="vertical" size={8} style={{ width: '100%' }}>
+                        {bucket.items.map(item => {
+                          const riskTag = scopeRiskTag(item);
+                          return (
+                            <div
+                              key={item.scope}
+                              style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}
+                            >
+                              <Checkbox
+                                checked={selectedSet.has(item.scope)}
+                                disabled={busy}
+                                onChange={event => toggleScope(item.scope, event.target.checked)}
+                              >
+                                {item.label}
+                              </Checkbox>
+                              <Space size={4} wrap>
+                                <Tag color={riskTag.color}>{riskTag.text}</Tag>
+                                <Typography.Text type="secondary" code style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
+                                  {item.scope}
+                                </Typography.Text>
+                              </Space>
+                            </div>
+                          );
+                        })}
+                      </Space>
+                    ),
+                  };
+                })}
+              />
               <Checkbox checked={checked} onChange={event => setChecked(event.target.checked)} disabled={busy}>我已核对终端中的确认码一致</Checkbox>
               <Space wrap>
                 <Button type="primary" disabled={!checked || scopes.length === 0 || !knownScopes} loading={busy} onClick={() => void decide(true)}>允许授权</Button>

@@ -4,7 +4,7 @@ import { ObjectDetailPage } from '@mmos/ui';
 import { erpApi } from '../../shared/api/client';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { spaLinkProps } from '../../shared/navigation/spaLink';
-import { cliErrorMessage, cliFailure, scopeLabels, type GrantInfo } from './presentation';
+import { cliErrorMessage, cliFailure, formatGrantScopes, type GrantInfo } from './presentation';
 
 export function CliDevicesPage({ navigate }: { navigate?: (path: string) => void } = {}) {
   const [items, setItems] = useState<GrantInfo[]>([]);
@@ -58,7 +58,7 @@ export function CliDevicesPage({ navigate }: { navigate?: (path: string) => void
         <Table<GrantInfo> rowKey="id" dataSource={items} loading={loading} scroll={{ x: 700 }} pagination={{ pageSize: 10 }}
           locale={{ emptyText: '暂无 CLI 委托，请从终端发起登录。' }} columns={[
             { title: '终端', dataIndex: 'device_name' },
-            { title: '允许操作', dataIndex: 'scopes', render: (scopes: string[]) => scopes.map(scope => scopeLabels[scope] ?? scope).join('、') },
+            { title: '允许操作', dataIndex: 'scopes', render: (scopes: string[], row: GrantInfo) => formatGrantScopes(scopes, row.scope_details) },
             { title: '到期时间', dataIndex: 'expires_at', render: (value: string) => formatDateTime(value) },
             { title: '状态', render: (_, row) => row.revoked_at ? '已撤销' : active(row) ? '有效' : '已过期' },
             { title: '操作', render: (_, row) => (

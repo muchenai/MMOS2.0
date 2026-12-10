@@ -11,12 +11,12 @@ from ninja.errors import HttpError
 from pydantic import ValidationError
 
 from erp_server.cli import CliError
-from modules.annotation import services as annotation
 from modules.audit.services import cli_audit_context, record_security_event
 from modules.iam.services import cli_validate_grant
 
 from .executions import current_result, validate_key
 from .models import CommandExecution, CommandPlan
+from .registry import all_command_specs, domain_adapter_for_spec
 
 
 def digest(value):
@@ -26,18 +26,10 @@ def digest(value):
 
 
 def domain_adapter(command_id):
-    from modules.approval import services as approval
-
-    if command_id in {
-        spec.command_id for spec in approval.cli_operations() if spec.confirmation_mode == "session"
-    }:
-        return approval
-    if any(
-        spec.command_id == command_id and spec.confirmation_mode == "session"
-        for spec in annotation.cli_operations()
-    ):
-        return annotation
-    raise CliError("COMMAND_NOT_ENABLED", 409)
+    spec = all_command_specs().get(command_id)
+    if spec is None or spec.confirmation_mode != "session":
+        raise CliError("COMMAND_NOT_ENABLED", 409)
+    return domain_adapter_for_spec(spec, required_method="cli_sensitive_preview")
 
 
 def operation(request, command_id):
@@ -151,8 +143,9 @@ def get_plan(request, plan_id):
     if plan.grant_id != request.auth.pk:
         raise CliError("UNKNOWN_PLAN", 404)
     adapter = domain_adapter(plan.command_id)
-    if adapter is annotation:
-        adapter.cli_sensitive_authorize_plan(
+    authorize = getattr(adapter, "cli_sensitive_authorize_plan", None)
+    if callable(authorize):
+        authorize(
             request.auth.actor, plan.command_id, plan.canonical_params, plan.bindings, plan.impact
         )
     else:

@@ -2,6 +2,7 @@
 
 from .adapters import trial_resource_capabilities
 from .cli import cli_download as cli_download
+from .cli import cli_download_command as cli_download_command
 from .cli import cli_operations as cli_operations
 from .cli import cli_read as cli_read
 from .dto.finance_approval_source import FinanceApprovalSource, FinanceApprovalSourceError
@@ -1128,13 +1129,38 @@ def cli_upload_file(actor, **data):
     return execute(actor, **data)
 
 
+def cli_upload_command(
+    actor,
+    command_id,
+    arguments,
+    *,
+    idempotency_key,
+    operation_revision,
+    upload,
+    grant_id,
+    request_id,
+):
+    if command_id == "file.upload":
+        return cli_upload_file(
+            actor,
+            project_id=arguments["project_id"],
+            purpose=arguments["purpose"],
+            idempotency_key=idempotency_key,
+            operation_revision=operation_revision,
+            upload=upload,
+            grant_id=grant_id,
+            request_id=request_id,
+        )
+    raise ValueError("Unknown CLI integration upload operation")
+
+
 def cli_upload_result(actor, idempotency_key):
     from .use_cases.cli_files import cli_upload_result as execute
 
     return execute(actor, idempotency_key)
 
 
-__all__ += ["cli_upload_file", "cli_upload_result"]
+__all__ += ["cli_upload_file", "cli_upload_command", "cli_upload_result"]
 
 
 def discover_cli_file_cleanup_candidates(**options):

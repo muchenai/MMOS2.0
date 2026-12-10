@@ -10,7 +10,8 @@
     "prepack": "pnpm build",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint . --max-warnings 0",
-    "test": "pnpm build && vitest run"
+    "test": "pnpm build && vitest run",
+    "test:portable": "pnpm build && vitest run --exclude tests/auth.test.ts --exclude tests/integration.test.ts"
   },
   "devDependencies": {
     "@mmos/api-client": "workspace:*",

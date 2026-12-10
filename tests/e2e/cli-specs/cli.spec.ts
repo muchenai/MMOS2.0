@@ -35,6 +35,8 @@ test('terminal pairing, employee consent, real queries and immediate revoke', as
   await expect(page.getByText('cli-browser-test', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '允许授权' })).toBeDisabled();
   await expect(page.getByText('写入授权可创建、修改或提交业务数据，请逐项核对所选能力。')).toHaveCount(0);
+  await expect(page.getByText('项目经营', { exact: true })).toBeVisible();
+  await expect(page.getByText('审批待办', { exact: true })).toBeVisible();
   mkdirSync('../../scratch/cli', { recursive: true });
   for (const width of [1440, 768, 390]) {
     await page.setViewportSize({ width, height: 900 });
@@ -54,6 +56,7 @@ test('terminal pairing, employee consent, real queries and immediate revoke', as
   await page.goto('/cli/devices');
   await expect(page.getByRole('heading', { name: '我的 CLI 委托' })).toBeVisible();
   await page.getByRole('button', { name: /^撤销 / }).first().click();
+  await page.getByRole('button', { name: '确认撤销' }).click();
   await expect(page.getByText('已撤销', { exact: true })).toBeVisible();
   const rejected = spawnSync(process.execPath, [executable, 'project', 'list'], {
     env: process.env, encoding: 'utf8', timeout: 35_000,
@@ -113,6 +116,7 @@ test('terminal pairing, employee consent, real queries and immediate revoke', as
   expect(cli(['requirement','get','--id',String(created.id)]).version).toBe(updated.version);
   await page.goto('/cli/devices');
   await page.getByRole('button',{name:/^撤销 /}).first().click();
+  await page.getByRole('button',{name:'确认撤销'}).click();
   await expect(page.getByRole('button',{name:/^撤销 /}).first()).toBeDisabled();
   const denied = spawnSync(process.execPath,[executable,'operation','result','--command-id','requirement.create','--idempotency-key','browser-create-1'],{env:process.env,encoding:'utf8',timeout:35000});
   expect(denied.status).toBe(3);
@@ -272,6 +276,7 @@ test('finance CLI plan, GET, Session confirmation, execute and result', async ({
   cli(['auth', 'wait', '--request-id', login.request_id]);
   const input = resolve('../../scratch/cli/finance-plan.json');
   writeFileSync(input, JSON.stringify({ business_date: fixture.finance_date, payer: '客户', summary: '到账',
+    bank_account_id: fixture.finance_bank_account_id,
     income: '1.00', allocations: [{ receivable_id: fixture.finance_receivable_id, amount: '1.00' }] }));
   const planned = spawnSync(process.execPath, [executable, 'operation', 'plan', '--command-id', command, '--data', `@${input}`],
     { env: process.env, encoding: 'utf8', timeout: 35000 });

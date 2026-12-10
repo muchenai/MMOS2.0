@@ -24,12 +24,12 @@ router = Router(tags=["iam-cli"])
 
 class DeviceInput(StrictSchema):
     device_name: Annotated[str, Field(min_length=1, max_length=100)]
-    scopes: Annotated[list[str], Field(min_length=1, max_length=len(services.CLI_SCOPES))]
+    scopes: Annotated[list[str], Field(min_length=1, max_length=512)]
 
 
 class ConsentInput(StrictSchema):
     approved: bool
-    scopes: Annotated[list[str], Field(max_length=len(services.CLI_SCOPES))]
+    scopes: Annotated[list[str], Field(max_length=512)]
 
 
 class DeviceSecret(StrictSchema):

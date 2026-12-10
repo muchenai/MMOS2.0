@@ -9,7 +9,9 @@
       ],
       "command_id": "requirement.create",
       "confirmation_mode": "none",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "project",
       "http_reference": "POST /api/v1/annotation-projects/requirements",
       "idempotency_key_schema": {
         "maxLength": 128,
@@ -569,7 +571,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "write",
-      "scope": "requirement:write"
+      "scope": "requirement:write",
+      "title_zh": "创建和修改需求、承接需求"
     },
     {
       "audit_action": "cli_command",
@@ -580,7 +583,9 @@
       ],
       "command_id": "requirement.update",
       "confirmation_mode": "none",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "project",
       "http_reference": "PATCH /api/v1/annotation-projects/requirements/{requirement_id}",
       "idempotency_key_schema": {
         "maxLength": 128,
@@ -1159,7 +1164,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "write",
-      "scope": "requirement:write"
+      "scope": "requirement:write",
+      "title_zh": "创建和修改需求、承接需求"
     },
     {
       "audit_action": "cli_command",
@@ -1170,7 +1176,9 @@
       ],
       "command_id": "requirement.submit",
       "confirmation_mode": "none",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "project",
       "http_reference": "POST /api/v1/annotation-projects/requirements/{requirement_id}/submit",
       "idempotency_key_schema": {
         "maxLength": 128,
@@ -1527,7 +1535,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "write",
-      "scope": "requirement:submit"
+      "scope": "requirement:submit",
+      "title_zh": "提交需求"
     },
     {
       "audit_action": "cli_command",
@@ -1538,11 +1547,13 @@
       ],
       "command_id": "requirement.claim",
       "confirmation_mode": "none",
+      "domain": "annotation",
       "domain_idempotency_key": {
         "mapping": "identity",
         "must_match": true,
         "parameter": "idempotency_key"
       },
+      "group": "project",
       "http_reference": "POST /api/v1/annotation-projects/requirements/{requirement_id}/claim",
       "idempotency_key_schema": {
         "maxLength": 128,
@@ -4050,7 +4061,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "write",
-      "scope": "requirement:write"
+      "scope": "requirement:write",
+      "title_zh": "创建和修改需求、承接需求"
     },
     {
       "audit_action": "cli_command",
@@ -4061,7 +4073,9 @@
       ],
       "command_id": "application.update",
       "confirmation_mode": "none",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "project",
       "http_reference": "PATCH /api/v1/annotation-projects/applications/{application_id}",
       "idempotency_key_schema": {
         "maxLength": 128,
@@ -6763,7 +6777,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "write",
-      "scope": "application:write"
+      "scope": "application:write",
+      "title_zh": "修改和撤回立项申请"
     },
     {
       "audit_action": "cli_command",
@@ -6774,7 +6789,9 @@
       ],
       "command_id": "application.submit",
       "confirmation_mode": "none",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "project",
       "http_reference": "POST /api/v1/annotation-projects/applications/{application_id}/submit",
       "idempotency_key_schema": {
         "maxLength": 128,
@@ -9275,7 +9292,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "write",
-      "scope": "application:submit"
+      "scope": "application:submit",
+      "title_zh": "提交立项申请"
     },
     {
       "audit_action": "cli_command",
@@ -9286,7 +9304,9 @@
       ],
       "command_id": "application.withdraw",
       "confirmation_mode": "none",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "project",
       "http_reference": "POST /api/v1/annotation-projects/applications/{application_id}/withdraw",
       "idempotency_key_schema": {
         "maxLength": 128,
@@ -11794,7 +11814,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "write",
-      "scope": "application:write"
+      "scope": "application:write",
+      "title_zh": "修改和撤回立项申请"
     },
     {
       "audit_action": "cli_command",
@@ -11805,11 +11826,13 @@
       ],
       "command_id": "quotation.create",
       "confirmation_mode": "none",
+      "domain": "annotation",
       "domain_idempotency_key": {
         "mapping": "identity",
         "must_match": true,
         "parameter": "idempotency_key"
       },
+      "group": "project",
       "http_reference": "POST /api/v1/annotation-projects/quotations",
       "idempotency_key_schema": {
         "maxLength": 128,
@@ -13326,7 +13349,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "write",
-      "scope": "quotation:write"
+      "scope": "quotation:write",
+      "title_zh": "创建和修改报价"
     },
     {
       "audit_action": "cli_command",
@@ -13337,7 +13361,9 @@
       ],
       "command_id": "quotation.update",
       "confirmation_mode": "none",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "project",
       "http_reference": "PATCH /api/v1/annotation-projects/quotations/{quote_id}",
       "idempotency_key_schema": {
         "maxLength": 128,
@@ -14869,7 +14895,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "write",
-      "scope": "quotation:write"
+      "scope": "quotation:write",
+      "title_zh": "创建和修改报价"
     },
     {
       "audit_action": "cli_command",
@@ -14880,11 +14907,13 @@
       ],
       "command_id": "quotation.submit",
       "confirmation_mode": "none",
+      "domain": "annotation",
       "domain_idempotency_key": {
         "mapping": "identity",
         "must_match": true,
         "parameter": "idempotency_key"
       },
+      "group": "project",
       "http_reference": "POST /api/v1/annotation-projects/quotations/{quote_id}/submit",
       "idempotency_key_schema": {
         "maxLength": 128,
@@ -16336,7 +16365,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "write",
-      "scope": "quotation:submit"
+      "scope": "quotation:submit",
+      "title_zh": "提交报价"
     },
     {
       "audit_action": "cli_command",
@@ -16347,11 +16377,13 @@
       ],
       "command_id": "acceptance.create",
       "confirmation_mode": "none",
+      "domain": "annotation",
       "domain_idempotency_key": {
         "mapping": "identity",
         "must_match": true,
         "parameter": "idempotency_key"
       },
+      "group": "project",
       "http_reference": "POST /api/v1/annotation-projects/acceptances",
       "idempotency_key_schema": {
         "maxLength": 64,
@@ -17807,7 +17839,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "write",
-      "scope": "acceptance:write"
+      "scope": "acceptance:write",
+      "title_zh": "创建、修改和撤回验收"
     },
     {
       "audit_action": "cli_command",
@@ -17818,7 +17851,9 @@
       ],
       "command_id": "acceptance.update",
       "confirmation_mode": "none",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "project",
       "http_reference": "PATCH /api/v1/annotation-projects/acceptances/{acceptance_id}",
       "idempotency_key_schema": {
         "maxLength": 128,
@@ -19273,7 +19308,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "write",
-      "scope": "acceptance:write"
+      "scope": "acceptance:write",
+      "title_zh": "创建、修改和撤回验收"
     },
     {
       "audit_action": "cli_command",
@@ -19284,7 +19320,9 @@
       ],
       "command_id": "acceptance.submit",
       "confirmation_mode": "none",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "project",
       "http_reference": "POST /api/v1/annotation-projects/acceptances/{acceptance_id}/submit",
       "idempotency_key_schema": {
         "maxLength": 128,
@@ -20586,7 +20624,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "write",
-      "scope": "acceptance:submit"
+      "scope": "acceptance:submit",
+      "title_zh": "提交验收"
     },
     {
       "audit_action": "cli_command",
@@ -20597,7 +20636,9 @@
       ],
       "command_id": "acceptance.withdraw",
       "confirmation_mode": "none",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "project",
       "http_reference": "POST /api/v1/annotation-projects/acceptances/{acceptance_id}/withdraw",
       "idempotency_key_schema": {
         "maxLength": 128,
@@ -21899,7 +21940,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "write",
-      "scope": "acceptance:write"
+      "scope": "acceptance:write",
+      "title_zh": "创建、修改和撤回验收"
     },
     {
       "audit_action": "cli_command",
@@ -21910,7 +21952,9 @@
       ],
       "command_id": "project.update",
       "confirmation_mode": "none",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "project",
       "http_reference": "PATCH /api/v1/annotation-projects/projects/{project_id}",
       "idempotency_key_schema": {
         "maxLength": 128,
@@ -22229,7 +22273,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "write",
-      "scope": "project:write"
+      "scope": "project:write",
+      "title_zh": "修改项目基础资料和进展"
     },
     {
       "audit_action": "cli_command",
@@ -22240,7 +22285,9 @@
       ],
       "command_id": "requirement.options",
       "confirmation_mode": "none",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "project",
       "http_reference": "GET /api/v1/annotation-projects/options/customers",
       "idempotency_key_schema": null,
       "idempotency_mode": "none",
@@ -22345,7 +22392,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "read",
-      "scope": "requirement:read"
+      "scope": "requirement:read",
+      "title_zh": "读取需求"
     },
     {
       "audit_action": "cli_command",
@@ -22356,7 +22404,9 @@
       ],
       "command_id": "requirement.unpublish",
       "confirmation_mode": "session",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "project",
       "http_reference": "POST /api/v1/annotation-projects/requirements/{requirement_id}/unpublish",
       "idempotency_key_schema": {
         "maxLength": 128,
@@ -22719,7 +22769,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "write",
-      "scope": "requirement:unpublish"
+      "scope": "requirement:unpublish",
+      "title_zh": "下架需求"
     },
     {
       "audit_action": "cli_command",
@@ -22730,7 +22781,9 @@
       ],
       "command_id": "application.direct-initiate",
       "confirmation_mode": "session",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "project",
       "http_reference": "POST /api/v1/annotation-projects/applications/{application_id}/direct-initiate",
       "idempotency_key_schema": {
         "maxLength": 128,
@@ -25231,7 +25284,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "write",
-      "scope": "application:direct-initiate"
+      "scope": "application:direct-initiate",
+      "title_zh": "直接立项"
     },
     {
       "audit_action": "cli_command",
@@ -25242,7 +25296,9 @@
       ],
       "command_id": "project.reassign",
       "confirmation_mode": "session",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "project",
       "http_reference": "POST /api/v1/annotation-projects/projects/{project_id}/reassign",
       "idempotency_key_schema": {
         "maxLength": 128,
@@ -25322,7 +25378,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "write",
-      "scope": "project:reassign"
+      "scope": "project:reassign",
+      "title_zh": "改派项目经理"
     },
     {
       "audit_action": "cli_command",
@@ -25333,11 +25390,13 @@
       ],
       "command_id": "trial.result",
       "confirmation_mode": "session",
+      "domain": "annotation",
       "domain_idempotency_key": {
         "mapping": "sha256(command_id + ':' + outer_key)",
         "must_match": true,
         "parameter": "idempotency_key"
       },
+      "group": "project",
       "http_reference": "POST /api/v1/annotation-projects/trials/{trial_id}/result",
       "idempotency_key_schema": {
         "maxLength": 128,
@@ -25700,7 +25759,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "write",
-      "scope": "trial:result"
+      "scope": "trial:result",
+      "title_zh": "登记试标结果"
     },
     {
       "audit_action": "cli_command",
@@ -25712,7 +25772,9 @@
       ],
       "command_id": "settlement.billing-request.complete-zero",
       "confirmation_mode": "session",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "settlement",
       "http_reference": "POST /api/v1/annotation-projects/billing-requests/{request_id}/complete-zero",
       "idempotency_key_schema": {
         "maxLength": 128,
@@ -26131,7 +26193,8 @@
       "reason": "请通过 PMO 开票申请办理",
       "reason_code": "BILLING_APPLICATION_REQUIRED",
       "risk": "write",
-      "scope": "settlement:billing-request:complete-zero"
+      "scope": "settlement:billing-request:complete-zero",
+      "title_zh": "完成单项零额开票"
     },
     {
       "audit_action": "cli_command",
@@ -26143,11 +26206,13 @@
       ],
       "command_id": "project.delivery.pause",
       "confirmation_mode": "session",
+      "domain": "annotation",
       "domain_idempotency_key": {
         "mapping": "sha256(command_id + ':' + outer_key)",
         "must_match": true,
         "parameter": "idempotency_key"
       },
+      "group": "project",
       "http_reference": "POST /api/v1/annotation-projects/projects/{project_id}/delivery-action",
       "idempotency_key_schema": {
         "maxLength": 128,
@@ -26225,7 +26290,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "write",
-      "scope": "project:delivery:pause"
+      "scope": "project:delivery:pause",
+      "title_zh": "暂停项目"
     },
     {
       "audit_action": "cli_command",
@@ -26237,11 +26303,13 @@
       ],
       "command_id": "project.delivery.resume",
       "confirmation_mode": "session",
+      "domain": "annotation",
       "domain_idempotency_key": {
         "mapping": "sha256(command_id + ':' + outer_key)",
         "must_match": true,
         "parameter": "idempotency_key"
       },
+      "group": "project",
       "http_reference": "POST /api/v1/annotation-projects/projects/{project_id}/delivery-action",
       "idempotency_key_schema": {
         "maxLength": 128,
@@ -26319,7 +26387,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "write",
-      "scope": "project:delivery:resume"
+      "scope": "project:delivery:resume",
+      "title_zh": "恢复项目"
     },
     {
       "audit_action": "cli_command",
@@ -26331,11 +26400,13 @@
       ],
       "command_id": "project.delivery.confirm-operating",
       "confirmation_mode": "session",
+      "domain": "annotation",
       "domain_idempotency_key": {
         "mapping": "sha256(command_id + ':' + outer_key)",
         "must_match": true,
         "parameter": "idempotency_key"
       },
+      "group": "project",
       "http_reference": "POST /api/v1/annotation-projects/projects/{project_id}/delivery-action",
       "idempotency_key_schema": {
         "maxLength": 128,
@@ -26413,7 +26484,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "write",
-      "scope": "project:delivery:confirm-operating"
+      "scope": "project:delivery:confirm-operating",
+      "title_zh": "确认项目运营"
     },
     {
       "audit_action": "cli_command",
@@ -26425,7 +26497,9 @@
       ],
       "command_id": "settlement.receipt.create",
       "confirmation_mode": "session",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "settlement",
       "http_reference": "",
       "idempotency_key_schema": null,
       "idempotency_mode": "none",
@@ -26446,7 +26520,8 @@
       "reason": "旧回款登记已停用，请使用 settlement.income.create 或 settlement.invoice.register-receipt，资金流水使用 cash_entry_id",
       "reason_code": "LEGACY_RECEIPT_REPLACED",
       "risk": "write",
-      "scope": "settlement:receipt:create"
+      "scope": "settlement:receipt:create",
+      "title_zh": "旧回款登记（已停用）"
     },
     {
       "audit_action": "cli_command",
@@ -26458,7 +26533,9 @@
       ],
       "command_id": "settlement.receipt.allocate",
       "confirmation_mode": "session",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "settlement",
       "http_reference": "",
       "idempotency_key_schema": null,
       "idempotency_mode": "none",
@@ -26479,7 +26556,8 @@
       "reason": "旧回款分配已停用，请使用 settlement.income.allocate 并提供 cash_entry_id",
       "reason_code": "LEGACY_RECEIPT_REPLACED",
       "risk": "write",
-      "scope": "settlement:receipt:allocate"
+      "scope": "settlement:receipt:allocate",
+      "title_zh": "旧回款分配（已停用）"
     },
     {
       "audit_action": "cli_command",
@@ -26491,7 +26569,9 @@
       ],
       "command_id": "settlement.receipt.reverse",
       "confirmation_mode": "session",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "settlement",
       "http_reference": "",
       "idempotency_key_schema": null,
       "idempotency_mode": "none",
@@ -26512,7 +26592,8 @@
       "reason": "当前尚无回款冲销业务能力",
       "reason_code": "BUSINESS_OPERATION_UNAVAILABLE",
       "risk": "write",
-      "scope": "settlement:receipt:reverse"
+      "scope": "settlement:receipt:reverse",
+      "title_zh": "回款冲销（未开放）"
     },
     {
       "audit_action": "cli_command",
@@ -26524,7 +26605,9 @@
       ],
       "command_id": "settlement.allocation.reverse",
       "confirmation_mode": "session",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "settlement",
       "http_reference": "",
       "idempotency_key_schema": null,
       "idempotency_mode": "none",
@@ -26545,7 +26628,8 @@
       "reason": "当前尚无分配冲销业务能力",
       "reason_code": "BUSINESS_OPERATION_UNAVAILABLE",
       "risk": "write",
-      "scope": "settlement:allocation:reverse"
+      "scope": "settlement:allocation:reverse",
+      "title_zh": "分配冲销（未开放）"
     },
     {
       "audit_action": "cli_command",
@@ -26557,11 +26641,13 @@
       ],
       "command_id": "settlement.invoice.create",
       "confirmation_mode": "session",
+      "domain": "annotation",
       "domain_idempotency_key": {
         "mapping": "sha256-command-actor-key-v1",
         "must_match": true,
         "parameter": "idempotency_key"
       },
+      "group": "settlement",
       "http_reference": "POST /api/v1/annotation-projects/settlement/invoices",
       "idempotency_key_schema": {
         "maxLength": 128,
@@ -27495,7 +27581,8 @@
       "reason": "请通过 PMO 开票申请办理",
       "reason_code": "BILLING_APPLICATION_REQUIRED",
       "risk": "write",
-      "scope": "settlement:invoice:create"
+      "scope": "settlement:invoice:create",
+      "title_zh": "创建旧版项目发票"
     },
     {
       "audit_action": "cli_command",
@@ -27507,11 +27594,13 @@
       ],
       "command_id": "settlement.group-invoice.create",
       "confirmation_mode": "session",
+      "domain": "annotation",
       "domain_idempotency_key": {
         "mapping": "sha256-command-actor-key-v1",
         "must_match": true,
         "parameter": "idempotency_key"
       },
+      "group": "settlement",
       "http_reference": "POST /api/v1/annotation-projects/settlement/invoices/from-group",
       "idempotency_key_schema": {
         "maxLength": 128,
@@ -28497,7 +28586,8 @@
       "reason": "请通过 PMO 开票申请办理",
       "reason_code": "BILLING_APPLICATION_REQUIRED",
       "risk": "write",
-      "scope": "settlement:group-invoice:create"
+      "scope": "settlement:group-invoice:create",
+      "title_zh": "创建验收组发票"
     },
     {
       "audit_action": "cli_command",
@@ -28509,7 +28599,9 @@
       ],
       "command_id": "settlement.invoice.reverse",
       "confirmation_mode": "session",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "settlement",
       "http_reference": "POST /api/v1/annotation-projects/settlement/invoices/{invoice_id}/reverse",
       "idempotency_key_schema": {
         "maxLength": 128,
@@ -29331,7 +29423,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "write",
-      "scope": "settlement:invoice:reverse"
+      "scope": "settlement:invoice:reverse",
+      "title_zh": "冲销发票"
     },
     {
       "audit_action": "cli_command",
@@ -29343,11 +29436,13 @@
       ],
       "command_id": "settlement.invoice.register-receipt",
       "confirmation_mode": "session",
+      "domain": "annotation",
       "domain_idempotency_key": {
         "mapping": "sha256-command-actor-key-v1",
         "must_match": true,
         "parameter": "idempotency_key"
       },
+      "group": "settlement",
       "http_reference": "POST /api/v1/annotation-projects/settlement/invoices/{invoice_id}/receipts",
       "idempotency_key_schema": {
         "maxLength": 128,
@@ -30223,7 +30318,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "write",
-      "scope": "settlement:invoice:register-receipt"
+      "scope": "settlement:invoice:register-receipt",
+      "title_zh": "登记累计回款"
     },
     {
       "audit_action": "cli_command",
@@ -30235,11 +30331,13 @@
       ],
       "command_id": "settlement.income.create",
       "confirmation_mode": "session",
+      "domain": "annotation",
       "domain_idempotency_key": {
         "mapping": "sha256-command-actor-key-v1",
         "must_match": true,
         "parameter": "idempotency_key"
       },
+      "group": "settlement",
       "http_reference": "POST /api/v1/annotation-projects/cash-journal",
       "idempotency_key_schema": {
         "maxLength": 128,
@@ -30497,7 +30595,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "write",
-      "scope": "settlement:income:create"
+      "scope": "settlement:income:create",
+      "title_zh": "登记实际收入"
     },
     {
       "audit_action": "cli_command",
@@ -30509,11 +30608,13 @@
       ],
       "command_id": "settlement.income.allocate",
       "confirmation_mode": "session",
+      "domain": "annotation",
       "domain_idempotency_key": {
         "mapping": "sha256-command-actor-key-v1",
         "must_match": true,
         "parameter": "idempotency_key"
       },
+      "group": "settlement",
       "http_reference": "POST /api/v1/annotation-projects/cash-journal/{entry_id}/allocations",
       "idempotency_key_schema": {
         "maxLength": 128,
@@ -30734,7 +30835,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "write",
-      "scope": "settlement:income:allocate"
+      "scope": "settlement:income:allocate",
+      "title_zh": "追加收入分配"
     },
     {
       "audit_action": "cli_command",
@@ -30746,7 +30848,9 @@
       ],
       "command_id": "settlement.group.complete-zero",
       "confirmation_mode": "session",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "settlement",
       "http_reference": "POST /api/v1/annotation-projects/finance-groups/{group_id}/complete-zero",
       "idempotency_key_schema": {
         "maxLength": 128,
@@ -30808,7 +30912,8 @@
       "reason": "请通过 PMO 开票申请办理",
       "reason_code": "BILLING_APPLICATION_REQUIRED",
       "risk": "write",
-      "scope": "settlement:group:complete-zero"
+      "scope": "settlement:group:complete-zero",
+      "title_zh": "完成全组零额开票"
     },
     {
       "audit_action": "cli_command",
@@ -30819,7 +30924,9 @@
       ],
       "command_id": "project.list",
       "confirmation_mode": "none",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "project",
       "http_reference": "GET /api/v1/annotation-projects/projects",
       "idempotency_key_schema": null,
       "idempotency_mode": "none",
@@ -31037,7 +31144,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "read",
-      "scope": "project:read"
+      "scope": "project:read",
+      "title_zh": "读取项目"
     },
     {
       "audit_action": "cli_command",
@@ -31048,7 +31156,9 @@
       ],
       "command_id": "project.get",
       "confirmation_mode": "none",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "project",
       "http_reference": "GET /api/v1/annotation-projects/projects/{project_id}",
       "idempotency_key_schema": null,
       "idempotency_mode": "none",
@@ -31206,7 +31316,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "read",
-      "scope": "project:read"
+      "scope": "project:read",
+      "title_zh": "读取项目"
     },
     {
       "audit_action": "cli_command",
@@ -31217,7 +31328,9 @@
       ],
       "command_id": "quotation.context",
       "confirmation_mode": "none",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "project",
       "http_reference": "GET /api/v1/annotation-projects/projects/{project_id}/quotation-context",
       "idempotency_key_schema": null,
       "idempotency_mode": "none",
@@ -31511,7 +31624,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "read",
-      "scope": "quotation:read"
+      "scope": "quotation:read",
+      "title_zh": "读取报价"
     },
     {
       "audit_action": "cli_command",
@@ -31522,7 +31636,9 @@
       ],
       "command_id": "requirement.list",
       "confirmation_mode": "none",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "project",
       "http_reference": "GET /api/v1/annotation-projects/requirements",
       "idempotency_key_schema": null,
       "idempotency_mode": "none",
@@ -31750,7 +31866,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "read",
-      "scope": "requirement:read"
+      "scope": "requirement:read",
+      "title_zh": "读取需求"
     },
     {
       "audit_action": "cli_command",
@@ -31761,7 +31878,9 @@
       ],
       "command_id": "requirement.available",
       "confirmation_mode": "none",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "project",
       "http_reference": "GET /api/v1/annotation-projects/requirements/available",
       "idempotency_key_schema": null,
       "idempotency_mode": "none",
@@ -31969,7 +32088,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "read",
-      "scope": "requirement:read"
+      "scope": "requirement:read",
+      "title_zh": "读取需求"
     },
     {
       "audit_action": "cli_command",
@@ -31980,7 +32100,9 @@
       ],
       "command_id": "requirement.get",
       "confirmation_mode": "none",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "project",
       "http_reference": "GET /api/v1/annotation-projects/requirements/{id}",
       "idempotency_key_schema": null,
       "idempotency_mode": "none",
@@ -32326,7 +32448,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "read",
-      "scope": "requirement:read"
+      "scope": "requirement:read",
+      "title_zh": "读取需求"
     },
     {
       "audit_action": "cli_command",
@@ -32337,7 +32460,9 @@
       ],
       "command_id": "application.list",
       "confirmation_mode": "none",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "project",
       "http_reference": "GET /api/v1/annotation-projects/applications",
       "idempotency_key_schema": null,
       "idempotency_mode": "none",
@@ -34917,7 +35042,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "read",
-      "scope": "application:read"
+      "scope": "application:read",
+      "title_zh": "读取立项申请"
     },
     {
       "audit_action": "cli_command",
@@ -34928,7 +35054,9 @@
       ],
       "command_id": "application.get",
       "confirmation_mode": "none",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "project",
       "http_reference": "GET /api/v1/annotation-projects/applications/{id}",
       "idempotency_key_schema": null,
       "idempotency_mode": "none",
@@ -37418,7 +37546,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "read",
-      "scope": "application:read"
+      "scope": "application:read",
+      "title_zh": "读取立项申请"
     },
     {
       "audit_action": "cli_command",
@@ -37429,7 +37558,9 @@
       ],
       "command_id": "application.summary",
       "confirmation_mode": "none",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "project",
       "http_reference": "GET /api/v1/annotation-projects/applications/summary",
       "idempotency_key_schema": null,
       "idempotency_mode": "none",
@@ -37480,7 +37611,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "read",
-      "scope": "application:read"
+      "scope": "application:read",
+      "title_zh": "读取立项申请"
     },
     {
       "audit_action": "cli_command",
@@ -37491,7 +37623,9 @@
       ],
       "command_id": "project.history",
       "confirmation_mode": "none",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "project",
       "http_reference": "GET /api/v1/annotation-projects/projects/{id}/history",
       "idempotency_key_schema": null,
       "idempotency_mode": "none",
@@ -40457,7 +40591,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "read",
-      "scope": "project:read"
+      "scope": "project:read",
+      "title_zh": "读取项目"
     },
     {
       "audit_action": "cli_command",
@@ -40468,7 +40603,9 @@
       ],
       "command_id": "project.summary",
       "confirmation_mode": "none",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "project",
       "http_reference": "GET /api/v1/annotation-projects/projects/overview-summary",
       "idempotency_key_schema": null,
       "idempotency_mode": "none",
@@ -40586,7 +40723,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "read",
-      "scope": "project:read"
+      "scope": "project:read",
+      "title_zh": "读取项目"
     },
     {
       "audit_action": "cli_command",
@@ -40597,7 +40735,9 @@
       ],
       "command_id": "trial.list",
       "confirmation_mode": "none",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "project",
       "http_reference": "GET /api/v1/annotation-projects/trials",
       "idempotency_key_schema": null,
       "idempotency_mode": "none",
@@ -40830,7 +40970,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "read",
-      "scope": "trial:read"
+      "scope": "trial:read",
+      "title_zh": "读取试标"
     },
     {
       "audit_action": "cli_command",
@@ -40841,7 +40982,9 @@
       ],
       "command_id": "trial.get",
       "confirmation_mode": "none",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "project",
       "http_reference": "GET /api/v1/annotation-projects/projects/{project_id}/trial",
       "idempotency_key_schema": null,
       "idempotency_mode": "none",
@@ -41141,7 +41284,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "read",
-      "scope": "trial:read"
+      "scope": "trial:read",
+      "title_zh": "读取试标"
     },
     {
       "audit_action": "cli_command",
@@ -41152,7 +41296,9 @@
       ],
       "command_id": "trial.summary",
       "confirmation_mode": "none",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "project",
       "http_reference": "GET /api/v1/annotation-projects/trials/summary",
       "idempotency_key_schema": null,
       "idempotency_mode": "none",
@@ -41203,7 +41349,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "read",
-      "scope": "trial:read"
+      "scope": "trial:read",
+      "title_zh": "读取试标"
     },
     {
       "audit_action": "cli_command",
@@ -41214,7 +41361,9 @@
       ],
       "command_id": "quotation.list",
       "confirmation_mode": "none",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "project",
       "http_reference": "GET /api/v1/annotation-projects/quotations",
       "idempotency_key_schema": null,
       "idempotency_mode": "none",
@@ -41571,7 +41720,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "read",
-      "scope": "quotation:read"
+      "scope": "quotation:read",
+      "title_zh": "读取报价"
     },
     {
       "audit_action": "cli_command",
@@ -41582,7 +41732,9 @@
       ],
       "command_id": "quotation.get",
       "confirmation_mode": "none",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "project",
       "http_reference": "GET /api/v1/annotation-projects/quotations/{id}",
       "idempotency_key_schema": null,
       "idempotency_mode": "none",
@@ -42947,7 +43099,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "read",
-      "scope": "quotation:read"
+      "scope": "quotation:read",
+      "title_zh": "读取报价"
     },
     {
       "audit_action": "cli_command",
@@ -42958,7 +43111,9 @@
       ],
       "command_id": "acceptance.list",
       "confirmation_mode": "none",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "project",
       "http_reference": "GET /api/v1/annotation-projects/acceptances",
       "idempotency_key_schema": null,
       "idempotency_mode": "none",
@@ -44368,7 +44523,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "read",
-      "scope": "acceptance:read"
+      "scope": "acceptance:read",
+      "title_zh": "读取验收"
     },
     {
       "audit_action": "cli_command",
@@ -44379,7 +44535,9 @@
       ],
       "command_id": "acceptance.get",
       "confirmation_mode": "none",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "project",
       "http_reference": "GET /api/v1/annotation-projects/acceptances/{id}",
       "idempotency_key_schema": null,
       "idempotency_mode": "none",
@@ -45670,7 +45828,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "read",
-      "scope": "acceptance:read"
+      "scope": "acceptance:read",
+      "title_zh": "读取验收"
     },
     {
       "audit_action": "cli_command",
@@ -45681,7 +45840,9 @@
       ],
       "command_id": "settlement.invoices",
       "confirmation_mode": "none",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "settlement",
       "http_reference": "GET /api/v1/annotation-projects/settlement/invoices",
       "idempotency_key_schema": null,
       "idempotency_mode": "none",
@@ -46551,7 +46712,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "read",
-      "scope": "settlement:read"
+      "scope": "settlement:read",
+      "title_zh": "读取结算"
     },
     {
       "audit_action": "cli_command",
@@ -46562,7 +46724,9 @@
       ],
       "command_id": "settlement.receipts",
       "confirmation_mode": "none",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "settlement",
       "http_reference": "GET /api/v1/annotation-projects/settlement/receipts",
       "idempotency_key_schema": null,
       "idempotency_mode": "none",
@@ -46998,7 +47162,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "read",
-      "scope": "settlement:read"
+      "scope": "settlement:read",
+      "title_zh": "读取结算"
     },
     {
       "audit_action": "cli_command",
@@ -47009,7 +47174,9 @@
       ],
       "command_id": "settlement.receivables",
       "confirmation_mode": "none",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "settlement",
       "http_reference": "GET /api/v1/annotation-projects/settlement/receivables",
       "idempotency_key_schema": null,
       "idempotency_mode": "none",
@@ -47301,7 +47468,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "read",
-      "scope": "settlement:read"
+      "scope": "settlement:read",
+      "title_zh": "读取结算"
     },
     {
       "audit_action": "cli_command",
@@ -47312,7 +47480,9 @@
       ],
       "command_id": "settlement.summary",
       "confirmation_mode": "none",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "settlement",
       "http_reference": "GET /api/v1/annotation-projects/projects/{project_id}/settlement-summary",
       "idempotency_key_schema": null,
       "idempotency_mode": "none",
@@ -48820,7 +48990,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "read",
-      "scope": "settlement:read"
+      "scope": "settlement:read",
+      "title_zh": "读取结算"
     },
     {
       "audit_action": "cli_command",
@@ -48831,7 +49002,9 @@
       ],
       "command_id": "settlement.billing-requests",
       "confirmation_mode": "none",
+      "domain": "annotation",
       "domain_idempotency_key": null,
+      "group": "settlement",
       "http_reference": "GET /api/v1/annotation-projects/billing-requests",
       "idempotency_key_schema": null,
       "idempotency_mode": "none",
@@ -49348,7 +49521,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "read",
-      "scope": "settlement:read"
+      "scope": "settlement:read",
+      "title_zh": "读取结算"
     },
     {
       "audit_action": "cli_command",
@@ -49360,7 +49534,9 @@
       ],
       "command_id": "approval.application.approve",
       "confirmation_mode": "session",
+      "domain": "approval",
       "domain_idempotency_key": null,
+      "group": "approval",
       "http_reference": "POST /api/v1/approvals/todos/{task_id}/review",
       "idempotency_key_schema": null,
       "idempotency_mode": "required",
@@ -49432,7 +49608,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "write",
-      "scope": "approval:application:approve"
+      "scope": "approval:application:approve",
+      "title_zh": "通过立项审批"
     },
     {
       "audit_action": "cli_command",
@@ -49444,7 +49621,9 @@
       ],
       "command_id": "approval.application.return",
       "confirmation_mode": "session",
+      "domain": "approval",
       "domain_idempotency_key": null,
+      "group": "approval",
       "http_reference": "POST /api/v1/approvals/todos/{task_id}/review",
       "idempotency_key_schema": null,
       "idempotency_mode": "required",
@@ -49516,7 +49695,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "write",
-      "scope": "approval:application:return"
+      "scope": "approval:application:return",
+      "title_zh": "退回立项审批"
     },
     {
       "audit_action": "cli_command",
@@ -49528,7 +49708,9 @@
       ],
       "command_id": "approval.quotation.approve",
       "confirmation_mode": "session",
+      "domain": "approval",
       "domain_idempotency_key": null,
+      "group": "approval",
       "http_reference": "POST /api/v1/approvals/todos/{task_id}/review",
       "idempotency_key_schema": null,
       "idempotency_mode": "required",
@@ -49600,7 +49782,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "write",
-      "scope": "approval:quotation:approve"
+      "scope": "approval:quotation:approve",
+      "title_zh": "通过报价审批"
     },
     {
       "audit_action": "cli_command",
@@ -49612,7 +49795,9 @@
       ],
       "command_id": "approval.quotation.return",
       "confirmation_mode": "session",
+      "domain": "approval",
       "domain_idempotency_key": null,
+      "group": "approval",
       "http_reference": "POST /api/v1/approvals/todos/{task_id}/review",
       "idempotency_key_schema": null,
       "idempotency_mode": "required",
@@ -49684,7 +49869,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "write",
-      "scope": "approval:quotation:return"
+      "scope": "approval:quotation:return",
+      "title_zh": "退回报价审批"
     },
     {
       "audit_action": "cli_command",
@@ -49696,7 +49882,9 @@
       ],
       "command_id": "approval.acceptance.approve",
       "confirmation_mode": "session",
+      "domain": "approval",
       "domain_idempotency_key": null,
+      "group": "approval",
       "http_reference": "POST /api/v1/approvals/todos/{task_id}/review",
       "idempotency_key_schema": null,
       "idempotency_mode": "required",
@@ -49794,7 +49982,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "write",
-      "scope": "approval:acceptance:approve"
+      "scope": "approval:acceptance:approve",
+      "title_zh": "通过验收审批"
     },
     {
       "audit_action": "cli_command",
@@ -49806,7 +49995,9 @@
       ],
       "command_id": "approval.acceptance.return",
       "confirmation_mode": "session",
+      "domain": "approval",
       "domain_idempotency_key": null,
+      "group": "approval",
       "http_reference": "POST /api/v1/approvals/todos/{task_id}/review",
       "idempotency_key_schema": null,
       "idempotency_mode": "required",
@@ -49904,7 +50095,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "write",
-      "scope": "approval:acceptance:return"
+      "scope": "approval:acceptance:return",
+      "title_zh": "退回验收审批"
     },
     {
       "audit_action": "cli_command",
@@ -49915,7 +50107,9 @@
       ],
       "command_id": "approval.list",
       "confirmation_mode": "none",
+      "domain": "approval",
       "domain_idempotency_key": null,
+      "group": "approval",
       "http_reference": "GET /api/v1/approvals/todos",
       "idempotency_key_schema": null,
       "idempotency_mode": "none",
@@ -50188,7 +50382,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "read",
-      "scope": "approval:read"
+      "scope": "approval:read",
+      "title_zh": "读取审批待办"
     },
     {
       "audit_action": "cli_command",
@@ -50199,7 +50394,9 @@
       ],
       "command_id": "approval.count",
       "confirmation_mode": "none",
+      "domain": "approval",
       "domain_idempotency_key": null,
+      "group": "approval",
       "http_reference": "GET /api/v1/approvals/todos/count",
       "idempotency_key_schema": null,
       "idempotency_mode": "none",
@@ -50229,7 +50426,8 @@
       "reason": null,
       "reason_code": null,
       "risk": "read",
-      "scope": "approval:read"
+      "scope": "approval:read",
+      "title_zh": "读取审批待办"
     },
     {
       "audit_action": "cli_command",
@@ -50240,7 +50438,9 @@
       ],
       "command_id": "approval.get",
       "confirmation_mode": "none",
+      "domain": "approval",
       "domain_idempotency_key": null,
+      "group": "approval",
       "http_reference": "GET /api/v1/approvals/todos/{task_id}",
       "idempotency_key_schema": null,
       "idempotency_mode": "none",
@@ -56015,18 +56215,25 @@
       "reason": null,
       "reason_code": null,
       "risk": "read",
-      "scope": "approval:read"
+      "scope": "approval:read",
+      "title_zh": "读取审批待办"
     },
     {
       "audit_action": "cli_command",
       "availability": "available",
+      "binary_spec": {
+        "file_field": "file",
+        "max_bytes": 20971520
+      },
       "cli_path": [
         "file",
         "upload"
       ],
       "command_id": "file.upload",
       "confirmation_mode": "none",
+      "domain": "integration",
       "domain_idempotency_key": null,
+      "group": "file",
       "http_reference": "POST /api/v1/assistant/files/upload",
       "idempotency_key_schema": {
         "maxLength": 128,
@@ -56112,18 +56319,24 @@
       "reason_code": null,
       "risk": "write",
       "scope": "file:write",
+      "title_zh": "上传项目受控文件",
       "transport": "multipart"
     },
     {
       "audit_action": "cli_command",
       "availability": "available",
+      "binary_spec": {
+        "max_bytes": 100000000
+      },
       "cli_path": [
         "file",
         "download"
       ],
       "command_id": "file.download",
       "confirmation_mode": "none",
+      "domain": "integration",
       "domain_idempotency_key": null,
+      "group": "file",
       "http_reference": "GET /api/v1/integrations/files/{file_id}/download",
       "idempotency_key_schema": null,
       "idempotency_mode": "none",
@@ -56162,8 +56375,779 @@
       "reason": null,
       "reason_code": null,
       "risk": "read",
-      "scope": "file:read"
+      "scope": "file:read",
+      "title_zh": "下载受控文件",
+      "transport": "download"
     }
   ],
-  "contract_version": "1"
+  "contract_version": "1",
+  "domains": [
+    {
+      "available_count": 50,
+      "command_count": 58,
+      "domain": "annotation",
+      "label": "项目经营与财务",
+      "not_enabled_count": 8,
+      "order": 10
+    },
+    {
+      "available_count": 9,
+      "command_count": 9,
+      "domain": "approval",
+      "label": "审批待办与治理",
+      "not_enabled_count": 0,
+      "order": 20
+    },
+    {
+      "available_count": 0,
+      "command_count": 0,
+      "domain": "organization",
+      "label": "组织架构与日历",
+      "not_enabled_count": 0,
+      "order": 30
+    },
+    {
+      "available_count": 0,
+      "command_count": 0,
+      "domain": "payroll",
+      "label": "职位成本与薪资",
+      "not_enabled_count": 0,
+      "order": 40
+    },
+    {
+      "available_count": 0,
+      "command_count": 0,
+      "domain": "hr",
+      "label": "人事管理",
+      "not_enabled_count": 0,
+      "order": 50
+    },
+    {
+      "available_count": 2,
+      "command_count": 2,
+      "domain": "integration",
+      "label": "文件与外部集成",
+      "not_enabled_count": 0,
+      "order": 60
+    },
+    {
+      "available_count": 0,
+      "command_count": 0,
+      "domain": "iam",
+      "label": "权限与账号治理",
+      "not_enabled_count": 0,
+      "order": 70
+    },
+    {
+      "available_count": 0,
+      "command_count": 0,
+      "domain": "audit",
+      "label": "安全审计",
+      "not_enabled_count": 0,
+      "order": 80
+    }
+  ],
+  "scope_presets": [
+    {
+      "group": "all",
+      "label": "全部只读权限",
+      "name": "all:read",
+      "risk": "read",
+      "scopes": [
+        "acceptance:read",
+        "application:read",
+        "project:read",
+        "quotation:read",
+        "requirement:read",
+        "trial:read",
+        "settlement:read",
+        "approval:read",
+        "file:read"
+      ]
+    },
+    {
+      "group": "project",
+      "label": "项目经营只读权限",
+      "name": "project:read-all",
+      "risk": "read",
+      "scopes": [
+        "acceptance:read",
+        "application:read",
+        "project:read",
+        "quotation:read",
+        "requirement:read",
+        "trial:read"
+      ]
+    },
+    {
+      "group": "settlement",
+      "label": "结算与财务只读权限",
+      "name": "settlement:read-all",
+      "risk": "read",
+      "scopes": [
+        "settlement:read"
+      ]
+    },
+    {
+      "group": "approval",
+      "label": "审批待办只读权限",
+      "name": "approval:read-all",
+      "risk": "read",
+      "scopes": [
+        "approval:read"
+      ]
+    },
+    {
+      "group": "file",
+      "label": "受控文件只读权限",
+      "name": "file:read-all",
+      "risk": "read",
+      "scopes": [
+        "file:read"
+      ]
+    }
+  ],
+  "scopes": [
+    {
+      "availability": "available",
+      "commands": [
+        "acceptance.get",
+        "acceptance.list"
+      ],
+      "confirmation_mode": "none",
+      "domain": "annotation",
+      "domain_label": "项目经营与财务",
+      "group": "project",
+      "group_label": "项目经营",
+      "label": "读取验收",
+      "risk": "read",
+      "scope": "acceptance:read"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "application.get",
+        "application.list",
+        "application.summary"
+      ],
+      "confirmation_mode": "none",
+      "domain": "annotation",
+      "domain_label": "项目经营与财务",
+      "group": "project",
+      "group_label": "项目经营",
+      "label": "读取立项申请",
+      "risk": "read",
+      "scope": "application:read"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "project.get",
+        "project.history",
+        "project.list",
+        "project.summary"
+      ],
+      "confirmation_mode": "none",
+      "domain": "annotation",
+      "domain_label": "项目经营与财务",
+      "group": "project",
+      "group_label": "项目经营",
+      "label": "读取项目",
+      "risk": "read",
+      "scope": "project:read"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "quotation.context",
+        "quotation.get",
+        "quotation.list"
+      ],
+      "confirmation_mode": "none",
+      "domain": "annotation",
+      "domain_label": "项目经营与财务",
+      "group": "project",
+      "group_label": "项目经营",
+      "label": "读取报价",
+      "risk": "read",
+      "scope": "quotation:read"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "requirement.available",
+        "requirement.get",
+        "requirement.list",
+        "requirement.options"
+      ],
+      "confirmation_mode": "none",
+      "domain": "annotation",
+      "domain_label": "项目经营与财务",
+      "group": "project",
+      "group_label": "项目经营",
+      "label": "读取需求",
+      "risk": "read",
+      "scope": "requirement:read"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "trial.get",
+        "trial.list",
+        "trial.summary"
+      ],
+      "confirmation_mode": "none",
+      "domain": "annotation",
+      "domain_label": "项目经营与财务",
+      "group": "project",
+      "group_label": "项目经营",
+      "label": "读取试标",
+      "risk": "read",
+      "scope": "trial:read"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "acceptance.submit"
+      ],
+      "confirmation_mode": "none",
+      "domain": "annotation",
+      "domain_label": "项目经营与财务",
+      "group": "project",
+      "group_label": "项目经营",
+      "label": "提交验收",
+      "risk": "write",
+      "scope": "acceptance:submit"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "acceptance.create",
+        "acceptance.update",
+        "acceptance.withdraw"
+      ],
+      "confirmation_mode": "none",
+      "domain": "annotation",
+      "domain_label": "项目经营与财务",
+      "group": "project",
+      "group_label": "项目经营",
+      "label": "创建、修改和撤回验收",
+      "risk": "write",
+      "scope": "acceptance:write"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "application.submit"
+      ],
+      "confirmation_mode": "none",
+      "domain": "annotation",
+      "domain_label": "项目经营与财务",
+      "group": "project",
+      "group_label": "项目经营",
+      "label": "提交立项申请",
+      "risk": "write",
+      "scope": "application:submit"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "application.update",
+        "application.withdraw"
+      ],
+      "confirmation_mode": "none",
+      "domain": "annotation",
+      "domain_label": "项目经营与财务",
+      "group": "project",
+      "group_label": "项目经营",
+      "label": "修改和撤回立项申请",
+      "risk": "write",
+      "scope": "application:write"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "project.update"
+      ],
+      "confirmation_mode": "none",
+      "domain": "annotation",
+      "domain_label": "项目经营与财务",
+      "group": "project",
+      "group_label": "项目经营",
+      "label": "修改项目基础资料和进展",
+      "risk": "write",
+      "scope": "project:write"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "quotation.submit"
+      ],
+      "confirmation_mode": "none",
+      "domain": "annotation",
+      "domain_label": "项目经营与财务",
+      "group": "project",
+      "group_label": "项目经营",
+      "label": "提交报价",
+      "risk": "write",
+      "scope": "quotation:submit"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "quotation.create",
+        "quotation.update"
+      ],
+      "confirmation_mode": "none",
+      "domain": "annotation",
+      "domain_label": "项目经营与财务",
+      "group": "project",
+      "group_label": "项目经营",
+      "label": "创建和修改报价",
+      "risk": "write",
+      "scope": "quotation:write"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "requirement.submit"
+      ],
+      "confirmation_mode": "none",
+      "domain": "annotation",
+      "domain_label": "项目经营与财务",
+      "group": "project",
+      "group_label": "项目经营",
+      "label": "提交需求",
+      "risk": "write",
+      "scope": "requirement:submit"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "requirement.claim",
+        "requirement.create",
+        "requirement.update"
+      ],
+      "confirmation_mode": "none",
+      "domain": "annotation",
+      "domain_label": "项目经营与财务",
+      "group": "project",
+      "group_label": "项目经营",
+      "label": "创建和修改需求、承接需求",
+      "risk": "write",
+      "scope": "requirement:write"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "application.direct-initiate"
+      ],
+      "confirmation_mode": "session",
+      "domain": "annotation",
+      "domain_label": "项目经营与财务",
+      "group": "project",
+      "group_label": "项目经营",
+      "label": "直接立项",
+      "risk": "write",
+      "scope": "application:direct-initiate"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "project.delivery.confirm-operating"
+      ],
+      "confirmation_mode": "session",
+      "domain": "annotation",
+      "domain_label": "项目经营与财务",
+      "group": "project",
+      "group_label": "项目经营",
+      "label": "确认项目运营",
+      "risk": "write",
+      "scope": "project:delivery:confirm-operating"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "project.delivery.pause"
+      ],
+      "confirmation_mode": "session",
+      "domain": "annotation",
+      "domain_label": "项目经营与财务",
+      "group": "project",
+      "group_label": "项目经营",
+      "label": "暂停项目",
+      "risk": "write",
+      "scope": "project:delivery:pause"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "project.delivery.resume"
+      ],
+      "confirmation_mode": "session",
+      "domain": "annotation",
+      "domain_label": "项目经营与财务",
+      "group": "project",
+      "group_label": "项目经营",
+      "label": "恢复项目",
+      "risk": "write",
+      "scope": "project:delivery:resume"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "project.reassign"
+      ],
+      "confirmation_mode": "session",
+      "domain": "annotation",
+      "domain_label": "项目经营与财务",
+      "group": "project",
+      "group_label": "项目经营",
+      "label": "改派项目经理",
+      "risk": "write",
+      "scope": "project:reassign"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "requirement.unpublish"
+      ],
+      "confirmation_mode": "session",
+      "domain": "annotation",
+      "domain_label": "项目经营与财务",
+      "group": "project",
+      "group_label": "项目经营",
+      "label": "下架需求",
+      "risk": "write",
+      "scope": "requirement:unpublish"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "trial.result"
+      ],
+      "confirmation_mode": "session",
+      "domain": "annotation",
+      "domain_label": "项目经营与财务",
+      "group": "project",
+      "group_label": "项目经营",
+      "label": "登记试标结果",
+      "risk": "write",
+      "scope": "trial:result"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "settlement.billing-requests",
+        "settlement.invoices",
+        "settlement.receipts",
+        "settlement.receivables",
+        "settlement.summary"
+      ],
+      "confirmation_mode": "none",
+      "domain": "annotation",
+      "domain_label": "项目经营与财务",
+      "group": "settlement",
+      "group_label": "结算与财务",
+      "label": "读取结算",
+      "risk": "read",
+      "scope": "settlement:read"
+    },
+    {
+      "availability": "not_enabled",
+      "commands": [
+        "settlement.allocation.reverse"
+      ],
+      "confirmation_mode": "session",
+      "domain": "annotation",
+      "domain_label": "项目经营与财务",
+      "group": "settlement",
+      "group_label": "结算与财务",
+      "label": "分配冲销（未开放）",
+      "risk": "write",
+      "scope": "settlement:allocation:reverse"
+    },
+    {
+      "availability": "not_enabled",
+      "commands": [
+        "settlement.billing-request.complete-zero"
+      ],
+      "confirmation_mode": "session",
+      "domain": "annotation",
+      "domain_label": "项目经营与财务",
+      "group": "settlement",
+      "group_label": "结算与财务",
+      "label": "完成单项零额开票",
+      "risk": "write",
+      "scope": "settlement:billing-request:complete-zero"
+    },
+    {
+      "availability": "not_enabled",
+      "commands": [
+        "settlement.group-invoice.create"
+      ],
+      "confirmation_mode": "session",
+      "domain": "annotation",
+      "domain_label": "项目经营与财务",
+      "group": "settlement",
+      "group_label": "结算与财务",
+      "label": "创建验收组发票",
+      "risk": "write",
+      "scope": "settlement:group-invoice:create"
+    },
+    {
+      "availability": "not_enabled",
+      "commands": [
+        "settlement.group.complete-zero"
+      ],
+      "confirmation_mode": "session",
+      "domain": "annotation",
+      "domain_label": "项目经营与财务",
+      "group": "settlement",
+      "group_label": "结算与财务",
+      "label": "完成全组零额开票",
+      "risk": "write",
+      "scope": "settlement:group:complete-zero"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "settlement.income.allocate"
+      ],
+      "confirmation_mode": "session",
+      "domain": "annotation",
+      "domain_label": "项目经营与财务",
+      "group": "settlement",
+      "group_label": "结算与财务",
+      "label": "追加收入分配",
+      "risk": "write",
+      "scope": "settlement:income:allocate"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "settlement.income.create"
+      ],
+      "confirmation_mode": "session",
+      "domain": "annotation",
+      "domain_label": "项目经营与财务",
+      "group": "settlement",
+      "group_label": "结算与财务",
+      "label": "登记实际收入",
+      "risk": "write",
+      "scope": "settlement:income:create"
+    },
+    {
+      "availability": "not_enabled",
+      "commands": [
+        "settlement.invoice.create"
+      ],
+      "confirmation_mode": "session",
+      "domain": "annotation",
+      "domain_label": "项目经营与财务",
+      "group": "settlement",
+      "group_label": "结算与财务",
+      "label": "创建旧版项目发票",
+      "risk": "write",
+      "scope": "settlement:invoice:create"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "settlement.invoice.register-receipt"
+      ],
+      "confirmation_mode": "session",
+      "domain": "annotation",
+      "domain_label": "项目经营与财务",
+      "group": "settlement",
+      "group_label": "结算与财务",
+      "label": "登记累计回款",
+      "risk": "write",
+      "scope": "settlement:invoice:register-receipt"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "settlement.invoice.reverse"
+      ],
+      "confirmation_mode": "session",
+      "domain": "annotation",
+      "domain_label": "项目经营与财务",
+      "group": "settlement",
+      "group_label": "结算与财务",
+      "label": "冲销发票",
+      "risk": "write",
+      "scope": "settlement:invoice:reverse"
+    },
+    {
+      "availability": "not_enabled",
+      "commands": [
+        "settlement.receipt.allocate"
+      ],
+      "confirmation_mode": "session",
+      "domain": "annotation",
+      "domain_label": "项目经营与财务",
+      "group": "settlement",
+      "group_label": "结算与财务",
+      "label": "旧回款分配（已停用）",
+      "risk": "write",
+      "scope": "settlement:receipt:allocate"
+    },
+    {
+      "availability": "not_enabled",
+      "commands": [
+        "settlement.receipt.create"
+      ],
+      "confirmation_mode": "session",
+      "domain": "annotation",
+      "domain_label": "项目经营与财务",
+      "group": "settlement",
+      "group_label": "结算与财务",
+      "label": "旧回款登记（已停用）",
+      "risk": "write",
+      "scope": "settlement:receipt:create"
+    },
+    {
+      "availability": "not_enabled",
+      "commands": [
+        "settlement.receipt.reverse"
+      ],
+      "confirmation_mode": "session",
+      "domain": "annotation",
+      "domain_label": "项目经营与财务",
+      "group": "settlement",
+      "group_label": "结算与财务",
+      "label": "回款冲销（未开放）",
+      "risk": "write",
+      "scope": "settlement:receipt:reverse"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "approval.count",
+        "approval.get",
+        "approval.list"
+      ],
+      "confirmation_mode": "none",
+      "domain": "approval",
+      "domain_label": "审批待办与治理",
+      "group": "approval",
+      "group_label": "审批待办",
+      "label": "读取审批待办",
+      "risk": "read",
+      "scope": "approval:read"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "approval.acceptance.approve"
+      ],
+      "confirmation_mode": "session",
+      "domain": "approval",
+      "domain_label": "审批待办与治理",
+      "group": "approval",
+      "group_label": "审批待办",
+      "label": "通过验收审批",
+      "risk": "write",
+      "scope": "approval:acceptance:approve"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "approval.acceptance.return"
+      ],
+      "confirmation_mode": "session",
+      "domain": "approval",
+      "domain_label": "审批待办与治理",
+      "group": "approval",
+      "group_label": "审批待办",
+      "label": "退回验收审批",
+      "risk": "write",
+      "scope": "approval:acceptance:return"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "approval.application.approve"
+      ],
+      "confirmation_mode": "session",
+      "domain": "approval",
+      "domain_label": "审批待办与治理",
+      "group": "approval",
+      "group_label": "审批待办",
+      "label": "通过立项审批",
+      "risk": "write",
+      "scope": "approval:application:approve"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "approval.application.return"
+      ],
+      "confirmation_mode": "session",
+      "domain": "approval",
+      "domain_label": "审批待办与治理",
+      "group": "approval",
+      "group_label": "审批待办",
+      "label": "退回立项审批",
+      "risk": "write",
+      "scope": "approval:application:return"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "approval.quotation.approve"
+      ],
+      "confirmation_mode": "session",
+      "domain": "approval",
+      "domain_label": "审批待办与治理",
+      "group": "approval",
+      "group_label": "审批待办",
+      "label": "通过报价审批",
+      "risk": "write",
+      "scope": "approval:quotation:approve"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "approval.quotation.return"
+      ],
+      "confirmation_mode": "session",
+      "domain": "approval",
+      "domain_label": "审批待办与治理",
+      "group": "approval",
+      "group_label": "审批待办",
+      "label": "退回报价审批",
+      "risk": "write",
+      "scope": "approval:quotation:return"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "file.download"
+      ],
+      "confirmation_mode": "none",
+      "domain": "integration",
+      "domain_label": "文件与外部集成",
+      "group": "file",
+      "group_label": "受控文件",
+      "label": "下载受控文件",
+      "risk": "read",
+      "scope": "file:read"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "file.upload"
+      ],
+      "confirmation_mode": "none",
+      "domain": "integration",
+      "domain_label": "文件与外部集成",
+      "group": "file",
+      "group_label": "受控文件",
+      "label": "上传项目受控文件",
+      "risk": "write",
+      "scope": "file:write"
+    }
+  ]
 }

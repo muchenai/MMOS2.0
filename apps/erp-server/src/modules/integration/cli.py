@@ -43,6 +43,8 @@ def cli_operations():
             FileUploadInput,
             FileUploadOut,
             "POST /api/v1/assistant/files/upload",
+            domain="integration",
+            group="file",
             risk="write",
             idempotency_mode="upload_receipt",
             transport="multipart",
@@ -52,6 +54,7 @@ def cli_operations():
                 "maxLength": 128,
                 "pattern": r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
             },
+            binary_spec={"file_field": "file", "max_bytes": 20 * 1024 * 1024},
         ),
         OperationSpec(
             "file.download",
@@ -60,6 +63,10 @@ def cli_operations():
             FileDownloadInput,
             FileDownloadOut,
             "GET /api/v1/integrations/files/{file_id}/download",
+            domain="integration",
+            group="file",
+            transport="download",
+            binary_spec={"max_bytes": 100_000_000},
         ),
     )
 
@@ -90,6 +97,12 @@ def cli_download(actor, file_id):
     response.streaming_content = bounded_stream()
     response["Cache-Control"] = "private, no-store"
     return response
+
+
+def cli_download_command(actor, command_id, params):
+    if command_id == "file.download":
+        return cli_download(actor, params["id"])
+    raise CliError("UNKNOWN_COMMAND", 404)
 
 
 def cli_read(actor, command_id, params):

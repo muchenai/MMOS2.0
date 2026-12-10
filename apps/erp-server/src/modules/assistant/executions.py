@@ -7,10 +7,10 @@ import re
 from django.db import IntegrityError, OperationalError, connection, transaction
 
 from erp_server.cli import CliError
-from modules.annotation import services as annotation
 from modules.audit.services import cli_audit_context
 
 from .models import CommandExecution
+from .registry import domain_adapter_for_spec
 
 
 def validate_key(key):
@@ -21,13 +21,11 @@ def validate_key(key):
 
 def current_result(actor, spec, execution):
     if spec.confirmation_mode == "session":
-        from .plans import domain_adapter
-
-        result = domain_adapter(spec.command_id).cli_sensitive_result(
-            actor, spec.command_id, execution.result_reference
-        )
+        adapter = domain_adapter_for_spec(spec, required_method="cli_sensitive_result")
+        result = adapter.cli_sensitive_result(actor, spec.command_id, execution.result_reference)
     else:
-        result = annotation.cli_write_result(actor, spec.command_id, execution.result_reference)
+        adapter = domain_adapter_for_spec(spec, required_method="cli_write_result")
+        result = adapter.cli_write_result(actor, spec.command_id, execution.result_reference)
     return spec.output_schema.model_validate(result).model_dump(mode="json")
 
 
@@ -35,6 +33,7 @@ def execute(request, spec, arguments, canonical_params, key):
     key = validate_key(key)
     if "idempotency_key" in arguments and arguments["idempotency_key"] != key:
         raise CliError("IDEMPOTENCY_KEY_MISMATCH", 422)
+    adapter = domain_adapter_for_spec(spec, required_method="cli_write")
     digest = hashlib.sha256(
         json.dumps(
             {
@@ -79,7 +78,7 @@ def execute(request, spec, arguments, canonical_params, key):
                     execution_id=execution.pk,
                     grant_id=request.auth.pk,
                 ):
-                    execution.result_reference, result = annotation.cli_write(
+                    execution.result_reference, result = adapter.cli_write(
                         request.auth.actor,
                         spec.command_id,
                         arguments,

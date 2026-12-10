@@ -34,8 +34,8 @@ class InvokeInput(StrictSchema):
 
 
 @router.get("/commands", auth=cli_bearer, response={200: CliEnvelope[dict], **CLI_ERRORS})
-def commands(request):
-    return envelope(request, services.command_manifest())
+def commands(request, domain: str | None = None):
+    return envelope(request, services.command_manifest(domain=domain))
 
 
 @router.get(
@@ -57,6 +57,44 @@ def invoke(request, command_id: str, payload: InvokeInput):
     if "operation_revision" not in payload.model_fields_set:
         arguments["operation_revision"] = None
     data = services.invoke(request, command_id, **arguments)
+    return envelope(request, data, command=command_id)
+
+
+@router.post(
+    "/commands/{command_id}/download",
+    auth=cli_bearer,
+    response={200: None, **CLI_ERRORS},
+)
+def download_command(request, command_id: str, payload: InvokeInput):
+    revision = (
+        payload.operation_revision if "operation_revision" in payload.model_fields_set else None
+    )
+    return services.download_command(
+        request, command_id, payload.params, operation_revision=revision
+    )
+
+
+@router.post(
+    "/commands/{command_id}/upload",
+    auth=cli_bearer,
+    response={200: CliEnvelope[dict], **CLI_ERRORS},
+)
+def upload_command(
+    request,
+    command_id: str,
+    params_json: Form[str],
+    idempotency_key: Form[str],
+    operation_revision: Form[str],
+    file: File[UploadedFile],
+):
+    data = services.upload_command(
+        request,
+        command_id,
+        params_json=params_json,
+        idempotency_key=idempotency_key,
+        operation_revision=operation_revision,
+        upload=file,
+    )
     return envelope(request, data, command=command_id)
 
 

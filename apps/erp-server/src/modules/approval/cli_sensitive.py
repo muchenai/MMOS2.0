@@ -54,6 +54,8 @@ def operations():
             AcceptanceReviewInput if kind == "acceptance" else ReviewInput,
             ReviewResult,
             "POST /api/v1/approvals/todos/{task_id}/review",
+            domain="approval",
+            group="approval",
             risk="write",
             idempotency_mode="required",
             confirmation_mode="session",
@@ -167,6 +169,10 @@ def execute(actor, command_id, params, *, key, prepared):
     services.review_todo(actor, params["task_id"], data.model_dump())
     reference = {"task_id": params["task_id"]}
     return reference, result(actor, command_id, reference)
+
+
+def authorize_plan(actor, command_id, canonical_params, bindings, impact):
+    return result(actor, command_id, bindings["result_reference"])
 
 
 def result(actor, command_id, reference):

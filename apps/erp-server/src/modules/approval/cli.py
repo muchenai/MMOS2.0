@@ -159,6 +159,8 @@ def cli_operations():
             TodoListInput,
             CliTodoPage,
             "GET /api/v1/approvals/todos",
+            domain="approval",
+            group="approval",
             pagination_mode="offset",
         ),
         OperationSpec(
@@ -168,6 +170,8 @@ def cli_operations():
             EmptyInput,
             CliTodoCount,
             "GET /api/v1/approvals/todos/count",
+            domain="approval",
+            group="approval",
         ),
         OperationSpec(
             "approval.get",
@@ -176,6 +180,8 @@ def cli_operations():
             TodoGetInput,
             CliTodoDetail,
             "GET /api/v1/approvals/todos/{task_id}",
+            domain="approval",
+            group="approval",
         ),
     )
 

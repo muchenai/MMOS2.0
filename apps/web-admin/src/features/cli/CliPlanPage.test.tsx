@@ -56,3 +56,11 @@ it('keeps a failed initial read closed', async () => {
   await screen.findByText(/FORBIDDEN/);
   expect(screen.queryByRole('button', { name: '确认此计划' })).toBeNull();
 });
+it('displays item count summary for batch arrays larger than five entries', async () => {
+  api.GET.mockResolvedValue(result({
+    ...plan,
+    impact: { action: 'org.structure.save', items: [1, 2, 3, 4, 5, 6] },
+  }));
+  render(<CliPlanPage planId={id} />);
+  await screen.findByText('共 6 项');
+});
