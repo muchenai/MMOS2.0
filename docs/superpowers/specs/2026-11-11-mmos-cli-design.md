@@ -522,5 +522,5 @@ shortcut每部分标记ok/forbidden/not_applicable/unavailable/error；主对象
 - 在保持原设计第 6–11 节与 14.1–14.6 节所有安全约束（实时员工权限、独立 scope、单库原子幂等、高危 ERP Session 确认、无 `--yes` 绕过）不变的前提下，已完成全部 8 个运行时业务模块（`annotation`、`approval`、`organization`、`payroll`、`hr`、`integration`、`iam`、`audit`）的显式命令注册与契约导出（累计 682 条命令、215 个独立 scope、19 项内置技能）。
 - `assistant/registry.py` 仅导入各业务模块公开 `services.py`，延续严格模块边界；新增通用流式下载/导出与通用 multipart 上传（含可选文件支持）端点，并引入 `RESTRICTED_READ_SCOPES` 将 5 项高敏 PII 只读 scope 强制排除在 `all:read` 与分域读预设之外。
 - 明确排除系统健康/根路由、OAuth/登录/CLI 自管理、外部签章与飞书回调、测试时钟/模拟桩及免登录公开签退入口；所有已停用旧协议（如旧开票/回款/旧现金台账/旧通讯录 `open_id` 裁决）以 `not_enabled` 保留可发现契约。
-- macOS Keychain 与 Linux Secret Service 凭据后端留作独立 Phase 6 推进。
+- Phase 6 已将客户端 `CredentialStore` 抽象为可插拔 `CredentialBackend`：保留 Windows CurrentUser DPAPI（v1 密文格式兼容），并新增 macOS Keychain（`/usr/bin/security -i` stdin 写入 256-bit 封装密钥 + AES-256-GCM AAD 密文）与 Linux Secret Service（`secret-tool` stdin 写入 + AES-256-GCM AAD 密文），按 `resolve(MMOS_CLI_HOME)+profile+origin` 隔离且无可用安全后端时 fail-closed，绝不降级明文。macOS/Linux 路径已在 Windows 通过协议级单测验证，真实 macOS/Linux 宿主验收待对应环境执行。
 

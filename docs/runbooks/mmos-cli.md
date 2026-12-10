@@ -124,5 +124,18 @@ mmos-cli file upload-result --idempotency-key upload-001
 - **命令与权限发现**：支持 `mmos-cli schema --domain DOMAIN --list`、`--search TEXT`、`mmos-cli scopes list [--domain DOMAIN]`、`mmos-cli capabilities [--domain DOMAIN]`，以及 `auth login --scopes all:read` 或分域 preset；Web 授权页按领域与风险等级分组展示并支持搜索。
 - **敏感 PII 只读隔离**：`part-time-settlement:identity:read`、`hr:bank-account:read`、`hr:onboarding-material:sensitive:read`、`hr:candidate:attachment:read`、`hr:person:attachment:read` 属于受限只读 scope，不会包含在 `all:read` 或领域预设中，必须显式申请。
 - **通用文件流与异步任务**：支持通用 `/commands/{command_id}/download`（下载/ZIP 导出）与 `/commands/{command_id}/upload`（multipart 上传，兼容可选 PDF 附件）；异步后台任务统一标注 `async_mode="job"` 并返回退出码 `11`。
-- **打包安装**：`pnpm --dir packages/mmos-cli pack --pack-destination ../../scratch/cli-package` 生成 `mmos-cli-0.2.0.tgz`。macOS Keychain 与 Linux Secret Service 凭据后端作为后续 Phase 6 独立演进项。
+- **打包安装**：`pnpm --dir packages/mmos-cli pack --pack-destination ../../scratch/cli-package` 生成 `mmos-cli-0.2.0.tgz`（零第三方运行时依赖）。
+
+### Phase 6：跨平台系统安全凭据存储（Windows / macOS / Linux）
+
+`CredentialStore` 已抽象为 `CredentialBackend`，按宿主操作系统自动路由并保持零明文降级红线：
+
+| 平台 | 安全后端 | 保护机制与前提条件 |
+| --- | --- | --- |
+| Windows (`win32`) | `Windows CurrentUser DPAPI` | 沿用现有 v1 `ProtectedData::Protect(CurrentUser)` 密文文件，通过私有 stdin/stdout 管道传递，100% 兼容已有凭据。 |
+| macOS (`darwin`) | `macOS Keychain` | 随机 256-bit 封装密钥经 `/usr/bin/security -i` 私有 stdin 写入系统 Keychain（不出现在 `argv`/`ps`），凭据载荷以 AES-256-GCM（每次写入随机 96-bit IV + AAD 绑定 `backend/profile/origin`）原子落盘；按 `resolve(MMOS_CLI_HOME)+profile+origin` 哈希隔离不同目录与 profile。要求登录钥匙串已解锁。 |
+| Linux (`linux`) | `Linux Secret Service` | 随机 256-bit 封装密钥经 `secret-tool store` 私有 stdin 写入 D-Bus `org.freedesktop.secrets`（GNOME Keyring / KWallet 等），凭据载荷以 AES-256-GCM 原子落盘并按目录/profile/origin 隔离。要求已安装 `libsecret-tools`（或 `libsecret`）且当前会话存在已解锁的 D-Bus Secret Service。 |
+| 其他平台 / 后端不可用 | 拒绝执行（退出码 `6`） | 在发起远端配对请求前即 fail-closed 报错（`SECURE_STORE_UNSUPPORTED` / `SECURE_STORE_UNAVAILABLE`），绝不降级为明文凭据文件。 |
+
+> **验证范围说明**：Windows 原生 CurrentUser DPAPI 路径已完成真实子进程集成测试与本地 Chromium E2E；macOS Keychain 与 Linux Secret Service 路径当前已在 Windows 宿主通过隔离命令执行替身完成协议、stdin/argv 隔离、hex 解码、静默错误拦截、AAD 防篡改与 fail-closed 自动化测试（`tests/credentials-cross-platform.test.ts`），**真实 macOS/Linux 宿主机的端到端人工冒烟仍待在对应系统上补充验收**。
 

@@ -4,7 +4,7 @@
 
 ## CLI 当前实施状态
 
-2026-12-10，`@mmos/cli` `0.2.0` 已按 Phase 0–5 分层完成全系统 8 个业务域接入：共注册 **682 条命令**（668 条 `available` + 14 条显式 `not_enabled` 停用保留契约）、**215 个独立 scope**、**9 个只读快捷组合命令**与 **19 项内置技能**，覆盖项目经营与执行、财务开票/资金/银行/客户 CRM、审批治理（含全部 9 类真实审批任务）、组织架构与日历、职位成本与薪资、人事全生命周期（含 5 项受限 PII 只读 scope 隔离）、外部集成与飞书同步、IAM 权限治理及安全审计。所有高危写操作统一强制 ERP Session `CommandPlan` 确认门禁；非业务/OAuth/Webhook/测试桩端点均已排除。当前验证均为本地隔离回归与本机 Chromium E2E，尚未推送远端或部署共享环境，远端 CI 未运行。详见 [CLI 安装与联调手册](docs/runbooks/mmos-cli.md) 与 [CLI M3 使用与验收](docs/runbooks/mmos-cli-m3.md)。
+2026-12-10，`@mmos/cli` `0.2.0` 已按 Phase 0–6 分层完成全系统 8 个业务域接入与跨平台安全凭据适配：共注册 **682 条命令**（668 条 `available` + 14 条显式 `not_enabled` 停用保留契约）、**215 个独立 scope**、**9 个只读快捷组合命令**与 **19 项内置技能**，覆盖项目经营与执行、财务开票/资金/银行/客户 CRM、审批治理（含全部 9 类真实审批任务）、组织架构与日历、职位成本与薪资、人事全生命周期（含 5 项受限 PII 只读 scope 隔离）、外部集成与飞书同步、IAM 权限治理及安全审计。所有高危写操作统一强制 ERP Session `CommandPlan` 确认门禁；非业务/OAuth/Webhook/测试桩端点均已排除。客户端凭据存储已支持 Windows CurrentUser DPAPI、macOS Keychain 与 Linux Secret Service（零运行时依赖、stdin 传密、无可用后端时 fail-closed 不降级明文）。当前验证均为 Windows 本机隔离回归、跨平台协议级单测与本机 Chromium E2E，macOS/Linux 真实宿主冒烟待对应环境执行，尚未推送远端或部署共享环境，远端 CI 未运行。详见 [CLI 安装与联调手册](docs/runbooks/mmos-cli.md) 与 [CLI M3 使用与验收](docs/runbooks/mmos-cli-m3.md)。
 
 此前 2026-11-13 首阶段 M0–M3 实施记录保留在 [CLI M3 使用与验收](docs/runbooks/mmos-cli-m3.md)；2026-10-15 设计基线 `835652212ecf39f080e494ea5b1b3aef5824f2ce` 的 Assistant 空壳调查及 2026-11-11 仅设计修订保留在设计文档，作为历史证据。
 

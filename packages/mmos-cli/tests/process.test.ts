@@ -64,6 +64,7 @@ it.each([['file', 'download'], ['call', 'file.download']])('requires output befo
 it('lists disabled command reasons in help and rejects bypass flags before authentication', async () => {
   const response = await child(['--help']);
   expect(response.code).toBe(0);
+  expect(response.stdout).toContain('Windows CurrentUser DPAPI, macOS Keychain, or Linux Secret Service');
   expect(response.stdout).toContain('settlement.receipt.reverse');
   expect(response.stdout).toContain('当前尚无回款冲销业务能力');
   for (const argv of [

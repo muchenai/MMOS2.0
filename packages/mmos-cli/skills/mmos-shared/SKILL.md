@@ -6,7 +6,7 @@ description: Query MMOS using an employee-delegated CLI.
 Use `mmos-cli --help`, `mmos-cli schema` and `mmos-cli schema ID` to discover supported commands and parameters.
 Create a profile with `mmos-cli profile add work --url https://erp.example.com`.
 Run `mmos-cli auth login --no-wait`, open its verification_uri, and confirm the scopes in the ERP Session.
-Finish with `mmos-cli auth wait --request-id ID`. Credentials use Windows CurrentUser DPAPI.
+Finish with `mmos-cli auth wait --request-id ID`. Credentials use OS secure storage (Windows CurrentUser DPAPI, macOS Keychain, or Linux Secret Service via `secret-tool`); authentication fails closed if no OS secure backend is available and never downgrades to plaintext files.
 Use JSON output for automation. Preserve request IDs when reporting failures. Never print or copy credential files.
 Use `--dry-run` for local parameter validation. It makes no network request.
 Use `call ID --data @file.json` or `--data -` for JSON input. Conflicting flags and payload values fail.

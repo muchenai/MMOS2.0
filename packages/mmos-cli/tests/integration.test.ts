@@ -498,3 +498,15 @@ it('treats a pre-execute proxy failure as a read error and result NOT_OBSERVED m
   expect(observed.code).toBe(0);expect(JSON.parse(observed.stdout).data.status).toBe('NOT_OBSERVED');
   expect(paths).toEqual([`/api/v1/assistant/plans/${planId}`,'/api/v1/assistant/executions/lookup']);
 });
+
+it('reports active OS secure store name in doctor output', async () => {
+  const context = await setup((_, response) => json(response, result({ instance_id: 'instance', grant_id: 'grant' })));
+  await context.store.save({ origin: context.origin, instance_id: 'instance', tokens: tokens() });
+  const response = await invoke(context.directory, ['doctor']);
+  expect(response.code).toBe(0);
+  expect(JSON.parse(response.stdout).data).toMatchObject({
+    profile: 'test',
+    origin: context.origin,
+    secure_store: context.store.backendName,
+  });
+});

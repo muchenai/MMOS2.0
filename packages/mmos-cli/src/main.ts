@@ -55,7 +55,7 @@ Global options --profile NAME, --json (default), --format table, --help, --versi
 Business commands support --data @file.json|- and local-only --dry-run.
 Exit codes 0 success, 2 arguments, 3 login, 4 permission, 5 conflict,
 6 transport/local failure or unknown execution outcome, 10 Session confirmation required, 11 async job accepted, 12 partial or truncated result.
-Authentication requires Windows CurrentUser DPAPI. MMOS_CLI_HOME selects the config directory.
+Authentication requires OS secure storage (Windows CurrentUser DPAPI, macOS Keychain, or Linux Secret Service). MMOS_CLI_HOME selects the config directory.
 `;
 
 async function payload(command: Parsed): Promise<Record<string, unknown>> {
@@ -184,7 +184,7 @@ async function run(command: Parsed): Promise<Envelope> {
   if (command.path[0] === 'whoami') return session.status();
   if (command.path[0] === 'doctor') {
     const status = await session.status();
-    return { ...status, data: { profile: selected.name, origin: selected.origin, node: process.versions.node, secure_store: 'Windows CurrentUser DPAPI', session: status.data } };
+    return { ...status, data: { profile: selected.name, origin: selected.origin, node: process.versions.node, secure_store: session.store.backendName, session: status.data } };
   }
   if (command.path[0] === 'capabilities') {
     const query = typeof command.flags.domain === 'string' ? `?domain=${encodeURIComponent(command.flags.domain)}` : '';
