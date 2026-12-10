@@ -165,6 +165,8 @@ class OperatingCalculationRow(Schema):
     job_id: int
     date: date
     employee_no: str
+    external_subject_id: int | None = None
+    external_subject_code: str | None = None
     person_name: str
     source_kind: str
     position_name: str | None

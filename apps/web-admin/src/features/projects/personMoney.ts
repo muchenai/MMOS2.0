@@ -1,6 +1,16 @@
 import { operatingAmount } from '../operations/amountDisplay';
 
-export type MoneyRow<T> = { id: number; name: string; employee: string; kind: string; date: string; amount: string | null; source: T };
+export type MoneyRow<T> = {
+  id: number;
+  name: string;
+  employee: string;
+  externalSubjectId?: number | null;
+  externalSubjectCode?: string | null;
+  kind: string;
+  date: string;
+  amount: string | null;
+  source: T;
+};
 
 // Row values can carry up to 50 significant digits. Round only after adding the source decimals.
 export function moneyTotal(rows: { amount: string | null; subtract?: boolean }[]) {
@@ -35,7 +45,14 @@ export function group<T>(rows: T[], keyOf: (row: T) => string) {
 }
 
 export function personKey(row: MoneyRow<unknown>) {
-  return JSON.stringify([row.kind, row.employee?.trim() || row.id]);
+  const employee = row.employee?.trim();
+  if (employee) return JSON.stringify([row.kind, employee]);
+  if (row.externalSubjectId != null) return JSON.stringify([row.kind, 'external_subject', row.externalSubjectId]);
+  return JSON.stringify([row.kind, row.id]);
+}
+
+export function hasPersonIdentity(row: MoneyRow<unknown>) {
+  return Boolean(row.employee?.trim() || row.externalSubjectId != null);
 }
 
 export type LoadMoneyRows = (signal: AbortSignal) => Promise<MoneyRow<unknown>[]>;

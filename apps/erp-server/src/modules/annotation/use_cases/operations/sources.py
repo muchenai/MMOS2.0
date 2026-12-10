@@ -254,10 +254,11 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
                 work_date__range=(start, cutoff),
                 record_kind="DETAIL",
             )
-            .select_related("last_job")
+            .select_related("last_job", "external_subject")
             .only(
                 *(field.attname for field in ProjectOutputFact._meta.concrete_fields),
                 "last_job__requested_at",
+                "external_subject__subject_code",
             )
             .order_by("pk")
         )

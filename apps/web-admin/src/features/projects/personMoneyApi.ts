@@ -46,8 +46,10 @@ export async function readPersonValues(projectId: number, from: string, to: stri
       const calculation = report.calculation_detail;
       if (!calculation || calculation.status === 'UNAVAILABLE' || (!calculation.rows.length && report.output_value != null && Number(report.output_value) !== 0)) unavailable++;
       for (const row of detail.rows) rows.push({
-        id: row.source_id, name: row.person_name, employee: row.employee_no, kind: row.source_kind,
-        date: row.date, amount: row.value, source: { ...row, method: detail.pricingMethod ?? '' },
+        id: row.source_id, name: row.person_name, employee: row.employee_no,
+        externalSubjectId: row.external_subject_id ?? null,
+        externalSubjectCode: row.external_subject_code ?? null,
+        kind: row.source_kind, date: row.date, amount: row.value, source: { ...row, method: detail.pricingMethod ?? '' },
       });
     }
   }
@@ -67,7 +69,9 @@ export async function readPersonCosts(projectId: number, query: CostQuery, data:
   }
   if (new Set(lines.map(row => row.id)).size !== data.row_count || lines.length !== data.row_count) throw new Error('成本明细数量有变，请刷新页面');
   return lines.map(row => ({
-    id: row.id, name: row.person_name, employee: row.employee_no, kind: row.source_kind,
-    date: row.work_date, amount: row.amount, source: row,
+    id: row.id, name: row.person_name, employee: row.employee_no,
+    externalSubjectId: row.external_subject_id ?? null,
+    externalSubjectCode: row.external_subject_code ?? null,
+    kind: row.source_kind, date: row.work_date, amount: row.amount, source: row,
   }));
 }
