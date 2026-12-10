@@ -650,7 +650,87 @@ def test_csv_unknown_or_ambiguous_name_never_creates_fake_position(roster):
 
 
 def test_leaving_actor_with_active_iam_access_retains_company_scope(roster):
-    actor, person, _, position = roster
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from modules.hr.models import PersonnelChange
+    from modules.iam.models import IntegrationAuthorityGrant
+    from modules.integration.models import (
+        ApprovalEvidence,
+        FeishuPersonMapping,
+        FeishuSyncConfig,
+        FeishuTenant,
+        IntegrationInboxEvent,
+    )
+
+    actor, person, company, position = roster
+    cutoff = timezone.now() + timedelta(days=7)
+    tenant = FeishuTenant.objects.create(tenant_key="cost-leaving-tenant", name="离职测试租户")
+    config = FeishuSyncConfig.objects.create(
+        app_id="cost-leaving-app", tenant=tenant, company=company
+    )
+    mapping = FeishuPersonMapping.objects.create(
+        app_id=config.app_id,
+        tenant=tenant,
+        person=person,
+        open_id="ou_cost_leaving",
+        employee_no_snapshot=person.employee_no,
+    )
+    authority = IntegrationAuthorityGrant.objects.create(
+        principal=User.objects.create_user(
+            username="cost-leaving-worker", is_integration_principal=True
+        ),
+        company=company,
+        app_id=config.app_id,
+        tenant_key=tenant.tenant_key,
+        operation="RESIGNATION",
+        valid_until=cutoff + timedelta(days=1),
+    )
+    inbox = IntegrationInboxEvent.objects.create(
+        config=config,
+        config_version=config.version,
+        tenant=tenant,
+        app_id=config.app_id,
+        external_event_id="cost-leaving-event",
+        event_id="cost-leaving-event",
+        instance_code="cost-leaving-instance",
+        approval_code="RESIGNATION",
+        approval_status="APPROVED",
+        event_version=1,
+        provider="FEISHU_APPROVAL_V1",
+        transport="HTTP_SIGNED",
+        status="PROCESSED",
+        verified_at=timezone.now(),
+        occurred_at=timezone.now(),
+        payload_hash="a" * 64,
+        correlation_key="cost-leaving-instance",
+    )
+    evidence = ApprovalEvidence.objects.create(
+        event=inbox,
+        person_mapping=mapping,
+        mapping_version=mapping.version,
+        authority=authority,
+        authority_version=authority.version,
+        person=person,
+        assignment_version=person.assignment_version,
+        change_type="RESIGNATION",
+        subject_source="SELF_APPLICANT",
+        effective_at=cutoff,
+        detail_digest="a" * 64,
+    )
+    PersonnelChange.objects.create(
+        person=person,
+        company=company,
+        source_event=inbox,
+        approval_evidence=evidence,
+        source_key=inbox.correlation_key,
+        expected_version=person.assignment_version,
+        change_type="RESIGNATION",
+        status="WAITING",
+        effective_at=cutoff,
+        access_cutoff_at=cutoff,
+    )
     person.employment_status = "LEAVING"
     person.save(update_fields=["employment_status"])
     assert position.pk in [item["id"] for item in services.position_cost_options(actor)["items"]]

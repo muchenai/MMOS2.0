@@ -138,7 +138,10 @@ async function expectMobileTableUsable(page: Page, scope?: Locator) {
     ).reduce(
       (total, cell) =>
         total +
-        (getComputedStyle(cell).position === "sticky"
+        ((cell.classList.contains("ant-table-cell-fix") ||
+          cell.classList.contains("ant-table-cell-fix-left") ||
+          cell.classList.contains("ant-table-cell-fix-right")) &&
+        getComputedStyle(cell).position === "sticky"
           ? cell.getBoundingClientRect().width
           : 0),
       0,
@@ -184,7 +187,7 @@ test("workspace binds explicit aliases, syncs once and retains legacy detail lin
           (row: { record_id: string; fields: Record<string, unknown> }) => ({
             ...row,
             fields: Object.fromEntries(
-              Object.entries({ ...row.fields, 项目标识: project.code }).map(
+              Object.entries({ ...row.fields, 项目标识: project.code, 项目名称: project.name }).map(
                 ([key, value]) => [aliases[key] || key, value],
               ),
             ),
@@ -199,7 +202,7 @@ test("workspace binds explicit aliases, syncs once and retains legacy detail lin
     await page.getByLabel("产出项目搜索", { exact: true }).press("Enter");
     const row = page.getByRole("row").filter({ hasText: project.code });
     await expect(row.getByText("未配置", { exact: true })).toBeVisible();
-    await row.getByRole("button", { name: "配置来源", exact: true }).click();
+    await row.getByRole("button", { name: "配置产出表", exact: true }).click();
     const binding = page.getByRole("dialog", {
       name: "产出来源配置",
       exact: true,
@@ -339,7 +342,7 @@ test("workspace binds explicit aliases, syncs once and retains legacy detail lin
       .click({ trial: true });
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto("/output-attendance");
-    await expect(page.getByRole("table")).toBeVisible();
+    await expect(page.getByRole("table").first()).toBeVisible();
     await page.screenshot({
       path: resolve(
         captures,
@@ -373,7 +376,7 @@ test("workspace binds explicit aliases, syncs once and retains legacy detail lin
       })
       .click({ trial: true });
     await row
-      .getByRole("button", { name: "配置来源", exact: true })
+      .getByRole("button", { name: "修改产出表", exact: true })
       .click({ trial: true });
   } finally {
     writeFileSync(project.protocol_path, JSON.stringify(initial), "utf8");

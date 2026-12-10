@@ -71524,6 +71524,31 @@
       "operation_revision": "1",
       "output_schema": {
         "$defs": {
+          "ProjectPersonnelCostLabel": {
+            "additionalProperties": false,
+            "properties": {
+              "label": {
+                "title": "Label",
+                "type": "string"
+              },
+              "month": {
+                "format": "date",
+                "title": "Month",
+                "type": "string"
+              },
+              "pending": {
+                "title": "Pending",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "month",
+              "label",
+              "pending"
+            ],
+            "title": "ProjectPersonnelCostLabel",
+            "type": "object"
+          },
           "ProjectPersonnelOut": {
             "properties": {
               "can_assess_training": {
@@ -71610,6 +71635,17 @@
                 "default": "INTERNAL",
                 "title": "Member Type",
                 "type": "string"
+              },
+              "monthly_cost_label": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/ProjectPersonnelCostLabel"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
               },
               "name": {
                 "title": "Name",
@@ -71824,6 +71860,31 @@
       "operation_revision": "1",
       "output_schema": {
         "$defs": {
+          "ProjectPersonnelCostLabel": {
+            "additionalProperties": false,
+            "properties": {
+              "label": {
+                "title": "Label",
+                "type": "string"
+              },
+              "month": {
+                "format": "date",
+                "title": "Month",
+                "type": "string"
+              },
+              "pending": {
+                "title": "Pending",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "month",
+              "label",
+              "pending"
+            ],
+            "title": "ProjectPersonnelCostLabel",
+            "type": "object"
+          },
           "ProjectPersonnelSummaryRow": {
             "properties": {
               "can_assess_training": {
@@ -71910,6 +71971,17 @@
                 "default": "INTERNAL",
                 "title": "Member Type",
                 "type": "string"
+              },
+              "monthly_cost_label": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/ProjectPersonnelCostLabel"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
               },
               "name": {
                 "title": "Name",
@@ -222575,7 +222647,8 @@
                     "enum": [
                       "MANUAL",
                       "PREVIOUS_MONTH",
-                      "REREAD"
+                      "REREAD",
+                      "DAILY_REFRESH"
                     ],
                     "type": "string"
                   },
@@ -224389,7 +224462,8 @@
                     "enum": [
                       "MANUAL",
                       "PREVIOUS_MONTH",
-                      "REREAD"
+                      "REREAD",
+                      "DAILY_REFRESH"
                     ],
                     "type": "string"
                   },

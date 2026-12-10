@@ -9,6 +9,12 @@ from erp_server.business import PositiveId, StrictSchema
 from .output_schemas import OutputFactPage
 
 
+class ProjectPersonnelCostLabel(StrictSchema):
+    month: date
+    label: str
+    pending: bool
+
+
 class ProjectPersonnelOut(Schema):
     person_id: int | None = None
     candidate_id: int | None = None
@@ -24,6 +30,7 @@ class ProjectPersonnelOut(Schema):
     training_stage: str | None = None
     onboarding_anomalies: list[str] = Field(default_factory=list)
     special_plans: list[str] = Field(default_factory=list)
+    monthly_cost_label: ProjectPersonnelCostLabel | None = None
     current_member: bool = False
     roles: list[str]
     sources: list[str] = Field(default_factory=list)

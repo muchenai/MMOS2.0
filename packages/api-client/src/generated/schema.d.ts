@@ -26685,7 +26685,7 @@ export interface components {
              */
             read_at: string;
             /** Read Mode */
-            read_mode?: ("MANUAL" | "PREVIOUS_MONTH" | "REREAD") | null;
+            read_mode?: ("MANUAL" | "PREVIOUS_MONTH" | "REREAD" | "DAILY_REFRESH") | null;
             /** Source */
             source: string;
             /** State */
@@ -29711,6 +29711,18 @@ export interface components {
             /** Items */
             items: components["schemas"]["ProjectPersonTypeIssue"][];
         };
+        /** ProjectPersonnelCostLabel */
+        ProjectPersonnelCostLabel: {
+            /** Label */
+            label: string;
+            /**
+             * Month
+             * Format: date
+             */
+            month: string;
+            /** Pending */
+            pending: boolean;
+        };
         /** ProjectPersonnelHistory */
         ProjectPersonnelHistory: {
             /** Count */
@@ -29760,6 +29772,7 @@ export interface components {
              * @default INTERNAL
              */
             member_type: string;
+            monthly_cost_label?: components["schemas"]["ProjectPersonnelCostLabel"] | null;
             /** Name */
             name: string;
             /** Onboarding Anomalies */
@@ -29827,6 +29840,7 @@ export interface components {
              * @default INTERNAL
              */
             member_type: string;
+            monthly_cost_label?: components["schemas"]["ProjectPersonnelCostLabel"] | null;
             /** Name */
             name: string;
             /** Onboarding Anomalies */

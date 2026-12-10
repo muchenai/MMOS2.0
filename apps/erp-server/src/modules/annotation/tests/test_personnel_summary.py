@@ -132,3 +132,92 @@ def test_summary_keeps_scope_and_filters_after_candidate_identity_merge(
         "people_count": 0,
         "items": [],
     }
+
+
+def test_project_personnel_exposes_read_only_monthly_cost_label_without_hr_permission(
+    output_fixture, client
+):
+    from datetime import date
+
+    f = output_fixture
+    activate_granular_permissions()
+    grant_operation(f.person, "annotation.view_project", "self")
+    f.project.is_legacy = False
+    f.project.project_origin = "HISTORICAL_IMPORT"
+    f.project.save(update_fields=["is_legacy", "project_origin"])
+
+    labeled_person = Person.objects.create(employee_no="COST-001", name="有级别成员")
+    pending_person = Person.objects.create(employee_no="COST-002", name="待补级别成员")
+    external = models.ExternalWorkSubject.objects.create(
+        subject_code="COST-EXT", display_name="外部成员", subject_type="PART_TIME_PERSON"
+    )
+    for identity, kind in (
+        ({"person": labeled_person}, "INTERNAL"),
+        ({"person": pending_person}, "INTERNAL"),
+        ({"external_subject": external}, "EXTERNAL"),
+    ):
+        models.ProjectMember.objects.create(
+            project=f.project,
+            member_type=kind,
+            status="ACTIVE",
+            joined_at=timezone.now(),
+            project_role="ANNOTATOR",
+            work_type="标注",
+            name_snapshot=kind,
+            **identity,
+        )
+
+    month = date(2026, 12, 1)
+    hr.import_monthly_cost_label(
+        person_id=labeled_person.pk,
+        month=month,
+        label="L3",
+        delivery_line="通用评测交付线",
+        source_record_id="rec-labeled",
+    )
+    hr.import_monthly_cost_label(
+        person_id=pending_person.pk,
+        month=month,
+        label="",
+        delivery_line="通用评测交付线",
+        source_record_id="rec-pending",
+    )
+
+    from modules.iam.models import FeishuIdentity
+
+    client.force_login(f.actor)
+    session = client.session
+    session["iam_identity_id"] = FeishuIdentity.objects.get(user=f.actor).pk
+    session["iam_auth_version"] = f.actor.auth_version
+    session.save()
+    # 确认当前用户没有 HR 人员查看或成本标签维护权限，依然可以读取项目人员的只读成本级别。
+    assert client.get(f"/api/v1/hr/people/{labeled_person.pk}").status_code == 403
+
+    response = client.get(f"/api/v1/annotation-projects/projects/{f.project.pk}/personnel")
+    assert response.status_code == 200
+    by_key = {row["key"]: row for row in response.json()}
+    assert by_key[f"person:{labeled_person.pk}"]["monthly_cost_label"] == {
+        "month": month.isoformat(),
+        "label": "L3",
+        "pending": False,
+    }
+    assert by_key[f"person:{pending_person.pk}"]["monthly_cost_label"] == {
+        "month": month.isoformat(),
+        "label": "",
+        "pending": True,
+    }
+    assert by_key[f"person:{f.person.pk}"]["monthly_cost_label"] == {
+        "month": month.isoformat(),
+        "label": "",
+        "pending": False,
+    }
+    assert by_key[f"external:{external.pk}"]["monthly_cost_label"] is None
+
+    summary = client.get(
+        "/api/v1/annotation-projects/project-personnel", {"project_id": f.project.pk}
+    )
+    assert summary.status_code == 200
+    summary_by_key = {row["key"]: row for row in summary.json()["items"]}
+    assert summary_by_key[f"person:{labeled_person.pk}"]["monthly_cost_label"]["label"] == "L3"
+    assert summary_by_key[f"person:{pending_person.pk}"]["monthly_cost_label"]["pending"] is True
+    assert summary_by_key[f"external:{external.pk}"]["monthly_cost_label"] is None

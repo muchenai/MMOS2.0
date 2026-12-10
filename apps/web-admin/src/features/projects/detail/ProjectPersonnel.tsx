@@ -4,6 +4,7 @@ import { api, ApiError, type Schema } from "../api";
 import { useResource } from "../useResource";
 import { ResourceState } from "../ResourceState";
 import { ProjectPersonProfile } from "./ProjectPersonProfile";
+import { MonthlyCostLabelValue } from "../../hr/MonthlyCostLabel";
 import { ProjectExternalPeopleTools } from "../../external-people/ProjectExternalPeopleTools";
 import { ProjectTrainingAssessmentDialog } from "../../hr/ProjectTrainingPanel";
 import { ProjectTrainingPolicy } from "../../hr/ProjectTrainingPolicy";
@@ -88,10 +89,11 @@ export function ProjectPersonnel({ projectId, onDenied, configuredActions, navig
   const current = state.data.filter(person => person.current_member && matches(person));
   const selected: Person | undefined = current.find(person => person.key === selectedKey);
   const personId = selected && /^person:([1-9]\d*)$/.exec(selected.key)?.[1];
-  const projectSummary = selected && <Descriptions size="small" layout="vertical" column={{ xs: 1, sm: 2 }} items={[
+  const projectSummary = selected && <Descriptions className="project-person-profile__summary" size="small" layout="horizontal" column={{ xs: 1, sm: 2 }} items={[
         { key: "number", label: "人员编号", children: selected.employee_no || "—" },
         { key: "identity", label: "人员身份", children: selected.member_type === "EXTERNAL" ? "外部" : "内部" },
         { key: "position", label: "公司职位", children: selected.position || "—" },
+        { key: "cost-label", label: "人员成本级别", children: <MonthlyCostLabelValue record={selected.monthly_cost_label} /> },
         { key: "plan", label: "特殊计划", children: selected.special_plans?.join("、") || selected.special_plan || "—" },
         { key: "role", label: "项目角色", children: selected.roles.join("、") || "—" },
         { key: "work", label: "工作类型", children: formatWorkTypes(selected.work_types) },
@@ -134,6 +136,7 @@ export function ProjectPersonnel({ projectId, onDenied, configuredActions, navig
       footer={null} destroyOnHidden onCancel={() => selectMember(undefined)}>
       {selected && (personId
         ? <ProjectPersonProfile key={selected.key} personId={Number(personId)}
+            monthlyCostLabel={selected.monthly_cost_label}
             navigate={navigate} projectSummary={projectSummary} />
         : <>
           <Typography.Paragraph type="secondary">该人员尚未关联人员主库档案，以下为项目资料。</Typography.Paragraph>

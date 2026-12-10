@@ -70,6 +70,9 @@ export function projectStageItems(project: StageProject, history: readonly Stage
         if (["complete", "error", "active", "paused", "waiting-start"].includes(item.tone)) evidence.set(item.key, item);
       }
     }
+    if (["QUOTING", "WAITING_QUOTE"].includes(row.from_status) && row.to_status === "OPERATING") {
+      evidence.set("quotation", { key: "quotation", label: "报价", tone: "complete", stateLabel: "已完成", href: `/quotations/${project.project_id}` });
+    }
     if (["SETTLING", "DELIVERY_COMPLETED"].includes(row.from_status) && row.to_status === "CLOSED") {
       evidence.set("settlement", { key: "settlement", label: "结算", tone: "complete", stateLabel: "已完成", href: `/projects/${project.project_id}/finance` });
     }

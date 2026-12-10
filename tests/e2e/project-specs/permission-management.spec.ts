@@ -36,17 +36,25 @@ test("project role configuration grants access and an explicit deny revokes it",
     await page.getByRole("button", { name: "新建角色", exact: true }).click();
     await page.getByLabel("角色名称", { exact: true }).fill("合成权限验收角色");
     await page.getByLabel("变更原因", { exact: true }).fill("合成浏览器验收");
+    await page.getByRole("button", { name: "下一步：配置权限", exact: true }).click();
     // Select an existing registered permission, using its public catalog label.
     const initial = await (await admin.request.get(`${base}/state`)).json();
     const permission = initial.catalog.find((row: { code: string }) => row.code === "annotation.view_project");
-    await page.getByRole("checkbox", { name: permission.name, exact: true }).check();
+    await page.getByRole("button", { name: "添加权限", exact: true }).click();
+    const picker = page.getByRole("dialog", { name: "添加角色权限", exact: true });
+    await picker.getByLabel("搜索权限", { exact: true }).fill(permission.code);
+    await picker.getByRole("checkbox", { name: permission.name, exact: true }).check();
+    await picker.getByRole("button", { name: "加入待保存配置", exact: true }).click();
+    await expect(picker).toHaveCount(0);
     await page.getByRole("button", { name: "预览影响", exact: true }).click();
     await expect(page.getByRole("button", { name: "确认保存配置", exact: true })).toBeEnabled();
+    const refreshed = page.waitForResponse(response => new URL(response.url()).pathname === `${base}/state` && response.request().method() === "GET");
     await page.getByRole("button", { name: "确认保存配置", exact: true }).click();
+    expect((await refreshed).status()).toBe(200);
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(page.getByRole("table")).toBeVisible();
+    await expect(page.getByRole("table").first()).toBeVisible();
     const state = await (await admin.request.get(`${base}/state`)).json();
-    const roleCell = page.getByRole("cell", { name: "合成权限验收角色", exact: true });
+    const roleCell = page.getByRole("button", { name: "合成权限验收角色", exact: true });
     // Earlier scenarios create real roles; the new role need not be on page one.
     for (let index = 0; index < state.roles.length && !(await roleCell.isVisible()); index++) {
       const next = page.locator(".ant-pagination-next").first();

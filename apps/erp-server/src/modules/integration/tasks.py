@@ -339,6 +339,21 @@ def recover_monthly_personal_attendance_task():
     return services.recover_monthly_personal_attendance()
 
 
+@shared_task(max_retries=0, acks_late=True, reject_on_worker_lost=True, rate_limit="5/s")
+def read_daily_personal_attendance_task(pk):
+    return services.read_daily_personal_attendance(pk)
+
+
+@shared_task(max_retries=0)
+def schedule_daily_personal_attendance_task():
+    return services.schedule_daily_personal_attendance()
+
+
+@shared_task(max_retries=0)
+def recover_daily_personal_attendance_task():
+    return services.recover_daily_personal_attendance()
+
+
 @shared_task(max_retries=0)
 def archive_personnel_attachment_task(archive_id):
     return services.archive_personnel_attachment(archive_id)

@@ -15,7 +15,7 @@ export function PersonBasicPanel({ row, monthlyCostLabel }: { row: Schema['Perso
   const dossier = row.dossier;
   const source = row.feishu_source;
   const companyAccountValues = [...new Set(['工作号', '飞书账号'].map(name => personnelSourceValue(source, name)).filter(Boolean))];
-  return <Descriptions column={{ xs: 1, sm: 2, lg: 3 }} layout="vertical" items={[
+  return <Descriptions className="person-detail__basic" column={{ xs: 1, sm: 2, lg: 3 }} layout="horizontal" items={[
     { key: 'gender', label: '性别', children: dossier?.values?.gender ?? personnelSourceValue(source, '性别') ?? '暂无资料' },
     { key: 'phone', label: '联系电话', children: dossier?.values?.phone ?? personnelSourceValue(source, '联系电话') ?? '暂无资料' },
     { key: 'email', label: '邮箱', children: personnelSourceValue(source, '邮箱') ?? '暂无资料' },
@@ -23,7 +23,7 @@ export function PersonBasicPanel({ row, monthlyCostLabel }: { row: Schema['Perso
       ? <>{companyAccountValues.join(' / ')} <Tag color="orange">来源待核对</Tag></>
       : companyAccountValues[0] ?? '暂无资料' },
     { key: 'personal-account', label: '个人飞书账号', children: personnelSourceValue(source, '个人飞书帐号') ?? '暂无资料' },
-    { key: 'hire', label: '入职日期', children: row.hire_date ?? '—' },
+    { key: 'hire', label: '入职日期', children: row.hire_date ?? row.probation_start_date ?? '—' },
     { key: 'probation-start', label: '试用期开始日期', children: row.probation_start_date ?? '待核对' },
     { key: 'first-work', label: '首次参加工作日期', children: row.first_work_date ?? '待核对' },
     { key: 'special-plans', label: '特殊计划', children: row.special_plans?.length ? row.special_plans.map(plan => <Tag key={plan}>{plan}</Tag>) : '暂无已确认计划' },

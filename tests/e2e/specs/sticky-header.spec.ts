@@ -55,6 +55,14 @@ test("recruitment filters and column headers stay visible when the filters wrap"
     id: index + 1, ownership_name: "模拟项目", position_name: "数据复核员", headcount: 2,
     status: "RECRUITING", form: { priority: "常规招聘" }, capabilities: {}, deliveries: [],
   }));
+  await page.route("**/api/v1/annotation-projects/capabilities", route => route.fulfill({
+    json: {
+      ...legacyCapabilities,
+      can_view_projects: true,
+      manage_all_projects: true,
+      operations: { "hr.view_recruitment_requests": true },
+    },
+  }));
   await page.route("**/api/v1/hr/recruitment-requests/options", route => route.fulfill({
     json: { capabilities: {}, hr_people: [] },
   }));

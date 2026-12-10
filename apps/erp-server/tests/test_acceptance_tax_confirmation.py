@@ -230,18 +230,29 @@ def test_zero_inclusive_acceptance_full_lifecycle_and_correction(settings):
     )
     assert bad_correct.status_code == 422
 
-    corrected = action(
+    excessive_exclusive = action(
         pmo,
         accepted,
         "tax-corrections",
         tax_basis="EXCLUSIVE",
         tax_amount="5.00",
-        reason="改为不含税手填税额",
+        reason="不含税税额不得超过原单金额",
+        idempotency_key="zero-correct-exclusive-bad",
+    )
+    assert excessive_exclusive.status_code == 422
+
+    corrected = action(
+        pmo,
+        accepted,
+        "tax-corrections",
+        tax_basis="EXCLUSIVE",
+        tax_amount="0.00",
+        reason="改为不含税零元税额",
         idempotency_key="zero-correct-ok",
     )
     assert corrected.status_code == 200, corrected.content
     assert corrected.json()["tax_basis"] == "EXCLUSIVE"
-    assert Decimal(corrected.json()["tax_amount"]) == Decimal("5.00")
+    assert Decimal(corrected.json()["tax_amount"]) == Decimal("0.00")
     assert Decimal(corrected.json()["net_amount"]) == Decimal("0.00")
 
 

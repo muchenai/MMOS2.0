@@ -41,7 +41,11 @@ from .finance_approval import (
 )
 from .outing_pilot import FeishuOutingTestRequest
 from .person_identity_links import PersonIdentityLinkBatch, PersonIdentityLinkItem
-from .personal_attendance import FeishuPersonalAttendanceRead, PersonalAttendanceMonthlyRequest
+from .personal_attendance import (
+    FeishuPersonalAttendanceRead,
+    PersonalAttendanceDailyRequest,
+    PersonalAttendanceMonthlyRequest,
+)
 from .personnel_source import FeishuPersonnelSourceSnapshot, PersonnelAttachmentArchive
 from .project_incentives import (
     ProjectIncentiveAttachment,
@@ -59,6 +63,7 @@ from .sync import (
 
 __all__ = [
     "approval_execution_types",
+    "PersonalAttendanceDailyRequest",
     "PersonalAttendanceMonthlyRequest",
     "AttendanceApprovalHistory",
     "AttendanceApprovalRead",

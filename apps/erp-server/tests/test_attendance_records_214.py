@@ -14,10 +14,19 @@ from modules.integration.models import (
     FeishuPersonMapping,
 )
 from test_hr_display import allow, event, map_person
-from test_hr_display import roster as roster
+from test_hr_display import roster as hr_display_roster  # noqa: F401 -- fixture
 from test_sync_queries import sync_roster  # noqa: F401 -- fixture
 
 pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
+def roster(request, settings):
+    r = request.getfixturevalue("hr_display_roster")
+    settings.FEISHU_APPROVAL_APP_PROFILE = "hr"
+    settings.FEISHU_HR_APP_ID = r.config.app_id
+    settings.FEISHU_HR_APP_SECRET = "synthetic-secret"
+    return r
 
 
 def attendance_record(r, *, key, state="APPROVED", person=None, code=LEAVE_CODE):

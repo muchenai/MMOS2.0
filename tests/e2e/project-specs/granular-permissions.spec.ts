@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 
@@ -24,7 +25,19 @@ async function write(context: BrowserContext, path: string, data: unknown, metho
 }
 
 async function choose(page: Page, label: string, name: string) {
-  await page.getByLabel(label, { exact: true }).click();
+  const field = page.getByLabel(label, { exact: true });
+  if (label.endsWith("数据范围")) {
+    if ((await field.locator("..").innerText()).includes(name)) return;
+    await field.click();
+    await field.press(name === "全部" ? "ArrowDown" : "ArrowUp");
+    await field.press("Enter");
+    await expect(field.locator("..")).toContainText(name);
+    return;
+  }
+  await field.click();
+  if (label === "授权人员" || label === "查询人员") {
+    await field.fill(name);
+  }
   await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: name }).click();
 }
 
@@ -33,7 +46,7 @@ async function savePreview(page: Page, reason: string) {
   await page.getByRole("button", { name: "预览影响", exact: true }).click();
   await expect(page.getByRole("button", { name: "确认保存配置", exact: true })).toBeEnabled();
   const saved = page.waitForResponse((response) => response.url().endsWith(`${auth}save`) && response.request().method() === "POST");
-  const refreshed = page.waitForResponse((response) => response.url().endsWith(`${auth}state`) && response.request().method() === "GET");
+  const refreshed = page.waitForResponse((response) => new URL(response.url()).pathname === `${auth}state` && response.request().method() === "GET");
   await page.getByRole("button", { name: "确认保存配置", exact: true }).click();
   expect((await saved).status()).toBe(200);
   expect((await refreshed).status()).toBe(200);
@@ -76,13 +89,12 @@ test("administrator previews role scopes, recipient writes own progress, then UI
     page.on("pageerror", (error) => errors.push(error.message));
     page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
     await page.goto("/permissions?tab=roles");
-    await expect(page.getByText("当前环境：GRANULAR · 已使用细粒度业务权限", { exact: true })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "角色管理", selected: true })).toBeVisible();
     const state = await (await admin.request.get(`${auth}state`)).json();
     const codes = ["view_available_requirements", "claim_requirement", "view_application", "edit_application", "submit_application", "view_project", "update_project_progress"];
     const labels = Object.fromEntries(state.catalog.map((row: {code: string; name: string}) => [row.code, row.name]));
     await page.getByRole("button", { name: "新建角色", exact: true }).click();
     await page.getByLabel("角色名称", { exact: true }).fill("合成细权浏览器角色");
-    for (const code of codes) await page.getByRole("checkbox", { name: labels[`annotation.${code}`], exact: true }).check();
     await page.getByLabel("说明", { exact: true }).fill("真实表单配置：全量查看、本人进展");
     const size = await page.getByLabel("说明", { exact: true }).boundingBox();
     expect(size!.height).toBeGreaterThan(20);
@@ -90,16 +102,29 @@ test("administrator previews role scopes, recipient writes own progress, then UI
     await page.getByLabel("说明", { exact: true }).scrollIntoViewIfNeeded();
     await page.screenshot({ path: info.outputPath("granular-role-editor.png"), fullPage: true });
     console.log(`Synthetic role editor textarea: ${size!.width} x ${size!.height}px`);
+    await page.getByLabel("变更原因", { exact: true }).fill("合成细权限角色预览发布");
+    await page.getByRole("button", { name: "下一步：配置权限", exact: true }).click();
+    await page.getByRole("button", { name: "添加权限", exact: true }).click();
+    const picker = page.getByRole("dialog", { name: "添加角色权限", exact: true });
+    for (const code of codes) {
+      await picker.getByLabel("搜索权限", { exact: true }).fill(`annotation.${code}`);
+      await picker.getByRole("checkbox", { name: labels[`annotation.${code}`], exact: true }).check();
+    }
+    await picker.getByRole("button", { name: "加入待保存配置", exact: true }).click();
+    await expect(picker).toHaveCount(0);
     await savePreview(page, "合成细权限角色预览发布");
     await page.getByRole("tab", { name: "授权管理", exact: true }).click();
     await page.getByRole("button", { name: "新增授权", exact: true }).click();
     await choose(page, "角色", "合成细权浏览器角色");
     await choose(page, "授权人员", "合成细权接收人");
+    const expandNew = page.getByRole("button", { name: /^展开全部分组/ });
+    if (await expandNew.isVisible()) await expandNew.click();
     for (const code of codes) await page.getByRole("checkbox", { name: labels[`annotation.${code}`], exact: true }).check();
+    await choose(page, `${labels["annotation.update_project_progress"]}数据范围`, "本人");
     await choose(page, `${labels["annotation.view_project"]}数据范围`, "全部");
     await savePreview(page, "合成全量读本人写授权");
 
-    const customer = await write(admin, `${base}customers`, { customer_name: "细权限浏览器合成客户", customer_full_name: "细权限浏览器合成客户有限公司", taxpayer_id: "SYNTHETIC-PERMISSION" });
+    const customer = await write(admin, `${base}customers`, { project_prefix: `P${randomUUID().replace(/-/g, "").slice(0, 11).toUpperCase()}`, customer_name: "细权限浏览器合成客户" });
     const own = await createProject(recipient, pmo, customer.customer_id, "细权限本人项目");
     const other = await createProject(pm, pmo, customer.customer_id, "细权限其他PM项目");
     expect((await recipient.request.get(`${base}projects/${other.project_id}`)).status()).toBe(200);
@@ -127,8 +152,14 @@ test("administrator previews role scopes, recipient writes own progress, then UI
     expect(updated.remarks).toBe("细权合法进展已保存");
 
     await page.getByRole("tab", { name: "角色管理", exact: true }).click();
+    await page.getByRole("searchbox", { name: "搜索角色" }).fill("合成细权浏览器角色");
     await page.getByRole("row", { name: /合成细权浏览器角色/ }).getByRole("button", { name: /编\s*辑/ }).click();
-    await page.getByRole("checkbox", { name: labels["annotation.update_project_progress"], exact: true }).uncheck();
+    await page.getByRole("button", { name: "添加权限", exact: true }).click();
+    const editPicker = page.getByRole("dialog", { name: "添加角色权限", exact: true });
+    await editPicker.getByLabel("搜索权限", { exact: true }).fill("annotation.update_project_progress");
+    await editPicker.getByRole("checkbox", { name: labels["annotation.update_project_progress"], exact: true }).uncheck();
+    await editPicker.getByRole("button", { name: "加入待保存配置", exact: true }).click();
+    await expect(editPicker).toHaveCount(0);
     await savePreview(page, "浏览器撤回单独进展动作");
     const revokedProjectLoaded = employee.waitForResponse(response => new URL(response.url()).pathname === `${base}projects/${own.project_id}` && response.request().method() === "GET");
     await employee.reload();
@@ -145,6 +176,8 @@ test("administrator previews role scopes, recipient writes own progress, then UI
     await page.getByRole("button", { name: "新增授权", exact: true }).click();
     await choose(page, "角色", "合成细权浏览器角色");
     await choose(page, "授权人员", "合成PM一");
+    const expandTemp = page.getByRole("button", { name: /^展开全部分组/ });
+    if (await expandTemp.isVisible()) await expandTemp.click();
     await page.getByRole("checkbox", { name: labels["annotation.view_project"], exact: true }).check();
     await choose(page, `${labels["annotation.view_project"]}数据范围`, "全部");
     await savePreview(page, "合成PM临时全量查看");
@@ -162,22 +195,25 @@ test("administrator previews role scopes, recipient writes own progress, then UI
     await choose(page, "查询人员", "合成PM一");
     const explanationRow = page.getByRole("row").filter({ has: page.getByRole("cell", { name: labels["annotation.view_project"], exact: true }) });
     await expect(explanationRow).toContainText("本人");
-    await expect(explanationRow).toContainText(remaining.allows[0].source);
+    await explanationRow.getByRole("button", { name: "展开", exact: true }).click();
+    await expect(page.locator(".ant-table-expanded-row").first()).toContainText(remaining.allows[0].source);
     await choose(page, "查询人员", "合成PMO");
     const inherited = await (await admin.request.get(`${auth}people/${identities.pmo.person_id}`)).json();
     const inheritedView = inherited.operations.find((operation: { permission_code: string }) => operation.permission_code === "annotation.view_project");
     expect(inheritedView.effective_scope).toBe("all");
-    await expect(explanationRow).toContainText("合成PMO角色");
+    const pmoExpand = explanationRow.getByRole("button", { name: "展开", exact: true });
+    if (await pmoExpand.isVisible()) await pmoExpand.click();
+    await expect(page.locator(".ant-table-expanded-row").first()).toContainText("合成PMO角色");
     const requirements = await pmo.newPage();
     requirements.on("pageerror", (error) => errors.push(error.message));
     requirements.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
     await requirements.goto("/requirements/new");
-    const source = requirements.getByLabel("原始需求文字", { exact: true });
+    const source = requirements.getByLabel("需求原文", { exact: true });
     await source.fill("项目名称：合成尺寸检查\n业务类型：文本标注");
     const sourceSize = await source.boundingBox();
     expect(sourceSize!.height).toBeGreaterThan(20);
     expect(sourceSize!.width).toBeGreaterThan(100);
-    await requirements.getByRole("button", { name: "识别并填充" }).click();
+    await requirements.getByRole("button", { name: "识别填充" }).click();
     await expect(requirements.getByLabel("需求名称", { exact: true })).toHaveValue("合成尺寸检查");
     console.log(`Requirement source textarea: ${sourceSize!.width} x ${sourceSize!.height}px; recognition/navigation functional`);
     expect(errors).toEqual([]);

@@ -276,6 +276,7 @@ def test_project_group_creation_succeeds_from_sso_bindings_without_manual_mappin
     )
     assert len(expected_open_ids) == 4
     created_name = []
+    created_owner = []
     created_members = []
 
     def transport(request):
@@ -291,7 +292,8 @@ def test_project_group_creation_succeeds_from_sso_bindings_without_manual_mappin
         if request.method == "POST" and path == "/open-apis/im/v1/chats":
             body = json.loads(request.content)
             created_name[:] = [body["name"]]
-            created_members[:] = body["user_id_list"]
+            created_owner[:] = [body["owner_id"]]
+            created_members[:] = [body["owner_id"], *body["user_id_list"]]
             return httpx.Response(200, json={"code": 0, "data": {"chat_id": "oc_sso_group"}})
         if path.endswith("/is_in_chat"):
             return httpx.Response(200, json={"code": 0, "data": {"is_in_chat": True}})
@@ -302,6 +304,8 @@ def test_project_group_creation_succeeds_from_sso_bindings_without_manual_mappin
                     "code": 0,
                     "data": {
                         "name": created_name[0],
+                        "owner_id": created_owner[0],
+                        "owner_id_type": "open_id",
                         "chat_mode": "group",
                         "chat_type": "private",
                         "external": False,
