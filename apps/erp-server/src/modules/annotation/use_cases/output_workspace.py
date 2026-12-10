@@ -104,7 +104,7 @@ def output_workspace(actor, query):
     selected = list(
         rows.select_related("pm", "customer")
         .prefetch_related("role_assignments")
-        .order_by("project_id")[offset : offset + limit]
+        .order_by("-created_at", "-project_id")[offset : offset + limit]
     )
     configs = {
         r.project_id: r for r in ProjectOutputConfiguration.objects.filter(project__in=selected)
