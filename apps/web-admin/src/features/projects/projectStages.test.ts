@@ -111,3 +111,13 @@ it.each(["STAGE_DELIVERED", "FINAL_DELIVERED"] as const)("shows %s as delivered 
   expect(items.find(item => item.key === "execution")?.tone).toBe("complete");
   expect(items.find(item => item.key === "acceptance")?.tone).toBe("pending");
 });
+
+it.each(["QUOTING", "WAITING_QUOTE"] as const)("marks quotation complete when %s transitions directly to OPERATING", (from_status) => {
+  const items = projectStageItems({ project_id: 8, status: "OPERATING" }, [
+    { history_id: 1, from_status: "TRIAL", to_status: "WAITING_QUOTE" },
+    { history_id: 2, from_status, to_status: "OPERATING" },
+  ]);
+  expect(items.find(item => item.key === "trial")).toMatchObject({ tone: "complete", stateLabel: "已完成" });
+  expect(items.find(item => item.key === "quotation")).toMatchObject({ tone: "complete", stateLabel: "已完成", href: "/quotations/8" });
+  expect(items.find(item => item.key === "execution")).toMatchObject({ tone: "active", stateLabel: "进行中" });
+});

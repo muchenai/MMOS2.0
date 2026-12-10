@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, test, type Browser, type BrowserContext } from "@playwright/test";
 import { mutationAndRefresh } from "./refresh-evidence";
@@ -25,7 +26,7 @@ test("application candidates use one real API table and replace a claimed requir
   const pmo = await session(browser, "pmo");
   const pm = await session(browser, "pm1");
   try {
-    const customer = await write(admin, `${base}customers`, { customer_name: "申请单表合成客户", customer_full_name: "申请单表合成客户有限公司", taxpayer_id: "SYNTHETIC-PMO-APPLICATION" });
+    const customer = await write(admin, `${base}customers`, { project_prefix: `P${randomUUID().replace(/-/g, "").slice(0, 11).toUpperCase()}`, customer_name: "申请单表合成客户" });
     async function prepare(name: string) {
       const requirement = await write(pmo, `${base}requirements`, {
         name, customer_id: customer.customer_id, business_type: "文本", pricing_method: "计件",
@@ -44,7 +45,7 @@ test("application candidates use one real API table and replace a claimed requir
     await page.getByRole("searchbox", { name: "搜索立项申请" }).press("Enter");
     await expect(page.getByRole("row", { name: /申请单表草稿项目/ })).toBeVisible();
     await expect(page.getByRole("row", { name: /申请单表开放需求/ })).toBeVisible();
-    await expect(page.getByRole("table")).toHaveCount(1);
+    await expect(page.locator(".ant-table-wrapper")).toHaveCount(1);
     await expect(page.getByRole("heading", { name: "待完善的申请" })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "可承接需求" })).toHaveCount(0);
     await expect(page.getByText("申请单表机密原文")).toHaveCount(0);
@@ -78,8 +79,9 @@ test("PM review, failed trial retrospective, and PMO direct initiation", async (
   const admin = await session(browser, "permission_admin");
   const pmo = await session(browser, "pmo");
   const pm = await session(browser, "pm1");
+  const granted: Record<string, unknown>[] = [];
   try {
-    const customer = await write(admin, `${base}customers`, { customer_name: "待办合成客户", customer_full_name: "待办合成客户有限公司", taxpayer_id: "SYNTHETIC-PMO-TODO" });
+    const customer = await write(admin, `${base}customers`, { project_prefix: `P${randomUUID().replace(/-/g, "").slice(0, 11).toUpperCase()}`, customer_name: "待办合成客户" });
     async function application(context: BrowserContext, title: string) {
       const requirement = await write(pmo, `${base}requirements`, { name: title, customer_id: customer.customer_id, business_type: "文本", pricing_method: "计件" });
       const available = await write(pmo, `${base}requirements/${requirement.id}/submit`, { version: requirement.version });
@@ -154,7 +156,7 @@ test("PM review, failed trial retrospective, and PMO direct initiation", async (
     );
     await pmPage.getByRole("button", { name: "提交并结束项目" }).click();
     expect((await recorded).status()).toBe(200);
-    await expect(failedRow.getByText("项目结束")).toBeVisible();
+    await expect(failedRow.getByText("试标失败已结束")).toBeVisible();
     const finished = await (await pmo.request.get(`${base}projects/${approved.project_id}`)).json();
     expect(finished.status).toBe("ENDED");
     expect(finished.ended_on).toBeTruthy();
@@ -177,7 +179,8 @@ test("PM review, failed trial retrospective, and PMO direct initiation", async (
           reason: "隔离合成PMO待办用例独立准备指定PM和申请编辑前置授权",
           scopes: [{ permission_code: code, scope: "all" }] };
         const preview = await write(admin, "/api/v1/iam/authorization/preview", change);
-        await write(admin, "/api/v1/iam/authorization/save", { ...change, preview_token: preview.preview_token });
+        const saved = await write(admin, "/api/v1/iam/authorization/save", { ...change, preview_token: preview.preview_token });
+        granted.push({ ...change, id: saved.id });
       }
       const after = await (await admin.request.get(explanationPath)).json();
       expect(after.operations).toEqual(expect.arrayContaining([
@@ -222,6 +225,14 @@ test("PM review, failed trial retrospective, and PMO direct initiation", async (
     const initiated = await (await pmo.request.get("/api/v1/approvals/todos?tab=INITIATED")).json();
     expect(initiated.items.some((row: { application_id: number }) => row.application_id === direct.id)).toBe(false);
   } finally {
-    await Promise.all([admin, pmo, pm].map((context) => context.close()));
+    try {
+      for (const exception of granted) {
+        const revoke = { ...exception, is_active: false, reason: "结束合成PMO待办用例，撤回临时例外" };
+        const preview = await write(admin, "/api/v1/iam/authorization/preview", revoke);
+        await write(admin, "/api/v1/iam/authorization/save", { ...revoke, preview_token: preview.preview_token });
+      }
+    } finally {
+      await Promise.all([admin, pmo, pm].map((context) => context.close()));
+    }
   }
 });

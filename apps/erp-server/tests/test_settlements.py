@@ -6,11 +6,11 @@ from django.core.exceptions import PermissionDenied
 from django.utils import timezone
 from ninja.errors import HttpError
 from pydantic import ValidationError
+from tests.finance_test_helpers import attach_company, business_values
 from tests.legacy_cash_helpers import seed_receipt
 from tests.legacy_invoice_helpers import seed_invoice
 from tests.test_finance_1030_cash import default_cash_account
 
-from finance_test_helpers import attach_company, business_values
 from modules.annotation import services
 from modules.annotation.models import Customer, Project, ProjectRequirement
 from modules.annotation.models.acceptance import AcceptanceBatch

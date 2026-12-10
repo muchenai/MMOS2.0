@@ -15,7 +15,7 @@ export function PersonBasicPanel({ row, monthlyCostLabel }: { row: Schema['Perso
   const dossier = row.dossier;
   const source = row.feishu_source;
   const companyAccountValues = [...new Set(['工作号', '飞书账号'].map(name => personnelSourceValue(source, name)).filter(Boolean))];
-  return <Descriptions column={{ xs: 1, sm: 2, lg: 3 }} layout="vertical" items={[
+  return <Descriptions className="person-detail__basic" column={{ xs: 1, sm: 2, lg: 3 }} layout="horizontal" items={[
     { key: 'gender', label: '性别', children: dossier?.values?.gender ?? personnelSourceValue(source, '性别') ?? '暂无资料' },
     { key: 'phone', label: '联系电话', children: dossier?.values?.phone ?? personnelSourceValue(source, '联系电话') ?? '暂无资料' },
     { key: 'email', label: '邮箱', children: personnelSourceValue(source, '邮箱') ?? '暂无资料' },

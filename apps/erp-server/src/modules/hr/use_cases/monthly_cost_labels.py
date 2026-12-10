@@ -61,6 +61,15 @@ def monthly_cost_labels(person_ids, month):
     }
 
 
+def current_monthly_cost_labels(person_ids):
+    if not person_ids:
+        return {}
+    month = current_label_month()
+    labels = monthly_cost_labels(person_ids, month)
+    empty = empty_monthly_cost_label(month)
+    return {person_id: labels.get(person_id, empty) for person_id in person_ids}
+
+
 def pending_label_people(rows, month):
     latest = PersonMonthlyCostLabel.objects.filter(
         person_id=OuterRef("pk"), month__lte=month

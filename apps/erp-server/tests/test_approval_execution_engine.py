@@ -52,6 +52,7 @@ def test_disabled_runtime_never_reads_jobs_or_official_api(settings):
 
 @pytest.fixture
 def execution(request, settings, db):
+    from modules.integration.feishu.approval_field_mapping import MAPPINGS
     from modules.integration.models import ApprovalExecutionPolicy
 
     context = request.getfixturevalue("pipeline")
@@ -72,8 +73,19 @@ def execution(request, settings, db):
         valid_until=timezone.now() + timedelta(days=20),
         principal=context["authority"].principal,
     )
+    # Keep default future resignation plans well past midnight so retry-clock
+    # advancement never crosses access_cutoff_at during 23:52-23:59 CST runs.
+    future_last_workday = timezone.localdate() + timedelta(days=2)
     context["remote"]["detail"] = replace(
-        context["remote"]["detail"], start_time=timezone.now() - timedelta(minutes=5)
+        context["remote"]["detail"],
+        start_time=timezone.now() - timedelta(minutes=5),
+        controls=(
+            {
+                "id": MAPPINGS["RESIGNATION"].fields["last_workday"],
+                "type": "date",
+                "value": f"{future_last_workday.isoformat()}T00:00:00+08:00",
+            },
+        ),
     )
     return {**context, "policy": policy}
 

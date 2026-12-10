@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, test, type Browser, type BrowserContext } from "@playwright/test";
 
@@ -24,7 +25,7 @@ test("claimed requirements link to current applications; withdrawals require con
   const pmo = await session(browser, "pmo");
   const pm = await session(browser, "pm1");
   try {
-    const customer = await write(admin, "customers", { customer_name: "撤回流程合成客户", customer_full_name: "撤回流程合成客户有限公司", taxpayer_id: "SYNTHETIC-WITHDRAWAL" });
+    const customer = await write(admin, "customers", { project_prefix: `P${randomUUID().replace(/-/g, "").slice(0, 11).toUpperCase()}`, customer_name: "撤回流程合成客户" });
     const claim = async (owner: BrowserContext, name: string) => {
       const requirement = await write(pmo, "requirements", { name, customer_id: customer.customer_id, business_type: "文本", pricing_method: "计件" });
       const available = await write(pmo, `requirements/${requirement.id}/submit`, { version: requirement.version });
@@ -51,7 +52,7 @@ test("claimed requirements link to current applications; withdrawals require con
       await expect(page.getByRole("button", { name: label === "撤回申请" ? "强制撤回申请" : "撤回申请", exact: true })).toHaveCount(0);
       await page.getByRole("button", { name: label, exact: true }).click();
       const dialog = page.getByRole("dialog", { name: label, exact: true });
-      await expect(dialog.getByText(/审核待办取消/)).toBeVisible();
+      await expect(dialog.getByText(/取消待办/)).toBeVisible();
       const reasonInput = dialog.getByRole("textbox", { name: reasonLabel, exact: true });
       await expect(reasonInput).toHaveAttribute("maxlength", "1000");
       await expect(dialog.getByText("0 / 1000", { exact: true })).toBeVisible();

@@ -76,11 +76,14 @@ for (const width of [1440, 390]) {
     const search = page.getByRole("searchbox", { name: "产出项目搜索" });
     await search.fill("合成搜索");
     await search.press("Enter");
+    await expect(page.getByRole("button", { name: "清除条件" })).toBeVisible();
     await expect(row).toBeVisible();
     await page.getByRole("combobox", { name: "来源状态筛选" }).click();
-    await page.locator(".ant-select-item-option-content").getByText("未配置", { exact: true }).click();
+    await page.locator(".ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option-content").getByText("未配置", { exact: true }).click();
+    await expect.poll(() => workspaceReads.some(u => u.searchParams.get("source_status") === "UNCONFIGURED")).toBe(true);
     await page.getByRole("combobox", { name: "同步状态筛选" }).click();
-    await page.locator(".ant-select-item-option-content").getByText("已完成", { exact: true }).click();
+    await page.locator(".ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option-content").getByText("已完成", { exact: true }).click();
+    await expect.poll(() => workspaceReads.some(u => u.searchParams.get("source_status") === "UNCONFIGURED" && u.searchParams.get("sync_status") === "SUCCEEDED")).toBe(true);
     await page.getByRole("textbox", { name: "产出日期范围" }).first().click();
     if (width < 768) {
       const calendar = page.locator(".mmos-date-range-popup .ant-picker-panel-container");
@@ -88,7 +91,11 @@ for (const width of [1440, 390]) {
       await page.screenshot({ path: test.info().outputPath("output-calendar-mobile.png"), animations: "disabled" });
     }
     await page.getByText("昨天", { exact: true }).click();
-    await expect.poll(() => workspaceReads.at(-1)?.searchParams.get("date_from")).toBe("2026-10-21");
+    await expect.poll(() => workspaceReads.some(u =>
+      u.searchParams.get("source_status") === "UNCONFIGURED"
+      && u.searchParams.get("sync_status") === "SUCCEEDED"
+      && u.searchParams.get("date_from") === "2026-10-21",
+    )).toBe(true);
     await page.screenshot({ path: test.info().outputPath(`output-row-${width}.png`), fullPage: true, animations: "disabled" });
     await row.getByRole("cell", { name: "37", exact: true }).click();
     await expect(page).toHaveURL(/\/outputs\/projects\/12$/);
