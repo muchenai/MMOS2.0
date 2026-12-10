@@ -39,7 +39,7 @@ packages = ["src/erp_server", "src/modules"]
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "erp_server.settings.test"
-pythonpath = ["src"]
+pythonpath = ["src", "tests"]
 testpaths = ["tests", "src/modules"]
 addopts = "-q --strict-markers"
 

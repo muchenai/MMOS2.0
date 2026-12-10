@@ -11,10 +11,10 @@ from django.db import close_old_connections, connection, connections
 from django.db.models import Sum
 from django.utils import timezone
 from ninja.errors import HttpError
+from tests.finance_test_helpers import grant_finance
 from tests.legacy_invoice_helpers import seed_client_invoice
 from tests.test_rev7_group_invoices import configure as configure
 
-from finance_test_helpers import grant_finance
 from modules.annotation import services
 from modules.annotation.models import AcceptanceBatch, Customer, Project, ProjectRequirement
 from modules.annotation.models.cash_journal import CashJournalEntry, CashJournalOperation
