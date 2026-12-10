@@ -34628,6 +34628,17 @@
             ],
             "title": "Project Code"
           },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
           "project_name": {
             "anyOf": [
               {
@@ -37893,6 +37904,11 @@
       },
       "NotificationPage": {
         "properties": {
+          "category_unread_count": {
+            "default": 0,
+            "title": "Category Unread Count",
+            "type": "integer"
+          },
           "count": {
             "title": "Count",
             "type": "integer"
@@ -56888,6 +56904,11 @@
             "title": "Status",
             "type": "string"
           },
+          "target_url": {
+            "default": "",
+            "title": "Target Url",
+            "type": "string"
+          },
           "task_id": {
             "anyOf": [
               {
@@ -74143,6 +74164,11 @@
           },
           "count": {
             "title": "Count",
+            "type": "integer"
+          },
+          "invoice": {
+            "default": 0,
+            "title": "Invoice",
             "type": "integer"
           },
           "operating": {
@@ -95233,7 +95259,25 @@
     "/api/v1/annotation-projects/notifications/read-all": {
       "post": {
         "operationId": "modules_annotation_notification_center_api_notification_read_all",
-        "parameters": [],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "enum": [
+                "all",
+                "project",
+                "output",
+                "operating",
+                "system"
+              ],
+              "title": "Category",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -102006,6 +102050,16 @@
           },
           {
             "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "offset",
             "required": false,
             "schema": {
@@ -102147,6 +102201,7 @@
               "enum": [
                 "ALL",
                 "PROJECT",
+                "PROJECT_PENDING",
                 "INVOICE_PENDING"
               ],
               "title": "Category",
@@ -102161,6 +102216,26 @@
               "default": "",
               "title": "Search",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "exclude_acceptance_task",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Exclude Acceptance Task",
+              "type": "boolean"
             }
           }
         ],
@@ -117518,6 +117593,26 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "task_type",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Task Type",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -118742,6 +118837,26 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "task_type",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Task Type",
+              "type": "string"
             }
           }
         ],

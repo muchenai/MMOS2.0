@@ -156,8 +156,12 @@ def _today():
 def _period(kind="week", selected_date=None, custom_end=None, *, today=None):
     today = today or _today()
     try:
+        period_kind = PeriodKind(kind)
+    except ValueError:
+        raise HttpError(422, "统计周期参数无效") from None
+    try:
         result = resolve_operating_periods(
-            PeriodKind(kind),
+            period_kind,
             selected_date=selected_date or today,
             today=today,
             custom_end=custom_end,

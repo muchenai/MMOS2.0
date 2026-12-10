@@ -20,7 +20,7 @@ from .output_access import output_project_allowed
 from .output_diagnostics import job_error_message
 from .output_notifications import output_notice_rows
 from .output_requests import fresh_actor
-from .personnel_notices import visible_personnel_schedule_notices
+from .personnel_notices import format_schedule_notice_titles, visible_personnel_schedule_notices
 from .project_notifications import _notifications
 from .reminders import _visible
 
@@ -54,7 +54,10 @@ def _sources(actor, *, unread_only=False):
     )
     incidents = incidents.annotate(legacy_read=Exists(legacy_read)).annotate(
         is_read=Case(
-            When(Q(is_read=True) | Q(legacy_read=True), then=Value(True)),
+            When(
+                Q(is_read=True) | Q(legacy_read=True) | Q(resolved_at__isnull=False),
+                then=Value(True),
+            ),
             default=Value(False),
             output_field=BooleanField(),
         )
@@ -139,7 +142,7 @@ def _filter(source, rows, status, category):
     return rows
 
 
-def _item(source, row, actor, costs, output_auth):
+def _item(source, row, actor, costs, output_auth, *, schedule_titles=None):
     if source == "training":
         category, project = "project", row.project
         title, reason, kind = (
@@ -158,6 +161,8 @@ def _item(source, row, actor, costs, output_auth):
                 f"/outputs/jobs/{row.source_job_id}"
                 if row.source_job_id
                 else f"/outputs/projects/{row.project_id}"
+                if row.project_id
+                else ""
             )
         elif row.kind in {"weekly_calculation", "position_cost"}:
             can_manage = costs["allowed"] and (
@@ -170,6 +175,8 @@ def _item(source, row, actor, costs, output_auth):
                     f"/workbench/reports/{row.report_id}"
                     if row.report_id
                     else f"/workbench?tab=reports&project={row.project_id}"
+                    if row.project_id
+                    else "/workbench?tab=reports"
                 )
             )
         project = row.project
@@ -184,7 +191,8 @@ def _item(source, row, actor, costs, output_auth):
         severity = row.severity
     elif source == "schedule":
         category, project = "project", None
-        title, kind, reason = row.title, row.event.action, ""
+        title = (schedule_titles or {}).get(row.pk, row.title)
+        kind, reason = row.event.action, ""
         target = row.target_url
         first = last = row.created_at
         resolved, severity = None, "info"
@@ -198,7 +206,7 @@ def _item(source, row, actor, costs, output_auth):
         reason, kind = row.reason, row.event
         first = last = row.created_at
         resolved, severity = None, "info"
-        target = f"/projects/{row.project_id}"
+        target = f"/projects/{row.project_id}" if row.project_id else ""
     else:
         category, project = "output", row.job.project
         title, kind = "产出同步通知", "output_notice"
@@ -226,7 +234,7 @@ def _item(source, row, actor, costs, output_auth):
         last_occurred_at=last,
         resolved_at=resolved,
         is_anomaly=source == "reminder",
-        is_read=row.is_read,
+        is_read=bool(row.is_read or (source == "reminder" and resolved is not None)),
         target_url=target,
         action_label="查看处理" if target else "",
         severity=severity,
@@ -245,6 +253,11 @@ def notification_center_list(actor, *, status="all", category="all", offset=0, l
         raise HttpError(422, "通知查询参数无效")
     actor, sources, _, costs, output_auth = _sources(actor)
     unread = _unread(sources)
+    category_unread = (
+        unread
+        if category == "all"
+        else _unread({s: _filter(s, rows, "all", category) for s, rows in sources.items()})
+    )
     filtered = {s: _filter(s, rows, status, category) for s, rows in sources.items()}
     keys = [
         rows.order_by()
@@ -269,12 +282,36 @@ def notification_center_list(actor, *, status="all", category="all", offset=0, l
         if source == "schedule":
             rows = rows.select_related("event")
         hydrated[source] = {row.pk: row for row in rows.filter(pk__in=ids)}
+    schedule_rows = list(hydrated.get("schedule", {}).values())
+    schedule_titles = (
+        dict(
+            zip(
+                [row.pk for row in schedule_rows],
+                format_schedule_notice_titles(schedule_rows),
+                strict=True,
+            )
+        )
+        if schedule_rows
+        else {}
+    )
     items = [
-        _item(key["source"], hydrated[key["source"]][key["entry_id"]], actor, costs, output_auth)
+        _item(
+            key["source"],
+            hydrated[key["source"]][key["entry_id"]],
+            actor,
+            costs,
+            output_auth,
+            schedule_titles=schedule_titles,
+        )
         for key in page
         if key["entry_id"] in hydrated[key["source"]]
     ]
-    return {"count": count, "unread_count": unread, "items": items}
+    return {
+        "count": count,
+        "unread_count": unread,
+        "category_unread_count": category_unread,
+        "items": items,
+    }
 
 
 def _read_incident_outputs(outputs, incident):
@@ -321,27 +358,32 @@ def notification_center_read(actor, notification_id):
 
 
 @transaction.atomic
-def notification_center_read_all(actor):
+def notification_center_read_all(actor, *, category="all"):
     from modules.hr.services import read_training_notifications
 
+    if category not in {"all", "project", "output", "operating", "system"}:
+        raise HttpError(422, "通知分类参数无效")
     actor, sources, outputs, _, _ = _sources(actor)
-    read_training_notifications(actor)
-    ProjectNotificationRead.objects.bulk_create(
-        [
-            ProjectNotificationRead(notification_id=pk, user=actor)
-            for pk in sources["project"].filter(is_read=False).values_list("pk", flat=True)
-        ],
-        ignore_conflicts=True,
-    )
+    if category in {"all", "project"}:
+        read_training_notifications(actor)
+        ProjectNotificationRead.objects.bulk_create(
+            [
+                ProjectNotificationRead(notification_id=pk, user=actor)
+                for pk in sources["project"].filter(is_read=False).values_list("pk", flat=True)
+            ],
+            ignore_conflicts=True,
+        )
+        sources["schedule"].filter(read_at__isnull=True).update(read_at=timezone.now())
+    reminders = _filter("reminder", sources["reminder"], "all", category)
     ReminderRead.objects.bulk_create(
         [
             ReminderRead(incident_id=pk, user=actor, generation=generation)
-            for pk, generation in sources["reminder"].values_list("pk", "generation")
+            for pk, generation in reminders.values_list("pk", "generation")
         ],
         update_conflicts=True,
         update_fields=["generation", "read_at"],
         unique_fields=["incident", "user"],
     )
-    sources["schedule"].filter(read_at__isnull=True).update(read_at=timezone.now())
-    outputs.filter(read_at__isnull=True).update(read_at=timezone.now())
+    if category in {"all", "output"}:
+        outputs.filter(read_at__isnull=True).update(read_at=timezone.now())
     return {"ok": True}

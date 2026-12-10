@@ -139,3 +139,77 @@ def test_personal_work_http_contract_and_badge():
     assert len(response.json()["items"]) == 1
     assert response.json()["items"][0]["project_code"] == project.project_code
     assert client.get("/api/v1/approvals/todos/count").json()["count"] == 2
+
+
+def test_project_pending_category_matches_summary_and_excludes_acceptance_on_server():
+    from modules.annotation.models import ProjectWorkItem
+    from modules.approval.services import todo_count_summary
+
+    user, _, project = waiting_project()
+    services.reconcile_startup_work_items(apply=True)
+    # Historical DONE item and an acceptance item should not inflate PROJECT_PENDING count.
+    ProjectWorkItem.objects.create(
+        project=project,
+        kind="STARTUP_MANAGEMENT",
+        title="历史已完成项",
+        status="DONE",
+        source_key="hist-done-1",
+    )
+    ProjectWorkItem.objects.create(
+        project=project,
+        kind="ACCEPTANCE_GROUP_EXCEPTION",
+        title="验收异常任务",
+        status="OPEN",
+        source_key="acc-exc-1",
+    )
+    summary = todo_count_summary(user)
+    pending_page = services.project_work_items(
+        user, category="PROJECT_PENDING", exclude_acceptance_task=True
+    )
+    assert summary["project_work"] == 2
+    assert pending_page["count"] == summary["project_work"]
+    assert all(not item["acceptance_task"] for item in pending_page["items"])
+    # Search and kind filtering work on PROJECT_PENDING.
+    filtered = services.project_work_items(
+        user, category="PROJECT_PENDING", kind="OUTPUT_REPAIR", search="产出"
+    )
+    assert filtered["count"] == 1
+    assert filtered["items"][0]["kind"] == "OUTPUT_REPAIR"
+
+
+def test_todo_count_summary_includes_invoice_todos_and_member_project_id(settings):
+    from django.contrib.auth import get_user_model
+    from tests.test_acceptance_v2 import post
+    from tests.test_billing_applications import BASE, accepted_pair, application_payload
+    from tests.test_project_review import _actor
+
+    from modules.approval.services import todo_count, todo_count_summary
+
+    pmo, _, project, other, rows = accepted_pair()
+    response = post(pmo, BASE, application_payload(rows))
+    assert response.status_code == 200, response.content
+    finance_client = _actor(
+        "INVOICE-BADGE-FINANCE",
+        permissions=(
+            "annotation.view_project",
+            "annotation.manage_all_projects",
+            "annotation.view_settlement",
+            "annotation.manage_settlement",
+        ),
+    )
+    finance_user = get_user_model().objects.get(pk=finance_client.session["_auth_user_id"])
+
+    summary = todo_count_summary(finance_user)
+    assert summary["invoice"] == 1
+    assert summary["count"] == (
+        summary["approval"]
+        + summary["operating"]
+        + summary["project_work"]
+        + summary["signing"]
+        + summary["invoice"]
+    )
+    assert todo_count(finance_user)["count"] == summary["count"]
+    invoice_page = services.project_work_items(finance_user, category="INVOICE_PENDING")
+    assert invoice_page["count"] == 1
+    member_project_ids = {m["project_id"] for m in invoice_page["items"][0]["members"]}
+    assert member_project_ids == {project.pk, other.pk}

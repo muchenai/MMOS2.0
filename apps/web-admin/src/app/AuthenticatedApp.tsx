@@ -55,6 +55,7 @@ export function AuthenticatedApp({
     };
   }, [todos.reload]);
   const [path, setPath] = useState(() => normalizePath(window.location.pathname));
+  const [locationSearch, setLocationSearch] = useState(() => window.location.search);
   const [previousLocation, setPreviousLocation] = useState<string | undefined>(undefined);
   const [, setCrumbVersion] = useState(0);
   useEffect(() => {
@@ -95,6 +96,7 @@ export function AuthenticatedApp({
         setPreviousLocation(normalizePath(prevUrl.pathname) + prevUrl.search);
       }
       setPath(nextPath);
+      setLocationSearch(window.location.search);
       currentUrl.current = window.location.href;
     };
     changed();
@@ -113,6 +115,7 @@ export function AuthenticatedApp({
     const nextPath = normalizePath(window.location.pathname);
     if (prevPath !== nextPath) setPreviousLocation(prevLocation);
     setPath(nextPath);
+    setLocationSearch(window.location.search);
     currentUrl.current = window.location.href;
     window.requestAnimationFrame(() =>
       document.getElementById("page-title")?.focus(),
@@ -157,7 +160,7 @@ export function AuthenticatedApp({
       logoSrc="/brand/mmos-2.0-icon.svg"
       wordmarkSrc="/brand/mmos-2.0-logo.svg"
       breadcrumbs={buildBreadcrumbs(path, PRODUCT_NAME, items, window.location.search)}
-      headerActions={<Space size={16}><Badge count={todos.data?.count ?? 0}><Button onClick={() => { todos.reload(); navigate("/todos"); }} aria-label={`待办${todos.data ? `，${todos.data.count} 项待处理` : ""}`}>待办</Button></Badge><ReminderCenter key={user.id} navigate={navigateWithSearch} /></Space>}
+      headerActions={<Space size={16}><Badge count={todos.data?.count ?? 0}><Button onClick={() => { todos.reload(); navigate("/todos"); }} aria-label={`待办${todos.data ? `，${todos.data.count} 项待处理` : ""}`}>待办</Button></Badge><ReminderCenter key={user.id} navigate={navigateWithSearch} locationSearch={locationSearch} /></Space>}
       displayName={user.display_name}
       userMenuItems={[
         { key: "/account", label: "个人中心", icon: <UserOutlined aria-hidden /> },

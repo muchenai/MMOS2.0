@@ -160,3 +160,22 @@ it("keeps the same search input element mounted and focused after submitting a s
   expect(screen.getByRole("searchbox", { name: "搜索待开票" })).toBe(searchInput);
   expect(document.activeElement).toBe(searchInput);
 });
+
+it("deduplicates cross-project invoice members by stable project_id even when project_code is masked or blank", async () => {
+  get.mockResolvedValue(ok({
+    count: 1,
+    items: [{
+      ...row,
+      member_count: 2,
+      members: [
+        { ...row.members[0], project_id: 101, billing_request_id: 5, project_code: "***", project_name: "项目甲" },
+        { ...row.members[0], project_id: 102, billing_request_id: 6, project_code: "***", project_name: "项目乙" },
+      ],
+    }],
+  }));
+  render(<AppProviders><InvoiceTodos canSearch canProcess navigate={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText("项目甲、项目乙")).toBeVisible();
+  const before = get.mock.calls.length;
+  fireEvent.click(screen.getByRole("button", { name: /刷\s*新/ }));
+  await waitFor(() => expect(get.mock.calls.length).toBeGreaterThan(before));
+});

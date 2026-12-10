@@ -14,8 +14,11 @@ function QuantityDisplay({ children, className, note, hoverNote }: { children: R
 
 export function WeeklySystemQuantity({ report, hoverNote }: QuantityProps) {
   const { referenceUnitLabel, source, trial, costOnly } = billingQuantityContext(report);
+  const automaticMetric = report.calculation_detail?.metrics.find(metric => metric.key === 'automatic_quantity');
+  const rawValue = automaticMetric ? automaticMetric.value ?? automaticMetric.subtotal : report.automatic_quantity;
+  const hasValue = formatWeeklyNumber(rawValue, 'quantity') !== '—';
   const note = `来源：${source}${trial || costOnly ? ' · 产值为0' : ''}`;
-  return <QuantityDisplay className="weekly-billing-value" note={note} hoverNote={hoverNote}><WeeklyAmount report={report} metricKey="automatic_quantity" />{referenceUnitLabel && ` ${referenceUnitLabel}`}</QuantityDisplay>;
+  return <QuantityDisplay className="weekly-billing-value" note={note} hoverNote={hoverNote}><WeeklyAmount report={report} metricKey="automatic_quantity" />{hasValue && referenceUnitLabel && ` ${referenceUnitLabel}`}</QuantityDisplay>;
 }
 
 export function WeeklyCheckedQuantity({ report, hoverNote }: QuantityProps) {
@@ -32,7 +35,8 @@ export function WeeklyBillingBasis({ report, checkedQuantity = report.checked_qu
   const systemValue = automaticMetric ? automaticMetric.value ?? automaticMetric.subtotal : report.automatic_quantity;
   const value = formatWeeklyNumber(checked ? checkedQuantity : systemValue, 'quantity');
   const unit = checked ? checkedUnitLabel : referenceUnitLabel;
-  const basis = trial ? '试标产值固定为 0' : costOnly ? '尚未报价，产值为 0' : `${checked ? '人工核定' : '系统统计'} ${value}${unit ? ` ${unit}` : ''}`;
+  const displayed = value === '—' ? value : `${value}${unit ? ` ${unit}` : ''}`;
+  const basis = trial ? '试标产值固定为 0' : costOnly ? '尚未报价，产值为 0' : `${checked ? '人工核定' : '系统统计'} ${displayed}`;
   return <div className="weekly-billing-basis"><strong>本周产值采用：{basis}</strong>{pending && <span className="weekly-note"> · 待重算</span>}<div className="weekly-note">{!checked && automaticMetric && !automaticMetric.complete && '系统统计为已知小计，仍有来源待核对。'}</div></div>;
 }
 

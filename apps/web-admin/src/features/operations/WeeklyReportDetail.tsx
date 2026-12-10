@@ -4,6 +4,7 @@ import { Alert, Button, Descriptions, Form, Input, Space, Table, Tabs, Tag } fro
 import { DetailPageHeader, useStickyStack } from '@mmos/ui';
 import { PilotNavigationContext, useReturnOrigin } from '../../shared/navigation/pilotNavigation';
 import { usePersistedEntityState } from '../../shared/navigation/usePersistedState';
+import { formatDateTime } from '../../shared/presentation/dateTime';
 import { ResourceState } from '../projects/ResourceState';
 import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
 import { useMutation } from '../projects/useResource';
@@ -19,7 +20,7 @@ import { WeeklyBillingBasis, WeeklyCheckedQuantity, WeeklySystemQuantity } from 
 
 const financeStatuses: Record<string, string> = { NOT_APPLICABLE: '不适用', UNPAID: '未回款', PAID: '已回款', PARTIAL: '部分完成', INVOICED: '已开票', UNINVOICED: '未开票', ADJUSTMENT_PENDING: '差额待处理', PENDING: '待开票', COMPLETED: '开票已完成' };
 const pricingNames: Record<string, string> = { 计件: '计件', 包时: '包时', 包天: '包天', 包月: '包月', PIECEWORK: '计件', HOURLY: '包时', DAILY: '包天', MONTHLY: '包月' };
-const timestamp = (value: string | null) => value ? new Date(value).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '—';
+const timestamp = (value: string | null | undefined) => formatDateTime(value);
 const display = (value: string | null | undefined) => value === null || value === undefined || value === '' ? '—' : value;
 const reportLayers = [':scope > .weekly-report-header', '.weekly-report-tabs > .ant-tabs-nav'];
 const REPORT_TABS = ['overview', 'calculation', 'sources', 'finance'];

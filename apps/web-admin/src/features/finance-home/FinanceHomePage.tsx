@@ -1,5 +1,5 @@
 import { useCallback, useMemo, type ReactNode } from "react";
-import { Empty } from "antd";
+import { Alert, Button, Empty } from "antd";
 import type { EChartsOption } from "echarts";
 import { SummaryCards, formatSummaryAmount, type SummaryCard } from "@mmos/ui";
 import type { Capabilities, Schema } from "../projects/api";
@@ -109,9 +109,21 @@ function FinanceHomeBody({ capabilities, navigate }: { capabilities: Capabilitie
     todos.push({ key: "payments", label: "待付款审批", unit: "单", value: count, unavailable: withheld(payments), hint: hints(amount != null && `待付 ${yuan(amount)}`, grouped && "各审批类型合计"), status: count ? "warning" : undefined, onClick: () => navigate(grouped ? "/finance/approvals?scope=all" : "/finance/approvals") });
   }
 
+  const failedSummaryReloads = [monthCash, journalTodo, balances, due, billing, matters, payments]
+    .filter((resource) => Boolean(resource.error))
+    .map((resource) => resource.reload);
   const charts = receivables || invoices || receipts;
   if (!figures.length && !todos.length && !charts && !journal) return <Empty className="finance-home-empty" description="当前账号暂无可显示的财务汇总" />;
   return <div className="finance-home-body">
+    {failedSummaryReloads.length > 0 && (
+      <Alert
+        type="error"
+        showIcon
+        title="部分财务汇总卡片未能加载"
+        description="其余已加载的数据不受影响，可点击重试重新获取失败项。"
+        action={<Button size="small" onClick={() => failedSummaryReloads.forEach((reload) => reload())}>重试失败项</Button>}
+      />
+    )}
     {figures.length > 0 && <section aria-label="资金与应收"><SummaryCards items={figures} /></section>}
     {todos.length > 0 && <section className="finance-home-section" aria-label="待我处理">
       <h2 className="finance-home-heading">待我处理</h2>

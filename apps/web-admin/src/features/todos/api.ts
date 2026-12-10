@@ -9,8 +9,25 @@ export const todoApi = {
   reviewQuotation: (task_id: number, body: Schema["QuotationReview"]) => result(erpApi.POST("/api/v1/approvals/todos/{task_id}/review", { params: { path: { task_id } }, body })),
   count: (signal: AbortSignal) => result(erpApi.GET("/api/v1/approvals/todos/count", { signal })),
   countSummary: (signal: AbortSignal) => result(erpApi.GET("/api/v1/approvals/todos/count-summary", { signal })),
-  pendingInbox: (offset: number, limit: number, signal: AbortSignal) => result(erpApi.GET("/api/v1/approvals/pending-inbox", { params: { query: { offset, limit } }, signal })),
-  list: (tab: TodoTab, offset: number, signal: AbortSignal, limit = 20) => result(erpApi.GET("/api/v1/approvals/todos", { params: { query: { tab, offset, limit } }, signal })),
+  pendingInbox: (offset: number, limit: number, signal: AbortSignal, filters: { search?: string; task_type?: string } = {}) => {
+    const query = {
+      offset,
+      limit,
+      ...(filters.search ? { search: filters.search } : {}),
+      ...(filters.task_type ? { task_type: filters.task_type } : {}),
+    };
+    return result(erpApi.GET("/api/v1/approvals/pending-inbox", { params: { query }, signal }));
+  },
+  list: (tab: TodoTab, offset: number, signal: AbortSignal, limit = 20, filters: { search?: string; task_type?: string } = {}) => {
+    const query = {
+      tab,
+      offset,
+      limit,
+      ...(filters.search ? { search: filters.search } : {}),
+      ...(filters.task_type ? { task_type: filters.task_type } : {}),
+    };
+    return result(erpApi.GET("/api/v1/approvals/todos", { params: { query }, signal }));
+  },
   detail: (task_id: number, signal: AbortSignal) => result(erpApi.GET("/api/v1/approvals/todos/{task_id}", { params: { path: { task_id } }, signal })),
   review: (task_id: number, version: number, decision: "APPROVE" | "RETURN", reason: string, period: { period_start?: string | null; period_end?: string | null; idempotency_key?: string } = {}) => result(erpApi.POST("/api/v1/approvals/todos/{task_id}/review", { params: { path: { task_id } }, body: { version, decision, reason, ...period } })),
 };
