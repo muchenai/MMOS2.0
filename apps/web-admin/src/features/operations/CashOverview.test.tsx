@@ -138,3 +138,10 @@ it("keeps custom period selected and blocks inverted dates locally without issui
   expect(await screen.findByText("开始日期不能晚于结束日期")).toBeVisible();
   expect(get.mock.calls.filter(([path]) => String(path).endsWith("cash-overview")).length).toBe(initialCalls + 1);
 });
+
+it("safely formats empty computed_at without rendering Invalid Date", async () => {
+  get.mockImplementation(async (path: string) => ok(path.endsWith("cash-overview") ? { ...overview, computed_at: null } : { items: [], total: 0 }));
+  render(<CashOverview cashAccess={fullFinanceAccess("cash")} overviewAccess={fullFinanceAccess("cash_overview")} canManage={false} navigate={vi.fn()} />);
+  expect(await screen.findByText(/更新于 —/)).toBeVisible();
+  expect(screen.queryByText(/Invalid Date/)).not.toBeInTheDocument();
+});

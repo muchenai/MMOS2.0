@@ -364,7 +364,7 @@ def signing_todo_count(actor, *, authorization=None):
     return signing_todo_rows(actor, authorization=auth).count()
 
 
-def signing_todos(actor, *, status="OPEN", offset=0, limit=20):
+def signing_todos(actor, *, status="OPEN", search="", offset=0, limit=20):
     if status not in {"OPEN", "DONE", "CANCELLED"}:
         raise HttpError(422, "签单待办状态无效")
     rows = (
@@ -372,6 +372,14 @@ def signing_todos(actor, *, status="OPEN", offset=0, limit=20):
         .select_related("project__customer", "project__pm")
         .order_by("-id")
     )
+    term = search.strip()
+    if term:
+        rows = rows.filter(
+            Q(project__project_name__icontains=term)
+            | Q(project__project_code__icontains=term)
+            | Q(project__customer__customer_name__icontains=term)
+            | Q(project__pm__name__icontains=term)
+        )
     return {
         "count": rows.count(),
         "items": [

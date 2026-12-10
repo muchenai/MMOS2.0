@@ -21961,6 +21961,8 @@ export interface components {
             pm_name?: string | null;
             /** Project Code */
             project_code?: string | null;
+            /** Project Id */
+            project_id?: number | null;
             /** Project Name */
             project_name?: string | null;
             /** Quantity */
@@ -22909,6 +22911,11 @@ export interface components {
         };
         /** NotificationPage */
         NotificationPage: {
+            /**
+             * Category Unread Count
+             * @default 0
+             */
+            category_unread_count: number;
             /** Count */
             count: number;
             /** Items */
@@ -29118,6 +29125,11 @@ export interface components {
             source: "APPROVAL" | "APPLICATION" | "WORK_ITEM";
             /** Status */
             status: string;
+            /**
+             * Target Url
+             * @default
+             */
+            target_url: string;
             /** Task Id */
             task_id: number | null;
             /** Title */
@@ -34902,6 +34914,11 @@ export interface components {
             approval: number;
             /** Count */
             count: number;
+            /**
+             * Invoice
+             * @default 0
+             */
+            invoice: number;
             /**
              * Operating
              * @default 0
@@ -48082,7 +48099,9 @@ export interface operations {
     };
     modules_annotation_notification_center_api_notification_read_all: {
         parameters: {
-            query?: never;
+            query?: {
+                category?: "all" | "project" | "output" | "operating" | "system";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -52060,6 +52079,7 @@ export interface operations {
         parameters: {
             query?: {
                 status?: "OPEN" | "DONE" | "CANCELLED";
+                search?: string;
                 offset?: number;
                 limit?: number;
             };
@@ -52131,8 +52151,10 @@ export interface operations {
                 offset?: number;
                 limit?: number;
                 pending_startup?: boolean;
-                category?: "ALL" | "PROJECT" | "INVOICE_PENDING";
+                category?: "ALL" | "PROJECT" | "PROJECT_PENDING" | "INVOICE_PENDING";
                 search?: string;
+                kind?: string;
+                exclude_acceptance_task?: boolean;
             };
             header?: never;
             path?: never;
@@ -61846,6 +61868,8 @@ export interface operations {
             query?: {
                 offset?: number;
                 limit?: number;
+                search?: string;
+                task_type?: string;
             };
             header?: never;
             path?: never;
@@ -62672,6 +62696,8 @@ export interface operations {
                 tab?: "PENDING" | "HANDLED" | "INITIATED";
                 offset?: number;
                 limit?: number;
+                search?: string;
+                task_type?: string;
             };
             header?: never;
             path?: never;

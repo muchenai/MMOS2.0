@@ -2,9 +2,12 @@
 .notification-center { display: flex; flex-direction: column; width: min(440px, calc(100vw - 24px)); max-height: min(640px, calc(100dvh - 100px)); background: #fff; }
 .notification-header { flex: none; padding: 12px 16px 0; border-bottom: 1px solid #edf0f3; }
 .notification-title, .reminder-heading, .reminder-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.notification-title-heading { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .notification-title h5 { margin: 0; }
+.notification-unread-total { font-size: 12px; color: #475467; background: #f2f4f7; border-radius: 999px; padding: 1px 8px; line-height: 20px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .notification-title { margin-bottom: 12px; }
 .notification-title .ant-btn-link { padding-inline: 8px; font-size: 13px; }
+.notification-header-actions { flex-shrink: 0; }
 .notification-categories { display: flex; flex-wrap: wrap; gap: 6px; }
 .notification-categories button { border: 1px solid transparent; border-radius: 7px; background: #f5f6f8; color: #475467; padding: 6px 10px; font: inherit; font-size: 13px; line-height: 20px; white-space: nowrap; cursor: pointer; }
 .notification-categories button:hover:not(:disabled) { background: #edf2fc; color: #3156c9; }

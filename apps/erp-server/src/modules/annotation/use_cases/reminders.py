@@ -381,12 +381,14 @@ def reminder_list(actor, *, status="open", offset=0, limit=20):
         )
         target = "/position-costs" if row.kind == "position_cost" and can_manage_cost else ""
         if row.kind == "output_sync":
-            target = f"/outputs/projects/{row.project_id}"
+            target = f"/outputs/projects/{row.project_id}" if row.project_id else ""
         elif row.kind in {"weekly_calculation", "position_cost"} and not target:
             target = (
                 f"/workbench/reports/{row.report_id}"
                 if row.report_id
                 else f"/workbench?tab=reports&project={row.project_id}"
+                if row.project_id
+                else "/workbench?tab=reports"
             )
         items.append(
             dict(
@@ -399,7 +401,7 @@ def reminder_list(actor, *, status="open", offset=0, limit=20):
                 first_occurred_at=row.first_occurred_at,
                 last_occurred_at=row.last_occurred_at,
                 resolved_at=row.resolved_at,
-                is_read=row.is_read,
+                is_read=bool(row.is_read or row.resolved_at is not None),
                 target_url=target,
                 action_label="查看处理" if target else "",
                 severity=row.severity,

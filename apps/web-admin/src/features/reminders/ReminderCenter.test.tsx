@@ -31,7 +31,7 @@ it("shows category buttons and preserves unread status when changing category", 
   expect(screen.getByRole("tab", { name: "未读" })).toHaveAttribute("aria-selected", "true");
 });
 
-it("uses a resolved tab and resets it when switching to project dynamics", async () => {
+it("keeps the resolved tab available when switching to project dynamics", async () => {
   mount();
   fireEvent.click(await screen.findByRole("button", { name: "通知，1 条未读" }));
   await screen.findByText("产出同步失败");
@@ -40,20 +40,23 @@ it("uses a resolved tab and resets it when switching to project dynamics", async
   expect(screen.getByRole("tab", { name: "已解决" })).toHaveAttribute("aria-selected", "true");
   expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "项目动态" }));
-  await waitFor(() => expect(get).toHaveBeenLastCalledWith(expect.stringContaining("/notifications"), expect.objectContaining({ params: { query: { status: "all", offset: 0, category: "project", limit: 20 } }, signal: expect.any(AbortSignal) })));
-  expect(screen.queryByRole("tab", { name: "已解决" })).not.toBeInTheDocument();
-  expect(screen.getByRole("tab", { name: "全部通知" })).toHaveAttribute("aria-selected", "true");
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(expect.stringContaining("/notifications"), expect.objectContaining({ params: { query: { status: "resolved", offset: 0, category: "project", limit: 20 } }, signal: expect.any(AbortSignal) })));
+  expect(screen.getByRole("tab", { name: "已解决" })).toHaveAttribute("aria-selected", "true");
 });
 
-it("keeps read-all global after category selection and removes duplicate detail actions", async () => {
+it("scopes read-all to the selected category after popconfirm and shows unread total", async () => {
   const navigate = mount();
   fireEvent.click(await screen.findByRole("button", { name: "通知，1 条未读" }));
   await screen.findByText("产出同步失败");
+  expect(screen.getByText("未读 1 条")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "查看项目" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "产出同步" }));
   await screen.findByText("产出同步失败");
   fireEvent.click(screen.getByRole("button", { name: "全部标为已读" }));
-  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/read-all")));
+  expect(post).not.toHaveBeenCalled();
+  expect(await screen.findByText(/仅标记当前分类为已读/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "确认标为已读" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/read-all"), { params: { query: { category: "output" } } }));
   expect(navigate).not.toHaveBeenCalled();
 });
 
@@ -92,6 +95,7 @@ it("marks all read and refreshes the unread badge even when an old count is pend
   act(() => { document.dispatchEvent(new Event("visibilitychange")); });
   get.mockImplementation(async (path: string) => ok(path.endsWith("unread-count") ? { unread_count: 0 } : { count: 1, unread_count: 0, items: [{ ...reminder, is_read: true }] }));
   fireEvent.click(screen.getByRole("button", { name: "全部标为已读" }));
+  fireEvent.click(await screen.findByRole("button", { name: "确认标为已读" }));
   await waitFor(async () => expect(await screen.findByRole("button", { name: "通知，0 条未读" })).toBeInTheDocument());
   await act(async () => { resolveOld(ok({ unread_count: 10 })); });
   await waitFor(async () => expect(screen.getByRole("button", { name: "通知，0 条未读" })).toBeInTheDocument());
@@ -209,4 +213,68 @@ it("does not navigate if permission is revoked during mark read", async () => {
   await screen.findByRole("button", { name: "通知，0 条未读" });
   expect(navigate).not.toHaveBeenCalled();
   expect(screen.queryByText("产出同步失败")).not.toBeInTheDocument();
+});
+
+it("cleans todo_category=NOTIFICATIONS on close and responds to in-app locationSearch changes", async () => {
+  window.history.replaceState(null, "", "/todos?todo_category=NOTIFICATIONS&keep=1");
+  const { rerender } = render(<AppProviders><ReminderCenter navigate={vi.fn()} locationSearch="?todo_category=NOTIFICATIONS&keep=1" /></AppProviders>);
+  await screen.findByRole("dialog", { name: "通知中心" });
+  fireEvent.click(screen.getByRole("button", { name: "关闭通知中心" }));
+  await waitFor(() => expect(new URLSearchParams(window.location.search).get("todo_category")).toBeNull());
+  expect(new URLSearchParams(window.location.search).get("keep")).toBe("1");
+
+  window.history.replaceState(null, "", "/todos?todo_category=NOTIFICATIONS");
+  rerender(<AppProviders><ReminderCenter navigate={vi.fn()} locationSearch="?todo_category=NOTIFICATIONS" /></AppProviders>);
+  expect(await screen.findByRole("dialog", { name: "通知中心" })).toBeInTheDocument();
+  window.history.replaceState(null, "", "/");
+});
+
+it("does not flash badge to zero when opening bell and hides unread dot for resolved anomalies", async () => {
+  const resolved = { ...reminder, id: "reminder:9", title: "已恢复同步告警", resolved_at: "2026-11-05T02:00:00Z", is_read: false };
+  let resolveCount: (value: unknown) => void = () => undefined;
+  let countCall = 0;
+  get.mockImplementation((path: string) => {
+    if (path.endsWith("unread-count")) {
+      countCall += 1;
+      if (countCall === 1) return Promise.resolve(ok({ unread_count: 5 }));
+      return new Promise(resolve => { resolveCount = resolve; });
+    }
+    return Promise.resolve(ok({ count: 1, unread_count: 0, items: [resolved] }));
+  });
+  mount();
+  const bell = await screen.findByRole("button", { name: "通知，5 条未读" });
+  fireEvent.click(bell);
+  // While the refreshed unread-count request is pending, the badge keeps 5 instead of flashing to 0.
+  expect(screen.getByRole("button", { name: "通知，5 条未读" })).toBeInTheDocument();
+  expect(await screen.findByText("已恢复同步告警")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "标记已读" })).not.toBeInTheDocument();
+  expect(screen.getByText("已解决", { selector: ".ant-tag" })).toBeInTheDocument();
+  await act(async () => resolveCount(ok({ unread_count: 4 })));
+  expect(await screen.findByRole("button", { name: "通知，4 条未读" })).toBeInTheDocument();
+});
+
+it("avoids duplicate alerts on 403 mark-read and preserves loaded items on loadMore failure", async () => {
+  let pageCall = 0;
+  get.mockImplementation(async (path: string, options: { params?: { query?: { offset: number } } }) => {
+    if (path.endsWith("unread-count")) return ok({ unread_count: 21 });
+    pageCall += 1;
+    if (options.params?.query?.offset) {
+      return { response: new Response(null, { status: 500 }), error: { detail: "下一页加载失败" } };
+    }
+    if (pageCall === 1) return ok({ count: 21, unread_count: 21, items: [reminder] });
+    return { response: new Response(null, { status: 403 }), error: { detail: "权限已变更" } };
+  });
+  mount();
+  fireEvent.click(await screen.findByRole("button", { name: "通知，21 条未读" }));
+  await screen.findByText("产出同步失败");
+  // Load more fails -> preserves existing list item and keeps 加载更多 button.
+  fireEvent.click(screen.getByRole("button", { name: "加载更多" }));
+  expect(await screen.findByText("下一页加载失败")).toBeInTheDocument();
+  expect(screen.getByText("产出同步失败")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /加载更多/ })).toBeInTheDocument();
+
+  // Trigger 403 on mark-read -> only one alert is rendered, not stacked double red boxes.
+  post.mockResolvedValueOnce({ response: new Response(null, { status: 403 }), error: { detail: "权限已变更" } });
+  fireEvent.click(screen.getByRole("button", { name: "标记已读" }));
+  await waitFor(() => expect(screen.getAllByRole("alert")).toHaveLength(1));
 });

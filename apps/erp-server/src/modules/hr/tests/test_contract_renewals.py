@@ -536,3 +536,28 @@ def test_intern_to_full_time_renewal_matches_full_time_filter_only(settings):
 
     assert services.contract_renewals_page(actor, employee_type="FULL_TIME")["count"] == 1
     assert services.contract_renewals_page(actor, employee_type="INTERN")["count"] == 0
+
+
+def test_contract_renewal_pm_decision_persists_optional_reason(settings):
+    pm_actor, pm_person = _actor(settings, suffix="renewal-pm-reason")
+    employee = Person.objects.create(
+        employee_no="EMP-REN-REASON", name="续签员工", manager=pm_person
+    )
+    record = _renewal(
+        employee,
+        stage="待PM确认",
+        employee_opinion="同意续签",
+        employee_decision="同意续签",
+    )
+    result = services.record_contract_renewal_pm_decision(
+        pm_actor,
+        record.pk,
+        decision="not_renewed",
+        expected_round=1,
+        expected_version=1,
+        reason="项目周期结束",
+    )
+    assert result["stage"] == "不续签"
+    record.refresh_from_db()
+    assert record.details["pm_decision"] == "不续签"
+    assert record.details["pm_decision_reason"] == "项目周期结束"

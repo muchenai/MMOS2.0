@@ -6,7 +6,7 @@ import { operatingIssueLabel } from './issueLabels';
 import { ExclamationCircleOutlined, InfoCircleOutlined } from '@ant-design/icons';
 import { ContextHint } from '@mmos/ui';
 import { memo, useCallback, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
-import { Alert, Button, Card, Drawer, Empty, Segmented, Space, Table, Tooltip, Typography } from 'antd';
+import { Alert, Button, Card, Collapse, Drawer, Empty, Segmented, Space, Table, Tooltip, Typography } from 'antd';
 import type { EChartsOption } from 'echarts';
 import { usePersistedState } from '../../shared/navigation/usePersistedState';
 import type { Schema } from '../projects/api';
@@ -24,9 +24,23 @@ const money = operatingAmount;
 const metricKeys = ['value', 'cost', 'profit'] as const;
 const displayedAmount = (metric: Schema['OperatingMetric']) => !metricPermitted(metric) ? null : metric.complete ? metric.value : metric.subtotal ?? null;
 const missingLabel = (metric: Schema['OperatingMetric']) => `${metric.missing_project_count ?? 0} 个项目待核对`;
-function MetricAmount({ metric }: { metric: Schema['OperatingMetric'] }) {
+function MetricAmount({ metric, suffix }: { metric: Schema['OperatingMetric']; suffix?: string }) {
   if (!metricPermitted(metric)) return <>无权限</>;
-  return <>{money(displayedAmount(metric))}{metric.scope_label && metric.scope_label !== '完整合计' ? <> <Typography.Text type="secondary">{metric.scope_label}</Typography.Text></> : !metric.complete && <Tooltip trigger={['hover', 'focus', 'click']} title={`${displayedAmount(metric) == null ? '暂无可计算金额' : '当前仅展示可计算小计'}；${missingLabel(metric)}。`}><span tabIndex={0} className="operating-quick-incomplete">{displayedAmount(metric) == null ? '待核对' : '可计算小计'} <InfoCircleOutlined aria-hidden /></span></Tooltip>}<StaleAmountNotice metric={metric} /></>;
+  const amount = displayedAmount(metric);
+  const formatted = money(amount);
+  const hasAmount = formatted !== '—';
+  return <>
+    {formatted}
+    {hasAmount && suffix}
+    {hasAmount && metric.scope_label && metric.scope_label !== '完整合计'
+      ? <> <Typography.Text type="secondary">{metric.scope_label}</Typography.Text></>
+      : hasAmount && !metric.complete && (
+        <Tooltip trigger={['hover', 'focus', 'click']} title={`当前仅展示可计算小计；${missingLabel(metric)}。`}>
+          <span tabIndex={0} className="operating-quick-incomplete">可计算小计 <InfoCircleOutlined aria-hidden /></span>
+        </Tooltip>
+      )}
+    <StaleAmountNotice metric={metric} />
+  </>;
 }
 const colors = ['#3563E9', '#8299B3', '#249B77', '#D34F5B'];
 type ComparisonSelection = { mode: string; selected?: number[] };
@@ -122,7 +136,7 @@ export function OperatingDashboard({ active = true, query, projects, isFinance, 
           {metricPermitted(total) && data.periods?.periods.through_yesterday && <Typography.Text type="secondary">环比截至昨日{data.periods.periods.current_range?.end ? `（${data.periods.periods.current_range.end}）` : ''}</Typography.Text>}
         </Card>;
       })}</div>
-      {data.summary.company_borne_cost && data.summary.cost_including_company && <Typography.Paragraph>公司承担理论成本：<MetricAmount metric={data.summary.company_borne_cost} /> 元；含公司承担的理论成本：<MetricAmount metric={data.summary.cost_including_company} /> 元</Typography.Paragraph>}
+      {data.summary.company_borne_cost && data.summary.cost_including_company && <Typography.Paragraph>公司承担理论成本：<MetricAmount metric={data.summary.company_borne_cost} suffix=" 元" />；含公司承担的理论成本：<MetricAmount metric={data.summary.cost_including_company} suffix=" 元" /></Typography.Paragraph>}
       <div className="operating-quick"><table aria-label="当日当周当月经营概览"><thead><tr><th scope="col">快捷概览</th>{metricKeys.map(key => <th key={key} scope="col">{labels[key]}（元）</th>)}</tr></thead><tbody>{Object.entries(data.summary.quick).map(([period, totals]) => <tr key={period}><th scope="row">{({ day: '当日', week: '当周', month: '当月' } as Record<string, string>)[period] ?? period}</th>{metricKeys.map(key => <td key={key}><MetricAmount metric={totals[key]} /></td>)}</tr>)}</tbody></table></div>
 
       {data.periods && <Drawer title="环比计算明细" open={drill} onClose={() => setDrill(false)} size={760}>
@@ -158,7 +172,17 @@ function GroupRanking({ data }: { data: Schema['OperatingComparisonOut'] }) {
   const table = (groups: Schema['OperatingGroupRank'][]) => <Table<Schema['OperatingGroupRank']> size="small" pagination={false} rowKey="group_id" dataSource={groups} scroll={{ x: 580 }}
     expandable={{ expandedRowRender: g => <Table size="small" rowKey="project_id" pagination={false} dataSource={g.members} columns={[{ title: '成员', dataIndex: 'project_name' }, ...metricKeys.map(k => ({ title: labels[k], render: (_: unknown, m: Schema['OperatingRankMember']) => <MetricAmount metric={m.metrics[k]} /> })), { title: '来源', render: (_, m) => m.includes_unsubmitted ? '含产量表预估' : '周报' }]} /> }}
     columns={[{ title: '名次', render: (_, g) => g.rank ?? '—' }, { title: '项目组', render: (_, g) => g.group_name ?? '授权成员所在组' }, ...metricKeys.map(k => ({ title: labels[k], render: (_: unknown, g: Schema['OperatingGroupRank']) => <MetricAmount metric={g.metrics[k]} /> })), { title: '说明', render: (_, g) => g.reason === 'permission_partial' ? '权限范围不完整' : g.reason === 'incomplete_amount' ? [...new Set(metricKeys.flatMap(k => g.metrics[k].issues.map(operatingIssueLabel)))].join('；') || '缺少金额' : g.includes_unsubmitted ? '含未提交周报' : '已提交' }]} />;
-  return <Card title="项目组合并利润排名" size="small">{table(data.ranked_groups ?? [])}{!!data.unranked?.length && <details><summary>暂不参排（{data.unranked.length} 组）</summary>{table(data.unranked)}</details>}</Card>;
+  return <Card title="项目组合并利润排名" size="small">
+    {table(data.ranked_groups ?? [])}
+    {!!data.unranked?.length && (
+      <Collapse
+        ghost
+        size="small"
+        style={{ marginTop: 12 }}
+        items={[{ key: 'unranked', label: `暂不参排（${data.unranked.length} 组）`, children: table(data.unranked) }]}
+      />
+    )}
+  </Card>;
 }
 
 type PanelResult<T> = { data?: T; loading: boolean; error?: Error; reload: () => void };
@@ -214,7 +238,7 @@ const ComparisonPanel = memo(function ComparisonPanel({ query, period, projects,
     {rows.some(row => (margin ? [row.metrics.margin] : metricKeys.map(key => row.metrics[key])).some(metric => metricPermitted(metric) && !metric.complete)) && <Typography.Paragraph className="operating-chart-warning" type="warning">部分项目数据不完整，已显示金额仅为可计算部分，请进入周报核对。</Typography.Paragraph>}
     {error && <Alert type="error" title={error.message} action={<Button onClick={reload}>重试</Button>} />}
     {!rows.length ? <Empty description={loading ? '正在读取' : '没有符合条件的项目'} /> : <><OperatingChart title={title} option={option} onSelect={(_, index) => { if (rows[index]) openRow(rows[index].project_id); }} />
-      <Table<Schema['OperatingComparisonItem']> size="small" rowKey="project_id" pagination={false} scroll={{ x: 400 }} dataSource={rows} columns={[{ title: '项目', dataIndex: 'project_name', render: (name, row) => <Button type="link" disabled={!period} onClick={() => openRow(row.project_id)}>{name}</Button> }, ...(margin ? [{ title: '利润率', render: (_: unknown, row: Schema['OperatingComparisonItem']) => !metricPermitted(row.metrics.margin) ? '无权限' : <>{row.margin == null ? '—（无有效比例）' : `${(Number(row.margin) * 100).toFixed(2)}%`}<StaleAmountNotice metric={row.metrics.margin} /></> }] : metricKeys.map(k => ({ title: labels[k], render: (_: unknown, row: Schema['OperatingComparisonItem']) => <MetricAmount metric={row.metrics[k]} /> })))]} /></>}
+      <Table<Schema['OperatingComparisonItem']> size="small" rowKey="project_id" pagination={false} scroll={{ x: 400 }} dataSource={rows} columns={[{ title: '项目', dataIndex: 'project_name', render: (name, row) => <Button type="link" disabled={!period} onClick={() => openRow(row.project_id)}>{name}</Button> }, ...(margin ? [{ title: '利润率', render: (_: unknown, row: Schema['OperatingComparisonItem']) => !metricPermitted(row.metrics.margin) ? '无权限' : <>{row.margin == null ? '—' : `${(Number(row.margin) * 100).toFixed(2)}%`}<StaleAmountNotice metric={row.metrics.margin} /></> }] : metricKeys.map(k => ({ title: labels[k], render: (_: unknown, row: Schema['OperatingComparisonItem']) => <MetricAmount metric={row.metrics[k]} /> })))]} /></>}
     {editing && <ChartProjectPicker title={title} projects={projects} selected={pickerIds} limit={10} onClose={() => setEditing(undefined)} onApply={ids => {
       if (!sameProjects(ids, pickerIds)) onSelection({ mode: 'custom', selected: ids });
       else if (editing === 'custom' && mode !== 'custom') onSelection(current => ({ mode: 'custom', selected: current.selected ?? ids }));

@@ -206,10 +206,10 @@ def require_application_access(actor, members, *, finance=False, operation=None)
     return authorization
 
 
-def scoped_application_rows(actor, *, finance=False):
+def scoped_application_rows(actor, *, finance=False, authorization=None):
     if finance:
         require_finance_workspace(actor)
-    authorization = ProjectReadAuthorization(actor)
+    authorization = authorization or ProjectReadAuthorization(actor)
     projects = operation_rows(
         actor,
         visible_projects(actor, authorization=authorization),
@@ -796,6 +796,7 @@ def application_work_evidence(application):
                 **public_company_snapshots(member.snapshot),
                 **invoice_work_values(invoice),
                 "batch_id": member.batch_id,
+                "project_id": member.batch.project_id,
                 "billing_request_id": member.billing_request_id,
                 "amount": str(member.target_amount),
                 "current_target_amount": str(member.target_amount),

@@ -7,6 +7,7 @@ import { useMutation } from '../projects/useResource';
 import { reportApi, type WeeklyReport } from './reportApi';
 import './weekly-reports.css';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
+import { formatDateTime } from '../../shared/presentation/dateTime';
 import { refreshTodos } from '../todos/api';
 import { WeeklyAmount, WeeklyQuality } from './WeeklyCalculation';
 import { WeeklyBillingBasis, WeeklySystemQuantity } from './WeeklyBillingQuantities';
@@ -15,7 +16,13 @@ import type { UnsubmittedReport } from './previewApi';
 
 type Fields = Omit<Schema['OperatingReportCreate'], 'project_id' | 'idempotency_key' | 'week_start'>;
 const fieldKeys = ['checked_quantity', 'subsidy', 'extra_cost', 'deviation', 'measures', 'plan_quantity', 'staffing_plan', 'remarks'] as const;
-const decimalRule = { validator: (_: unknown, value: unknown) => !value || typeof value === 'string' && (!value.trim() || /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value.trim())) ? Promise.resolve() : Promise.reject(new Error('请输入有限十进制数值')) };
+const NON_NEGATIVE_DECIMAL = /^\d+(?:\.\d+)?$/;
+const decimalRule = {
+  validator: (_: unknown, value: unknown) =>
+    !value || (typeof value === 'string' && (!value.trim() || NON_NEGATIVE_DECIMAL.test(value.trim())))
+      ? Promise.resolve()
+      : Promise.reject(new Error('请输入非负十进制数值')),
+};
 
 export default function WeeklySupplementDrawer({ projectId, projectName, weekStart, report, preview, amountPermissions, onSaved, onClose }: {
   projectId: number; projectName?: string; weekStart?: string; amountPermissions?: AmountPermissions; report?: WeeklyReport; preview?: UnsubmittedReport; onSaved: (report: WeeklyReport) => void; onClose: () => void;
@@ -53,6 +60,7 @@ export default function WeeklySupplementDrawer({ projectId, projectName, weekSta
       if (controller.signal.aborted) return;
       if (!updated.can_edit || amountAllowed(updated, 'cost') !== canReadCost) { denied(); return; }
       setVersion(updated.version);
+      mutation.reset();
     } catch (error) {
       if (controller.signal.aborted) return;
       if (error instanceof ApiError && [401, 403, 404].includes(error.status)) denied();
@@ -84,7 +92,7 @@ export default function WeeklySupplementDrawer({ projectId, projectName, weekSta
     {report && <Descriptions size="small" column={1} items={[
       { key: 'project', label: '项目', children: report.project_name },
       { key: 'week', label: '业务周', children: `${report.week_start} 至 ${report.week_end}` },
-      { key: 'first', label: '首次提交', children: new Date(report.first_submitted_at).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) },
+      { key: 'first', label: '首次提交', children: formatDateTime(report.first_submitted_at) },
       { key: 'reference', label: '系统产值计费量', children: <WeeklySystemQuantity report={report} /> },
       { key: 'quality', label: '数据质量', children: <WeeklyQuality report={report} issues={report.issues} /> },
     ]} />}

@@ -31,7 +31,8 @@ export function CostQuantitySource({ row }: { row: CostBasis }) {
 }
 
 export function CostQuantity({ row }: { row: CostBasis }) {
-  return <span className="weekly-number">{formatWeeklyNumber(row.cost_quantity, row.cost_quantity_field === 'trial_cost' ? 'money' : 'quantity')}{row.cost_quantity_unit ? ` ${row.cost_quantity_unit}` : ''}</span>;
+  const formatted = formatWeeklyNumber(row.cost_quantity, row.cost_quantity_field === 'trial_cost' ? 'money' : 'quantity');
+  return <span className="weekly-number">{formatted}{formatted !== '—' && row.cost_quantity_unit ? ` ${row.cost_quantity_unit}` : ''}</span>;
 }
 
 export function CostUnitPrice({ row }: { row: CostBasis }) {

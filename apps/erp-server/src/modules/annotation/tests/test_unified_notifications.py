@@ -332,3 +332,105 @@ def test_output_notice_links_to_detailed_reason(sync_fixture, settings):
     item = next(item for item in page["items"] if item["id"] == f"output:{notice.pk}")
     assert "项目名称" in item["reason"]
     assert item["target_url"] == f"/outputs/jobs/{notice.job_id}"
+
+
+def test_notification_center_formats_legacy_schedule_titles_scopes_read_all_and_guards_null_project(
+    sync_fixture, settings
+):
+    from modules.annotation.models import PersonnelScheduleEvent, PersonnelScheduleNotice
+    from modules.annotation.notification_api import router as legacy_router
+    from modules.annotation.notification_center_api import router as center_router
+
+    f = sync_fixture
+    get_user_model().objects.filter(pk=f.actor.pk).update(is_superuser=True)
+    type(f.project).objects.filter(pk=f.project.pk).update(
+        is_legacy=False, project_origin="HISTORICAL_IMPORT", status="OPERATING"
+    )
+    failure(f, settings)
+    ProjectNotification.objects.create(project=f.project, actor=f.actor, event="PAUSE")
+    # Legacy persisted schedule notice containing raw DB primary keys.
+    event = PersonnelScheduleEvent.objects.create(
+        event_key="legacy-raw-pk-title", action="coordination"
+    )
+    PersonnelScheduleNotice.objects.create(
+        event=event,
+        person=f.person,
+        title=f"人员#{f.person.pk} · 项目#{f.project.pk} · 有 2 条人员归属待协调",
+        target_url="/project-people",
+    )
+    # Resolved incident without ReminderRead must be rendered as is_read=True,
+    # and null project_id must never generate /outputs/projects/None.
+    from modules.annotation.use_cases import notification_center
+
+    stamp = timezone.now()
+    null_proj = ReminderIncident.objects.create(
+        key="position-cost-null-proj",
+        kind="position_cost",
+        project=None,
+        title="空项目成本告警",
+        first_occurred_at=stamp,
+        last_occurred_at=stamp,
+        resolved_at=stamp,
+    )
+    null_output = ReminderIncident(
+        pk=9991,
+        kind="output_sync",
+        project=None,
+        title="空项目产出同步",
+        first_occurred_at=stamp,
+        last_occurred_at=stamp,
+    )
+    null_output.is_read = False
+    assert (
+        notification_center._item(
+            "reminder", null_output, f.actor, {"allowed": False, "company_id": None}, None
+        )["target_url"]
+        == ""
+    )
+    null_weekly = ReminderIncident(
+        pk=9992,
+        kind="weekly_calculation",
+        project=None,
+        title="空项目周报",
+        first_occurred_at=stamp,
+        last_occurred_at=stamp,
+    )
+    null_weekly.is_read = False
+    assert (
+        notification_center._item(
+            "reminder", null_weekly, f.actor, {"allowed": False, "company_id": None}, None
+        )["target_url"]
+        == "/workbench?tab=reports"
+    )
+    page = services.notification_center_list(f.actor, status="all", category="all")
+    by_id = {row["id"]: row for row in page["items"]}
+    sched_row = next(row for row in page["items"] if row["id"].startswith("schedule:"))
+    assert f.person.name in sched_row["title"]
+    assert f.project.project_name in sched_row["title"]
+    assert f"人员#{f.person.pk}" not in sched_row["title"]
+    assert f"项目#{f.project.pk}" not in sched_row["title"]
+    assert by_id[f"reminder:{null_proj.pk}"]["is_read"] is True
+    assert "None" not in by_id[f"reminder:{null_proj.pk}"]["target_url"]
+
+    # Scoped read-all only marks the selected category read.
+    center_client = TestClient(center_router)
+    output_page = center_client.get(
+        "/notifications?category=output&status=all", auth=f.actor
+    ).json()
+    assert output_page["category_unread_count"] == 1
+    assert (
+        center_client.post("/notifications/read-all?category=output", auth=f.actor).status_code
+        == 200
+    )
+    assert (
+        services.notification_center_list(f.actor, category="output")["category_unread_count"] == 0
+    )
+    assert (
+        services.notification_center_list(f.actor, category="project")["category_unread_count"] >= 1
+    )
+
+    # Legacy notification API 422 message is clean UTF-8 Chinese (no mojibake).
+    legacy_client = TestClient(legacy_router)
+    bad = legacy_client.get("/project-notifications?limit=0", auth=f.actor)
+    assert bad.status_code == 422
+    assert bad.json()["detail"] == "分页参数无效"

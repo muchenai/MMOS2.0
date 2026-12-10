@@ -1143,6 +1143,18 @@ def onboarding_followup_detail(actor, dispatch_id):
     return execute(actor, dispatch_id)
 
 
+def onboarding_followup_metadata(dispatch_ids):
+    from .use_cases.onboarding_anomalies import onboarding_followup_metadata as execute
+
+    return execute(dispatch_ids)
+
+
+def onboarding_followup_search_ids(actor, term):
+    from .use_cases.onboarding_anomalies import onboarding_followup_search_ids as execute
+
+    return execute(actor, term)
+
+
 def can_access_person_sensitive_field(actor, person_id, permission_code):
     """人员查看范围与具体敏感操作的范围须同时覆盖目标员工。"""
     from erp_server.person_sensitive_permissions import PERSON_SENSITIVE_CODES

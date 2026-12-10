@@ -46,3 +46,22 @@ it("refreshes signing tasks after a save event and clears rows after revoked acc
   expect(screen.queryByText("待签单项目")).not.toBeInTheDocument();
   expect(screen.queryByRole("tab", { name: "签单待办" })).not.toBeInTheDocument();
 });
+
+it("shows total count, supports search & refresh, and opens signing page on row click", async () => {
+  const navigate = vi.fn();
+  render(<TodoPage path="/todos" navigate={navigate} canManageSigning />);
+  fireEvent.click(await screen.findByRole("tab", { name: "签单待办" }));
+  await screen.findByText("待签单项目");
+  expect(screen.getByText("共 21 项")).toBeVisible();
+  const search = screen.getByRole("searchbox", { name: "搜索签单待办" });
+  fireEvent.change(search, { target: { value: "PRJ12" } });
+  fireEvent.keyDown(search, { key: "Enter", code: "Enter" });
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith("/api/v1/annotation-projects/project-signing-todos", expect.objectContaining({
+    params: { query: { offset: 0, limit: 10, search: "PRJ12" } },
+  })));
+  fireEvent.click(screen.getByText("待签单项目"));
+  expect(navigate).toHaveBeenCalledWith("/projects/12/signing");
+  const callsBeforeRefresh = get.mock.calls.length;
+  fireEvent.click(screen.getByRole("button", { name: /刷\s*新/ }));
+  await waitFor(() => expect(get.mock.calls.length).toBeGreaterThan(callsBeforeRefresh));
+});

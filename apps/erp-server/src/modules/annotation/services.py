@@ -178,6 +178,7 @@ from .use_cases.project_startup import (
     submit_project_startup_link,
 )
 from .use_cases.project_work_items import (
+    invoice_todo_count,
     pending_startup_count,
     project_work_items,
     reconcile_startup_work_items,
@@ -334,6 +335,7 @@ __all__ = [
     "submit_project_startup_link",
     "project_work_items",
     "pending_startup_count",
+    "invoice_todo_count",
     "reconcile_startup_work_items",
     "retry_trial_review_work",
     "sync_trial_review_work",
@@ -1698,10 +1700,10 @@ def notification_center_read(actor, notification_id):
     return execute(actor, notification_id)
 
 
-def notification_center_read_all(actor):
+def notification_center_read_all(actor, *, category="all"):
     from .use_cases.notification_center import notification_center_read_all as execute
 
-    return execute(actor)
+    return execute(actor, category=category)
 
 
 __all__ += [
