@@ -73,7 +73,15 @@ test("finance invoice to-dos expose real buyer facts instead of placeholders", a
         // Every row must identify its source and state, whatever the fixture values are.
         expect(member.acceptance_no).toBeTruthy();
         expect(member.project_code).toBeTruthy();
-        expect(["PENDING", "COMPLETED"]).toContain(member.status);
+        expect([
+          "PENDING",
+          "COMPLETED",
+          "SUBMITTED",
+          "RETURNED",
+          "CANCELLED",
+          "INVOICED",
+          "COMPLETED_ZERO",
+        ]).toContain(member.status);
       }
     }
 

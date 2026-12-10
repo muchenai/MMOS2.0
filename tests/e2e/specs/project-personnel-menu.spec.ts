@@ -75,8 +75,9 @@ test('one menu opens scheduling and the old directory link preserves cross-proje
   await expect(page.getByText('共 1 人，1 条项目关系')).toBeVisible();
   await page.getByRole('button', { name: '培训评定', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '项目培训评定 · 林宁' });
+  await expect(dialog).toBeVisible();
   await dialog.getByRole('combobox', { name: '第一天评定' }).click();
-  await page.locator('.ant-select-item-option-content').getByText('培训通过', { exact: true }).click();
+  await page.locator('.ant-select-dropdown:visible .ant-select-item-option-content').getByText('培训通过', { exact: true }).click();
   const confirmDialog = page.getByRole('dialog', { name: '确认第一天评定通过' });
   await confirmDialog.getByRole('button', { name: '确认通过' }).click();
   await expect(dialog).toHaveCount(0);

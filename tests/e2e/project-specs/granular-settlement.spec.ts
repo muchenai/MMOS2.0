@@ -292,8 +292,11 @@ test("return-only enforces V2 return scope, history withdrawal and revocation", 
     expect((await project(admin, id)).status).toBe("OPERATING");
     const page = await internal.newPage();
     await page.goto("/acceptances");
-    await expect(page.getByRole("searchbox", { name: "搜索验收" })).toBeVisible();
-    const row = page.getByRole("row", { name: new RegExp(`第 ${current.sequence} 批`) });
+    const search = page.getByRole("searchbox", { name: "搜索验收" });
+    await expect(search).toBeVisible();
+    await search.fill(`细粒度结算项目-${suffix}`);
+    await search.press("Enter");
+    const row = page.getByRole("row", { name: new RegExp(`细粒度结算项目-${suffix}.*第 ${current.sequence} 批`) });
     await expect(row.getByText("已退回", { exact: true })).toBeVisible();
     await row.getByRole("button", { name: "查看详情", exact: true }).click();
     await expect(page.getByRole("dialog").getByRole("table", { name: "验收修订记录", exact: true })).toBeVisible();
