@@ -375,6 +375,66 @@ test("onboarding applicant can replace one invalid attachment without reselectin
   }
 });
 
+test("onboarding applicant can paste PNG/JPG screenshots into identity and education fields", async ({ page }) => {
+  const scriptPath = new URL("../../../apps/erp-server/src/modules/hr/static/hr/material_intake.js", import.meta.url);
+  const script = await readFile(scriptPath, "utf8");
+  const posted: Buffer[] = [];
+  await page.route("**/material-upload-script.js", route =>
+    route.fulfill({ contentType: "application/javascript", body: script }));
+  await page.route("**/onboarding-materials/", async route => {
+    if (route.request().method() === "POST") {
+      posted.push(route.request().postDataBuffer() ?? Buffer.alloc(0));
+      await route.fulfill({ status: 200, json: { submitted: true, error: "", fields: {} } });
+      return;
+    }
+    const body = posted.length === 1 ? '<p role="status">你的入职资料已提交。</p>' : `
+      <script defer src="/material-upload-script.js"></script>
+      <form id="materials" method="post" enctype="multipart/form-data">
+        <select name="identity_type"><option>中国大陆居民</option></select>
+        <select name="has_previous_name"><option value="0">没有</option></select>
+        <p class="field"><input name="entered_on"></p><p class="field"><input name="leaves_on"></p><p class="field"><input name="previous_name"></p>
+        <label>证件附件<input type="file" required name="identity_file"></label>
+        <label>学历证明附件<input type="file" required name="education_file"></label>
+        <label>银行卡附件<input type="file" required name="bank_file"></label>
+        <div id="material-feedback" role="alert" tabindex="-1" hidden></div>
+        <button type="submit">提交资料</button>
+      </form>`;
+    await route.fulfill({
+      contentType: "text/html; charset=utf-8", body, headers: {
+        "Content-Security-Policy": "default-src 'none'; script-src 'self'; connect-src 'self'; form-action 'self'",
+      },
+    });
+  });
+  await page.goto("/onboarding-materials/");
+  const identityZone = page.getByLabel("证件粘贴上传区");
+  const educationZone = page.getByLabel("学历证明粘贴上传区");
+  await expect(identityZone).toBeVisible();
+  await expect(educationZone).toBeVisible();
+  await expect(page.getByLabel(/银行卡.*粘贴/)).toHaveCount(0);
+
+  await identityZone.evaluate((node) => {
+    const dt = new DataTransfer();
+    dt.items.add(new File(["png-data"], "image.png", { type: "image/png" }));
+    node.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+  });
+  await expect(page.getByText(/已粘贴：粘贴截图-\d{8}-\d{6}\.png/)).toBeVisible();
+
+  await educationZone.evaluate((node) => {
+    const dt = new DataTransfer();
+    dt.items.add(new File(["jpg-data"], "degree.jpeg", { type: "image/jpeg" }));
+    node.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+  });
+  await expect(page.getByText(/已粘贴：degree\.jpg/)).toBeVisible();
+
+  await page.getByLabel("银行卡附件").setInputFiles({ name: "bank.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4") });
+  await page.getByRole("button", { name: "提交资料" }).click();
+  await expect(page.getByRole("status")).toHaveText("你的入职资料已提交。");
+  const bodyText = posted[0].toString("utf8");
+  expect(bodyText).toMatch(/filename="(?:粘贴截图|[^"]+)\.png"/);
+  expect(bodyText).toContain('filename="degree.jpg"');
+  expect(bodyText).toContain('filename="bank.pdf"');
+});
+
 test("historical contract change history shows old and new field values", async ({ page }) => {
   await authorizeHr(page);
   await page.route("**/api/v1/annotation-projects/capabilities", route => route.fulfill({ json: {

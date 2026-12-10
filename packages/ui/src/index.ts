@@ -1,6 +1,17 @@
 export { AppShell } from "./layout/AppShell";
 export { reasonTextAreaProps } from "./forms/reasonTextArea";
 export { DateInput, DatePicker, DateRangePicker } from "./forms/DateInputs";
+export { PasteFileUpload } from "./forms/PasteFileUpload";
+export type { PasteFileUploadProps } from "./forms/PasteFileUpload";
+export {
+  createSafeObjectUrl,
+  extractClipboardFiles,
+  hasClipboardPlainText,
+  isEditableElement,
+  normalizeClipboardFile,
+  revokeSafeObjectUrl,
+} from "./forms/clipboardImage";
+export type { NormalizeClipboardFileOptions } from "./forms/clipboardImage";
 export type { NavigationItem } from "./layout/AppShell";
 export type { AppBreadcrumbItem } from "./layout/AppBreadcrumbs";
 export { PageState } from "./feedback/PageState";
