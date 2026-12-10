@@ -18,6 +18,28 @@ h2 { margin: 0; font-size: 18px; }
 .field input:not([type=hidden]), .field select { width: 100%; min-height: 38px; padding: 8px 10px; font: inherit; color: #182843; border: 1px solid #b7cbe6; border-radius: 7px; background: #fff; }
 .field input[readonly] { background: #f7faff; color: #637b9d; }
 .field input[type=file] { padding: 6px; }
+.paste-upload-box { margin-top: 8px; }
+.paste-upload-zone {
+  padding: 10px 12px;
+  border: 1px dashed #8db0df;
+  border-radius: 7px;
+  background: #f7faff;
+  color: #3c5d8b;
+  font-size: 13px;
+  cursor: pointer;
+  user-select: none;
+}
+.paste-upload-zone:hover,
+.paste-upload-zone.is-focused,
+.paste-upload-zone:focus-visible {
+  border-color: #1d53b3;
+  background: #eef5ff;
+  color: #1d53b3;
+  outline: 2px solid rgba(29, 83, 179, 0.2);
+  outline-offset: 1px;
+}
+.paste-upload-status { margin: 6px 0 0; color: #1d6b47; font-size: 13px; }
+.paste-upload-error { margin: 6px 0 0; color: #a23024; font-size: 13px; }
 .help { margin: 4px 0 0; color: #6680a5; font-size: 13px; }
 .errorlist { margin: 4px 0 0; padding-left: 18px; color: #a23024; font-size: 13px; }
 .submit-row { display: flex; align-items: center; gap: 14px; margin-top: 20px; color: #587297; font-size: 14px; }

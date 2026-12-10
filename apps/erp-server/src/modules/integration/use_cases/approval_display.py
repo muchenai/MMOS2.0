@@ -480,6 +480,44 @@ def approval_display_page(
     occurred_to=None,
     _attendance_person=False,
 ):
+    from modules.iam.services import read_scope
+
+    with read_scope():
+        return _approval_display_page(
+            actor,
+            q=q,
+            offset=offset,
+            limit=limit,
+            person_id=person_id,
+            approval_type=approval_type,
+            form_kind=form_kind,
+            feishu_status=feishu_status,
+            erp_status=erp_status,
+            received_from=received_from,
+            received_to=received_to,
+            occurred_from=occurred_from,
+            occurred_to=occurred_to,
+            _attendance_person=_attendance_person,
+        )
+
+
+def _approval_display_page(
+    actor,
+    *,
+    q="",
+    offset=0,
+    limit=50,
+    person_id=None,
+    approval_type=None,
+    form_kind=None,
+    feishu_status=None,
+    erp_status=None,
+    received_from=None,
+    received_to=None,
+    occurred_from=None,
+    occurred_to=None,
+    _attendance_person=False,
+):
     if _attendance_person:
         from modules.iam.services import business_read_scope
 
@@ -611,6 +649,13 @@ def approval_display_page(
 
 @_without_jit()
 def approval_display_detail(actor, instance_code):
+    from modules.iam.services import read_scope
+
+    with read_scope():
+        return _approval_display_detail(actor, instance_code)
+
+
+def _approval_display_detail(actor, instance_code):
     visible = _visible(actor).filter(instance_code=instance_code)
     read = {"visible": visible, "changes": _changes(actor, visible)}
     rows = _with_erp_status(visible, read["changes"]).order_by("event_version", "pk")

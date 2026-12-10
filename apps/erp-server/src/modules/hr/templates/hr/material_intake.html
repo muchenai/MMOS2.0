@@ -5,8 +5,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>填写入职资料</title>
-  <link rel="stylesheet" href="{% static 'hr/material_intake.css' %}?v=3">
-  <script defer src="{% static 'hr/material_intake.js' %}?v=3"></script>
+  <link rel="stylesheet" href="{% static 'hr/material_intake.css' %}?v=4">
+  <script defer src="{% static 'hr/material_intake.js' %}?v=4"></script>
 </head>
 <body>
 <main>
@@ -61,7 +61,7 @@
             {% include "hr/material_intake_field.html" with field=form.entered_on help="外籍或港澳台证件按实际情况填写。" hidden=True %}
             {% include "hr/material_intake_field.html" with field=form.leaves_on help="外籍或港澳台证件按实际情况填写。" hidden=True %}
           {% endif %}
-          {% include "hr/material_intake_field.html" with field=form.identity_file help="提供当前证件对应的 PDF、PNG 或 JPG 附件。" %}
+          {% include "hr/material_intake_field.html" with field=form.identity_file help="提供当前证件对应的 PDF、PNG 或 JPG 附件，支持选择文件或粘贴截图。" %}
         </div>
       </section>
       <section class="form-card">
@@ -81,7 +81,7 @@
           {% include "hr/material_intake_field.html" with field=form.major help="填写实际所学专业。" %}
           {% include "hr/material_intake_field.html" with field=form.graduation help="按实际毕业年月选择，2019 年及更早选择「2019年及往届」。" %}
           {% include "hr/material_intake_field.html" with field=form.english help="按本人实际水平选择，无对应证书或等级时选择「无」。" %}
-          {% include "hr/material_intake_field.html" with field=form.education_file help="提供学历证明 PDF、PNG 或 JPG 附件。" %}
+          {% include "hr/material_intake_field.html" with field=form.education_file help="提供学历证明 PDF、PNG 或 JPG 附件，支持选择文件或粘贴截图。" %}
         </div>
       </section>
       <section class="form-card">

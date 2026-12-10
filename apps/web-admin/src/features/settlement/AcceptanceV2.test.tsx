@@ -235,6 +235,43 @@ it("keeps save blocked until both concurrent uploads finish", async () => {
   await waitFor(() => expect(screen.getByRole("button", { name: "保存草稿" })).toBeEnabled());
 });
 
+it("supports pasting screenshots into the acceptance modal without mixing evidence and attachment fields", async () => {
+  post.mockImplementation((_path: string, options: { body: { purpose: string } }) =>
+    Promise.resolve(
+      ok({
+        file_id: options.body.purpose === "EVIDENCE" ? 51 : 52,
+        original_name: options.body.purpose === "EVIDENCE" ? "evidence-paste.png" : "attachment-paste.png",
+        purpose: options.body.purpose,
+        size: 16,
+        content_type: "image/png",
+      }),
+    ),
+  );
+  render(<AppProviders><AcceptanceV2Editor batch={batch} projectId={12} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "编辑批次" }));
+
+  const screenshot = new File(["png"], "image.png", { type: "image/png" });
+  const clipboardData = {
+    items: [{ kind: "file", type: "image/png", getAsFile: () => screenshot }],
+    files: [screenshot],
+    getData: () => "",
+  };
+
+  // Document-level screenshot paste targets primary EVIDENCE field by default
+  fireEvent.paste(document, { clipboardData });
+  expect(await screen.findByRole("button", { name: "evidence-paste.png" })).toBeEnabled();
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(post.mock.calls[0][1].body.purpose).toBe("EVIDENCE");
+
+  // Focusing the secondary ACCEPTANCE paste zone routes exclusively to ACCEPTANCE
+  const attachmentZone = screen.getByLabelText("验收单粘贴区");
+  attachmentZone.focus();
+  fireEvent.paste(attachmentZone, { clipboardData });
+  expect(await screen.findByRole("button", { name: "attachment-paste.png" })).toBeEnabled();
+  expect(post).toHaveBeenCalledTimes(2);
+  expect(post.mock.calls[1][1].body.purpose).toBe("ACCEPTANCE");
+});
+
 
 it.each(["-1", "0", "0.00", "-0.5", "100 条", "NaN", "1e3"])("rejects invalid acceptance quantity %s before saving", async (quantity) => {
   render(<AppProviders><AcceptanceV2Editor batch={batch} projectId={12} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);

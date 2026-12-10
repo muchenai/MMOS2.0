@@ -13,13 +13,14 @@ from modules.annotation.models import (
     OperatingCustomerMonthDays,
     OperatingExternalRate,
     ProjectOutputConfiguration,
+    ProjectOutputError,
     ProjectOutputFact,
     ProjectOutputSyncJob,
     ProjectQuote,
 )
 from modules.hr.services import operating_position_projection
 from modules.organization.services import company_calendar_projection, sole_calendar_company_id
-from modules.payroll.services import resolve_position_cost
+from modules.payroll.services import resolve_position_cost, resolve_position_costs
 
 from ..output_trial_scope import trial_output_filter
 from ..output_type_rejections import TYPE_REJECTION_CODES
@@ -81,23 +82,31 @@ class ReportSourceReads:
             .order_by("pk")
         ):
             self.facts[fact.project_id].append(fact)
+        record_keys = {
+            key
+            for facts in self.facts.values()
+            for fact in facts
+            for key in (fact.source_record_key, fact.business_key)
+            if key
+        }
+        error_job_ids = (
+            set(
+                ProjectOutputError.objects.filter(
+                    code__in=TYPE_REJECTION_CODES,
+                    source_record_key__in=record_keys,
+                    job__project_id__in=ids,
+                ).values_list("job_id", flat=True)
+            )
+            if record_keys
+            else set()
+        )
+        job_filter = job_dates | Q(pk__in=error_job_ids) if error_job_ids else job_dates
         for job in (
             ProjectOutputSyncJob.objects.filter(
-                job_dates
-                | Q(
-                    row_errors__code__in=TYPE_REJECTION_CODES,
-                    row_errors__source_record_key__in={
-                        key
-                        for facts in self.facts.values()
-                        for fact in facts
-                        for key in (fact.source_record_key, fact.business_key)
-                        if key
-                    },
-                ),
+                job_filter,
                 bindings,
                 project_id__in=ids,
             )
-            .distinct()
             .prefetch_related("row_errors")
             .order_by("requested_at", "pk")
         ):
@@ -120,7 +129,18 @@ class ReportSourceReads:
             for row in OperatingCustomerMonthDays.objects.filter(months)
         }
         self.calendar_company_id = sole_calendar_company_id()
-        self.calendars, self.position_costs = {}, {}
+        position_cost_keys = {
+            (projection["position_id"], projection.get("company_id"), fact.work_date.replace(day=1))
+            for rows in self.facts.values()
+            for fact in rows
+            if fact.person_id and fact.work_type != "培训"
+            for projection in (self.positions.get(fact.person_id),)
+            if projection and projection.get("position_id")
+        }
+        self.calendars = {}
+        self.position_costs = (
+            resolve_position_costs(position_cost_keys) if position_cost_keys else {}
+        )
 
     @cached_property
     def monthly_pricing(self):

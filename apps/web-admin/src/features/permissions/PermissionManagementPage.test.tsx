@@ -739,3 +739,130 @@ it("preserves role workspace filters across opening and closing the role editor 
   expect(screen.getByRole("searchbox", { name: "搜索角色" })).toHaveValue("");
   expect(screen.getByRole("button", { name: "项目查看角色" })).toBeInTheDocument();
 });
+
+it("omits heavy legacy/events from initial state and lazily loads role history by role_id", async () => {
+  const roleEvent = {
+    id: 41,
+    action: "authorization.changed",
+    actor_name: "管理员",
+    object_id: 1,
+    reason: "仅角色一历史",
+    created_at: "2026-12-09T10:00:00Z",
+    before: { configuration: {} },
+    after: { configuration: { id: 1, permission_codes: [] } },
+    person_names: {},
+  };
+  get.mockImplementation(async (path: string) => {
+    if (path.endsWith("/authorization/state")) {
+      return ok({
+        ...base,
+        roles: [{ id: 1, name: "历史角色", description: "", is_active: true, permission_codes: [], version: 1 }],
+      });
+    }
+    if (path.endsWith("/authorization/events")) {
+      return ok({ count: 1, items: [roleEvent] });
+    }
+    return ok([]);
+  });
+  render(<AppProviders><PermissionManagementPage canManage={false} /></AppProviders>);
+  await openRoles();
+  expect(get).toHaveBeenCalledWith(
+    "/api/v1/iam/authorization/state",
+    expect.objectContaining({ params: { query: { include_legacy: false, include_events: false } } }),
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "历史角色" }));
+  expect(get.mock.calls.some(([path]) => path === "/api/v1/iam/authorization/events")).toBe(false);
+  fireEvent.click(screen.getAllByRole("tab", { name: "变更记录" }).at(-1)!);
+  expect(await screen.findByText("仅角色一历史")).toBeInTheDocument();
+  expect(get).toHaveBeenCalledWith(
+    "/api/v1/iam/authorization/events",
+    expect.objectContaining({ params: { query: { search: "", offset: 0, limit: 50, role_id: 1 } } }),
+  );
+});
+
+it("defers PersonSelect people-options fetches until opened and auto-folds large permission groups", async () => {
+  const manyNonFinance = Array.from({ length: 28 }, (_, index) =>
+    catalogPermission({
+      code: `annotation.perm_${index}`,
+      name: `常规权限 ${index}`,
+      object: `obj_${index}`,
+      action: "view",
+      page_key: index % 2 === 0 ? "projects" : "people",
+      supported_scopes: ["self", "all"],
+    }),
+  );
+  const manyFinance = Array.from({ length: 28 }, (_, index) => {
+    const resource = `res_${index % 4}`;
+    return catalogPermission({
+      code: `iam.fin_${resource}_f${index}_view`,
+      name: `财务${index % 4} · 字段${index} · 完整查看`,
+      module: "iam",
+      object: resource,
+      action: "view",
+      page_key: "banking",
+      finance_resource: resource,
+      finance_resource_label: `财务资源${index % 4}`,
+      finance_field: `field_${index}`,
+      finance_field_name: `字段${index}`,
+      finance_action: "view",
+      finance_action_label: "完整查看",
+      supported_scopes: ["self", "all"],
+    });
+  });
+  const bigCatalog = [...manyNonFinance, ...manyFinance];
+  const bigRole = {
+    id: 99,
+    name: "超大角色",
+    description: "",
+    is_active: true,
+    version: 1,
+    permission_codes: bigCatalog.map(item => item.code),
+  };
+  const people = [{ id: 7, name: "张三", status: "ACTIVE" }];
+  get.mockResolvedValue(ok(people));
+  render(
+    <AppProviders>
+      <MenuPagesContext.Provider value={menuPagesFixture}>
+        <PermissionEditor
+          initial={{
+            kind: "binding",
+            name: "",
+            description: "",
+            effect: "allow",
+            include_descendants: false,
+            is_active: true,
+            reason: "大配置性能验证",
+            role_id: 99,
+            target_type: "person",
+            person_ids: [7],
+            scopes: [],
+          }}
+          data={{ ...base, catalog: bigCatalog, roles: [bigRole], people } as State}
+          onClose={vi.fn()}
+          onSaved={vi.fn()}
+          onDenied={vi.fn()}
+        />
+      </MenuPagesContext.Provider>
+    </AppProviders>,
+  );
+  // PersonSelect does not fire /people-options eagerly on mount.
+  expect(get.mock.calls.some(([path]) => path === "/api/v1/iam/authorization/people-options")).toBe(false);
+  // Large finance & non-finance panels start collapsed, avoiding eager mount of all rows.
+  expect(screen.queryByRole("checkbox", { name: "常规权限 0" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /展开全部分组/ })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /展开全部财务字段/ })).toBeInTheDocument();
+  // Group bulk-select checkbox still works while collapsed.
+  fireEvent.click(screen.getByRole("checkbox", { name: "选择项目中心 › 项目主库全部权限" }));
+  expect(screen.getByText(/共 28 项权限，已选 14 项/)).toBeInTheDocument();
+  // Searching automatically expands matching groups.
+  fireEvent.change(screen.getByRole("searchbox", { name: "搜索权限" }), { target: { value: "常规权限 0" } });
+  expect(screen.getByRole("checkbox", { name: "常规权限 0" })).toBeChecked();
+  // Opening PersonSelect triggers lazy fetch.
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "授权人员" }));
+  await waitFor(() =>
+    expect(get).toHaveBeenCalledWith(
+      "/api/v1/iam/authorization/people-options",
+      expect.objectContaining({ params: { query: { search: "", offset: 0, limit: 50 } } }),
+    ),
+  );
+});

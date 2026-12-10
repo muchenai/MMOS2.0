@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { Alert, Button, Collapse, Input, Tag, Modal, Space, Table, Tabs } from "antd";
 import { EntityListPage, useStickyStack } from "@mmos/ui";
 import { usePersistedState, useUrlSyncedPersistedState } from "../../shared/navigation/usePersistedState";
@@ -100,14 +100,17 @@ const permissionLayers = [
 const personQueryLayers = [":scope > .permission-person-filter", ":scope > .permission-operation-filter"];
 
 export function OperationTable({ rows, data, compact = false }: { rows: Operation[]; data: State; compact?: boolean }) {
+  const catalogNameByCode = useMemo(() => new Map(data.catalog.map(item => [item.code, item.name])), [data.catalog]);
+  const departmentNameById = useMemo(() => new Map(data.departments.map(row => [row.id, row.name])), [data.departments]);
+  const personNameById = useMemo(() => new Map(data.people.map(row => [row.id, row.name])), [data.people]);
   const source = (items: Schema["AuthorizationSource"][]) => items.length ? items.map((item, index) => <div key={index}>
     <strong>{item.source}</strong> · {scopeLabels[item.scope] ?? item.scope}
-    {item.department_ids.map((id) => ` · ${data.departments.find((row) => row.id === id)?.name ?? `部门 #${id}`}`)}
-    {item.person_ids.map((id) => ` · ${item.person_names?.[id] ?? data.people.find((row) => row.id === id)?.name ?? "姓名未维护"}`)}
+    {item.department_ids.map((id) => ` · ${departmentNameById.get(id) ?? `部门 #${id}`}`)}
+    {item.person_ids.map((id) => ` · ${item.person_names?.[id] ?? personNameById.get(id) ?? "姓名未维护"}`)}
     {item.valid_until ? ` · 截止 ${formatDateTime(item.valid_until)}` : " · 长期"}
   </div>) : "无";
   const [expanded, setExpanded] = useState<string[]>([]);
-  const label = (code: string) => data.catalog.find(item => item.code === code)?.name ?? code;
+  const label = (code: string) => catalogNameByCode.get(code) ?? code;
   if (compact) return <Table<Operation> size="small" rowKey="permission_code" dataSource={rows}
     locale={{ emptyText: "暂无匹配权限" }} pagination={{ pageSize: 15, hideOnSinglePage: true, showSizeChanger: false }}
     expandable={{ expandedRowKeys: expanded, showExpandColumn: false, expandedRowRender: row =>
@@ -128,8 +131,8 @@ export function OperationTable({ rows, data, compact = false }: { rows: Operatio
             {expanded.includes(row.permission_code) ? "收起" : "展开"}
           </Button> : "—" },
     ]} />;
-  return <Table size="small" rowKey="permission_code" pagination={false} scroll={{ x: 750 }} dataSource={rows} columns={[
-    { title: "操作", dataIndex: "permission_code", render: (code: string) => data.catalog.find((row) => row.code === code)?.name ?? code },
+  return <Table size="small" rowKey="permission_code" pagination={{ pageSize: 20, hideOnSinglePage: true, showSizeChanger: false }} scroll={{ x: 750 }} dataSource={rows} columns={[
+    { title: "操作", dataIndex: "permission_code", render: (code: string) => label(code) },
     { title: "最终范围", render: (_, row) => row.effective_scope === "restricted" && [...row.allows, ...row.denies].some(source => source.scope === "assigned") ? <span>按审批分配与归属条件判定</span> : <EnumTag domain="permissionScope" value={row.effective_scope} /> },
     { title: "授予范围与来源", render: (_, row) => source(row.allows) },
     { title: "明确禁止范围与来源", render: (_, row) => source(row.denies) },

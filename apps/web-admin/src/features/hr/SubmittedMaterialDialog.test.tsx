@@ -183,6 +183,57 @@ it("submits a replacement attachment with the displayed version", async () => {
   }), file));
 });
 
+it("accepts pasted PNG/JPG screenshots for identity and education corrections while keeping bank_file PDF-only", async () => {
+  vi.mocked(hrApi.submittedOnboardingMaterial).mockResolvedValue({
+    ...detail,
+    attachment_correction: {
+      blocked_reason: "",
+      fields: [
+        { key: "identity_file", version: 1 },
+        { key: "bank_file", version: 1 },
+      ],
+    },
+  });
+  const save = vi.mocked(hrApi.correctMaterialAttachment).mockResolvedValue({
+    field: "identity_file", version: 2, material_check: { state: "COMPLETE", missing_fields: [] },
+  });
+  render(<SubmittedMaterialDialog intakeId={9} close={() => {}} />);
+
+  fireEvent.click(await screen.findByRole("button", { name: "更正银行卡附件" }));
+  expect(screen.queryByLabelText(/银行卡.*粘贴/)).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "更正证件附件" }));
+  const zone = screen.getByLabelText("证件粘贴上传区");
+
+  const webp = new File(["webp"], "id.webp", { type: "image/webp" });
+  fireEvent.paste(zone, {
+    clipboardData: {
+      items: [{ kind: "file", type: "image/webp", getAsFile: () => webp }],
+      files: [webp],
+      getData: () => "",
+    },
+  });
+  expect(await screen.findByText("仅支持 PDF、PNG 或 JPG 文件")).toBeInTheDocument();
+
+  const jpeg = new File(["jpg-bytes"], "photo.jpeg", { type: "image/jpeg" });
+  fireEvent.paste(zone, {
+    clipboardData: {
+      items: [{ kind: "file", type: "image/jpeg", getAsFile: () => jpeg }],
+      files: [jpeg],
+      getData: () => "",
+    },
+  });
+  expect(await screen.findByText("photo.jpg")).toBeInTheDocument();
+
+  const identitySection = screen.getByRole("region", { name: "证件附件更正" });
+  fireEvent.change(within(identitySection).getByLabelText("更正原因"), { target: { value: "粘贴证件截图" } });
+  fireEvent.click(within(identitySection).getByRole("button", { name: "保存附件更正" }));
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+  const submittedFile = save.mock.calls[0][2];
+  expect(submittedFile.name).toBe("photo.jpg");
+  expect(submittedFile.type).toBe("image/jpeg");
+});
+
 it("deduplicates identical blocked_reason alerts across the four profile correction sections", async () => {
   const blocked = { ...access, has_history: false, blocked_reason: "资料已建档，请通过飞书人员信息变更审批办理。", fields: [] };
   vi.mocked(hrApi.submittedOnboardingMaterial).mockResolvedValue({
