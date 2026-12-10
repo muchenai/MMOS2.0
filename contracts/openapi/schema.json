@@ -58542,6 +58542,31 @@
         "title": "ProjectPersonTypeIssuePage",
         "type": "object"
       },
+      "ProjectPersonnelCostLabel": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "month": {
+            "format": "date",
+            "title": "Month",
+            "type": "string"
+          },
+          "pending": {
+            "title": "Pending",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "month",
+          "label",
+          "pending"
+        ],
+        "title": "ProjectPersonnelCostLabel",
+        "type": "object"
+      },
       "ProjectPersonnelHistory": {
         "properties": {
           "count": {
@@ -58681,6 +58706,16 @@
             "default": "INTERNAL",
             "title": "Member Type",
             "type": "string"
+          },
+          "monthly_cost_label": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectPersonnelCostLabel"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "name": {
             "title": "Name",
@@ -58886,6 +58921,16 @@
             "default": "INTERNAL",
             "title": "Member Type",
             "type": "string"
+          },
+          "monthly_cost_label": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectPersonnelCostLabel"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "name": {
             "title": "Name",
