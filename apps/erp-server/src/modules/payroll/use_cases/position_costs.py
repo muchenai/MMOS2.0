@@ -307,3 +307,86 @@ def resolve_position_cost(
     return PositionCostResult(
         "available", None, version.effective_month, version.daily_cost, _hourly(version.daily_cost)
     )
+
+
+def resolve_position_costs(keys) -> dict[tuple[int, int | None, date], PositionCostResult]:
+    """Batch-resolve (position_id, company_id, business_month) keys in constant SQL queries."""
+    normalized = []
+    for position_id, company_id, business_month in keys:
+        if position_id is None:
+            raise ValueError("Position identity is required")
+        normalized.append((position_id, company_id, business_month.replace(day=1)))
+    unique_keys = list(dict.fromkeys(normalized))
+    if not unique_keys:
+        return {}
+    position_ids = {position_id for position_id, _, _ in unique_keys}
+    positions = {
+        row.pk: row
+        for row in Position.objects.select_related("company").filter(pk__in=position_ids)
+    }
+    valid_position_ids = set()
+    results = {}
+    pending_keys = []
+    for key in unique_keys:
+        position_id, company_id, _ = key
+        position = positions.get(position_id)
+        if position is None:
+            results[key] = PositionCostResult("missing", "mapping_required", None, None, None)
+        elif position.company_id is None:
+            results[key] = PositionCostResult(
+                "missing", "position_company_missing", None, None, None
+            )
+        elif position.company_id != company_id or position.company.organization_type != "COMPANY":
+            results[key] = PositionCostResult(
+                "missing", "position_company_mismatch", None, None, None
+            )
+        else:
+            valid_position_ids.add(position_id)
+            pending_keys.append(key)
+    if not pending_keys:
+        return results
+    active = PositionCostVersion.objects.filter(deleted_at__isnull=True)
+    mapped_by_pos = {}
+    aliases_by_pos = {pid: {positions[pid].position_name} for pid in valid_position_ids}
+    for row in active.filter(position_id__in=valid_position_ids).order_by("-effective_month"):
+        mapped_by_pos.setdefault(row.position_id, []).append(row)
+        aliases_by_pos[row.position_id].add(row.position_name)
+    all_aliases = {alias for aliases in aliases_by_pos.values() for alias in aliases}
+    max_month = max(month for _, _, month in pending_keys)
+    unresolved_by_name = {}
+    if all_aliases:
+        for name, eff_month in active.filter(
+            position__isnull=True,
+            position_name__in=all_aliases,
+            effective_month__lte=max_month,
+        ).values_list("position_name", "effective_month"):
+            unresolved_by_name.setdefault(name, []).append(eff_month)
+    for key in pending_keys:
+        position_id, _, month = key
+        version = next(
+            (row for row in mapped_by_pos.get(position_id, ()) if row.effective_month <= month),
+            None,
+        )
+        lower = version.effective_month if version is not None else None
+        has_unresolved = any(
+            eff_month <= month and (lower is None or eff_month >= lower)
+            for alias in aliases_by_pos[position_id]
+            for eff_month in unresolved_by_name.get(alias, ())
+        )
+        if has_unresolved:
+            results[key] = PositionCostResult("missing", "mapping_required", None, None, None)
+        elif version is None:
+            results[key] = PositionCostResult("missing", "no_standard", None, None, None)
+        elif version.daily_cost is None:
+            results[key] = PositionCostResult(
+                "missing", "missing_standard", version.effective_month, None, None
+            )
+        else:
+            results[key] = PositionCostResult(
+                "available",
+                None,
+                version.effective_month,
+                version.daily_cost,
+                _hourly(version.daily_cost),
+            )
+    return results

@@ -22,7 +22,9 @@ def validate_pending_change(data, *, code, scope_data):
         existing = set()
         if data["id"]:
             role = get_object_or_404(RoleProfile, pk=data["id"])
-            existing = {code(p) for p in role.permissions.all() if pending(code(p))}
+            existing = {
+                code(p) for p in role.permissions.select_related("content_type") if pending(code(p))
+            }
         if selected != existing:
             raise HttpError(422, "待接入权限集合只读，不能新增或移除")
         return
@@ -31,7 +33,13 @@ def validate_pending_change(data, *, code, scope_data):
     if data["kind"] == "binding":
         if data["id"]:
             current = get_object_or_404(AuthorizationBinding, pk=data["id"])
-        rows = current.scopes.all() if current else ()
+        rows = (
+            current.scopes.select_related("permission__content_type").prefetch_related(
+                "departments", "people"
+            )
+            if current
+            else ()
+        )
         fields += [
             "role_id",
             "target_type",
@@ -42,7 +50,13 @@ def validate_pending_change(data, *, code, scope_data):
         ]
     else:
         if data["id"]:
-            current = get_object_or_404(PermissionScope, pk=data["id"], binding=None)
+            current = get_object_or_404(
+                PermissionScope.objects.select_related("permission__content_type").prefetch_related(
+                    "departments", "people"
+                ),
+                pk=data["id"],
+                binding=None,
+            )
         rows = [current] if current else ()
         fields += ["person_id", "effect"]
     before = {

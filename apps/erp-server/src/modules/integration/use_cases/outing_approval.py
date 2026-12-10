@@ -26,6 +26,7 @@ from .approval_display_access import (
     full_scope,
     outing_configs,
 )
+from .approval_display_latest import latest_outing_ids
 from .approval_display_sync import sync_outing_approval_instances as read_outing_instances
 from .approval_inbox import scoped_digest
 
@@ -93,17 +94,29 @@ def _events():
     return display_events(include_outing=True).filter(approval_code__in=OUTING_CODES)
 
 
-def _records(people, full):
-    latest = _events().filter(
-        config_id=OuterRef("config_id"), instance_code=OuterRef("instance_code")
+def _records(people, full, *, latest_ids=None):
+    if latest_ids is None:
+        latest_ids = latest_outing_ids()
+    newer = _events().filter(
+        Q(event_version__gt=OuterRef("source_event__event_version"))
+        | Q(
+            event_version=OuterRef("source_event__event_version"),
+            pk__gt=OuterRef("source_event_id"),
+        ),
+        config_id=OuterRef("config_id"),
+        instance_code=OuterRef("instance_code"),
     )
     # Match the exact latest source event and revocable config version. Unbound
     # records may be monitored by full-scope HR but have no readable form until bound.
-    official = ApprovalDisplayMetadata.objects.filter(
-        config__in=outing_configs(),
-        config_version=F("config__version"),
-        approval_code__in=OUTING_CODES,
-        source_event_id=latest.order_by("-event_version", "-pk").values("pk")[:1],
+    official = (
+        ApprovalDisplayMetadata.objects.filter(
+            config__in=outing_configs(),
+            config_version=F("config__version"),
+            approval_code__in=OUTING_CODES,
+            source_event__in=_events().filter(pk__in=latest_ids),
+        ).filter(~Exists(newer))
+        if latest_ids
+        else ApprovalDisplayMetadata.objects.none()
     )
     in_scope = bound_metadata().filter(person_mapping__person_id__in=people.values("pk"))
     officials = Q(pk__in=official.values("pk"))
@@ -229,10 +242,41 @@ def outing_page(
     occurred_from=None,
     occurred_to=None,
 ):
+    from modules.iam.services import read_scope
+
+    with read_scope():
+        return _outing_page(
+            actor,
+            offset=offset,
+            limit=limit,
+            q=q,
+            feishu_status=feishu_status,
+            status=status,
+            occurred_from=occurred_from,
+            occurred_to=occurred_to,
+        )
+
+
+def _outing_page(
+    actor,
+    *,
+    offset,
+    limit,
+    q="",
+    feishu_status=None,
+    status=None,
+    occurred_from=None,
+    occurred_to=None,
+):
     if occurred_from and occurred_to and occurred_from > occurred_to:
         raise HttpError(422, "外出开始日期不能晚于结束日期")
     people, full = _scope(actor)
-    rows = _records(people, full).order_by("-updated_at", "-pk")
+    # Evaluate actor authorization and local identity before the WITH RECURSIVE seek
+    # so all IAM checks reuse the same memoized read scope.
+    can_retry = _can_retry(actor, full)
+    local_status = _local_identity(actor, people)[0]
+    latest_ids = latest_outing_ids()
+    rows = _records(people, full, latest_ids=latest_ids).order_by("-updated_at", "-pk")
     if status:
         rows = rows.filter(status=status)
     if feishu_status:
@@ -264,7 +308,11 @@ def outing_page(
     pending = (
         config
         and full
+        and bool(latest_ids)
         and _events()
+        .filter(
+            pk__in=latest_ids,
+        )
         .filter(
             ~Exists(
                 ApprovalDisplayMetadata.objects.filter(
@@ -289,7 +337,6 @@ def outing_page(
         )
         .exists()
     )
-    can_retry = _can_retry(actor, full)
     return dict(
         items=[_record(row, can_retry) for row in rows[offset : offset + limit]],
         count=rows.count(),
@@ -298,16 +345,20 @@ def outing_page(
         official_submission_enabled=config and settings.FEISHU_OUTING_SUBMIT_ENABLED,
         observation_enabled=config and settings.FEISHU_APPROVAL_WEBSOCKET_ENABLED,
         feishu_pending_reads=pending,
-        local_status=_local_identity(actor, people)[0],
+        local_status=local_status,
     )
 
 
 def outing_detail(actor, record_id):
-    people, full = _scope(actor)
-    row = _records(people, full).filter(pk=record_id).first()
-    if not row:
-        raise Http404
-    return _record(row, _can_retry(actor, full), detail=True)
+    from modules.iam.services import read_scope
+
+    with read_scope():
+        people, full = _scope(actor)
+        can_retry = _can_retry(actor, full)
+        row = _records(people, full).filter(pk=record_id).first()
+        if not row:
+            raise Http404
+        return _record(row, can_retry, detail=True)
 
 
 def retry_outing_read(actor, record_id):

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useStickyStack } from "@mmos/ui";
 import { Button, Select, Space, Table, Tabs, Typography } from "antd";
 import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
@@ -56,12 +56,16 @@ export function AuthorizationBindings({ data, canManage, onEdit, onDelete, persi
   );
   const { source, search, activeFilter } = bindingState;
   const [expanded, setExpanded] = useState<React.Key[]>([]);
-  const records = [...data.bindings, ...data.exceptions];
-  const legacyCount = records.filter(row => row.is_legacy_source).length;
+  const catalogNameByCode = useMemo(() => new Map(data.catalog.map(item => [item.code, item.name])), [data.catalog]);
+  const departmentNameById = useMemo(() => new Map(data.departments.map(item => [item.id, item.name])), [data.departments]);
+  const personNameById = useMemo(() => new Map(data.people.map(item => [item.id, item.name])), [data.people]);
+  const roleNameById = useMemo(() => new Map(data.roles.map(item => [item.id, item.name])), [data.roles]);
+  const records = useMemo(() => [...data.bindings, ...data.exceptions], [data.bindings, data.exceptions]);
+  const legacyCount = useMemo(() => records.filter(row => row.is_legacy_source).length, [records]);
   const target = (row: Record) => bindingTargetLabel(row, data);
   const role = (row: Record) => row.kind === "exception"
     ? row.effect === "deny" ? "人员明确禁止" : "人员额外授予"
-    : data.roles.find(item => item.id === row.role_id)?.name ?? `角色 #${row.role_id}`;
+    : roleNameById.get(row.role_id ?? -1) ?? `角色 #${row.role_id}`;
   const searchTerm = search.trim().toLowerCase();
   const rows = records.filter(row => Boolean(row.is_legacy_source) === (source === "legacy")
     && (activeFilter === undefined || row.is_active === activeFilter)
@@ -70,9 +74,9 @@ export function AuthorizationBindings({ data, canManage, onEdit, onDelete, persi
     rowKey={row => `${row.kind}-${row.id}`} dataSource={group.rows} scroll={{ x: 850 }} columns={[
       { title: "记录编号", render: (_, row) => `#${row.id}` },
       { title: "逐操作范围", render: (_, row) => row.scopes?.map((scope, index) => <div key={`${scope.permission_code}-${index}`}>
-        {data.catalog.find(item => item.code === scope.permission_code)?.name ?? scope.permission_code}：{scopeLabels[scope.scope] ?? scope.scope}
-        {scope.department_ids?.map(id => ` · ${data.departments.find(item => item.id === id)?.name ?? `部门 #${id}`}`)}
-        {scope.person_ids?.map(id => ` · ${data.people.find(item => item.id === id)?.name ?? `人员 #${id}`}`)}
+        {catalogNameByCode.get(scope.permission_code) ?? scope.permission_code}：{scopeLabels[scope.scope] ?? scope.scope}
+        {scope.department_ids?.map(id => ` · ${departmentNameById.get(id) ?? `部门 #${id}`}`)}
+        {scope.person_ids?.map(id => ` · ${personNameById.get(id) ?? `人员 #${id}`}`)}
       </div>) },
       { title: "有效期", render: (_, row) => `${row.valid_from ? formatDateTime(row.valid_from) : "立即"} — ${row.valid_until ? formatDateTime(row.valid_until) : "长期"}` },
       { title: "状态", render: (_, row) => <EnumTag domain="permissionConfig" value={row.is_active ? "ACTIVE" : "INACTIVE"} /> },

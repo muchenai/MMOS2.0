@@ -74536,6 +74536,7 @@ export interface operations {
                 search?: string;
                 offset?: number;
                 limit?: number;
+                role_id?: number | null;
             };
             header?: never;
             path?: never;
@@ -74944,7 +74945,10 @@ export interface operations {
     };
     authorization_state: {
         parameters: {
-            query?: never;
+            query?: {
+                include_legacy?: boolean;
+                include_events?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;

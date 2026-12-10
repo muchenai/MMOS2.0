@@ -41,6 +41,7 @@ from .use_cases.position_costs import (
     import_position_cost_csv,
     parse_position_cost_csv,
     resolve_position_cost,
+    resolve_position_costs,
 )
 
 __all__ = [
@@ -50,6 +51,7 @@ __all__ = [
     "import_position_cost_csv",
     "parse_position_cost_csv",
     "resolve_position_cost",
+    "resolve_position_costs",
     "apply_position_cost_mapping",
     "preview_position_cost_mapping",
     "position_cost_mapping_intent",
