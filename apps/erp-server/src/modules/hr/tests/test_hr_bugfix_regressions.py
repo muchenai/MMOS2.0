@@ -699,3 +699,66 @@ def test_on_duty_days_fallbacks_and_onboarding_probation_init(monkeypatch):
     assert days[p_prob_start.pk] == 10
     assert days[p_left_snap.pk] == 10
     assert days[p_left_missing.pk] is None
+
+
+def test_hire_date_falls_back_to_probation_start_in_list_filter_detail_and_migration(settings):
+    import importlib
+    from datetime import date
+
+    from django.apps import apps as django_apps
+    from tests.granular_helpers import (
+        activate_granular_permissions,
+        create_ready_actor,
+        grant_operation,
+    )
+
+    from modules.hr.models import Person
+
+    activate_granular_permissions()
+    actor, actor_person = create_ready_actor(settings, suffix="hire-fallback-hr")
+    grant_operation(actor_person, "hr.view_people")
+
+    fallback_person = Person.objects.create(
+        name="肖顺样例",
+        employee_no="MCE00000002-T",
+        hire_date=None,
+        probation_start_date=date(2024, 12, 23),
+        employment_status=Person.EmploymentStatus.EMPLOYED,
+    )
+    formal_person = Person.objects.create(
+        name="正式入职样例",
+        employee_no="MCE00000003-T",
+        hire_date=date(2024, 11, 1),
+        probation_start_date=date(2024, 12, 23),
+        employment_status=Person.EmploymentStatus.EMPLOYED,
+    )
+
+    page = services.people_page(actor, search="MCE0000000")
+    by_id = {item["person_id"]: item for item in page["items"]}
+    assert by_id[fallback_person.pk]["hire_date"] == date(2024, 12, 23)
+    assert by_id[formal_person.pk]["hire_date"] == date(2024, 11, 1)
+
+    filtered = services.people_page(
+        actor,
+        search="MCE0000000",
+        hire_from=date(2024, 12, 1),
+        hire_to=date(2024, 12, 31),
+    )
+    assert [item["person_id"] for item in filtered["items"]] == [fallback_person.pk]
+
+    detail = services.person_detail(actor, fallback_person.pk)
+    assert detail["hire_date"] == date(2024, 12, 23)
+    assert detail["probation_start_date"] == date(2024, 12, 23)
+
+    formal_detail = services.person_detail(actor, formal_person.pk)
+    assert formal_detail["hire_date"] == date(2024, 11, 1)
+
+    migration = importlib.import_module(
+        "modules.hr.migrations.0077_backfill_hire_date_from_probation_start"
+    )
+    migration.backfill_hire_date_from_probation_start(django_apps, None)
+    migration.backfill_hire_date_from_probation_start(django_apps, None)
+    fallback_person.refresh_from_db()
+    formal_person.refresh_from_db()
+    assert fallback_person.hire_date == date(2024, 12, 23)
+    assert formal_person.hire_date == date(2024, 11, 1)

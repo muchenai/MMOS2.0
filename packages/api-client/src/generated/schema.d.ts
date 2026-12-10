@@ -26685,7 +26685,7 @@ export interface components {
              */
             read_at: string;
             /** Read Mode */
-            read_mode?: ("MANUAL" | "PREVIOUS_MONTH" | "REREAD") | null;
+            read_mode?: ("MANUAL" | "PREVIOUS_MONTH" | "REREAD" | "DAILY_REFRESH") | null;
             /** Source */
             source: string;
             /** State */

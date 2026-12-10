@@ -67,6 +67,7 @@ const readModeLabels: Record<string, string> = {
   MANUAL: "本月手动同步",
   PREVIOUS_MONTH: "每月3日自动读取",
   REREAD: "历史月份重读",
+  DAILY_REFRESH: "每日自动刷新",
 };
 
 const attendanceSourceLabels: Record<string, string> = {

@@ -23,7 +23,7 @@ export function PersonBasicPanel({ row, monthlyCostLabel }: { row: Schema['Perso
       ? <>{companyAccountValues.join(' / ')} <Tag color="orange">来源待核对</Tag></>
       : companyAccountValues[0] ?? '暂无资料' },
     { key: 'personal-account', label: '个人飞书账号', children: personnelSourceValue(source, '个人飞书帐号') ?? '暂无资料' },
-    { key: 'hire', label: '入职日期', children: row.hire_date ?? '—' },
+    { key: 'hire', label: '入职日期', children: row.hire_date ?? row.probation_start_date ?? '—' },
     { key: 'probation-start', label: '试用期开始日期', children: row.probation_start_date ?? '待核对' },
     { key: 'first-work', label: '首次参加工作日期', children: row.first_work_date ?? '待核对' },
     { key: 'special-plans', label: '特殊计划', children: row.special_plans?.length ? row.special_plans.map(plan => <Tag key={plan}>{plan}</Tag>) : '暂无已确认计划' },

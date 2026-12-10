@@ -552,3 +552,96 @@ def test_extract_hr_display_form_includes_probation_narratives_and_resignation_r
         "reason": "个人职业发展规划",
         "handover_count": "1",
     }
+
+
+def test_position_transfer_intern_location_change_matches_only_verified_mapping(
+    approval_config, settings
+):
+    from modules.hr.models import Person
+    from modules.integration.feishu.approval_field_mapping import DISPLAY_MAPPINGS
+    from modules.integration.feishu.hr_approval_forms import extract_hr_display_form
+    from modules.integration.models import ApprovalDisplayMetadata, FeishuPersonMapping
+    from modules.integration.use_cases.approval_display_metadata import enrich_approval_display
+    from modules.integration.use_cases.approval_display_sync import _record
+
+    settings.FEISHU_APPROVAL_APP_PROFILE = "hr"
+    settings.FEISHU_HR_APP_ID = approval_config.app_id
+    settings.FEISHU_HR_APP_SECRET = "synthetic-secret"
+    settings.FEISHU_ALLOWED_TENANT_KEYS = [approval_config.tenant.tenant_key]
+    mapping = DISPLAY_MAPPINGS["POSITION_TRANSFER"]
+
+    person = Person.objects.create(
+        employee_no="MCE00009999",
+        name="实习生张三",
+        company=approval_config.company,
+        person_type="INTERNAL",
+    )
+    controls = (
+        {
+            "id": mapping.subject_widget_id,
+            "type": "contact",
+            "open_ids": ["ou_intern_transfer"],
+            "value": ["uid_intern_transfer"],
+        },
+        {"id": "widget17890161568090001", "type": "radioV2", "value": "实习生工作地点变更"},
+        {"id": "widget17890163421450001", "type": "radioV2", "value": "线上转线下"},
+        {"id": "widget17890243254270001", "type": "checkboxV2", "value": ["AI数据交付中心"]},
+        {"id": "widget17917966018810001", "type": "radioV2", "value": "渝-金山中心"},
+    )
+    detail = ApprovalInstanceDetail(
+        instance_code="pt-intern-202612100049",
+        approval_code=mapping.approval_code,
+        status="PENDING",
+        reverted=False,
+        initiator_open_id="ou_intern_transfer",
+        controls=controls,
+        start_time=datetime(2026, 12, 10, 1, 0, tzinfo=UTC),
+        end_time=None,
+    )
+    form_fields = extract_hr_display_form(mapping, controls)
+    event, created = _record(approval_config, detail)
+    assert created is True
+
+    # Without a verified HR-app FeishuPersonMapping, never fuzzy-match by name.
+    enrich_approval_display(
+        event.pk,
+        _payload=ApprovalDisplayDetail(
+            instance=detail, serial_number="202612100049", form_fields=form_fields
+        ),
+    )
+    projection = ApprovalDisplayMetadata.objects.get(source_event=event)
+    assert projection.person_mapping_id is None
+    assert projection.outing_fields["application_type"] == "实习生工作地点变更"
+    assert projection.outing_fields["location_change_mode"] == "线上转线下"
+    assert projection.outing_fields["current_department"] == "AI数据交付中心"
+    assert projection.outing_fields["target_work_location"] == "渝-金山中心"
+
+    # Mismatched employee_no_snapshot also stays unbound.
+    pm = FeishuPersonMapping.objects.create(
+        app_id=approval_config.app_id,
+        tenant=approval_config.tenant,
+        person=person,
+        employee_no_snapshot="MCE_STALE",
+        open_id="ou_intern_transfer",
+        user_id="uid_intern_transfer",
+    )
+    enrich_approval_display(
+        event.pk,
+        _payload=ApprovalDisplayDetail(
+            instance=detail, serial_number="202612100049", form_fields=form_fields
+        ),
+    )
+    projection.refresh_from_db()
+    assert projection.person_mapping_id is None
+
+    # Once HR-app mapping is consistent with Person.employee_no & company, binding succeeds.
+    pm.employee_no_snapshot = person.employee_no
+    pm.save(update_fields=["employee_no_snapshot"])
+    enrich_approval_display(
+        event.pk,
+        _payload=ApprovalDisplayDetail(
+            instance=detail, serial_number="202612100049", form_fields=form_fields
+        ),
+    )
+    projection.refresh_from_db()
+    assert projection.person_mapping_id == pm.pk

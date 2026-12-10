@@ -1,6 +1,6 @@
 import importlib.util
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from threading import Barrier
 from types import SimpleNamespace
 
@@ -16,11 +16,13 @@ from tests.granular_helpers import (
 )
 
 from modules.hr import services as hr
-from modules.hr.models import Person
+from modules.hr.models import Person, PersonnelChange, Resignation
 from modules.iam.models import FeishuIdentity
 from modules.integration import services
 from modules.integration.models import (
     FeishuPersonalAttendanceRead,
+    FeishuPersonnelSourceSnapshot,
+    PersonalAttendanceDailyRequest,
     PersonalAttendanceMonthlyRequest,
 )
 from modules.integration.use_cases import personal_attendance as reads
@@ -41,6 +43,17 @@ def test_enabled_source_registers_the_third_day_beat_entry(monkeypatch):
     entry = configuration.CELERY_BEAT_SCHEDULE["read-previous-month-personal-attendance"]
     assert entry["task"] == "modules.integration.tasks.schedule_monthly_personal_attendance_task"
     assert entry["schedule"]._orig_day_of_month == 3
+    daily_entry = configuration.CELERY_BEAT_SCHEDULE["refresh-current-month-personal-attendance"]
+    assert (
+        daily_entry["task"] == "modules.integration.tasks.schedule_daily_personal_attendance_task"
+    )
+    assert daily_entry["schedule"]._orig_hour == 0
+    assert daily_entry["schedule"]._orig_minute == 5
+    daily_recovery = configuration.CELERY_BEAT_SCHEDULE["recover-daily-personal-attendance"]
+    assert (
+        daily_recovery["task"] == "modules.integration.tasks.recover_daily_personal_attendance_task"
+    )
+    assert daily_recovery["schedule"] == 60.0
     assert configuration.CELERY_TIMEZONE == "Asia/Shanghai"
 
 
@@ -236,3 +249,222 @@ def test_concurrent_first_reads_allocate_distinct_versions(attendance_setup, mon
     with ThreadPoolExecutor(max_workers=2) as pool:
         list(pool.map(lambda _: refresh(), range(2)))
     assert set(FeishuPersonalAttendanceRead.objects.values_list("version", flat=True)) == {1, 2}
+
+
+@pytest.mark.django_db
+def test_daily_refresh_scopes_current_staff_staggers_and_stays_idempotent(
+    attendance_setup, monkeypatch
+):
+    f = attendance_setup
+    daily_queued = []
+    monkeypatch.setattr(
+        jobs, "_enqueue_daily", lambda pk, *, countdown=0: daily_queued.append((pk, countdown))
+    )
+
+    leaving = Person.objects.create(
+        employee_no="DAILY-LEAVING",
+        name="待离职员工",
+        employment_status=Person.EmploymentStatus.LEAVING,
+        status="ACTIVE",
+    )
+    left_this_month = Person.objects.create(
+        employee_no="DAILY-LEFT-DEC",
+        name="当月离职员工",
+        employment_status=Person.EmploymentStatus.LEFT,
+        status="INACTIVE",
+    )
+    dec_change = PersonnelChange.objects.create(
+        person=left_this_month,
+        change_type="RESIGNATION",
+        status="APPLIED",
+    )
+    Resignation.objects.create(
+        change=dec_change,
+        person=left_this_month,
+        last_working_date=date(2026, 12, 2),
+    )
+    left_this_month_snap = Person.objects.create(
+        employee_no="DAILY-LEFT-DEC-SNAP",
+        name="当月快照离职",
+        employment_status=Person.EmploymentStatus.LEFT,
+        status="INACTIVE",
+    )
+    FeishuPersonnelSourceSnapshot.objects.create(
+        person=left_this_month_snap,
+        source="FEISHU_PERSONNEL_MASTER",
+        employee_no_snapshot="DAILY-LEFT-DEC-SNAP",
+        state=FeishuPersonnelSourceSnapshot.State.AVAILABLE,
+        last_success_at=NOW,
+        snapshot={"最后工作日": "2026-12-01"},
+    )
+    left_long_ago = Person.objects.create(
+        employee_no="DAILY-LEFT-OLD",
+        name="历史离职员工",
+        employment_status=Person.EmploymentStatus.LEFT,
+        status="INACTIVE",
+    )
+    old_change = PersonnelChange.objects.create(
+        person=left_long_ago,
+        change_type="RESIGNATION",
+        status="APPLIED",
+    )
+    Resignation.objects.create(
+        change=old_change,
+        person=left_long_ago,
+        last_working_date=date(2026, 10, 15),
+    )
+    external = Person.objects.create(
+        employee_no="DAILY-EXT",
+        name="外部人员",
+        person_type="EXTERNAL",
+        employment_status=Person.EmploymentStatus.EMPLOYED,
+        status="ACTIVE",
+    )
+    extra_employed = [
+        Person.objects.create(
+            employee_no=f"DAILY-EMP-{idx}",
+            name=f"在职员工{idx}",
+            employment_status=Person.EmploymentStatus.EMPLOYED,
+            status="ACTIVE",
+        )
+        for idx in range(4)
+    ]
+
+    run_at = datetime(2026, 12, 10, 0, 5, tzinfo=reads.BEIJING)
+    first = services.schedule_daily_personal_attendance(now=run_at)
+    scheduled_person_ids = set(
+        PersonalAttendanceDailyRequest.objects.filter(run_date=date(2026, 12, 10)).values_list(
+            "person_id", flat=True
+        )
+    )
+    assert f.person.pk in scheduled_person_ids
+    assert leaving.pk in scheduled_person_ids
+    assert left_this_month.pk in scheduled_person_ids
+    assert left_this_month_snap.pk in scheduled_person_ids
+    assert all(person.pk in scheduled_person_ids for person in extra_employed)
+    assert left_long_ago.pk not in scheduled_person_ids
+    assert external.pk not in scheduled_person_ids
+    assert first == {"created": len(scheduled_person_ids), "existing": 0}
+    assert any(countdown > 0 for _, countdown in daily_queued)
+
+    # Same-day re-run does not create duplicate request rows.
+    second = services.schedule_daily_personal_attendance(now=run_at + timedelta(minutes=30))
+    assert second == {"created": 0, "existing": len(scheduled_person_ids)}
+    assert PersonalAttendanceDailyRequest.objects.count() == len(scheduled_person_ids)
+
+    # Execute and confirm DAILY_REFRESH read succeeds and does not re-execute once succeeded.
+    req = PersonalAttendanceDailyRequest.objects.get(person=f.person, run_date=date(2026, 12, 10))
+    services.read_daily_personal_attendance(req.pk)
+    services.read_daily_personal_attendance(req.pk)
+    req.refresh_from_db()
+    assert req.state == "succeeded" and req.attempt_count == 1
+    assert req.month == date(2026, 12, 1)
+    assert req.result.read_mode == FeishuPersonalAttendanceRead.ReadMode.DAILY_REFRESH
+    view = services.personal_attendance(f.actor, f.person.pk, date(2026, 12, 1))
+    assert view["state"] == "AVAILABLE"
+    assert view["history"][0]["read_mode"] == "DAILY_REFRESH"
+    assert view["history"][0]["is_original_snapshot"] is False
+
+
+@pytest.mark.django_db
+def test_daily_current_month_and_third_day_previous_month_do_not_interfere(
+    attendance_setup, monkeypatch
+):
+    f = attendance_setup
+    daily_queued = []
+    monkeypatch.setattr(
+        jobs, "_enqueue_daily", lambda pk, *, countdown=0: daily_queued.append((pk, countdown))
+    )
+
+    # On 2026-12-03 00:05 Beijing, daily refresh reads current month 2026-12.
+    dec3_daily = datetime(2026, 12, 3, 0, 5, tzinfo=reads.BEIJING)
+    monkeypatch.setattr(reads.timezone, "now", lambda: dec3_daily)
+    monkeypatch.setattr(
+        reads, "read_personal_attendance", lambda *args, **kwargs: attendance_result("16.000")
+    )
+    services.schedule_daily_personal_attendance(now=dec3_daily)
+    daily_req = PersonalAttendanceDailyRequest.objects.get(
+        person=f.person, run_date=date(2026, 12, 3)
+    )
+    services.read_daily_personal_attendance(daily_req.pk)
+
+    # On 2026-12-03 03:00 Beijing, monthly job reads previous month 2026-11.
+    dec3_monthly = datetime(2026, 12, 3, 3, 0, tzinfo=reads.BEIJING)
+    monkeypatch.setattr(reads.timezone, "now", lambda: dec3_monthly)
+    monkeypatch.setattr(
+        reads, "read_personal_attendance", lambda *args, **kwargs: attendance_result("168.000")
+    )
+    services.schedule_monthly_personal_attendance(now=dec3_monthly)
+    monthly_req = PersonalAttendanceMonthlyRequest.objects.get(
+        person=f.person, month=date(2026, 11, 1)
+    )
+    services.read_monthly_personal_attendance(monthly_req.pk)
+
+    # On 2027-01-03 03:00 Beijing, monthly job reads 2026-12 as the original snapshot.
+    jan3_monthly = datetime(2027, 1, 3, 3, 0, tzinfo=reads.BEIJING)
+    monkeypatch.setattr(reads.timezone, "now", lambda: jan3_monthly)
+    monkeypatch.setattr(
+        reads, "read_personal_attendance", lambda *args, **kwargs: attendance_result("176.000")
+    )
+    services.schedule_monthly_personal_attendance(now=jan3_monthly)
+    dec_monthly_req = PersonalAttendanceMonthlyRequest.objects.get(
+        person=f.person, month=date(2026, 12, 1)
+    )
+    services.read_monthly_personal_attendance(dec_monthly_req.pk)
+
+    nov_view = services.personal_attendance(f.actor, f.person.pk, date(2026, 11, 1))
+    assert nov_view["total_hours"] == "168.000"
+    assert nov_view["history"][0]["read_mode"] == "PREVIOUS_MONTH"
+    assert nov_view["history"][0]["is_original_snapshot"] is True
+
+    dec_view = services.personal_attendance(f.actor, f.person.pk, date(2026, 12, 1))
+    assert dec_view["total_hours"] == "176.000"
+    assert [item["read_mode"] for item in dec_view["history"]] == [
+        "PREVIOUS_MONTH",
+        "DAILY_REFRESH",
+    ]
+    originals = [item for item in dec_view["history"] if item["is_original_snapshot"]]
+    assert len(originals) == 1 and originals[0]["read_mode"] == "PREVIOUS_MONTH"
+
+
+@pytest.mark.django_db
+def test_daily_refresh_recovery_retries_and_exhausts_at_four_attempts(
+    attendance_setup, monkeypatch
+):
+    f = attendance_setup
+    daily_queued = []
+    monkeypatch.setattr(
+        jobs, "_enqueue_daily", lambda pk, *, countdown=0: daily_queued.append((pk, countdown))
+    )
+    run_at = datetime(2026, 12, 10, 0, 5, tzinfo=reads.BEIJING)
+    monkeypatch.setattr(reads.timezone, "now", lambda: run_at)
+    services.schedule_daily_personal_attendance(now=run_at)
+    req = PersonalAttendanceDailyRequest.objects.get(person=f.person, run_date=date(2026, 12, 10))
+
+    def unavailable(*args, **kwargs):
+        raise ValueError("attendance_source_unavailable")
+
+    monkeypatch.setattr(reads, "read_personal_attendance", unavailable)
+    services.read_daily_personal_attendance(req.pk)
+    req.refresh_from_db()
+    assert req.state == "pending" and req.attempt_count == 1
+    assert req.next_attempt_at is not None
+
+    # Before backoff elapses, recovery should not re-enqueue this row.
+    daily_queued.clear()
+    monkeypatch.setattr(reads.timezone, "now", lambda: run_at + timedelta(seconds=30))
+    services.recover_daily_personal_attendance()
+    assert req.pk not in [pk for pk, _ in daily_queued]
+
+    # After backoff elapses, recovery picks it up and retries exhaust at 4 attempts.
+    for attempt in range(2, 5):
+        later = run_at + timedelta(hours=attempt)
+        monkeypatch.setattr(reads.timezone, "now", lambda later=later: later)
+        if attempt == 2:
+            daily_queued.clear()
+            assert services.recover_daily_personal_attendance() >= 1
+            assert req.pk in [pk for pk, _ in daily_queued]
+        services.read_daily_personal_attendance(req.pk)
+    req.refresh_from_db()
+    assert req.state == "failed" and req.attempt_count == 4
+    assert req.error_code == "attendance_source_unavailable"
