@@ -1,6 +1,18 @@
 """Versioned data schemas for the employee CLI authorization pages."""
 
 from ninja import Schema
+from pydantic import Field
+
+
+class ScopeDetail(Schema):
+    scope: str
+    domain: str
+    domain_label: str
+    group: str
+    group_label: str
+    label: str
+    risk: str
+    confirmation_mode: str
 
 
 class DeviceInfo(Schema):
@@ -9,6 +21,7 @@ class DeviceInfo(Schema):
     device_name: str
     verification_code: str
     scopes: list[str]
+    scope_details: list[ScopeDetail] = Field(default_factory=list)
     status: str
     expires_at: str
     object_scope: str
@@ -34,6 +47,7 @@ class GrantInfo(Schema):
     id: str
     device_name: str
     scopes: list[str]
+    scope_details: list[ScopeDetail] = Field(default_factory=list)
     expires_at: str
     revoked_at: str | None
 

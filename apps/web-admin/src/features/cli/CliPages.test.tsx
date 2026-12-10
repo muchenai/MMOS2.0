@@ -152,3 +152,52 @@ it('describes requested write and submit capabilities before allowing consent', 
   fireEvent.click(screen.getByLabelText('我已核对终端中的确认码一致'));
   expect(screen.getByRole('button', { name: '允许授权' })).toBeEnabled();
 });
+
+it('renders grouped server scope_details including new domains, risk tags, group toggle, and search filter', async () => {
+  const scope_details = [
+    { scope: 'project:read', domain: 'annotation', domain_label: '项目经营与财务', group: 'project', group_label: '项目经营', label: '读取项目', risk: 'read', confirmation_mode: 'none' },
+    { scope: 'requirement:read', domain: 'annotation', domain_label: '项目经营与财务', group: 'project', group_label: '项目经营', label: '读取需求', risk: 'read', confirmation_mode: 'none' },
+    { scope: 'application:read', domain: 'annotation', domain_label: '项目经营与财务', group: 'project', group_label: '项目经营', label: '读取立项申请', risk: 'read', confirmation_mode: 'none' },
+    { scope: 'hr:person:read', domain: 'hr', domain_label: '人事管理', group: 'hr', group_label: '人事管理', label: '读取人员档案', risk: 'read', confirmation_mode: 'none' },
+    { scope: 'hr:contract:terminate', domain: 'hr', domain_label: '人事管理', group: 'hr', group_label: '人事管理', label: '终止员工合同', risk: 'write', confirmation_mode: 'session' },
+    { scope: 'org:structure:save', domain: 'organization', domain_label: '组织架构与日历', group: 'organization', group_label: '组织架构', label: '调整组织任职', risk: 'write', confirmation_mode: 'session' },
+  ];
+  const requestedScopes = scope_details.map(item => item.scope);
+  api.GET.mockResolvedValue(result({ ...device, scopes: requestedScopes, scope_details }));
+  api.POST.mockResolvedValue(result({ ...device, status: 'APPROVED' }));
+  render(<CliAuthorizePage user={user} requestId={device.id} />);
+  await screen.findByText('A1B2C3');
+  expect(screen.getByText('人事管理')).toBeInTheDocument();
+  expect(screen.getByText('组织架构')).toBeInTheDocument();
+  expect(screen.getByText('包含高危敏感操作权限')).toBeInTheDocument();
+  expect(screen.getByLabelText('终止员工合同')).toBeInTheDocument();
+
+  // Filter scopes by keyword
+  fireEvent.change(screen.getByLabelText('筛选申请权限'), { target: { value: '合同' } });
+  expect(screen.getByLabelText('终止员工合同')).toBeInTheDocument();
+  expect(screen.queryByLabelText('读取项目')).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('筛选申请权限'), { target: { value: '' } });
+
+  // Toggle entire HR group off and verify submission omits HR scopes
+  const groupToggles = screen.getAllByRole('button', { name: '取消本组' });
+  fireEvent.click(groupToggles[1]);
+  fireEvent.click(screen.getByLabelText('我已核对终端中的确认码一致'));
+  fireEvent.click(screen.getByRole('button', { name: '允许授权' }));
+  await waitFor(() => expect(api.POST).toHaveBeenCalledWith(
+    '/api/v1/iam/cli/device-requests/{device_id}/consent',
+    expect.objectContaining({
+      body: {
+        approved: true,
+        scopes: ['project:read', 'requirement:read', 'application:read', 'org:structure:save'],
+      },
+    }),
+  ));
+});
+
+it('blocks consent when an unknown scope has neither server metadata nor local label', async () => {
+  api.GET.mockResolvedValue(result({ ...device, scopes: ['mystery:action'], scope_details: [] }));
+  render(<CliAuthorizePage user={user} requestId={device.id} />);
+  await screen.findByText('请求包含当前页面不支持的权限，请拒绝并升级客户端。');
+  fireEvent.click(screen.getByLabelText('我已核对终端中的确认码一致'));
+  expect(screen.getByRole('button', { name: '允许授权' })).toBeDisabled();
+});

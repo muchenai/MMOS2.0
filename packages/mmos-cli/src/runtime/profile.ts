@@ -1,8 +1,10 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { CliError } from './output.js';
+
+export const MISSING = Symbol('MISSING');
 
 export function normalizeOrigin(value: string): string {
   let url: URL;
@@ -18,7 +20,12 @@ export const configDir = () => process.env.MMOS_CLI_HOME ?? join(homedir(), '.mm
 export async function atomicJson(path: string, value: unknown): Promise<void> {
   const temporary = `${path}.${randomUUID()}.tmp`;
   await writeFile(temporary, JSON.stringify(value), { mode: 0o600, flag: 'wx' });
-  await rename(temporary, path);
+  try {
+    await rename(temporary, path);
+  } catch (error) {
+    await unlink(temporary).catch(() => {});
+    throw error;
+  }
 }
 export async function readJson<T>(path: string, fallback: T): Promise<T> {
   try { return JSON.parse(await readFile(path, 'utf8')) as T; }
@@ -27,7 +34,14 @@ export async function readJson<T>(path: string, fallback: T): Promise<T> {
 interface Profiles { active?: string; profiles: Record<string, { origin: string }> }
 export class ProfileStore {
   constructor(public directory = configDir()) {}
-  async load(): Promise<Profiles> { return readJson(join(this.directory, 'profiles.json'), { profiles: {} }); }
+  async load(): Promise<Profiles> {
+    const raw = await readJson<unknown>(join(this.directory, 'profiles.json'), MISSING);
+    if (raw === MISSING) return { profiles: {} };
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw) || typeof (raw as Profiles).profiles !== 'object' || !(raw as Profiles).profiles || Array.isArray((raw as Profiles).profiles)) {
+      throw new CliError('LOCAL_STATE_INVALID', 6);
+    }
+    return raw as Profiles;
+  }
   async add(name: string, origin: string): Promise<void> {
     if (!/^[a-zA-Z0-9_-]{1,64}$/.test(name)) throw new CliError('INVALID_PROFILE_NAME');
     origin = normalizeOrigin(origin);

@@ -1,5 +1,47 @@
 """HR 公开用例入口；事务由内部用例持有。"""
 
+from .cli import (
+    cli_download_command as cli_download_command,
+)
+from .cli import (
+    cli_operations as cli_operations,
+)
+from .cli import (
+    cli_read as cli_read,
+)
+from .cli import (
+    cli_sensitive_authorize_plan as cli_sensitive_authorize_plan,
+)
+from .cli import (
+    cli_sensitive_execute as cli_sensitive_execute,
+)
+from .cli import (
+    cli_sensitive_prepare as cli_sensitive_prepare,
+)
+from .cli import (
+    cli_sensitive_preview as cli_sensitive_preview,
+)
+from .cli import (
+    cli_sensitive_result as cli_sensitive_result,
+)
+from .cli import (
+    cli_upload_command as cli_upload_command,
+)
+from .cli import (
+    cli_upload_command_result as cli_upload_command_result,
+)
+from .cli import (
+    cli_upload_command_with_reference as cli_upload_command_with_reference,
+)
+from .cli import (
+    cli_upload_result_from_reference as cli_upload_result_from_reference,
+)
+from .cli import (
+    cli_write as cli_write,
+)
+from .cli import (
+    cli_write_result as cli_write_result,
+)
 from .external_presence_policy import evaluate_external_inactivity as evaluate_external_inactivity
 from .lifecycle_policy import resignation_effective_at
 from .use_cases.approval_changes import (
@@ -1615,6 +1657,20 @@ def is_person_in_training_on(person_id: int, day) -> bool:
 
 __all__ += [
     "PersonManagerSyncError",
+    "cli_download_command",
+    "cli_operations",
+    "cli_read",
+    "cli_sensitive_authorize_plan",
+    "cli_sensitive_execute",
+    "cli_sensitive_prepare",
+    "cli_sensitive_preview",
+    "cli_sensitive_result",
+    "cli_upload_command",
+    "cli_upload_command_result",
+    "cli_upload_command_with_reference",
+    "cli_upload_result_from_reference",
+    "cli_write",
+    "cli_write_result",
     "contract_template_blocker",
     "is_person_in_training_on",
     "require_people_admin",

@@ -1202,10 +1202,10 @@ def project_signing(actor, project_id):
     return execute(actor, project_id)
 
 
-def update_project_signing(actor, project_id, data):
+def update_project_signing(actor, project_id, data, *, prepared=None):
     from .use_cases.project_signing_management import update_project_signing as execute
 
-    return execute(actor, project_id, data)
+    return execute(actor, project_id, data, prepared=prepared)
 
 
 def ensure_project_signing(project):
@@ -1946,13 +1946,43 @@ def authorize_contract_attachment(*args, **kwargs):
     return execute(*args, **kwargs)
 
 
+def _cli_extension_adapter(command_id, attr):
+    from . import (
+        cli_customers,
+        cli_execution,
+        cli_finance_extra,
+        cli_operating,
+        cli_output_attendance,
+        cli_project_extra,
+    )
+
+    for adapter in (
+        cli_project_extra,
+        cli_execution,
+        cli_output_attendance,
+        cli_operating,
+        cli_finance_extra,
+        cli_customers,
+    ):
+        ids = getattr(adapter, attr, ())
+        if command_id in ids:
+            return adapter
+    return None
+
+
 def cli_write(actor, command_id, params):
+    adapter = _cli_extension_adapter(command_id, "WRITE_IDS")
+    if adapter is not None:
+        return adapter.cli_write(actor, command_id, params)
     from .cli_writes import write
 
     return write(actor, command_id, params)
 
 
 def cli_write_result(actor, command_id, reference):
+    adapter = _cli_extension_adapter(command_id, "WRITE_IDS")
+    if adapter is not None:
+        return adapter.cli_write_result(actor, command_id, reference)
     kind = "application" if command_id == "requirement.claim" else command_id.split(".")[0]
     readers = {
         "requirement": requirement_detail,
@@ -1966,14 +1996,106 @@ def cli_write_result(actor, command_id, reference):
     return with_effective_actions(kind, readers[kind](actor, reference["id"]))
 
 
-from .cli_sensitive import authorize_plan as cli_sensitive_authorize_plan  # noqa: E402, F401
-from .cli_sensitive import execute as cli_sensitive_execute  # noqa: E402, F401
-from .cli_sensitive import prepare as cli_sensitive_prepare  # noqa: E402, F401
-from .cli_sensitive import preview as cli_sensitive_preview  # noqa: E402, F401
-from .cli_sensitive import result as cli_sensitive_result  # noqa: E402, F401
+def cli_download_command(actor, command_id, params):
+    adapter = _cli_extension_adapter(command_id, "DOWNLOAD_IDS")
+    if adapter is not None:
+        return adapter.cli_download_command(actor, command_id, params)
+    from erp_server.cli import CliError
+
+    raise CliError("UNKNOWN_COMMAND", 404)
+
+
+def cli_upload_command(
+    actor,
+    command_id,
+    params,
+    *,
+    idempotency_key,
+    operation_revision,
+    upload,
+    grant_id,
+    request_id,
+):
+    adapter = _cli_extension_adapter(command_id, "UPLOAD_IDS")
+    if adapter is not None:
+        return adapter.cli_upload_command(
+            actor,
+            command_id,
+            params,
+            idempotency_key=idempotency_key,
+            operation_revision=operation_revision,
+            upload=upload,
+            grant_id=grant_id,
+            request_id=request_id,
+        )
+    from erp_server.cli import CliError
+
+    raise CliError("UNKNOWN_COMMAND", 404)
+
+
+def cli_upload_command_result(actor, command_id, idempotency_key):
+    adapter = _cli_extension_adapter(command_id, "UPLOAD_IDS")
+    if adapter is not None:
+        return adapter.cli_upload_command_result(actor, command_id, idempotency_key)
+    from erp_server.cli import CliError
+
+    raise CliError("UNKNOWN_COMMAND", 404)
+
+
+def cli_sensitive_preview(actor, command_id, params, *, lock=False):
+    adapter = _cli_extension_adapter(command_id, "SENSITIVE_IDS")
+    if adapter is not None:
+        return adapter.sensitive_preview(actor, command_id, params, lock=lock)
+    from .cli_sensitive import preview
+
+    return preview(actor, command_id, params, lock=lock)
+
+
+def cli_sensitive_authorize_plan(actor, command_id, params, bindings, impact):
+    adapter = _cli_extension_adapter(command_id, "SENSITIVE_IDS")
+    if adapter is not None:
+        return adapter.sensitive_authorize_plan(actor, command_id, params, bindings, impact)
+    from .cli_sensitive import authorize_plan
+
+    return authorize_plan(actor, command_id, params, bindings, impact)
+
+
+def cli_sensitive_prepare(actor, command_id, params):
+    adapter = _cli_extension_adapter(command_id, "SENSITIVE_IDS")
+    if adapter is not None:
+        prepare_fn = getattr(adapter, "sensitive_prepare", None)
+        return prepare_fn(actor, command_id, params) if prepare_fn is not None else None
+    from .cli_sensitive import prepare
+
+    return prepare(actor, command_id, params)
+
+
+def cli_sensitive_execute(actor, command_id, params, *, key, prepared):
+    adapter = _cli_extension_adapter(command_id, "SENSITIVE_IDS")
+    if adapter is not None:
+        return adapter.sensitive_execute(actor, command_id, params, key=key, prepared=prepared)
+    from .cli_sensitive import execute
+
+    return execute(actor, command_id, params, key=key, prepared=prepared)
+
+
+def cli_sensitive_result(actor, command_id, reference):
+    adapter = _cli_extension_adapter(command_id, "SENSITIVE_IDS")
+    if adapter is not None:
+        return adapter.sensitive_result(actor, command_id, reference)
+    from .cli_sensitive import result
+
+    return result(actor, command_id, reference)
+
+
 from .use_cases.cli_approval_preview import preview as cli_approval_preview  # noqa: E402
 
-__all__ += ["cli_approval_preview"]
+__all__ += [
+    "cli_approval_preview",
+    "cli_download_command",
+    "cli_upload_command",
+    "cli_upload_command_result",
+]
 
 
 def settlement_create_invoice_prepared(actor, data, *, prepared):
@@ -1984,7 +2106,23 @@ def create_group_invoice_prepared(actor, data, *, prepared):
     return create_group_invoice(actor, data)
 
 
-__all__ += ["settlement_create_invoice_prepared", "create_group_invoice_prepared"]
+def create_billing_application_invoice_prepared(actor, data, *, prepared):
+    from django.db import IntegrityError
+    from ninja.errors import HttpError
+
+    from .use_cases.billing_application_invoices import _create
+
+    try:
+        return _create(actor, data, prepared=prepared)
+    except IntegrityError:
+        raise HttpError(409, "发票号码或申请状态发生冲突，请刷新核对") from None
+
+
+__all__ += [
+    "settlement_create_invoice_prepared",
+    "create_group_invoice_prepared",
+    "create_billing_application_invoice_prepared",
+]
 
 from .cli_finance import execute_prepared as cli_finance_execute_prepared  # noqa: E402, F401
 from .cli_finance import prepare as cli_finance_prepare  # noqa: E402, F401

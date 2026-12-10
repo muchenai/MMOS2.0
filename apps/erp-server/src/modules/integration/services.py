@@ -1,9 +1,6 @@
 """外部集成公开入口；既有 OAuth 适配契约显式导出。"""
 
 from .adapters import trial_resource_capabilities
-from .cli import cli_download as cli_download
-from .cli import cli_operations as cli_operations
-from .cli import cli_read as cli_read
 from .dto.finance_approval_source import FinanceApprovalSource, FinanceApprovalSourceError
 from .feishu.finance_approval_channel import check_finance_approval_observation_config
 from .feishu.oauth_client import AUTHORIZE_URL, FeishuError, FeishuOAuthClient
@@ -1128,13 +1125,38 @@ def cli_upload_file(actor, **data):
     return execute(actor, **data)
 
 
+def cli_upload_command(
+    actor,
+    command_id,
+    arguments,
+    *,
+    idempotency_key,
+    operation_revision,
+    upload,
+    grant_id,
+    request_id,
+):
+    if command_id == "file.upload":
+        return cli_upload_file(
+            actor,
+            project_id=arguments["project_id"],
+            purpose=arguments["purpose"],
+            idempotency_key=idempotency_key,
+            operation_revision=operation_revision,
+            upload=upload,
+            grant_id=grant_id,
+            request_id=request_id,
+        )
+    raise ValueError("Unknown CLI integration upload operation")
+
+
 def cli_upload_result(actor, idempotency_key):
     from .use_cases.cli_files import cli_upload_result as execute
 
     return execute(actor, idempotency_key)
 
 
-__all__ += ["cli_upload_file", "cli_upload_result"]
+__all__ += ["cli_upload_file", "cli_upload_command", "cli_upload_result"]
 
 
 def discover_cli_file_cleanup_candidates(**options):
@@ -1740,4 +1762,85 @@ def request_auto_person_link(person_ids):
     return execute(person_ids)
 
 
-__all__ += ["scan_auto_person_links", "auto_link_people", "request_auto_person_link"]
+def cli_operations():
+    from .cli import cli_operations as execute
+
+    return execute()
+
+
+def cli_download(*args, **kwargs):
+    from .cli import cli_download as execute
+
+    return execute(*args, **kwargs)
+
+
+def cli_download_command(*args, **kwargs):
+    from .cli import cli_download_command as execute
+
+    return execute(*args, **kwargs)
+
+
+def cli_read(*args, **kwargs):
+    from .cli import cli_read as execute
+
+    return execute(*args, **kwargs)
+
+
+def cli_write(*args, **kwargs):
+    from .cli import cli_write as execute
+
+    return execute(*args, **kwargs)
+
+
+def cli_write_result(*args, **kwargs):
+    from .cli import cli_write_result as execute
+
+    return execute(*args, **kwargs)
+
+
+def cli_sensitive_preview(*args, **kwargs):
+    from .cli import cli_sensitive_preview as execute
+
+    return execute(*args, **kwargs)
+
+
+def cli_sensitive_authorize_plan(*args, **kwargs):
+    from .cli import cli_sensitive_authorize_plan as execute
+
+    return execute(*args, **kwargs)
+
+
+def cli_sensitive_prepare(*args, **kwargs):
+    from .cli import cli_sensitive_prepare as execute
+
+    return execute(*args, **kwargs)
+
+
+def cli_sensitive_execute(*args, **kwargs):
+    from .cli import cli_sensitive_execute as execute
+
+    return execute(*args, **kwargs)
+
+
+def cli_sensitive_result(*args, **kwargs):
+    from .cli import cli_sensitive_result as execute
+
+    return execute(*args, **kwargs)
+
+
+__all__ += [
+    "scan_auto_person_links",
+    "auto_link_people",
+    "request_auto_person_link",
+    "cli_operations",
+    "cli_download",
+    "cli_download_command",
+    "cli_read",
+    "cli_write",
+    "cli_write_result",
+    "cli_sensitive_authorize_plan",
+    "cli_sensitive_preview",
+    "cli_sensitive_prepare",
+    "cli_sensitive_execute",
+    "cli_sensitive_result",
+]

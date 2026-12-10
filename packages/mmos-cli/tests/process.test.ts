@@ -41,9 +41,14 @@ it('strictly merges flag and JSON parameters preserving required fields', () => 
   expect(mergePayload(command, {})).toEqual({ id: 7 });
   expect(() => mergePayload(command, { id: 8 })).toThrow();
 });
-it('lists and reads every bundled M1b skill in real processes', async () => {
+it('lists and reads every bundled skill in real processes', async () => {
   const listed = JSON.parse((await child(['skills', 'list'])).stdout).data.items;
-  expect(listed).toHaveLength(6);
+  expect(listed).toEqual(expect.arrayContaining([
+    'mmos-shared', 'mmos-project', 'mmos-quotation', 'mmos-acceptance', 'mmos-settlement', 'mmos-approval',
+    'mmos-output', 'mmos-attendance', 'mmos-operating', 'mmos-scheduling', 'mmos-finance', 'mmos-customer',
+    'mmos-organization', 'mmos-payroll', 'mmos-hr', 'mmos-hr-onboarding', 'mmos-hr-contracts',
+    'mmos-integration', 'mmos-iam-audit',
+  ]));
   for (const name of listed) {
     const response = await child(['skills', 'read', name]);
     expect(response.code).toBe(0);
@@ -59,6 +64,7 @@ it.each([['file', 'download'], ['call', 'file.download']])('requires output befo
 it('lists disabled command reasons in help and rejects bypass flags before authentication', async () => {
   const response = await child(['--help']);
   expect(response.code).toBe(0);
+  expect(response.stdout).toContain('Windows CurrentUser DPAPI, macOS Keychain, or Linux Secret Service');
   expect(response.stdout).toContain('settlement.receipt.reverse');
   expect(response.stdout).toContain('当前尚无回款冲销业务能力');
   for (const argv of [

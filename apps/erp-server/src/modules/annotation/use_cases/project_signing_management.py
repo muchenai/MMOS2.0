@@ -247,7 +247,7 @@ def _reevaluate_startup(actor, project):
     enqueue_project_startup(project.pk)
 
 
-def update_project_signing(actor, project_id, data):
+def update_project_signing(actor, project_id, data, *, prepared=None):
     payload = validated(ProjectSigningUpdate, data)
     digest = hashlib.sha256(
         json.dumps(payload, cls=DjangoJSONEncoder, sort_keys=True).encode()
@@ -271,12 +271,13 @@ def update_project_signing(actor, project_id, data):
                 raise HttpError(409, "请求标识已用于其他签单资料")
             _reevaluate_startup(actor, project)
             return _result(actor, project, existing)
-    prepared = prepare_file_reference(
-        actor,
-        payload["signing_file_id"],
-        project_id=project_id,
-        purpose="SIGNING",
-    )
+    if prepared is None:
+        prepared = prepare_file_reference(
+            actor,
+            payload["signing_file_id"],
+            project_id=project_id,
+            purpose="SIGNING",
+        )
     with transaction.atomic():
         project = signing_project(actor, project_id, write=True, lock=True)
         row = ensure_project_signing(project)

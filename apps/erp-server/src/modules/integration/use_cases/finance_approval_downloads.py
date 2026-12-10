@@ -67,9 +67,16 @@ def finance_approval_attachment(actor, record_id, attachment_index, *, module=Fa
     module_read = module and part_time_settlement_all_allowed(actor)
 
     def authorize(actor):
-        if module_read:
-            actor = part_time_settlement_actor(actor, capability="view_part_time_settlements_all")
-            return actor, get_object_or_404(part_time_settlement_records(actor), pk=record_id)
+        if module:
+            if module_read:
+                actor = part_time_settlement_actor(
+                    actor, capability="view_part_time_settlements_all"
+                )
+                return actor, get_object_or_404(part_time_settlement_records(actor), pk=record_id)
+            actor = part_time_settlement_actor(actor)
+            row = get_object_or_404(part_time_settlement_records(actor), pk=record_id)
+            require_original(actor, row)
+            return actor, row
         actor = actor_for_finance(actor)
         row = get_object_or_404(finance_record_rows(actor), pk=record_id)
         require_original(actor, row)

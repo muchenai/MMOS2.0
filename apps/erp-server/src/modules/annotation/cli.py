@@ -414,6 +414,14 @@ _READS = (
 
 
 def cli_operations():
+    from . import (
+        cli_customers,
+        cli_execution,
+        cli_finance_extra,
+        cli_operating,
+        cli_output_attendance,
+        cli_project_extra,
+    )
     from .cli_finance import legacy_operations
     from .cli_finance import operations as finance_operations
     from .cli_sensitive import operations as sensitive_operations
@@ -493,11 +501,36 @@ def cli_operations():
             )
             for command, input_schema, output_schema, service, path, key in _READS
         )
+        + cli_project_extra.operations()
+        + cli_execution.operations()
+        + cli_output_attendance.operations()
+        + cli_operating.operations()
+        + cli_finance_extra.operations()
+        + cli_customers.operations()
     )
 
 
 def cli_read(actor, command_id, params):
-    from . import services
+    from . import (
+        cli_customers,
+        cli_execution,
+        cli_finance_extra,
+        cli_operating,
+        cli_output_attendance,
+        cli_project_extra,
+        services,
+    )
+
+    for adapter in (
+        cli_project_extra,
+        cli_execution,
+        cli_output_attendance,
+        cli_operating,
+        cli_finance_extra,
+        cli_customers,
+    ):
+        if command_id in adapter.READ_IDS:
+            return adapter.cli_read(actor, command_id, params)
 
     if command_id == "requirement.options":
         result = services.options(actor, "customers", **params)

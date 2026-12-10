@@ -39,20 +39,20 @@ try {
     ['run', 'python', 'scripts/export_openapi.py', '--output', tempSchema, '--cli-output', tempManifest],
     backend,
   );
-  run(
-    process.execPath,
-    [
-      process.env.npm_execpath,
-      '--filter',
-      '@mmos/api-client',
-      'exec',
-      'openapi-typescript',
-      tempSchema,
-      '-o',
-      tempClient,
-    ],
-    workspace,
-  );
+  const openapiArgs = [
+    '--filter',
+    '@mmos/api-client',
+    'exec',
+    'openapi-typescript',
+    tempSchema,
+    '-o',
+    tempClient,
+  ];
+  if (process.env.npm_execpath) {
+    run(process.execPath, [process.env.npm_execpath, ...openapiArgs], workspace);
+  } else {
+    run(process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm', openapiArgs, workspace);
+  }
 
   const [expectedSchema, actualSchema, expectedClient, actualClient] = await Promise.all([
     readFile(snapshot),
@@ -68,7 +68,63 @@ try {
   if (!expectedManifest.equals(actualManifest)) {
     throw new Error('CLI manifest is stale; run pnpm api-client:generate');
   }
-  console.log('OpenAPI snapshot and TypeScript client are up to date.');
+  const parsedManifest = JSON.parse(actualManifest.toString('utf8'));
+  const seenIds = new Set();
+  const seenPaths = new Set();
+  const scopeSet = new Set((parsedManifest.scopes ?? []).map(item => item.scope));
+  if (!Array.isArray(parsedManifest.domains) || parsedManifest.domains.length === 0) {
+    throw new Error('CLI manifest missing domains catalog');
+  }
+  if (!Array.isArray(parsedManifest.scopes) || parsedManifest.scopes.length === 0) {
+    throw new Error('CLI manifest missing scopes catalog');
+  }
+  if (!Array.isArray(parsedManifest.scope_presets) || parsedManifest.scope_presets.length === 0) {
+    throw new Error('CLI manifest missing scope_presets catalog');
+  }
+  const restrictedReadScopes = new Set([
+    'hr:bank-account:read',
+    'hr:candidate:attachment:read',
+    'hr:person:attachment:read',
+    'hr:onboarding-material:sensitive:read',
+    'hr:contract:original:read',
+    'hr:renewal:original:read',
+    'part-time-settlement:identity:read',
+    'bank-import:source:read',
+    'integration:finance-approval:attachment:read',
+    'integration:project-incentive:attachment:read',
+    'iam:authorization:preview',
+  ]);
+  for (const preset of parsedManifest.scope_presets) {
+    for (const scope of preset.scopes ?? []) {
+      if (!scopeSet.has(scope)) {
+        throw new Error(`CLI scope preset ${preset.name} references undeclared scope ${scope}`);
+      }
+      if (
+        (preset.name === 'all:read' || preset.name.endsWith(':read-all')) &&
+        restrictedReadScopes.has(scope)
+      ) {
+        throw new Error(`CLI read preset ${preset.name} must not include restricted scope ${scope}`);
+      }
+    }
+  }
+  for (const spec of parsedManifest.commands ?? []) {
+    if (seenIds.has(spec.command_id)) {
+      throw new Error(`Duplicate command_id in CLI manifest: ${spec.command_id}`);
+    }
+    seenIds.add(spec.command_id);
+    const cliPath = (spec.cli_path ?? []).join(' ');
+    if (seenPaths.has(cliPath)) {
+      throw new Error(`Duplicate cli_path in CLI manifest: ${cliPath}`);
+    }
+    seenPaths.add(cliPath);
+    if (!scopeSet.has(spec.scope)) {
+      throw new Error(`CLI command ${spec.command_id} references undeclared scope ${spec.scope}`);
+    }
+    if (!spec.domain || !spec.group || !spec.title_zh) {
+      throw new Error(`CLI command ${spec.command_id} missing domain/group/title_zh metadata`);
+    }
+  }
+  console.log('OpenAPI snapshot, TypeScript client, and CLI manifest are up to date.');
 } finally {
   await rm(tempDirectory, { recursive: true, force: true });
 }
