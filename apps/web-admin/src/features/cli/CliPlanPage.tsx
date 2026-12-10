@@ -38,6 +38,16 @@ const labels: Record<string, string> = {
   note: '说明', line_id: '明细行 ID', target_subject_id: '目标外部人员 ID',
   confirmed: '是否确认', person_type: '人员类型', work_stage: '作业阶段',
   effective_from: '生效起始日', unit_rate: '外部单价', required_days: '月度折算天数',
+  account_id: '银行账户 ID', entry_id: '日记账 ID', allocation_id: '关联分配 ID',
+  transfer_id: '内部转账 ID', intent_id: '转账意向 ID', expense_id: '报销审批 ID',
+  offset_id: '冲抵记录 ID', invoice_no: '发票号码', issued_on: '开票日期',
+  invoice_file_id: '发票文件 ID', opening_date: '期初日期', opening_amount: '期初金额',
+  as_of_date: '核对截止日', actual_balance: '实际余额', evidence_reference: '依据说明',
+  outgoing_entry_id: '转出流水 ID', incoming_entry_id: '转入流水 ID',
+  target_account_id: '目标账户 ID', decision_count: '决策行数',
+  business_date: '业务发生日期', payer: '收付款人', total_amount: '总金额',
+  taxpayer_id: '纳税人识别号', short_name: '公司简称', full_name: '公司全称',
+  payment_terms_days: '账期（天）', lines: '冲抵明细', replacement: '替代流水',
 };
 function Facts({ value }: { value: unknown }) {
   if (value === null || value === undefined) return <span>—</span>;

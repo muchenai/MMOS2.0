@@ -82,6 +82,22 @@ export async function shortcut(
     await read('dashboard', 'operating.dashboard.read', params);
     await read('issues', 'operating.issues', { limit: 20 });
     await read('unsubmitted', 'operating.unsubmitted.list', { limit: 20 });
+  } else if (kind === 'finance') {
+    const range: Record<string, unknown> = {};
+    if (params.date_from !== undefined) range.date_from = params.date_from;
+    if (params.date_to !== undefined) range.date_to = params.date_to;
+    await read('cash_overview', 'cash.overview', range);
+    await read('cash_summary', 'cash-journal.summary', {});
+    await read('bank_balances', 'bank.balances', range);
+    await read('invoices_summary', 'settlement.invoices.summary', {});
+    await read('receivables_summary', 'settlement.receivables.summary', {});
+    await read('invoice_matters', 'finance.invoice-matters.list', { limit: 20 });
+  } else if (kind === 'customer') {
+    const customerId = params.id;
+    await read('customer', 'customer.get', { customer_id: customerId }, true);
+    await read('companies', 'customer-company.list', { customer_id: customerId, limit: 20 });
+    await read('contacts', 'customer-contact.list', { customer_id: customerId, limit: 20 });
+    await read('projects', 'customer-projects.list', { customer_id: customerId, limit: 20 });
   } else {
     await read('approval', 'approval.list', { tab: 'PENDING', limit: 20 });
     await read('summary', 'project.summary', {});

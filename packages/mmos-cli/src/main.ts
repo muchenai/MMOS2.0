@@ -21,6 +21,8 @@ const skills = [
   'mmos-attendance',
   'mmos-operating',
   'mmos-scheduling',
+  'mmos-finance',
+  'mmos-customer',
 ];
 const help = `mmos-cli — employee-delegated MMOS client
 
@@ -30,7 +32,7 @@ whoami | doctor | capabilities [--domain DOMAIN] | scopes list [--domain DOMAIN]
 schema [ID] [--domain DOMAIN] [--search TEXT] [--list] | skills list | skills read NAME
 project list [--search TEXT] [--limit 1..100] [--offset N] [--page-all] [--max-pages 1..100]
 project get --id ID | quotation context --project-id ID
-project +brief --id ID | work +today | output +summary --project-id ID | attendance +month --month YYYY-MM | operating +dashboard
+project +brief --id ID | work +today | output +summary --project-id ID | attendance +month --month YYYY-MM | operating +dashboard | finance +overview | customer +brief --id ID
 file download --id ID --output PATH [--overwrite]
 file upload --project-id ID --purpose PURPOSE --file PATH --idempotency-key KEY
 file upload-result --idempotency-key KEY
@@ -181,7 +183,7 @@ async function run(command: Parsed): Promise<Envelope> {
     const query = typeof command.flags.domain === 'string' ? `?domain=${encodeURIComponent(command.flags.domain)}` : '';
     return session.request(`/api/v1/assistant/commands${query}`);
   }
-  if (['+brief', '+today', '+summary', '+month', '+dashboard'].includes(command.path[1] ?? '')) {
+  if (['+brief', '+today', '+summary', '+month', '+dashboard', '+overview'].includes(command.path[1] ?? '')) {
     const data = await shortcut(command.path[0], command.params, async (id, params) => {
       const spec = commandSpec(id);
       const response = await session.request(`/api/v1/assistant/commands/${id}/invoke`, {params, operation_revision:spec.operation_revision});

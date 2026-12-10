@@ -414,7 +414,14 @@ _READS = (
 
 
 def cli_operations():
-    from . import cli_execution, cli_operating, cli_output_attendance, cli_project_extra
+    from . import (
+        cli_customers,
+        cli_execution,
+        cli_finance_extra,
+        cli_operating,
+        cli_output_attendance,
+        cli_project_extra,
+    )
     from .cli_finance import legacy_operations
     from .cli_finance import operations as finance_operations
     from .cli_sensitive import operations as sensitive_operations
@@ -498,19 +505,30 @@ def cli_operations():
         + cli_execution.operations()
         + cli_output_attendance.operations()
         + cli_operating.operations()
+        + cli_finance_extra.operations()
+        + cli_customers.operations()
     )
 
 
 def cli_read(actor, command_id, params):
     from . import (
+        cli_customers,
         cli_execution,
+        cli_finance_extra,
         cli_operating,
         cli_output_attendance,
         cli_project_extra,
         services,
     )
 
-    for adapter in (cli_project_extra, cli_execution, cli_output_attendance, cli_operating):
+    for adapter in (
+        cli_project_extra,
+        cli_execution,
+        cli_output_attendance,
+        cli_operating,
+        cli_finance_extra,
+        cli_customers,
+    ):
         if command_id in adapter.READ_IDS:
             return adapter.cli_read(actor, command_id, params)
 

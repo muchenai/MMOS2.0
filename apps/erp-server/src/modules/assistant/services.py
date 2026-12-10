@@ -203,7 +203,7 @@ def download_command(request, command_id, params, operation_revision=None):
 
 
 def lookup_execution(request, command_id, idempotency_key):
-    from .executions import lookup
+    from .executions import lookup, validate_key
 
     spec = command_specs().get(command_id)
     if not spec or spec.risk != "write":
@@ -213,6 +213,18 @@ def lookup_execution(request, command_id, idempotency_key):
     if spec.idempotency_mode == "upload_receipt":
         adapter = domain_adapter_for_spec(spec, required_method="cli_upload_result")
         return adapter.cli_upload_result(request.auth.actor, idempotency_key)
+    if spec.transport == "multipart":
+        key = validate_key(idempotency_key)
+        adapter = domain_adapter_for_spec(spec, required_method="cli_upload_command_result")
+        output = adapter.cli_upload_command_result(request.auth.actor, command_id, key)
+        if output.get("status") == "SUCCEEDED" and "result" in output:
+            output = {
+                **output,
+                "result": spec.output_schema.model_validate(output["result"]).model_dump(
+                    mode="json"
+                ),
+            }
+        return scope_effective_actions(output, request.auth.scopes)
     return scope_effective_actions(lookup(request, spec, idempotency_key), request.auth.scopes)
 
 
@@ -269,6 +281,8 @@ def upload_file(request, **data):
 def upload_command(
     request, command_id, *, params_json, operation_revision, idempotency_key, upload
 ):
+    from .executions import validate_key
+
     spec = command_specs().get(command_id)
     if not spec:
         raise CliError("UNKNOWN_COMMAND", 404)
@@ -282,6 +296,11 @@ def upload_command(
         raise CliError("CONFIRMATION_REQUIRED", 409)
     if operation_revision != spec.operation_revision:
         raise CliError("CONTRACT_MISMATCH", 409)
+    key = validate_key(idempotency_key)
+    max_bytes = int((spec.binary_spec or {}).get("max_bytes", 20_000_000))
+    upload_size = getattr(upload, "size", None)
+    if upload_size is not None and int(upload_size) > max_bytes:
+        raise CliError("FILE_TOO_LARGE", 422)
     try:
         parsed = json.loads(params_json) if params_json else {}
     except ValueError:
@@ -296,6 +315,8 @@ def upload_command(
     except ValidationError:
         raise CliError("INVALID_PARAMS", 422) from None
     arguments = validated.model_dump(exclude_unset=True)
+    if "idempotency_key" in arguments and str(arguments["idempotency_key"]) != key:
+        raise CliError("IDEMPOTENCY_KEY_MISMATCH", 422)
     adapter = domain_adapter_for_spec(spec, required_method="cli_upload_command")
     with cli_audit_context(
         request_id=request.request_id,
@@ -307,7 +328,7 @@ def upload_command(
             request.auth.actor,
             command_id,
             arguments,
-            idempotency_key=idempotency_key,
+            idempotency_key=key,
             operation_revision=operation_revision,
             upload=upload,
             grant_id=request.auth.pk,

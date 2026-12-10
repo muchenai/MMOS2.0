@@ -45,7 +45,7 @@ it('lists and reads every bundled skill in real processes', async () => {
   const listed = JSON.parse((await child(['skills', 'list'])).stdout).data.items;
   expect(listed).toEqual(expect.arrayContaining([
     'mmos-shared', 'mmos-project', 'mmos-quotation', 'mmos-acceptance', 'mmos-settlement', 'mmos-approval',
-    'mmos-output', 'mmos-attendance', 'mmos-operating', 'mmos-scheduling',
+    'mmos-output', 'mmos-attendance', 'mmos-operating', 'mmos-scheduling', 'mmos-finance', 'mmos-customer',
   ]));
   for (const name of listed) {
     const response = await child(['skills', 'read', name]);

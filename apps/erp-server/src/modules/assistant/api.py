@@ -83,12 +83,14 @@ def download_command(request, command_id: str, payload: InvokeInput):
 )
 def upload_command(
     request,
+    response: HttpResponse,
     command_id: str,
     params_json: Form[str],
     idempotency_key: Form[str],
     operation_revision: Form[str],
     file: File[UploadedFile],
 ):
+    response["Cache-Control"] = "private, no-store"
     data = services.upload_command(
         request,
         command_id,

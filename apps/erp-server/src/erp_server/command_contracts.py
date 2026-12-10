@@ -131,15 +131,75 @@ SCOPE_LABELS: dict[str, str] = {
     "operating:read": "读取经营看板、周报与项目成本利润",
     "operating:write": "提交、编辑与点评经营周报",
     "operating:sources:write": "维护项目外部单价与月度折算天数",
+    # Phase 2: Finance, Billing Applications, Cash, Banking & Loan Offsets
+    "billing-application:read": "读取开票申请与开票事项",
+    "billing-application:write": "提交与撤销 PMO 开票申请",
+    "billing-application:return": "退回开票申请",
+    "billing-application:complete-zero": "确认零额开票申请办结",
+    "billing-application:confirm-company": "确认开票申请客户主体",
+    "billing-application:invoice:create": "按开票申请登记发票",
+    "cash:read": "读取公司资金概览、日记账与余额",
+    "cash:write": "登记资金日记账、业务关联与历史核对",
+    "cash:adjust": "办理资金退款、还款、更正与关联调整",
+    "cash:bank-account:assign": "归属资金日记账银行账户",
+    "cash:legacy:write": "旧总账期初/核对/整行修改（已停用）",
+    "bank:read": "读取银行与账户资料、余额与核对记录",
+    "bank:write": "维护银行资料",
+    "bank-account:write": "新增银行账户",
+    "bank-account:manage": "修改或停用银行账户",
+    "bank-account:opening": "确认或更正银行账户期初余额",
+    "bank-account:reconcile": "登记银行账户余额核对",
+    "bank-transfer:read": "读取银行内部转账候选与意向",
+    "bank-transfer:write": "配对、取消银行内部转账与意向",
+    "bank-import:read": "读取银行流水导入批次与明细",
+    "bank-import:source:read": "下载银行对账单原件",
+    "bank-import:write": "上传解析银行对账单预览",
+    "bank-import:confirm": "确认银行对账单入账、匹配或排除",
+    "bank-import:cancel": "撤销银行对账单导入批次",
+    "expense-loan-offset:read": "读取报销冲抵借款明细与候选",
+    "expense-loan-offset:write": "登记与冲销报销冲抵借款",
+    # Phase 2: Customer CRM
+    "customer:read": "读取客户档案与开票财务资料",
+    "customer:summary:read": "读取客户基础摘要字段",
+    "customer:write": "新增、修改客户与重试财务同步",
+    "customer:delete": "删除客户档案",
+    "customer-company:read": "读取客户公司主体与候选列表",
+    "customer-company:write": "新增客户公司主体与重试财务同步",
+    "customer-company:update": "变更或停用客户公司主体资料",
+    "customer-company:delete": "删除客户公司主体",
+    "customer-contact:read": "读取客户联系人与关联项目",
+    "customer-contact:write": "新增与修改客户联系人",
+    "customer-visit:read": "读取客户拜访记录、汇总与修改历史",
+    "customer-visit:write": "新增与修改客户拜访记录",
 }
 
 
 def infer_group(command_id: str, domain: str) -> str:
     prefix = command_id.split(".", 1)[0]
     if domain == "annotation":
-        if prefix in {"settlement", "finance", "billing-application", "cash", "bank", "expense"}:
+        if prefix in {
+            "settlement",
+            "finance",
+            "finance-group",
+            "billing-application",
+            "cash",
+            "cash-journal",
+            "cash-balance",
+            "bank",
+            "bank-account",
+            "bank-transfer",
+            "bank-import",
+            "expense",
+            "expense-loan-offset",
+        }:
             return "settlement"
-        if prefix in {"customer", "customer-company", "customer-contact", "customer-visit"}:
+        if prefix in {
+            "customer",
+            "customer-company",
+            "customer-contact",
+            "customer-visit",
+            "customer-projects",
+        }:
             return "customer"
         if prefix in {"output"}:
             return "output"
