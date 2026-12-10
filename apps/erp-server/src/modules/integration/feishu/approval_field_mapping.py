@@ -190,7 +190,7 @@ _DEFAULT_READ_ONLY_MAPPINGS: dict[str, ApprovalFieldMapping] = {
     ),
     "LEAVE": ApprovalFieldMapping(
         approval_type="LEAVE",
-        approval_code="59E7C88A-6870-46BF-8878-2E69FAFFA051",
+        approval_code="D1DC343F-8F74-4BFD-B16E-3B44AA429BF0",
         fields={
             # 组控件 widgetLeaveGroupV2（leaveGroupV2）；组内子控件按 id 取值，
             # 由 feishu/attendance_forms.py 统一读取，不进入原始控件投影。
@@ -221,7 +221,8 @@ _DEFAULT_READ_ONLY_MAPPINGS: dict[str, ApprovalFieldMapping] = {
         },
         identity_source="instance.open_id -> scoped FeishuPersonMapping -> employee_no",
         notes=(
-            "只读查询映射。2026-11-27 只读核实定义 ACTIVE（请假-橙晨科技）。"
+            "只读查询映射。2026-12-09 只读核实定义 ACTIVE（请假，全员实际使用模板；"
+            "控件结构与原「请假-橙晨科技」一致）。"
             "表单无「请假人」控件，只能本人发起；leaveGroupV2 组内字段由飞书考勤配置决定选项，"
             "假期类型不在此断言枚举值，也不写入出勤事实。"
         ),
@@ -229,7 +230,7 @@ _DEFAULT_READ_ONLY_MAPPINGS: dict[str, ApprovalFieldMapping] = {
     ),
     "OVERTIME": ApprovalFieldMapping(
         approval_type="OVERTIME",
-        approval_code="214C10E9-AB5F-468B-A051-380822E7B99D",
+        approval_code="914A14B2-F973-4794-AA66-4C7A1D173AA9",
         fields={
             # workGroup 控件组；组内子控件直接按 id 取值。
             "overtime_type": "widgetWorkGroupType",
@@ -244,7 +245,8 @@ _DEFAULT_READ_ONLY_MAPPINGS: dict[str, ApprovalFieldMapping] = {
         },
         identity_source="form.overtime_workers contact -> scoped mapping -> employee_no",
         notes=(
-            "只读查询映射。2026-11-27 只读核实定义 ACTIVE（加班-橙晨科技）。"
+            "只读查询映射。2026-12-09 只读核实定义 ACTIVE（加班，全员实际使用模板；"
+            "控件结构与原「加班-橙晨科技」一致）。"
             "「加班人」为多选联系人控件且非必填，允许代他人提交，因此人员归属以该控件为准、"
             "为空时回退到发起人，多选时不绑定单个人员；该控件的 value 是显示名，"
             "归属按 open_id 校验。只做记录展示，不写入出勤事实或加班补偿。"
