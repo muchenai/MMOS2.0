@@ -63,6 +63,7 @@ from .use_cases.manager_sync import (
     validate_person_manager_for_project_transfer,
 )
 from .use_cases.monthly_cost_labels import (
+    current_monthly_cost_labels,
     import_monthly_cost_label,
     monthly_cost_label_import_batch,
     monthly_cost_labels,
@@ -499,6 +500,7 @@ __all__ = [
     "complete_checkout_oauth",
     "apply_directory_employment_states",
     "require_employment_sync_admin",
+    "current_monthly_cost_labels",
     "import_monthly_cost_label",
     "monthly_cost_label_import_batch",
     "monthly_cost_labels",
