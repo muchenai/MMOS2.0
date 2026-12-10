@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { ApiError } from "../projects/api";
@@ -711,4 +712,58 @@ it("persists onboarding filters and page across unmount and clears on reset", as
     { page: 1, page_size: 20 },
     expect.any(AbortSignal),
   ));
+});
+
+it("keeps sticky right-fixed 操作 header stacked above scrolling headers in local onboarding list", async () => {
+  vi.mocked(hrApi.localOnboardingAccountsPage).mockReset().mockResolvedValue(pageOf([{
+    id: 91,
+    candidate_id: 910,
+    person_name: "入职固定列测试员",
+    recruitment_number: "RC-STICKY-91",
+    employee_no: "MCE00000091",
+    project: "固定表头项目",
+    training_passed_date: "2026-12-08",
+    hiring_confirmed: true,
+    hiring_intent: "CONFIRMED",
+    account: { status: "activated", activation_state: "activated", account: "u91", created_at: null, activated_at: null, abandoned_at: null, activation_check: "continue" },
+    materials_complete: true,
+    material_check: { state: "complete", missing_items: [] },
+    recruitment_link_verified: true,
+    contract_status: "unsigned",
+    contract_launch: { status: "ready", missing: [] },
+    registration_completed: false,
+    registration_blockers: [],
+    anomalies: [],
+    can_manage: true,
+    can_simulate: false,
+    can_request_account: false,
+    can_prepare: false,
+  } as unknown as LocalOnboardingRow]));
+
+  const uiCss = readFileSync("../../packages/ui/src/styles.css", "utf8");
+  const theadRules = uiCss.match(/\.erp-table-region \.ant-table-thead > tr > th[\s\S]*?\}/g) ?? [];
+  const style = document.createElement("style");
+  style.textContent = theadRules.join("\n");
+  document.head.appendChild(style);
+  try {
+    const { container } = render(
+      <PilotNavigationProvider path="/hr/onboarding" userId={1}>
+        <LocalOnboardingPage />
+      </PilotNavigationProvider>,
+    );
+    await screen.findByText("入职固定列测试员");
+    const tableRegion = container.querySelector(".erp-table-region");
+    expect(tableRegion?.querySelector(".ant-table-sticky-holder")).not.toBeNull();
+
+    const actionHeader = screen.getByRole("columnheader", { name: "操作" });
+    const nameHeader = screen.getByRole("columnheader", { name: "姓名" });
+
+    expect(actionHeader).toHaveClass("ant-table-cell-fix", "ant-table-cell-fix-end");
+    expect(nameHeader).not.toHaveClass("ant-table-cell-fix");
+    expect(Number(getComputedStyle(actionHeader).zIndex)).toBe(4);
+    expect(Number(getComputedStyle(nameHeader).zIndex)).toBe(3);
+    expect(Number(getComputedStyle(actionHeader).zIndex)).toBeGreaterThan(Number(getComputedStyle(nameHeader).zIndex));
+  } finally {
+    style.remove();
+  }
 });
