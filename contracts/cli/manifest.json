@@ -222383,7 +222383,8 @@
                     "enum": [
                       "MANUAL",
                       "PREVIOUS_MONTH",
-                      "REREAD"
+                      "REREAD",
+                      "DAILY_REFRESH"
                     ],
                     "type": "string"
                   },
@@ -224197,7 +224198,8 @@
                     "enum": [
                       "MANUAL",
                       "PREVIOUS_MONTH",
-                      "REREAD"
+                      "REREAD",
+                      "DAILY_REFRESH"
                     ],
                     "type": "string"
                   },
