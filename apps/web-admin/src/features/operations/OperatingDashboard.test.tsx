@@ -246,18 +246,21 @@ it('keeps the summary, amount and trend visible while a margin read is pending, 
   expect(get).toHaveBeenCalledTimes(2);
 });
 
-it('uses only trend projects and dates for local trend reads, and polls with the latest grain', async () => {
-  const scoped = { ...query, project_ids: '1', pm_id: 10 };
-  render(<OperatingDashboard query={scoped} projects={projects} isFinance navigate={vi.fn()} />);
+it('scopes trend picker and local trend reads to the top PM filter, and polls with the latest grain', async () => {
+  const scopedProjects = projects.map(project => project.id === 3 ? { ...project, pm_id: 20, pm_name: '经理乙' } : project);
+  const scoped = { ...query, pm_id: 10 };
+  render(<OperatingDashboard query={scoped} projects={scopedProjects} isFinance navigate={vi.fn()} />);
   await screen.findByRole('table', { name: '当日当周当月经营概览' });
+  expect(panel('经营趋势').getByText('跟随顶部筛选范围：2 个项目')).toBeVisible();
   const dialog = openPicker('经营趋势');
+  expect(dialog.queryByRole('checkbox', { name: /项目丙/ })).not.toBeInTheDocument();
   fireEvent.click(dialog.getByRole('button', { name: /清\s*空/ }));
   fireEvent.click(dialog.getByRole('checkbox', { name: /项目乙/ }));
   await closePicker('apply');
   await act(async () => { fireEvent.click(panel('经营趋势').getByRole('radio', { name: '周' })); });
   expect(calls('trend').map(([, options]) => options.params.query)).toEqual([
-    { ...query, project_ids: '2', granularity: 'day' },
-    { ...query, project_ids: '2', granularity: 'week' },
+    { ...query, pm_id: 10, project_ids: '2', granularity: 'day' },
+    { ...query, pm_id: 10, project_ids: '2', granularity: 'week' },
   ]);
   expect(get).toHaveBeenCalledTimes(3);
   await act(async () => { window.dispatchEvent(new Event('focus')); });
@@ -278,11 +281,44 @@ it.each(['经营趋势', '项目金额对比', '项目利润率对比'])('dismis
   expect(get).toHaveBeenCalledTimes(1);
 });
 
+it('updates the operating trend chart when filtering by project manager and lets custom selection reset to top scope', async () => {
+  const scopedProjects = projects.map(project => project.id === 2 ? { ...project, pm_id: 20, pm_name: '经理乙' } : project);
+  const { rerender } = render(<OperatingDashboard query={query} projects={scopedProjects} isFinance navigate={vi.fn()} />);
+  await screen.findByRole('table', { name: '当日当周当月经营概览' });
+  const initialDraws = trendDraws().length;
+
+  rerender(<OperatingDashboard query={{ ...query, pm_id: 20 }} projects={scopedProjects} isFinance navigate={vi.fn()} />);
+  await waitFor(() => expect(readCalls()).toHaveLength(2));
+  expect(readCalls()[1][1].params.query).toMatchObject({ ...query, pm_id: 20 });
+  expect(readCalls()[1][1].params.query.include_trend).not.toBe(false);
+  expect(panel('经营趋势').getByText('跟随顶部筛选范围：1 个项目')).toBeVisible();
+  expect(trendDraws().length).toBeGreaterThan(initialDraws);
+
+  // Return to all PMs, pick a subset [1], then switch to PM 20 -> clipped to 0 with reset button
+  rerender(<OperatingDashboard query={query} projects={scopedProjects} isFinance navigate={vi.fn()} />);
+  await waitFor(() => expect(readCalls()).toHaveLength(3));
+  const picker = openPicker('经营趋势');
+  fireEvent.click(picker.getByRole('button', { name: /清\s*空/ }));
+  fireEvent.click(picker.getByRole('checkbox', { name: /项目甲/ }));
+  await closePicker('apply');
+  expect(calls('trend').at(-1)?.[1].params.query).toMatchObject({ project_ids: '1' });
+
+  rerender(<OperatingDashboard query={{ ...query, pm_id: 20 }} projects={scopedProjects} isFinance navigate={vi.fn()} />);
+  await waitFor(() => expect(readCalls()).toHaveLength(4));
+  expect(readCalls()[3][1].params.query).toMatchObject({ pm_id: 20, trend_project_ids: '' });
+  expect(panel('经营趋势').getByText('顶部范围已变化，趋势图仅保留范围内 0 个自选项目')).toBeVisible();
+
+  fireEvent.click(panel('经营趋势').getByRole('button', { name: '恢复跟随顶部' }));
+  await waitFor(() => expect(calls('trend').at(-1)?.[1].params.query).toMatchObject({ pm_id: 20 }));
+  expect(calls('trend').at(-1)?.[1].params.query.project_ids).toBeUndefined();
+  expect(panel('经营趋势').getByText('跟随顶部筛选范围：1 个项目')).toBeVisible();
+});
+
 it.each([
   { scope: { project_ids: '2' }, amountIds: '2', marginIds: '' },
   { scope: { pm_id: 20 }, amountIds: '2', marginIds: '' },
   { scope: { project_ids: '3' }, amountIds: '', marginIds: '3' },
-])('uses the intersection for $scope and restores both custom selections when the scope widens', async ({ scope, amountIds, marginIds }) => {
+])('uses the intersection for $scope, refreshes trend with top scope, and restores both custom selections when the scope widens', async ({ scope, amountIds, marginIds }) => {
   const candidates = projects.map(project => project.id === 2 ? { ...project, pm_id: 20 } : project);
   const { rerender } = render(<OperatingDashboard query={query} projects={candidates} isFinance navigate={vi.fn()} />);
   await screen.findByRole('table', { name: '当日当周当月经营概览' });
@@ -297,10 +333,11 @@ it.each([
   await screen.findByRole('table', { name: '当日当周当月经营概览' });
   expect(readCalls()).toHaveLength(2);
   expect(readCalls()[1][1].params.query).toMatchObject({
-    ...query, ...scope, include_trend: false, mode: 'custom', selected_project_ids: amountIds, margin_mode: 'custom', margin_selected_project_ids: marginIds,
+    ...query, ...scope, mode: 'custom', selected_project_ids: amountIds, margin_mode: 'custom', margin_selected_project_ids: marginIds,
   });
+  expect(readCalls()[1][1].params.query.include_trend).not.toBe(false);
   expect(screen.getByText('顶部范围已变化，对比图仅保留仍在范围内的自选项目。')).toBeVisible();
-  expect(trendDraws()).toHaveLength(draws);
+  expect(trendDraws().length).toBeGreaterThan(draws);
   for (const [title, ids] of [['项目金额对比', amountIds], ['项目利润率对比', marginIds]]) {
     const dialog = openPicker(title);
     expect(dialog.queryByRole('checkbox', { name: /项目甲/ })).not.toBeInTheDocument();
@@ -313,7 +350,8 @@ it.each([
   rerender(<OperatingDashboard query={query} projects={candidates} isFinance navigate={vi.fn()} />);
   await screen.findByRole('table', { name: '当日当周当月经营概览' });
   expect(readCalls()).toHaveLength(3);
-  expect(readCalls()[2][1].params.query).toMatchObject({ include_trend: false, selected_project_ids: '1,2', margin_selected_project_ids: '1,3' });
+  expect(readCalls()[2][1].params.query).toMatchObject({ selected_project_ids: '1,2', margin_selected_project_ids: '1,3' });
+  expect(readCalls()[2][1].params.query.include_trend).not.toBe(false);
   expect(panel('项目金额对比').getByRole('button', { name: '项目甲' })).toBeVisible();
   expect(panel('项目利润率对比').getByRole('button', { name: '项目丙' })).toBeVisible();
 });
@@ -321,8 +359,7 @@ it.each([
 it('lets the user explicitly replace a revoked trend selection after 403 without reviving old data', async () => {
   let revoked = false;
   get.mockImplementation(async (path: string, options: Options) => revoked && options.params?.query?.trend_project_ids === '1' ? denied(403) : respond(path, options));
-  const scoped = { ...query, project_ids: '2' };
-  const { rerender } = render(<OperatingDashboard query={scoped} projects={projects} isFinance navigate={vi.fn()} />);
+  const { rerender } = render(<OperatingDashboard query={query} projects={projects} isFinance navigate={vi.fn()} />);
   await screen.findByRole('table', { name: '当日当周当月经营概览' });
   fireEvent.click(panel('经营趋势').getByRole('button', { name: '配置趋势项目' }));
   let dialog = within(screen.getByRole('dialog'));
@@ -334,7 +371,7 @@ it('lets the user explicitly replace a revoked trend selection after 403 without
   revoked = true;
   await act(async () => { window.dispatchEvent(new Event('focus')); });
   await screen.findByText('范围已不可访问');
-  rerender(<OperatingDashboard query={scoped} projects={projects.slice(1)} isFinance navigate={vi.fn()} />);
+  rerender(<OperatingDashboard query={query} projects={projects.slice(1)} isFinance navigate={vi.fn()} />);
   expect(screen.queryByRole('table', { name: '当日当周当月经营概览' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '项目乙' })).not.toBeInTheDocument();
   fireEvent.click(panel('经营趋势').getByRole('button', { name: '配置趋势项目' }));
@@ -345,7 +382,7 @@ it('lets the user explicitly replace a revoked trend selection after 403 without
   expect(screen.queryByRole('table', { name: '当日当周当月经营概览' })).not.toBeInTheDocument();
   fireEvent.click(dialog.getByRole('button', { name: /应\s*用/ }));
   await screen.findByRole('table', { name: '当日当周当月经营概览' });
-  expect(readCalls().at(-1)![1].params.query).toMatchObject({ project_ids: '2', trend_project_ids: '2' });
+  expect(readCalls().at(-1)![1].params.query).toMatchObject({ trend_project_ids: '2' });
   expect(screen.queryByText('范围已不可访问')).not.toBeInTheDocument();
 });
 

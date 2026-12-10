@@ -94,10 +94,18 @@ function inScope(selection: ComparisonSelection, candidates: ChartProject[]) {
   return selected.length === selection.selected.length ? selection : { ...selection, selected };
 }
 
+function inTrendScope(selected: number[] | undefined, projects: ChartProject[], candidates: ChartProject[]) {
+  if (!selected || !projects.length || candidates.length === projects.length) return selected;
+  const knownIds = new Set(projects.map(project => project.id));
+  const candidateIds = new Set(candidates.map(project => project.id));
+  const next = selected.filter(id => !knownIds.has(id) || candidateIds.has(id));
+  return next.length === selected.length ? selected : next;
+}
+
 export function OperatingDashboard({ active = true, query, projects, isFinance, navigate }: { active?: boolean; query: DashboardQuery; projects: ChartProject[]; isFinance: boolean; navigate: (url: string) => void }) {
   const [view, setView] = usePersistedState<DashboardViewState>('workbench.dashboard', INITIAL_DASHBOARD_VIEW, { normalize: normalizeDashboardView });
   const { grain, trendSelected, amount, margin } = view;
-  const setTrendSelected = useCallback((ids: number[]) => setView(prev => ({ ...prev, trendSelected: ids })), [setView]);
+  const setTrendSelected = useCallback((ids?: number[]) => setView(prev => ({ ...prev, trendSelected: ids })), [setView]);
   const setGrain = useCallback((value: string) => setView(prev => ({ ...prev, grain: value })), [setView]);
   const setAmount = useCallback<Dispatch<SetStateAction<ComparisonSelection>>>(
     action => setView(prev => ({ ...prev, amount: typeof action === 'function' ? action(prev.amount) : action })),
@@ -112,10 +120,12 @@ export function OperatingDashboard({ active = true, query, projects, isFinance, 
     const groups = query.group_ids?.split(',');
     return projects.filter(project => (query.pm_id == null || managersOf(project).some(m => m.id === query.pm_id)) && ((!ids && !groups) || ids?.includes(String(project.id)) || groups?.includes(String(project.group_id ?? project.id))));
   }, [projects, query.project_ids, query.group_ids, query.pm_id]);
+  const effectiveTrendSelected = useMemo(() => inTrendScope(trendSelected, projects, candidates), [trendSelected, projects, candidates]);
   const effectiveAmount = useMemo(() => inScope(amount, candidates), [amount, candidates]);
   const effectiveMargin = useMemo(() => inScope(margin, candidates), [margin, candidates]);
+  const trendAdjusted = trendSelected !== undefined && effectiveTrendSelected !== trendSelected;
   const selectionAdjusted = (amount.mode === 'custom' && effectiveAmount !== amount) || (margin.mode === 'custom' && effectiveMargin !== margin);
-  const state = useDashboardPanels({ ...query, trend_project_ids: trendSelected?.join(','), granularity: grain,
+  const state = useDashboardPanels({ ...query, trend_project_ids: effectiveTrendSelected?.join(','), granularity: grain,
     mode: amount.mode, selected_project_ids: amount.mode === 'custom' ? effectiveAmount.selected?.join(',') : undefined,
     margin_mode: margin.mode, margin_selected_project_ids: margin.mode === 'custom' ? effectiveMargin.selected?.join(',') : undefined }, active);
   const [drill, setDrill] = useState(false);
@@ -157,7 +167,7 @@ export function OperatingDashboard({ active = true, query, projects, isFinance, 
         <Space wrap>{data.periods.periods.current_range && <Button onClick={() => { setDrill(false); navigate(reportLink(query, data.periods!.periods.current_range!)); }}>查看本期周报</Button>}{data.periods.periods.previous_range && <Button onClick={() => { setDrill(false); navigate(reportLink(query, data.periods!.periods.previous_range!)); }}>查看上期周报</Button>}</Space>
       </Drawer>}
     </>}
-      <TrendPanel projects={projects} selected={trendSelected} onSelected={setTrendSelected} grain={grain} onGrain={setGrain} {...state.trend} />
+      <TrendPanel projects={candidates} scoped={Boolean(query.pm_id != null || query.project_ids || query.group_ids)} selected={effectiveTrendSelected} adjusted={trendAdjusted} onSelected={setTrendSelected} grain={grain} onGrain={setGrain} {...state.trend} />
       <div className="operating-charts">
         <ComparisonPanel query={query} period={data?.summary.period} projects={candidates} navigate={navigate} selection={effectiveAmount} onSelection={setAmount} {...state.comparison} />
         <ComparisonPanel query={query} period={data?.summary.period} projects={candidates} navigate={navigate} margin selection={effectiveMargin} onSelection={setMargin} {...state.margin_comparison} />
@@ -186,7 +196,7 @@ function GroupRanking({ data }: { data: Schema['OperatingComparisonOut'] }) {
 }
 
 type PanelResult<T> = { data?: T; loading: boolean; error?: Error; reload: () => void };
-const TrendPanel = memo(function TrendPanel({ projects, selected, onSelected, grain, onGrain, data, error, reload }: { projects: ChartProject[]; selected?: number[]; onSelected: (ids: number[]) => void; grain: string; onGrain: (value: string) => void } & PanelResult<Schema['OperatingTrendOut']>) {
+const TrendPanel = memo(function TrendPanel({ projects, scoped, selected, adjusted, onSelected, grain, onGrain, data, error, reload }: { projects: ChartProject[]; scoped: boolean; selected?: number[]; adjusted: boolean; onSelected: (ids?: number[]) => void; grain: string; onGrain: (value: string) => void } & PanelResult<Schema['OperatingTrendOut']>) {
   const [editing, setEditing] = useState(false);
   const visibleKeys = metricKeys.filter(key => amountAllowed(data, key));
   const option: EChartsOption = { tooltip: { trigger: 'axis', renderMode: 'richText', formatter: params => {
@@ -195,14 +205,28 @@ const TrendPanel = memo(function TrendPanel({ projects, selected, onSelected, gr
     const stale = new Set(visibleKeys.flatMap(k => point && metricPermitted(point.metrics[k]) ? (point.metrics[k].stale_ranges ?? []).map(staleRangeLabel) : []));
     return [items[0]?.name ?? '', ...visibleKeys.map(k => point ? `${labels[k]}：${money(displayedAmount(point.metrics[k]))}${point.metrics[k].complete ? '' : `（可计算部分，${missingLabel(point.metrics[k])}）`}` : ''), ...(stale.size ? ['重算失败，沿用上次结果', ...stale] : [])].join('\n');
   } }, legend: { top: 0, data: visibleKeys.map(key => labels[key]) }, grid: { left: 65, right: 20, top: 45, bottom: 45 }, xAxis: { type: 'category', data: data?.points.map(p => p.start) ?? [] }, yAxis: { type: 'value', name: '元' }, series: visibleKeys.map((k, i) => ({ type: 'line', name: labels[k], connectNulls: false, itemStyle: { color: colors[i] }, data: data?.points.map(p => displayedAmount(p.metrics[k]) == null ? null : Number(displayedAmount(p.metrics[k]))) ?? [] })) };
+  const candidateIds = projects.map(p => p.id);
+  const pickerSelected = selected ?? candidateIds;
+  const scopeNote = selected === undefined
+    ? scoped
+      ? `跟随顶部筛选范围：${projects.length} 个项目`
+      : '跟随顶部筛选范围：权限内全部项目'
+    : adjusted
+      ? `顶部范围已变化，趋势图仅保留范围内 ${selected.length} 个自选项目`
+      : `已在顶部范围内自选 ${selected.length} 个项目`;
   return <Card className="operating-panel operating-trend-panel" title="经营趋势" size="small" extra={<Space wrap><Segmented aria-label="趋势粒度" value={grain} onChange={onGrain} options={[{ label: '日', value: 'day' }, { label: '周', value: 'week' }, { label: '月', value: 'month' }]} /><Button onClick={() => setEditing(true)}>配置趋势项目</Button></Space>}>
-    <Typography.Text className="operating-panel-note" type="secondary">独立项目范围：{selected === undefined ? '权限内全部项目' : `${selected.length} 个项目`}；仅与顶部共用日期。</Typography.Text>
+    <Space wrap size={4} className="operating-panel-note">
+      <Typography.Text type="secondary">{scopeNote}</Typography.Text>
+      {selected !== undefined && <Button type="link" size="small" style={{ paddingInline: 4 }} onClick={() => onSelected(undefined)}>恢复跟随顶部</Button>}
+    </Space>
     {data?.points.some(point => visibleKeys.some(key => metricPermitted(point.metrics[key]) && !point.metrics[key].complete)) && <Typography.Paragraph className="operating-chart-warning" type="warning">部分日期的数据不完整，图中数值仅包含可计算部分；空值表示暂无可计算结果。</Typography.Paragraph>}
     {data?.points.some(point => visibleKeys.some(key => metricPermitted(point.metrics[key]) && point.metrics[key].stale_ranges?.length)) && <Typography.Paragraph type="warning">部分项目重算失败；指向趋势点可查看沿用上次结果的范围和时间。</Typography.Paragraph>}
     {!visibleKeys.length ? <Empty description="无经营金额查看权限" /> : selected?.length === 0 ? <Empty description="尚未选择趋势项目" /> : <OperatingChart title="项目产值、理论成本与利润趋势" option={option} />}
     {error && <Alert type="error" title={error.message} action={<Button onClick={reload}>重试</Button>} />}
-    {editing && <ChartProjectPicker title="经营趋势项目" projects={projects} selected={selected ?? projects.map(p => p.id)} onClose={() => setEditing(false)} onApply={ids => {
-      if (!sameProjects(ids, selected ?? projects.map(p => p.id))) onSelected(ids);
+    {editing && <ChartProjectPicker title="经营趋势项目" projects={projects} selected={pickerSelected} onClose={() => setEditing(false)} onApply={ids => {
+      if (!sameProjects(ids, pickerSelected)) {
+        onSelected(projects.length > 0 && sameProjects(ids, candidateIds) ? undefined : ids);
+      }
       setEditing(false);
     }} />}
   </Card>;

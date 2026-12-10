@@ -165,12 +165,12 @@ def test_summary_reuses_project_weeks_across_all_four_windows(portfolio, monkeyp
 )
 def test_dashboard_read_preserves_each_independent_panel(portfolio, granularity, selection):
     actor, projects = portfolio
-    # The trend intentionally ignores the top-level PM/project selection.
+    # The trend follows the top-level PM/project selection unless narrowed further.
     common = {**selection, "project_ids": str(projects[0].pk)}
     expected = {
         "summary": dashboard.summary(actor, **common),
         "periods": dashboard.comparison_periods(actor, **common),
-        "trend": dashboard.trend(actor, **selection, granularity=granularity),
+        "trend": dashboard.trend(actor, **common, granularity=granularity),
         "comparison": dashboard.comparison(actor, **common, mode="negative"),
         "margin_comparison": dashboard.comparison(
             actor, **common, mode="custom", selected_project_ids=str(projects[0].pk)
@@ -292,6 +292,35 @@ def test_dashboard_read_checks_every_panel_scope_before_calculation(portfolio, f
     with pytest.raises(HttpError) as denied:
         dashboard.dashboard_read(actor, mode="custom", margin_mode="custom", **{field: "999999"})
     assert denied.value.status_code == 403
+
+
+def test_dashboard_read_trend_follows_top_pm_and_rejects_out_of_scope_selection(portfolio):
+    from ninja.errors import HttpError
+
+    from modules.hr.models import Person
+
+    actor, projects = portfolio
+    other_pm = Person.objects.create(employee_no="PM-TREND-2", name="趋势经理乙")
+    projects[1].pm = other_pm
+    projects[1].save(update_fields=["pm"])
+
+    scoped = dashboard.dashboard_read(actor, selected_date=TODAY, pm_id=other_pm.pk)
+    expected_trend = dashboard.trend(actor, kind="week", selected_date=TODAY, pm_id=other_pm.pk)
+    assert scoped["trend"] == expected_trend
+    assert scoped["trend"]["project_ids"] == [projects[1].pk]
+    today_point = next(p for p in scoped["trend"]["points"] if p["start"] == TODAY)
+    assert today_point["metrics"]["cost"]["value"] == "200"
+
+    subset = dashboard.dashboard_read(
+        actor, selected_date=TODAY, pm_id=other_pm.pk, trend_project_ids=str(projects[1].pk)
+    )
+    assert subset["trend"] == expected_trend
+
+    with pytest.raises(HttpError) as rejected:
+        dashboard.dashboard_read(
+            actor, selected_date=TODAY, pm_id=other_pm.pk, trend_project_ids=str(projects[0].pk)
+        )
+    assert rejected.value.status_code == 422
 
 
 @pytest.mark.parametrize("status", ["SUCCEEDED", "PENDING", "FAILED"])

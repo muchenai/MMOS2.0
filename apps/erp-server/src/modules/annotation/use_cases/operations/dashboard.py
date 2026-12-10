@@ -907,6 +907,16 @@ def _select_projects(projects, project_ids=None, pm_id=None, *, group_ids=None):
     return select_projects(projects, project_ids, pm_id, group_ids=group_ids)
 
 
+def _trend_projects(authorized, projects, trend_project_ids):
+    if trend_project_ids is None:
+        return projects
+    chosen = _select_projects(authorized, trend_project_ids)
+    if not {project.pk for project in chosen} <= {project.pk for project in projects}:
+        raise HttpError(422, "趋势自选项目必须在本图顶部授权范围内")
+    chosen_ids = {p.pk for p in chosen}
+    return [p for p in projects if p.pk in chosen_ids]
+
+
 def _comparison_projects(authorized, projects, mode, selected_project_ids):
     if mode not in {"default", "custom", "positive", "negative"}:
         raise HttpError(422, "不支持的对比模式")
@@ -947,7 +957,9 @@ def dashboard_read(
     auth = authorization(actor)
     authorized = _projects(actor, auth=auth, periods=_windows(period, windows))
     projects = select_scope(authorized, project_ids, group_ids, pm_id)
-    trend_projects = _select_projects(authorized, trend_project_ids) if include_trend else []
+    trend_projects = (
+        _trend_projects(authorized, projects, trend_project_ids) if include_trend else []
+    )
     amount_projects = _comparison_projects(authorized, projects, mode, selected_project_ids)
     margin_projects = _comparison_projects(
         authorized, projects, margin_mode, margin_selected_project_ids

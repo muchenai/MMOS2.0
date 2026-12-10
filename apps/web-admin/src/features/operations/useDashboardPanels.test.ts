@@ -90,29 +90,65 @@ it('merges a global response only into panels still owned by that request', asyn
   expect(view.result.current.margin_comparison.data?.project_ids).toEqual([2]);
 });
 
-it('keeps an independent pending trend alive across a top-level project change', async () => {
-  const read = vi.spyOn(dashboardApi, 'read').mockResolvedValue(snapshot(1));
+it('re-reads trend with the new pm_id when top PM filter changes and passes pm_id on local grain edits', async () => {
+  const read = vi.spyOn(dashboardApi, 'read').mockResolvedValueOnce(snapshot(1)).mockResolvedValueOnce(snapshot(2));
+  const trend = vi.spyOn(dashboardApi, 'trend').mockResolvedValueOnce(snapshot(2).trend!);
+  const view = renderHook(useDashboardPanels, { initialProps: query });
+  await act(async () => {});
+  expect(view.result.current.trend.data?.project_ids).toEqual([1]);
+
+  view.rerender({ ...query, pm_id: 8 });
+  await act(async () => {});
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(read.mock.lastCall?.[0]).toMatchObject({ pm_id: 8 });
+  expect(read.mock.lastCall?.[0].include_trend).not.toBe(false);
+  expect(view.result.current.trend.data?.project_ids).toEqual([2]);
+
+  view.rerender({ ...query, pm_id: 8, granularity: 'week' });
+  await act(async () => {});
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(trend).toHaveBeenCalledTimes(1);
+  expect(trend.mock.calls[0][0]).toMatchObject({ pm_id: 8, granularity: 'week' });
+});
+
+it('aborts an obsolete pending trend when top scope changes without a pinned trend subset', async () => {
+  const read = vi.spyOn(dashboardApi, 'read').mockResolvedValueOnce(snapshot(1)).mockResolvedValueOnce(snapshot(3));
   const pending = deferred<Awaited<ReturnType<typeof dashboardApi.trend>>>();
   const trend = vi.spyOn(dashboardApi, 'trend').mockReturnValue(pending.promise);
   const view = renderHook(useDashboardPanels, { initialProps: query });
   await act(async () => {});
   view.rerender({ ...query, granularity: 'week' });
   view.rerender({ ...query, granularity: 'week', project_ids: '3' });
-  expect(read.mock.lastCall?.[0]).toMatchObject({ project_ids: '3', include_trend: false });
+  expect(read.mock.lastCall?.[0]).toMatchObject({ project_ids: '3', granularity: 'week' });
+  expect(read.mock.lastCall?.[0].include_trend).not.toBe(false);
+  expect(trend.mock.calls[0][1].aborted).toBe(true);
+  await act(async () => pending.resolve(snapshot(99).trend!));
+  expect(view.result.current.trend.data?.project_ids).toEqual([3]);
+});
+
+it('keeps a matching pinned pending trend alive across a top-level project change', async () => {
+  const read = vi.spyOn(dashboardApi, 'read').mockResolvedValue(snapshot(1));
+  const pending = deferred<Awaited<ReturnType<typeof dashboardApi.trend>>>();
+  const trend = vi.spyOn(dashboardApi, 'trend').mockReturnValue(pending.promise);
+  const view = renderHook(useDashboardPanels, { initialProps: { ...query, trend_project_ids: '3' } });
+  await act(async () => {});
+  view.rerender({ ...query, trend_project_ids: '3', granularity: 'week' });
+  view.rerender({ ...query, trend_project_ids: '3', granularity: 'week', project_ids: '3' });
+  expect(read.mock.lastCall?.[0]).toMatchObject({ project_ids: '3', trend_project_ids: '3', include_trend: false });
   expect(trend.mock.calls).toHaveLength(1);
   expect(trend.mock.calls[0][1].aborted).toBe(false);
   await act(async () => pending.resolve(snapshot(3).trend!));
   expect(view.result.current.trend.data?.project_ids).toEqual([3]);
 });
 
-it('settles the retained trend when its background aggregate is aborted by a scope change', async () => {
+it('settles the retained trend when its background aggregate is aborted by a scope change keeping the same pinned trend', async () => {
   const previous = snapshot(1);
   const obsolete = deferred<Aggregate>();
   const read = vi.spyOn(dashboardApi, 'read').mockResolvedValueOnce(previous).mockReturnValueOnce(obsolete.promise).mockResolvedValue(snapshot(2));
-  const view = renderHook(useDashboardPanels, { initialProps: query });
+  const view = renderHook(useDashboardPanels, { initialProps: { ...query, trend_project_ids: '1' } });
   await act(async () => {});
   act(() => window.dispatchEvent(new Event('focus')));
-  view.rerender({ ...query, pm_id: 8 });
+  view.rerender({ ...query, trend_project_ids: '1', project_ids: '1' });
   await act(async () => {});
   expect(read.mock.calls[1][1].aborted).toBe(true);
   expect(view.result.current.trend.loading).toBe(false);
@@ -120,17 +156,17 @@ it('settles the retained trend when its background aggregate is aborted by a sco
   expect(view.result.current.trend.data).toBe(previous.trend);
 });
 
-it('clears the current scope when a retained, independent trend loses authorization', async () => {
+it('clears the current scope when a retained, pinned trend loses authorization', async () => {
   const read = vi.spyOn(dashboardApi, 'read').mockResolvedValue(snapshot(1));
   const checkPermission = deferred<void>();
   vi.spyOn(dashboardApi, 'trend').mockImplementation(async () => {
     await checkPermission.promise;
     throw new ApiError(403, '范围已不可访问');
   });
-  const view = renderHook(useDashboardPanels, { initialProps: query });
+  const view = renderHook(useDashboardPanels, { initialProps: { ...query, trend_project_ids: '1' } });
   await act(async () => {});
-  view.rerender({ ...query, granularity: 'week' });
-  view.rerender({ ...query, granularity: 'week', pm_id: 8 });
+  view.rerender({ ...query, trend_project_ids: '1', granularity: 'week' });
+  view.rerender({ ...query, trend_project_ids: '1', granularity: 'week', project_ids: '1' });
   await act(async () => checkPermission.resolve());
   expect(view.result.current.error?.message).toBe('范围已不可访问');
   expect(view.result.current.data).toBeUndefined();
