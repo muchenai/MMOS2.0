@@ -11,7 +11,12 @@ from ninja.errors import HttpError
 from modules.hr.models import Person
 
 from ..models import PersonnelScheduleEvent, Project
-from .personnel_notices import LABELS, is_system_event, visible_personnel_schedule_notices
+from .personnel_notices import (
+    LABELS,
+    format_schedule_notice_titles,
+    is_system_event,
+    visible_personnel_schedule_notices,
+)
 from .personnel_scheduling_state import BUSINESS_ZONE
 
 PROJECT_KEYS = ("project_id", "original_project_id", "handling_project_id", "target_project_id")
@@ -125,8 +130,9 @@ def history_rows(
     project_ids = {e.payload.get("project_id") for e in page} - {None}
     names = dict(Project.objects.filter(pk__in=project_ids).values_list("pk", "project_name"))
     self_name = actor_name(actor)
+    formatted_titles = format_schedule_notice_titles([e.own_notice_title for e in page])
     rows = []
-    for e in page:
+    for e, formatted_title in zip(page, formatted_titles, strict=True):
         data = e.payload
         pid = project_id or next(
             (data[key] for key in PROJECT_KEYS if data.get(key) in projects),
@@ -153,7 +159,7 @@ def history_rows(
                 delivery_attempts=e.delivery_attempts,
                 notice_id=e.own_notice_id,
                 notice_error_code=e.own_notice_error_code,
-                notice_title=e.own_notice_title,
+                notice_title=formatted_title,
                 recipient_name=self_name if e.own_notice_id else "",
                 actor_name="系统" if system else actor_name(e.actor),
                 authorizer_name=actor_name(e.actor) if e.actor_id and system else "",

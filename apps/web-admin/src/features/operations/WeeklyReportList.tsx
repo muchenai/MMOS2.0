@@ -159,7 +159,7 @@ const queryLayers = [':scope > .weekly-report-toolbar'];
 const businessWeekColumn = {
   title: '业务周',
   key: 'week',
-  width: 130,
+  width: 128,
   render: (_: unknown, { week_start, week_end }: Pick<WeeklyReport, 'week_start' | 'week_end'>) => (
     <span className="weekly-number"><time dateTime={week_start}>{week_start}</time> 至<br /><time dateTime={week_end}>{week_end}</time></span>
   ),
@@ -199,7 +199,8 @@ function ReportLists(props: ListProps & { scope: string; persisted: PersistedRep
     return inPilot ? persisted.mode : 'ALL';
   });
   const [offset, setOffset] = useState(() => (inPilot ? (persisted.scope === scope ? persisted.offset : 0) : savedState(scope).offset));
-  const [search, setSearch] = useState(() => (inPilot ? (persisted.scope === scope ? persisted.search : '') : savedState(scope).search));
+  const [search, setSearch] = useState(() => (inPilot ? (persisted.scope === scope ? persisted.search : '') : savedState(scope).search).trim());
+  const [searchDraft, setSearchDraft] = useState(search);
   const [editing, setEditing] = useState<ReportRow>();
   const [expandedProjects, setExpandedProjects] = useState<number[]>(() => (inPilot ? (persisted.scope === scope ? persisted.expandedProjects : []) : savedState(scope).expandedProjects));
   const singleWeek = sameBusinessWeek(start, end);
@@ -227,12 +228,20 @@ function ReportLists(props: ListProps & { scope: string; persisted: PersistedRep
     writeReportStatusParam(value);
     setPersisted(prev => ({ ...prev, scope, mode: value, search, offset: 0, expandedProjects: [] }));
   };
-  const changeSearch = (value: string) => {
-    setSearch(value);
+  const commitSearch = useCallback((rawValue: string) => {
+    const trimmed = rawValue.trim();
+    if (trimmed === search) return;
+    setSearch(trimmed);
     setExpandedProjects([]);
     setOffset(0);
-    setPersisted(prev => ({ ...prev, scope, mode, search: value, offset: 0, expandedProjects: [] }));
-  };
+    setPersisted(prev => ({ ...prev, scope, mode, search: trimmed, offset: 0, expandedProjects: [] }));
+  }, [mode, scope, search, setPersisted]);
+  useEffect(() => {
+    const trimmed = searchDraft.trim();
+    if (trimmed === search) return;
+    const timer = window.setTimeout(() => commitSearch(trimmed), 300);
+    return () => window.clearTimeout(timer);
+  }, [searchDraft, search, commitSearch]);
   const changeOffset = useCallback((nextOffset: number) => {
     setOffset(nextOffset);
     setPersisted(prev => ({ ...prev, scope, offset: nextOffset }));
@@ -246,6 +255,7 @@ function ReportLists(props: ListProps & { scope: string; persisted: PersistedRep
   };
   const clearFilters = () => {
     setMode('ALL');
+    setSearchDraft('');
     setSearch('');
     setExpandedProjects([]);
     setOffset(0);
@@ -309,9 +319,9 @@ function ReportLists(props: ListProps & { scope: string; persisted: PersistedRep
     }
     navigate(row.id != null ? `/workbench/reports/${row.id}` : `/workbench/projects/${row.project_id}/weeks/${row.week_start}`);
   }
-  const hasActiveFilters = mode !== 'ALL' || search.trim() !== '';
+  const hasActiveFilters = mode !== 'ALL' || search !== '';
   const columns: TableColumnsType<DisplayRow> = [
-      { title: '项目 / PM', key: 'project', fixed: 'left', width: 245, render: (_, row) => {
+      { title: '项目 / PM', key: 'project', fixed: 'left', width: 220, render: (_, row) => {
         if (row.historicalPm === 'same') return null;
         if (row.historicalPm === 'different') return <span className="weekly-history-pm">当周 PM：{row.pm_name || '未指定'}</span>;
         const expanded = expandedProjects.includes(row.project_id);
@@ -327,35 +337,37 @@ function ReportLists(props: ListProps & { scope: string; persisted: PersistedRep
         </>;
       } },
       businessWeekColumn,
-      { title: '状态', key: 'status', width: 150, render: (_, row) => <WeeklyReportStatus report={row} submitted={row.id != null} inclusionReasons={row.id == null ? row.inclusion_reasons : undefined} /> },
-      { title: <WeeklyBillingHeading />, key: 'automatic_quantity', width: 150, align: 'left', render: (_, row) => <WeeklySystemQuantity hoverNote report={row} /> },
-      { title: <WeeklyBillingHeading manual />, key: 'checked_quantity', dataIndex: 'checked_quantity', width: 150, align: 'left', render: (_, row) => <WeeklyCheckedQuantity hoverNote report={row} /> },
-      { title: '产值（元）', key: 'output_value', width: 170, align: 'left', render: (_, row) => <WeeklyAmount report={row} metricKey="value" /> },
-      { title: weeklyCostLabel, key: 'total_cost', width: 170, align: 'left', render: (_, row) => <><WeeklyAmount report={row} metricKey="cost" /><div className="weekly-note">{managerPeriodSubtotal(row) ?? (row.id != null ? '原单整周成本' : '整周预估成本')}</div></> },
-      { title: '利润（元）', key: 'profit', width: 170, align: 'left', render: (_, row) => <WeeklyAmount report={row} metricKey="profit" /> },
-      { title: '利润率', key: 'profit_margin', width: 150, align: 'left', render: (_, row) => <WeeklyAmount report={row} metricKey="margin" /> },
+      { title: '状态', key: 'status', width: 124, render: (_, row) => <WeeklyReportStatus report={row} submitted={row.id != null} inclusionReasons={row.id == null ? row.inclusion_reasons : undefined} /> },
+      { title: <WeeklyBillingHeading />, key: 'automatic_quantity', width: 136, align: 'left', render: (_, row) => <WeeklySystemQuantity hoverNote report={row} /> },
+      { title: <WeeklyBillingHeading manual />, key: 'checked_quantity', dataIndex: 'checked_quantity', width: 120, align: 'left', render: (_, row) => <WeeklyCheckedQuantity hoverNote report={row} /> },
+      { title: '产值（元）', key: 'output_value', width: 140, align: 'left', render: (_, row) => <WeeklyAmount report={row} metricKey="value" /> },
+      { title: weeklyCostLabel, key: 'total_cost', width: 168, align: 'left', render: (_, row) => <><WeeklyAmount report={row} metricKey="cost" /><div className="weekly-note">{managerPeriodSubtotal(row) ?? (row.id != null ? '原单整周成本' : '整周预估成本')}</div></> },
+      { title: '利润（元）', key: 'profit', width: 140, align: 'left', render: (_, row) => <WeeklyAmount report={row} metricKey="profit" /> },
+      { title: '利润率', key: 'profit_margin', width: 120, align: 'left', render: (_, row) => <WeeklyAmount report={row} metricKey="margin" /> },
       { title: '关键偏差', key: 'deviation', dataIndex: 'deviation', width: 180, ellipsis: { showTitle: false }, render: value => <Tooltip title={value}>{value || '—'}</Tooltip> },
-      { title: '项目补贴（元）', key: 'subsidy', dataIndex: 'subsidy', width: 180, ellipsis: { showTitle: false }, render: (value, row) => renderOptionalText(amountAllowed(row, 'cost') ? value : '无权限') },
-      { title: '额外成本（元）', key: 'extra_cost', dataIndex: 'extra_cost', width: 180, ellipsis: { showTitle: false }, render: (value, row) => renderOptionalText(amountAllowed(row, 'cost') ? value : '无权限') },
+      { title: '项目补贴（元）', key: 'subsidy', dataIndex: 'subsidy', width: 160, ellipsis: { showTitle: false }, render: (value, row) => renderOptionalText(amountAllowed(row, 'cost') ? value : '无权限') },
+      { title: '额外成本（元）', key: 'extra_cost', dataIndex: 'extra_cost', width: 160, ellipsis: { showTitle: false }, render: (value, row) => renderOptionalText(amountAllowed(row, 'cost') ? value : '无权限') },
       { title: '应对措施', key: 'measures', dataIndex: 'measures', width: 180, ellipsis: { showTitle: false }, render: renderOptionalText },
-      { title: '下周计划完成量', key: 'plan_quantity', dataIndex: 'plan_quantity', width: 180, ellipsis: { showTitle: false }, render: renderOptionalText },
+      { title: '下周计划完成量', key: 'plan_quantity', dataIndex: 'plan_quantity', width: 160, ellipsis: { showTitle: false }, render: renderOptionalText },
       { title: '下周上人计划', key: 'staffing_plan', dataIndex: 'staffing_plan', width: 180, ellipsis: { showTitle: false }, render: renderOptionalText },
       { title: '补充备注', key: 'remarks', dataIndex: 'remarks', width: 180, ellipsis: { showTitle: false }, render: renderOptionalText },
       { title: 'PMO批注', key: 'pmo_comment', dataIndex: 'pmo_comment', width: 180, ellipsis: { showTitle: false }, render: renderOptionalText },
-      { title: '操作', key: 'actions', fixed: 'right', width: 150, render: (_, row) => <Space size={12}>
+      { title: '操作', key: 'actions', fixed: 'right', width: 136, render: (_, row) => <Space size={12}>
         <Button type="link" onClick={() => open(row)}>详情</Button>
         {(row.id != null ? row.can_edit : row.confirmation_status === 'UNSUBMITTED' && row.can_create) &&
           <Button type="link" onClick={() => setEditing(row)}>{row.id != null ? '修改周报' : '填写周报'}</Button>}
       </Space> },
     ];
+  const visibleColumns = columns.filter(column => ['project', 'week', 'actions'].includes(String(column.key)) || selectedColumns.includes(String(column.key)));
+  const scrollX = visibleColumns.reduce((sum, column) => sum + (typeof column.width === 'number' ? column.width : 150), 0);
   return <div ref={root} className="weekly-report-groups"><div className="weekly-list-controls"><Segmented<Mode> aria-label="周报状态" value={mode} onChange={changeMode} options={[{ value: 'ALL', label: '全部' }, { value: 'CONFIRMED', label: '已提交' }, { value: 'UNSUBMITTED', label: '未提交' }, { value: 'FAILED', label: '数据或计算异常' }]} /></div>
     <ReportListSection label="详细周报">
-    <div className="weekly-report-toolbar"><Space wrap><div className="weekly-list-title"><h3>{{ ALL: '全部周报', CONFIRMED: '已提交周报', UNSUBMITTED: '未提交周报', FAILED: '数据或计算异常周报' }[mode]}</h3><span>共 {state.data?.total ?? '—'} 份周报</span></div><Input aria-label="搜索周报项目" placeholder="项目、经理、业务周或#编号" allowClear value={search} onChange={event => changeSearch(event.target.value)} />{hasActiveFilters && <Button onClick={clearFilters}>清除条件</Button>}</Space><Space><Dropdown trigger={['click']} popupRender={() => <div className="weekly-column-picker"><p>项目、业务周和操作始终显示</p><Checkbox.Group options={optionalColumns.map(([value, label]) => ({ value, label }))} value={selectedColumns} onChange={changeColumns} /></div>}><Button>显示列</Button></Dropdown><Button onClick={state.reload}>刷新周报</Button></Space></div>
+    <div className="weekly-report-toolbar"><Space wrap><div className="weekly-list-title"><h3>{{ ALL: '全部周报', CONFIRMED: '已提交周报', UNSUBMITTED: '未提交周报', FAILED: '数据或计算异常周报' }[mode]}</h3><span>共 {state.data?.total ?? '—'} 份周报</span></div><Input aria-label="搜索周报项目" placeholder="项目、经理、业务周或#编号" allowClear value={searchDraft} onChange={event => setSearchDraft(event.target.value)} onClear={() => { setSearchDraft(''); commitSearch(''); }} onPressEnter={() => { const trimmed = searchDraft.trim(); setSearchDraft(trimmed); commitSearch(trimmed); }} />{hasActiveFilters && <Button onClick={clearFilters}>清除条件</Button>}</Space><Space><Dropdown trigger={['click']} popupRender={() => <div className="weekly-column-picker"><p>项目、业务周和操作始终显示</p><Checkbox.Group options={optionalColumns.map(([value, label]) => ({ value, label }))} value={selectedColumns} onChange={changeColumns} /></div>}><Button>显示列</Button></Dropdown><Button onClick={state.reload}>刷新周报</Button></Space></div>
     {state.data && <WeeklyRefreshWarning error={state.error} />}
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<DisplayRow> sticky rowKey={reportRowKey} dataSource={rows}
       expandable={{ childrenColumnName: 'history', expandIcon: () => null, indentSize: 0,
         expandedRowKeys: rows.filter(row => expandedProjects.includes(row.project_id)).map(reportRowKey) }}
-      rowClassName={row => row.historicalPm ? 'weekly-history-row' : ''} loading={state.loading} scroll={{ x: 1600 }} size="small" pagination={{ current: currentPage, pageSize, total, showSizeChanger: false, onChange: page => changeOffset((page - 1) * pageSize), showTotal: total => hasHistory ? `共 ${total} 个项目` : `共 ${total} 份` }} columns={columns.filter(column => ['project', 'week', 'actions'].includes(String(column.key)) || selectedColumns.includes(String(column.key)))} />}
+      rowClassName={row => row.historicalPm ? 'weekly-history-row' : ''} loading={state.loading} scroll={{ x: scrollX }} size="small" pagination={{ current: currentPage, pageSize, total, showSizeChanger: false, onChange: page => changeOffset((page - 1) * pageSize), showTotal: total => hasHistory ? `共 ${total} 个项目` : `共 ${total} 份` }} columns={visibleColumns} />}
     {editing && <WeeklySupplementDrawer
       projectId={editing.project_id} projectName={editing.project_name}
       {...(editing.id != null ? { report: editing } : { preview: editing })}

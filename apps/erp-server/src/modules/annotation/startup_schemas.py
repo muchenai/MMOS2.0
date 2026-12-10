@@ -59,6 +59,7 @@ class InvoiceWorkMemberOut(Schema):
     field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     billing_request_id: int
     batch_id: int | None = None
+    project_id: int | None = None
     project_code: str | None = None
     project_name: str | None = None
     acceptance_no: str | None = None

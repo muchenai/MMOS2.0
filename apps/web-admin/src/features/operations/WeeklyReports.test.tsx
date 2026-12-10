@@ -26,7 +26,7 @@ const report = {
   inclusion_reasons: [], scope_issues: [],
   id: 1, project_id: 7, project_name: '甲项目', project_code: 'P07', pm_id: 3, pm_name: '张经理',
   week_start: '2026-10-23', week_end: '2026-10-29', first_submitted_at: '2026-10-26T08:00:00Z', updated_at: '2026-10-26T08:00:00Z',
-  version: 1, comment_version: 0, checked_quantity: '12.3400000000001', subsidy: '0', extra_cost: '-2.5', deviation: '无偏差', measures: '持续核对',
+  version: 1, comment_version: 0, checked_quantity: '12.3400000000001', subsidy: '0', extra_cost: '2.5', deviation: '无偏差', measures: '持续核对',
   plan_quantity: null, staffing_plan: '', remarks: '', pmo_comment: '', can_edit: true, can_comment: false,
   confirmation_status: 'CONFIRMED', calculation_status: 'PENDING', computed_at: null, input_version: 1, calculated_version: 0, baseline_version: 'MMOS1.0-WEEKLY-20261023-V1',
   automatic_quantity: null, output_value: null, total_cost: null, profit: null, profit_margin: null,
@@ -110,11 +110,36 @@ it('preserves blank inputs and exact numeric strings on submit', async () => {
   expect(mocks.create).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText('核对有效量（选填）'), { target: { value: '12.3400000000001' } });
   fireEvent.change(screen.getByLabelText('项目补贴（元）'), { target: { value: '0' } });
+  fireEvent.change(screen.getByLabelText('额外成本（元）'), { target: { value: '2.5' } });
+  fireEvent.change(screen.getByLabelText('关键偏差'), { target: { value: '无偏差' } });
+  fireEvent.change(screen.getByLabelText('应对措施'), { target: { value: '持续核对' } });
+  fireEvent.click(screen.getByRole('button', { name: '提交周报' }));
+  await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ checked_quantity: '12.3400000000001', subsidy: '0', extra_cost: '2.5', plan_quantity: null })));
+});
+
+it('rejects negative numbers and scientific notation in weekly supplement numeric inputs', async () => {
+  render(<AppProviders><WeeklySupplementDrawer projectId={7} onClose={vi.fn()} onSaved={vi.fn()} /></AppProviders>);
+  fireEvent.change(screen.getByLabelText('核对有效量（选填）'), { target: { value: '1e5' } });
   fireEvent.change(screen.getByLabelText('额外成本（元）'), { target: { value: '-2.5' } });
   fireEvent.change(screen.getByLabelText('关键偏差'), { target: { value: '无偏差' } });
   fireEvent.change(screen.getByLabelText('应对措施'), { target: { value: '持续核对' } });
   fireEvent.click(screen.getByRole('button', { name: '提交周报' }));
-  await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ checked_quantity: '12.3400000000001', subsidy: '0', extra_cost: '-2.5', plan_quantity: null })));
+  expect((await screen.findAllByText('请输入非负十进制数值')).length).toBeGreaterThanOrEqual(2);
+  expect(mocks.create).not.toHaveBeenCalled();
+});
+
+it('clears the 409 conflict alert after reading the latest version and formats dates consistently', async () => {
+  mocks.update.mockRejectedValueOnce(new ApiError(409, '周报已被修改'));
+  mocks.detail.mockResolvedValueOnce({ ...report, version: 2 });
+  render(<AppProviders><WeeklySupplementDrawer projectId={7} report={report} onClose={vi.fn()} onSaved={vi.fn()} /></AppProviders>);
+  expect(screen.getByText('2026-10-26 16:00')).toBeInTheDocument();
+  expect(screen.queryByText(/2026\/10\/26/)).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('补充备注'), { target: { value: '保留我的输入' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存修改' }));
+  await screen.findByText(/周报已被修改/);
+  fireEvent.click(screen.getByRole('button', { name: '读取最新版本并保留输入' }));
+  await waitFor(() => expect(screen.queryByText(/周报已被修改/)).not.toBeInTheDocument());
+  expect(screen.getByLabelText('补充备注')).toHaveValue('保留我的输入');
 });
 
 it('sends the explicit current business week when creating from a project selection', async () => {
@@ -911,4 +936,27 @@ it('returns from weekly report detail and preview to their real navigation origi
     </AppProviders>,
   );
   expect(await screen.findByRole('tab', { name: '财务与记录' })).toHaveAttribute('aria-selected', 'true');
+});
+
+it('renders pure dash without unit suffixes for empty quantities and ignores whitespace-only search', async () => {
+  mocks.list.mockResolvedValue({ items: [{ ...report, automatic_quantity: null, reference_unit: '小时', quantity_unit: '小时' }], total: 1 });
+  render(<AppProviders><WeeklyReportList navigate={vi.fn()} /></AppProviders>);
+  const row = (await screen.findByText('甲项目')).closest('tr')!;
+  expect(row.textContent).not.toContain('— 小时');
+  const initialCalls = mocks.list.mock.calls.length;
+  vi.useFakeTimers();
+  try {
+    fireEvent.change(screen.getByLabelText('搜索周报项目'), { target: { value: '   ' } });
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    expect(mocks.list).toHaveBeenCalledTimes(initialCalls);
+    expect(screen.queryByRole('button', { name: '清除条件' })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('搜索周报项目'), { target: { value: '  甲' } });
+    fireEvent.change(screen.getByLabelText('搜索周报项目'), { target: { value: '  甲项目  ' } });
+    expect(mocks.list).toHaveBeenCalledTimes(initialCalls);
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    expect(mocks.list).toHaveBeenCalledTimes(initialCalls + 1);
+    expect(mocks.list).toHaveBeenLastCalledWith(expect.objectContaining({ search: '甲项目' }), expect.any(AbortSignal));
+  } finally {
+    vi.useRealTimers();
+  }
 });

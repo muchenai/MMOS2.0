@@ -11,7 +11,8 @@
 .todo-secondary-tabs > .ant-tabs-nav::before { border-bottom: 0; }
 .todo-secondary-tabs .ant-tabs-tab { padding: 10px 0 6px; font-size: 13px; }
 .todo-secondary-tabs .ant-tabs-ink-bar { display: none; }
-.todo-list-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 46px; font-size: 13px; color: var(--mmos-muted); }
+.todo-list-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; min-height: 46px; padding-block: 6px; font-size: 13px; color: var(--mmos-muted); }
+.todo-toolbar-filters { margin-left: auto; }
 .todo-total { padding-left: 16px; color: var(--mmos-text); font-variant-numeric: tabular-nums; }
 .todo-table .ant-table-thead > tr > th { color: var(--mmos-muted); font-size: 12px; font-weight: 500; }
 .todo-table .ant-table-tbody > tr > td { padding-top: 10px; padding-bottom: 10px; vertical-align: middle; }

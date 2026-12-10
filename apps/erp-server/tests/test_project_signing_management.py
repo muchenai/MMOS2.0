@@ -502,3 +502,13 @@ def test_approved_quote_pricing_is_hidden_without_quotation_permission(signing):
     grant_operation(ctx.person, "annotation.view_quotation", "self", effect="deny")
     hidden = services.project_detail(ctx.actor, ctx.project.pk)
     assert hidden["quotation_summary"] is None
+
+
+def test_signing_todos_supports_keyword_search(signing):
+    ctx = signing
+    services.ensure_project_signing(ctx.project)
+    matched = services.signing_todos(ctx.other, search=ctx.project.project_code)
+    assert matched["count"] == 1
+    assert matched["items"][0]["project_id"] == ctx.project.pk
+    missed = services.signing_todos(ctx.other, search="不存在的关键词XYZ")
+    assert missed["count"] == 0

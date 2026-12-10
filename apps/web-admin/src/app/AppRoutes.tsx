@@ -135,7 +135,7 @@ export function AppRoutes({
   }
   if (/^\/todos(?:\/|$)/.test(path)) return <TodoPage
     path={path} navigate={navigate}
-    canManageSigning={capabilities?.can_manage_project_signing === true}
+    canManageSigning={capabilities ? capabilities.can_manage_project_signing === true : undefined}
     canViewInvoiceTasks={capabilities ? financeAllowed(capabilities) && hasBusinessAccess(capabilities, "annotation.view_project") && hasBusinessAccess(capabilities, "annotation.view_settlement_invoice") && capabilities.finance_fields?.invoice?.status?.read === "full" : undefined}
     canSearchInvoiceTasks={canSearchInvoiceFields(capabilities?.finance_fields?.invoice)}
     permissionsLoading={capabilitiesLoading}

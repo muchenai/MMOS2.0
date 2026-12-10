@@ -156,6 +156,7 @@ def single_billing_work_evidence(request, *, allocation=_UNFETCHED_ALLOCATION):
                 "company_current_status": customer.status if customer else None,
                 "billing_request_id": request.pk,
                 "batch_id": request.batch_id,
+                "project_id": request.project_id,
                 "project_code": request.project_code,
                 "project_name": request.project_name,
                 "acceptance_no": request.acceptance_no,

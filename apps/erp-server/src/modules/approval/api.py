@@ -90,6 +90,7 @@ class TodoCount(Schema):
 class TodoCountSummary(Schema):
     count: int
     approval: int = 0
+    invoice: int = 0
     operating: int = 0
     project_work: int = 0
     signing: int = 0
@@ -158,13 +159,21 @@ def todos(
     tab: Literal["PENDING", "HANDLED", "INITIATED"] = "PENDING",
     offset: Offset = 0,
     limit: Limit = 50,
+    search: str = "",
+    task_type: str = "",
 ):
-    return services.todos(request.auth, tab=tab, offset=offset, limit=limit)
+    return services.todos(
+        request.auth, tab=tab, offset=offset, limit=limit, search=search, task_type=task_type
+    )
 
 
 @router.get("pending-inbox", response={200: PendingInboxPage, **ERRORS})
-def pending_inbox(request, offset: Offset = 0, limit: Limit = 50):
-    return services.pending_inbox(request.auth, offset=offset, limit=limit)
+def pending_inbox(
+    request, offset: Offset = 0, limit: Limit = 50, search: str = "", task_type: str = ""
+):
+    return services.pending_inbox(
+        request.auth, offset=offset, limit=limit, search=search, task_type=task_type
+    )
 
 
 @router.get("todos/count", response={200: TodoCount, **ERRORS})
@@ -189,6 +198,7 @@ class ProjectManagerTodoOut(Schema):
     created_at: datetime
     status: str
     can_review: Literal[False]
+    target_url: str = ""
 
 
 class ProjectManagerTodoPage(Schema):

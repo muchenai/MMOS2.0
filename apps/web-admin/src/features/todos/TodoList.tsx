@@ -1,5 +1,5 @@
-import { useCallback, useEffect } from "react";
-import { Alert, Button, Empty, Segmented, Table, Tabs, Tag } from "antd";
+import { useCallback, useEffect, useState } from "react";
+import { Alert, Button, Empty, Segmented, Select, Space, Table, Tabs, Tag } from "antd";
 import { ReloadOutlined } from "@ant-design/icons";
 import { EntityListPage, clickableRow } from "@mmos/ui";
 import { TODO_CHANGED, todoApi, type TodoTab } from "./api";
@@ -9,6 +9,7 @@ import { ResourceState } from "../projects/ResourceState";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { personName } from "../../shared/presentation/personName";
+import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
 import { updateFinanceQuery } from "../../shared/navigation/financeNavigation";
 import { ProjectSigningTodos } from "./ProjectSigningTodos";
 import { ProjectWorkItems } from "./ProjectWorkItems";
@@ -28,8 +29,20 @@ const types: Record<string, string> = {
   HR_PROJECT_TRAINING: "项目培训评定",
   HR_ONBOARDING_FOLLOWUP: "入职跟进",
 };
+const pendingExtraTypes: { value: string; label: string }[] = [
+  { value: "PENDING_QUOTATION", label: "待报价" },
+  { value: "PERSONNEL_CONFIRM", label: "人员调配待确认" },
+  { value: "PERSONNEL_BACKFILL", label: "实际用人待补办" },
+  { value: "PERSONNEL_RETURN", label: "短期使用待归还" },
+];
 const descriptions: Record<TodoTab, string> = {
   PENDING: "需要你审核或处理的事项", HANDLED: "查看处理结果与审核记录", INITIATED: "跟踪你提交的申请进度",
+};
+
+const DENIED_CATEGORY_MESSAGES: Record<"INVOICE" | "OPERATING" | "SIGNING", string> = {
+  INVOICE: "当前账号无法查看待开票。请核对财务入口、项目与发票查看权限，以及发票状态字段的完整查看权限。",
+  OPERATING: "当前账号无法查看经营核对。请核对经营周报查看及填报/批注权限。",
+  SIGNING: "当前账号无法查看签单待办。请核对项目签单管理权限。",
 };
 
 type InboxItem = Schema['PendingInboxItem'];
@@ -43,14 +56,17 @@ const inboxAction: Record<Exclude<InboxItem['kind'], 'APPROVAL'>, string> = {
 function ApprovalList({ tab, navigate }: { tab: TodoTab; navigate: (path: string) => void }) {
   const paging = useTodoPagination(`approval.${tab}`);
   const { offset, pageSize, pagination } = paging;
+  const [search, setSearch] = useState("");
+  const [taskType, setTaskType] = useState<string>("");
   const state = useResource(useCallback(async (signal: AbortSignal): Promise<{ count: number; items: InboxItem[] }> => {
-    if (tab === 'PENDING') return todoApi.pendingInbox(offset, pageSize, signal);
-    const page = await todoApi.list(tab, offset, signal, pageSize);
+    const filters = { search: search || undefined, task_type: taskType || undefined };
+    if (tab === 'PENDING') return todoApi.pendingInbox(offset, pageSize, signal, filters);
+    const page = await todoApi.list(tab, offset, signal, pageSize, filters);
     return { count: page.count, items: page.items.map(approval => ({
       key: `APPROVAL:${approval.id}`, kind: 'APPROVAL', target_url: `/todos/${approval.id}`,
       title: approval.title, created_at: approval.created_at, approval, project_name: '', person_name: '',
     })) };
-  }, [tab, offset, pageSize]), { refreshOnPermissionsChanged: true });
+  }, [tab, offset, pageSize, search, taskType]), { refreshOnPermissionsChanged: true });
   const { reload } = state;
   useEffect(() => {
     if (tab !== 'PENDING') return;
@@ -58,13 +74,47 @@ function ApprovalList({ tab, navigate }: { tab: TodoTab; navigate: (path: string
     return () => window.removeEventListener(TODO_CHANGED, reload);
   }, [tab, reload]);
   useTodoPageRange(state.data?.count, paging);
+  const typeOptions = [
+    ...Object.entries(types).map(([value, label]) => ({ value, label })),
+    ...(tab === 'PENDING' ? pendingExtraTypes : []),
+  ];
+  const hasFilters = search !== "" || taskType !== "";
+  const resetFilters = () => {
+    setSearch("");
+    setTaskType("");
+    pagination.onChange(1, pageSize);
+  };
   return <>
-    <div className="todo-list-toolbar"><span>{descriptions[tab]}{state.data && <span className="todo-total">共 {state.data.count} 项</span>}</span><Button type="text" icon={<ReloadOutlined />} onClick={state.reload} disabled={state.loading}>刷新</Button></div>
+    <div className="todo-list-toolbar">
+      <span>{descriptions[tab]}{state.data && <span className="todo-total">共 {state.data.count} 项</span>}</span>
+      <Space wrap className="todo-toolbar-filters">
+        <ControlledSearchInput
+          value={search}
+          aria-label="搜索审批待办"
+          placeholder="搜索事项、客户或人员"
+          style={{ width: 220 }}
+          onSearch={next => { setSearch(next); pagination.onChange(1, pageSize); }}
+        />
+        <Select
+          aria-label="筛选审批事项类型"
+          placeholder="全部类型"
+          allowClear
+          showSearch
+          optionFilterProp="label"
+          style={{ width: 168 }}
+          value={taskType || undefined}
+          options={typeOptions}
+          onChange={value => { setTaskType(value ?? ""); pagination.onChange(1, pageSize); }}
+        />
+        {hasFilters && <Button onClick={resetFilters}>清除条件</Button>}
+        <Button type="text" icon={<ReloadOutlined />} onClick={state.reload} disabled={state.loading}>刷新</Button>
+      </Space>
+    </div>
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table
       className="todo-table" rowKey="key" size="middle" tableLayout="fixed"
       dataSource={state.data.items} onRow={row => clickableRow(() => navigate(row.target_url))}
       scroll={{ x: tab === "PENDING" ? 660 : 780 }}
-      locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={tab === "PENDING" ? "当前没有需要你处理的事项" : tab === "HANDLED" ? "暂无已处理记录" : "暂无发起记录"} /> }}
+      locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={hasFilters ? "没有符合筛选条件的事项" : tab === "PENDING" ? "当前没有需要你处理的事项" : tab === "HANDLED" ? "暂无已处理记录" : "暂无发起记录"} /> }}
       pagination={{ ...pagination, total: state.data.count }}
       columns={[
         { title: "事项", key: "subject", render: (_, { title, approval, project_name, reason_label, period_summary, hours_summary }) => <div className="todo-subject">
@@ -111,17 +161,20 @@ export type TodoListProps = {
   permissionsLoading?: boolean;
 };
 
-export function TodoList({ navigate, canManageSigning = false, canViewInvoiceTasks, canSearchInvoiceTasks = false, canProcessInvoices = false, permissionsLoading }: TodoListProps) {
+export function TodoList({ navigate, canManageSigning, canViewInvoiceTasks, canSearchInvoiceTasks = false, canProcessInvoices = false, permissionsLoading }: TodoListProps) {
   const permissions = useResource(useCallback((signal: AbortSignal) => operatingTodoApi.capabilities(signal), []), { refreshOnPermissionsChanged: true });
   const caps = permissions.data;
   const canOperate = !!caps?.can_view && !(caps.is_finance && !(caps.can_submit || caps.can_comment));
   const canSupervise = canOperate && !!caps?.can_supervise;
+  const canOperateResolved = permissions.loading ? undefined : canOperate;
+  const canManageSigningResolved = permissionsLoading ? undefined : Boolean(canManageSigning);
   const hasExplicitCategory = readExplicitTodoCategory() !== null;
   const [scope, setScope] = useTodoChoice('scope', 'mine', ['mine', 'managers'], undefined, { forceInitial: hasExplicitCategory });
   const [managerTab, setManagerTab] = useTodoChoice('supervision', 'operating', ['operating', 'business']);
   const [category, setCategory] = useTodoChoice<TodoCategory>('category', 'APPROVAL', TODO_CATEGORIES, 'todo_category');
   const [tab, setTab] = useTodoChoice<TodoTab>('approval', 'PENDING', ['PENDING', 'HANDLED', 'INITIATED']);
-  const [work, setWork] = useTodoChoice('work', 'ALL', ['ALL', 'STARTUP']);
+  const [work, setWork] = useTodoChoice<'PENDING' | 'ALL' | 'STARTUP'>('work', 'PENDING', ['PENDING', 'ALL', 'STARTUP']);
+  const [deniedCategory, setDeniedCategory] = useState<'INVOICE' | 'OPERATING' | 'SIGNING' | null>(null);
   useEffect(() => {
     const onPopState = () => {
       if (readExplicitTodoCategory() !== null) setScope('mine');
@@ -130,11 +183,27 @@ export function TodoList({ navigate, canManageSigning = false, canViewInvoiceTas
     return () => window.removeEventListener('popstate', onPopState);
   }, [setScope]);
   const changeCategory = useCallback((next: TodoCategory) => {
+    setDeniedCategory(null);
     if (next !== 'INVOICE') {
       updateFinanceQuery({ invoice_todo_search: undefined, invoice_todo_page: undefined });
     }
     setCategory(next);
   }, [setCategory]);
+  const unauthorizedCategory: 'INVOICE' | 'OPERATING' | 'SIGNING' | null =
+    category === 'INVOICE' && canViewInvoiceTasks === false ? 'INVOICE'
+    : category === 'OPERATING' && canOperateResolved === false ? 'OPERATING'
+    : category === 'SIGNING' && canManageSigningResolved === false ? 'SIGNING'
+    : null;
+  if (unauthorizedCategory && deniedCategory !== unauthorizedCategory) {
+    setDeniedCategory(unauthorizedCategory);
+  }
+  useEffect(() => {
+    if (!unauthorizedCategory) return;
+    if (unauthorizedCategory === 'INVOICE') {
+      updateFinanceQuery({ invoice_todo_search: undefined, invoice_todo_page: undefined });
+    }
+    setCategory('APPROVAL');
+  }, [unauthorizedCategory, setCategory]);
   const active = (category === 'SIGNING' && !canManageSigning) || (category === 'OPERATING' && !canOperate) || (category === 'INVOICE' && !canViewInvoiceTasks) ? 'APPROVAL' : category;
   const supervising = scope === 'managers' && canSupervise && active !== 'INVOICE';
   const loadSummary = !supervising;
@@ -153,14 +222,20 @@ export function TodoList({ navigate, canManageSigning = false, canViewInvoiceTas
   }, [loadSummary, reloadSummary]);
   const summary = summaryState.data;
   const hasSummaryCounts = !!summary && typeof summary.approval === 'number';
+  const shownDenied = unauthorizedCategory ?? deniedCategory;
   return <div className="todo-center"><EntityListPage title="待办中心" showHeader={false}>
-    {category === 'INVOICE' && canViewInvoiceTasks === false && <Alert type="info" showIcon title="当前账号无法查看待开票。请核对财务入口、项目与发票查看权限，以及发票状态字段的完整查看权限。" />}
+    {shownDenied && <Alert type="info" showIcon closable onClose={() => setDeniedCategory(null)} title={DENIED_CATEGORY_MESSAGES[shownDenied]} style={{ marginBottom: 12 }} />}
     {hasSummaryCounts && !supervising && (
       <div className="todo-distribution" role="region" aria-label="待办分类分布">
         <span className="todo-distribution-total">当前待办共 {summary.count} 项：</span>
         <Button type={active === 'APPROVAL' ? 'primary' : 'default'} size="small" onClick={() => changeCategory('APPROVAL')}>
           审批待办 {summary.approval}
         </Button>
+        {canViewInvoiceTasks && (
+          <Button type={active === 'INVOICE' ? 'primary' : 'default'} size="small" onClick={() => changeCategory('INVOICE')}>
+            待开票 {summary.invoice ?? 0}
+          </Button>
+        )}
         {canOperate && (
           <Button type={active === 'OPERATING' ? 'primary' : 'default'} size="small" onClick={() => changeCategory('OPERATING')}>
             经营核对 {summary.operating}
@@ -209,7 +284,7 @@ export function TodoList({ navigate, canManageSigning = false, canViewInvoiceTas
       {active === 'APPROVAL' && <><Tabs className="todo-secondary-tabs" activeKey={tab} onChange={value => setTab(value as TodoTab)} items={[{ key: 'PENDING', label: '待我处理' }, { key: 'HANDLED', label: '我已处理' }, { key: 'INITIATED', label: '我发起的' }]} /><ApprovalList key={tab} tab={tab} navigate={navigate} /></>}
       {active === 'INVOICE' && <InvoiceTodos key={canSearchInvoiceTasks ? 'search' : 'browse'} navigate={navigate} canSearch={canSearchInvoiceTasks} canProcess={canProcessInvoices} permissionsLoading={permissionsLoading} />}
       {active === 'OPERATING' && <OperatingIssues navigate={navigate} compact />}
-      {active === 'PROJECT_WORK' && <><Tabs className="todo-secondary-tabs" activeKey={work} onChange={value => setWork(value as typeof work)} items={[{ key: 'ALL', label: '全部事项' }, { key: 'STARTUP', label: '项目资料待办' }]} /><ProjectWorkItems key={work} pendingStartup={work === 'STARTUP'} navigate={navigate} compact /></>}
+      {active === 'PROJECT_WORK' && <><Tabs className="todo-secondary-tabs" activeKey={work} onChange={value => setWork(value as typeof work)} items={[{ key: 'PENDING', label: '待处理事项' }, { key: 'ALL', label: '全部事项' }, { key: 'STARTUP', label: '项目资料待办' }]} /><ProjectWorkItems key={work} mode={work} navigate={navigate} compact /></>}
       {active === 'SIGNING' && <ProjectSigningTodos navigate={navigate} />}
     </>}
   </EntityListPage></div>;

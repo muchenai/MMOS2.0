@@ -675,7 +675,7 @@ def record_contract_renewal_employee_decision(
 
 
 def record_contract_renewal_pm_decision(
-    actor, renewal_id, *, decision, expected_round, expected_version
+    actor, renewal_id, *, decision, expected_round, expected_version, reason=""
 ):
     """Record the current manager's decision for the employee-approved round."""
     manager_id = iam.active_person_id(actor)
@@ -717,6 +717,7 @@ def record_contract_renewal_pm_decision(
         from .renewal_discovery import verify_discovered_renewal
 
         verify_discovered_renewal(record, person)
+        reason_text = str(reason or "").strip()
         updated = {
             **details,
             "record_version": _version(details) + 1,
@@ -725,6 +726,7 @@ def record_contract_renewal_pm_decision(
             "pm_decided_by": actor.pk,
             "pm_name": Person.objects.get(pk=manager_id).name,
             "pm_decided_at": timezone.now().isoformat(),
+            **({"pm_decision_reason": reason_text} if reason_text else {}),
             "decision": value,
             "stage": "待发放合同" if decision == "approve" else "不续签",
             "stage_entered_at": timezone.now().isoformat(),
@@ -743,8 +745,12 @@ def record_contract_renewal_pm_decision(
             object_type="contract_renewal",
             object_id=record.pk,
             before={"stage": current_stage},
-            after={"stage": updated["stage"], "decision": value, "pm_person_id": manager_id},
-            reason="当前归属PM提交续签决定",
+            after={
+                "stage": updated["stage"],
+                "decision": value,
+                "pm_person_id": manager_id,
+            },
+            reason=reason_text or "当前归属PM提交续签决定",
         )
         from modules.approval import services as approval_services
 

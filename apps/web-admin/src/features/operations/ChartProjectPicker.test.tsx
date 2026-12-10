@@ -39,4 +39,20 @@ describe('独立图表项目选择', () => {
     expect(screen.getByRole('button', { name: /应\s*用/ })).toBeDisabled();
     expect(screen.getByText('最多选择 1 个项目，当前已选 2 个')).toBeInTheDocument();
   });
+  it('搜索忽略大小写和首尾空格，且候选超上限时禁用全选当前候选并提示筛选', () => {
+    const many = [
+      { id: 1, name: '项目一', code: 'C001', pm_id: 1, pm_name: '经理甲' },
+      { id: 2, name: '项目二', code: 'C002', pm_id: 2, pm_name: '经理乙' },
+      { id: 3, name: '项目三', code: 'D003', pm_id: 2, pm_name: '经理乙' },
+    ];
+    render(<ChartProjectPicker title="金额项目" projects={many} selected={[]} limit={2} onApply={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.getByRole('button', { name: '全选当前候选' })).toBeDisabled();
+    expect(screen.getByText(/当前候选共 3 个.*超过 2 个上限/)).toBeInTheDocument();
+    const search = screen.getByLabelText('搜索图表项目');
+    fireEvent.change(search, { target: { value: '  c001  ' } });
+    expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+    expect(screen.getByRole('checkbox', { name: /项目一/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '全选当前候选' })).toBeEnabled();
+    expect(screen.getByRole('combobox', { name: '筛选项目经理' })).toBeInTheDocument();
+  });
 });

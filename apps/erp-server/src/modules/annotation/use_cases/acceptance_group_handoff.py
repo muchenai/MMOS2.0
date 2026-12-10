@@ -47,6 +47,7 @@ def group_work_evidence(group, *, requests=None, confirmed=None):
             "company_current_status": subjects[row.pk][0].status if subjects[row.pk][0] else None,
             "billing_request_id": row.pk,
             "batch_id": row.batch_id,
+            "project_id": row.project_id,
             "project_code": row.project_code,
             "project_name": row.project_name,
             "acceptance_no": row.acceptance_no,

@@ -274,3 +274,49 @@ it("displays REJECTED and CANCELED/CANCELLED handled todos in Chinese instead of
   expect(screen.getAllByText("已取消")).toHaveLength(2);
   expect(screen.queryByText("未知状态")).not.toBeInTheDocument();
 });
+
+it("includes invoice count in the top distribution bar and supports approval search & type filter", async () => {
+  get.mockImplementation(async (path: string) => {
+    if (path.endsWith("/count-summary")) {
+      return ok({
+        count: 9,
+        approval: 3,
+        operating: 0,
+        project_work: 2,
+        signing: 0,
+        invoice: 4,
+        personnel_confirm: 0,
+        personnel_backfill: 0,
+        personnel_return: 0,
+        personnel_coordination: 0,
+      });
+    }
+    if (path.endsWith("/pending-inbox")) return ok({ count: 1, items: [pendingApproval(row)] });
+    return ok({ count: 0, items: [] });
+  });
+  render(<TodoList navigate={vi.fn()} canViewInvoiceTasks canSearchInvoiceTasks />);
+  expect(await screen.findByText(/当前待办共 9 项/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "待开票 4" })).toBeVisible();
+  const searchBox = screen.getByRole("searchbox", { name: "搜索审批待办" });
+  fireEvent.change(searchBox, { target: { value: "  语音项目  " } });
+  fireEvent.keyDown(searchBox, { key: "Enter", code: "Enter" });
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith("/api/v1/approvals/pending-inbox", expect.objectContaining({
+    params: { query: { offset: 0, limit: 10, search: "语音项目" } },
+  })));
+});
+
+it.each([
+  ["OPERATING", "当前账号无法查看经营核对。请核对经营周报查看及填报/批注权限。"],
+  ["SIGNING", "当前账号无法查看签单待办。请核对项目签单管理权限。"],
+] as const)("shows an explicit permission notice and cleans URL when unauthorized user visits ?todo_category=%s", async (category, message) => {
+  window.history.replaceState(null, "", `/todos?todo_category=${category}`);
+  get.mockImplementation(async (path: string) => {
+    if (path.endsWith("capabilities")) return ok({ can_view: false, can_submit: false, can_comment: false, can_supervise: false, is_finance: true });
+    if (path.endsWith("/pending-inbox")) return ok({ count: 1, items: [pendingApproval(row)] });
+    return ok({ count: 0, items: [] });
+  });
+  render(<TodoList navigate={vi.fn()} canManageSigning={false} />);
+  expect(await screen.findByText(message)).toBeVisible();
+  expect(screen.getByRole("tab", { name: "审批待办" })).toHaveAttribute("aria-selected", "true");
+  await waitFor(() => expect(new URLSearchParams(window.location.search).get("todo_category")).toBeNull());
+});

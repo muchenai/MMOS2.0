@@ -83,8 +83,34 @@ it("renders and reviews a PM renewal todo", async () => {
   expect((await screen.findAllByText(/测试员工/)).length).toBeGreaterThan(0);
   expect(screen.getByText("距到期 30 天 · 收件人 当前PM")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "同意续签" }));
+  expect(post).not.toHaveBeenCalled();
+  const dialog = await screen.findByRole("dialog", { name: "确认同意续签" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "确认同意续签" }));
   await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/approvals/todos/{task_id}/review", expect.objectContaining({
     body: { version: 2, decision: "APPROVE", reason: "" },
+  })));
+});
+
+it("requires confirmation and supports reason when rejecting a PM renewal todo", async () => {
+  get.mockResolvedValue(ok({
+    ...task,
+    type: "HR_CONTRACT_RENEWAL",
+    title: "续签确认：测试员工",
+    renewal_id: 11,
+    renewal: {
+      id: 11, person_id: 7, person_name: "测试员工", employee_no: "MCE-007", employee_type: "在校实习生",
+      round_no: 1, version: 2, stage: "待PM确认", original_ends_on: "2026-12-15", renewal_starts_on: "2026-12-16",
+      renewal_ends_on: "2027-03-15", employee_decision: "同意续签", missing_items: [], history: [], reminders: [],
+    },
+  }));
+  render(<TodoPage path="/todos/5" navigate={vi.fn()} />);
+  await screen.findByRole("button", { name: "不续签" });
+  fireEvent.click(screen.getByRole("button", { name: "不续签" }));
+  const dialog = await screen.findByRole("dialog", { name: "确认不续签" });
+  fireEvent.change(within(dialog).getByLabelText("不续签原因（选填）"), { target: { value: "  项目周期结束  " } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "确认不续签" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/approvals/todos/{task_id}/review", expect.objectContaining({
+    body: { version: 2, decision: "RETURN", reason: "项目周期结束" },
   })));
 });
 
@@ -296,6 +322,15 @@ it('reviews output backfill immutable dates without generic project access and r
   fireEvent.change(screen.getByLabelText('处理原因'), { target: { value: '审核通过' } });
   fireEvent.click(screen.getByRole('button', { name: '通过补采' }));
   await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/approvals/todos/{task_id}/review', expect.objectContaining({ body: { version: 4, decision: 'APPROVE', reason: '审核通过' } })));
+});
+
+it('surfaces backend 409/422 error message on output backfill review instead of swallowing it', async () => {
+  get.mockResolvedValue(ok(outputBackfillFixture));
+  post.mockResolvedValue({ response: new Response(null, { status: 409 }), error: { detail: '补采申请版本已变化，请刷新后重试' } });
+  render(<TodoPage path='/todos/5' navigate={vi.fn()} />);
+  await screen.findByText('2026-09-01 至 2026-09-03');
+  fireEvent.click(screen.getByRole('button', { name: '通过补采' }));
+  expect(await screen.findByText('补采申请版本已变化，请刷新后重试')).toBeVisible();
 });
 
 it("renders handled configured snapshots without fetching the current application", async () => {

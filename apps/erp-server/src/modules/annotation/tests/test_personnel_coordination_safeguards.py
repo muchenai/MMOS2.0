@@ -259,7 +259,9 @@ def test_initialized_project_aggregates_coordination_once_without_daily_nag(
     assert event.payload["case_count"] == 4
     assert event.payload["case_ids"] == [c.pk for c in first_batch]
     notice = event.notices.get(person=pmo)
-    assert f"项目#{f.target.pk} · 有 4 条人员归属待协调" in notice.title
+    assert f.target.project_name in notice.title
+    assert f"项目#{f.target.pk}" not in notice.title
+    assert "有 4 条人员归属待协调" in notice.title
     assert notice.target_url == f"/project-people?view=cases&project_id={f.target.pk}"
     assert set(event.notices.values_list("person_id", flat=True)) == {
         pmo.pk,

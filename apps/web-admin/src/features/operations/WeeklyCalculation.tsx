@@ -21,7 +21,9 @@ export function WeeklyMetricAmount({ report, metric }: { report: CalculatedRepor
   const detailMetric = calculationDetail(report)?.metrics.find(item => item.key === metric.key);
   const kind = metric.unit === '元' ? 'money' : metric.unit === '%' ? 'percent' : 'quantity';
   const unit = metric.key === 'automatic_quantity' ? billingUnitLabel(metric.unit) : metric.unit;
-  return <span title={detailMetric ? undefined : metric.issues.join('；')}><MetricAmount metric={detailMetric} fallback={metric.value} kind={kind} />{unit && unit !== '%' && <span className="weekly-note"> {unit}</span>}{!detailMetric && !metric.complete && <span className="weekly-note"> · 待补齐</span>}</span>;
+  const rawValue = detailMetric ? detailMetric.value ?? detailMetric.subtotal : metric.value;
+  const hasValue = formatWeeklyNumber(rawValue, kind) !== '—';
+  return <span title={detailMetric ? undefined : metric.issues.join('；')}><MetricAmount metric={detailMetric} fallback={metric.value} kind={kind} />{hasValue && unit && unit !== '%' && <span className="weekly-note"> {unit}</span>}{!detailMetric && !metric.complete && hasValue && <span className="weekly-note"> · 待补齐</span>}</span>;
 }
 
 function MetricAmount({ metric, fallback, kind = 'money', allowSubtotal = true }: { metric?: CalculationMetric; fallback?: string | null; kind?: 'money' | 'quantity' | 'percent'; allowSubtotal?: boolean }) {
@@ -137,7 +139,13 @@ export function WeeklyCalculationTables({ detail }: { detail: CalculationDetail 
     { title: '来源字段', key: 'cost_source', width: 130, render: (_, row) => <CostQuantitySource row={row} /> },
     { title: '费率生效日期', dataIndex: 'external_rate_date', width: 120, render: (value: string | null, row) => !hasRowRate(row) ? '不适用' : value ?? '—' },
     { title: '外部成本单价', key: 'external_rate', align: 'right', width: 140, render: (_, row) => !hasRowRate(row) ? '不适用' : row.external_rate === null || row.external_rate === undefined ? '待配置' : <Tooltip title={`计算使用原始精度：${row.external_rate} 元/${externalCostUnit(row)}`}><span className="weekly-number">{formatWeeklyNumber(row.external_rate)} 元/{externalCostUnit(row)}</span></Tooltip> },
-    { title: '成本计费数量', key: 'external_cost_quantity', align: 'right', width: 130, render: (_, row) => !hasRowRate(row) ? '不适用' : row.external_cost_quantity === null || row.external_cost_quantity === undefined ? '—' : <span className="weekly-number">{formatWeeklyNumber(row.external_cost_quantity, 'quantity')} {externalCostUnit(row)}</span> },
+    { title: '成本计费数量', key: 'external_cost_quantity', align: 'right', width: 130, render: (_, row) => {
+      if (!hasRowRate(row)) return '不适用';
+      const formatted = formatWeeklyNumber(row.external_cost_quantity, 'quantity');
+      if (formatted === '—') return '—';
+      const unit = externalCostUnit(row);
+      return <span className="weekly-number">{formatted}{unit ? ` ${unit}` : ''}</span>;
+    } },
     { title: '来源表试标成本（元）', dataIndex: 'external_trial_fee', hidden: !externalRows.some(row => row.external_trial_fee != null || row.cost_quantity_field === 'trial_cost' || row.issues.some(issue => issue.code.endsWith(':trial_cost'))), align: 'right', width: 140, render: (value: string | null | undefined) => <span className="weekly-number">{formatWeeklyNumber(value)}</span> },
     { title: '行成本（元）', key: 'cost', align: 'right', width: narrow ? costWidth : 190, fixed: 'right', render: (_, row) => <ExternalLineCost row={row} /> },
     issueColumn,
