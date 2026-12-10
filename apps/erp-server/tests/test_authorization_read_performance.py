@@ -387,3 +387,349 @@ def test_targeted_evaluation_context_skips_unrelated_people_and_bindings(admin, 
     assert _normalize(explanation(super_person, now, super_ctx)) == _normalize(
         explanation(super_person, now, full)
     )
+
+
+def test_authorization_preview_save_and_delete_queries_stay_bounded(admin, settings):
+    from modules.iam.permission_catalog import CATALOG, PERMISSION_CATALOG
+    from modules.iam.use_cases.pending_permissions import pending
+
+    settings.FEISHU_CLIENT_ID = "perf-app"
+    settings.FEISHU_ALLOWED_TENANT_KEYS = ["perf-tenant"]
+    # Unrelated people should never inflate preview queries for targeted grants.
+    for idx in range(25):
+        Person.objects.create(employee_no=f"BOUND-NOISE-{idx}", name=f"无关人员{idx}")
+    targets = [
+        Person.objects.create(employee_no=f"BOUND-T-{idx}", name=f"目标人员{idx}")
+        for idx in range(8)
+    ]
+    grantable = [
+        code for code in CATALOG if not PERMISSION_CATALOG[code].deprecated and not pending(code)
+    ]
+    small_codes = grantable[:5]
+    large_codes = grantable[:45]
+    assert len(large_codes) == 45
+
+    def scope_rows(codes):
+        return [
+            {
+                "permission_code": code,
+                "scope": CATALOG[code][1][0],
+                "department_ids": [],
+                "person_ids": [],
+            }
+            for code in codes
+        ]
+
+    # 1. Creating a role with 5 vs 45 permissions must keep preview/save SQL constant.
+    with CaptureQueriesContext(connection) as small_role_prev_q:
+        small_role_prev = services.authorization_preview(
+            admin,
+            {
+                "kind": "role",
+                "name": "小权限角色",
+                "permission_codes": small_codes,
+                "reason": "性能基线",
+            },
+        )
+    assert small_role_prev["affected_count"] == 0
+    with CaptureQueriesContext(connection) as large_role_prev_q:
+        large_role_prev = services.authorization_preview(
+            admin,
+            {
+                "kind": "role",
+                "name": "大权限角色",
+                "permission_codes": large_codes,
+                "reason": "性能基线",
+            },
+        )
+    assert large_role_prev["affected_count"] == 0
+    assert len(large_role_prev_q) <= len(small_role_prev_q) + 2
+    assert len(large_role_prev_q) <= 35
+
+    with CaptureQueriesContext(connection) as large_role_save_q:
+        role_saved = services.authorization_save(
+            admin,
+            {
+                "kind": "role",
+                "name": "大权限角色",
+                "permission_codes": large_codes,
+                "reason": "性能基线",
+                "preview_token": large_role_prev["preview_token"],
+            },
+        )
+    assert len(large_role_save_q) <= 40
+
+    # 2. Batch person binding: 1 person x 5 scopes vs 7 people x 45 scopes (=315 scopes).
+    small_bind_payload = {
+        "kind": "binding",
+        "role_id": role_saved["id"],
+        "target_type": "person",
+        "person_ids": [targets[0].pk],
+        "scopes": scope_rows(small_codes),
+        "reason": "单人小批量",
+    }
+    with CaptureQueriesContext(connection) as small_bind_prev_q:
+        small_bind_prev = services.authorization_preview(admin, small_bind_payload)
+    with CaptureQueriesContext(connection) as small_bind_save_q:
+        services.authorization_save(
+            admin, {**small_bind_payload, "preview_token": small_bind_prev["preview_token"]}
+        )
+
+    large_bind_payload = {
+        "kind": "binding",
+        "role_id": role_saved["id"],
+        "target_type": "person",
+        "person_ids": [p.pk for p in targets[1:]],
+        "scopes": scope_rows(large_codes),
+        "reason": "多人大批量",
+    }
+    with CaptureQueriesContext(connection) as large_bind_prev_q:
+        large_bind_prev = services.authorization_preview(admin, large_bind_payload)
+    assert len(large_bind_prev_q) <= len(small_bind_prev_q) + 4
+    assert len(large_bind_prev_q) <= 75
+
+    with CaptureQueriesContext(connection) as large_bind_save_q:
+        large_bind_saved = services.authorization_save(
+            admin, {**large_bind_payload, "preview_token": large_bind_prev["preview_token"]}
+        )
+    assert len(large_bind_save_q) <= len(small_bind_save_q) + 4
+    assert len(large_bind_save_q) <= 45
+    assert PermissionScope.objects.filter(binding__role_id=role_saved["id"]).count() == (
+        len(small_codes) + len(targets[1:]) * len(large_codes)
+    )
+
+    # 3. Role sync adding 15 new permissions to all 8 bindings stays bounded in SQL count.
+    extra_codes = grantable[45:60]
+    assert len(extra_codes) == 15
+    sync_payload = {
+        "kind": "role",
+        "id": role_saved["id"],
+        "name": "大权限角色",
+        "permission_codes": [*large_codes, *extra_codes],
+        "sync_existing_bindings": True,
+        "sync_scopes": scope_rows(extra_codes),
+        "reason": "批量同步新增权限",
+    }
+    with CaptureQueriesContext(connection) as sync_prev_q:
+        sync_prev = services.authorization_preview(admin, sync_payload)
+    assert len(sync_prev_q) <= 85
+    with CaptureQueriesContext(connection) as sync_save_q:
+        services.authorization_save(
+            admin, {**sync_payload, "preview_token": sync_prev["preview_token"]}
+        )
+    assert len(sync_save_q) <= 55
+
+    # 4. Deleting a 60-scope binding keeps preview/delete SQL bounded.
+    delete_payload = {
+        "kind": "binding",
+        "id": large_bind_saved["id"],
+        "reason": "撤销大授权",
+    }
+    with CaptureQueriesContext(connection) as del_prev_q:
+        del_prev = services.authorization_delete_preview(admin, delete_payload)
+    assert len(del_prev_q) <= 120
+    with CaptureQueriesContext(connection) as del_save_q:
+        services.authorization_delete(
+            admin, {**delete_payload, "preview_token": del_prev["preview_token"]}
+        )
+    assert len(del_save_q) <= 120
+
+
+def test_targeted_preview_matches_full_population_for_departments_and_exceptions(admin, settings):
+    from django.utils import timezone
+
+    from modules.hr.models import EmploymentAssignment
+    from modules.iam.models import BusinessPermissionCutover, FeishuIdentity, UserPersonLink
+    from modules.iam.use_cases.authorization import (
+        batch_evaluation_context,
+        explanation,
+        mutate,
+    )
+    from modules.organization.models import Position
+
+    settings.FEISHU_CLIENT_ID = "equiv-app"
+    settings.FEISHU_ALLOWED_TENANT_KEYS = ["equiv-tenant"]
+    BusinessPermissionCutover.objects.update_or_create(pk=1, defaults={"mode": "GRANULAR"})
+    today = timezone.localdate(timezone.now())
+    company = Organization.objects.create(
+        organization_code="EQ-CO",
+        organization_name="等价公司",
+        organization_type="COMPANY",
+        status="ACTIVE",
+    )
+    parent_dept = Organization.objects.create(
+        organization_code="EQ-P",
+        organization_name="父部门",
+        organization_type="DEPARTMENT",
+        company=company,
+        parent=company,
+        status="ACTIVE",
+    )
+    child_dept = Organization.objects.create(
+        organization_code="EQ-C",
+        organization_name="子部门",
+        organization_type="DEPARTMENT",
+        company=company,
+        parent=parent_dept,
+        status="ACTIVE",
+    )
+    pos = Position.objects.create(
+        position_code="EQ-POS", position_name="PM", company=company, status="ACTIVE"
+    )
+    child_person = Person.objects.create(
+        employee_no="EQ-1",
+        name="子部门员工",
+        company=company,
+        organization=child_dept,
+        position=pos,
+    )
+    other_person = Person.objects.create(
+        employee_no="EQ-2", name="其他员工", company=company, organization=company
+    )
+    for person in (child_person, other_person):
+        EmploymentAssignment.objects.create(
+            person=person,
+            company=company,
+            organization=person.organization,
+            position=pos if person == child_person else None,
+            is_primary=True,
+            status="ACTIVE",
+            effective_from=today,
+        )
+        u = User.objects.create(username=f"eq-{person.employee_no}")
+        UserPersonLink.objects.create(user=u, person=person, created_by=admin)
+        LoginGrant.objects.create(
+            user=u,
+            tenant_key="equiv-tenant",
+            employee_no=person.employee_no,
+            display_name=person.name,
+        )
+        FeishuIdentity.objects.create(
+            user=u,
+            app_id="equiv-app",
+            tenant_key="equiv-tenant",
+            employee_no=person.employee_no,
+            open_id=f"open-{person.employee_no}",
+            union_id=f"union-{person.employee_no}",
+        )
+
+    role_prev = services.authorization_preview(
+        admin,
+        {
+            "kind": "role",
+            "name": "部门等价角色",
+            "permission_codes": ["annotation.view_project"],
+            "reason": "建立角色",
+        },
+    )
+    role_id = services.authorization_save(
+        admin,
+        {
+            "kind": "role",
+            "name": "部门等价角色",
+            "permission_codes": ["annotation.view_project"],
+            "reason": "建立角色",
+            "preview_token": role_prev["preview_token"],
+        },
+    )["id"]
+
+    binding_payload = {
+        "kind": "binding",
+        "role_id": role_id,
+        "target_type": "department",
+        "department_id": parent_dept.pk,
+        "include_descendants": True,
+        "scopes": [
+            {
+                "permission_code": "annotation.view_project",
+                "scope": "self",
+                "department_ids": [],
+                "person_ids": [],
+            }
+        ],
+        "reason": "父部门含下级授权",
+    }
+    targeted_preview = services.authorization_preview(admin, binding_payload)
+    assert targeted_preview["affected_count"] == 1
+    assert [row["person_id"] for row in targeted_preview["changes"]] == [child_person.pk]
+
+    # Compare directly against a full-population baseline simulation.
+    from django.db import transaction
+
+    now = timezone.now()
+    all_people = list(Person.objects.order_by("pk"))
+    before_ctx = batch_evaluation_context(now)
+    before_ops = {p.pk: explanation(p, now, before_ctx)["operations"] for p in all_people}
+    with transaction.atomic():
+        from modules.iam.use_cases.authorization import validate_change
+
+        mutate(validate_change(binding_payload), capture_audit=False)
+        after_ctx = batch_evaluation_context(now)
+        full_changes = [
+            dict(
+                person_id=p.pk,
+                name=p.name,
+                before=before_ops[p.pk],
+                after=explanation(p, now, after_ctx)["operations"],
+            )
+            for p in all_people
+        ]
+        full_changes = [row for row in full_changes if row["before"] != row["after"]]
+        transaction.set_rollback(True)
+    assert targeted_preview["changes"] == full_changes
+
+
+def test_authorization_state_flags_and_role_events_filter(admin):
+    role_a_prev = services.authorization_preview(
+        admin,
+        {
+            "kind": "role",
+            "name": "事件筛选角色A",
+            "permission_codes": ["annotation.view_project"],
+            "reason": "角色A变更",
+        },
+    )
+    role_a_id = services.authorization_save(
+        admin,
+        {
+            "kind": "role",
+            "name": "事件筛选角色A",
+            "permission_codes": ["annotation.view_project"],
+            "reason": "角色A变更",
+            "preview_token": role_a_prev["preview_token"],
+        },
+    )["id"]
+    role_b_prev = services.authorization_preview(
+        admin,
+        {
+            "kind": "role",
+            "name": "事件筛选角色B",
+            "permission_codes": ["annotation.view_project"],
+            "reason": "角色B变更",
+        },
+    )
+    services.authorization_save(
+        admin,
+        {
+            "kind": "role",
+            "name": "事件筛选角色B",
+            "permission_codes": ["annotation.view_project"],
+            "reason": "角色B变更",
+            "preview_token": role_b_prev["preview_token"],
+        },
+    )
+
+    with CaptureQueriesContext(connection) as full_q:
+        full_state = services.authorization_state(admin)
+    with CaptureQueriesContext(connection) as light_q:
+        light_state = services.authorization_state(
+            admin, include_legacy=False, include_events=False
+        )
+    assert light_state["legacy"] == []
+    assert light_state["events"] == []
+    assert len(full_state["events"]) >= 2
+    assert len(light_q) < len(full_q)
+
+    role_a_events = services.authorization_events(admin, role_id=role_a_id)
+    assert role_a_events["count"] == 1
+    assert role_a_events["items"][0].reason == "角色A变更"

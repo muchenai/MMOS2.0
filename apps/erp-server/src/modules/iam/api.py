@@ -183,8 +183,16 @@ def logout_view(request):
     response={200: AuthorizationState, **ERRORS},
     operation_id="authorization_state",
 )
-def authorization_state(request):
-    return services.authorization_state(request.auth)
+def authorization_state(
+    request,
+    include_legacy: bool = True,
+    include_events: bool = True,
+):
+    return services.authorization_state(
+        request.auth,
+        include_legacy=include_legacy,
+        include_events=include_events,
+    )
 
 
 @router.post(
@@ -284,8 +292,9 @@ def authorization_events(
     search: str = "",
     offset: Annotated[int, Field(ge=0)] = 0,
     limit: Annotated[int, Field(ge=1, le=100)] = 50,
+    role_id: PositiveId | None = None,
 ):
-    return services.authorization_events(request.auth, search, offset, limit)
+    return services.authorization_events(request.auth, search, offset, limit, role_id=role_id)
 
 
 router.add_router("cli", cli_router)

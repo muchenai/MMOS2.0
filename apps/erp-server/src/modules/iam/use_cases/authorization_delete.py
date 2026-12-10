@@ -11,7 +11,7 @@ from django.core import signing
 from django.core.exceptions import PermissionDenied
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Prefetch, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from ninja.errors import HttpError
@@ -39,7 +39,7 @@ from ..models import (
 )
 from .authorization import (
     NOTICE,
-    batch_evaluation_context,
+    binding_candidate_person_ids,
     binding_data,
     exception_data,
     explanation,
@@ -47,6 +47,7 @@ from .authorization import (
     revision,
     role_data,
     scope_data,
+    targeted_batch_evaluation_context,
 )
 from .display_names import attach_user_names
 
@@ -145,9 +146,11 @@ def _configuration_state():
 
 
 def _configuration_stamp():
-    return hashlib.sha256(
-        json.dumps(_encode(_configuration_state()), sort_keys=True).encode()
-    ).hexdigest()
+    digest = hashlib.sha256()
+    encoder = _LosslessEncoder(sort_keys=True)
+    for chunk in encoder.iterencode(_configuration_state()):
+        digest.update(chunk.encode())
+    return digest.hexdigest()
 
 
 def _time_rows():
@@ -186,11 +189,36 @@ def _scope_snapshot(scope):
 
 
 def _snapshot(target, kind):
+    if kind == "binding":
+        target = (
+            AuthorizationBinding.objects.select_related(
+                "role__group", "person", "department", "position"
+            )
+            .prefetch_related(
+                Prefetch(
+                    "role__permissions",
+                    queryset=Permission.objects.select_related("content_type"),
+                ),
+                Prefetch(
+                    "scopes",
+                    queryset=PermissionScope.objects.select_related("permission__content_type")
+                    .prefetch_related("departments", "people")
+                    .order_by("pk"),
+                ),
+            )
+            .get(pk=target.pk)
+        )
+    else:
+        target = (
+            PermissionScope.objects.select_related("permission__content_type", "person")
+            .prefetch_related("departments", "people")
+            .get(pk=target.pk)
+        )
     values = binding_data(target) if kind == "binding" else exception_data(target)
     values.update(
         {field.attname: getattr(target, field.attname) for field in target._meta.concrete_fields}
     )
-    scopes = target.scopes.order_by("pk") if kind == "binding" else [target]
+    scopes = list(target.scopes.all()) if kind == "binding" else [target]
     values["scopes"] = [_scope_snapshot(scope) for scope in scopes]
     values["target"] = {
         "person_name": target.person.name if target.person_id else None,
@@ -212,23 +240,47 @@ def authorization_delete_preview(actor, data):
     target = _target(data)
     stamp, rows, now = _configuration_stamp(), _time_rows(), timezone.now()
     times = _times(rows, now)
-    people = list(Person.objects.order_by("pk"))
-    context = batch_evaluation_context(now)
-    before = {p.pk: explanation(p, now, context)["operations"] for p in people}
+    if data["kind"] == "binding":
+        candidate_ids = binding_candidate_person_ids(
+            [
+                (
+                    target.target_type,
+                    target.person_id,
+                    target.department_id,
+                    target.position_id,
+                    target.include_descendants,
+                )
+            ],
+            now,
+        )
+    else:
+        candidate_ids = {target.person_id} if target.person_id else set()
+    if candidate_ids:
+        context = targeted_batch_evaluation_context(now, candidate_ids)
+        people = [
+            context["people"][pid] for pid in sorted(candidate_ids) if pid in context["people"]
+        ]
+        before = {p.pk: explanation(p, now, context)["operations"] for p in people}
+    else:
+        people = []
+        before = {}
     # Roll back only the live simulation. It never writes an archive or revision.
     with transaction.atomic():
         target.delete()
-        context = batch_evaluation_context(now)
-        changes = [
-            dict(
-                person_id=p.pk,
-                name=p.name,
-                before=before[p.pk],
-                after=explanation(p, now, context)["operations"],
-            )
-            for p in people
-        ]
-        changes = [row for row in changes if row["before"] != row["after"]]
+        if people:
+            context = targeted_batch_evaluation_context(now, {p.pk for p in people})
+            changes = [
+                dict(
+                    person_id=p.pk,
+                    name=p.name,
+                    before=before[p.pk],
+                    after=explanation(p, now, context)["operations"],
+                )
+                for p in people
+            ]
+            changes = [row for row in changes if row["before"] != row["after"]]
+        else:
+            changes = []
         transaction.set_rollback(True)
     _assert_current(stamp, times, rows)
     _fresh_actor(actor, write=True)

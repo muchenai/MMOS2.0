@@ -1,13 +1,13 @@
 import { FinanceFieldMatrix } from "./FinanceFieldMatrix";
 import { permissionIsReadOnly } from "./permissionAvailability";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import dayjs from "dayjs";
 import { Alert, Button, Checkbox, Collapse, Form, Input, Modal, Radio, Select, Space, Steps, Switch, Table, TreeSelect, Typography } from "antd";
 import { DatePicker } from "@mmos/ui";
 import type { Schema } from "../projects/api";
 import { useMutation } from "../projects/useResource";
 import { type Change, type Scope, type State, changeInput, permissionApi, scopeLabels } from "./api";
-import { defaultPermissionScope, defaultScopeInput, reconcileSyncScopes } from "./permissionCatalog";
+import { defaultPermissionScope, defaultScopeInput, reconcileSyncScopes, type CatalogPermission } from "./permissionCatalog";
 import { OperationTable } from "./PermissionManagementPage";
 import { PersonSelect } from "./PersonSelect";
 import { RolePermissionSync } from "./RolePermissionSync";
@@ -15,6 +15,10 @@ import { PermissionDescription, PermissionGroups, PermissionStatus } from "./Per
 import { RolePermissionPicker } from "./RolePermissionPicker";
 import { BEFORE_NAVIGATE } from "../../shared/navigationGuard";
 import { departmentTree } from "./permissionHelpers";
+
+const EMPTY_SCOPES: Scope[] = [];
+const EMPTY_CODES: string[] = [];
+const SCOPE_ENTRIES = Object.entries(scopeLabels);
 
 function EditorFrame({ role, title, close, children }: { role: boolean; title: string; close: () => void; children: ReactNode }) {
   return role ? <section role="dialog" aria-label={title} className="role-editor-workspace"><div className="role-toolbar"><Button onClick={close}>返回角色列表</Button><Typography.Title level={4} style={{ margin: 0 }}>{title}</Typography.Title></div>{children}</section> : <Modal open title={title} width={1100} styles={{ body: { maxHeight: "75vh", overflowY: "auto" } }} footer={null} onCancel={close} destroyOnHidden>{children}</Modal>;
@@ -42,7 +46,7 @@ export function PermissionEditor({ initial, preset, data, onClose, onSaved, onDe
     window.addEventListener(BEFORE_NAVIGATE, beforeNavigate);
     return () => { window.removeEventListener("beforeunload", beforeUnload); window.removeEventListener(BEFORE_NAVIGATE, beforeNavigate); };
   }, [mutation.pending]);
-  const update = (patch: Partial<Change>) => {
+  const update = useCallback((patch: Partial<Change>) => {
     generation.current++;
     setDraft((value) => {
       const next = { ...value, ...patch };
@@ -53,37 +57,147 @@ export function PermissionEditor({ initial, preset, data, onClose, onSaved, onDe
     });
     setPreview(undefined);
     setValidation("");
-  };
-  const added = data.catalog.filter(item => draft.permission_codes?.includes(item.code) && !initial.permission_codes?.includes(item.code));
+  }, [data.catalog, initial.permission_codes]);
+
+  const departmentTreeData = useMemo(() => departmentTree(data.departments), [data.departments]);
+  const departmentNameById = useMemo(() => new Map(data.departments.map((item) => [item.id, item.name])), [data.departments]);
+  const financeCodeSet = useMemo(() => new Set(data.catalog.filter(p => p.finance_field).map(p => p.code)), [data.catalog]);
+  const initialCodeSet = useMemo(() => new Set(initial.permission_codes ?? EMPTY_CODES), [initial.permission_codes]);
+  const draftRoleCodes = draft.permission_codes ?? EMPTY_CODES;
+  const draftRoleCodeSet = useMemo(() => new Set(draftRoleCodes), [draftRoleCodes]);
+  const added = useMemo(
+    () => data.catalog.filter(item => draftRoleCodeSet.has(item.code) && !initialCodeSet.has(item.code)),
+    [data.catalog, draftRoleCodeSet, initialCodeSet],
+  );
+  const removedRoleCount = useMemo(
+    () => (initial.permission_codes ?? EMPTY_CODES).filter(code => !draftRoleCodeSet.has(code)).length,
+    [initial.permission_codes, draftRoleCodeSet],
+  );
   const batch = draft.kind === "binding" && !draft.id && draft.target_type === "person";
-  const role = data.roles.find((item) => item.id === draft.role_id);
-  const permissions = (draft.kind === "binding" ? data.catalog.filter((item) => role?.permission_codes.includes(item.code)) : data.catalog).toSorted((a, b) => `${a.module}/${a.object}`.localeCompare(`${b.module}/${b.object}`));
-  const selectedCodes = draft.kind === "role" ? (draft.permission_codes ?? []) : (draft.scopes?.map((item) => item.permission_code) ?? []);
-  const visiblePermissions = draft.kind === "role" ? permissions : permissions.filter((item) => !item.deprecated || selectedCodes.includes(item.code));
-  const selectablePermissions = visiblePermissions.filter((item) => !permissionIsReadOnly(item));
-  const selectedSelectableCount = selectablePermissions.filter((item) => selectedCodes.includes(item.code)).length;
+  const role = useMemo(() => data.roles.find((item) => item.id === draft.role_id), [data.roles, draft.role_id]);
+  const permissions = useMemo(() => {
+    const roleCodes = role ? new Set(role.permission_codes) : null;
+    const base = draft.kind === "binding"
+      ? (roleCodes ? data.catalog.filter((item) => roleCodes.has(item.code)) : [])
+      : data.catalog;
+    return base.toSorted((a, b) => `${a.module}/${a.object}`.localeCompare(`${b.module}/${b.object}`));
+  }, [data.catalog, draft.kind, role]);
+  const permissionByCode = useMemo(() => new Map(permissions.map(item => [item.code, item])), [permissions]);
+  const draftScopes = draft.scopes ?? EMPTY_SCOPES;
+  const scopeByCode = useMemo(() => new Map(draftScopes.map(item => [item.permission_code, item])), [draftScopes]);
+  const scopeCodes = useMemo(() => draftScopes.map(item => item.permission_code), [draftScopes]);
+  const selectedCodes = draft.kind === "role" ? draftRoleCodes : scopeCodes;
+  const selectedCodeSet = useMemo(() => new Set(selectedCodes), [selectedCodes]);
+  const visiblePermissions = useMemo(
+    () => draft.kind === "role" ? permissions : permissions.filter((item) => !item.deprecated || selectedCodeSet.has(item.code)),
+    [draft.kind, permissions, selectedCodeSet],
+  );
+  const nonFinanceVisiblePermissions = useMemo(
+    () => visiblePermissions.filter(p => !p.finance_field || (draft.kind === "exception" && Boolean(draft.id))),
+    [visiblePermissions, draft.kind, draft.id],
+  );
+  const selectablePermissions = useMemo(() => visiblePermissions.filter((item) => !permissionIsReadOnly(item)), [visiblePermissions]);
+  const selectedSelectableCount = useMemo(
+    () => selectablePermissions.filter((item) => selectedCodeSet.has(item.code)).length,
+    [selectablePermissions, selectedCodeSet],
+  );
   const allSelectableSelected = selectablePermissions.length > 0 && selectedSelectableCount === selectablePermissions.length;
   const someSelectableSelected = selectedSelectableCount > 0 && !allSelectableSelected;
   const readOnlyCount = visiblePermissions.length - selectablePermissions.length;
-  const selectedRoleRows = draft.kind === "role" ? permissions.filter((row) => draft.permission_codes?.includes(row.code)) : [];
-  const activeRoleRows = selectedRoleRows.filter((row) => !row.deprecated);
-  const deprecatedRoleRows = selectedRoleRows.filter((row) => row.deprecated);
-  const setScope = (code: string, patch?: Partial<Scope>) => {
-    const rest = draft.kind === "exception" ? [] : draft.scopes?.filter((item) => item.permission_code !== code) ?? [];
-    const current = draft.scopes?.find((item) => item.permission_code === code);
-    const permission = permissions.find((item) => item.code === code);
-    const fallback = permission ? defaultPermissionScope(permission) : "all";
-    update({ scopes: patch ? [...rest, { permission_code: code, scope: fallback, department_ids: [], person_ids: [], ...current, ...patch }] : rest });
-  };
-  const selectGroup = (codes: string[], checked: boolean) => {
-    codes = codes.filter((code) => permissions.some((item) => item.code === code && !permissionIsReadOnly(item)));
-    if (draft.kind === "role") {
-      update({ permission_codes: checked ? [...new Set([...(draft.permission_codes ?? []), ...codes])] : draft.permission_codes?.filter((code) => !codes.includes(code)) });
-    } else if (draft.kind === "binding") {
-      const scopes = draft.scopes ?? [];
-      update({ scopes: checked ? [...scopes, ...permissions.filter((item) => codes.includes(item.code) && !scopes.some((scope) => scope.permission_code === item.code)).map((item): Scope => defaultScopeInput(item))] : scopes.filter((item) => !codes.includes(item.permission_code)) });
-    }
-  };
+  const selectedRoleRows = useMemo(
+    () => draft.kind === "role" ? permissions.filter((row) => draftRoleCodeSet.has(row.code)) : [],
+    [draft.kind, permissions, draftRoleCodeSet],
+  );
+  const activeRoleRows = useMemo(() => selectedRoleRows.filter((row) => !row.deprecated), [selectedRoleRows]);
+  const deprecatedRoleRows = useMemo(() => selectedRoleRows.filter((row) => row.deprecated), [selectedRoleRows]);
+
+  const setScope = useCallback((code: string, patch?: Partial<Scope>) => {
+    generation.current++;
+    setDraft((value) => {
+      const scopes = value.scopes ?? [];
+      const rest = value.kind === "exception" ? [] : scopes.filter((item) => item.permission_code !== code);
+      const current = scopes.find((item) => item.permission_code === code);
+      const permission = permissionByCode.get(code);
+      const fallback = permission ? defaultPermissionScope(permission) : "all";
+      return {
+        ...value,
+        scopes: patch ? [...rest, { permission_code: code, scope: fallback, department_ids: [], person_ids: [], ...current, ...patch }] : rest,
+      };
+    });
+    setPreview(undefined);
+    setValidation("");
+  }, [permissionByCode]);
+
+  const selectGroup = useCallback((codes: string[], checked: boolean) => {
+    const validCodes = codes.filter((code) => {
+      const item = permissionByCode.get(code);
+      return Boolean(item && !permissionIsReadOnly(item));
+    });
+    const validSet = new Set(validCodes);
+    generation.current++;
+    setDraft((value) => {
+      if (value.kind === "role") {
+        const nextCodes = checked
+          ? [...new Set([...(value.permission_codes ?? []), ...validCodes])]
+          : value.permission_codes?.filter((code) => !validSet.has(code));
+        const next = { ...value, permission_codes: nextCodes };
+        next.sync_scopes = reconcileSyncScopes(data.catalog, initial.permission_codes, next.permission_codes, next.sync_scopes, next.sync_existing_bindings);
+        return next;
+      }
+      if (value.kind === "binding") {
+        const scopes = value.scopes ?? [];
+        const existingSet = new Set(scopes.map(scope => scope.permission_code));
+        return {
+          ...value,
+          scopes: checked
+            ? [...scopes, ...permissions.filter((item) => validSet.has(item.code) && !existingSet.has(item.code)).map((item): Scope => defaultScopeInput(item))]
+            : scopes.filter((item) => !validSet.has(item.permission_code)),
+        };
+      }
+      return value;
+    });
+    setPreview(undefined);
+    setValidation("");
+  }, [data.catalog, initial.permission_codes, permissionByCode, permissions]);
+
+  const onRolePickerChange = useCallback((permission_codes: string[]) => update({ permission_codes }), [update]);
+  const onFinanceChange = useCallback((_: string[], scopes?: Scope[]) => {
+    update({
+      scopes: draft.kind === "exception"
+        ? scopes?.filter(s => financeCodeSet.has(s.permission_code))
+        : scopes,
+    });
+  }, [draft.kind, financeCodeSet, update]);
+
+  const renderPermissionTable = useCallback((rows: CatalogPermission[]) => (
+    <Table rowKey="code" pagination={{ pageSize: 20, hideOnSinglePage: true, showSizeChanger: false }} size="small" scroll={{ x: 850 }} dataSource={rows} columns={[
+      { title: "操作", render: (_, row) => <>{draft.kind === "exception" ? <Radio disabled={permissionIsReadOnly(row)} checked={scopeByCode.has(row.code)} onChange={() => setScope(row.code, { scope: defaultPermissionScope(row) })}>{row.name}</Radio> : <Checkbox disabled={permissionIsReadOnly(row)} checked={scopeByCode.has(row.code)} onChange={(e) => setScope(row.code, e.target.checked ? { scope: defaultPermissionScope(row) } : undefined)}>{row.name}</Checkbox>}<PermissionDescription permission={row} /><PermissionStatus permission={row} /></> },
+      { title: "数据范围", render: (_, row) => { const value = scopeByCode.get(row.code); return <Select aria-label={`${row.name}数据范围`} style={{ minWidth: 190 }} disabled={permissionIsReadOnly(row) || !value} value={value?.scope} options={SCOPE_ENTRIES.map(([scope, label]) => ({ value: scope, label: row.supported_scopes.includes(scope) ? label : `${label}（业务不支持）`, disabled: !row.supported_scopes.includes(scope) }))} onChange={(scope: Scope["scope"]) => setScope(row.code, { scope, department_ids: [], person_ids: [] })} />; } },
+      { title: "指定目标", render: (_, row) => { const value = scopeByCode.get(row.code); return value?.scope === "departments" ? <TreeSelect aria-label={`${row.name}指定部门`} disabled={permissionIsReadOnly(row)} style={{ minWidth: 200 }} multiple showSearch treeNodeFilterProp="title" treeDefaultExpandAll treeData={departmentTreeData} value={value.department_ids} onChange={(department_ids: number[]) => setScope(row.code, { department_ids })} /> : value?.scope === "people" && !permissionIsReadOnly(row) ? <PersonSelect label={`${row.name}指定人员`} multiple known={data.people} value={value.person_ids} onChange={(person_ids) => setScope(row.code, { person_ids: (person_ids as number[] | undefined) ?? [] })} /> : "无需指定"; } },
+    ]} />
+  ), [draft.kind, scopeByCode, departmentTreeData, data.people, setScope]);
+
+  const positionOptions = useMemo(
+    () => data.positions
+      .filter((row) => draft.target_type !== "department_position" || (draft.department_id != null && row.department_id === draft.department_id))
+      .map((row) => {
+        const deptName = row.department_id != null ? departmentNameById.get(row.department_id) : undefined;
+        return {
+          value: row.id,
+          label: deptName ? `${deptName} / ${row.name} (#${row.id})` : `${row.name} (#${row.id})`,
+          disabled: row.status !== "ACTIVE",
+        };
+      }),
+    [data.positions, draft.target_type, draft.department_id, departmentNameById],
+  );
+  const roleOptions = useMemo(
+    () => data.roles.map((row) => ({ value: row.id, label: row.name, disabled: !row.is_active })),
+    [data.roles],
+  );
+  const onPersonChange = useCallback(
+    (value: number | number[] | undefined) => update(batch ? { person_ids: (value as number[] | undefined) ?? [], person_id: null } : { person_id: (value as number | undefined) ?? null }),
+    [batch, update],
+  );
   const timeRangeInvalid = Boolean(
     draft.valid_from && draft.valid_until && dayjs(draft.valid_until).valueOf() <= dayjs(draft.valid_from).valueOf(),
   );
@@ -126,7 +240,7 @@ export function PermissionEditor({ initial, preset, data, onClose, onSaved, onDe
           <Form.Item label="说明"><Input.TextArea aria-label="说明" maxLength={1000} value={draft.description ?? ""} onChange={(e) => update({ description: e.target.value })} /></Form.Item>
           {!basic && <>
           <Space wrap>
-            <RolePermissionPicker permissions={permissions} selectedCodes={draft.permission_codes ?? []} onChange={permission_codes => update({ permission_codes })} />
+            <RolePermissionPicker permissions={permissions} selectedCodes={draftRoleCodes} onChange={onRolePickerChange} />
             <Button disabled={!selectablePermissions.length || allSelectableSelected} onClick={() => selectGroup(selectablePermissions.map((item) => item.code), true)}>一键全选全部权限</Button>
             <Button disabled={!selectedSelectableCount} onClick={() => selectGroup(selectablePermissions.map((item) => item.code), false)}>清空已选权限</Button>
           </Space>
@@ -148,12 +262,12 @@ export function PermissionEditor({ initial, preset, data, onClose, onSaved, onDe
         </> : <>
           {draft.kind === "binding" && <>
             <Form.Item label="授权对象类型" required><Select aria-label="授权对象类型" value={draft.target_type} onChange={(value) => update({ target_type: value, department_id: null, position_id: null, person_id: null, person_ids: [], include_descendants: false })} options={[{ value: "department", label: "部门" }, { value: "position", label: "职位（按 ID）" }, { value: "department_position", label: "部门 + 职位" }, { value: "person", label: "人员" }]} /></Form.Item>
-            {(draft.target_type === "department" || draft.target_type === "department_position") && <Form.Item label="授权部门" required><TreeSelect aria-label="授权部门" placeholder="搜索并选择授权部门" allowClear showSearch treeNodeFilterProp="title" value={draft.department_id} treeData={departmentTree(data.departments)} onChange={(value) => update({ department_id: value ?? null, position_id: null })} treeDefaultExpandAll /></Form.Item>}
-            {(draft.target_type === "position" || draft.target_type === "department_position") && <Form.Item label="授权职位" required><Select aria-label="授权职位" placeholder={draft.target_type === "department_position" && !draft.department_id ? "请先选择授权部门" : "搜索并选择授权职位"} allowClear showSearch={{ optionFilterProp: "label" }} value={draft.position_id} onChange={(value) => update({ position_id: value ?? null })} options={data.positions.filter((row) => draft.target_type !== "department_position" || (draft.department_id != null && row.department_id === draft.department_id)).map((row) => { const deptName = data.departments.find((item) => item.id === row.department_id)?.name; return { value: row.id, label: deptName ? `${deptName} / ${row.name} (#${row.id})` : `${row.name} (#${row.id})`, disabled: row.status !== "ACTIVE" }; })} /></Form.Item>}
+            {(draft.target_type === "department" || draft.target_type === "department_position") && <Form.Item label="授权部门" required><TreeSelect aria-label="授权部门" placeholder="搜索并选择授权部门" allowClear showSearch treeNodeFilterProp="title" value={draft.department_id} treeData={departmentTreeData} onChange={(value) => update({ department_id: value ?? null, position_id: null })} treeDefaultExpandAll /></Form.Item>}
+            {(draft.target_type === "position" || draft.target_type === "department_position") && <Form.Item label="授权职位" required><Select aria-label="授权职位" placeholder={draft.target_type === "department_position" && !draft.department_id ? "请先选择授权部门" : "搜索并选择授权职位"} allowClear showSearch={{ optionFilterProp: "label" }} value={draft.position_id} onChange={(value) => update({ position_id: value ?? null })} options={positionOptions} /></Form.Item>}
             {draft.target_type === "department" && <Checkbox checked={draft.include_descendants} onChange={(e) => update({ include_descendants: e.target.checked })}>授权对象包含下级部门成员（独立于数据范围）</Checkbox>}
-            <Form.Item label="角色" required><Select aria-label="角色" placeholder="搜索并选择角色" allowClear showSearch={{ optionFilterProp: "label" }} value={draft.role_id} onChange={(value) => update({ role_id: value ?? null, scopes: [] })} options={data.roles.map((row) => ({ value: row.id, label: row.name, disabled: !row.is_active }))} /></Form.Item>
+            <Form.Item label="角色" required><Select aria-label="角色" placeholder="搜索并选择角色" allowClear showSearch={{ optionFilterProp: "label" }} value={draft.role_id} onChange={(value) => update({ role_id: value ?? null, scopes: [] })} options={roleOptions} /></Form.Item>
           </>}
-          {(draft.kind === "exception" || draft.target_type === "person") && <Form.Item label="授权人员" required extra={batch ? `已选择 ${draft.person_ids?.length ?? 0} 人，每批最多 100 人；保存后每人生成独立授权记录。` : undefined}><PersonSelect label="授权人员" multiple={batch} value={batch ? draft.person_ids ?? [] : draft.person_id} onChange={(value) => update(batch ? { person_ids: (value as number[] | undefined) ?? [], person_id: null } : { person_id: (value as number | undefined) ?? null })} known={data.people} /></Form.Item>}
+          {(draft.kind === "exception" || draft.target_type === "person") && <Form.Item label="授权人员" required extra={batch ? `已选择 ${draft.person_ids?.length ?? 0} 人，每批最多 100 人；保存后每人生成独立授权记录。` : undefined}><PersonSelect label="授权人员" multiple={batch} value={batch ? draft.person_ids ?? [] : draft.person_id} onChange={onPersonChange} known={data.people} /></Form.Item>}
           {draft.kind === "exception" && <Form.Item label="例外类型" required><Select aria-label="例外类型" value={draft.effect} onChange={(value) => update({ effect: value })} options={[{ value: "allow", label: "额外授予" }, { value: "deny", label: "明确禁止（优先扣除）" }]} /></Form.Item>}
           <Alert type="info" title="本部门：授权人员当前有效主任职部门。" />
           {draft.kind === "exception" && <Typography.Paragraph type="secondary">新建财务字段例外支持一次预览保存最多 500 项。其他例外和修改已有例外保持单项。</Typography.Paragraph>}
@@ -164,12 +278,8 @@ export function PermissionEditor({ initial, preset, data, onClose, onSaved, onDe
               {readOnlyCount > 0 ? `，另有 ${readOnlyCount} 项只读不可变更` : ""}
             </Typography.Text>
           </div>}
-          {(draft.kind === "binding" || !draft.id) && <FinanceFieldMatrix permissions={visiblePermissions} selectedCodes={draft.scopes?.map(s => s.permission_code) ?? []} scopes={draft.scopes ?? []} deny={draft.kind === "exception" && draft.effect === "deny"} bulkSelect={draft.kind === "binding"} onChange={(_, scopes) => update({ scopes: draft.kind === "exception" ? scopes?.filter(s => data.catalog.some(p => p.code === s.permission_code && p.finance_field)) : scopes })} />}
-          <PermissionGroups permissions={visiblePermissions.filter(p => !p.finance_field || draft.kind === "exception" && !!draft.id)} selectedCodes={draft.scopes?.map((item) => item.permission_code) ?? []} onSelectGroup={draft.kind === "binding" ? selectGroup : undefined}>{(rows) => <Table rowKey="code" pagination={false} size="small" scroll={{ x: 850 }} dataSource={rows} columns={[
-            { title: "操作", render: (_, row) => <>{draft.kind === "exception" ? <Radio disabled={permissionIsReadOnly(row)} checked={draft.scopes?.some((item) => item.permission_code === row.code)} onChange={() => setScope(row.code, { scope: defaultPermissionScope(row) })}>{row.name}</Radio> : <Checkbox disabled={permissionIsReadOnly(row)} checked={draft.scopes?.some((item) => item.permission_code === row.code)} onChange={(e) => setScope(row.code, e.target.checked ? { scope: defaultPermissionScope(row) } : undefined)}>{row.name}</Checkbox>}<PermissionDescription permission={row} /><PermissionStatus permission={row} /></> },
-            { title: "数据范围", render: (_, row) => { const value = draft.scopes?.find((item) => item.permission_code === row.code); return <Select aria-label={`${row.name}数据范围`} style={{ minWidth: 190 }} disabled={permissionIsReadOnly(row) || !value} value={value?.scope} options={Object.entries(scopeLabels).map(([scope, label]) => ({ value: scope, label: row.supported_scopes.includes(scope) ? label : `${label}（业务不支持）`, disabled: !row.supported_scopes.includes(scope) }))} onChange={(scope: Scope["scope"]) => setScope(row.code, { scope, department_ids: [], person_ids: [] })} />; } },
-            { title: "指定目标", render: (_, row) => { const value = draft.scopes?.find((item) => item.permission_code === row.code); return value?.scope === "departments" ? <TreeSelect aria-label={`${row.name}指定部门`} disabled={permissionIsReadOnly(row)} style={{ minWidth: 200 }} multiple showSearch treeNodeFilterProp="title" treeDefaultExpandAll treeData={departmentTree(data.departments)} value={value.department_ids} onChange={(department_ids: number[]) => setScope(row.code, { department_ids })} /> : value?.scope === "people" && !permissionIsReadOnly(row) ? <PersonSelect label={`${row.name}指定人员`} multiple known={data.people} value={value.person_ids} onChange={(person_ids) => setScope(row.code, { person_ids: (person_ids as number[] | undefined) ?? [] })} /> : "无需指定"; } },
-          ]} />}</PermissionGroups>
+          {(draft.kind === "binding" || !draft.id) && <FinanceFieldMatrix permissions={visiblePermissions} selectedCodes={scopeCodes} scopes={draftScopes} deny={draft.kind === "exception" && draft.effect === "deny"} bulkSelect={draft.kind === "binding"} onChange={onFinanceChange} />}
+          <PermissionGroups permissions={nonFinanceVisiblePermissions} selectedCodes={scopeCodes} onSelectGroup={draft.kind === "binding" ? selectGroup : undefined}>{renderPermissionTable}</PermissionGroups>
           <Space wrap align="start">
             <Form.Item label="生效时间"><DatePicker aria-label="生效时间" showTime value={draft.valid_from ? dayjs(draft.valid_from) : null} placeholder="立即" onChange={(value) => update({ valid_from: value?.toISOString() ?? null })} /></Form.Item>
             <Form.Item label="失效时间" validateStatus={timeRangeInvalid ? "error" : undefined} help={timeRangeInvalid ? "失效时间必须晚于生效时间" : undefined}><DatePicker aria-label="失效时间" showTime value={draft.valid_until ? dayjs(draft.valid_until) : null} placeholder="长期" onChange={(value) => update({ valid_until: value?.toISOString() ?? null })} /></Form.Item>
@@ -179,7 +289,7 @@ export function PermissionEditor({ initial, preset, data, onClose, onSaved, onDe
         <Form.Item label="变更原因" required><Input.TextArea showCount aria-label="变更原因" value={draft.reason} maxLength={1000} onChange={(e) => update({ reason: e.target.value })} /></Form.Item>
         {(validation || mutation.error) && <Alert type="error" title={validation || mutation.error?.message} />}
         {preview && <><Typography.Title level={5}>影响预览：{preview.affected_count} 人</Typography.Title><Alert type="warning" title={preview.notice} /><Table rowKey="person_id" dataSource={preview.changes} columns={[{ title: "受影响人员", dataIndex: "name" }]} expandable={{ expandedRowRender: (row) => <><Typography.Text strong>变更前</Typography.Text><OperationTable rows={row.before} data={data} /><Typography.Text strong>变更后</Typography.Text><OperationTable rows={row.after} data={data} /></> }} /></>}
-        <div className="role-editor-footer">{draft.kind === "role" && <Typography.Text>已选 {activeRoleRows.length} 项{deprecatedRoleRows.length > 0 ? `（另保留 ${deprecatedRoleRows.length} 项历史权限）` : ""} · 新增 {added.length} · 移除 {initial.permission_codes?.filter(code => !draft.permission_codes?.includes(code)).length ?? 0} 项</Typography.Text>}<Space>{basic ? <Button type="primary" onClick={() => { if (!draft.name?.trim() || !draft.reason.trim()) { setValidation("请填写角色名称和变更原因。"); return; } setValidation(""); setBasic(false); }}>下一步：配置权限</Button> : <><Button onClick={previewDraft} loading={mutation.pending}>预览影响</Button><Button type="primary" disabled={!preview || mutation.pending} onClick={() => {
+        <div className="role-editor-footer">{draft.kind === "role" && <Typography.Text>已选 {activeRoleRows.length} 项{deprecatedRoleRows.length > 0 ? `（另保留 ${deprecatedRoleRows.length} 项历史权限）` : ""} · 新增 {added.length} · 移除 {removedRoleCount} 项</Typography.Text>}<Space>{basic ? <Button type="primary" onClick={() => { if (!draft.name?.trim() || !draft.reason.trim()) { setValidation("请填写角色名称和变更原因。"); return; } setValidation(""); setBasic(false); }}>下一步：配置权限</Button> : <><Button onClick={previewDraft} loading={mutation.pending}>预览影响</Button><Button type="primary" disabled={!preview || mutation.pending} onClick={() => {
           if (!preview) return;
           const token = preview.preview_token;
           setPreview(undefined);

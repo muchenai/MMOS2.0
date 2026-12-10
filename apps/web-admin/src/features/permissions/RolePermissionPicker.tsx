@@ -1,6 +1,6 @@
 import { FinanceFieldMatrix } from "./FinanceFieldMatrix";
 import { permissionIsReadOnly } from "./permissionAvailability";
-import { useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import { Button, Checkbox, Input, Modal, Space, Table, Tag, Typography } from "antd";
 import type { CatalogPermission } from "./permissionCatalog";
 import { groupByPage, matchPermission, menuSections, permissionLocation, searchTerms, useMenuPages } from "./permissionLocator";
@@ -9,34 +9,42 @@ import "./roleWorkspace.css";
 
 type Filter = { section?: string; page?: string };
 
-export function RolePermissionPicker({ permissions, selectedCodes, onChange }: { permissions: CatalogPermission[]; selectedCodes: string[]; onChange: (codes: string[]) => void }) {
+export const RolePermissionPicker = memo(function RolePermissionPicker({ permissions, selectedCodes, onChange }: { permissions: CatalogPermission[]; selectedCodes: string[]; onChange: (codes: string[]) => void }) {
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState<string[]>([]);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>({});
   const { menuPages, pages } = useMenuPages();
-  const visiblePermissions = permissions.filter(row => !row.deprecated);
-  const deprecatedCodes = new Set(permissions.filter(row => row.deprecated).map(row => row.code));
-  const groups = groupByPage(visiblePermissions, menuPages);
-  const sections = menuSections(groups);
-  const terms = searchTerms(search);
-  const groupOf = new Map(groups.flatMap(group => group.rows.map(row => [row.code, group] as const)));
-  const inFilter = (row: CatalogPermission) => {
-    const group = groupOf.get(row.code);
-    return (!filter.section || group?.section === filter.section) && (!filter.page || group?.key === filter.page);
-  };
-  const rows = groups.flatMap(group => group.rows).filter(row => inFilter(row) && matchPermission(row, terms, pages));
-  const allSelectable = visiblePermissions.filter(row => !permissionIsReadOnly(row));
-  const selectable = rows.filter(row => !permissionIsReadOnly(row));
-  const nonFinanceRows = rows.filter(row => !row.finance_field);
-  const nonFinanceSelectable = nonFinanceRows.filter(row => !permissionIsReadOnly(row));
+  const visiblePermissions = useMemo(() => permissions.filter(row => !row.deprecated), [permissions]);
+  const deprecatedCodes = useMemo(() => new Set(permissions.filter(row => row.deprecated).map(row => row.code)), [permissions]);
+  const groups = useMemo(() => groupByPage(visiblePermissions, menuPages), [visiblePermissions, menuPages]);
+  const sections = useMemo(() => menuSections(groups), [groups]);
+  const terms = useMemo(() => searchTerms(search), [search]);
+  const groupOf = useMemo(() => new Map(groups.flatMap(group => group.rows.map(row => [row.code, group] as const))), [groups]);
+  const rows = useMemo(
+    () => groups.flatMap(group => group.rows).filter(row => {
+      const group = groupOf.get(row.code);
+      return (!filter.section || group?.section === filter.section)
+        && (!filter.page || group?.key === filter.page)
+        && matchPermission(row, terms, pages);
+    }),
+    [groups, groupOf, filter.section, filter.page, terms, pages],
+  );
+  const allSelectable = useMemo(() => visiblePermissions.filter(row => !permissionIsReadOnly(row)), [visiblePermissions]);
+  const selectable = useMemo(() => rows.filter(row => !permissionIsReadOnly(row)), [rows]);
+  const nonFinanceRows = useMemo(() => rows.filter(row => !row.finance_field), [rows]);
+  const nonFinanceSelectable = useMemo(() => nonFinanceRows.filter(row => !permissionIsReadOnly(row)), [nonFinanceRows]);
+  const pendingSet = useMemo(() => new Set(pending), [pending]);
   const isFiltered = Boolean(filter.section || filter.page || terms.length);
-  const selectedInFilter = selectable.filter(row => pending.includes(row.code)).length;
-  const allSelected = allSelectable.length > 0 && allSelectable.every(row => pending.includes(row.code));
-  const removableSelected = allSelectable.some(row => pending.includes(row.code));
-  const hiddenSelectedCount = pending.filter(code => deprecatedCodes.has(code)).length;
+  const selectedInFilter = useMemo(() => selectable.filter(row => pendingSet.has(row.code)).length, [selectable, pendingSet]);
+  const allSelected = allSelectable.length > 0 && allSelectable.every(row => pendingSet.has(row.code));
+  const removableSelected = allSelectable.some(row => pendingSet.has(row.code));
+  const hiddenSelectedCount = useMemo(() => pending.filter(code => deprecatedCodes.has(code)).length, [pending, deprecatedCodes]);
   const visibleSelectedCount = pending.length - hiddenSelectedCount;
-  const toggle = (codes: string[], checked: boolean) => setPending(value => checked ? [...new Set([...value, ...codes])] : value.filter(code => !codes.includes(code)));
+  const toggle = useCallback((codes: string[], checked: boolean) => {
+    const codeSet = new Set(codes);
+    setPending(value => checked ? [...new Set([...value, ...codes])] : value.filter(code => !codeSet.has(code)));
+  }, []);
   const navButton = (key: string, label: string, active: boolean, next: Filter, indent = false) =>
     <Button key={key} type={active ? "primary" : "text"} className={indent ? "role-permission-page" : undefined} onClick={() => setFilter(next)}>{label}</Button>;
   return <><Button onClick={() => { setPending([...selectedCodes]); setSearch(""); setFilter({}); setOpen(true); }}>添加权限</Button>
@@ -67,11 +75,11 @@ export function RolePermissionPicker({ permissions, selectedCodes, onChange }: {
           </div>)}
         </nav>
         <div className="role-permission-picker-table"><FinanceFieldMatrix searchTerm={search} permissions={rows} selectedCodes={pending} bulkSelect onChange={setPending} />{nonFinanceRows.length > 0 && <Table rowKey="code" size="small" dataSource={nonFinanceRows} pagination={{ pageSize: 10, showSizeChanger: false }} scroll={{ x: 640 }} columns={[
-          { title: <Checkbox aria-label="选择当前常规权限" disabled={!nonFinanceSelectable.length} checked={nonFinanceSelectable.length > 0 && nonFinanceSelectable.every(row => pending.includes(row.code))} indeterminate={nonFinanceSelectable.some(row => pending.includes(row.code)) && !nonFinanceSelectable.every(row => pending.includes(row.code))} onChange={event => toggle(nonFinanceSelectable.map(row => row.code), event.target.checked)} />, render: (_, row) => <Checkbox aria-label={row.name} disabled={permissionIsReadOnly(row)} checked={pending.includes(row.code)} onChange={event => toggle([row.code], event.target.checked)} />, width: 44 },
+          { title: <Checkbox aria-label="选择当前常规权限" disabled={!nonFinanceSelectable.length} checked={nonFinanceSelectable.length > 0 && nonFinanceSelectable.every(row => pendingSet.has(row.code))} indeterminate={nonFinanceSelectable.some(row => pendingSet.has(row.code)) && !nonFinanceSelectable.every(row => pendingSet.has(row.code))} onChange={event => toggle(nonFinanceSelectable.map(row => row.code), event.target.checked)} />, render: (_, row) => <Checkbox aria-label={row.name} disabled={permissionIsReadOnly(row)} checked={pendingSet.has(row.code)} onChange={event => toggle([row.code], event.target.checked)} />, width: 44 },
           { title: "权限名称与用途", render: (_, row) => <><Typography.Text strong>{row.name}</Typography.Text>{row.kind_label && <Tag style={{ marginInlineStart: 8 }}>{row.kind_label}</Tag>}<PermissionDescription permission={row} /></> },
           ...(pages.size ? [{ title: "所在位置", width: 180, render: (_: unknown, row: CatalogPermission) => { const location = permissionLocation(row, pages); return <>{location.name}{location.area && <Typography.Paragraph type="secondary" style={{ margin: 0, fontSize: 12 }}>{location.area}</Typography.Paragraph>}</>; } }] : []),
           { title: "接入状态", render: (_, row) => <PermissionStatus permission={row} />, width: 140 },
         ]} />}</div>
       </div>
     </Modal>}</>;
-}
+});

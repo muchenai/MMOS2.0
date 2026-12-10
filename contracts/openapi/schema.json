@@ -136410,6 +136410,23 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "role_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Role Id"
+            }
           }
         ],
         "responses": {
@@ -136975,7 +136992,28 @@
     "/api/v1/iam/authorization/state": {
       "get": {
         "operationId": "authorization_state",
-        "parameters": [],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "include_legacy",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Include Legacy",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_events",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Include Events",
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {

@@ -148,6 +148,11 @@ class IntegrationInboxEvent(models.Model):
                 name="inbox_approval_latest_idx",
             ),
             models.Index(
+                fields=["config", "approval_code", "instance_code", "-event_version", "-id"],
+                condition=models.Q(provider="FEISHU_APPROVAL_V1", instance_code__isnull=False),
+                name="inbox_approval_code_latest_idx",
+            ),
+            models.Index(
                 fields=["status", "updated_at"],
                 name="inbox_status_updated_idx",
             ),

@@ -10,6 +10,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import IntegrityError, transaction
 from django.db.models import Prefetch, Q, prefetch_related_objects
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from ninja.errors import HttpError
@@ -82,6 +83,29 @@ def permission(code_value):
     return get_object_or_404(Permission, content_type__app_label=app, codename=codename)
 
 
+def permissions_by_code(codes):
+    unique_codes = list(dict.fromkeys(codes))
+    if not unique_codes:
+        return {}
+    apps, codenames = set(), set()
+    for code_value in unique_codes:
+        if code_value not in CATALOG:
+            raise HttpError(422, "未注册或未实现的权限")
+        app, codename = code_value.split(".", 1)
+        apps.add(app)
+        codenames.add(codename)
+    found = {
+        code(p): p
+        for p in Permission.objects.select_related("content_type").filter(
+            content_type__app_label__in=apps, codename__in=codenames
+        )
+    }
+    for code_value in unique_codes:
+        if code_value not in found:
+            raise Http404(f"Permission not found: {code_value}")
+    return {code_value: found[code_value] for code_value in unique_codes}
+
+
 def revision():
     return AuthorizationRevision.objects.get_or_create(pk=1)[0]
 
@@ -100,9 +124,35 @@ def fingerprint():
         LoginGrant,
         FeishuIdentity,
     ]
-    values = [list(model.objects.order_by("pk").values()) for model in models]
-    values.append(list(User.objects.order_by("pk").values("id", "is_active", "is_superuser")))
-    return hashlib.sha256(json.dumps(encode(values), sort_keys=True).encode()).hexdigest()
+    digest = hashlib.sha256()
+    encoder = DjangoJSONEncoder(sort_keys=True)
+    for model in models:
+        rows = list(model.objects.order_by("pk").values())
+        for chunk in encoder.iterencode(rows):
+            digest.update(chunk.encode())
+        digest.update(b"\0")
+    users = list(User.objects.order_by("pk").values("id", "is_active", "is_superuser"))
+    for chunk in encoder.iterencode(users):
+        digest.update(chunk.encode())
+    return digest.hexdigest()
+
+
+def _scopes_queryset():
+    return PermissionScope.objects.prefetch_related(
+        "permission__content_type", "departments", "people"
+    )
+
+
+def _role_queryset():
+    return RoleProfile.objects.select_related("group").prefetch_related(
+        Prefetch("permissions", queryset=Permission.objects.select_related("content_type"))
+    )
+
+
+def _role_bindings_queryset(role):
+    return AuthorizationBinding.objects.filter(role=role).prefetch_related(
+        Prefetch("scopes", queryset=_scopes_queryset())
+    )
 
 
 def scope_data(scope):
@@ -219,16 +269,14 @@ def _actor_has_permission(actor, permission_code):
     return actor.has_perm(permission_code)
 
 
-def authorization_state(actor):
+def authorization_state(actor, *, include_legacy=True, include_events=True):
     user = require(actor)
     is_full_admin = bool(user.is_superuser)
     can_view_people = is_full_admin or _actor_has_permission(user, "hr.view_people")
     can_view_audit = is_full_admin or _actor_has_permission(user, "audit.view_all_audit_events")
     # Keep the scope query unjoined: joining permissions can change the existing
     # database traversal order of scopes within a binding.
-    scopes = PermissionScope.objects.prefetch_related(
-        "permission__content_type", "departments", "people"
-    )
+    scopes = _scopes_queryset()
     bindings = [
         binding_data(b)
         for b in AuthorizationBinding.objects.prefetch_related(Prefetch("scopes", queryset=scopes))
@@ -260,7 +308,7 @@ def authorization_state(actor):
         )
     events = (
         list(BusinessOperation.objects.filter(object_type="authorization").order_by("-id")[:200])
-        if can_view_audit
+        if include_events and can_view_audit
         else []
     )
     if events:
@@ -273,12 +321,7 @@ def authorization_state(actor):
         notice=NOTICE + " 历史授权与变更记录支持分页查询；人员可按姓名或工号搜索。",
         catalog=catalog_items(),
         menu_pages=menu_pages(),
-        roles=[
-            role_data(r)
-            for r in RoleProfile.objects.select_related("group").prefetch_related(
-                Prefetch("permissions", queryset=Permission.objects.select_related("content_type"))
-            )
-        ],
+        roles=[role_data(r) for r in _role_queryset()],
         bindings=bindings,
         exceptions=exceptions,
         people=people,
@@ -301,7 +344,11 @@ def authorization_state(actor):
             )
             for p in Position.objects.filter(deleted_at__isnull=True).order_by("pk")
         ],
-        legacy=legacy_data(User.objects.order_by("pk")[:200]) if is_full_admin else [],
+        legacy=(
+            legacy_data(User.objects.order_by("pk")[:200])
+            if include_legacy and is_full_admin
+            else []
+        ),
         events=events,
     )
 
@@ -507,9 +554,11 @@ def evaluation_context(now, person_id=None, *, person_ids=None, include_diagnost
             binding_q |= ~Q(target_type="person") & pos_q & dept_q
 
         if include_diagnostic_sources:
-            scope_qs = PermissionScope.objects.select_related(
-                "permission__content_type"
-            ).prefetch_related("departments", "people")
+            scope_qs = (
+                PermissionScope.objects.select_related("permission__content_type")
+                .prefetch_related("departments", "people")
+                .order_by("pk")
+            )
             binding_qs = AuthorizationBinding.objects.filter(binding_q)
             exception_qs = PermissionScope.objects.filter(binding=None, **person_filter)
         else:
@@ -522,6 +571,7 @@ def evaluation_context(now, person_id=None, *, person_ids=None, include_diagnost
                 PermissionScope.objects.filter(active_window)
                 .select_related("permission__content_type")
                 .prefetch_related("departments", "people")
+                .order_by("pk")
             )
             binding_qs = AuthorizationBinding.objects.filter(
                 binding_q, active_window, role__is_active=True
@@ -595,6 +645,123 @@ def batch_evaluation_context(now):
         link.user_id for link in context["links"].values()
     )
     return context
+
+
+def targeted_batch_evaluation_context(now, person_ids):
+    """Targeted equivalent of batch_evaluation_context for a bounded person subset."""
+    from .business_authorization import business_permissions_enabled
+
+    context = evaluation_context(now, person_ids=person_ids)
+    context["granular"] = business_permissions_enabled()
+    user_ids = {link.user_id for link in context["links"].values()}
+    context["legacy_permissions"] = legacy_permissions_by_user(user_ids) if user_ids else {}
+    return context
+
+
+def _descendant_department_ids(root_ids, departments):
+    children = {}
+    for dep in departments.values():
+        if dep.status == "ACTIVE" and dep.parent_id is not None:
+            children.setdefault(dep.parent_id, []).append(dep.pk)
+    result = set()
+    stack = [rid for rid in root_ids if rid in departments and departments[rid].status == "ACTIVE"]
+    while stack:
+        current = stack.pop()
+        if current in result:
+            continue
+        result.add(current)
+        stack.extend(children.get(current, ()))
+    return result
+
+
+def binding_candidate_person_ids(specs, now):
+    """Return a sound superset of person IDs matching the given binding target specs."""
+    if not specs:
+        return set()
+    person_ids = set()
+    non_person_specs = []
+    for target_type, person_id, department_id, position_id, include_descendants in specs:
+        if target_type == "person":
+            if person_id:
+                person_ids.add(person_id)
+        else:
+            non_person_specs.append((department_id, position_id, include_descendants))
+    if not non_person_specs:
+        return person_ids
+    departments = None
+    query = Q(pk__in=[])
+    for department_id, position_id, include_descendants in non_person_specs:
+        branch = Q()
+        if position_id is not None:
+            branch &= Q(position_id=position_id)
+        if department_id is not None:
+            if include_descendants:
+                if departments is None:
+                    departments = {d.pk: d for d in Organization.objects.all()}
+                dept_ids = _descendant_department_ids({department_id}, departments)
+                if not dept_ids:
+                    continue
+                branch &= Q(organization_id__in=dept_ids)
+            else:
+                branch &= Q(organization_id=department_id)
+        query |= branch
+    today = timezone.localdate(now)
+    person_ids.update(
+        EmploymentAssignment.objects.filter(
+            is_primary=True,
+            status="ACTIVE",
+            effective_from__lte=today,
+        )
+        .filter(Q(effective_to=None) | Q(effective_to__gt=today))
+        .filter(query)
+        .values_list("person_id", flat=True)
+        .distinct()
+    )
+    return person_ids
+
+
+def _candidate_person_ids(data, now):
+    if data["kind"] == "role":
+        if not data["id"]:
+            return set()
+        specs = list(
+            AuthorizationBinding.objects.filter(role_id=data["id"]).values_list(
+                "target_type", "person_id", "department_id", "position_id", "include_descendants"
+            )
+        )
+        return binding_candidate_person_ids(specs, now)
+    if data["kind"] == "binding":
+        if data["person_ids"]:
+            specs = [("person", pid, None, None, False) for pid in data["person_ids"]]
+        else:
+            specs = [
+                (
+                    data["target_type"],
+                    data["person_id"],
+                    data["department_id"],
+                    data["position_id"],
+                    data["include_descendants"],
+                )
+            ]
+        if data["id"]:
+            specs.extend(
+                AuthorizationBinding.objects.filter(pk=data["id"]).values_list(
+                    "target_type",
+                    "person_id",
+                    "department_id",
+                    "position_id",
+                    "include_descendants",
+                )
+            )
+        return binding_candidate_person_ids(specs, now)
+    candidate_ids = {data["person_id"]} if data["person_id"] else set()
+    if data["id"]:
+        candidate_ids.update(
+            PermissionScope.objects.filter(pk=data["id"], binding=None).values_list(
+                "person_id", flat=True
+            )
+        )
+    return {pid for pid in candidate_ids if pid}
 
 
 def ancestors(department_id, context):
@@ -842,8 +1009,7 @@ def validate_change(data):
     if data["kind"] == "role":
         if not data["name"]:
             raise HttpError(422, "角色名称必填")
-        for value in data["permission_codes"]:
-            permission(value)
+        permissions_by_code(data["permission_codes"])
     else:
         if data["kind"] == "exception":
             from ..finance_field_catalog import FINANCE_PERMISSION_CODES
@@ -857,7 +1023,7 @@ def validate_change(data):
                 raise HttpError(422, "人员例外仅新增财务字段时支持最多500项，其他操作必须逐项编辑")
         if data["kind"] == "binding":
             role = get_object_or_404(RoleProfile, pk=data["role_id"])
-            allowed = {code(p) for p in role.permissions.all()}
+            allowed = {code(p) for p in role.permissions.select_related("content_type")}
             shape = (
                 bool(data["department_id"]),
                 bool(data["position_id"]),
@@ -905,27 +1071,30 @@ def validate_change(data):
 
 
 def validate_scopes(scopes):
-    if len({s["permission_code"] for s in scopes}) != len(scopes):
+    codes = [s["permission_code"] for s in scopes]
+    if len(set(codes)) != len(scopes):
         raise HttpError(422, "操作重复")
+    permissions_by_code(codes)
+    all_dept_ids = set()
+    all_person_ids = set()
     for s in scopes:
-        permission(s["permission_code"])
         if s["scope"] not in CATALOG[s["permission_code"]][1]:
             raise HttpError(422, "当前业务操作不支持该数据范围")
-        for ids, model, expected_scope in [
-            (s["department_ids"], Organization, "departments"),
-            (s["person_ids"], Person, "people"),
+        for ids, expected_scope, bucket in [
+            (s["department_ids"], "departments", all_dept_ids),
+            (s["person_ids"], "people", all_person_ids),
         ]:
-            queryset = model.objects.filter(pk__in=ids)
-            if model is Organization:
-                queryset = queryset.filter(deleted_at__isnull=True).exclude(
-                    organization_type="COMPANY"
-                )
-            if (
-                bool(ids) != (s["scope"] == expected_scope)
-                or len(set(ids)) != len(ids)
-                or queryset.count() != len(ids)
-            ):
+            if bool(ids) != (s["scope"] == expected_scope) or len(set(ids)) != len(ids):
                 raise HttpError(422, "范围目标不合法")
+            bucket.update(ids)
+    if all_dept_ids and Organization.objects.filter(
+        pk__in=all_dept_ids, deleted_at__isnull=True
+    ).exclude(organization_type="COMPANY").count() != len(all_dept_ids):
+        raise HttpError(422, "范围目标不合法")
+    if all_person_ids and Person.objects.filter(pk__in=all_person_ids).count() != len(
+        all_person_ids
+    ):
+        raise HttpError(422, "范围目标不合法")
 
 
 def put_scope(data, **owner):
@@ -933,26 +1102,101 @@ def put_scope(data, **owner):
     scope = PermissionScope.objects.create(
         permission=permission(data["permission_code"]), scope=data["scope"], **owner
     )
-    scope.departments.set(targets["department_ids"])
-    scope.people.set(targets["person_ids"])
+    if targets["department_ids"]:
+        scope.departments.set(targets["department_ids"])
+    if targets["person_ids"]:
+        scope.people.set(targets["person_ids"])
     return scope
 
 
-def mutate(data):
+def put_scopes(specs, *, perm_map=None):
+    """Bulk-create PermissionScope rows and their department/person M2M links."""
+    if not specs:
+        return []
+    resolved = (
+        perm_map
+        if perm_map is not None
+        else permissions_by_code(scope_data["permission_code"] for scope_data, _ in specs)
+    )
+    rows = [
+        PermissionScope(
+            permission=resolved[scope_item["permission_code"]],
+            scope=scope_item["scope"],
+            **owner,
+        )
+        for scope_item, owner in specs
+    ]
+    created = PermissionScope.objects.bulk_create(rows)
+    dept_through = PermissionScope.departments.through
+    person_through = PermissionScope.people.through
+    dept_links = [
+        dept_through(permissionscope_id=scope.pk, organization_id=dept_id)
+        for scope, (scope_item, _) in zip(created, specs, strict=True)
+        for dept_id in scope_item["department_ids"]
+    ]
+    person_links = [
+        person_through(permissionscope_id=scope.pk, person_id=person_id)
+        for scope, (scope_item, _) in zip(created, specs, strict=True)
+        for person_id in scope_item["person_ids"]
+    ]
+    if dept_links:
+        dept_through.objects.bulk_create(dept_links)
+    if person_links:
+        person_through.objects.bulk_create(person_links)
+    return created
+
+
+def mutate(data, *, capture_audit=True):
     kind, object_id = data["kind"], data["id"]
     if data["person_ids"]:
-        records = [
-            mutate({**data, "person_ids": [], "person_id": person_id})
-            for person_id in data["person_ids"]
-        ]
-        return records[0][0], {}, {"kind": "batch_binding", "bindings": [r[2] for r in records]}
-    if kind == "role":
-        obj = get_object_or_404(RoleProfile, pk=object_id) if object_id else None
-        before = role_data(obj) if obj else {}
-        if obj:
-            before["bindings"] = [
-                binding_data(b) for b in AuthorizationBinding.objects.filter(role=obj)
+        from .pending_permissions import pending
+
+        active_scopes = [s for s in data["scopes"] if not pending(s["permission_code"])]
+        perm_map = permissions_by_code(s["permission_code"] for s in active_scopes)
+        bindings = AuthorizationBinding.objects.bulk_create(
+            [
+                AuthorizationBinding(
+                    role_id=data["role_id"],
+                    target_type=data["target_type"],
+                    department_id=None,
+                    position_id=None,
+                    person_id=person_id,
+                    include_descendants=data["include_descendants"],
+                    is_active=data["is_active"],
+                    valid_from=data["valid_from"],
+                    valid_until=data["valid_until"],
+                    reason=data["reason"],
+                )
+                for person_id in data["person_ids"]
             ]
+        )
+        put_scopes(
+            [
+                (scope_item, {"binding": binding})
+                for binding in bindings
+                for scope_item in active_scopes
+            ],
+            perm_map=perm_map,
+        )
+        if not capture_audit:
+            return bindings[0].pk, {}, {}
+        loaded = {
+            b.pk: b
+            for b in AuthorizationBinding.objects.filter(
+                pk__in=[b.pk for b in bindings]
+            ).prefetch_related(Prefetch("scopes", queryset=_scopes_queryset()))
+        }
+        return (
+            bindings[0].pk,
+            {},
+            {"kind": "batch_binding", "bindings": [binding_data(loaded[b.pk]) for b in bindings]},
+        )
+    if kind == "role":
+        obj = get_object_or_404(_role_queryset(), pk=object_id) if object_id else None
+        before = {}
+        if capture_audit and obj:
+            before = role_data(obj)
+            before["bindings"] = [binding_data(b) for b in _role_bindings_queryset(obj)]
         if obj:
             obj.group.name = data["name"]
             obj.group.save(update_fields=["name"])
@@ -961,22 +1205,33 @@ def mutate(data):
             obj = RoleProfile(group=Group.objects.create(name=data["name"]))
         obj.description, obj.is_active = data["description"], data["is_active"]
         obj.save()
-        selected = [permission(c) for c in data["permission_codes"]]
+        perm_map = permissions_by_code(
+            [*data["permission_codes"], *(s["permission_code"] for s in data["sync_scopes"])]
+        )
+        selected = [perm_map[c] for c in data["permission_codes"]]
         obj.permissions.set(selected)
         PermissionScope.objects.filter(binding__role=obj, is_legacy_source=False).exclude(
             permission__in=selected
         ).delete()
-        propagate_role_permissions(obj, data, put_scope)
-        after = role_data(obj)
-        after["bindings"] = [binding_data(b) for b in AuthorizationBinding.objects.filter(role=obj)]
+        propagate_role_permissions(obj, data, lambda specs: put_scopes(specs, perm_map=perm_map))
+        if not capture_audit:
+            return obj.pk, {}, {}
+        reloaded = _role_queryset().get(pk=obj.pk)
+        after = role_data(reloaded)
+        after["bindings"] = [binding_data(b) for b in _role_bindings_queryset(reloaded)]
         return obj.pk, before, after
     if kind == "binding":
         obj = (
-            get_object_or_404(AuthorizationBinding, pk=object_id)
+            get_object_or_404(
+                AuthorizationBinding.objects.prefetch_related(
+                    Prefetch("scopes", queryset=_scopes_queryset())
+                ),
+                pk=object_id,
+            )
             if object_id
             else AuthorizationBinding()
         )
-        before = binding_data(obj) if obj.pk else {}
+        before = binding_data(obj) if (capture_audit and obj.pk) else {}
         for field in [
             "role_id",
             "target_type",
@@ -1002,46 +1257,63 @@ def mutate(data):
             if pending(code(s.permission))
         ]
         obj.scopes.exclude(pk__in=preserved).delete()
-        for s in data["scopes"]:
-            if not pending(s["permission_code"]):
-                put_scope(s, binding=obj)
-        return obj.pk, before, binding_data(obj)
-    obj = get_object_or_404(PermissionScope, pk=object_id, binding=None) if object_id else None
-    before = exception_data(obj) if obj else {}
+        active_scopes = [s for s in data["scopes"] if not pending(s["permission_code"])]
+        put_scopes([(s, {"binding": obj}) for s in active_scopes])
+        if not capture_audit:
+            return obj.pk, {}, {}
+        reloaded = AuthorizationBinding.objects.prefetch_related(
+            Prefetch("scopes", queryset=_scopes_queryset())
+        ).get(pk=obj.pk)
+        return obj.pk, before, binding_data(reloaded)
+    obj = get_object_or_404(_scopes_queryset(), pk=object_id, binding=None) if object_id else None
+    before = exception_data(obj) if (capture_audit and obj) else {}
     from .pending_permissions import pending
 
     if obj and pending(code(obj.permission)):
         obj.reason, obj.is_active = data["reason"], data["is_active"]
         obj.save(update_fields=["reason", "is_active"])
-        return obj.pk, before, exception_data(obj)
+        return obj.pk, before, exception_data(obj) if capture_audit else {}
     if obj:
         obj.delete()
-    rows = [
-        put_scope(
-            scope,
-            **{
-                k: data[k]
-                for k in ["person_id", "effect", "is_active", "valid_from", "valid_until", "reason"]
-            },
-            **({"id": object_id} if object_id else {}),
-        )
-        for scope in data["scopes"]
-    ]
+    owner = {
+        **{
+            k: data[k]
+            for k in ["person_id", "effect", "is_active", "valid_from", "valid_until", "reason"]
+        },
+        **({"id": object_id} if object_id else {}),
+    }
+    rows = put_scopes([(scope_item, owner) for scope_item in data["scopes"]])
+    if not capture_audit:
+        return rows[0].pk, {}, {}
+    loaded = {row.pk: row for row in _scopes_queryset().filter(pk__in=[r.pk for r in rows])}
+    ordered = [loaded[r.pk] for r in rows]
     after = (
-        exception_data(rows[0])
-        if len(rows) == 1
+        exception_data(ordered[0])
+        if len(ordered) == 1
         else {
             "kind": "batch_exception",
-            "exceptions": [exception_data(row) for row in rows],
+            "exceptions": [exception_data(row) for row in ordered],
         }
     )
-    return rows[0].pk, before, after
+    return ordered[0].pk, before, after
 
 
 def time_signature(now):
     values = []
     for model in [AuthorizationBinding, PermissionScope]:
-        values.append([(r.pk, active(r, now)) for r in model.objects.order_by("pk")])
+        values.append(
+            [
+                (
+                    pk,
+                    is_active
+                    and (not valid_from or valid_from <= now)
+                    and (not valid_until or now < valid_until),
+                )
+                for pk, is_active, valid_from, valid_until in model.objects.order_by(
+                    "pk"
+                ).values_list("pk", "is_active", "valid_from", "valid_until")
+            ]
+        )
     return [str(timezone.localdate(now)), values]
 
 
@@ -1054,24 +1326,34 @@ def authorization_preview(actor, data):
     rev = AuthorizationRevision.objects.select_for_update().get(pk=rev.pk)
     data = validate_change(data)
     now = timezone.now()
-    people = list(Person.objects.order_by("pk"))
-    context = batch_evaluation_context(now)
-    before = {p.pk: explanation(p, now, context)["operations"] for p in people}
+    candidate_ids = _candidate_person_ids(data, now)
+    if candidate_ids:
+        context = targeted_batch_evaluation_context(now, candidate_ids)
+        people = [
+            context["people"][pid] for pid in sorted(candidate_ids) if pid in context["people"]
+        ]
+        before = {p.pk: explanation(p, now, context)["operations"] for p in people}
+    else:
+        people = []
+        before = {}
     snapshot, times = fingerprint(), time_signature(now)
     try:
         with transaction.atomic():
-            mutate(data)
-            context = batch_evaluation_context(now)
-            changes = [
-                dict(
-                    person_id=p.pk,
-                    name=p.name,
-                    before=before[p.pk],
-                    after=explanation(p, now, context)["operations"],
-                )
-                for p in people
-            ]
-            changes = [c for c in changes if c["before"] != c["after"]]
+            mutate(data, capture_audit=False)
+            if people:
+                context = targeted_batch_evaluation_context(now, {p.pk for p in people})
+                changes = [
+                    dict(
+                        person_id=p.pk,
+                        name=p.name,
+                        before=before[p.pk],
+                        after=explanation(p, now, context)["operations"],
+                    )
+                    for p in people
+                ]
+                changes = [c for c in changes if c["before"] != c["after"]]
+            else:
+                changes = []
             transaction.set_rollback(True)
     except (IntegrityError, ValidationError):
         raise HttpError(422, "配置不合法或名称冲突") from None
@@ -1177,19 +1459,32 @@ def authorization_legacy(actor, search="", offset=0, limit=50):
     )
 
 
-def authorization_events(actor, search="", offset=0, limit=50):
+def authorization_events(actor, search="", offset=0, limit=50, *, role_id=None):
     require(actor)
-    query = (
-        BusinessOperation.objects.filter(object_type="authorization")
-        .filter(
+    query = BusinessOperation.objects.filter(object_type="authorization")
+    if role_id is not None:
+        query = query.filter(
+            Q(before__configuration__role_id=role_id)
+            | Q(after__configuration__role_id=role_id)
+            | (
+                Q(before__configuration__has_key="permission_codes")
+                & Q(before__configuration__id=role_id)
+            )
+            | (
+                Q(after__configuration__has_key="permission_codes")
+                & Q(after__configuration__id=role_id)
+            )
+            | Q(after__configuration__bindings__contains=[{"role_id": role_id}])
+        )
+    if search:
+        query = query.filter(
             Q(reason__icontains=search)
             | Q(action__icontains=search)
             | Q(actor__username__icontains=search)
             | Q(actor__logingrant__display_name__icontains=search)
             | Q(actor__userpersonlink__person__name__icontains=search)
         )
-        .order_by("-id")
-    )
+    query = query.order_by("-id")
     rows = attach_user_names(query[offset : offset + min(limit, 100)])
     referenced = set()
     for row in rows:

@@ -7,7 +7,7 @@ from ninja.errors import HttpError
 
 from modules.hr.models import Person
 
-from ..models import AuthorizationBinding, RoleProfile
+from ..models import AuthorizationBinding, PermissionScope, RoleProfile
 
 
 def validate_expansion(data, validate_scopes):
@@ -40,23 +40,35 @@ def validate_expansion(data, validate_scopes):
         raise HttpError(422, "未启用同步时不能提交同步数据范围")
 
 
-def propagate_role_permissions(role, data, put_scope):
-    if not data["sync_existing_bindings"]:
+def propagate_role_permissions(role, data, put_scopes):
+    if not data["sync_existing_bindings"] or not data["sync_scopes"]:
         return
     # Include future grants, preserving their original effective dates. Never revive ended grants.
-    bindings = AuthorizationBinding.objects.filter(
-        role=role,
-        is_active=True,
-        is_legacy_source=False,
-    ).filter(Q(valid_until__isnull=True) | Q(valid_until__gt=timezone.now()))
-    for binding in bindings:
-        for scope in data["sync_scopes"]:
-            # Keep limits on any historical scopes for a newly added permission.
-            app, codename = scope["permission_code"].split(".")
-            if not binding.scopes.filter(
-                permission__content_type__app_label=app, permission__codename=codename
-            ).exists():
-                put_scope(scope, binding=binding)
+    bindings = list(
+        AuthorizationBinding.objects.filter(
+            role=role,
+            is_active=True,
+            is_legacy_source=False,
+        ).filter(Q(valid_until__isnull=True) | Q(valid_until__gt=timezone.now()))
+    )
+    if not bindings:
+        return
+    binding_ids = [binding.pk for binding in bindings]
+    existing_pairs = {
+        (binding_id, f"{app}.{codename}")
+        for binding_id, app, codename in PermissionScope.objects.filter(
+            binding_id__in=binding_ids
+        ).values_list("binding_id", "permission__content_type__app_label", "permission__codename")
+    }
+    # Keep limits on any historical scopes for a newly added permission.
+    specs = [
+        (scope, {"binding": binding})
+        for binding in bindings
+        for scope in data["sync_scopes"]
+        if (binding.pk, scope["permission_code"]) not in existing_pairs
+    ]
+    if specs:
+        put_scopes(specs)
 
 
 def referenced_people(configuration):

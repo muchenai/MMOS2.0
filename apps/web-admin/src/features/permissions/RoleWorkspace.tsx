@@ -1,9 +1,11 @@
-import { useRef } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useStickyStack } from "@mmos/ui";
 import { Button, Collapse, Select, Space, Table, Tabs, Typography } from "antd";
 import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
 import { usePersistedState } from "../../shared/navigation/usePersistedState";
-import type { Change, State } from "./api";
+import { ResourceState } from "../projects/ResourceState";
+import { useResource } from "../projects/useResource";
+import { permissionApi, type Change, type State } from "./api";
 import { AuthorizationBindings } from "./AuthorizationBindings";
 import { PermissionDescription, PermissionStatus } from "./PermissionGroups";
 import { EnumTag } from "../../shared/presentation/EnumTag";
@@ -11,6 +13,7 @@ import { formatDateTime } from "../../shared/presentation/dateTime";
 import "./roleWorkspace.css";
 
 const roleLayers = [":scope > .role-toolbar", ":scope > .ant-tabs > .ant-tabs-nav"];
+const ROLE_EVENTS_PAGE_SIZE = 50;
 
 type RoleWorkspaceState = {
   search: string;
@@ -33,6 +36,43 @@ function normalizeRoleState(raw: unknown, fallback: RoleWorkspaceState): RoleWor
   };
 }
 
+function RoleEventsTab({ roleId, onEvent, onHistory }: { roleId: number; onEvent: (event: State["events"][number]) => void; onHistory: () => void }) {
+  const [offset, setOffset] = useState(0);
+  const loader = useCallback(
+    (signal: AbortSignal) => permissionApi.events("", offset, signal, roleId),
+    [offset, roleId],
+  );
+  const state = useResource(loader);
+  const currentPage = Math.floor(offset / ROLE_EVENTS_PAGE_SIZE) + 1;
+  return <>
+    <Typography.Paragraph type="secondary">
+      本角色相关的授权变更记录。<Button type="link" onClick={onHistory}>查询完整变更记录</Button>
+    </Typography.Paragraph>
+    {state.error && <ResourceState error={state.error} reload={state.reload} />}
+    <Table
+      sticky
+      rowKey="id"
+      scroll={{ x: 600 }}
+      loading={state.loading}
+      dataSource={state.data?.items}
+      pagination={{
+        current: currentPage,
+        pageSize: ROLE_EVENTS_PAGE_SIZE,
+        total: state.data?.count ?? 0,
+        hideOnSinglePage: true,
+        showSizeChanger: false,
+        onChange: (page) => setOffset((page - 1) * ROLE_EVENTS_PAGE_SIZE),
+      }}
+      columns={[
+        { title: "时间", dataIndex: "created_at", render: formatDateTime },
+        { title: "操作人", dataIndex: "actor_name" },
+        { title: "原因", dataIndex: "reason" },
+        { title: "详情", render: (_, event) => <Button type="link" onClick={() => onEvent(event)}>变更前后</Button> },
+      ]}
+    />
+  </>;
+}
+
 export function RoleWorkspace({ data, canManage, onCreate, onEditRole, onToggle, onEditBinding, onDeleteBinding, onEvent, onHistory }: {
   data: State; canManage: boolean; onCreate: () => void;
   onEditRole: (role: State["roles"][number], copy?: boolean) => void;
@@ -48,16 +88,18 @@ export function RoleWorkspace({ data, canManage, onCreate, onEditRole, onToggle,
   const setStatus = (value: string) => setRoleState(prev => ({ ...prev, status: value }));
   const setSelected = (value: number | undefined) => setRoleState(prev => ({ ...prev, selected: value }));
   const role = data.roles.find(row => row.id === selected);
-  const deprecatedCodes = new Set(data.catalog.filter(item => item.deprecated).map(item => item.code));
+  const deprecatedCodes = useMemo(() => new Set(data.catalog.filter(item => item.deprecated).map(item => item.code)), [data.catalog]);
+  const bindingCountByRole = useMemo(() => {
+    const counts = new Map<number, number>();
+    for (const item of data.bindings) {
+      if (item.role_id != null) counts.set(item.role_id, (counts.get(item.role_id) ?? 0) + 1);
+    }
+    return counts;
+  }, [data.bindings]);
   const activeCount = (codes: string[]) => codes.filter(code => !deprecatedCodes.has(code)).length;
-  const belongsToRole = (snapshot: unknown) => {
-    if (!role || !snapshot || typeof snapshot !== "object" || !("configuration" in snapshot)) return false;
-    const config = snapshot.configuration;
-    if (!config || typeof config !== "object") return false;
-    return ("permission_codes" in config && "id" in config && config.id === role.id) || ("role_id" in config && config.role_id === role.id);
-  };
   if (role) {
-    const rolePermissions = data.catalog.filter(item => role.permission_codes.includes(item.code));
+    const roleCodeSet = new Set(role.permission_codes);
+    const rolePermissions = data.catalog.filter(item => roleCodeSet.has(item.code));
     const activePermissions = rolePermissions.filter(item => !item.deprecated);
     const deprecatedPermissions = rolePermissions.filter(item => item.deprecated);
     return <div ref={workspace}>
@@ -73,7 +115,7 @@ export function RoleWorkspace({ data, canManage, onCreate, onEditRole, onToggle,
           }]} />}
         </> },
         { key: "bindings", label: "授权对象", children: <>{canManage && <Button onClick={() => onEditBinding({ kind: "binding", name: "", description: "", effect: "allow", include_descendants: false, role_id: role.id, target_type: "person", reason: "", is_active: true, scopes: [], person_ids: [] })}>分配此角色</Button>}<AuthorizationBindings persist={false} data={{ ...data, bindings: data.bindings.filter(item => item.role_id === role.id), exceptions: [] }} canManage={canManage} onEdit={onEditBinding} onDelete={onDeleteBinding} /></> },
-        { key: "history", label: "变更记录", children: <><Typography.Paragraph type="secondary">最近 200 条变更中的本角色记录。<Button type="link" onClick={onHistory}>查询完整变更记录</Button></Typography.Paragraph><Table sticky rowKey="id" scroll={{ x: 600 }} dataSource={data.events.filter(event => belongsToRole(event.before) || belongsToRole(event.after))} columns={[{ title: "时间", dataIndex: "created_at", render: formatDateTime }, { title: "操作人", dataIndex: "actor_name" }, { title: "原因", dataIndex: "reason" }, { title: "详情", render: (_, event) => <Button type="link" onClick={() => onEvent(event)}>变更前后</Button> }]} /></> },
+        { key: "history", label: "变更记录", children: <RoleEventsTab key={role.id} roleId={role.id} onEvent={onEvent} onHistory={onHistory} /> },
       ]} />
     </div>;
   }
@@ -82,7 +124,7 @@ export function RoleWorkspace({ data, canManage, onCreate, onEditRole, onToggle,
     <Table sticky rowKey="id" scroll={{ x: 850 }} dataSource={data.roles.filter(row => `${row.name} ${row.description}`.toLowerCase().includes(search.trim().toLowerCase()) && (status === "all" || row.is_active === (status === "active")))} columns={[
       { title: "角色", render: (_, row) => <><Button type="link" style={{ padding: 0 }} onClick={() => setSelected(row.id)}>{row.name}</Button><Typography.Paragraph type="secondary" style={{ margin: 0 }}>{row.description || "—"}</Typography.Paragraph></> },
       { title: "权限数", render: (_, row) => activeCount(row.permission_codes) },
-      { title: "授权记录数", render: (_, row) => data.bindings.filter(item => item.role_id === row.id).length },
+      { title: "授权记录数", render: (_, row) => bindingCountByRole.get(row.id) ?? 0 },
       { title: "状态", render: (_, row) => <EnumTag domain="permissionConfig" value={row.is_active ? "ACTIVE" : "INACTIVE"} /> },
       { title: "操作", render: (_, row) => <Space><Button type="link" onClick={() => setSelected(row.id)}>查看</Button>{canManage && <><Button type="link" onClick={() => onEditRole(row)}>编辑</Button><Button type="link" onClick={() => onEditRole(row, true)}>复制</Button><Button type="link" onClick={() => onToggle(row)}>{row.is_active ? "停用" : "启用"}</Button></>}</Space> },
     ]} />
