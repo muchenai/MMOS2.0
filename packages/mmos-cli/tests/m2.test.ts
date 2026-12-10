@@ -43,7 +43,8 @@ it('requests only read scopes by default and allows explicit registered write sc
   const request = vi.fn().mockResolvedValue({ok:true,data:{id:'request',device_secret:'secret',instance_id:'instance',verification_code:'code',verification_uri:'/cli/authorize',expires_at:'2099-01-01',interval:2}});
   const session = new Session({origin:'http://localhost',request} as unknown as HttpClient,store);
   await session.login();
-  expect(request.mock.calls[0][1].scopes).toEqual([...new Set(manifest.commands.filter(command=>command.risk==='read').map(command=>command.scope))]);
+  const defaultReadPreset = manifest.scope_presets?.find(preset => preset.name === 'all:read')?.scopes;
+  expect(request.mock.calls[0][1].scopes).toEqual(defaultReadPreset);
   await session.login(['requirement:read','requirement:write']);
   expect(request.mock.calls[1][1].scopes).toEqual(['requirement:read','requirement:write']);
   await expect(session.login(['unknown:write'])).rejects.toMatchObject({code:'INVALID_SCOPE'});

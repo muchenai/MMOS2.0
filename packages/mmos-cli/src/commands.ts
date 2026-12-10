@@ -7,6 +7,8 @@ export interface Field {
   const?: unknown;
   type?: string;
   anyOf?: Field[];
+  oneOf?: Field[];
+  allOf?: Field[];
   enum?: unknown[];
   minimum?: number;
   maximum?: number;
@@ -18,7 +20,7 @@ export interface Field {
   items?: Field;
   properties?: Record<string, Field>;
   required?: string[];
-  additionalProperties?: boolean;
+  additionalProperties?: boolean | Field;
   minItems?: number;
   maxItems?: number;
 }
@@ -92,6 +94,10 @@ export function isDownloadSpec(spec: CommandSpec): boolean {
 }
 export function expandRequestedScopes(requested?: string[]): string[] {
   if (!requested) {
+    const defaultPreset = (manifest.scope_presets ?? []).find(preset => preset.name === 'all:read');
+    if (defaultPreset && defaultPreset.scopes.length > 0) {
+      return [...new Set(defaultPreset.scopes)];
+    }
     return [...new Set(manifest.commands.filter(command => command.risk === 'read').map(command => command.scope))];
   }
   const presets = new Map((manifest.scope_presets ?? []).map(preset => [preset.name, preset.scopes]));
@@ -166,13 +172,22 @@ function resolvedField(field: Field, schema: CommandSpec['input_schema']): Field
 }
 function parameterType(field: Field, schema: CommandSpec['input_schema']): string | undefined {
   const resolved = resolvedField(field, schema);
-  return resolved.anyOf ? parameterType(resolved.anyOf.find(option => option.type !== 'null')!, schema) : resolved.type;
+  if (resolved.allOf?.length) return parameterType(resolved.allOf[0]!, schema);
+  const union = resolved.anyOf ?? resolved.oneOf;
+  if (union) {
+    const nonNull = union.find(option => resolvedField(option, schema).type !== 'null');
+    return nonNull ? parameterType(nonNull, schema) : undefined;
+  }
+  return resolved.type;
 }
 function matchesField(field: Field, value: unknown, schema: CommandSpec['input_schema']): boolean {
   const resolved = resolvedField(field, schema);
+  if (resolved.allOf) return resolved.allOf.every(option => matchesField(option, value, schema));
   if (resolved.anyOf) return resolved.anyOf.some(option => matchesField(option, value, schema));
+  if (resolved.oneOf) return resolved.oneOf.some(option => matchesField(option, value, schema));
   if (resolved.enum && !resolved.enum.includes(value)) return false;
   if (Object.hasOwn(resolved, 'const') && value !== resolved.const) return false;
+  if (resolved.type === undefined) return true;
   switch (resolved.type) {
     case 'null': return value === null;
     case 'boolean': return typeof value === 'boolean';
@@ -188,8 +203,14 @@ function matchesField(field: Field, value: unknown, schema: CommandSpec['input_s
     case 'object': {
       if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
       const object = value as Record<string, unknown>;
-      return (resolved.required ?? []).every(key => Object.hasOwn(object, key)) && Object.entries(object).every(([key, item]) =>
-        resolved.properties?.[key] ? matchesField(resolved.properties[key], item, schema) : resolved.additionalProperties !== false);
+      return (resolved.required ?? []).every(key => Object.hasOwn(object, key)) && Object.entries(object).every(([key, item]) => {
+        if (resolved.properties?.[key]) return matchesField(resolved.properties[key], item, schema);
+        if (resolved.additionalProperties === false) return false;
+        if (resolved.additionalProperties && typeof resolved.additionalProperties === 'object') {
+          return matchesField(resolved.additionalProperties, item, schema);
+        }
+        return true;
+      });
     }
     case 'string': return typeof value === 'string' && (resolved.maxLength === undefined || value.length <= resolved.maxLength) &&
       (resolved.minLength === undefined || value.length >= resolved.minLength) && (!resolved.pattern || new RegExp(resolved.pattern).test(value)) &&
@@ -290,6 +311,20 @@ function buildFlagKinds(path: string[], spec?: CommandSpec): Map<string, FlagKin
     kinds.set('domain', 'value');
   } else if (key === 'project +brief') {
     kinds.set('id', 'value');
+  } else if (key === 'output +summary') {
+    kinds.set('project-id', 'value');
+    kinds.set('date-from', 'value');
+    kinds.set('date-to', 'value');
+  } else if (key === 'attendance +month') {
+    kinds.set('month', 'value');
+    kinds.set('owner-pm-id', 'value');
+  } else if (key === 'operating +dashboard') {
+    kinds.set('kind', 'value');
+    kinds.set('selected-date', 'value');
+    kinds.set('custom-end', 'value');
+    kinds.set('pm-id', 'value');
+    kinds.set('project-ids', 'value');
+    kinds.set('group-ids', 'value');
   } else if (key === 'profile add') {
     kinds.set('url', 'value');
   } else if (key === 'auth login') {
@@ -396,8 +431,12 @@ export function parseCommand(argv: string[]): Parsed {
       if (actualType === 'array' || actualType === 'object') {
         try { params[name] = JSON.parse(String(value)); }
         catch { throw new CliError('INVALID_PARAMETER', 2, `Invalid parameter ${name}`); }
+      } else if (actualType === 'integer') {
+        params[name] = /^-?\d+$/.test(String(value)) ? Number(value) : NaN;
+      } else if (actualType === 'number') {
+        params[name] = /^-?\d+(?:\.\d+)?$/.test(String(value)) ? Number(value) : NaN;
       } else {
-        params[name] = actualType === 'integer' ? (/^-?\d+$/.test(String(value)) ? Number(value) : NaN) : value;
+        params[name] = value;
       }
     }
     if (active.risk === 'write') allowed.push('idempotency-key');
@@ -420,8 +459,12 @@ export function parseCommand(argv: string[]): Parsed {
       if (actualType === 'array' || actualType === 'object') {
         try { params[name] = JSON.parse(String(value)); }
         catch { throw new CliError('INVALID_PARAMETER', 2, `Invalid parameter ${name}`); }
+      } else if (actualType === 'integer') {
+        params[name] = /^-?\d+$/.test(String(value)) ? Number(value) : NaN;
+      } else if (actualType === 'number') {
+        params[name] = /^-?\d+(?:\.\d+)?$/.test(String(value)) ? Number(value) : NaN;
       } else {
-        params[name] = actualType === 'integer' ? (/^-?\d+$/.test(String(value)) ? Number(value) : NaN) : value;
+        params[name] = value;
       }
     }
     if (!flags.data) validateParams(id, params);
@@ -430,6 +473,29 @@ export function parseCommand(argv: string[]): Parsed {
       allowed = ['id'];
       if (!/^\d+$/.test(String(flags.id)) || !Number.isSafeInteger(Number(flags.id)) || Number(flags.id) < 1) throw new CliError('INVALID_PARAMETER');
       params.id = Number(flags.id);
+    } else if (key === 'output +summary' && path.length === 2) {
+      allowed = ['project-id', 'date-from', 'date-to'];
+      if (!/^\d+$/.test(String(flags['project-id'])) || !Number.isSafeInteger(Number(flags['project-id'])) || Number(flags['project-id']) < 1) throw new CliError('INVALID_PARAMETER');
+      params.project_id = Number(flags['project-id']);
+      if (typeof flags['date-from'] === 'string') params.date_from = flags['date-from'];
+      if (typeof flags['date-to'] === 'string') params.date_to = flags['date-to'];
+    } else if (key === 'attendance +month' && path.length === 2) {
+      allowed = ['month', 'owner-pm-id'];
+      if (typeof flags.month !== 'string' || !/^\d{4}-\d{2}$/.test(flags.month)) throw new CliError('INVALID_PARAMETER');
+      params.month = flags.month;
+      if (flags['owner-pm-id'] !== undefined) {
+        if (!/^\d+$/.test(String(flags['owner-pm-id'])) || !Number.isSafeInteger(Number(flags['owner-pm-id'])) || Number(flags['owner-pm-id']) < 1) throw new CliError('INVALID_PARAMETER');
+        params.owner_pm_id = Number(flags['owner-pm-id']);
+      }
+    } else if (key === 'operating +dashboard' && path.length === 2) {
+      allowed = ['kind', 'selected-date', 'custom-end', 'pm-id', 'project-ids', 'group-ids'];
+      for (const name of ['kind', 'selected-date', 'custom-end', 'project-ids', 'group-ids']) {
+        if (typeof flags[name] === 'string') params[name.replaceAll('-', '_')] = flags[name];
+      }
+      if (flags['pm-id'] !== undefined) {
+        if (!/^\d+$/.test(String(flags['pm-id'])) || !Number.isSafeInteger(Number(flags['pm-id'])) || Number(flags['pm-id']) < 1) throw new CliError('INVALID_PARAMETER');
+        params.pm_id = Number(flags['pm-id']);
+      }
     } else if (key === 'work +today' && path.length === 2) { /* no arguments */ }
     else if (path[0] === 'schema' && path.length <= 2) {
       allowed = ['domain', 'search', 'list'];

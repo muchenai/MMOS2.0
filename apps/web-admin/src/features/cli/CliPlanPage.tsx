@@ -21,6 +21,23 @@ const labels: Record<string, string> = {
   contract_id: '合同 ID', renewal_id: '续签 ID', role_id: '角色 ID', job_id: '任务 ID',
   month: '月份', effective_date: '生效日期', summary: '摘要', count: '数量统计',
   added: '新增项', removed: '移除项', target: '目标对象', items: '明细列表',
+  purpose: '立项用途', member_count: '成员数', from_company_id: '原客户主体 ID',
+  to_company_id: '新客户主体 ID', from_state: '原签单状态', signing_file_id: '签单文件 ID',
+  from_result: '原试标结果', to_result: '新试标结果', pricing_method: '计价方式',
+  direct: '是否直接生效', history_count: '涉及历史验收数', tax_basis: '含税口径',
+  tax_amount: '税额', acceptance_ids: '验收单 ID 列表', item_count: '条目数',
+  parent_id: '父项目 ID', application_id: '立项申请 ID', initiation_entry: '立项入口',
+  scheduling_action: '调配动作', row_count: '明细行数', project_ids: '项目 ID 列表',
+  person_ids: '人员 ID 列表', subject_id: '外部人员主体 ID', display_name: '显示姓名',
+  apply: '是否落库生效', plan_id: '激励计划 ID', serial_number: '审批单号',
+  date_from: '开始日期', date_to: '结束日期', preview_id: '预览批次 ID',
+  changed_count: '受影响记录数', affected_report_count: '受影响周报数',
+  change_id: '变更批次 ID', owner_pm_name: '责任 PM', valid_count: '有效行数',
+  error_count: '异常行数', month_id: '月度出勤 ID', target_kind: '目标类型',
+  target_id: '目标 ID', effective_id: '生效记录 ID', outcome: '裁决结论',
+  note: '说明', line_id: '明细行 ID', target_subject_id: '目标外部人员 ID',
+  confirmed: '是否确认', person_type: '人员类型', work_stage: '作业阶段',
+  effective_from: '生效起始日', unit_rate: '外部单价', required_days: '月度折算天数',
 };
 function Facts({ value }: { value: unknown }) {
   if (value === null || value === undefined) return <span>—</span>;

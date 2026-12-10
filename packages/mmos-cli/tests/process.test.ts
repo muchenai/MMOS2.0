@@ -41,9 +41,12 @@ it('strictly merges flag and JSON parameters preserving required fields', () => 
   expect(mergePayload(command, {})).toEqual({ id: 7 });
   expect(() => mergePayload(command, { id: 8 })).toThrow();
 });
-it('lists and reads every bundled M1b skill in real processes', async () => {
+it('lists and reads every bundled skill in real processes', async () => {
   const listed = JSON.parse((await child(['skills', 'list'])).stdout).data.items;
-  expect(listed).toHaveLength(6);
+  expect(listed).toEqual(expect.arrayContaining([
+    'mmos-shared', 'mmos-project', 'mmos-quotation', 'mmos-acceptance', 'mmos-settlement', 'mmos-approval',
+    'mmos-output', 'mmos-attendance', 'mmos-operating', 'mmos-scheduling',
+  ]));
   for (const name of listed) {
     const response = await child(['skills', 'read', name]);
     expect(response.code).toBe(0);

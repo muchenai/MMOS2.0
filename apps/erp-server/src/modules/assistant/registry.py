@@ -30,6 +30,7 @@ DOMAIN_SERVICE_MODULES: tuple[tuple[str, str], ...] = (
 
 VALID_TRANSPORTS = frozenset({"json", "multipart", "download", "export"})
 VALID_ASYNC_MODES = frozenset({"sync", "job"})
+RESTRICTED_READ_SCOPES = frozenset({"part-time-settlement:identity:read"})
 
 
 def domain_services() -> dict[str, object]:
@@ -150,7 +151,11 @@ def scope_presets() -> list[dict[str, object]]:
     """Generate deterministic read-only scope presets per active group plus all:read."""
 
     catalog = scope_catalog()
-    read_entries = [item for item in catalog if item["risk"] == "read"]
+    read_entries = [
+        item
+        for item in catalog
+        if item["risk"] == "read" and str(item["scope"]) not in RESTRICTED_READ_SCOPES
+    ]
     presets: list[dict[str, object]] = []
     if read_entries:
         presets.append(

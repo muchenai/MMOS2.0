@@ -1,3 +1,4 @@
+from django.http import HttpResponse
 from ninja import File, Form, Router, Schema
 from ninja.files import UploadedFile
 
@@ -52,7 +53,8 @@ def command_schema(request, command_id: str):
     auth=cli_bearer,
     response={200: CliEnvelope[dict], **CLI_ERRORS},
 )
-def invoke(request, command_id: str, payload: InvokeInput):
+def invoke(request, response: HttpResponse, command_id: str, payload: InvokeInput):
+    response["Cache-Control"] = "private, no-store"
     arguments = payload.model_dump()
     if "operation_revision" not in payload.model_fields_set:
         arguments["operation_revision"] = None

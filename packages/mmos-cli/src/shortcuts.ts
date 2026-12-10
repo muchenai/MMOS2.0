@@ -60,6 +60,28 @@ export async function shortcut(
     await read('quotation', 'quotation.context', { project_id: params.id });
     await read('acceptance', 'acceptance.list', { project_id: params.id, limit: 20 });
     await read('settlement', 'settlement.summary', { project_id: params.id });
+  } else if (kind === 'output') {
+    const projectId = params.project_id;
+    const range: Record<string, unknown> = { project_id: projectId };
+    if (params.date_from !== undefined) range.date_from = params.date_from;
+    if (params.date_to !== undefined) range.date_to = params.date_to;
+    await read('config', 'output.config.get', { project_id: projectId });
+    await read('summary', 'output.summary', range);
+    await read('metrics', 'output.metrics.get', range);
+    await read('jobs', 'output.jobs.list', { project_id: projectId, limit: 10 });
+    await read('data_issues', 'output.metrics.data-issues', { ...range, limit: 10 });
+  } else if (kind === 'attendance') {
+    const filter: Record<string, unknown> = { month: params.month, limit: 20 };
+    if (params.owner_pm_id !== undefined) filter.owner_pm_id = params.owner_pm_id;
+    await read('capabilities', 'attendance.months.capabilities', {});
+    await read('months', 'attendance.months.list', filter);
+    await read('summary', 'attendance.months.summary', filter);
+    await read('duplicates', 'attendance.months.duplicates', { month: params.month, limit: 20 });
+  } else if (kind === 'operating') {
+    await read('capabilities', 'operating.capabilities', {});
+    await read('dashboard', 'operating.dashboard.read', params);
+    await read('issues', 'operating.issues', { limit: 20 });
+    await read('unsubmitted', 'operating.unsubmitted.list', { limit: 20 });
   } else {
     await read('approval', 'approval.list', { tab: 'PENDING', limit: 20 });
     await read('summary', 'project.summary', {});
