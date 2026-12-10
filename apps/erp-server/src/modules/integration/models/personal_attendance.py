@@ -13,6 +13,7 @@ class FeishuPersonalAttendanceRead(models.Model):
         MANUAL = "MANUAL", "人工读取"
         PREVIOUS_MONTH = "PREVIOUS_MONTH", "上月批量读取"
         REREAD = "REREAD", "历史重读"
+        DAILY_REFRESH = "DAILY_REFRESH", "每日自动刷新"
 
     id = models.BigAutoField(primary_key=True)
     person = models.ForeignKey(
@@ -97,3 +98,38 @@ class PersonalAttendanceMonthlyRequest(models.Model):
 
     def __str__(self):
         return f"PersonalAttendanceMonthlyRequest:{self.pk}"
+
+
+class PersonalAttendanceDailyRequest(models.Model):
+    person = models.ForeignKey("hr.Person", on_delete=models.PROTECT)
+    run_date = models.DateField()
+    month = models.DateField()
+    batch_key = models.CharField(max_length=64)
+    configuration_digest = models.CharField(max_length=64)
+    state = models.CharField(max_length=12, default="pending")
+    attempt_count = models.PositiveSmallIntegerField(default=0)
+    next_attempt_at = models.DateTimeField(null=True)
+    lease_token = models.UUIDField(null=True)
+    lease_until = models.DateTimeField(null=True)
+    result = models.ForeignKey(FeishuPersonalAttendanceRead, null=True, on_delete=models.PROTECT)
+    error_code = models.CharField(max_length=128, blank=True)
+    requested_at = models.DateTimeField(default=timezone.now)
+    completed_at = models.DateTimeField(null=True)
+
+    class Meta:
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(
+                fields=["person", "run_date"], name="fsp_att_daily_person_date_uq"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(month__day=1), name="fsp_att_daily_month_first"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(attempt_count__lte=4), name="fsp_att_daily_attempts"
+            ),
+        ]
+        indexes = [models.Index(fields=["state", "next_attempt_at"], name="fsp_att_daily_due_idx")]
+
+    def __str__(self):
+        return f"PersonalAttendanceDailyRequest:{self.pk}"

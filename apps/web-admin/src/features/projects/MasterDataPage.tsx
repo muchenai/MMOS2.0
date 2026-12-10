@@ -404,7 +404,7 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
             workLocationName: row.current_work_location?.name,
             managerName: row.current_manager?.name,
             employmentType: row.employment_type,
-            hireDate: row.hire_date,
+            hireDate: row.hire_date ?? row.probation_start_date,
             companyName: row.current_company?.name,
             employmentStatus: row.employment_status,
             probationStatus: row.probation_status,

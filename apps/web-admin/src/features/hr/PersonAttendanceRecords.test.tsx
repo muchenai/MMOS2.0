@@ -317,3 +317,40 @@ it('renders full monthly attendance summary fields and multi-segment punch locat
   expect(screen.getByText('0 天')).toBeVisible();
   expect(screen.getByText(/第1段.*渝中办公室.*第2段.*早退.*工时 7\.500 小时.*下午提前签退/)).toBeVisible();
 });
+
+it('displays 每日自动刷新 label for DAILY_REFRESH attendance history entries', async () => {
+  vi.mocked(hrApi.personAttendance).mockResolvedValue({
+    can_refresh: true,
+    state: 'AVAILABLE',
+    month: '2026-12',
+    total_hours: '64.000',
+    total_days: '8.000',
+    raw_total_hours: '64',
+    raw_total_days: '8',
+    read_at: '2026-12-10T00:05:12+08:00',
+    source: 'FEISHU_PERSONAL_ATTENDANCE',
+    failure_reason: null,
+    last_attempt_at: '2026-12-10T00:05:00+08:00',
+    last_success_at: '2026-12-10T00:05:12+08:00',
+    daily: [],
+    history: [
+      {
+        read_at: '2026-12-10T00:05:12+08:00',
+        total_hours: '64.000',
+        total_days: '8.000',
+        raw_total_hours: '64',
+        raw_total_days: '8',
+        source: 'FEISHU_PERSONAL_ATTENDANCE',
+        read_mode: 'DAILY_REFRESH',
+        version: 1,
+        state: 'SUCCESS',
+        is_original_snapshot: false,
+        failure_reason: null,
+        daily: [],
+      },
+    ],
+  });
+
+  render(<PersonAttendanceRecords personId={7} />);
+  expect(await screen.findByText('每日自动刷新')).toBeVisible();
+});

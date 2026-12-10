@@ -245,6 +245,14 @@ body {
   z-index: 3;
   background: var(--mmos-atmosphere-tableHead, var(--mmos-subtle));
 }
+.erp-table-region .ant-table-thead > tr > th.ant-table-cell-fix,
+.erp-table-region .ant-table-thead > tr > th.ant-table-cell-fix-start,
+.erp-table-region .ant-table-thead > tr > th.ant-table-cell-fix-end,
+.erp-table-region .ant-table-thead > tr > th.ant-table-cell-fix-left,
+.erp-table-region .ant-table-thead > tr > th.ant-table-cell-fix-right {
+  z-index: 4;
+  background: var(--mmos-atmosphere-tableHead, var(--mmos-subtle));
+}
 /* Viewport-locked list: chrome stays put and only the table body scrolls. */
 .erp-scroll-list {
   display: flex;

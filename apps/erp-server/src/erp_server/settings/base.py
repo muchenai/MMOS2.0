@@ -706,6 +706,14 @@ if FEISHU_PERSONAL_ATTENDANCE.get("enabled") is True:
         "task": "modules.integration.tasks.recover_monthly_personal_attendance_task",
         "schedule": 60.0,
     }
+    CELERY_BEAT_SCHEDULE["refresh-current-month-personal-attendance"] = {
+        "task": "modules.integration.tasks.schedule_daily_personal_attendance_task",
+        "schedule": crontab(hour=0, minute=5),
+    }
+    CELERY_BEAT_SCHEDULE["recover-daily-personal-attendance"] = {
+        "task": "modules.integration.tasks.recover_daily_personal_attendance_task",
+        "schedule": 60.0,
+    }
 if HR_ONBOARDING_ENABLED and FEISHU_CANDIDATE_SYNC_ENABLED:
     CELERY_BEAT_SCHEDULE["schedule-candidate-syncs"] = {
         "task": "modules.integration.tasks.schedule_candidate_syncs_task",

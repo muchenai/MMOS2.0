@@ -664,7 +664,7 @@ it('shows independent probation status without assuming existing employees are o
 it('shows confirmed business dates and source special-plan labels in the person summary', async () => {
   get.mockResolvedValue(ok({ ...person, probation_start_date: '2026-11-02', first_work_date: '2026-11-01', special_plans: ['魔鬼训练营', '晨星计划'] }));
   page('/people/7');
-  expect(await screen.findByText('2026-11-02')).toBeVisible();
+  expect(await screen.findAllByText('2026-11-02')).toHaveLength(2);
   expect(screen.getByText('2026-11-01')).toBeVisible();
   expect(screen.getByText('魔鬼训练营')).toBeVisible();
   expect(screen.getByText('晨星计划')).toBeVisible();

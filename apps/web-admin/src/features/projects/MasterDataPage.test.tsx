@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { legacyCapabilities as baseCapabilities } from "../../test/fixtures";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -809,4 +810,112 @@ it("defaults standard people to EMPLOYED, removes vertical borders, enables stic
     "/api/v1/hr/people",
     expect.objectContaining({ params: { query: expect.objectContaining({ employment_status: "EMPLOYED", offset: 0 }) } }),
   ));
+});
+
+it("falls back to probation_start_date in people master when hire_date is empty", async () => {
+  get.mockResolvedValue({
+    data: {
+      count: 2,
+      items: [
+        {
+          person_id: 21,
+          employee_no: "MCE00000002",
+          name: "肖顺样例",
+          status: "ACTIVE",
+          hire_date: null,
+          probation_start_date: "2024-12-23",
+        },
+        {
+          person_id: 22,
+          employee_no: "MCE00000003",
+          name: "正式日期样例",
+          status: "ACTIVE",
+          hire_date: "2024-11-01",
+          probation_start_date: "2024-12-23",
+        },
+      ],
+    },
+    response: new Response(),
+  });
+  render(
+    <AppProviders>
+      <MasterDataPage kind="people" capabilities={{ ...legacyCapabilities, manage_people: true }} />
+    </AppProviders>,
+  );
+  expect(await screen.findByText("肖顺样例")).toBeInTheDocument();
+  expect(screen.getByText("2024-12-23")).toBeInTheDocument();
+  expect(screen.getByText("2024-11-01")).toBeInTheDocument();
+});
+
+it("keeps sticky left-fixed headers (员工编号, 员工姓名) stacked above scrolling headers in people master data", async () => {
+  get.mockResolvedValue({
+    data: {
+      count: 1,
+      items: [{
+        person_id: 91,
+        employee_no: "MCE00000091",
+        name: "固定表头测试员",
+        status: "ACTIVE",
+        employment_status: "EMPLOYED",
+        employment_type: "FULL_TIME",
+        position_name: "算法标注工程师",
+        current_department: { id: 10, name: "AI数据交付中心", code: "D10" },
+        current_work_location: { id: 1, name: "渝-汉国中心", code: "L1" },
+      }],
+    },
+    response: new Response(),
+  });
+  const granularCaps = {
+    ...legacyCapabilities,
+    permissions_mode: "GRANULAR" as const,
+    operations: { "hr.view_people": true },
+  };
+  const uiCss = readFileSync("../../packages/ui/src/styles.css", "utf8");
+  const theadRules = uiCss.match(/\.erp-table-region \.ant-table-thead > tr > th[\s\S]*?\}/g) ?? [];
+  expect(theadRules.length).toBeGreaterThanOrEqual(2);
+  const fixedHeaderRule = theadRules.find((rule) => rule.includes(".ant-table-cell-fix-start"));
+  expect(fixedHeaderRule).toBeDefined();
+  for (const selector of [
+    ".ant-table-cell-fix",
+    ".ant-table-cell-fix-start",
+    ".ant-table-cell-fix-end",
+    ".ant-table-cell-fix-left",
+    ".ant-table-cell-fix-right",
+  ]) {
+    expect(fixedHeaderRule).toContain(selector);
+  }
+  expect(fixedHeaderRule).toMatch(/z-index:\s*4\s*;/);
+  expect(fixedHeaderRule).toMatch(/background:\s*var\(--mmos-atmosphere-tableHead,\s*var\(--mmos-subtle\)\)\s*;/);
+
+  const style = document.createElement("style");
+  style.textContent = theadRules.join("\n");
+  document.head.appendChild(style);
+  try {
+    const { container } = render(
+      <AppProviders>
+        <PilotNavigationProvider path="/people" userId={1}>
+          <MasterDataPage kind="people" capabilities={granularCaps} />
+        </PilotNavigationProvider>
+      </AppProviders>,
+    );
+    await screen.findByText("固定表头测试员");
+    const tableRegion = container.querySelector(".erp-table-region");
+    expect(tableRegion).not.toBeNull();
+    expect(tableRegion?.querySelector(".ant-table-sticky-holder")).not.toBeNull();
+
+    const codeHeader = screen.getByRole("columnheader", { name: "员工编号" });
+    const nameHeader = screen.getByRole("columnheader", { name: "员工姓名" });
+    const deptHeader = screen.getByRole("columnheader", { name: "所属部门" });
+
+    expect(codeHeader).toHaveClass("ant-table-cell-fix", "ant-table-cell-fix-start");
+    expect(nameHeader).toHaveClass("ant-table-cell-fix", "ant-table-cell-fix-start");
+    expect(deptHeader).not.toHaveClass("ant-table-cell-fix");
+
+    expect(Number(getComputedStyle(codeHeader).zIndex)).toBe(4);
+    expect(Number(getComputedStyle(nameHeader).zIndex)).toBe(4);
+    expect(Number(getComputedStyle(deptHeader).zIndex)).toBe(3);
+    expect(Number(getComputedStyle(codeHeader).zIndex)).toBeGreaterThan(Number(getComputedStyle(deptHeader).zIndex));
+  } finally {
+    style.remove();
+  }
 });
