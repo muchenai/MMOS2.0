@@ -611,3 +611,50 @@ def test_onboarding_summary_reads_the_existing_case(django_user_model, monkeypat
     assert fields["onboarding_summary"]["account"] == "pending"
     assert fields["onboarding_summary"]["registration"] is False
     assert fields["person_link"] is None
+
+
+@pytest.mark.django_db
+def test_detail_groups_use_natural_business_labels_without_mechanical_source_prefix(
+    django_user_model,
+):
+    actor = user_with(
+        django_user_model,
+        "profile-natural-labels",
+        "view_candidate",
+        "manage_candidate_training_scope",
+    )
+    submit("natural-labels-profile")
+    candidate = Candidate.objects.get()
+
+    detail = services.candidate_detail(actor, candidate.pk)
+    source_fields = [
+        field
+        for group in detail["detail_groups"]
+        for field in group["fields"]
+        if field.get("source_field")
+    ]
+    labels = {field["key"]: field["label"] for field in source_fields}
+
+    assert labels["source"] == "招聘渠道"
+    assert labels["source_phone_check"] == "手机号判断"
+    assert labels["source_project_joined"] == "是否已入项"
+    assert labels["source_security_level"] == "密级"
+    assert labels["source_reminder"] == "提醒按钮"
+    assert labels["source_offer_action"] == "进入offer审批"
+    assert labels["source_message_status"] == "消息推送"
+    assert labels["source_created_date"] == "创建记录日期"
+    assert labels["source_created_at"] == "创建时间"
+    assert labels["source_subsidy_days"] == "培训补贴发放天数（项目经理填写）"
+    assert labels["source_checkout_status"] == "第一天签退情况"
+    assert labels["source_checkin_account"] == "个人账号-签到"
+    assert labels["source_employment_status"] == "在职状态"
+    assert labels["source_salary"] == "薪资"
+    assert labels["source_hire_date"] == "入职日期"
+    assert labels["source_ad_account"] == "AD账号"
+    assert labels["source_workstation"] == "工位"
+    assert labels["source_status"] == "状态"
+    assert labels["source_onboarding_status"] == "进入入职清单"
+    assert labels["source_person_link"] == "人员"
+    assert [
+        field["key"] for field in source_fields if field["label"].startswith(("来源", "飞书原表-"))
+    ] == []

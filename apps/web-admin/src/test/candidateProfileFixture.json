@@ -202,7 +202,7 @@
         },
         {
           "key": "source_phone_check",
-          "label": "来源手机号判断",
+          "label": "手机号判断",
           "value": null,
           "source_value": null,
           "redacted": false,
@@ -314,7 +314,7 @@
         },
         {
           "key": "source_project_joined",
-          "label": "来源是否已入项",
+          "label": "是否已入项",
           "value": null,
           "source_value": null,
           "redacted": false,
@@ -338,7 +338,7 @@
         },
         {
           "key": "source_security_level",
-          "label": "来源密级",
+          "label": "密级",
           "value": null,
           "source_value": null,
           "redacted": false,
@@ -480,7 +480,7 @@
       "fields": [
         {
           "key": "source",
-          "label": "来源",
+          "label": "招聘渠道",
           "value": null,
           "source_value": null,
           "redacted": false,
@@ -520,7 +520,7 @@
         },
         {
           "key": "source_status",
-          "label": "来源状态",
+          "label": "状态",
           "value": null,
           "source_value": null,
           "redacted": false,
@@ -528,7 +528,7 @@
         },
         {
           "key": "source_reminder",
-          "label": "来源提醒按钮",
+          "label": "提醒按钮",
           "value": null,
           "source_value": null,
           "redacted": false,
@@ -544,7 +544,7 @@
         },
         {
           "key": "source_offer_action",
-          "label": "来源进入offer审批",
+          "label": "进入offer审批",
           "value": null,
           "source_value": null,
           "redacted": false,
@@ -568,7 +568,7 @@
         },
         {
           "key": "source_message_status",
-          "label": "来源消息推送",
+          "label": "消息推送",
           "value": null,
           "source_value": null,
           "redacted": false,
@@ -576,7 +576,7 @@
         },
         {
           "key": "source_created_date",
-          "label": "来源创建记录日期",
+          "label": "创建记录日期",
           "value": null,
           "source_value": null,
           "redacted": false,
@@ -584,7 +584,7 @@
         },
         {
           "key": "source_created_at",
-          "label": "来源创建时间",
+          "label": "创建时间",
           "value": null,
           "source_value": null,
           "redacted": false,
@@ -622,7 +622,7 @@
         },
         {
           "key": "source_subsidy_days",
-          "label": "来源培训补贴发放天数（项目经理填写）",
+          "label": "培训补贴发放天数（项目经理填写）",
           "value": null,
           "source_value": null,
           "redacted": false,
@@ -630,7 +630,7 @@
         },
         {
           "key": "source_checkout_status",
-          "label": "来源第一天签退情况",
+          "label": "第一天签退情况",
           "value": null,
           "source_value": null,
           "redacted": false,
@@ -646,7 +646,7 @@
         },
         {
           "key": "source_checkin_account",
-          "label": "来源个人账号-签到",
+          "label": "个人账号-签到",
           "value": null,
           "source_value": null,
           "redacted": false,
@@ -714,7 +714,7 @@
         },
         {
           "key": "source_employment_status",
-          "label": "来源在职状态",
+          "label": "在职状态",
           "value": null,
           "source_value": null,
           "redacted": false,
@@ -722,7 +722,7 @@
         },
         {
           "key": "source_salary",
-          "label": "来源薪资",
+          "label": "薪资",
           "value": null,
           "source_value": null,
           "redacted": true,
@@ -730,7 +730,7 @@
         },
         {
           "key": "source_onboarding_score",
-          "label": "来源成功入职分数",
+          "label": "成功入职分数",
           "value": null,
           "source_value": null,
           "redacted": false,
@@ -738,7 +738,7 @@
         },
         {
           "key": "source_hire_date",
-          "label": "来源入职日期",
+          "label": "入职日期",
           "value": null,
           "source_value": null,
           "redacted": false,
@@ -746,7 +746,7 @@
         },
         {
           "key": "source_ad_account",
-          "label": "来源AD账号",
+          "label": "AD账号",
           "value": null,
           "source_value": null,
           "redacted": false,
@@ -754,7 +754,7 @@
         },
         {
           "key": "source_account_deleted",
-          "label": "来源账号是否删除",
+          "label": "账号是否删除",
           "value": null,
           "source_value": null,
           "redacted": false,
@@ -762,7 +762,7 @@
         },
         {
           "key": "source_intern_salary_check",
-          "label": "来源在校实习生薪资验证",
+          "label": "在校实习生薪资验证",
           "value": null,
           "source_value": null,
           "redacted": true,
@@ -770,7 +770,7 @@
         },
         {
           "key": "source_workstation",
-          "label": "来源工位",
+          "label": "工位",
           "value": null,
           "source_value": null,
           "redacted": false,
@@ -778,7 +778,7 @@
         },
         {
           "key": "source_account_reminder",
-          "label": "来源账号工位提醒",
+          "label": "账号工位提醒",
           "value": null,
           "source_value": null,
           "redacted": false,
@@ -786,7 +786,7 @@
         },
         {
           "key": "source_onboarding_status",
-          "label": "来源进入入职清单",
+          "label": "进入入职清单",
           "value": null,
           "source_value": null,
           "redacted": false,
@@ -794,7 +794,7 @@
         },
         {
           "key": "source_person_link",
-          "label": "来源人员",
+          "label": "人员",
           "value": null,
           "source_value": null,
           "redacted": false,
