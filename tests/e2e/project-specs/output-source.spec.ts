@@ -40,11 +40,19 @@ test("PA confirms output field aliases; read-only access and failed replacement 
   const project = identities.output_source_project;
   try {
     await grant(admin, identities.output_pa.person_id, ["annotation.view_project_output_configuration", "annotation.manage_project_output_configuration"], "self");
+    await grant(admin, identities.pm1.person_id, ["annotation.delegate_project_member_output_config"], "self");
+    const memberPerms = await (await pm.request.get(`${base}projects/${project.id}/member-permissions`)).json();
+    await write(pm, base, `projects/${project.id}/member-permissions`, {
+      version: memberPerms.version,
+      defaults: { ...memberPerms.defaults, PA: Array.from(new Set([...memberPerms.defaults.PA, "output_config"])) },
+      members: memberPerms.members.map((row: { person_id: number; overrides: Record<string, boolean> }) => ({ person_id: row.person_id, overrides: row.overrides })),
+    }, "PUT");
     await grant(admin, identities.outsider.person_id, ["annotation.view_project_output_configuration"], "all");
     const unrelated = await other.request.get(`${base}projects/${project.id}/output-config`);
     expect([403, 404]).toContain(unrelated.status());
     const paProjectList = await (await pa.request.get(`${base}projects?limit=100`)).json();
-    expect(paProjectList.items).not.toEqual(expect.arrayContaining([expect.objectContaining({ project_id: project.id })]));
+    expect(paProjectList.items).toEqual(expect.arrayContaining([expect.objectContaining({ project_id: project.id })]));
+    expect(paProjectList.items).not.toEqual(expect.arrayContaining([expect.objectContaining({ project_id: identities.legacy_settlement_project.id })]));
     const page = await pa.newPage();
     await page.goto("/outputs");
     await page.getByLabel("产出项目搜索", { exact: true }).fill(project.code);
@@ -60,16 +68,16 @@ test("PA confirms output field aliases; read-only access and failed replacement 
     await modal.getByLabel("来源类型", { exact: true }).click();
     await page.locator(".ant-select-dropdown:visible").getByText("文件上传", { exact: true }).click();
     const upload = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/v1/integrations/files");
-    await modal.getByLabel("上传产出文件", { exact: true }).setInputFiles({ name: "产出接入.csv", mimeType: "text/csv", buffer: Buffer.from("工号,日期,姓名,实际产量,备注\n001,2026-10-14,合成人员,10,忽略说明\n", "utf8") });
+    await modal.getByLabel("上传产出文件", { exact: true }).setInputFiles({ name: "产出接入.csv", mimeType: "text/csv", buffer: Buffer.from("工号,日期,姓名,项目名称,工作类型,出勤工时,实际产量,额外说明\n001,2026-10-14,合成人员,合成产出来源项目,标注,8,10,忽略说明\n", "utf8") });
     expect((await upload).status()).toBe(200);
     await expect(modal.getByText("产出接入.csv", { exact: true })).toBeVisible();
     await modal.getByRole("button", { name: "下一步：预览字段", exact: true }).click();
     await modal.getByRole("button", { name: "查看列名详情", exact: true }).click();
-    await expect(modal.getByText("跳过列：实际产量、备注", { exact: true })).toBeVisible();
+    await expect(modal.getByText("跳过列：实际产量、额外说明", { exact: true })).toBeVisible();
     await expect(modal.getByLabel("确认使用以上字段映射", { exact: true })).toHaveCount(0);
     await modal.getByRole("button", { name: "采用建议映射", exact: true }).click();
-    await expect(modal.getByText("已匹配列：工号、日期、姓名、产出量", { exact: true })).toBeVisible();
-    await expect(modal.getByText("跳过列：备注", { exact: true })).toBeVisible();
+    await expect(modal.getByText("已匹配列：工号、日期、姓名、项目名称、工作类型、出勤工时、产出量", { exact: true })).toBeVisible();
+    await expect(modal.getByText("跳过列：额外说明", { exact: true })).toBeVisible();
     await modal.getByRole("button", { name: "下一步：确认配置", exact: true }).click();
     await expect(modal.getByLabel("确认使用以上字段映射", { exact: true })).not.toBeChecked();
     await modal.getByRole("button", { name: "保存产出配置", exact: true }).click();
@@ -85,7 +93,7 @@ test("PA confirms output field aliases; read-only access and failed replacement 
     await expect(row.getByText("已校验", { exact: true })).toBeVisible();
     const configured = await (await pm.request.get(`${base}projects/${project.id}/output-config`)).json();
     expect(configured).toMatchObject({ kind: "FILE", status: "CONFIGURED", sync_ready: true, version: 1, field_mapping: { 产出量: "实际产量" } });
-    expect(configured.present_columns).toEqual(["工号", "日期", "姓名", "实际产量", "备注"]);
+    expect(configured.present_columns).toEqual(["工号", "日期", "姓名", "项目名称", "工作类型", "出勤工时", "实际产量", "额外说明"]);
     expect(configured.missing_columns).toContain("有效产出量");
     const csrf = (await pa.cookies()).find(cookie => cookie.name === "erp_csrftoken")!;
     const rejected = await pa.request.put(`${base}projects/${project.id}/output-config`, { data: { version: configured.version, kind: "FILE", file_id: 999999 }, headers: { "X-CSRFToken": csrf.value, Origin: origin } });

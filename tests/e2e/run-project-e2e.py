@@ -459,25 +459,40 @@ def seed(fixtures):
         )
         assert converted["mode"] == "GRANULAR"
         print("Signed public conversion completed on owned synthetic database", flush=True)
-        summary_permission = Permission.objects.get(
-            content_type__app_label="payroll", codename="view_current_position_costs"
+        from modules.iam.finance_field_catalog import FINANCE_FIELDS, FINANCE_WORKSPACE
+
+        summary_codes = (
+            "payroll.view_current_position_costs",
+            FINANCE_WORKSPACE,
+            *(
+                FINANCE_FIELDS["position_cost"][key].code()
+                for key in ("position_name", "effective_month", "daily_cost", "hourly_cost")
+            ),
         )
+        summary_permissions = [
+            Permission.objects.get(
+                content_type__app_label=code.split(".", 1)[0],
+                codename=code.split(".", 1)[1],
+            )
+            for code in summary_codes
+        ]
         summary_role = RoleProfile.objects.create(
             group=Group.objects.create(name="合成成本摘要角色")
         )
-        summary_role.permissions.add(summary_permission)
+        summary_role.permissions.add(*summary_permissions)
         summary_binding = AuthorizationBinding.objects.create(
             role=summary_role,
             target_type="person",
             person_id=output["cost_summary_reader"]["person_id"],
             reason="隔离成本摘要验收",
         )
-        PermissionScope.objects.create(
-            binding=summary_binding,
-            permission=summary_permission,
-            scope="all",
-            reason="隔离成本摘要验收",
-        )
+        for permission in summary_permissions:
+            PermissionScope.objects.create(
+                binding=summary_binding,
+                permission=permission,
+                scope="all",
+                reason="隔离成本摘要验收",
+            )
     from datetime import timedelta
 
     from modules.integration.dto.project_tables import OUTPUT_COLUMNS
@@ -514,19 +529,23 @@ def seed(fixtures):
     old = today - timedelta(days=30)
 
     def record(key, day, name, quantity, *, employee="", person_type="外部", work="标注"):
+        fields = {
+            "工号": employee,
+            "姓名": name,
+            "人员类型": person_type,
+            "项目标识": collection_project.project_code,
+            "项目名称": collection_project.project_name,
+            "日期": day.isoformat(),
+            "工作类型": work,
+            "产出量": quantity,
+            "有效产出量": quantity,
+            "确认状态": "待确认",
+        }
+        if person_type != "项目汇总":
+            fields["出勤工时"] = "8"
         return {
             "record_id": key,
-            "fields": {
-                "工号": employee,
-                "姓名": name,
-                "人员类型": person_type,
-                "项目标识": collection_project.project_code,
-                "日期": day.isoformat(),
-                "工作类型": work,
-                "产出量": quantity,
-                "有效产出量": quantity,
-                "确认状态": "待确认",
-            },
+            "fields": fields,
         }
 
     protocol = {
@@ -586,6 +605,7 @@ def seed(fixtures):
         **output["output_collection_project"],
         "id": workspace_project.pk,
         "code": workspace_project.project_code,
+        "name": workspace_project.project_name,
     }
     # Credentials stay only in ignored temporary files, never stdout or test traces.
     write_private_json(fixtures, output)

@@ -95,8 +95,9 @@ test('real sessions, configuration, ordinary/child approvals and frozen group pr
     await page.getByRole('switch', { name: '启用自动建群' }).click();
     const saved = page.waitForResponse(response => response.request().method() === 'PUT' && response.url().includes('/project-groups/configurations/'));
     await page.getByRole('button', { name: '保存配置', exact: true }).click();
-    expect((await saved).status()).toBe(200);
-    await expect(page.getByText('配置版本 1')).toBeVisible();
+    const savedResponse = await saved;
+    expect(savedResponse.status()).toBe(200);
+    expect((await savedResponse.json()).version).toBe(1);
     await expect(page.locator('.ant-select-loading')).toHaveCount(0);
     await expect(page.getByText('配置已保存', { exact: true })).toBeHidden();
     await page.screenshot({ path: info.outputPath('group-settings-desktop.png'), fullPage: true });

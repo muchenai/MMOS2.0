@@ -181,14 +181,13 @@ def test_acceptance_create_response_budget_and_full_output(ctx, mode, version, m
     grants(ctx, mode)
     ctx.project.commercial_workflow_version = version
     ctx.project.save(update_fields=["commercial_workflow_version"])
-    module = acceptance_v2 if version == 2 else acceptances
-    queries = capture_after(monkeypatch, module, "_event")
+    queries = capture_after(monkeypatch, acceptance_v2, "_event")
     try:
         result = acceptances.acceptance_create(
             ctx.actor,
             {
                 "project_id": ctx.project.pk,
-                **({"idempotency_key": "performance-create-v2"} if version == 2 else {}),
+                "idempotency_key": f"performance-create-v{version}",
                 "title": "Created",
                 "delivery_scope": "scope",
                 "amount": "100.03",
@@ -200,11 +199,12 @@ def test_acceptance_create_response_budget_and_full_output(ctx, mode, version, m
     print(f"{mode} acceptance v{version} response: {len(queries)} SQL")
     assert len(queries) <= 30
     batch = AcceptanceBatch.objects.get(pk=result["acceptance_id"])
-    assert result == acceptances._result(ctx.actor, batch, created=version == 1)
+    assert result == acceptances._result(ctx.actor, batch, created=False)
+    assert result["workflow_version"] == 2
     assert result["status"] == "DRAFT"
     assert result["amount"] == "100.03"
     assert result["can_edit"] and result["can_submit"]
-    assert result["can_view_history"] is (version == 2)
+    assert result["can_view_history"] is True
 
 
 @pytest.mark.parametrize("mode", ["LEGACY", "GRANULAR"])
@@ -267,12 +267,15 @@ def test_receipt_write_response_budget_does_not_grow_with_allocations(ctx, mode,
 
 def test_acceptance_response_rechecks_permissions_after_mutation(ctx, monkeypatch):
     assigned = grants(ctx, "GRANULAR")
-    queries = capture_after(monkeypatch, acceptances, "_event", assigned["edit_acceptance"].delete)
+    queries = capture_after(
+        monkeypatch, acceptance_v2, "_event", assigned["edit_acceptance"].delete
+    )
     try:
         result = acceptances.acceptance_create(
             ctx.actor,
             {
                 "project_id": ctx.project.pk,
+                "idempotency_key": "performance-recheck-v2",
                 "title": "Created",
                 "delivery_scope": "scope",
                 "amount": "100.03",

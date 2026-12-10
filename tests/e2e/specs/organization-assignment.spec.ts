@@ -467,12 +467,18 @@ test("operator can request verification of non-creation without entering a task 
     permissions_mode: "GRANULAR", operations: { "hr.view_onboarding_cases": true },
   } }));
   let queued = false;
-  await page.route(url => url.pathname === "/api/v1/hr/onboarding-contract-samples", route => route.fulfill({ json: [{
-    id: 9, onboarding_id: 3, person_name: "待核对员工", contract_status: "unknown",
-    launch_status: queued ? "retry_ready" : "needs_review",
-    recovery_reference: queued ? null : "request-original",
-    can_verify_retry: !queued,
-  }] }));
+  await page.route(url => url.pathname === "/api/v1/hr/onboarding-contract-samples/page", route => route.fulfill({ json: {
+    total: 1,
+    page: 1,
+    page_size: 20,
+    filter_options: { contract_types: [] },
+    items: [{
+      id: 9, onboarding_id: 3, person_name: "待核对员工", contract_status: "unknown",
+      launch_status: queued ? "retry_ready" : "needs_review",
+      recovery_reference: queued ? null : "request-original",
+      can_verify_retry: !queued,
+    }],
+  } }));
   await page.route("**/api/v1/hr/onboarding-contract-samples/3/verify-retry", route => {
     expect(route.request().postDataJSON()).toEqual({
       reference: "request-original", reason: "按供应方反馈核对",

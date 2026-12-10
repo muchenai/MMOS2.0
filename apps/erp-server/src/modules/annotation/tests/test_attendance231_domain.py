@@ -662,12 +662,12 @@ def test_scope_configuration_accepts_unknown_or_leaving_staff(domain_fixture, em
     from modules.hr.models import Person
 
     f = domain_fixture
-    grant_operation(f.pm, "annotation.manage_attendance_scope")
+    grant_operation(f.other, "annotation.manage_attendance_scope")
     Person.objects.filter(pk__in=[f.pm.pk, f.pa.pk]).update(employment_status=employment_status)
-    options = scope_options(f.actor, {"kind": "PERSON"})
+    options = scope_options(f.other_actor, {"kind": "PERSON"})
     assert {f.pm.pk, f.pa.pk} <= {row["id"] for row in options["items"]}
     result = save_attendance_scope(
-        f.actor,
+        f.other_actor,
         dict(
             owner_pm_id=f.pm.pk,
             department_id=f.pm.organization_id,

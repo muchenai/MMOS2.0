@@ -65,10 +65,12 @@ test('administrator imports cost history, preserves precise prices and appends v
     await drawer.getByRole('button', { name: '预览影响' }).click();
     await expect(drawer.getByLabel('影响预览')).toBeVisible();
     await expect(drawer.getByText('2026-01', { exact: true })).toBeVisible();
-    const novemberMode = drawer.locator('select[aria-label$="2025-11 调整方式"]');
-    await novemberMode.selectOption('FORWARD');
+    const novemberMode = drawer.getByRole('combobox', { name: /2025-11 调整方式$/ });
+    await novemberMode.click();
+    await page.locator('.ant-select-dropdown:visible .ant-select-item-option-content').getByText('从某月起调整', { exact: true }).click();
     await expect(drawer.getByRole('button', { name: '确认保存' })).toHaveCount(0);
-    await novemberMode.selectOption('MONTH_ONLY');
+    await novemberMode.click();
+    await page.locator('.ant-select-dropdown:visible .ant-select-item-option-content').getByText('仅调整某个月', { exact: true }).click();
     await drawer.getByRole('button', { name: '重新预览逐月调整' }).click();
     await expect(drawer.getByRole('row').filter({ hasText: '2025-10' }).last()).toContainText('200.00（沿用 2020-09）');
     await drawer.getByText('2026-01', { exact: true }).scrollIntoViewIfNeeded();
@@ -201,17 +203,29 @@ test('archives raw and edited CSV with private downloads and completed history',
     await page.getByRole('button', { name: '确认导入', exact: true }).click();
     await expect(page.getByText('导入回执', { exact: true })).toBeVisible();
     for (const [label, expected] of [['原始文件', original], ['提交内容', Buffer.from(submitted, 'utf8')]] as const) {
+      await page.getByRole('button', { name: label, exact: true }).click();
+      const preview = page.locator('.file-preview-modal');
+      const downloadLink = preview.getByRole('link', { name: '下载原文件', exact: true });
+      await expect(downloadLink).toBeVisible();
       const received = page.waitForEvent('download');
-      await page.getByRole('link', { name: label, exact: true }).click();
+      await downloadLink.click();
       expect(readFileSync((await (await received).path())!)).toEqual(expected);
+      await preview.getByRole('button', { name: '关闭' }).click();
+      await expect(preview).toHaveCount(0);
     }
     await page.getByRole('button', { name: '关闭', exact: true }).click();
     await page.getByRole('button', { name: '导入历史数据', exact: true }).click();
     await page.getByRole('tab', { name: '导入记录', exact: true }).click();
     await expect(page.getByRole('cell', { name: 'cost-original.csv', exact: true })).toBeVisible();
     const archivedRow = page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'cost-original.csv', exact: true }) });
-    const archivedFile = await archivedRow.getByRole('link', { name: '提交内容', exact: true }).getAttribute('href');
+    await archivedRow.getByRole('button', { name: '提交内容', exact: true }).click();
+    const archivePreview = page.locator('.file-preview-modal');
+    const archiveDownload = archivePreview.getByRole('link', { name: '下载原文件', exact: true });
+    await expect(archiveDownload).toBeVisible();
+    const archivedFile = await archiveDownload.getAttribute('href');
     expect((await unauthorized.request.get(archivedFile!)).status()).toBe(403);
+    await archivePreview.getByRole('button', { name: '关闭' }).click();
+    await expect(archivePreview).toHaveCount(0);
     await page.screenshot({ path: info.outputPath('cost-import-archives.png'), fullPage: true });
   } finally {
     await unauthorized.close();

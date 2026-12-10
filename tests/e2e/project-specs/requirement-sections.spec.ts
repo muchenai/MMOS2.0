@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, test, type Browser, type BrowserContext } from "@playwright/test";
 
@@ -26,7 +27,7 @@ test("requirement sections show claiming until approval and retain completed and
   const pm = await session(browser, "pm1");
   const other = await session(browser, "pm2");
   try {
-    const customer = await write(admin, "customers", { customer_name: "需求分类合成客户", customer_full_name: "需求分类合成客户有限公司", taxpayer_id: "SYNTHETIC-SECTIONS" });
+    const customer = await write(admin, "customers", { project_prefix: `P${randomUUID().replace(/-/g, "").slice(0, 11).toUpperCase()}`, customer_name: "需求分类合成客户" });
     const draft = await write(pmo, "requirements", {
       name: "需求分类审批项目", customer_id: customer.customer_id, business_type: "文本",
       pricing_method: "计件", resource_start_date: "2026-10-01", source_text: "只供需求管理员查看的原文",
@@ -52,8 +53,8 @@ test("requirement sections show claiming until approval and retain completed and
     expect((await otherList.json()).items.some((item: { id: number }) => item.id === draft.id)).toBe(false);
     expect((await other.request.get(`${base}requirements/${draft.id}`)).status()).toBe(404);
     await page.getByRole("row", { name: /需求分类审批项目/ }).click();
-    await expect(page).toHaveURL(new RegExp(`/requirements/${draft.id}$`));
-    await expect(page.getByRole("region", { name: "需求概况", exact: true }).getByText("承接中", { exact: true })).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/requirements/${draft.id}(?:\\?|$)`));
+    await expect(page.getByRole("main").getByText("承接中", { exact: true }).first()).toBeVisible();
     await expect(page.getByText("只供需求管理员查看的原文", { exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: "查看承接详情", exact: true }).click();
     await page.getByRole("button", { name: "提交审核", exact: true }).click();
@@ -81,7 +82,9 @@ test("requirement sections show claiming until approval and retain completed and
     await expect(reviewer.getByRole("row", { name: /需求分类已下架/ })).toBeVisible();
     await reviewer.getByRole("tab", { name: "全部需求", exact: true }).click();
     await expect(reviewer.getByRole("row", { name: /需求分类未完善/ })).toBeVisible();
-    expect((await (await pmo.request.get(`${base}requirements/${pending.id}`)).json()).can_submit).toBe(true);
+    const pendingDetail = await (await pmo.request.get(`${base}requirements/${pending.id}`)).json();
+    expect(pendingDetail.status).toBe("AVAILABLE");
+    expect(pendingDetail.can_submit).toBe(false);
     await reviewer.screenshot({ path: test.info().outputPath("requirements-tabs.png"), fullPage: true });
     expect(errors).toEqual([]);
   } finally {

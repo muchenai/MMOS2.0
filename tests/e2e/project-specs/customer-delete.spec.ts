@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, test, type Browser, type BrowserContext } from "@playwright/test";
 
@@ -17,10 +18,10 @@ async function write(context: BrowserContext, path: string, data?: unknown, meth
 
 test("customer ledger opens editable details and retains full name, tax ID and payment terms", async ({ browser }, testInfo) => {
   test.setTimeout(120_000);
-  const admin = await session(browser, "admin");
+  const admin = await session(browser, "permission_admin");
   const pm = await session(browser, "pm1");
   try {
-    const response = await write(admin, "customers", { customer_name: "合成台账客户", customer_full_name: "合成台账客户有限公司", taxpayer_id: "SYNTHETIC-TAX-INITIAL" });
+    const response = await write(admin, "customers", { project_prefix: `P${randomUUID().replace(/-/g, "").slice(0, 11).toUpperCase()}`, customer_name: "合成台账客户" });
     expect(response.status()).toBe(200);
     const customer = await response.json();
     const path = `/finance/customers/${customer.customer_id}`;
@@ -30,35 +31,59 @@ test("customer ledger opens editable details and retains full name, tax ID and p
     page.on("pageerror", error => errors.push(error.message));
     await page.goto("/finance/customers");
     await page.getByRole("link", { name: "合成台账客户", exact: true }).click();
-    await expect(page).toHaveURL(new RegExp(`${path}$`));
-    await expect(page.getByText("未设置", { exact: true })).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`${path}(?:\\?|$)`));
+    await expect(page.getByText("无需签单", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "编辑客户信息", exact: true }).click();
-    await page.getByLabel("客户全称", { exact: true }).fill("合成台账客户全称有限公司");
-    await page.getByLabel("纳税人识别号", { exact: true }).fill("SYNTHETIC-TAX-001");
-    await page.getByLabel("账期（天）", { exact: true }).fill("30");
+    await expect(page.getByLabel("客户全称", { exact: true })).toHaveCount(0);
+    await expect(page.getByLabel("纳税人识别号", { exact: true })).toHaveCount(0);
+    await expect(page.getByLabel("账期（天）", { exact: true })).toHaveCount(0);
+    await page.getByLabel("是否需要签单", { exact: true }).check();
     const saved = page.waitForResponse(res => res.request().method() === "PATCH" && res.url().endsWith(`${base}customers/${customer.customer_id}`));
     await page.getByRole("button", { name: "保存客户信息", exact: true }).click();
     expect((await saved).status()).toBe(200);
-    await expect(page.getByText("30 天", { exact: true })).toBeVisible();
+    await expect(page.getByText("需要签单", { exact: true })).toBeVisible();
+    await page.getByRole("tab", { name: "公司主体", exact: true }).click();
+    await page.getByRole("button", { name: "新增公司主体", exact: true }).click();
+    const createDialog = page.getByRole("dialog", { name: "新增公司主体", exact: true });
+    await createDialog.getByLabel("主体简称", { exact: true }).fill("合成台账主体");
+    await createDialog.getByLabel("公司全称", { exact: true }).fill("合成台账客户全称有限公司");
+    await createDialog.getByLabel("纳税人识别号", { exact: true }).fill("SYNTHETIC-TAX-001");
+    await createDialog.getByLabel("账期（天）", { exact: true }).fill("30");
+    const companyCreated = page.waitForResponse(res => res.request().method() === "POST" && new URL(res.url()).pathname === `${base}customer-companies`);
+    await createDialog.getByRole("button", { name: "保存主体", exact: true }).click();
+    expect((await companyCreated).status()).toBe(200);
+    await expect(createDialog).toHaveCount(0);
     await page.reload();
-    await expect(page.getByText("合成台账客户全称有限公司", { exact: true })).toBeVisible();
-    await expect(page.getByText("SYNTHETIC-TAX-001", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "编辑客户信息", exact: true }).click();
-    await page.getByLabel("账期（天）", { exact: true }).fill("0");
-    await page.getByRole("button", { name: "保存客户信息", exact: true }).click();
-    await expect(page.getByText("0 天", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "编辑客户信息", exact: true }).click();
-    await page.getByLabel("账期（天）", { exact: true }).fill("");
-    await page.getByRole("button", { name: "保存客户信息", exact: true }).click();
-    await expect(page.getByText("未设置", { exact: true })).toBeVisible();
+    await page.getByRole("tab", { name: "公司主体", exact: true }).click();
+    const companyRow = page.getByRole("row", { name: /合成台账客户全称有限公司/ });
+    await companyRow.getByRole("button", { name: "详情", exact: true }).click();
+    const detailDialog = page.getByRole("dialog", { name: "公司主体详情", exact: true });
+    await expect(detailDialog.getByText("合成台账客户全称有限公司", { exact: true })).toBeVisible();
+    await expect(detailDialog.getByText("SYNTHETIC-TAX-001", { exact: true })).toBeVisible();
+    await expect(detailDialog.getByText("30 天", { exact: true })).toBeVisible();
+    await detailDialog.getByRole("button", { name: "关闭" }).click();
+    await companyRow.getByRole("button", { name: "编辑", exact: true }).click();
+    const editDialog = page.getByRole("dialog", { name: "编辑公司主体", exact: true });
+    await editDialog.getByLabel("账期（天）", { exact: true }).fill("0");
+    await editDialog.getByRole("button", { name: "保存主体", exact: true }).click();
+    await expect(editDialog).toHaveCount(0);
+    await companyRow.getByRole("button", { name: "详情", exact: true }).click();
+    await expect(detailDialog.getByText("0 天", { exact: true })).toBeVisible();
+    await detailDialog.getByRole("button", { name: "关闭" }).click();
+    await companyRow.getByRole("button", { name: "编辑", exact: true }).click();
+    await editDialog.getByLabel("账期（天）", { exact: true }).fill("");
+    await editDialog.getByRole("button", { name: "保存主体", exact: true }).click();
+    await expect(editDialog).toHaveCount(0);
     const actual = await (await admin.request.get(`${base}customers/${customer.customer_id}`)).json();
     expect(actual.customer_code).toBe(customer.customer_code);
     expect(actual.project_prefix).toBe(customer.project_prefix);
     expect(actual.customer_name).toBe("合成台账客户");
-    expect(actual.payment_terms_days).toBeNull();
+    expect(actual.requires_quotation_signing).toBe(true);
+    const companies = await (await admin.request.get(`${base}customer-companies?customer_id=${customer.customer_id}`)).json();
+    expect(companies.items).toEqual(expect.arrayContaining([expect.objectContaining({ full_name: "合成台账客户全称有限公司", taxpayer_id: "SYNTHETIC-TAX-001", payment_terms_days: null })]));
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole("button", { name: "编辑客户信息", exact: true }).click();
-    await expect(page.getByLabel("客户全称", { exact: true })).toBeVisible();
+    await expect(page.getByLabel("客户名称", { exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath("customer-detail-mobile.png"), fullPage: true, animations: "disabled" });
     await page.getByRole("button", { name: "取消编辑", exact: true }).click();
@@ -66,7 +91,7 @@ test("customer ledger opens editable details and retains full name, tax ID and p
     await page.screenshot({ path: testInfo.outputPath("customer-detail-desktop.png"), fullPage: true, animations: "disabled" });
     await page.locator(".erp-breadcrumbs").getByRole("link", { name: "客户管理", exact: true }).click();
     await expect(page).toHaveURL(/\/finance\/customers$/);
-    await page.getByRole("searchbox", { name: "搜索客户", exact: true }).fill("SYNTHETIC-TAX-001");
+    await page.getByRole("searchbox", { name: "搜索客户", exact: true }).fill("合成台账客户");
     await page.getByRole("searchbox", { name: "搜索客户", exact: true }).press("Enter");
     await expect(page.getByRole("link", { name: "合成台账客户", exact: true })).toBeVisible();
     expect(errors).toEqual([]);
@@ -74,20 +99,20 @@ test("customer ledger opens editable details and retains full name, tax ID and p
 });
 
 test("customer management deletes only unused customers after confirmation", async ({ browser }) => {
-  const admin = await session(browser, "admin");
+  const admin = await session(browser, "permission_admin");
   const pmo = await session(browser, "pmo");
   const pm = await session(browser, "pm1");
   try {
     const marker = `合成客户删除-${Date.now()}`;
-    const created = await write(admin, "customers", { customer_name: `${marker}未使用`, customer_full_name: `${marker}未使用有限公司`, taxpayer_id: "SYNTHETIC-UNUSED" });
+    const created = await write(admin, "customers", { project_prefix: `P${randomUUID().replace(/-/g, "").slice(0, 11).toUpperCase()}`, customer_name: `${marker}未使用` });
     expect(created.status()).toBe(200);
     const unused = await created.json();
-    const linkedResponse = await write(admin, "customers", { customer_name: `${marker}已引用`, customer_full_name: `${marker}已引用有限公司`, taxpayer_id: "SYNTHETIC-LINKED" });
+    const linkedResponse = await write(admin, "customers", { project_prefix: `P${randomUUID().replace(/-/g, "").slice(0, 11).toUpperCase()}`, customer_name: `${marker}已引用` });
     expect(linkedResponse.status()).toBe(200);
     const linked = await linkedResponse.json();
     const requirement = await write(pmo, "requirements", { name: `${marker}需求`, customer_id: linked.customer_id, business_type: "文本" });
     expect(requirement.status()).toBe(200);
-    expect((await write(pm, `customers/${unused.customer_id}`, undefined, "DELETE")).status()).toBe(403);
+    expect((await write(pm, `customers/${unused.customer_id}`, { version: unused.version }, "DELETE")).status()).toBe(403);
 
     const page = await admin.newPage();
     await page.goto("/finance/customers");
@@ -104,7 +129,10 @@ test("customer management deletes only unused customers after confirmation", asy
     expect((await deletion).status()).toBe(200);
     await expect(dialog).toHaveCount(0);
     await expect(page.getByRole("cell", { name: unused.customer_name, exact: true })).toHaveCount(0);
-    expect((await write(admin, `customers/${unused.customer_id}`, undefined, "DELETE")).status()).toBe(404);
+    const replayed = await write(admin, `customers/${unused.customer_id}`, { version: unused.version }, "DELETE");
+    expect(replayed.status()).toBe(200);
+    expect(await replayed.json()).toMatchObject({ customer_id: unused.customer_id, deleted: true });
+    expect((await admin.request.get(`${base}customers/${unused.customer_id}`)).status()).toBe(404);
 
     await page.getByRole("row").filter({ hasText: linked.customer_name }).getByRole("button", { name: "管理客户" }).click();
     await dialog.getByRole("button", { name: "删除客户", exact: true }).click();
@@ -112,7 +140,7 @@ test("customer management deletes only unused customers after confirmation", asy
     await page.getByRole("button", { name: "确认删除", exact: true }).click();
     expect((await blocked).status()).toBe(409);
     await expect(dialog).toBeVisible();
-    await expect(page.getByRole("dialog", { name: "确认删除客户", exact: true }).getByRole("alert").filter({ hasText: "停用" })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "确认删除客户", exact: true }).getByRole("alert").filter({ hasText: "不能删除" })).toBeVisible();
     expect((await admin.request.get(`${base}customers?search=${encodeURIComponent(marker)}`)).status()).toBe(200);
   } finally { await admin.close(); await pmo.close(); await pm.close(); }
 });
@@ -121,10 +149,13 @@ test("contact visit cards show full details and refresh the latest visit after s
   test.setTimeout(120_000);
   const admin = await session(browser, "permission_admin");
   try {
-    const created = await write(admin, "customers", { customer_name: "合成拜访客户", customer_full_name: "合成拜访客户有限公司", taxpayer_id: "SYNTHETIC-VISITS" });
+    const created = await write(admin, "customers", { project_prefix: `P${randomUUID().replace(/-/g, "").slice(0, 11).toUpperCase()}`, customer_name: "合成拜访客户" });
     expect(created.status()).toBe(200);
     const customer = await created.json();
-    const contactResponse = await write(admin, "customer-contacts", { customer_id: customer.customer_id, name: "合成客户联系人", idempotency_key: `contact-${Date.now()}` });
+    const companyResponse = await write(admin, "customer-companies", { customer_id: customer.customer_id, short_name: "合成拜访主体", full_name: "合成拜访客户主体有限公司", taxpayer_id: `VISIT${randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase()}` });
+    expect(companyResponse.status()).toBe(200);
+    const company = await companyResponse.json();
+    const contactResponse = await write(admin, "customer-contacts", { company_id: company.company_id, name: "合成客户联系人", idempotency_key: `contact-${Date.now()}` });
     expect(contactResponse.status()).toBe(200);
     const contact = await contactResponse.json();
     const initial = await write(admin, `customer-contacts/${contact.id}/visits`, {

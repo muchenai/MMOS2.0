@@ -2,7 +2,7 @@ import json
 from urllib.parse import urlencode
 
 import pytest
-from django.urls import Resolver404, resolve
+from django.urls import resolve
 
 from modules.integration.models import IntegrationInboxEvent
 
@@ -34,8 +34,7 @@ def test_trial_resource_webhook_is_not_publicly_routed(client):
     path = "/api/v1/integrations/trial-resources/events"
     before = IntegrationInboxEvent.objects.count()
 
-    with pytest.raises(Resolver404):
-        resolve(path)
+    assert resolve(path).url_name == "api-not-found"
     response = client.post(
         path,
         data={"provider": "unverified", "event_key": "untrusted"},

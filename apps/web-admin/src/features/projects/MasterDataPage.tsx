@@ -595,8 +595,15 @@ function LoadedMasterDataPage({
 }) {
   const [edit, setEdit] = useState<Row | null | undefined>();
   const [category, setCategory] = useState<"data" | "status">("data");
-  const [selected, setSelected] = useState<number[]>([]);
+  const selectionScope = `${kind}:${identityMode}:${search}:${page}:${linkFilters.login_state}:${linkFilters.hr_state}`;
+  const [selection, setSelection] = useState<{ scope: string; ids: number[] }>({ scope: selectionScope, ids: [] });
   const [preview, setPreview] = useState(false);
+  if (selection.scope !== selectionScope) {
+    setSelection({ scope: selectionScope, ids: [] });
+    if (preview) setPreview(false);
+  }
+  const selected = selection.scope === selectionScope ? selection.ids : [];
+  const setSelected = (ids: number[]) => setSelection({ scope: selectionScope, ids });
   const [historicalCheck, setHistoricalCheck] = useState(false);
   const [maintenanceOpen, setMaintenanceOpen] = useState(false);
   const sourceSync = useMutation(state.deny);

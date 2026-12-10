@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { readFileSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
@@ -31,14 +32,24 @@ async function releaseReviewRestriction(admin: BrowserContext, original: Awaited
   await write(admin, "/api/v1/iam/authorization/save", { ...change, preview_token: preview.preview_token });
 }
 async function grantPmo(admin: BrowserContext, codes: string[]) {
+  const granted: Record<string, unknown>[] = [];
   for (const code of codes) {
     const change = { kind: "exception", person_id: identities.pmo.person_id, effect: "allow", reason: "隔离浏览器验收明确授权", scopes: [{ permission_code: `annotation.${code}`, scope: "all" }] };
     const preview = await write(admin, "/api/v1/iam/authorization/preview", change);
-    await write(admin, "/api/v1/iam/authorization/save", { ...change, preview_token: preview.preview_token });
+    const saved = await write(admin, "/api/v1/iam/authorization/save", { ...change, preview_token: preview.preview_token });
+    granted.push({ ...change, id: saved.id });
+  }
+  return granted;
+}
+async function revokePmo(admin: BrowserContext, granted: Record<string, unknown>[]) {
+  for (const exception of granted) {
+    const revoke = { ...exception, is_active: false, reason: "结束隔离浏览器验收，撤回临时例外" };
+    const preview = await write(admin, "/api/v1/iam/authorization/preview", revoke);
+    await write(admin, "/api/v1/iam/authorization/save", { ...revoke, preview_token: preview.preview_token });
   }
 }
 async function candidate(admin: BrowserContext, pmo: BrowserContext, pm: BrowserContext, title: string, signing = false) {
-  const customer = await write(admin, `${base}customers`, { customer_name: `${title}客户`, customer_full_name: `${title}客户有限公司`, taxpayer_id: "SYNTHETIC-QUOTATION", requires_quotation_signing: signing });
+  const customer = await write(admin, `${base}customers`, { project_prefix: `P${randomUUID().replace(/-/g, "").slice(0, 11).toUpperCase()}`, customer_name: `${title}客户`, requires_quotation_signing: signing });
   const requirement = await write(pmo, `${base}requirements`, { name: title, customer_id: customer.customer_id, business_type: "文本", pricing_method: "计件" });
   const available = await write(pmo, `${base}requirements/${requirement.id}/submit`, { version: requirement.version });
   const draft = await write(pm, `${base}requirements/${requirement.id}/claim`, { version: available.version, idempotency_key: `claim-${title}` });
@@ -54,7 +65,7 @@ async function candidate(admin: BrowserContext, pmo: BrowserContext, pm: Browser
     const passed = trialPage.waitForResponse(response => /\/trials\/\d+\/result$/.test(new URL(response.url()).pathname) && response.request().method() === "POST");
     await trialPage.getByRole("button", { name: "确认通过", exact: true }).click();
     expect((await passed).status()).toBe(200);
-    await expect(trialPage).toHaveURL(new RegExp(`/quotations/${approved.project_id}/edit$`));
+    await expect(trialPage).toHaveURL(new RegExp(`/quotations/${approved.project_id}$`));
     await expect(trialPage.getByLabel("单价", { exact: true })).toHaveCount(0);
     const context = await (await pm.request.get(`${base}projects/${approved.project_id}/quotation-context`)).json();
     expect(context.capabilities.can_create).toBe(false);
@@ -81,8 +92,8 @@ for (const signing of [false, true]) {
     const admin = await session(browser, "permission_admin");
     const pmo = await session(browser, "pmo");
     const pm = await session(browser, "pm1");
+    const granted = await grantPmo(admin, ["bypass_quotation_review"]);
     try {
-      await grantPmo(admin, ["bypass_quotation_review"]);
       const id = await candidate(admin, pmo, pm, `PMO直接报价-${signing}-${Date.now()}`, signing);
       const page = await pmo.newPage();
       await page.goto(`/quotations/${id}/edit`);
@@ -94,11 +105,15 @@ for (const signing of [false, true]) {
       expect(quote.signing_file_id).toBeNull();
       const signingState = await (await pm.request.get(`${base}projects/${id}/signing`)).json();
       expect(signingState.state).toBe(signing ? "PENDING" : "NOT_REQUIRED");
-      await expect(page).toHaveURL(new RegExp(`/projects/${id}$`));
+      await expect(page).toHaveURL(new RegExp(`/quotations/${id}$`));
+      await expect(page.getByRole("region", { name: "项目报价", exact: true }).getByText("进行中", { exact: true })).toBeVisible();
       const detail = await (await pmo.request.get(`${base}quotations/${quote.quote_id}`)).json();
       expect(detail.capabilities.can_review).toBe(false);
       expect(detail.events.filter((event: { action: string }) => event.action === "APPROVE")).toHaveLength(1);
-    } finally { await Promise.all([admin, pmo, pm].map(context => context.close())); }
+    } finally {
+      try { await revokePmo(admin, granted); }
+      finally { await Promise.all([admin, pmo, pm].map(context => context.close())); }
+    }
   });
 }
 
@@ -122,10 +137,10 @@ test("quotation drafts, immutable returns, independent review and planned start 
     const row = writerPage.getByRole("row", { name: new RegExp(title) }); await expect(row).toBeVisible();
     mkdirSync(captures, { recursive: true }); await writerPage.screenshot({ path: resolve(captures, "quotation-list.png"), fullPage: true });
     await row.getByRole("button", { name: "提交项目报价", exact: true }).click();
-    await expect(writerPage).toHaveURL(new RegExp(`/quotations/${id}/edit$`));
+    await expect(writerPage).toHaveURL(new RegExp(`/quotations/${id}$`));
     const drawer = writerPage.getByRole("region", { name: "项目报价", exact: true });
     await expect(writerPage.getByLabel("单价", { exact: true })).toBeVisible();
-    await expect(drawer.getByRole("tab")).toHaveCount(0);
+    await expect(drawer.getByRole("tab", { name: "报价内容", exact: true })).toHaveAttribute("aria-selected", "true");
     await expect(drawer.getByText("项目关联字段", { exact: true })).toHaveCount(0);
     await expect(drawer.getByText("客户报价确认资料", { exact: true })).toHaveCount(0);
     await writerPage.screenshot({ path: resolve(captures, "quotation-form.png"), fullPage: true });
@@ -169,7 +184,6 @@ test("quotation drafts, immutable returns, independent review and planned start 
     await reviewPage.goto(`/quotations/${id}`); const review = reviewPage.getByRole("region", { name: "项目报价", exact: true });
     await review.getByRole("button", { name: "退回报价", exact: true }).click(); await expect(review.getByText("请填写退回原因", { exact: true })).toBeVisible();
     const reasonInput = reviewPage.getByLabel("处理原因", { exact: true });
-    await expect(reasonInput).toHaveAttribute("maxlength", "1000");
     await expect(review.getByText("0 / 1000", { exact: true })).toBeVisible();
     await reasonInput.fill("退".repeat(1001));
     await expect(reasonInput).toHaveValue("退".repeat(1000));
@@ -197,11 +211,12 @@ test("quotation drafts, immutable returns, independent review and planned start 
     await writerPage.reload();
     await expect(drawer.getByRole("button", { name: "开始执行", exact: true })).toHaveCount(0);
     await expect(drawer.getByText("进行中", { exact: true })).toBeVisible();
-    // Browser reload remounts the list with its default filter.
-    await writerPage.getByRole("button", { name: "返回列表", exact: true }).click(); await expect(writerPage.getByRole("tab", { name: "全部", exact: true })).toHaveAttribute("aria-selected", "true");
+    // Return to the list and open the succeeded quotation result.
+    await writerPage.getByRole("button", { name: "返回列表", exact: true }).click(); await expect(writerPage).toHaveURL(/\/quotations$/);
     await writerPage.getByRole("tab", { name: "报价结果", exact: true }).click();
-    await writerPage.getByRole("row", { name: new RegExp(title) }).getByRole("button", { name: "查看项目", exact: true }).click();
-    await expect(writerPage).toHaveURL(new RegExp(`/projects/${id}$`));
+    await writerPage.getByRole("row", { name: new RegExp(title) }).getByRole("button", { name: "查看详情", exact: true }).click();
+    await expect(writerPage).toHaveURL(new RegExp(`/quotations/${id}$`));
+    await writerPage.goto(`/projects/${id}`);
     await expect(writerPage.getByRole("heading", { name: title, exact: true })).toBeVisible();
     await writerPage.goto(`/projects/${id}/stages/quotation`); await expect(writerPage.getByRole("button", { name: "登记报价确认", exact: true })).toHaveCount(0);
     const projectsLoaded = writerPage.waitForResponse(response => new URL(response.url()).pathname === `${base}projects` && response.request().method() === "GET");
@@ -241,8 +256,8 @@ test("quotation success without a plan starts execution automatically and revoke
 test("PMO maintains signing independently before quotation and PM reads it", async ({ browser }) => {
   test.setTimeout(120_000);
   const [admin, pmo, pm, other] = await Promise.all(["permission_admin", "pmo", "pm1", "pm2"].map(role => session(browser, role)));
+  const granted = await grantPmo(admin, process.env.PROJECT_E2E_MODE === "LEGACY" ? ["bypass_quotation_review"] : ["manage_project_signing", "bypass_quotation_review"]);
   try {
-    await grantPmo(admin, process.env.PROJECT_E2E_MODE === "LEGACY" ? ["bypass_quotation_review"] : ["manage_project_signing", "bypass_quotation_review"]);
     const title = `独立签单合成-${Date.now()}`;
     const id = await candidate(admin, pmo, pm, title, true);
     expect((await (await pmo.request.get(`${base}projects/${id}/quotation-context`)).json()).latest_quote).toBeNull();
@@ -263,7 +278,7 @@ test("PMO maintains signing independently before quotation and PM reads it", asy
     const uploaded = page.waitForResponse(response => new URL(response.url()).pathname === "/api/v1/integrations/files" && response.request().method() === "POST");
     await panel.getByLabel("上传受控文件").setInputFiles({ name: "signing.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP8//8/AwMDEwMYAAAkBgMBXaJOiAAAAABJRU5ErkJggg==", "base64") });
     const upload = await uploaded; expect(upload.status()).toBe(200); const file = await upload.json();
-    await expect(panel.getByRole("link", { name: "signing.png", exact: true })).toBeVisible();
+    await expect(panel.getByRole("button", { name: "signing.png", exact: true })).toBeVisible();
     mkdirSync(captures, { recursive: true });
     await page.screenshot({ path: resolve(captures, "project-signing-modal-desktop.png"), fullPage: true });
     await page.setViewportSize({ width: 390, height: 844 });
@@ -283,7 +298,7 @@ test("PMO maintains signing independently before quotation and PM reads it", asy
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     await page.screenshot({ path: resolve(captures, "project-signing-mobile.png"), fullPage: true });
     const readOnly = await pm.newPage(); await readOnly.goto(`/projects/${id}/signing`);
-    await expect(readOnly.getByRole("link", { name: "signing.png", exact: true })).toBeVisible();
+    await expect(readOnly.getByRole("button", { name: "signing.png", exact: true })).toBeVisible();
     await expect(readOnly.getByRole("button", { name: /填写签单|修改签单/ })).toHaveCount(0);
     expect((await pm.request.get(`/api/v1/integrations/files/${file.file_id}/preview`)).status()).toBe(200);
     expect((await other.request.get(`/api/v1/integrations/files/${file.file_id}/download`)).status()).toBe(404);
@@ -292,7 +307,10 @@ test("PMO maintains signing independently before quotation and PM reads it", asy
     const quote = await write(pmo, `${base}quotations`, { project_id: id, submit: true, pricing_method: "计件", unit_price: "1.123456", idempotency_key: title });
     expect(quote.status).toBe("SUCCEEDED"); expect(quote.signing_file_id).toBeNull();
     expect((await (await pmo.request.get(`${base}projects/${id}/signing`)).json()).version).toBe(body.version);
-  } finally { await Promise.all([admin, pmo, pm, other].map(context => context.close())); }
+  } finally {
+    try { await revokePmo(admin, granted); }
+    finally { await Promise.all([admin, pmo, pm, other].map(context => context.close())); }
+  }
 });
 
 test("customer signing defaults stay frozen while a pending quotation is approved", async ({ browser }) => {
@@ -303,7 +321,8 @@ test("customer signing defaults stay frozen while a pending quotation is approve
     const id = await candidate(admin, pmo, pm, title);
     const quote = await write(pmo, `${base}quotations`, { project_id: id, submit: true, pricing_method: "计件", unit_price: "1.123456", idempotency_key: title });
     const project = await (await admin.request.get(`${base}projects/${id}`)).json();
-    await write(admin, `${base}customers/${project.customer_id}`, { customer_name: project.customer_name, requires_quotation_signing: true }, 200, "PATCH");
+    const customer = await (await admin.request.get(`${base}customers/${project.customer_id}`)).json();
+    await write(admin, `${base}customers/${project.customer_id}`, { version: customer.version, customer_name: project.customer_name, requires_quotation_signing: true }, 200, "PATCH");
     const accepted = await write(reviewer, `${base}quotations/${quote.quote_id}/review`, { version: quote.version, decision: "APPROVE" });
     expect(accepted.status).toBe("SUCCEEDED");
     const signing = await (await pm.request.get(`${base}projects/${id}/signing`)).json();

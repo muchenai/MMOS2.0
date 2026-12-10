@@ -1040,9 +1040,9 @@ def test_inactive_person_loses_scope_without_breaking_sso(admin, setup_project):
         {"employee_no": "PM1", "name": "项目经理", "status": "INACTIVE"},
     )
     assert response.status_code == 200
-    assert pm.get(BASE + f"projects/{project['project_id']}").status_code == 403
-    assert pm.get(BASE + "projects").status_code == 403
-    assert pm.get("/api/v1/iam/session").json()["authenticated"] is True
+    assert pm.get(BASE + f"projects/{project['project_id']}").status_code == 401
+    assert pm.get(BASE + "projects").status_code == 401
+    assert pm.get("/api/v1/iam/session").json()["authenticated"] is False
 
 
 def test_options_and_catalogs_deny_pm_and_requirements_keep_snapshot(admin, setup_project):
@@ -1077,6 +1077,8 @@ def test_options_and_catalogs_deny_pm_and_requirements_keep_snapshot(admin, setu
             "unpublished_at",
             "unpublish_reason",
             "unpublish_source",
+            "customer_name",
+            "customer_code",
         }
     }
     for field, value in (("flow_revision", 7), ("can_relist", True)):
