@@ -94,7 +94,7 @@ export function ProjectCustomerInformation({
         ))}
       </dl> : <CustomerInformationSummary value={state.data} />}
       <Modal title="补填或更正公司主体" open={companyEditing && state.data.can_change_company} onCancel={() => setCompanyEditing(false)} footer={null} destroyOnHidden width={640}>
-        {companyEditing && <ProjectCompanyEditor projectId={projectId} customerId={customerId} onDenied={state.deny} onSaved={() => { setCompanyEditing(false); state.reload(); onChanged?.(); }} />}
+        {companyEditing && <ProjectCompanyEditor projectId={projectId} customerId={customerId} onDenied={state.deny} onCancel={() => setCompanyEditing(false)} onSaved={() => { setCompanyEditing(false); state.reload(); onChanged?.(); }} />}
       </Modal>
       <Modal
         title="配置项目客户信息"
@@ -107,6 +107,7 @@ export function ProjectCustomerInformation({
           value={state.data}
           customerId={customerId}
           onDenied={state.deny}
+          onCancel={() => setEditing(false)}
           onSaved={() => {
             setEditing(false);
             state.reload();
@@ -134,11 +135,13 @@ function InformationEditor({
   value,
   customerId,
   onDenied,
+  onCancel,
   onSaved,
 }: {
   value: Schema["ProjectCustomerInformation"];
   customerId: number;
   onDenied: (error: Error) => void;
+  onCancel?: () => void;
   onSaved: () => void;
 }) {
   const mutation = useMutation(onDenied);
@@ -168,10 +171,17 @@ function InformationEditor({
         projectId={value.project_id}
         disabled={mutation.pending}
       />
-      {mutation.error && <Alert type="error" title={mutation.error.message} />}
-      <Button htmlType="submit" type="primary" loading={mutation.pending}>
-        保存客户信息
-      </Button>
+      {mutation.error && <Alert type="error" title={mutation.error.message} style={{ marginBottom: 16 }} />}
+      <Space>
+        <Button htmlType="submit" type="primary" loading={mutation.pending}>
+          保存客户信息
+        </Button>
+        {onCancel && (
+          <Button disabled={mutation.pending} onClick={onCancel}>
+            取消
+          </Button>
+        )}
+      </Space>
     </Form>
   );
 }

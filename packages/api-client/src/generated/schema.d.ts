@@ -13725,6 +13725,8 @@ export interface components {
             id: number;
             /** Name */
             name: string;
+            /** Organization Type */
+            organization_type?: string | null;
             /** Parent Id */
             parent_id?: number | null;
             /** Status */
@@ -19844,6 +19846,25 @@ export interface components {
         };
         /** EventQuery */
         EventQuery: {
+            /**
+             * Action
+             * @default
+             */
+            action: string;
+            /**
+             * Actor
+             * @default
+             */
+            actor: string;
+            /** Date From */
+            date_from?: string | null;
+            /** Date To */
+            date_to?: string | null;
+            /**
+             * Outcome
+             * @default
+             */
+            outcome: string;
             /**
              * Page
              * @default 1
@@ -64355,6 +64376,11 @@ export interface operations {
         parameters: {
             query?: {
                 page?: number;
+                actor?: string;
+                action?: string;
+                outcome?: string;
+                date_from?: string | null;
+                date_to?: string | null;
             };
             header?: never;
             path?: never;

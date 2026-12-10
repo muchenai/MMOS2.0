@@ -8192,6 +8192,17 @@
             "title": "Name",
             "type": "string"
           },
+          "organization_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Type"
+          },
           "parent_id": {
             "anyOf": [
               {
@@ -25184,7 +25195,7 @@
             "type": "string"
           },
           "taxpayer_id": {
-            "maxLength": 64,
+            "maxLength": 32,
             "minLength": 1,
             "title": "Taxpayer Id",
             "type": "string"
@@ -25530,7 +25541,7 @@
           "taxpayer_id": {
             "anyOf": [
               {
-                "maxLength": 64,
+                "maxLength": 32,
                 "minLength": 1,
                 "type": "string"
               },
@@ -28327,6 +28338,48 @@
       },
       "EventQuery": {
         "properties": {
+          "action": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Action",
+            "type": "string"
+          },
+          "actor": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Actor",
+            "type": "string"
+          },
+          "date_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date From"
+          },
+          "date_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date To"
+          },
+          "outcome": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Outcome",
+            "type": "string"
+          },
           "page": {
             "default": 1,
             "maximum": 10000,
@@ -120959,6 +121012,73 @@
               "minimum": 1,
               "title": "Page",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "actor",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 100,
+              "title": "Actor",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "action",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 64,
+              "title": "Action",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "outcome",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 64,
+              "title": "Outcome",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
             }
           }
         ],

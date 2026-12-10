@@ -45,7 +45,8 @@ it('shows confirmation and worker failures without claiming deletion', async () 
   render(<CliFilesPage />);
   fireEvent.click(await screen.findByRole('button', { name: '清理 验收截图.png' }));
   fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
-  expect(await screen.findByText(/确认失败.*FORBIDDEN/)).toBeInTheDocument();
+  expect(await screen.findByText(/确认失败：当前无权执行此操作/)).toBeInTheDocument();
+  expect(screen.queryByText(/FORBIDDEN|REQUEST_FAILED/)).not.toBeInTheDocument();
   expect(screen.queryByText('已删除')).not.toBeInTheDocument();
 });
 it('renders a failed worker result and disables further confirmation', async () => {

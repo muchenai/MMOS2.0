@@ -2,13 +2,13 @@ import { canEditField, editablePayload, type FieldAccessMap } from "../../shared
 import dayjs from "dayjs";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { DownOutlined, UpOutlined } from "@ant-design/icons";
-import { Alert, Button, Checkbox, DatePicker, Dropdown, Form, Input, Modal, Pagination, Select, Space, Table, Tabs, type MenuProps } from "antd";
+import { Alert, App, Button, Checkbox, DatePicker, Dropdown, Form, Input, Modal, Pagination, Select, Space, Table, Tabs, type MenuProps } from "antd";
 import { EntityListPage, FilterPanel, ScrollableListPage, clickableRow } from "@mmos/ui";
 import { ledgerSlot, type ScrollListSlots } from "../../shared/finance/ledgerSlot";
 import { SlottedScrollList } from "../../shared/finance/scrollListSlots";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import { api, type Capabilities, type PeopleQuery, type Schema } from "./api";
-import { EMPTY_CAPABILITIES, hasBusinessAccess } from "./permissions";
+import { EMPTY_CAPABILITIES, PERMISSIONS_CHANGED_EVENT, hasBusinessAccess } from "./permissions";
 import { FieldInputs } from "./Fields";
 import { type Field } from "./fieldDefinitions";
 import { EnumTag } from "../../shared/presentation/EnumTag";
@@ -105,6 +105,7 @@ function MasterForm({
   canDelete: boolean;
   fieldAccess?: FieldAccessMap;
 }) {
+  const { message } = App.useApp();
   const mutation = useMutation(onDenied);
   const createAttempt = useRef<{ content: string; key: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -116,30 +117,48 @@ function MasterForm({
       layout="vertical"
       preserve={false}
       initialValues={people ? row?.values ?? { status: "ACTIVE" } : editablePayload(fieldAccess, row?.values ?? { status: "ACTIVE", requires_quotation_signing: false })}
-      onFinish={(values: MasterValues) =>
-        !confirmDelete && void mutation.run(async () => {
+      onFinish={(values: MasterValues) => {
+        if (confirmDelete) return;
+        if (!people && row) {
+          const rawChanged = Object.fromEntries(
+            Object.entries(values)
+              .filter(([key]) => customerForm.isFieldTouched(key as keyof MasterValues))
+              .map(([key, value]) => [key, typeof value === "string" ? value.trim() : value]),
+          );
+          const payload = editablePayload(fieldAccess, rawChanged);
+          const effective = Object.fromEntries(
+            Object.entries(payload).filter(([key, value]) => {
+              const current = row.values[key as keyof MasterValues];
+              return (typeof current === "string" ? current.trim() : current) !== value;
+            }),
+          );
+          if (Object.keys(effective).length === 0) {
+            message.info("未修改任何内容");
+            onCancel();
+            return;
+          }
+          void mutation.run(() => api.updateCustomer(row.id, { ...effective, version: row.version! }), onSaved);
+          return;
+        }
+        void mutation.run(async () => {
           if (people) {
             if (row) return api.updatePerson(row.id, category === "status" ? { status: values.status } : { employee_no: values.employee_no, name: values.name });
             return api.savePerson({ employee_no: values.employee_no, name: values.name, status: canSetStatus ? values.status : "ACTIVE" });
           }
-          if (!row) {
-            const content = JSON.stringify(values);
-            if (createAttempt.current?.content !== content) createAttempt.current = { content, key: createIdempotencyKey() };
-            return api.createCustomer({
-              ...editablePayload(fieldAccess, { requires_quotation_signing: values.requires_quotation_signing ?? undefined }),
-              customer_name: values.customer_name?.trim() ?? "",
-              project_prefix: values.project_prefix?.trim().toUpperCase() ?? "",
-              idempotency_key: createAttempt.current.key,
-            });
-          }
-          const changed = Object.fromEntries(Object.entries(values).filter(([key]) => customerForm.isFieldTouched(key as keyof MasterValues)));
-          if (typeof changed.customer_name === "string") changed.customer_name = changed.customer_name.trim();
-          return api.updateCustomer(row.id, { ...editablePayload(fieldAccess, changed), version: row.version! });
-        }, onSaved)
-      }
+          const content = JSON.stringify(values);
+          if (createAttempt.current?.content !== content) createAttempt.current = { content, key: createIdempotencyKey() };
+          return api.createCustomer({
+            ...editablePayload(fieldAccess, { requires_quotation_signing: values.requires_quotation_signing ?? undefined }),
+            customer_name: values.customer_name?.trim() ?? "",
+            project_prefix: values.project_prefix?.trim().toUpperCase() ?? "",
+            idempotency_key: createAttempt.current.key,
+          });
+        }, onSaved);
+      }}
     >
       {(people || !row) && <Alert
         type="info"
+        style={{ marginBottom: 16 }}
         title={
           people
             ? "已关联账号的员工编号不可更改。"
@@ -159,12 +178,19 @@ function MasterForm({
       {people && row && <Form.Item label="当前职位"><Input aria-label="当前职位" value={row.positionName ?? "未分配"} disabled /></Form.Item>}
       {people && row && <Form.Item label="在职状态"><Input aria-label="在职状态" value={employmentStatusLabel(row.employmentStatus)} disabled /></Form.Item>}
       <FieldInputs rejectBlankText fields={people ? row ? category === "status" ? personFields.slice(2) : personFields.slice(0, 2) : canSetStatus ? personFields : personFields.slice(0, 2) : customerFields.filter(field => canEditField(fieldAccess, field.name)).filter(field => category === "status" ? field.name === "status" : field.name !== "status" || canSetStatus && row?.status !== "INACTIVE")} />
-      {!people && !row && <Form.Item name="project_prefix" label="项目编号前缀" extra="1–16 位字母或数字，统一大写；创建后不可修改。" rules={[
+      {!people && !row && <Form.Item name="project_prefix" label="项目编号前缀" validateFirst extra="1–16 位字母或数字，统一大写；创建后不可修改。" rules={[
         { required: true, whitespace: true, message: "请填写项目编号前缀" },
-        { validator: (_, value: unknown) => typeof value === "string" && /^[A-Za-z0-9]{1,16}$/.test(value.trim()) ? Promise.resolve() : Promise.reject(new Error("前缀须为1至16位英文字母或数字")) },
-      ]}><Input placeholder="例如 MC" /></Form.Item>}
+        {
+          validator: (_, value: unknown) => {
+            if (typeof value !== "string" || !value.trim()) return Promise.resolve();
+            return /^[A-Za-z0-9]{1,16}$/.test(value.trim())
+              ? Promise.resolve()
+              : Promise.reject(new Error("前缀须为1至16位英文字母或数字"));
+          },
+        },
+      ]}><Input maxLength={16} placeholder="例如 MC" /></Form.Item>}
       {!people && category !== "status" && canEditField(fieldAccess, "requires_quotation_signing") && <Form.Item name="requires_quotation_signing" valuePropName="checked" extra="勾选后，新立项项目须签单后启动。"><Checkbox>是否需要签单</Checkbox></Form.Item>}
-      {mutation.error && !confirmDelete && <Alert type="error" title={mutation.error.message} />}
+      {mutation.error && !confirmDelete && <Alert type="error" style={{ marginBottom: 16 }} title={mutation.error.message} />}
       <Space>
         {!people && row && canDelete && <Button danger disabled={mutation.pending || confirmDelete} onClick={() => { mutation.reset(); setConfirmDelete(true); }}>删除客户</Button>}
         <Button type="primary" htmlType="submit" disabled={mutation.pending || confirmDelete} loading={mutation.pending}>
@@ -351,6 +377,8 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
     const data = await api.people({ search: "", offset: 0, limit: 1, include_filter_options: true }, signal);
     return { permissions: metadataPermissions, options: data.filter_options };
   }, [showPeopleFilters, metadataPermissions]), { refreshOnPermissionsChanged: true, notifyDenied: false });
+  const surfaceKey = `${kind}:${scopedMode}`;
+  const [settled, setSettled] = useState<{ surfaceKey: string; data: { basis: string; count: number; items: Row[] } } | null>(null);
   const basis = `${kind}:${search}:${page}:${scopedMode}:${linkFilters.login_state}:${linkFilters.hr_state}:${showPeopleFilters}:${JSON.stringify(peopleFilters)}`;
   const loader = useCallback(
     async (signal: AbortSignal) => {
@@ -358,7 +386,7 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
       if (kind === "people") {
         const identities = scopedMode ? await personLinksApi.people({ ...linkFilters, q: search, offset: query.offset, limit: 20 }, signal) : undefined;
         const data = identities ? { count: identities.count, items: identities.items.map(row => row.person) } : await api.people(showPeopleFilters ? { ...query, ...peopleFilters } : query, signal);
-        return {
+        const result = {
           basis,
           count: data.count,
           items: data.items.map((row) => ({
@@ -388,9 +416,11 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
             identity: identities?.items.find(identity => identity.person_id === row.person_id),
           })),
         };
+        if (!signal.aborted) setSettled({ surfaceKey, data: result });
+        return result;
       }
       const data = canReadCustomers ? await api.customers(query, signal) : { count: 0, items: [] };
-      return {
+      const result = {
         basis,
         count: data.count,
         items: data.items.map((row) => ({
@@ -415,10 +445,17 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
           version: row.version,
         })),
       };
+      if (!signal.aborted) setSettled({ surfaceKey, data: result });
+      return result;
     },
-    [kind, search, page, scopedMode, linkFilters, peopleFilters, showPeopleFilters, basis, canReadCustomers],
+    [kind, search, page, scopedMode, linkFilters, peopleFilters, showPeopleFilters, basis, canReadCustomers, surfaceKey],
   );
   const state = usePersonLinkResource<{ basis: string; count: number; items: Row[]; filterOptions?: Schema["PeopleFilterOptions"] | null }>(loader, { refreshOnPermissionsChanged: true, preserveDataOnReload: true, notifyDenied: scopedMode });
+  useEffect(() => {
+    const clear = () => setSettled(null);
+    window.addEventListener(PERMISSIONS_CHANGED_EVENT, clear);
+    return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, clear);
+  }, []);
   const reload = () => { filterMetadata.reload(); state.reload(); };
   const handleClampPage = useCallback((nextPage: number) => {
     if (kind === "people") {
@@ -431,11 +468,20 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
   const deny = state.deny;
   useEffect(() => {
     if (!scopedMode) return;
-    const revoke = (event: Event) => deny((event as CustomEvent<Error>).detail);
+    const revoke = (event: Event) => {
+      setSettled(null);
+      deny((event as CustomEvent<Error>).detail);
+    };
     window.addEventListener(LINK_ACCESS_LOST, revoke);
     return () => window.removeEventListener(LINK_ACCESS_LOST, revoke);
   }, [scopedMode, deny]);
-  if (!state.data || state.data.basis !== basis || showPeopleFilters && filterMetadata.error)
+  const currentData = state.data && state.data.basis === basis
+    ? state.data
+    : !state.error && settled && settled.surfaceKey === surfaceKey
+      ? settled.data
+      : undefined;
+  const tableLoading = state.loading || !state.data || state.data.basis !== basis;
+  if (!currentData || state.error || (showPeopleFilters && filterMetadata.error))
     return kind === "customers" && canReadCustomers
       ? <ScrollableListPage title="客户管理" showTitle={false}><ResourceState error={state.error ?? filterMetadata.error} reload={reload} /></ScrollableListPage>
       : (
@@ -475,7 +521,8 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
       }}
       search={search}
       page={page}
-      state={{ data: { ...state.data, filterOptions: showPeopleFilters && filterMetadata.data?.permissions === metadataPermissions ? filterMetadata.data.options : undefined }, reload, deny: state.deny }}
+      tableLoading={tableLoading}
+      state={{ data: { ...currentData, filterOptions: showPeopleFilters && filterMetadata.data?.permissions === metadataPermissions ? filterMetadata.data.options : undefined }, reload, deny: (error: Error) => { setSettled(null); state.deny(error); } }}
       onSearch={(value) => {
         if (kind === "people") {
           stripQueryParams(["search"]);
@@ -507,6 +554,7 @@ function LoadedMasterDataPage({
   manageDirectorySync,
   search,
   page,
+  tableLoading,
   state,
   onSearch,
   onPageChange,
@@ -527,6 +575,7 @@ function LoadedMasterDataPage({
   manageDirectorySync: boolean;
   search: string;
   page: number;
+  tableLoading: boolean;
   state: {
     data: { count: number; items: Row[]; filterOptions?: Schema["PeopleFilterOptions"] | null };
     reload: () => void;
@@ -591,11 +640,14 @@ function LoadedMasterDataPage({
       )}
     </Space>
   );
-  const actions = <Space wrap>
-    {customerCan("create_customer") && <Button type="primary" onClick={() => { setCategory("data"); setEdit(null); }}>
-      新建{title}
-    </Button>}
-  </Space>;
+  const canCreateCustomer = customerCan("create_customer");
+  const actions = canCreateCustomer ? (
+    <Space wrap>
+      <Button type="primary" onClick={() => { setCategory("data"); setEdit(null); }}>
+        新建{title}
+      </Button>
+    </Space>
+  ) : undefined;
   const advancedFilterCount = countAdvancedPeopleFilters(peopleFilters);
   const Shell = framedCustomers ? FrameContent : EntityListPage;
   const renderList = (slots?: ScrollListSlots) => (
@@ -759,14 +811,15 @@ function LoadedMasterDataPage({
         </FilterPanel>
       ))}
       <Table<Row>
-        key={`${identityMode}:${search}:${page}:${linkFilters.login_state}:${linkFilters.hr_state}`}
+        key={kind === "customers" ? "customers" : `${identityMode}:${search}:${page}:${linkFilters.login_state}:${linkFilters.hr_state}`}
+        loading={tableLoading}
         sticky={!framedCustomers}
         rowSelection={identityMode && canPreviewLinks(capabilities) ? { selectedRowKeys: selected, hideSelectAll: true, onChange: keys => setSelected(keys.map(Number)), getCheckboxProps: row => ({ disabled: !row.identity?.can_preview, 'aria-label': `选择人员 ${row.id}` }) } : undefined}
         bordered={kind !== "people"}
         onRow={navigate && (kind === 'customers' || canReadPersonDetail(capabilities)) ? row => clickableRow(() => navigate(kind === 'customers' ? withFinanceReturnTo(`/finance/customers/${row.id}`) : `/people/${row.id}`)) : undefined}
         rowKey="id"
         dataSource={state.data.items}
-        scroll={{ x: kind === "customers" ? 1500 : 1760 }}
+        scroll={{ x: kind === "customers" ? 800 : 1760 }}
         locale={{ emptyText: `暂无${title}` }}
         pagination={framedCustomers ? false : {
           current: page,
@@ -777,7 +830,7 @@ function LoadedMasterDataPage({
         }}
         columns={[
           { title: kind === "people" ? (standardPeople ? "员工编号" : "工号") : "编号", dataIndex: "code",
-            ...(standardPeople ? { fixed: "left" as const, width: 145 } : {}),
+            ...(standardPeople ? { fixed: "left" as const, width: 145 } : kind === "customers" ? { width: 160 } : {}),
             render: (value: string) => <CodeValue value={value} /> },
           {
             title: kind === "people" ? (standardPeople ? "员工姓名" : "姓名") : "客户名称",
@@ -822,13 +875,14 @@ function LoadedMasterDataPage({
             : []),
           ...(kind === "customers"
             ? [
-                { title: "项目编号前缀", dataIndex: "prefix", render: (value: string | null) => <CodeValue value={value} /> },
+                { title: "项目编号前缀", dataIndex: "prefix", width: 180, render: (value: string | null) => <CodeValue value={value} /> },
               ]
             : []),
           ...(kind === "people" && !standardPeople ? [{ title: "档案状态", dataIndex: "status", render: (value: string) => <EnumTag domain="person" value={value} /> }] : []),
           ...(identityMode ? [{ title: '飞书关联', render: (_: unknown, row: Row) => row.identity && <Space orientation="vertical" size={0}><span>通讯录：{linkLabels[row.identity.links.login.state]}</span><span>审批：{linkLabels[row.identity.links.hr.state]}</span><span>登录：{accessLabels[row.identity.login_access]}</span></Space> }] : []),
           {
             title: "操作",
+            ...(kind === "customers" ? { width: 160 } : {}),
             render: (_, row) => (
               <Space>{(kind === "customers" ? customerCan("edit_customer") : legacyPeopleWrite && can("edit_person")) && <Button onClick={() => { setCategory("data"); setEdit(row); }}>{kind === "customers" ? "管理客户" : "编辑人员"}</Button>}
                 {kind === "customers" && !customerCan("edit_customer") && customerCan("delete_customer") && <CustomerDeleteButton row={row} onDeleted={state.reload} deny={state.deny} />}

@@ -21,6 +21,7 @@ import { OperationDiagnosis } from "./OperationDiagnosis";
 import { authorizationChangeRows } from "./authorizationChangeRows";
 import { MenuPagesContext, syncableBindings } from "./permissionLocator";
 import { defaultScopeInput, type CatalogPermission, type MenuPage } from "./permissionCatalog";
+import { buildCopiedRoleName } from "./permissionHelpers";
 
 const NO_PAGES: MenuPage[] = [];
 const TABS = ["locator", "roles", "bindings", "people", "diagnosis", "events", "archives"];
@@ -160,8 +161,12 @@ function PersonQuery({ data, legacy }: { data: State; legacy: boolean }) {
       {!person.login_ready && <Alert type="warning" showIcon title="未完成登录关联" />}
       {person.is_superuser && <Alert type="info" showIcon title="超级管理员不受普通禁止规则限制" />}
       <div className="permission-operation-filter"><Input className="permission-picker" aria-label="筛选操作" placeholder="按操作名称筛选" allowClear value={filter} onChange={e => setPersonQuery(prev => ({ ...prev, filter: e.target.value }))} /></div>
-      <OperationTable key={person.person_id} compact rows={person.operations.filter(row =>
-        (names.get(row.permission_code) ?? row.permission_code).includes(filter.trim()))} data={data} />
+      <OperationTable key={person.person_id} compact rows={person.operations.filter(row => {
+        const term = filter.trim().toLowerCase();
+        if (!term) return true;
+        const displayName = (names.get(row.permission_code) ?? row.permission_code).toLowerCase();
+        return displayName.includes(term) || row.permission_code.toLowerCase().includes(term);
+      })} data={data} />
     </>}
   </div>;
 }
@@ -231,7 +236,7 @@ export function PermissionManagementPage({ canManage, canDiagnose = false, permi
     if (!permission || !data) return;
     openPreset(roleDraft(role), { permission_codes, sync_existing_bindings: syncableBindings(role.id, data).length > 0, reason: `加入权限：${permission.name}` });
   };
-  const editRole = (row: State["roles"][number], copy = false) => setEditor({ ...roleDraft(row), id: copy ? null : row.id, name: copy ? `${row.name}（副本）` : row.name, permission_codes: copy ? row.permission_codes.filter((code) => { const definition = data?.catalog.find((item) => item.code === code); return definition && !permissionIsReadOnly(definition); }) : row.permission_codes });
+  const editRole = (row: State["roles"][number], copy = false) => setEditor({ ...roleDraft(row), id: copy ? null : row.id, name: copy ? buildCopiedRoleName(row.name) : row.name, permission_codes: copy ? row.permission_codes.filter((code) => { const definition = data?.catalog.find((item) => item.code === code); return definition && !permissionIsReadOnly(definition); }) : row.permission_codes });
   return <MenuPagesContext.Provider value={data?.menu_pages ?? NO_PAGES}><EntityListPage title="权限管理" showHeader={false} className="erp-sticky-list" stickyLayers={permissionLayers}>
     {success && <Alert type="success" showIcon title={success} closable onClose={() => setSuccess("")} style={{ marginBottom: 16 }} />}
     {!data ? <ResourceState error={state.error} reload={state.reload} /> : <div className="permission-tabs-shell" hidden={editor?.kind === "role"}><Tabs activeKey={activeTab} onChange={setActiveTab} items={[

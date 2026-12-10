@@ -55,6 +55,8 @@ def require(actor, write=False):
         interactive_user,
     )
 
+    if not actor or not getattr(actor, "is_active", False):
+        raise PermissionDenied
     user = interactive_user(actor)
     if not user:
         raise PermissionDenied
@@ -62,10 +64,11 @@ def require(actor, write=False):
         if user.is_superuser or (
             not write and business_has_permission(user, "iam.view_permission_management")
         ):
-            return
+            return user
         raise PermissionDenied
     if not (user.is_superuser or (not write and user.has_perm("iam.view_permission_management"))):
         raise PermissionDenied
+    return user
 
 
 def code(permission):
@@ -206,14 +209,63 @@ def legacy_data(users):
     return result
 
 
+def _actor_has_permission(actor, permission_code):
+    from .business_authorization import business_has_permission, business_permissions_enabled
+
+    if actor.is_superuser:
+        return True
+    if business_permissions_enabled():
+        return business_has_permission(actor, permission_code)
+    return actor.has_perm(permission_code)
+
+
 def authorization_state(actor):
-    require(actor)
+    user = require(actor)
+    is_full_admin = bool(user.is_superuser)
+    can_view_people = is_full_admin or _actor_has_permission(user, "hr.view_people")
+    can_view_audit = is_full_admin or _actor_has_permission(user, "audit.view_all_audit_events")
     # Keep the scope query unjoined: joining permissions can change the existing
     # database traversal order of scopes within a binding.
     scopes = PermissionScope.objects.prefetch_related(
         "permission__content_type", "departments", "people"
     )
-    result = dict(
+    bindings = [
+        binding_data(b)
+        for b in AuthorizationBinding.objects.prefetch_related(Prefetch("scopes", queryset=scopes))
+    ]
+    exceptions = [exception_data(s) for s in scopes.filter(binding=None)]
+
+    def person_option(person):
+        return dict(
+            id=person.pk,
+            name=person.name,
+            status=person.status,
+            employee_no=person.employee_no if can_view_people else None,
+            department_id=person.organization_id if can_view_people else None,
+        )
+
+    people = (
+        [person_option(p) for p in Person.objects.order_by("pk")[:100]] if is_full_admin else []
+    )
+    referenced = set()
+    for row in bindings + exceptions:
+        if row.get("person_id"):
+            referenced.add(row["person_id"])
+        for scope in row["scopes"]:
+            referenced.update(scope["person_ids"])
+    referenced.difference_update(row["id"] for row in people)
+    if referenced:
+        people.extend(
+            person_option(p) for p in Person.objects.filter(pk__in=referenced).order_by("pk")
+        )
+    events = (
+        list(BusinessOperation.objects.filter(object_type="authorization").order_by("-id")[:200])
+        if can_view_audit
+        else []
+    )
+    if events:
+        attach_user_names(events)
+    return dict(
         revision=AuthorizationRevision.objects.filter(pk=1)
         .values_list("version", flat=True)
         .first()
@@ -227,55 +279,31 @@ def authorization_state(actor):
                 Prefetch("permissions", queryset=Permission.objects.select_related("content_type"))
             )
         ],
-        bindings=[
-            binding_data(b)
-            for b in AuthorizationBinding.objects.prefetch_related(
-                Prefetch("scopes", queryset=scopes)
-            )
-        ],
-        exceptions=[exception_data(s) for s in scopes.filter(binding=None)],
-        people=[
-            dict(
-                id=p.pk,
-                name=p.name,
-                status=p.status,
-                employee_no=p.employee_no,
-                department_id=p.organization_id,
-            )
-            for p in Person.objects.order_by("pk")[:100]
-        ],
+        bindings=bindings,
+        exceptions=exceptions,
+        people=people,
         departments=[
-            dict(id=d.pk, name=d.organization_name, status=d.status, parent_id=d.parent_id)
-            for d in Organization.objects.order_by("pk")
+            dict(
+                id=d.pk,
+                name=d.organization_name,
+                status=d.status,
+                parent_id=d.parent_id,
+                organization_type=d.organization_type,
+            )
+            for d in Organization.objects.filter(deleted_at__isnull=True).order_by("pk")
         ],
         positions=[
-            dict(id=p.pk, name=p.position_name, status=p.status, department_id=p.organization_id)
-            for p in Position.objects.order_by("pk")
+            dict(
+                id=p.pk,
+                name=p.position_name,
+                status=p.status,
+                department_id=p.department_id or p.organization_id,
+            )
+            for p in Position.objects.filter(deleted_at__isnull=True).order_by("pk")
         ],
-        legacy=legacy_data(User.objects.order_by("pk")[:200]),
-        events=list(
-            BusinessOperation.objects.filter(object_type="authorization").order_by("-id")[:200]
-        ),
+        legacy=legacy_data(User.objects.order_by("pk")[:200]) if is_full_admin else [],
+        events=events,
     )
-    attach_user_names(result["events"])
-    referenced = set()
-    for row in result["bindings"] + result["exceptions"]:
-        if row.get("person_id"):
-            referenced.add(row["person_id"])
-        for scope in row["scopes"]:
-            referenced.update(scope["person_ids"])
-    referenced.difference_update(row["id"] for row in result["people"])
-    result["people"].extend(
-        dict(
-            id=p.pk,
-            name=p.name,
-            status=p.status,
-            employee_no=p.employee_no,
-            department_id=p.organization_id,
-        )
-        for p in Person.objects.filter(pk__in=referenced).order_by("pk")
-    )
-    return result
 
 
 def evaluation_context(now, person_id=None, *, person_ids=None, include_diagnostic_sources=False):
@@ -853,7 +881,13 @@ def validate_change(data):
             ("person_id", Person),
         ]:
             if data[field]:
-                get_object_or_404(model, pk=data[field])
+                obj = get_object_or_404(model, pk=data[field])
+                if field == "department_id" and (
+                    obj.deleted_at is not None or obj.organization_type == "COMPANY"
+                ):
+                    raise HttpError(422, "不能选择公司根节点或已删除部门")
+                if field == "position_id" and obj.deleted_at is not None:
+                    raise HttpError(422, "不能选择已删除职位")
         if data["department_id"] and data["position_id"]:
             from .company_qualification import department_valid
 
@@ -881,10 +915,15 @@ def validate_scopes(scopes):
             (s["department_ids"], Organization, "departments"),
             (s["person_ids"], Person, "people"),
         ]:
+            queryset = model.objects.filter(pk__in=ids)
+            if model is Organization:
+                queryset = queryset.filter(deleted_at__isnull=True).exclude(
+                    organization_type="COMPANY"
+                )
             if (
                 bool(ids) != (s["scope"] == expected_scope)
                 or len(set(ids)) != len(ids)
-                or model.objects.filter(pk__in=ids).count() != len(ids)
+                or queryset.count() != len(ids)
             ):
                 raise HttpError(422, "范围目标不合法")
 

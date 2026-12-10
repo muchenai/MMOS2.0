@@ -114,13 +114,13 @@ def test_customer_rejects_legacy_finance_maintenance(actor):
         services.save_customer(actor, {"customer_name": "客户", "taxpayer_id": "ABC"})
 
 
-def test_two_companies_share_customer_and_preserve_tax_text(actor):
+def test_two_companies_share_customer_and_trim_tax_text(actor):
     customer = Customer.objects.create(customer_code="TEST", customer_name="客户")
     first = services.save_customer_company(actor, company_payload(customer))
-    second = services.save_customer_company(actor, company_payload(customer, taxpayer_id="DEF"))
+    second = services.save_customer_company(actor, company_payload(customer, taxpayer_id="DEF002"))
     assert first["customer_id"] == second["customer_id"] == customer.pk
     assert first["company_id"] != second["company_id"]
-    assert first["taxpayer_id"] == "  AbC001  "
+    assert first["taxpayer_id"] == "AbC001"
     assert second["warnings"]
 
 
@@ -257,12 +257,12 @@ def test_company_api_roundtrip_and_strict_payloads(actor, client):
         "customer_id": customer.json()["customer_id"],
         "short_name": "简称",
         "full_name": "全称",
-        "taxpayer_id": "  aBc  ",
+        "taxpayer_id": "  aBc123  ",
     }
     response = client.post(base, payload, content_type="application/json")
     assert response.status_code == 200, response.content
     company = response.json()
-    assert company["taxpayer_id"] == "  aBc  "
+    assert company["taxpayer_id"] == "aBc123"
     assert (
         client.get(base + f"/{company['company_id']}").json()["company_id"] == company["company_id"]
     )
@@ -429,7 +429,7 @@ def test_company_create_only_retry_returns_original_receipt(settings):
         taxpayer_id="LATER-EDIT", version=2
     )
     replayed = services.save_customer_company(actor, payload)
-    assert replayed["taxpayer_id"] == "  AbC001  "
+    assert replayed["taxpayer_id"] == "AbC001"
     assert replayed["version"] == 1
 
 

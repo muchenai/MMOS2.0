@@ -113,10 +113,13 @@
 }
 
 @media (max-width: 767px) {
-  .erp-page-header,
-  .erp-detail-header {
+  .erp-page-header {
     padding: 8px 12px 10px;
     margin: -4px -12px 8px;
+  }
+  .erp-detail-header {
+    padding: 12px 14px;
+    margin: 0;
   }
 }
 .project-list-count { display: block; margin: 0 0 12px; }

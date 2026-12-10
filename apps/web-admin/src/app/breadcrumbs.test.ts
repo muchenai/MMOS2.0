@@ -261,3 +261,16 @@ it("builds breadcrumbs for project personnel and external-metrics sections", () 
     { label: "产量" },
   ]);
 });
+
+it.each([
+  ["/cli/devices", "我的 CLI 委托"],
+  ["/cli/files", "我的 CLI 文件清理"],
+  ["/cli/authorize", "CLI 设备授权"],
+  ["/cli/plans/plan-123", "CLI 计划确认"],
+])("places %s under 我的账号 instead of unknown page", (path, label) => {
+  expect(buildBreadcrumbs(path, "MMOS", [{ key: "/account", label: "我的账号" }])).toEqual([
+    { label: "MMOS", href: "/" },
+    { label: "我的账号", href: "/account" },
+    { label },
+  ]);
+});

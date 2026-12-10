@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Popconfirm, Space, Table, Typography } from 'antd';
+import { Alert, Button, Card, Popconfirm, Space, Table } from 'antd';
 import { ObjectDetailPage } from '@mmos/ui';
 import { erpApi } from '../../shared/api/client';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { spaLinkProps } from '../../shared/navigation/spaLink';
-import { cliFailure, scopeLabels, type GrantInfo } from './presentation';
+import { cliErrorMessage, cliFailure, scopeLabels, type GrantInfo } from './presentation';
 
 export function CliDevicesPage({ navigate }: { navigate?: (path: string) => void } = {}) {
   const [items, setItems] = useState<GrantInfo[]>([]);
@@ -36,28 +36,46 @@ export function CliDevicesPage({ navigate }: { navigate?: (path: string) => void
         : await erpApi.POST('/api/v1/iam/cli/grants/revoke-all');
       if (!result.response.ok || !result.data?.ok || !result.data.data?.revoked) throw new Error(cliFailure(result.error ?? result.data));
       setItems(rows => rows.map(row => !id || row.id === id ? { ...row, revoked_at: new Date().toISOString() } : row));
-    } catch (cause) { setError(`撤销失败：${cause instanceof Error ? cause.message : 'REQUEST_FAILED'}。请重试或刷新核实。`); }
+    } catch (cause) { setError(`撤销失败：${cliErrorMessage(cause)}。请重试或刷新核实。`); }
     finally { setBusy(false); }
   }
   const active = (row: GrantInfo) => !row.revoked_at && Date.parse(row.expires_at) > now;
-  return <ObjectDetailPage title="我的 CLI 委托" description="撤销后终端立即失去访问权限，不影响浏览器登录。">
-    <Space orientation="vertical" size={16} style={{ width: '100%' }}>
-      <Space wrap>
-        <Button disabled={loading || busy} onClick={() => { if (loading || busy) return; setLoading(true); setRetry(value => value + 1); }}>刷新</Button>
-        <Popconfirm title="撤销所有 CLI 委托？" description="所有终端需要重新登录授权。" onConfirm={() => revoke()} okButtonProps={{ disabled: loading || busy }} okText="撤销全部" cancelText="取消">
-          <Button danger disabled={loading || busy || !items.some(active)}>撤销全部</Button>
-        </Popconfirm>
+  return <ObjectDetailPage
+    title="我的 CLI 委托"
+    description="撤销后终端立即失去访问权限，不影响浏览器登录。"
+    back={navigate ? { label: '返回我的账号', onClick: () => navigate('/account') } : undefined}
+    actions={<Button {...spaLinkProps('/account', navigate)}>返回我的账号</Button>}
+  >
+    <Card>
+      <Space orientation="vertical" size={16} style={{ width: '100%' }}>
+        <Space wrap>
+          <Button disabled={loading || busy} onClick={() => { if (loading || busy) return; setLoading(true); setRetry(value => value + 1); }}>刷新</Button>
+          <Popconfirm title="撤销所有 CLI 委托？" description="所有终端需要重新登录授权。" onConfirm={() => revoke()} okButtonProps={{ disabled: loading || busy }} okText="撤销全部" cancelText="取消">
+            <Button danger disabled={loading || busy || !items.some(active)}>撤销全部</Button>
+          </Popconfirm>
+        </Space>
+        {error && <Alert type="error" title={error} />}
+        <Table<GrantInfo> rowKey="id" dataSource={items} loading={loading} scroll={{ x: 700 }} pagination={{ pageSize: 10 }}
+          locale={{ emptyText: '暂无 CLI 委托，请从终端发起登录。' }} columns={[
+            { title: '终端', dataIndex: 'device_name' },
+            { title: '允许操作', dataIndex: 'scopes', render: (scopes: string[]) => scopes.map(scope => scopeLabels[scope] ?? scope).join('、') },
+            { title: '到期时间', dataIndex: 'expires_at', render: (value: string) => formatDateTime(value) },
+            { title: '状态', render: (_, row) => row.revoked_at ? '已撤销' : active(row) ? '有效' : '已过期' },
+            { title: '操作', render: (_, row) => (
+              <Popconfirm
+                title={`撤销终端「${row.device_name}」的 CLI 委托？`}
+                description="撤销后该终端立即失去访问权限，需要重新登录授权。"
+                onConfirm={() => revoke(row.id)}
+                okButtonProps={{ danger: true, disabled: loading || busy }}
+                okText="确认撤销"
+                cancelText="取消"
+                disabled={loading || busy || !active(row)}
+              >
+                <Button danger type="link" aria-label={`撤销 ${row.device_name}`} disabled={loading || busy || !active(row)}>撤销</Button>
+              </Popconfirm>
+            ) },
+          ]} />
       </Space>
-      {error && <Alert type="error" title={error} />}
-      <Table<GrantInfo> rowKey="id" dataSource={items} loading={loading} scroll={{ x: 700 }} pagination={{ pageSize: 10 }}
-        locale={{ emptyText: '暂无 CLI 委托，请从终端发起登录。' }} columns={[
-          { title: '终端', dataIndex: 'device_name' },
-          { title: '允许操作', dataIndex: 'scopes', render: (scopes: string[]) => scopes.map(scope => scopeLabels[scope] ?? scope).join('、') },
-          { title: '到期时间', dataIndex: 'expires_at', render: (value: string) => formatDateTime(value) },
-          { title: '状态', render: (_, row) => row.revoked_at ? '已撤销' : active(row) ? '有效' : '已过期' },
-          { title: '操作', render: (_, row) => <Button danger type="link" aria-label={`撤销 ${row.device_name}`} disabled={loading || busy || !active(row)} onClick={() => void revoke(row.id)}>撤销</Button> },
-        ]} />
-      <Typography.Link {...spaLinkProps('/account', navigate)}>返回我的账号</Typography.Link>
-    </Space>
+    </Card>
   </ObjectDetailPage>;
 }

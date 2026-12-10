@@ -11,7 +11,7 @@ export function normalizePath(path: string): string {
 export function activeNavigationKey(path: string, groupFinanceApprovals = true): string {
   if (/^\/project-(people|intern-pool)(?:\?|$)/.test(path)) return path.split('?')[0];
   if (legacyProjectPaymentPath(path)) return projectPaymentPath;
-  if (/^\/cli\/plans\//.test(path)) return '/account';
+  if (/^\/cli(?:\/|$)/.test(path)) return '/account';
   const financeSection = financeApprovalNavigationSection(path);
   if (financeSection && groupFinanceApprovals) return financeApprovalSectionPath(financeSection.type);
   if (path === "/workbench/cash") return "/workbench/cash";

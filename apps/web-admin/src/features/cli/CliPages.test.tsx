@@ -62,13 +62,14 @@ describe('CLI authorization', () => {
     expect(await screen.findByText('请求已过期，请在终端重新登录。')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '允许授权' })).not.toBeInTheDocument();
   });
-  it('shows a failure without reporting successful consent', async () => {
+  it('shows a localized failure without reporting successful consent', async () => {
     api.POST.mockResolvedValue({ error: { error: { code: 'FORBIDDEN' } }, response: { ok: false } });
     render(<CliAuthorizePage user={user} requestId={device.id} />);
     await screen.findByText('A1B2C3');
     fireEvent.click(screen.getByLabelText('我已核对终端中的确认码一致'));
     fireEvent.click(screen.getByRole('button', { name: '允许授权' }));
-    expect(await screen.findByText(/操作失败：FORBIDDEN/)).toBeInTheDocument();
+    expect(await screen.findByText(/操作失败：当前无权执行此操作/)).toBeInTheDocument();
+    expect(screen.queryByText(/FORBIDDEN|REQUEST_FAILED/)).not.toBeInTheDocument();
     expect(screen.queryByText('已授权，请返回终端继续。')).not.toBeInTheDocument();
   });
   it('rejects malformed request IDs before requesting', async () => {
@@ -119,17 +120,24 @@ describe('CLI device management', () => {
     expect(api.POST).not.toHaveBeenCalled();
     await act(async () => finishRefresh(result({ items: [grant] })));
     fireEvent.click(screen.getByRole('button', { name: '撤销 工作电脑' }));
+    expect(await screen.findByText('撤销终端「工作电脑」的 CLI 委托？')).toBeInTheDocument();
+    expect(api.POST).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '确认撤销' }));
     expect(await screen.findByText('已撤销')).toBeInTheDocument();
     expect(api.POST).toHaveBeenCalledTimes(1);
   });
 
-  it('does not claim revocation on a server failure', async () => {
+  it('requires confirmation before revoking a single grant and localizes server failures', async () => {
     api.GET.mockResolvedValue(result({ items: [{ id: device.id, device_name: '工作电脑',
       scopes: ['project:read'], expires_at: device.expires_at, revoked_at: null }] }));
     api.POST.mockResolvedValue({ error: { error: { code: 'REQUEST_FAILED' } }, response: { ok: false } });
     render(<CliDevicesPage />);
     fireEvent.click(await screen.findByRole('button', { name: '撤销 工作电脑' }));
-    expect(await screen.findByText(/撤销失败/)).toBeInTheDocument();
+    expect(await screen.findByText('撤销终端「工作电脑」的 CLI 委托？')).toBeInTheDocument();
+    expect(api.POST).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '确认撤销' }));
+    expect(await screen.findByText(/撤销失败：请求未完成，请稍后重试/)).toBeInTheDocument();
+    expect(screen.queryByText(/REQUEST_FAILED/)).not.toBeInTheDocument();
     expect(screen.getByText('有效')).toBeInTheDocument();
   });
 });

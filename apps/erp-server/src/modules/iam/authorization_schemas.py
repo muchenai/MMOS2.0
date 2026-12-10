@@ -110,6 +110,7 @@ class AuthorizationOption(Schema):
     parent_id: int | None = None
     department_id: int | None = None
     employee_no: str | None = None
+    organization_type: str | None = None
 
 
 class AuthorizationLegacy(Schema):

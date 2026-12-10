@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
 import { SecurityEventsPage } from "./SecurityEventsPage";
+import { SECURITY_ACTION_LABELS } from "./securityActions";
 
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get } }));
@@ -64,4 +65,121 @@ it("persists audit page across remounts, keeps table mounted while loading, and 
   await waitFor(() => expect(get).toHaveBeenCalledWith("/api/v1/audit/security-events", expect.objectContaining({ params: { query: { page: 2 } } })));
   await waitFor(() => expect(get).toHaveBeenLastCalledWith("/api/v1/audit/security-events", expect.objectContaining({ params: { query: { page: 1 } } })));
   expect(await screen.findByText("第一页事件")).toBeInTheDocument();
+});
+
+it("maps all 18 security actions and classifies approved / CLI plan / command outcomes as success vs denied / login_failed as error", async () => {
+  expect(Object.keys(SECURITY_ACTION_LABELS)).toHaveLength(18);
+  const allActions = Object.keys(SECURITY_ACTION_LABELS);
+  const items = allActions.map((action, index) => ({
+    id: index + 1,
+    actor_id: 1,
+    actor_name: `actor-${action}`,
+    target_user_id: null,
+    target_user_name: "—",
+    action,
+    outcome:
+      action === "cli_consent"
+        ? "approved"
+        : action === "cli_plan_created" || action === "cli_plan_confirmed"
+          ? "550e8400-e29b-41d4-a716-446655440000"
+          : action === "cli_command"
+            ? "file.download"
+            : action === "login_failed"
+              ? "invalid_state"
+              : "ok",
+    request_id: "12345678-1234-1234-1234-1234567890ab",
+    created_at: "2026-10-08T01:00:00Z",
+  }));
+  items.push({
+    id: 99,
+    actor_id: 2,
+    actor_name: "拒绝用户",
+    target_user_id: null,
+    target_user_name: "—",
+    action: "cli_consent",
+    outcome: "denied",
+    request_id: "99999999-1234-1234-1234-1234567890ab",
+    created_at: "2026-10-08T01:05:00Z",
+  });
+  get.mockResolvedValue({ data: { total: items.length, items }, response: new Response() });
+  render(<AppProviders><SecurityEventsPage /></AppProviders>);
+  await screen.findByText("actor-login_started");
+  for (const label of Object.values(SECURITY_ACTION_LABELS)) {
+    expect(screen.getAllByText(label).length).toBeGreaterThanOrEqual(1);
+  }
+  const approvedRow = screen.getByText("actor-cli_consent").closest("tr")!;
+  expect(within(approvedRow).getByText("已批准").closest(".ant-tag")).toHaveClass("ant-tag-success");
+  const planRow = screen.getByText("actor-cli_plan_created").closest("tr")!;
+  expect(within(planRow).getByText("成功").closest(".ant-tag")).toHaveClass("ant-tag-success");
+  const commandRow = screen.getByText("actor-cli_command").closest("tr")!;
+  expect(within(commandRow).getByText("成功").closest(".ant-tag")).toHaveClass("ant-tag-success");
+  const loginFailedRow = screen.getByText("actor-login_failed").closest("tr")!;
+  expect(within(loginFailedRow).getByText("未完成").closest(".ant-tag")).toHaveClass("ant-tag-error");
+  const deniedRow = screen.getByText("拒绝用户").closest("tr")!;
+  expect(within(deniedRow).getByText("已拒绝").closest(".ant-tag")).toHaveClass("ant-tag-error");
+});
+
+it("supports actor, action, outcome filters, refresh button, and copyable full request UUID", async () => {
+  const fullUuid = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+  get.mockResolvedValue({
+    data: {
+      total: 1,
+      items: [{
+        id: 1,
+        actor_id: 1,
+        actor_name: "张三",
+        target_user_id: null,
+        target_user_name: "—",
+        action: "cli_consent",
+        outcome: "approved",
+        request_id: fullUuid,
+        created_at: "2026-10-08T01:00:00Z",
+      }],
+    },
+    response: new Response(),
+  });
+  render(<AppProviders><SecurityEventsPage /></AppProviders>);
+  expect(await screen.findByText("张三")).toBeInTheDocument();
+  expect(screen.getByText(fullUuid)).toBeInTheDocument();
+  expect(screen.getByLabelText(`复制追踪编号 ${fullUuid}`)).toBeInTheDocument();
+
+  // Refresh reloads without clearing filters
+  const callsBeforeRefresh = get.mock.calls.length;
+  fireEvent.click(screen.getByRole("button", { name: /刷\s*新/ }));
+  await waitFor(() => expect(get.mock.calls.length).toBeGreaterThan(callsBeforeRefresh));
+
+  // Filter by actor via Enter
+  const actorInput = screen.getByRole("searchbox", { name: "搜索操作人" });
+  fireEvent.change(actorInput, { target: { value: "张三" } });
+  fireEvent.keyDown(actorInput, { key: "Enter" });
+  await waitFor(() =>
+    expect(get).toHaveBeenLastCalledWith(
+      "/api/v1/audit/security-events",
+      expect.objectContaining({ params: { query: { page: 1, actor: "张三" } } }),
+    ),
+  );
+
+  // Filter by action (search within virtualized Ant Design Select dropdown)
+  const actionCombo = screen.getByRole("combobox", { name: "筛选操作类型" });
+  fireEvent.mouseDown(actionCombo);
+  fireEvent.change(actionCombo, { target: { value: "CLI 设备授权确认" } });
+  fireEvent.click(await screen.findByText("CLI 设备授权确认", { selector: ".ant-select-item-option-content" }));
+  await waitFor(() =>
+    expect(get).toHaveBeenLastCalledWith(
+      "/api/v1/audit/security-events",
+      expect.objectContaining({ params: { query: { page: 1, actor: "张三", action: "cli_consent" } } }),
+    ),
+  );
+
+  // Filter by outcome
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "筛选操作结果" }));
+  fireEvent.click(await screen.findByText("成功", { selector: ".ant-select-item-option-content" }));
+  await waitFor(() =>
+    expect(get).toHaveBeenLastCalledWith(
+      "/api/v1/audit/security-events",
+      expect.objectContaining({
+        params: { query: { page: 1, actor: "张三", action: "cli_consent", outcome: "success" } },
+      }),
+    ),
+  );
 });

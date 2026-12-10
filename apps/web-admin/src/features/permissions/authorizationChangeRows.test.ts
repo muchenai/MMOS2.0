@@ -30,4 +30,16 @@ describe("authorization change presentation", () => {
       expect.objectContaining({ field: "extension", before: "—", after: "evidence" }),
     ]));
   });
+
+  it("maps department_position to Chinese and converts ISO timestamps to Beijing time", () => {
+    const rows = authorizationChangeRows(
+      { target_type: "department_position", valid_from: "2026-10-08T00:00:00Z" },
+      { target_type: "department_position", valid_until: "2026-10-08T16:30:00Z" },
+    );
+    expect(rows).toEqual(expect.arrayContaining([
+      expect.objectContaining({ field: "授权对象", before: "部门 + 职位", after: "部门 + 职位" }),
+      expect.objectContaining({ field: "生效时间", before: "2026-10-08 08:00", after: "—" }),
+      expect.objectContaining({ field: "截止时间", before: "—", after: "2026-10-09 00:30" }),
+    ]));
+  });
 });

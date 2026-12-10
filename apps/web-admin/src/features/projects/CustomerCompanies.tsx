@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import { Alert, Button, Descriptions, Form, Input, InputNumber, Modal, Popconfirm, Space, Table, Tabs, Tag } from "antd";
+import { Alert, App, Button, Descriptions, Form, Input, InputNumber, Modal, Popconfirm, Space, Table, Tabs, Tag } from "antd";
 import type { Capabilities, Schema } from "./api";
 import { customerCompaniesApi } from "./customerCompaniesApi";
 import { customerContactsApi } from "./customerContactsApi";
@@ -19,7 +19,7 @@ type Basic = Schema["CustomerCompanyBasic"];
 const fields = [
   { key: "short_name", label: "主体简称", required: true, max: 200 },
   { key: "full_name", label: "公司全称", required: true, max: 200 },
-  { key: "taxpayer_id", label: "纳税人识别号", required: true, max: 64 },
+  { key: "taxpayer_id", label: "纳税人识别号", required: true, max: 32 },
   { key: "invoice_project_name", label: "项目名称（开票）", max: 200 },
   { key: "tax_classification_code", label: "产品和服务编码", max: 64 },
 ] as const;
@@ -94,25 +94,40 @@ export function CustomerCompanies({ customerId, capabilities }: { customerId: nu
 }
 
 function CompanyEditor({ customerId, company, access, onSaved, onCancel, onDenied }: { customerId: number; company?: Company; access: FieldAccessMap; onSaved: () => void; onCancel: () => void; onDenied: (error: Error) => void }) {
+  const { message } = App.useApp();
   const [form] = Form.useForm<Schema["CustomerCompanyCreate"]>();
   const mutation = useMutation(onDenied);
   const request = useRef<{ content: string; key: string } | null>(null);
   const trimStrings = <T extends Record<string, unknown>>(obj: T): T =>
     Object.fromEntries(
-      Object.entries(obj).map(([key, value]) => [key, key !== "taxpayer_id" && typeof value === "string" ? value.trim() : value]),
+      Object.entries(obj).map(([key, value]) => [key, typeof value === "string" ? value.trim() : value]),
     ) as T;
-  const save = (values: Schema["CustomerCompanyCreate"]) => void mutation.run(async () => {
+  const save = (values: Schema["CustomerCompanyCreate"]) => {
     if (company) {
       const changed = trimStrings(Object.fromEntries(Object.entries(values).filter(([key]) => form.isFieldTouched(key as keyof Schema["CustomerCompanyCreate"]))));
       const fieldsToSave = editablePayload(access, changed);
       if (form.isFieldTouched("customer_id")) fieldsToSave.customer_id = values.customer_id;
-      return customerCompaniesApi.update(company.company_id, { ...fieldsToSave, version: company.version });
+      const effective = Object.fromEntries(
+        Object.entries(fieldsToSave).filter(([key, value]) => {
+          const current = company[key as keyof Company];
+          return (typeof current === "string" ? current.trim() : current) !== value;
+        }),
+      );
+      if (Object.keys(effective).length === 0) {
+        message.info("未修改任何内容");
+        onCancel();
+        return;
+      }
+      void mutation.run(() => customerCompaniesApi.update(company.company_id, { ...effective, version: company.version }), onSaved);
+      return;
     }
-    const cleaned = trimStrings(values);
-    const content = JSON.stringify(cleaned);
-    if (request.current?.content !== content) request.current = { content, key: createIdempotencyKey() };
-    return customerCompaniesApi.create({ ...cleaned, customer_id: customerId, idempotency_key: request.current.key });
-  }, onSaved);
+    void mutation.run(async () => {
+      const cleaned = trimStrings(values);
+      const content = JSON.stringify(cleaned);
+      if (request.current?.content !== content) request.current = { content, key: createIdempotencyKey() };
+      return customerCompaniesApi.create({ ...cleaned, customer_id: customerId, idempotency_key: request.current.key });
+    }, onSaved);
+  };
   return <Modal title={company ? "编辑公司主体" : "新增公司主体"} open onCancel={() => { if (!mutation.pending) onCancel(); }} footer={null} mask={{ closable: false }} destroyOnHidden width={680}>
     <Form form={form} layout="vertical" disabled={mutation.pending} initialValues={company ? { ...editablePayload(access, company), customer_id: company.customer_id } : { customer_id: customerId }} onFinish={save}>
       {company && canEditField(access, "short_name") && <Form.Item name="customer_id" label="所属客户" rules={[{ required: true }]} extra="有业务或历史引用的主体不能变更所属客户。"><RemoteSelect kind="customers" loadOptions={customerContactsApi.customerOptions} initialLabel={company.customer_name ?? "当前客户"} /></Form.Item>}

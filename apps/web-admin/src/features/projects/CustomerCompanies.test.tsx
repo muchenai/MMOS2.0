@@ -14,22 +14,33 @@ const company = { company_id: 12, company_code: "ZT000012", customer_id: 7, cust
 const capabilities = { ...legacyCapabilities, manage_customers: true, finance_fields: { customer: access } };
 beforeEach(() => { vi.resetAllMocks(); get.mockResolvedValue({ data: { count: 1, items: [company] }, response: new Response() }); });
 
-it("creates a company under the customer, preserves raw tax text and sends a reusable request key", async () => {
+it("creates a company under the customer, trims taxpayer_id with maxLength=32 and sends a reusable request key", async () => {
   post.mockRejectedValueOnce(new Error("连接中断"));
   render(<AppProviders><CustomerCompanies customerId={7} capabilities={capabilities} /></AppProviders>);
   fireEvent.click(await screen.findByRole("button", { name: "新增公司主体" }));
   fireEvent.change(screen.getByLabelText("主体简称"), { target: { value: "新公司" } });
   fireEvent.change(screen.getByLabelText("公司全称"), { target: { value: "新公司有限公司" } });
-  fireEvent.change(screen.getByLabelText("纳税人识别号"), { target: { value: " raw-Tax " } });
+  const taxInput = screen.getByLabelText("纳税人识别号");
+  expect(taxInput).toHaveAttribute("maxlength", "32");
+  fireEvent.change(taxInput, { target: { value: " raw-Tax " } });
   fireEvent.click(screen.getByRole("button", { name: "保存主体" }));
   await screen.findByText("连接中断");
   const first = post.mock.calls[0][1].body;
-  expect(first).toMatchObject({ customer_id: 7, short_name: "新公司", full_name: "新公司有限公司", taxpayer_id: " raw-Tax " });
+  expect(first).toMatchObject({ customer_id: 7, short_name: "新公司", full_name: "新公司有限公司", taxpayer_id: "raw-Tax" });
   expect(first.idempotency_key).toBeTruthy();
   post.mockResolvedValue({ data: company, response: new Response() });
   fireEvent.click(screen.getByRole("button", { name: "保存主体" }));
   await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
   expect(post.mock.calls[1][1].body.idempotency_key).toBe(first.idempotency_key);
+});
+
+it("exits company editing without sending PATCH when no field changed", async () => {
+  render(<AppProviders><CustomerCompanies customerId={7} capabilities={capabilities} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: /^编\s*辑$/ }));
+  await screen.findByRole("dialog", { name: "编辑公司主体" });
+  fireEvent.click(screen.getByRole("button", { name: "保存主体" }));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "编辑公司主体" })).not.toBeInTheDocument());
+  expect(patch).not.toHaveBeenCalled();
 });
 
 it("basic company view uses the narrow selector and never displays billing facts or edit controls", async () => {

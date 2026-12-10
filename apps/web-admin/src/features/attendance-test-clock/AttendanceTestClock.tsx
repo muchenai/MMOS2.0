@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { Alert, Button, Card, Checkbox, Form, Input, InputNumber, Space, Tag } from "antd";
+import type { Dayjs } from "dayjs";
+import { Alert, Button, Card, Checkbox, Form, InputNumber, Space, Tag } from "antd";
+import { DatePicker } from "@mmos/ui";
 import { useAttendanceTestClock } from "./context";
 
 function beijing(value: string | null | undefined) {
@@ -17,7 +19,7 @@ export function AttendanceTestClockBanner() {
 
 export function AttendanceTestClockPanel() {
   const clock = useAttendanceTestClock();
-  const [value, setValue] = useState("");
+  const [value, setValue] = useState<Dayjs | null>(null);
   const [duration, setDuration] = useState<number | null>(120);
   const [notice, setNotice] = useState("");
   const [acknowledged, setAcknowledged] = useState(false);
@@ -34,14 +36,23 @@ export function AttendanceTestClockPanel() {
       {notice && <Alert type="success" title={notice} />}
       {data.can_manage && <Form layout="vertical" onFinish={async () => {
         setNotice("");
-        if (business && !acknowledged) return;
-        if (await clock.change({ business_now: `${value.length === 16 ? `${value}:00` : value}+08:00`, duration_minutes: duration!, revision: data.revision, ...(business ? { acknowledge_business_data: true } : {}) })) {
+        if (!value || (business && !acknowledged)) return;
+        if (await clock.change({ business_now: `${value.format("YYYY-MM-DDTHH:mm:ss")}+08:00`, duration_minutes: duration!, revision: data.revision, ...(business ? { acknowledge_business_data: true } : {}) })) {
           setNotice("已启用固定业务时间，仅影响出勤规则。");
           setAcknowledged(false);
         }
       }}>
         <Form.Item label="固定业务时间（北京时间）" htmlFor="attendance-clock-time" required>
-          <Input id="attendance-clock-time" type="datetime-local" step={1} value={value} onChange={event => setValue(event.target.value)} disabled={pending} required />
+          <DatePicker
+            id="attendance-clock-time"
+            showTime
+            format="YYYY-MM-DD HH:mm:ss"
+            placeholder="请选择北京时间"
+            value={value}
+            onChange={setValue}
+            disabled={pending}
+            style={{ width: 280, maxWidth: "100%" }}
+          />
         </Form.Item>
         <Form.Item label="持续分钟数（1–120）" htmlFor="attendance-clock-duration" required>
           <InputNumber id="attendance-clock-duration" min={1} max={120} precision={0} value={duration} onChange={setDuration} disabled={pending} />

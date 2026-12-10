@@ -1,3 +1,4 @@
+import { formatDateTime } from "../../shared/presentation/dateTime";
 import { scopeLabels } from "./api";
 
 const labels: Record<string, string> = {
@@ -8,11 +9,24 @@ const labels: Record<string, string> = {
   scope: "范围", scopes: "数据范围", effect: "授权方式", target_type: "授权对象", is_active: "启用状态",
   include_descendants: "包含下级", valid_from: "生效时间", valid_until: "截止时间", version: "版本",
   revision: "配置版本", deleted_at: "删除时间", deleted_by: "删除人", created_at: "创建时间", updated_at: "更新时间",
+  is_legacy_source: "历史迁移来源", bindings: "角色授权", exceptions: "人员例外",
 };
+const timeFields = new Set(["valid_from", "valid_until", "deleted_at", "created_at", "updated_at"]);
 type Cell = { field: string; value: string };
 const valueLabels: Record<string, Record<string, string>> = {
-  kind: { role: "角色", binding: "角色授权", exception: "人员例外" },
-  target_type: { person: "人员", department: "部门", position: "职位" },
+  kind: {
+    role: "角色",
+    binding: "角色授权",
+    exception: "人员例外",
+    batch_binding: "批量角色授权",
+    batch_exception: "批量人员例外",
+  },
+  target_type: {
+    person: "人员",
+    department: "部门",
+    position: "职位",
+    department_position: "部门 + 职位",
+  },
 };
 export type AuthorizationChangeRow = { key: string; field: string; before: string; after: string };
 
@@ -36,6 +50,10 @@ export function authorizationChangeRows(before: unknown, after: unknown, names: 
       else if (["permission_code", "permission_codes"].includes(context)) value = Object.hasOwn(permissions, String(item)) ? `${permissions[String(item)]} (${item})` : String(item);
       else if (context === "scope") value = Object.hasOwn(scopeLabels, String(item)) ? scopeLabels[String(item)] : String(item);
       else if (context === "effect") value = item === "allow" ? "授予" : item === "deny" ? "禁止" : String(item);
+      else if (timeFields.has(context) && typeof item === "string") {
+        const formatted = formatDateTime(item);
+        value = formatted !== "—" ? formatted : item;
+      }
       else if (Object.hasOwn(valueLabels, context) && Object.hasOwn(valueLabels[context], String(item))) value = valueLabels[context][String(item)];
       else value = String(item);
       cells.set(JSON.stringify(path), { field: path.map(key => typeof key === "number" ? String(key + 1) : Object.hasOwn(labels, key) ? labels[key] : key).join(" / ") || "配置", value });

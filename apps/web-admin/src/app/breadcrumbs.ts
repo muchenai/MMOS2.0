@@ -28,6 +28,10 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
   collect(navigation);
   const rawPath = path.replace(/\/$/, "") || "/";
   const currentPath = normalizePath(path);
+  if (currentPath === "/cli/devices") return [root, { label: "我的账号", href: "/account" }, { label: "我的 CLI 委托" }];
+  if (currentPath === "/cli/files") return [root, { label: "我的账号", href: "/account" }, { label: "我的 CLI 文件清理" }];
+  if (currentPath === "/cli/authorize") return [root, { label: "我的账号", href: "/account" }, { label: "CLI 设备授权" }];
+  if (/^\/cli\/plans\/[^/]+$/.test(currentPath)) return [root, { label: "我的账号", href: "/account" }, { label: "CLI 计划确认" }];
   if (currentPath === "/workbench/cash") return labels.has(currentPath) ? [root, { label: "财务" }, { label: "日记账" }] : [root, { label: "页面不存在或无权访问" }];
   if (currentPath.startsWith('/workbench')) return [root, { label: '工作台', href: '/' }, ...(currentPath === '/workbench/sources' ? [{ label: '经营数据配置' }] : currentPath.startsWith('/workbench/reports/') ? [{ label: '经营周报详情' }] : /^\/workbench\/projects\/\d+\/weeks\//.test(currentPath) ? [{ label: '未提交周报预览' }] : [])];
   const currentLabel = labels.get(currentPath) ?? labels.get(rawPath);

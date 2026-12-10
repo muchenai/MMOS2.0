@@ -31,7 +31,7 @@ it("edits unified customer name without changing generated identifiers", async (
   patch.mockResolvedValue({ data: { ...customer, customer_name: "客户新称", version: 2 }, response: new Response() });
   fireEvent.click(screen.getByRole("button", { name: "保存客户信息" }));
   await waitFor(() => expect(patch).toHaveBeenCalledWith("/api/v1/annotation-projects/customers/{customer_id}", expect.objectContaining({ body: { customer_name: "客户新称", version: 1 } })));
-  fireEvent.click(screen.getByRole("button", { name: "返回客户台账" }));
+  fireEvent.click(screen.getByRole("button", { name: "返回客户管理" }));
   expect(navigate).toHaveBeenCalledWith("/finance/customers");
 });
 
@@ -76,7 +76,7 @@ it("returns to the originating customer search and page even when the detail rea
   get.mockResolvedValue({ error: { detail: "denied" }, response: new Response(null, { status: 403 }) });
   const navigate = open();
   expect(await screen.findByText("当前无权访问或记录不存在，已清除页面资料。")).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "返回客户台账" }));
+  fireEvent.click(screen.getByRole("button", { name: "返回客户管理" }));
   expect(navigate).toHaveBeenCalledWith(new URL(source, window.location.origin).pathname + new URL(source, window.location.origin).search);
 });
 
@@ -122,4 +122,21 @@ it("persists active sub-tab per customer id across unmount and isolates other cu
   view.rerender(renderPath("/finance/customers/7"));
   await screen.findByRole("heading", { name: "客户7" });
   expect(screen.getByRole("tab", { name: "客户联系人" })).toHaveAttribute("aria-selected", "true");
+});
+
+it("switches back to customer details tab when clicking edit from another tab and skips empty PATCH on no-op save", async () => {
+  get.mockImplementation(async (path: string) => {
+    if (path.includes("customer-companies")) return { data: { items: [], count: 0 }, response: new Response() };
+    return { data: withFinanceFields(customer, "customer"), response: new Response() };
+  });
+  open();
+  await screen.findByRole("heading", { name: "客户简称" });
+  fireEvent.click(screen.getByRole("tab", { name: "公司主体" }));
+  expect(screen.getByRole("tab", { name: "公司主体" })).toHaveAttribute("aria-selected", "true");
+  fireEvent.click(screen.getByRole("button", { name: "编辑客户信息" }));
+  expect(screen.getByRole("tab", { name: "客户信息" })).toHaveAttribute("aria-selected", "true");
+  expect(await screen.findByRole("button", { name: "保存客户信息" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "保存客户信息" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "保存客户信息" })).not.toBeInTheDocument());
+  expect(patch).not.toHaveBeenCalled();
 });

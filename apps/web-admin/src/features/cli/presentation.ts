@@ -47,11 +47,60 @@ export const scopeLabels: Record<string, string> = {
   'approval:read': '读取审批待办',
   'file:read': '下载受控文件',
 };
+const CLI_ERROR_MESSAGES: Record<string, string> = {
+  REQUEST_FAILED: '请求未完成，请稍后重试',
+  FORBIDDEN: '当前无权执行此操作',
+  UNAUTHORIZED: '登录状态已失效，请重新登录',
+  AUTHENTICATION_REQUIRED: '登录状态已失效，请重新登录',
+  NOT_FOUND: '对应记录不存在或已失效',
+  UNKNOWN_REQUEST: '授权请求不存在或已失效',
+  UNKNOWN_PLAN: '计划不存在或已失效',
+  EXPIRED: '请求已过期',
+  EXPIRED_REQUEST: '授权请求已过期',
+  PLAN_EXPIRED: '计划已过期，请重新生成',
+  REQUEST_ALREADY_DECIDED: '该授权请求已处理',
+  INSTANCE_MISMATCH: '当前系统实例不匹配',
+  INVALID_SCOPE: '请求包含不支持的操作权限',
+  SCOPE_DENIED: '当前权限不足',
+  CLI_UNAVAILABLE: 'CLI 服务暂不可用',
+  RATE_LIMITED: '操作过于频繁，请稍后再试',
+  MIXED_AUTH: '认证方式冲突，请刷新后重试',
+  PLAN_STALE: '业务数据已变化，请重新生成计划',
+  PLAN_CONSUMED: '该计划已执行',
+  PLAN_NOT_CONFIRMED: '该计划尚未确认',
+  IDEMPOTENCY_CONFLICT: '重复提交冲突，请核实处理结果',
+  CONFLICT: '记录状态已变更，请刷新后重试',
+  INVALID_PARAMS: '请求参数不符合要求',
+  VALIDATION_ERROR: '请求参数不符合要求',
+  STORAGE_DELETE_FAILED: '存储删除失败，请稍后刷新核实',
+  AUTHORIZATION_REVOKED: '当前项目权限已失效',
+  FILE_PROTECTED: '文件已受业务引用保护，无法清理',
+  RETRIES_EXHAUSTED: '后台重试次数已用尽，请联系管理员核查',
+  EXECUTION_OUTCOME_UNKNOWN: '执行结果暂不可确认，请刷新核实',
+};
+
 export function cliFailure(value: unknown): string {
   if (value && typeof value === 'object' && 'error' in value) {
     const error = value.error;
     if (error && typeof error === 'object' && 'code' in error &&
-        typeof error.code === 'string' && /^[A-Z_]{1,60}$/.test(error.code)) return error.code;
+        typeof error.code === 'string' && /^[A-Z_]{1,60}$/.test(error.code)) {
+      return CLI_ERROR_MESSAGES[error.code] ?? '服务处理异常，请稍后重试';
+    }
   }
-  return 'REQUEST_FAILED';
+  if (value && typeof value === 'object' && 'detail' in value && typeof value.detail === 'string') {
+    const detail = value.detail.trim();
+    if (detail && !/^[A-Z_]{1,60}$/.test(detail)) return detail;
+  }
+  return CLI_ERROR_MESSAGES.REQUEST_FAILED;
+}
+
+export function cliErrorMessage(cause: unknown): string {
+  if (cause instanceof Error) {
+    const text = cause.message.trim();
+    if (/^[A-Z_]{1,60}$/.test(text)) {
+      return CLI_ERROR_MESSAGES[text] ?? CLI_ERROR_MESSAGES.REQUEST_FAILED;
+    }
+    if (text && text !== 'load') return text;
+  }
+  return CLI_ERROR_MESSAGES.REQUEST_FAILED;
 }

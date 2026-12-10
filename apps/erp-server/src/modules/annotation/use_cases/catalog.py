@@ -7,7 +7,7 @@ from functools import wraps
 from django.core.exceptions import PermissionDenied
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import IntegrityError, transaction
-from django.db.models import OuterRef, Prefetch, Q, Subquery, Value
+from django.db.models import Exists, OuterRef, Prefetch, Q, Subquery, Value
 from django.db.models.deletion import ProtectedError
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -31,7 +31,13 @@ from modules.organization.services import lock_structure_mutation
 
 from ..customer_names import customer_name_key
 from ..flow_revision import new_flow_revision
-from ..models import Customer, CustomerNumberSequence, ProjectInitiationRequest, ProjectRequirement
+from ..models import (
+    Customer,
+    CustomerCompany,
+    CustomerNumberSequence,
+    ProjectInitiationRequest,
+    ProjectRequirement,
+)
 from ..pricing import PricingMethod
 from ..project_names import project_name_key
 from ..project_status import TERMINAL_PROJECT_STATUSES
@@ -96,12 +102,27 @@ def require_customer_admin(actor):
 def customers(actor, *, search="", offset=0, limit=50):
     require_customer_operation(actor, "view_customers")
     access = finance_field_access(actor, "customer")
-    query = Q(pk__in=[])
-    for field in ("customer_code", "customer_name", "customer_full_name", "taxpayer_id"):
-        if access[field]["read"] == "full":
-            query |= Q(**{field + "__icontains": search})
-    rows = Customer.objects.filter(query) if search else Customer.objects.all()
-    rows = rows.filter(source_alias__isnull=True)
+    term = search.strip()
+    rows = Customer.objects.filter(source_alias__isnull=True)
+    if term:
+        query = Q(pk__in=[])
+        for field in ("customer_code", "customer_name", "customer_full_name", "taxpayer_id"):
+            if access[field]["read"] == "full":
+                query |= Q(**{field + "__icontains": term})
+        company_query = Q(pk__in=[])
+        for company_field, canonical in (
+            ("company_code", "customer_code"),
+            ("short_name", "customer_name"),
+            ("full_name", "customer_full_name"),
+            ("taxpayer_id", "taxpayer_id"),
+        ):
+            if access[canonical]["read"] == "full":
+                company_query |= Q(**{company_field + "__icontains": term})
+        if company_query != Q(pk__in=[]):
+            query |= Q(
+                Exists(CustomerCompany.objects.filter(company_query, customer_id=OuterRef("pk")))
+            )
+        rows = rows.filter(query)
     return {
         "count": rows.count(),
         "items": [
@@ -134,11 +155,23 @@ def customer_summary(actor, *, search="", offset=0, limit=50):
     if not (customer_allowed(actor, "view_customers") or customer_domain):
         projects = visible_projects(actor, authorization=authorization)
         rows = rows.filter(pk__in=projects.values("customer_id"))
-    rows = rows.filter(
-        Q(customer_code__icontains=search)
-        | Q(customer_name__icontains=search)
-        | Q(customer_full_name__icontains=search)
-    )
+    term = search.strip()
+    if term:
+        rows = rows.filter(
+            Q(customer_code__icontains=term)
+            | Q(customer_name__icontains=term)
+            | Q(customer_full_name__icontains=term)
+            | Q(
+                Exists(
+                    CustomerCompany.objects.filter(
+                        Q(company_code__icontains=term)
+                        | Q(short_name__icontains=term)
+                        | Q(full_name__icontains=term),
+                        customer_id=OuterRef("pk"),
+                    )
+                )
+            )
+        )
     return {
         "count": rows.count(),
         "items": [

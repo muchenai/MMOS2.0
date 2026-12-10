@@ -1,11 +1,31 @@
 .permission-locator-filters { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
 .permission-locator { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 16px; align-items: start; }
-.permission-locator-tree { display: flex; flex-direction: column; gap: 8px; max-height: 70vh; overflow: auto; padding-inline-end: 8px; border-inline-end: 1px solid var(--ant-color-border-secondary, #e5edf5); }
-.permission-locator-tree > .ant-btn { justify-content: flex-start; }
+.permission-locator-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: calc(100dvh - 260px);
+  min-height: 360px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: 0 8px 28px 0;
+  border-inline-end: 1px solid var(--ant-color-border-secondary, #e5edf5);
+  background:
+    linear-gradient(var(--mmos-surface, #fff) 30%, transparent) center top,
+    linear-gradient(transparent, var(--mmos-surface, #fff) 70%) center bottom,
+    radial-gradient(farthest-side at 50% 0, rgba(15, 23, 42, 0.08), transparent) center top,
+    radial-gradient(farthest-side at 50% 100%, rgba(15, 23, 42, 0.08), transparent) center bottom;
+  background-repeat: no-repeat;
+  background-size: 100% 28px, 100% 28px, 100% 10px, 100% 10px;
+  background-attachment: local, local, scroll, scroll;
+}
+.permission-locator-tree > .ant-btn { justify-content: flex-start; flex-shrink: 0; }
 .permission-locator-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .permission-locator-main .ant-table-row { cursor: pointer; }
 .permission-locator-selected > td { background: var(--ant-color-primary-bg, #e6f4ff); }
-.permission-locator-key { color: var(--ant-color-text-secondary, #667085); font-size: 12px; overflow-wrap: anywhere; }
+.permission-locator-key { color: var(--ant-color-text-secondary, #667085); font-size: 12px; overflow-wrap: break-word; word-break: normal; }
+.permission-locator-usage { white-space: nowrap; }
 .permission-locator-page { display: flex; flex-direction: column; gap: 6px; padding: 12px 16px; border: 1px solid var(--ant-color-border-secondary, #e5edf5); border-radius: 8px; }
 .permission-locator-page ol { margin: 4px 0 0; padding-inline-start: 20px; }
 .permission-locator-code { cursor: pointer; }
@@ -13,5 +33,5 @@
 .permission-locator-list { margin: 0; padding-inline-start: 18px; }
 @media (max-width: 900px) {
   .permission-locator { grid-template-columns: 1fr; }
-  .permission-locator-tree { max-height: 240px; border-inline-end: 0; border-bottom: 1px solid var(--ant-color-border-secondary, #e5edf5); }
+  .permission-locator-tree { max-height: 240px; min-height: 0; padding-bottom: 16px; border-inline-end: 0; border-bottom: 1px solid var(--ant-color-border-secondary, #e5edf5); }
 }
