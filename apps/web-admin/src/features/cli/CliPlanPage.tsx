@@ -48,6 +48,9 @@ const labels: Record<string, string> = {
   business_date: '业务发生日期', payer: '收付款人', total_amount: '总金额',
   taxpayer_id: '纳税人识别号', short_name: '公司简称', full_name: '公司全称',
   payment_terms_days: '账期（天）', lines: '冲抵明细', replacement: '替代流水',
+  project_type: '项目类型', enabled: '是否启用', kind: '策略类别', mode: '审批模式',
+  location_id: '工作地点 ID', confirm_history: '确认历史影响', daily_rate: '日成本标准',
+  daily_cost: '岗位日成本', group_count: '分组数', archive_id: '归档 ID',
 };
 function Facts({ value }: { value: unknown }) {
   if (value === null || value === undefined) return <span>—</span>;

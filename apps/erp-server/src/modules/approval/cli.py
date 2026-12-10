@@ -1,4 +1,4 @@
-"""Explicit safe projections for all current approval task variants."""
+"""Explicit safe projections for all approval task variants and governance reads."""
 
 from datetime import date, datetime
 from decimal import Decimal
@@ -8,12 +8,36 @@ from ninja import Schema
 from pydantic import Field
 
 from erp_server.business import PositiveId, StrictSchema
+from erp_server.cli_helpers import (
+    EmptyInput,
+    OffsetPageInput,
+    SearchPageInput,
+    paged_output,
+    read_spec,
+    strict_input_from,
+    with_pagination,
+)
 from erp_server.command_contracts import OperationSpec
 from modules.annotation.types import CliAcceptanceOut, CliApplicationOut, CliQuotationOut
 
+from .api import PendingInboxPage, ProjectManagerTodoPage, TodoCountSummary
+from .quotation_policy_schemas import (
+    QuotationPolicyInput,
+    QuotationPolicyKind,
+    QuotationPolicyOut,
+    QuotationPolicyPage,
+)
+from .routing_schemas import (
+    RoutingOptionPage,
+    RoutingPolicyInput,
+    RoutingPolicyOut,
+    RoutingPolicyPage,
+    RoutingPreview,
+    RoutingSources,
+    RoutingTaskPage,
+)
 
-class EmptyInput(StrictSchema):
-    pass
+_PREFIX = "/api/v1/approvals/"
 
 
 class TodoListInput(StrictSchema):
@@ -24,6 +48,45 @@ class TodoListInput(StrictSchema):
 
 class TodoGetInput(StrictSchema):
     id: PositiveId
+
+
+class PmTodosInput(OffsetPageInput):
+    pm_id: PositiveId | None = None
+
+
+class RoutingOptionsInput(SearchPageInput):
+    kind: Literal["person", "department"] = "person"
+
+
+class RoutingTasksInput(SearchPageInput):
+    task_type: Literal["", "project_initiation_request", "project_quote", "quotation_amendment"] = (
+        ""
+    )
+
+
+class RoutingProjectTypeInput(StrictSchema):
+    project_type: Literal["ORDINARY", "SUBPROJECT"]
+
+
+class QuotationPolicyKindInput(StrictSchema):
+    kind: QuotationPolicyKind
+
+
+RoutingPolicyPreviewCliInput = strict_input_from(
+    "CliRoutingPolicyPreviewInput",
+    RoutingPolicyInput,
+    extra_fields={"project_type": (Literal["ORDINARY", "SUBPROJECT"], ...)},
+)
+RoutingReassignmentPreviewCliInput = strict_input_from(
+    "CliRoutingReassignmentPreviewInput",
+    RoutingSources,
+    extra_fields={"task_id": (PositiveId, ...)},
+)
+QuotationPolicyPreviewCliInput = strict_input_from(
+    "CliQuotationPolicyPreviewInput",
+    QuotationPolicyInput,
+    extra_fields={"kind": (QuotationPolicyKind, ...)},
+)
 
 
 class CliTodo(Schema):
@@ -39,6 +102,8 @@ class CliTodo(Schema):
     amendment_id: int | None = None
     output_request_id: int | None = None
     attendance_month_change_id: int | None = None
+    renewal_id: int | None = None
+    recruitment_request_id: int | None = None
     project_id: int | None = None
     customer_name: str = ""
     initiator_name: str = ""
@@ -145,6 +210,9 @@ class CliTodoDetail(CliTodo):
     attendance_month_change: CliAttendanceMonth | None = None
     output_request: CliOutputJob | None = None
     amendment: CliAmendment | None = None
+    renewal: dict | None = None
+    recruitment_request: dict | None = None
+    training: dict | None = None
 
 
 def cli_operations():
@@ -158,7 +226,7 @@ def cli_operations():
             "approval:read",
             TodoListInput,
             CliTodoPage,
-            "GET /api/v1/approvals/todos",
+            f"GET {_PREFIX}todos",
             domain="approval",
             group="approval",
             pagination_mode="offset",
@@ -169,7 +237,7 @@ def cli_operations():
             "approval:read",
             EmptyInput,
             CliTodoCount,
-            "GET /api/v1/approvals/todos/count",
+            f"GET {_PREFIX}todos/count",
             domain="approval",
             group="approval",
         ),
@@ -179,9 +247,129 @@ def cli_operations():
             "approval:read",
             TodoGetInput,
             CliTodoDetail,
-            "GET /api/v1/approvals/todos/{task_id}",
+            f"GET {_PREFIX}todos/{{task_id}}",
             domain="approval",
             group="approval",
+        ),
+        read_spec(
+            "approval.pending-inbox",
+            "approval:read",
+            OffsetPageInput,
+            paged_output(PendingInboxPage),
+            f"GET {_PREFIX}pending-inbox",
+            domain="approval",
+            group="approval",
+            title_zh="待处理审批与工作项收件箱",
+        ),
+        read_spec(
+            "approval.count-summary",
+            "approval:read",
+            EmptyInput,
+            TodoCountSummary,
+            f"GET {_PREFIX}todos/count-summary",
+            domain="approval",
+            group="approval",
+            title_zh="待办分类数量汇总",
+        ),
+        read_spec(
+            "approval.pm-todos",
+            "approval:read",
+            PmTodosInput,
+            paged_output(ProjectManagerTodoPage),
+            f"GET {_PREFIX}project-manager-todos",
+            domain="approval",
+            group="approval",
+            title_zh="项目经理视角待办列表",
+        ),
+        read_spec(
+            "approval.routing.list",
+            "approval:routing:read",
+            EmptyInput,
+            RoutingPolicyPage,
+            f"GET {_PREFIX}project-routing",
+            domain="approval",
+            group="approval",
+            title_zh="项目审批路由策略列表",
+        ),
+        read_spec(
+            "approval.routing.options",
+            "approval:routing:read",
+            RoutingOptionsInput,
+            paged_output(RoutingOptionPage),
+            f"GET {_PREFIX}project-routing/options",
+            domain="approval",
+            group="approval",
+            title_zh="审批路由人员与部门选项",
+        ),
+        read_spec(
+            "approval.routing.tasks",
+            "approval:routing:read",
+            RoutingTasksInput,
+            paged_output(RoutingTaskPage),
+            f"GET {_PREFIX}project-routing-tasks",
+            domain="approval",
+            group="approval",
+            title_zh="可改派审批任务列表",
+        ),
+        read_spec(
+            "approval.routing.get",
+            "approval:routing:read",
+            RoutingProjectTypeInput,
+            RoutingPolicyOut,
+            f"GET {_PREFIX}project-routing/{{project_type}}",
+            domain="approval",
+            group="approval",
+            title_zh="项目审批路由策略详情",
+        ),
+        read_spec(
+            "approval.routing.preview",
+            "approval:routing:read",
+            RoutingPolicyPreviewCliInput,
+            RoutingPreview,
+            f"POST {_PREFIX}project-routing/{{project_type}}/preview",
+            domain="approval",
+            group="approval",
+            title_zh="预览项目审批路由候选人",
+        ),
+        read_spec(
+            "approval.reassignment.preview",
+            "approval:routing:read",
+            RoutingReassignmentPreviewCliInput,
+            RoutingPreview,
+            f"POST {_PREFIX}todos/{{task_id}}/reassignment/preview",
+            domain="approval",
+            group="approval",
+            title_zh="预览审批待办改派候选人",
+        ),
+        read_spec(
+            "approval.quotation-policy.list",
+            "approval:quotation-policy:read",
+            EmptyInput,
+            QuotationPolicyPage,
+            f"GET {_PREFIX}quotation-policies",
+            domain="approval",
+            group="approval",
+            title_zh="报价审批策略列表",
+        ),
+        read_spec(
+            "approval.quotation-policy.get",
+            "approval:quotation-policy:read",
+            QuotationPolicyKindInput,
+            QuotationPolicyOut,
+            f"GET {_PREFIX}quotation-policies/{{kind}}",
+            domain="approval",
+            group="approval",
+            title_zh="报价审批策略详情",
+        ),
+        read_spec(
+            "approval.quotation-policy.preview",
+            "approval:quotation-policy:read",
+            QuotationPolicyPreviewCliInput,
+            RoutingPreview,
+            f"POST {_PREFIX}quotation-policies/{{kind}}/preview",
+            domain="approval",
+            group="approval",
+            title_zh="预览报价审批策略候选人",
         ),
     )
 
@@ -191,6 +379,12 @@ def cli_read(actor, command_id, params):
 
     if command_id == "approval.count":
         return services.todo_count(actor)
+    if command_id == "approval.count-summary":
+        return services.todo_count_summary(actor)
+    if command_id == "approval.pending-inbox":
+        return with_pagination(services.pending_inbox(actor, **params), params)
+    if command_id == "approval.pm-todos":
+        return with_pagination(services.project_manager_todos(actor, **params), params)
     if command_id == "approval.get":
         data = services.todo_detail(actor, params["id"])
         known = {
@@ -200,6 +394,9 @@ def cli_read(actor, command_id, params):
             "PROJECT_QUOTATION_AMENDMENT",
             "PROJECT_OUTPUT_BACKFILL",
             "PM_MONTH_ATTENDANCE",
+            "HR_CONTRACT_RENEWAL",
+            "HR_RECRUITMENT_REQUEST",
+            "HR_PROJECT_TRAINING",
         }
         if data["type"] not in known:
             return CliTodo.model_validate(data).model_dump()
@@ -212,4 +409,25 @@ def cli_read(actor, command_id, params):
             "has_more": next_offset < data["count"],
             "next_offset": next_offset if next_offset < data["count"] else None,
         }
+    if command_id == "approval.routing.list":
+        return services.project_routing_list(actor)
+    if command_id == "approval.routing.options":
+        return with_pagination(services.project_routing_options(actor, **params), params)
+    if command_id == "approval.routing.tasks":
+        return with_pagination(services.reassignable_project_tasks(actor, **params), params)
+    if command_id == "approval.routing.get":
+        return services.project_routing_detail(actor, params["project_type"])
+    if command_id == "approval.routing.preview":
+        body = {k: v for k, v in params.items() if k != "project_type"}
+        return services.preview_project_routing(actor, params["project_type"], body)
+    if command_id == "approval.reassignment.preview":
+        body = {k: v for k, v in params.items() if k != "task_id"}
+        return services.preview_project_reassignment(actor, params["task_id"], body)
+    if command_id == "approval.quotation-policy.list":
+        return services.quotation_policy_list(actor)
+    if command_id == "approval.quotation-policy.get":
+        return services.quotation_policy_detail(actor, params["kind"])
+    if command_id == "approval.quotation-policy.preview":
+        body = {k: v for k, v in params.items() if k != "kind"}
+        return services.preview_quotation_policy(actor, params["kind"], body)
     raise ValueError("Unknown CLI approval operation")

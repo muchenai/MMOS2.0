@@ -1,29 +1,62 @@
-"""Six fixed, Session-confirmed decisions over real domain approval tasks."""
+"""Session-confirmed approval review decisions and approval governance mutations."""
 
 from datetime import date
+from typing import Literal
 
 from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 from ninja import Schema
 from ninja.errors import HttpError
 from pydantic import Field
 
 from erp_server.business import PositiveId, StrictSchema
+from erp_server.cli_helpers import facts_digest, strict_input_from, write_spec
 from erp_server.command_contracts import OperationSpec, SensitivePreview
 from modules.annotation import services as annotation
 
 from .models import ApprovalInstance, ApprovalTask
+from .quotation_policy_schemas import QuotationPolicyKind, QuotationPolicyOut, QuotationPolicySave
+from .routing_schemas import (
+    RoutingAssignmentOut,
+    RoutingPolicyOut,
+    RoutingPolicySave,
+    RoutingReassignmentSave,
+)
 
-KINDS = {
+_PREFIX = "/api/v1/approvals/"
+
+# Core annotation-preflighted approval kinds (kept 100% compatible with existing tests).
+CORE_KINDS = {
     "application": ("PROJECT_INITIATION", "project_initiation_request"),
     "quotation": ("PROJECT_QUOTATION", "project_quote"),
     "acceptance": ("PROJECT_ACCEPTANCE", "acceptance_batch"),
 }
+
+# Extended approval kinds validated via live ApprovalTask + todo_detail preflight.
+EXTENDED_KINDS = {
+    "subproject": ("PROJECT_INITIATION", "project_initiation_request"),
+    "output-backfill": ("PROJECT_OUTPUT_BACKFILL", None),
+    "attendance-month": ("PM_MONTH_ATTENDANCE", None),
+    "quotation-amendment": ("PROJECT_QUOTATION_AMENDMENT", None),
+    "contract-renewal": ("HR_CONTRACT_RENEWAL", None),
+    "recruitment-request": ("HR_RECRUITMENT_REQUEST", None),
+}
+
+KINDS = {**CORE_KINDS, **EXTENDED_KINDS}
 COMMANDS = {
     f"approval.{kind}.{decision}": (kind, "APPROVE" if decision == "approve" else "RETURN")
     for kind in KINDS
     for decision in ("approve", "return")
 }
+
+GOVERNANCE_IDS = frozenset(
+    {
+        "approval.routing.save",
+        "approval.reassignment.save",
+        "approval.quotation-policy.save",
+    }
+)
 
 
 class ReviewInput(StrictSchema):
@@ -45,15 +78,32 @@ class ReviewResult(Schema):
     effective_actions: list[str] = Field(default_factory=list)
 
 
+RoutingPolicySaveCliInput = strict_input_from(
+    "CliRoutingPolicySaveInput",
+    RoutingPolicySave,
+    extra_fields={"project_type": (Literal["ORDINARY", "SUBPROJECT"], ...)},
+)
+RoutingReassignmentSaveCliInput = strict_input_from(
+    "CliRoutingReassignmentSaveInput",
+    RoutingReassignmentSave,
+    extra_fields={"task_id": (PositiveId, ...)},
+)
+QuotationPolicySaveCliInput = strict_input_from(
+    "CliQuotationPolicySaveInput",
+    QuotationPolicySave,
+    extra_fields={"kind": (QuotationPolicyKind, ...)},
+)
+
+
 def operations():
-    return tuple(
+    reviews = tuple(
         OperationSpec(
             command,
             tuple(command.split(".")),
             command.replace(".", ":"),
             AcceptanceReviewInput if kind == "acceptance" else ReviewInput,
             ReviewResult,
-            "POST /api/v1/approvals/todos/{task_id}/review",
+            f"POST {_PREFIX}todos/{{task_id}}/review",
             domain="approval",
             group="approval",
             risk="write",
@@ -62,6 +112,42 @@ def operations():
         )
         for command, (kind, _) in COMMANDS.items()
     )
+    governance = (
+        write_spec(
+            "approval.routing.save",
+            "approval:routing:write",
+            RoutingPolicySaveCliInput,
+            RoutingPolicyOut,
+            f"PUT {_PREFIX}project-routing/{{project_type}}",
+            domain="approval",
+            group="approval",
+            title_zh="保存项目审批路由策略",
+            confirmation_mode="session",
+        ),
+        write_spec(
+            "approval.reassignment.save",
+            "approval:reassign",
+            RoutingReassignmentSaveCliInput,
+            RoutingAssignmentOut,
+            f"POST {_PREFIX}todos/{{task_id}}/reassignment",
+            domain="approval",
+            group="approval",
+            title_zh="改派审批待办候选人",
+            confirmation_mode="session",
+        ),
+        write_spec(
+            "approval.quotation-policy.save",
+            "approval:quotation-policy:write",
+            QuotationPolicySaveCliInput,
+            QuotationPolicyOut,
+            f"PUT {_PREFIX}quotation-policies/{{kind}}",
+            domain="approval",
+            group="approval",
+            title_zh="保存报价审批策略",
+            confirmation_mode="session",
+        ),
+    )
+    return reviews + governance
 
 
 def _task(command, task_id):
@@ -70,7 +156,9 @@ def _task(command, task_id):
     expected_type, expected_object = KINDS[kind]
     if task.instance is None:
         raise HttpError(409, "审批待办缺少业务关联")
-    if (task.instance.approval_type, task.instance.object_type) != (expected_type, expected_object):
+    if task.instance.approval_type != expected_type:
+        raise HttpError(409, "审批真实类型与命令不匹配")
+    if expected_object is not None and task.instance.object_type != expected_object:
         raise HttpError(409, "审批真实类型与命令不匹配")
     return task
 
@@ -116,8 +204,80 @@ def _task_facts(task):
     }
 
 
+def _preview_governance(actor, command_id, params, *, lock=False):
+    from . import services
+
+    if command_id == "approval.routing.save":
+        canonical = RoutingPolicySaveCliInput.model_validate(params).model_dump(mode="json")
+        current = services.project_routing_detail(actor, canonical["project_type"])
+        if current["version"] != canonical["version"]:
+            raise HttpError(409, "路由策略版本已变更，请刷新")
+        return SensitivePreview(
+            canonical,
+            {
+                "project_type": canonical["project_type"],
+                "version": current["version"],
+                "facts_digest": facts_digest(current),
+            },
+            {
+                "action": command_id,
+                "project_type": canonical["project_type"],
+                "enabled": canonical["enabled"],
+                "version": current["version"],
+                "reason": canonical["reason"],
+            },
+        )
+    if command_id == "approval.reassignment.save":
+        canonical = RoutingReassignmentSaveCliInput.model_validate(params).model_dump(mode="json")
+        if lock:
+            ApprovalTask.objects.select_for_update().filter(pk=canonical["task_id"]).first()
+        detail = services.todo_detail(actor, canonical["task_id"])
+        if not detail.get("can_reassign"):
+            raise PermissionDenied
+        if detail.get("assignment_version", 0) != canonical["version"]:
+            raise HttpError(409, "待办改派版本已变更，请刷新")
+        return SensitivePreview(
+            canonical,
+            {
+                "task_id": canonical["task_id"],
+                "version": detail.get("assignment_version", 0),
+                "facts_digest": facts_digest(detail),
+            },
+            {
+                "action": command_id,
+                "task_id": canonical["task_id"],
+                "version": detail.get("assignment_version", 0),
+                "reason": canonical["reason"],
+            },
+        )
+    if command_id == "approval.quotation-policy.save":
+        canonical = QuotationPolicySaveCliInput.model_validate(params).model_dump(mode="json")
+        current = services.quotation_policy_detail(actor, canonical["kind"])
+        if current["version"] != canonical["version"]:
+            raise HttpError(409, "报价审批策略版本已变更，请刷新")
+        return SensitivePreview(
+            canonical,
+            {
+                "kind": canonical["kind"],
+                "version": current["version"],
+                "facts_digest": facts_digest(current),
+            },
+            {
+                "action": command_id,
+                "kind": canonical["kind"],
+                "mode": canonical["mode"],
+                "version": current["version"],
+                "reason": canonical["reason"],
+            },
+        )
+    raise ValueError(f"Unknown governance command: {command_id}")
+
+
 def preview(actor, command_id, params, *, lock=False):
     from . import services
+
+    if command_id in GOVERNANCE_IDS:
+        return _preview_governance(actor, command_id, params, lock=lock)
 
     kind, decision = COMMANDS[command_id]
     schema = AcceptanceReviewInput if kind == "acceptance" else ReviewInput
@@ -129,27 +289,61 @@ def preview(actor, command_id, params, *, lock=False):
         raise PermissionDenied
     if task.round != task.instance.current_round:
         raise HttpError(409, "审批轮次已更新")
-    # Domain preflight obtains structure -> parent -> child locks first.
-    domain = annotation.cli_approval_preview(
-        actor, kind, task.instance.object_id, canonical, decision=decision, lock=lock
-    )
+
+    if kind in CORE_KINDS:
+        # Domain preflight obtains structure -> parent -> child locks first.
+        domain = annotation.cli_approval_preview(
+            actor, kind, task.instance.object_id, canonical, decision=decision, lock=lock
+        )
+        if lock:
+            ApprovalInstance.objects.select_for_update().get(pk=task.instance_id)
+            ApprovalTask.objects.select_for_update().get(pk=task.pk)
+        current = _task(command_id, task.pk)
+        if _task_facts(current) != _task_facts(task):
+            raise HttpError(409, "审批待办已更新")
+        if not services.todo_detail(actor, task.pk)["can_review"]:
+            raise PermissionDenied
+        bindings = {
+            **domain.bindings,
+            "task": _task_facts(current),
+            "result_reference": {"task_id": task.pk},
+        }
+        return SensitivePreview(
+            canonical,
+            bindings,
+            {**domain.impact, "action": command_id, "task_id": task.pk, "decision": decision},
+        )
+
+    # Extended approval types validate via live todo_detail and task lock.
     if lock:
         ApprovalInstance.objects.select_for_update().get(pk=task.instance_id)
         ApprovalTask.objects.select_for_update().get(pk=task.pk)
     current = _task(command_id, task.pk)
     if _task_facts(current) != _task_facts(task):
         raise HttpError(409, "审批待办已更新")
-    if not services.todo_detail(actor, task.pk)["can_review"]:
+    detail = services.todo_detail(actor, task.pk)
+    if not detail["can_review"]:
         raise PermissionDenied
+    if kind == "subproject":
+        app_info = detail.get("application") or {}
+        if app_info.get("project_type") != "SUBPROJECT":
+            raise HttpError(409, "仅支持子项目立项审批")
     bindings = {
-        **domain.bindings,
         "task": _task_facts(current),
+        "detail_digest": facts_digest(detail),
         "result_reference": {"task_id": task.pk},
     }
     return SensitivePreview(
         canonical,
         bindings,
-        {**domain.impact, "action": command_id, "task_id": task.pk, "decision": decision},
+        {
+            "action": command_id,
+            "task_id": task.pk,
+            "decision": decision,
+            "version": canonical["version"],
+            "reason": canonical["reason"],
+            "name": detail.get("title", ""),
+        },
     )
 
 
@@ -157,14 +351,31 @@ def prepare(actor, command_id, params):
     return None
 
 
+@transaction.atomic
 def execute(actor, command_id, params, *, key, prepared):
     from . import services
     from .schemas import TodoReview
 
+    if command_id == "approval.routing.save":
+        data = RoutingPolicySaveCliInput.model_validate(params).model_dump(mode="json")
+        project_type = data.pop("project_type")
+        out = services.save_project_routing(actor, project_type, data)
+        return {"project_type": project_type}, out
+    if command_id == "approval.reassignment.save":
+        data = RoutingReassignmentSaveCliInput.model_validate(params).model_dump(mode="json")
+        task_id = data.pop("task_id")
+        out = services.save_project_reassignment(actor, task_id, data)
+        return {"task_id": task_id}, out
+    if command_id == "approval.quotation-policy.save":
+        data = QuotationPolicySaveCliInput.model_validate(params).model_dump(mode="json")
+        kind = data.pop("kind")
+        out = services.save_quotation_policy(actor, kind, data)
+        return {"kind": kind}, out
+
     _, decision = COMMANDS[command_id]
     # The technical key is intentionally separate from TodoReview's optional UUID.
     data = TodoReview.model_validate(
-        {key: value for key, value in params.items() if key != "task_id"} | {"decision": decision}
+        {k: value for k, value in params.items() if k != "task_id"} | {"decision": decision}
     )
     services.review_todo(actor, params["task_id"], data.model_dump())
     reference = {"task_id": params["task_id"]}
@@ -172,11 +383,34 @@ def execute(actor, command_id, params, *, key, prepared):
 
 
 def authorize_plan(actor, command_id, canonical_params, bindings, impact):
+    from . import services
+
+    if command_id == "approval.routing.save":
+        return services.project_routing_detail(actor, canonical_params["project_type"])
+    if command_id == "approval.reassignment.save":
+        return services.todo_detail(actor, canonical_params["task_id"])
+    if command_id == "approval.quotation-policy.save":
+        return services.quotation_policy_detail(actor, canonical_params["kind"])
     return result(actor, command_id, bindings["result_reference"])
 
 
 def result(actor, command_id, reference):
     from . import services
+
+    if command_id == "approval.routing.save":
+        return services.project_routing_detail(actor, reference["project_type"])
+    if command_id == "approval.reassignment.save":
+        detail = services.todo_detail(actor, reference["task_id"])
+        return {
+            "routing_mode": detail.get("routing_mode", "LEGACY"),
+            "quotation_policy_kind": detail.get("quotation_policy_kind"),
+            "quotation_policy_mode": detail.get("quotation_policy_mode"),
+            "assignment_version": detail.get("assignment_version", 0),
+            "candidates": detail.get("candidates", []),
+            "can_reassign": detail.get("can_reassign", False),
+        }
+    if command_id == "approval.quotation-policy.save":
+        return services.quotation_policy_detail(actor, reference["kind"])
 
     task = _task(command_id, reference["task_id"])
     # Re-evaluate live read authorization even for a completed application with no detail.

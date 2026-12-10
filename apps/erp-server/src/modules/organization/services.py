@@ -203,3 +203,32 @@ def department_options(actor, *, operation=None, department_id=None):
         for row in rows
         if row.pk == company.pk or company_department_valid(row.pk, company.pk, context)
     ]
+
+
+from .cli import (  # noqa: E402
+    cli_operations as cli_operations,
+)
+from .cli import (  # noqa: E402
+    cli_read as cli_read,
+)
+from .cli import (  # noqa: E402
+    cli_sensitive_authorize_plan as cli_sensitive_authorize_plan,
+)
+from .cli import (  # noqa: E402
+    cli_sensitive_execute as cli_sensitive_execute,
+)
+from .cli import (  # noqa: E402
+    cli_sensitive_prepare as cli_sensitive_prepare,
+)
+from .cli import (  # noqa: E402
+    cli_sensitive_preview as cli_sensitive_preview,
+)
+from .cli import (  # noqa: E402
+    cli_sensitive_result as cli_sensitive_result,
+)
+from .cli import (  # noqa: E402
+    cli_write as cli_write,
+)
+from .cli import (  # noqa: E402
+    cli_write_result as cli_write_result,
+)

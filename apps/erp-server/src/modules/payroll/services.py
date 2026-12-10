@@ -147,3 +147,51 @@ from .use_cases.december_cost_rates import (  # noqa: E402
 )
 
 __all__ += ["december_cost_labels", "december_cost_rates", "publish_december_cost_rates"]
+
+from .cli import (  # noqa: E402
+    cli_operations as cli_operations,
+)
+from .cli import (  # noqa: E402
+    cli_read as cli_read,
+)
+from .cli import (  # noqa: E402
+    cli_sensitive_authorize_plan as cli_sensitive_authorize_plan,
+)
+from .cli import (  # noqa: E402
+    cli_sensitive_execute as cli_sensitive_execute,
+)
+from .cli import (  # noqa: E402
+    cli_sensitive_prepare as cli_sensitive_prepare,
+)
+from .cli import (  # noqa: E402
+    cli_sensitive_preview as cli_sensitive_preview,
+)
+from .cli import (  # noqa: E402
+    cli_sensitive_result as cli_sensitive_result,
+)
+from .cli import (  # noqa: E402
+    cli_upload_command as cli_upload_command,
+)
+from .cli import (  # noqa: E402
+    cli_upload_command_result as cli_upload_command_result,
+)
+from .cli import (  # noqa: E402
+    cli_write as cli_write,
+)
+from .cli import (  # noqa: E402
+    cli_write_result as cli_write_result,
+)
+
+__all__ += [
+    "cli_operations",
+    "cli_read",
+    "cli_write",
+    "cli_write_result",
+    "cli_upload_command",
+    "cli_upload_command_result",
+    "cli_sensitive_preview",
+    "cli_sensitive_authorize_plan",
+    "cli_sensitive_prepare",
+    "cli_sensitive_execute",
+    "cli_sensitive_result",
+]

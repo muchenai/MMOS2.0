@@ -171,6 +171,37 @@ SCOPE_LABELS: dict[str, str] = {
     "customer-contact:write": "新增与修改客户联系人",
     "customer-visit:read": "读取客户拜访记录、汇总与修改历史",
     "customer-visit:write": "新增与修改客户拜访记录",
+    # Phase 3: Approval Governance & Extended Reviews
+    "approval:routing:read": "读取项目审批路由策略与可改派任务",
+    "approval:routing:write": "保存项目审批路由策略",
+    "approval:reassign": "改派项目审批待办候选人",
+    "approval:quotation-policy:read": "读取报价审批策略",
+    "approval:quotation-policy:write": "保存报价审批策略",
+    "approval:subproject:approve": "通过子项目立项审批",
+    "approval:subproject:return": "退回子项目立项审批",
+    "approval:output-backfill:approve": "通过产出历史补采审批",
+    "approval:output-backfill:return": "退回产出历史补采审批",
+    "approval:attendance-month:approve": "通过PM月度出勤审批",
+    "approval:attendance-month:return": "退回PM月度出勤审批",
+    "approval:quotation-amendment:approve": "通过报价变更审批",
+    "approval:quotation-amendment:return": "退回报价变更审批",
+    "approval:contract-renewal:approve": "通过合同续签审批",
+    "approval:contract-renewal:return": "退回合同续签审批",
+    "approval:recruitment-request:approve": "通过招聘需求审批",
+    "approval:recruitment-request:return": "退回招聘需求审批",
+    # Phase 3: Organization & Calendar
+    "organization:read": "读取公司、部门、岗位与工作地点",
+    "organization:write": "维护公司、部门、岗位与工作地点",
+    "organization:delete": "删除部门、岗位或工作地点",
+    "organization:initialize": "执行公司默认部门结构初始化",
+    "organization:calendar:read": "读取公司工作日历、年度节假日预览与同步策略",
+    "organization:calendar:write": "单日或批量维护公司工作日历",
+    "organization:calendar:apply": "应用年度节假日日历与修改同步策略",
+    # Phase 3: Payroll & Position Costs
+    "payroll:cost-rate:read": "读取全局分级成本标准",
+    "payroll:cost-rate:write": "调整全局分级成本标准",
+    "payroll:position-cost:read": "读取岗位成本、变更记录、导入归档与批处理预览",
+    "payroll:position-cost:write": "维护、导入与批量变更岗位成本",
 }
 
 

@@ -23,6 +23,8 @@ const skills = [
   'mmos-scheduling',
   'mmos-finance',
   'mmos-customer',
+  'mmos-organization',
+  'mmos-payroll',
 ];
 const help = `mmos-cli — employee-delegated MMOS client
 

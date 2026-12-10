@@ -38,10 +38,22 @@ export async function operation(command: Parsed, session: Session): Promise<Enve
 }
 export async function reviewCommand(command: Parsed, session: Session): Promise<string> {
   const spec = commandSpec('approval.get');
-  const response = await session.request<{id:number;type:string}>(`${base}/commands/approval.get/invoke`, {params:{id:command.params.task_id},operation_revision:spec.operation_revision});
-  const kinds: Record<string,string> = { PROJECT_INITIATION:'application', PROJECT_QUOTATION:'quotation', PROJECT_ACCEPTANCE:'acceptance' };
+  const response = await session.request<{ id: number; type: string; application?: { project_type?: string } | null }>(`${base}/commands/approval.get/invoke`, {params:{id:command.params.task_id},operation_revision:spec.operation_revision});
+  const kinds: Record<string,string> = {
+    PROJECT_INITIATION: 'application',
+    PROJECT_QUOTATION: 'quotation',
+    PROJECT_ACCEPTANCE: 'acceptance',
+    PROJECT_OUTPUT_BACKFILL: 'output-backfill',
+    PM_MONTH_ATTENDANCE: 'attendance-month',
+    PROJECT_QUOTATION_AMENDMENT: 'quotation-amendment',
+    HR_CONTRACT_RENEWAL: 'contract-renewal',
+    HR_RECRUITMENT_REQUEST: 'recruitment-request',
+  };
   const task = response.data;
-  const kind = task && kinds[task.type];
+  let kind = task && kinds[task.type];
+  if (task?.type === 'PROJECT_INITIATION' && task.application?.project_type === 'SUBPROJECT') {
+    kind = 'subproject';
+  }
   if (!kind || task?.id !== command.params.task_id) throw new CliError('UNSUPPORTED_APPROVAL_TYPE');
   const id = `approval.${kind}.${command.flags.decision}`;
   return commandSpec(id).command_id;
