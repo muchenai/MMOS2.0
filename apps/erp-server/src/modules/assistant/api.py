@@ -88,7 +88,7 @@ def upload_command(
     params_json: Form[str],
     idempotency_key: Form[str],
     operation_revision: Form[str],
-    file: File[UploadedFile],
+    file: File[UploadedFile | None] = None,
 ):
     response["Cache-Control"] = "private, no-store"
     data = services.upload_command(

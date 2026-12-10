@@ -297,8 +297,12 @@ def upload_command(
     if operation_revision != spec.operation_revision:
         raise CliError("CONTRACT_MISMATCH", 409)
     key = validate_key(idempotency_key)
-    max_bytes = int((spec.binary_spec or {}).get("max_bytes", 20_000_000))
-    upload_size = getattr(upload, "size", None)
+    binary_spec = spec.binary_spec or {}
+    file_optional = bool(binary_spec.get("file_optional", False))
+    if upload is None and not file_optional:
+        raise CliError("INVALID_PARAMS", 422, hint="缺少上传文件")
+    max_bytes = int(binary_spec.get("max_bytes", 20_000_000))
+    upload_size = getattr(upload, "size", None) if upload is not None else None
     if upload_size is not None and int(upload_size) > max_bytes:
         raise CliError("FILE_TOO_LARGE", 422)
     try:
@@ -307,8 +311,12 @@ def upload_command(
         raise CliError("INVALID_PARAMS", 422) from None
     if not isinstance(parsed, dict):
         raise CliError("INVALID_PARAMS", 422)
-    file_field = (spec.binary_spec or {}).get("file_field", "file")
-    if file_field in spec.input_schema.model_fields and file_field not in parsed:
+    file_field = binary_spec.get("file_field", "file")
+    if (
+        upload is not None
+        and file_field in spec.input_schema.model_fields
+        and file_field not in parsed
+    ):
         parsed[file_field] = getattr(upload, "name", "") or "upload"
     try:
         validated = spec.input_schema.model_validate(parsed)

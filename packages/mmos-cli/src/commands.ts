@@ -67,7 +67,7 @@ export interface CommandSpec {
   reason_code?: string | null;
   transport?: string;
   async_mode?: string;
-  binary_spec?: { file_field?: string; max_bytes?: number } | null;
+  binary_spec?: { file_field?: string; max_bytes?: number; file_optional?: boolean } | null;
   idempotency_mode?: string;
   idempotency_key_schema?: Field | null;
   domain_idempotency_key?: { parameter: string; mapping: string; must_match: boolean } | null;
@@ -309,8 +309,10 @@ function buildFlagKinds(path: string[], spec?: CommandSpec): Map<string, FlagKin
     kinds.set('list', 'boolean');
   } else if (path[0] === 'capabilities' || key === 'scopes list') {
     kinds.set('domain', 'value');
-  } else if (key === 'project +brief' || key === 'customer +brief') {
+  } else if (key === 'project +brief' || key === 'customer +brief' || key === 'hr +person-brief') {
     kinds.set('id', 'value');
+  } else if (key === 'hr +onboarding-today') {
+    kinds.set('day', 'value');
   } else if (key === 'finance +overview') {
     kinds.set('date-from', 'value');
     kinds.set('date-to', 'value');
@@ -472,10 +474,13 @@ export function parseCommand(argv: string[]): Parsed {
     }
     if (!flags.data) validateParams(id, params);
   } else {
-    if ((key === 'project +brief' || key === 'customer +brief') && path.length === 2) {
+    if ((key === 'project +brief' || key === 'customer +brief' || key === 'hr +person-brief') && path.length === 2) {
       allowed = ['id'];
       if (!/^\d+$/.test(String(flags.id)) || !Number.isSafeInteger(Number(flags.id)) || Number(flags.id) < 1) throw new CliError('INVALID_PARAMETER');
       params.id = Number(flags.id);
+    } else if (key === 'hr +onboarding-today' && path.length === 2) {
+      allowed = ['day'];
+      if (typeof flags.day === 'string') params.day = flags.day;
     } else if (key === 'finance +overview' && path.length === 2) {
       allowed = ['date-from', 'date-to'];
       if (typeof flags['date-from'] === 'string') params.date_from = flags['date-from'];

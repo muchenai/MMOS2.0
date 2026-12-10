@@ -13,7 +13,7 @@ from ninja import Schema
 from pydantic import BaseModel, Field, create_model, field_validator
 
 from .business import NonEmpty, PositiveId, StrictSchema
-from .command_contracts import OperationSpec
+from .command_contracts import OperationSpec, SensitivePreview
 
 IDEMPOTENCY_KEY_SCHEMA: dict[str, Any] = {
     "type": "string",
@@ -94,6 +94,33 @@ def facts_digest(value: Any) -> str:
     return hashlib.sha256(
         json.dumps(normalized, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
     ).hexdigest()
+
+
+def build_sensitive_preview(
+    params: dict[str, Any],
+    *,
+    summary: str,
+    impact: dict[str, Any],
+    bindings: dict[str, Any] | None = None,
+    target_type: str = "",
+    target_id: str = "",
+) -> SensitivePreview:
+    """Build a canonical `SensitivePreview` with deterministic facts digest."""
+
+    safe_impact = to_json_safe({"summary": summary, **impact})
+    safe_bindings = to_json_safe(
+        {
+            **(bindings or {}),
+            **({"target_type": target_type} if target_type else {}),
+            **({"target_id": target_id} if target_id else {}),
+            "facts_digest": facts_digest(safe_impact),
+        }
+    )
+    return SensitivePreview(
+        canonical_params=to_json_safe(params),
+        bindings=safe_bindings,
+        impact=safe_impact,
+    )
 
 
 def with_pagination(data: Any, params: dict[str, Any]) -> dict[str, Any]:

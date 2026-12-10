@@ -117,18 +117,28 @@ export async function uploadCommand(
   timeouts: Timeouts = { connect: 15_000, idle: 15_000, total: 120_000 },
 ): Promise<Envelope<unknown>> {
   const url = new URL(`/api/v1/assistant/commands/${encodeURIComponent(commandId)}/upload`, normalizeOrigin(origin));
-  const filePath = String(params[fileField] ?? '');
-  let file;
-  try { file = await open(filePath, 'r'); }
-  catch { throw new CliError('UPLOAD_FILE_UNREADABLE', 2, 'Cannot read the upload file'); }
+  const rawFile = params[fileField];
+  const hasFile = typeof rawFile === 'string' && rawFile.length > 0;
+  const filePath = hasFile ? rawFile : '';
+  let file: Awaited<ReturnType<typeof open>> | null = null;
+  if (hasFile) {
+    try { file = await open(filePath, 'r'); }
+    catch { throw new CliError('UPLOAD_FILE_UNREADABLE', 2, 'Cannot read the upload file'); }
+  }
   let sent = false;
   let trustedRejection = false;
   try {
-    const stat = await file.stat();
-    if (!stat.isFile()) throw new CliError('UPLOAD_FILE_UNREADABLE');
-    if (stat.size > maxBytes) throw new CliError('FILE_TOO_LARGE', 2, `Upload limit is ${Math.floor(maxBytes / (1024 * 1024))} MiB`);
-    const name = basename(filePath);
-    if (/[\r\n"\\]/.test(name)) throw new CliError('INVALID_FILE_NAME');
+    let fileSize = 0;
+    let fileHeader = '';
+    if (file) {
+      const stat = await file.stat();
+      if (!stat.isFile()) throw new CliError('UPLOAD_FILE_UNREADABLE');
+      if (stat.size > maxBytes) throw new CliError('FILE_TOO_LARGE', 2, `Upload limit is ${Math.floor(maxBytes / (1024 * 1024))} MiB`);
+      const name = basename(filePath);
+      if (/[\r\n"\\]/.test(name)) throw new CliError('INVALID_FILE_NAME');
+      fileSize = stat.size;
+      fileHeader = `Content-Disposition: form-data; name="file"; filename="${name}"\r\nContent-Type: application/octet-stream\r\n\r\n`;
+    }
     const boundary = `mmos-${randomUUID()}`;
     const restParams = Object.fromEntries(Object.entries(params).filter(([field]) => field !== fileField));
     const fields = {
@@ -136,10 +146,10 @@ export async function uploadCommand(
       idempotency_key: key,
       operation_revision: revision,
     };
-    const prefix = Buffer.from(Object.entries(fields).map(([field, value]) =>
-      `--${boundary}\r\nContent-Disposition: form-data; name="${field}"\r\n\r\n${value}\r\n`).join('') +
-      `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${name}"\r\nContent-Type: application/octet-stream\r\n\r\n`);
-    const suffix = Buffer.from(`\r\n--${boundary}--\r\n`);
+    const fieldsPart = Object.entries(fields).map(([field, value]) =>
+      `--${boundary}\r\nContent-Disposition: form-data; name="${field}"\r\n\r\n${value}\r\n`).join('');
+    const prefix = Buffer.from(file ? `${fieldsPart}--${boundary}\r\n${fileHeader}` : fieldsPart);
+    const suffix = Buffer.from(file ? `\r\n--${boundary}--\r\n` : `--${boundary}--\r\n`);
     const controller = new AbortController();
     const total = setTimeout(() => controller.abort(), timeouts.total);
     const connect = setTimeout(() => controller.abort(), timeouts.connect);
@@ -151,7 +161,7 @@ export async function uploadCommand(
             Authorization: `Bearer ${token}`,
             Accept: 'application/json',
             'Content-Type': `multipart/form-data; boundary=${boundary}`,
-            'Content-Length': prefix.length + stat.size + suffix.length,
+            'Content-Length': prefix.length + fileSize + suffix.length,
           },
         }, response => {
           void (async () => {
@@ -184,16 +194,18 @@ export async function uploadCommand(
         });
         request.setTimeout(timeouts.idle, () => controller.abort());
         request.on('error', reject);
-        const source = file!.createReadStream({ autoClose: false });
         async function* parts() {
           yield prefix;
-          let size = 0;
-          for await (const chunk of source) {
-            size += chunk.length;
-            if (size > stat.size) throw new CliError('UPLOAD_FILE_CHANGED', 6);
-            yield chunk;
+          if (file) {
+            const source = file.createReadStream({ autoClose: false });
+            let size = 0;
+            for await (const chunk of source) {
+              size += chunk.length;
+              if (size > fileSize) throw new CliError('UPLOAD_FILE_CHANGED', 6);
+              yield chunk;
+            }
+            if (size !== fileSize) throw new CliError('UPLOAD_FILE_CHANGED', 6);
           }
-          if (size !== stat.size) throw new CliError('UPLOAD_FILE_CHANGED', 6);
           yield suffix;
         }
         sent = true;
@@ -209,5 +221,5 @@ export async function uploadCommand(
       `Query operation result --command-id ${commandId} --idempotency-key ${key}. NOT_OBSERVED does not prove the upload never ran. Resend identical file and parameters with the same key only after checking the result`);
     if (error instanceof CliError) throw error;
     throw new CliError('UPLOAD_FILE_UNREADABLE', 2);
-  } finally { await file.close(); }
+  } finally { if (file) await file.close(); }
 }

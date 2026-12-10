@@ -98,6 +98,17 @@ export async function shortcut(
     await read('companies', 'customer-company.list', { customer_id: customerId, limit: 20 });
     await read('contacts', 'customer-contact.list', { customer_id: customerId, limit: 20 });
     await read('projects', 'customer-projects.list', { customer_id: customerId, limit: 20 });
+  } else if (kind === '+person-brief') {
+    const personId = params.id;
+    await read('person', 'hr.person.get', { person_id: personId }, true);
+    await read('assignments', 'hr.person.assignments.list', { person_id: personId });
+    await read('work_locations', 'hr.person.onboarding-work-locations', { person_id: personId });
+  } else if (kind === '+onboarding-today') {
+    const arrivalParams: Record<string, unknown> = {};
+    if (params.day !== undefined) arrivalParams.day = params.day;
+    await read('onboarding_page', 'hr.onboarding.page', { page: 1, page_size: 20 });
+    await read('arrivals', 'hr.candidate.arrivals', arrivalParams);
+    await read('checkouts', 'hr.training-checkout.list', { page: 1, page_size: 20 });
   } else {
     await read('approval', 'approval.list', { tab: 'PENDING', limit: 20 });
     await read('summary', 'project.summary', {});

@@ -30,7 +30,15 @@ DOMAIN_SERVICE_MODULES: tuple[tuple[str, str], ...] = (
 
 VALID_TRANSPORTS = frozenset({"json", "multipart", "download", "export"})
 VALID_ASYNC_MODES = frozenset({"sync", "job"})
-RESTRICTED_READ_SCOPES = frozenset({"part-time-settlement:identity:read"})
+RESTRICTED_READ_SCOPES = frozenset(
+    {
+        "part-time-settlement:identity:read",
+        "hr:bank-account:read",
+        "hr:onboarding-material:sensitive:read",
+        "hr:candidate:attachment:read",
+        "hr:person:attachment:read",
+    }
+)
 
 
 def domain_services() -> dict[str, object]:

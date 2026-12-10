@@ -51,6 +51,11 @@ const labels: Record<string, string> = {
   project_type: '项目类型', enabled: '是否启用', kind: '策略类别', mode: '审批模式',
   location_id: '工作地点 ID', confirm_history: '确认历史影响', daily_rate: '日成本标准',
   daily_cost: '岗位日成本', group_count: '分组数', archive_id: '归档 ID',
+  request_id: '招聘需求 ID', candidate_id: '候选人 ID', onboarding_id: '入职个案 ID',
+  current_status: '当前状态', current_stage: '当前阶段', expected_version: '预期版本',
+  expected_revision: '预期修订号', subsidy_days: '补贴天数', organization_id: '部门 ID',
+  effective_to: '结束日期', cost_label: '成本标签', app_profile: '飞书应用配置',
+  batch_key: '同步批次键', result: '办理结果',
 };
 function Facts({ value }: { value: unknown }) {
   if (value === null || value === undefined) return <span>—</span>;

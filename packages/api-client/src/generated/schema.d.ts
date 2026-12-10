@@ -63575,11 +63575,8 @@ export interface operations {
         requestBody: {
             content: {
                 "multipart/form-data": {
-                    /**
-                     * File
-                     * Format: binary
-                     */
-                    file: string;
+                    /** File */
+                    file?: string | null;
                     /** Idempotency Key */
                     idempotency_key: string;
                     /** Operation Revision */

@@ -120019,9 +120019,16 @@
               "schema": {
                 "properties": {
                   "file": {
-                    "format": "binary",
-                    "title": "File",
-                    "type": "string"
+                    "anyOf": [
+                      {
+                        "format": "binary",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "File"
                   },
                   "idempotency_key": {
                     "title": "Idempotency Key",
@@ -120039,8 +120046,7 @@
                 "required": [
                   "params_json",
                   "idempotency_key",
-                  "operation_revision",
-                  "file"
+                  "operation_revision"
                 ],
                 "title": "MultiPartBodyParams",
                 "type": "object"
