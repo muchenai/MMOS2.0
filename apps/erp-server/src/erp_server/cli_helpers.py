@@ -7,6 +7,7 @@ import json
 from copy import deepcopy
 from functools import lru_cache
 from typing import Annotated, Any
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 from django.core.serializers.json import DjangoJSONEncoder
 from ninja import Schema
@@ -21,6 +22,34 @@ IDEMPOTENCY_KEY_SCHEMA: dict[str, Any] = {
     "minLength": 1,
     "maxLength": 128,
 }
+
+UUID_IDEMPOTENCY_KEY_SCHEMA: dict[str, Any] = {
+    "type": "string",
+    "format": "uuid",
+    "pattern": r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+    "minLength": 36,
+    "maxLength": 36,
+}
+
+
+def derived_key(command_id: str, actor_id: int, key: str, *, max_length: int = 64) -> str:
+    """Derive a deterministic domain idempotency key bound to command, actor, and outer key."""
+
+    digest = hashlib.sha256(f"mmos-cli:{command_id}:{actor_id}:{key}".encode()).hexdigest()
+    return f"cli-{digest}"[:max_length]
+
+
+def derived_uuid(command_id: str, actor_id: int, key: str) -> UUID:
+    """Derive a deterministic UUIDv5 bound to command, actor, and outer idempotency key."""
+
+    return uuid5(NAMESPACE_URL, f"mmos-cli:{command_id}:{actor_id}:{key}")
+
+
+def rehydrate_params(input_schema: type[BaseModel], params: dict[str, Any]) -> dict[str, Any]:
+    """Re-validate JSON canonical params into typed Python objects preserving unset fields."""
+
+    model = input_schema.model_validate(params)
+    return model.model_dump(exclude_unset=True)
 
 
 class EmptyInput(StrictSchema):
@@ -235,6 +264,13 @@ def write_spec(
     idem_param = domain_idempotency_parameter
     if idem_param is None and "idempotency_key" in input_schema.model_fields:
         idem_param = "idempotency_key"
+    mapping = domain_idempotency_mapping
+    if (
+        idem_param is not None
+        and idem_param not in input_schema.model_fields
+        and mapping == "identity"
+    ):
+        mapping = "sha256-command-actor-key-v1"
     return OperationSpec(
         command_id=command_id,
         cli_path=cli_path or tuple(command_id.split(".")),
@@ -249,7 +285,7 @@ def write_spec(
         idempotency_mode="required",
         idempotency_key_schema=idempotency_key_schema or IDEMPOTENCY_KEY_SCHEMA,
         domain_idempotency_parameter=idem_param,
-        domain_idempotency_mapping=domain_idempotency_mapping,
+        domain_idempotency_mapping=mapping,
         confirmation_mode=confirmation_mode,
         async_mode=async_mode,
     )

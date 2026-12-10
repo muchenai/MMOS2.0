@@ -1,8 +1,9 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
+import { realpathSync } from 'node:fs';
 import { mkdir, unlink } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { CliError } from '../../runtime/output.js';
-import { atomicJson, readJson } from '../../runtime/profile.js';
+import { atomicJson, MISSING, readJson } from '../../runtime/profile.js';
 import type { CredentialBackend, KeyringProvider } from './types.js';
 
 const KEY_PREFIX = 'mmos-key-v1:';
@@ -21,6 +22,22 @@ interface EnvelopeRecord {
 }
 
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
+
+function canonicalDirectory(directory: string): string {
+  const resolved = resolve(directory);
+  let probe = resolved;
+  while (true) {
+    try {
+      const real = realpathSync(probe);
+      const tail = relative(probe, resolved);
+      return tail ? join(real, tail) : real;
+    } catch {
+      const parent = dirname(probe);
+      if (parent === probe) return resolved;
+      probe = parent;
+    }
+  }
+}
 
 export function assertAccountKey(account: string): void {
   if (!ACCOUNT_PATTERN.test(account)) {
@@ -89,7 +106,7 @@ export class KeyringEnvelopeBackend implements CredentialBackend {
     this.id = provider.id;
     this.name = provider.name;
     this.location = join(directory, `${key}.credentials.json`);
-    this.account = digest(`${resolve(directory)}\n${profile}\n${origin}`);
+    this.account = digest(`${canonicalDirectory(directory)}\n${profile}\n${origin}`);
     this.aad = Buffer.from(`mmos-cli:v2\n${provider.id}\n${profile}\n${origin}`, 'utf8');
   }
 
@@ -126,15 +143,18 @@ export class KeyringEnvelopeBackend implements CredentialBackend {
   }
 
   async load(): Promise<string | null> {
-    const stored = await readJson<EnvelopeRecord | null>(this.location, null);
-    if (!stored) {
+    const raw = await readJson<unknown>(this.location, MISSING);
+    if (raw === MISSING) {
       // Probe the OS secure store before returning null so login fails closed if unavailable.
       const existing = await this.provider.getKey(this.account);
       if (existing) existing.fill(0);
       return null;
     }
+    const stored = raw as Partial<EnvelopeRecord> | null;
     if (
+      !stored ||
       typeof stored !== 'object' ||
+      Array.isArray(stored) ||
       stored.version !== 2 ||
       stored.alg !== 'aes-256-gcm' ||
       stored.backend !== this.provider.id
@@ -165,9 +185,11 @@ export class KeyringEnvelopeBackend implements CredentialBackend {
   }
 
   async clear(): Promise<void> {
-    await this.provider.deleteKey(this.account);
+    // Delete the local ciphertext file BEFORE deleting the OS key so a crash/unlink failure
+    // never leaves an unrecoverable ciphertext file without its key.
     await unlink(this.location).catch(error => {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     });
+    await this.provider.deleteKey(this.account);
   }
 }

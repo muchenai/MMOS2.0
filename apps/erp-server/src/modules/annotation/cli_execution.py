@@ -84,6 +84,7 @@ from .subproject_schemas import (
     SubprojectDraftInput,
     SubprojectInheritanceOut,
     SubprojectParentPage,
+    SubprojectQuotation,
     SubprojectWithdraw,
 )
 
@@ -244,8 +245,16 @@ StartupDocumentsCliInput = strict_input_from(
 )
 
 # Sensitive write inputs (domain idempotency keys excluded and derived at execute time)
+CliSubprojectQuotation = strict_input_from(
+    "CliSubprojectQuotation",
+    SubprojectQuotation,
+    strict_money_fields=("unit_price",),
+)
 SubprojectDraftCliInput = strict_input_from(
-    "CliSubprojectDraftInput", SubprojectDraftInput, exclude=("idempotency_key",)
+    "CliSubprojectDraftInput",
+    SubprojectDraftInput,
+    exclude=("idempotency_key", "quotation"),
+    extra_fields={"quotation": (CliSubprojectQuotation | None, None)},
 )
 SubprojectActionCliInput = strict_input_from(
     "CliSubprojectActionInput",
@@ -994,7 +1003,7 @@ def cli_write_result(actor, command_id: str, reference: dict):
         for att in contract.get("attachments", []):
             if att.get("id") == reference["attachment_id"]:
                 return att
-        return reference["snapshot"]
+        raise HttpError(404, "合同附件不存在")
     if command_id in {
         "project.startup.submit-link",
         "project.startup.submit-documents",
@@ -1087,8 +1096,12 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
     if command_id == "scheduling.action":
         workspace = services.scheduling_workspace(actor)
         rows = params.get("rows", [])
+        project_ids = sorted({row["project_id"] for row in rows})
+        for pid in project_ids:
+            project_for_actor(actor, pid, lock=lock)
         bindings = {
             "action": params["action"],
+            "project_ids": project_ids,
             "rows_digest": facts_digest(rows),
             "workspace_counts": {
                 "confirm": workspace.get("confirm"),
@@ -1099,7 +1112,7 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
             "action": command_id,
             "scheduling_action": params["action"],
             "row_count": len(rows),
-            "project_ids": sorted({row["project_id"] for row in rows}),
+            "project_ids": project_ids,
             "person_ids": sorted({row["person_id"] for row in rows}),
         }
         return SensitivePreview(canonical, bindings, impact)
@@ -1111,9 +1124,10 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
         "external-person.project-conflict",
     }:
         subject_id = params["subject_id"]
+        detail = services.external_person_detail(actor, subject_id)
         if lock:
             get_object_or_404(ExternalWorkSubject.objects.select_for_update(), pk=subject_id)
-        detail = services.external_person_detail(actor, subject_id)
+            detail = services.external_person_detail(actor, subject_id)
         if detail["version"] != params["version"]:
             raise HttpError(409, "外部人员版本已过期")
         bindings = {
@@ -1125,9 +1139,10 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
         }
         if command_id == "external-person.link":
             target_id = params["target_subject_id"]
+            target = services.external_person_detail(actor, target_id)
             if lock:
                 get_object_or_404(ExternalWorkSubject.objects.select_for_update(), pk=target_id)
-            target = services.external_person_detail(actor, target_id)
+                target = services.external_person_detail(actor, target_id)
             if target["version"] != params["target_version"]:
                 raise HttpError(409, "目标外部人员版本已过期")
             bindings["target_subject_id"] = target_id
@@ -1161,9 +1176,10 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
 
     if command_id == "incentive-plan.associate":
         plan_id = params["plan_id"]
+        detail = services.project_incentive_plan_detail(actor, plan_id)
         if lock:
             get_object_or_404(ProjectIncentivePlan.objects.select_for_update(), pk=plan_id)
-        detail = services.project_incentive_plan_detail(actor, plan_id)
+            detail = services.project_incentive_plan_detail(actor, plan_id)
         if not detail.get("can_link"):
             raise HttpError(403, "当前无权关联该激励计划")
         if detail["version"] != params["version"]:
@@ -1221,7 +1237,12 @@ def sensitive_execute(actor, command_id: str, params: dict, *, key: str, prepare
         request_key = _derived_key(command_id, key)
         outcomes = services.scheduling_command(actor, action, request_key, rows)
         wrapped = {"items": outcomes}
-        return {"action": action, "snapshot": to_json_safe(wrapped)}, wrapped
+        project_ids = sorted({row["project_id"] for row in rows})
+        return {
+            "action": action,
+            "project_ids": project_ids,
+            "snapshot": to_json_safe(wrapped),
+        }, wrapped
     if command_id == "external-person.verify":
         subject_id = data.pop("subject_id")
         result = services.verify_external_person(actor, subject_id, data)
@@ -1256,7 +1277,11 @@ def sensitive_result(actor, command_id: str, reference: dict):
     if command_id.startswith("subproject.application."):
         return services.application_detail(actor, reference["id"])
     if command_id == "scheduling.action":
+        from .use_cases.access import project_for_actor
+
         services.scheduling_workspace(actor)
+        for pid in reference.get("project_ids", []):
+            project_for_actor(actor, pid)
         return reference["snapshot"]
     if command_id in {
         "external-person.verify",
@@ -1266,7 +1291,9 @@ def sensitive_result(actor, command_id: str, reference: dict):
     }:
         return services.external_person_detail(actor, reference["subject_id"])
     if command_id == "external-person.reconcile":
-        services.external_people_reconcile_capabilities(actor, reference["project_id"])
+        caps = services.external_people_reconcile_capabilities(actor, reference["project_id"])
+        if not caps.get("can_reconcile"):
+            raise HttpError(403, "当前无权执行外部人员归集对账")
         return reference["snapshot"]
     if command_id == "incentive-plan.associate":
         return services.project_incentive_plan_detail(actor, reference["plan_id"])

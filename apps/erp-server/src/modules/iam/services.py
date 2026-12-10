@@ -28,6 +28,9 @@ from .cli_admin import (
     cli_read as cli_read,
 )
 from .cli_admin import (
+    cli_sensitive_authorize_plan as cli_sensitive_authorize_plan,
+)
+from .cli_admin import (
     cli_sensitive_execute as cli_sensitive_execute,
 )
 from .cli_admin import (

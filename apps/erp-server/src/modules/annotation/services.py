@@ -1200,10 +1200,10 @@ def project_signing(actor, project_id):
     return execute(actor, project_id)
 
 
-def update_project_signing(actor, project_id, data):
+def update_project_signing(actor, project_id, data, *, prepared=None):
     from .use_cases.project_signing_management import update_project_signing as execute
 
-    return execute(actor, project_id, data)
+    return execute(actor, project_id, data, prepared=prepared)
 
 
 def ensure_project_signing(project):

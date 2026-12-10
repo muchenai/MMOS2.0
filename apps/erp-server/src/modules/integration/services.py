@@ -1804,6 +1804,12 @@ def cli_sensitive_preview(*args, **kwargs):
     return execute(*args, **kwargs)
 
 
+def cli_sensitive_authorize_plan(*args, **kwargs):
+    from .cli import cli_sensitive_authorize_plan as execute
+
+    return execute(*args, **kwargs)
+
+
 def cli_sensitive_prepare(*args, **kwargs):
     from .cli import cli_sensitive_prepare as execute
 
@@ -1832,6 +1838,7 @@ __all__ += [
     "cli_read",
     "cli_write",
     "cli_write_result",
+    "cli_sensitive_authorize_plan",
     "cli_sensitive_preview",
     "cli_sensitive_prepare",
     "cli_sensitive_execute",

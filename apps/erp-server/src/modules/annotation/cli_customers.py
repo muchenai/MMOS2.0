@@ -541,6 +541,7 @@ def cli_write_result(actor, command_id: str, reference: dict):
             CustomerContactVisit.objects.select_related("contact__company"),
             pk=reference["visit_id"],
         )
+        services.customer_contact_detail(actor, visit.contact_id)
         return _visit_out(visit)
     raise ValueError(f"Unknown customer write result: {command_id}")
 
@@ -563,6 +564,7 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
 
     if command_id == "customer.delete":
         require_customer_operation(actor, "delete_customer", require_view=True)
+        require_finance_workspace(actor)
         qs = Customer.objects.select_for_update() if lock else Customer.objects
         customer = get_object_or_404(qs, pk=canonical["customer_id"])
         if customer.version != canonical["version"]:
@@ -619,7 +621,13 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
                 "action": command_id,
                 "company_id": company.pk,
                 "from_status": company.status,
-                **{k: v for k, v in canonical.items() if k != "company_id"},
+                **{
+                    k: v
+                    for k, v in canonical.items()
+                    if k not in {"company_id", "taxpayer_id", "bank_account"}
+                },
+                **({"taxpayer_id_updated": True} if "taxpayer_id" in canonical else {}),
+                **({"bank_account_updated": True} if "bank_account" in canonical else {}),
             },
         )
 
@@ -658,6 +666,7 @@ def sensitive_authorize_plan(actor, command_id: str, params: dict, bindings: dic
 
     if command_id == "customer.delete":
         require_customer_operation(actor, "delete_customer", require_view=True)
+        require_finance_workspace(actor)
         return {"customer_id": params["customer_id"]}
     if command_id == "customer-company.update":
         return services.customer_company_detail(actor, params["company_id"])
@@ -696,6 +705,7 @@ def sensitive_result(actor, command_id: str, reference: dict):
 
     if command_id == "customer.delete":
         require_customer_operation(actor, "delete_customer", require_view=True)
+        require_finance_workspace(actor)
         return {"customer_id": reference["customer_id"], "deleted": True}
     if command_id == "customer-company.update":
         return services.customer_company_detail(actor, reference["company_id"])

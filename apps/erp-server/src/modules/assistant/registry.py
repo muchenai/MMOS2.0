@@ -33,10 +33,16 @@ VALID_ASYNC_MODES = frozenset({"sync", "job"})
 RESTRICTED_READ_SCOPES = frozenset(
     {
         "part-time-settlement:identity:read",
+        "bank-import:source:read",
         "hr:bank-account:read",
         "hr:onboarding-material:sensitive:read",
         "hr:candidate:attachment:read",
         "hr:person:attachment:read",
+        "hr:contract:original:read",
+        "hr:renewal:original:read",
+        "integration:finance-approval:attachment:read",
+        "integration:project-incentive:attachment:read",
+        "iam:authorization:preview",
     }
 )
 
@@ -217,19 +223,36 @@ def domains_summary() -> list[dict[str, object]]:
 def validate_registry_integrity() -> None:
     specs = all_command_specs()
     seen_paths: dict[tuple[str, ...], str] = {}
+    scope_risks: dict[str, str] = {}
+    session_domains: set[str] = set()
     for command_id, spec in specs.items():
         if spec.domain not in DOMAIN_BY_KEY:
             raise ValueError(f"Unknown domain {spec.domain!r} for {command_id}")
         if spec.resolved_group not in GROUP_BY_KEY:
             raise ValueError(f"Unknown group {spec.resolved_group!r} for {command_id}")
+        if spec.risk not in {"read", "write"}:
+            raise ValueError(f"Unsupported risk {spec.risk!r} for {command_id}")
         if spec.transport not in VALID_TRANSPORTS:
             raise ValueError(f"Unsupported transport {spec.transport!r} for {command_id}")
         if spec.async_mode not in VALID_ASYNC_MODES:
             raise ValueError(f"Unsupported async_mode {spec.async_mode!r} for {command_id}")
         if not spec.scope or not spec.resolved_title:
             raise ValueError(f"Missing scope or title for {command_id}")
+        previous_risk = scope_risks.get(spec.scope)
+        if previous_risk is not None and previous_risk != spec.risk:
+            raise ValueError(f"Mixed read/write risk on scope {spec.scope!r} ({command_id})")
+        scope_risks[spec.scope] = spec.risk
+        if spec.confirmation_mode == "session" and spec.availability == "available":
+            session_domains.add(spec.domain)
         if spec.cli_path in seen_paths:
             raise ValueError(
                 f"Duplicate cli_path {spec.cli_path!r}: {seen_paths[spec.cli_path]} vs {command_id}"
             )
         seen_paths[spec.cli_path] = command_id
+    for domain in sorted(session_domains):
+        service = get_domain_service(domain)
+        if not callable(getattr(service, "cli_sensitive_authorize_plan", None)):
+            raise ValueError(
+                f"Domain {domain!r} registers session-confirmed commands but does not export "
+                f"cli_sensitive_authorize_plan"
+            )

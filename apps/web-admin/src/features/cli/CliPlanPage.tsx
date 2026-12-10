@@ -60,11 +60,14 @@ const labels: Record<string, string> = {
   sync_enabled: '启用同步', person_count: '人员数', department_count: '部门数',
   instance_count: '审批实例数', config_id: '配置 ID', start_date: '起始日期',
   through_date: '截止日期', enabled_types: '启用的审批类型', outing_type: '外出类型',
-  start_at: '开始时间', end_at: '结束时间',
+  start_at: '开始时间', end_at: '结束时间', label: '成本标签', manager_id: '直属上级 ID',
+  taxpayer_id_updated: '是否更新税号', bank_account_updated: '是否更新银行账号',
+  account_number_updated: '是否更新账户号码',
 };
 function Facts({ value }: { value: unknown }) {
   if (value === null || value === undefined) return <span>—</span>;
   if (Array.isArray(value)) {
+    if (value.length === 0) return <span>—</span>;
     const content = (
       <ul style={{ margin: 0, paddingLeft: 20 }}>
         {value.map((item, index) => <li key={index}><Facts value={item} /></li>)}
@@ -80,12 +83,19 @@ function Facts({ value }: { value: unknown }) {
     }
     return content;
   }
-  if (typeof value === 'object') return <Descriptions column={1} size="small" bordered items={Object.entries(value).map(([key, item]) => ({
-    key, label: labels[key] ? `${labels[key]} (${key})` : key, children: <Facts value={item} />,
-  }))} />;
+  if (typeof value === 'object') return (
+    <div style={{ overflowX: 'auto' }}>
+      <Descriptions column={1} size="small" bordered items={Object.entries(value).map(([key, item]) => ({
+        key, label: labels[key] ? `${labels[key]} (${key})` : key, children: <Facts value={item} />,
+      }))} />
+    </div>
+  );
   return <span style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{String(value)}</span>;
 }
-export function CliPlanPage({ planId, navigate }: { planId: string; navigate?: (path: string) => void }) {
+export function CliPlanPage(props: { planId: string; navigate?: (path: string) => void }) {
+  return <CliPlanPageContent key={props.planId} {...props} />;
+}
+function CliPlanPageContent({ planId, navigate }: { planId: string; navigate?: (path: string) => void }) {
   const valid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(planId);
   const [plan, setPlan] = useState<Plan>();
   const [error, setError] = useState('');

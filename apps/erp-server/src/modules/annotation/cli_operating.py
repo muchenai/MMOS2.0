@@ -521,6 +521,16 @@ def cli_write_result(actor, command_id: str, reference: dict):
 # ---------------------------------------------------------------------------
 
 
+def _serialize_operating_row(row, schema):
+    if isinstance(row, dict):
+        return to_json_safe(row)
+    return schema.model_validate(row).model_dump(mode="json")
+
+
+def _row_id(row):
+    return row["id"] if isinstance(row, dict) else getattr(row, "pk", getattr(row, "id", None))
+
+
 def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = False):
     from . import services
     from .use_cases.access import project_for_actor
@@ -535,11 +545,14 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
     current = services.list_operating_sources(actor, project_id)
 
     if command_id == "operating.sources.rate.save":
-        if not (current.get("can_manage") or current.get("can_manage_external_rates")):
+        if not current.get("can_manage_external_rates"):
             raise HttpError(403, "当前无权维护项目外部人员单价")
+        serialized_rates = [
+            _serialize_operating_row(row, ExternalRateOut) for row in current.get("rates", [])
+        ]
         bindings = {
             "project_id": project_id,
-            "rates_digest": facts_digest(current.get("rates", [])),
+            "rates_digest": facts_digest(serialized_rates),
         }
         impact = {
             "action": command_id,
@@ -548,16 +561,18 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
             "work_stage": params.get("work_stage", "PRODUCTION"),
             "pricing_method": params["pricing_method"],
             "effective_from": str(params["effective_from"]),
-            "unit_rate": str(params["unit_rate"]),
         }
         return SensitivePreview(canonical, bindings, impact)
 
     if command_id == "operating.sources.monthly-days.save":
-        if not (current.get("can_manage") or current.get("can_manage_month_days")):
+        if not current.get("can_manage_month_days"):
             raise HttpError(403, "当前无权维护项目月度折算天数")
+        serialized_days = [
+            _serialize_operating_row(row, MonthDaysOut) for row in current.get("monthly_days", [])
+        ]
         bindings = {
             "project_id": project_id,
-            "monthly_days_digest": facts_digest(current.get("monthly_days", [])),
+            "monthly_days_digest": facts_digest(serialized_days),
         }
         impact = {
             "action": command_id,
@@ -575,24 +590,32 @@ def sensitive_authorize_plan(actor, command_id: str, params: dict, bindings: dic
 
 
 def sensitive_execute(actor, command_id: str, params: dict, *, key: str, prepared=None):
+    from datetime import date as date_cls
+
     from . import services
 
     data = dict(params)
     project_id = data.pop("project_id")
     if command_id == "operating.sources.rate.save":
+        if isinstance(data.get("effective_from"), str):
+            data["effective_from"] = date_cls.fromisoformat(data["effective_from"])
         result = services.save_operating_external_rate(actor, project_id, **data)
+        serialized = _serialize_operating_row(result, ExternalRateOut)
         return {
             "project_id": project_id,
-            "id": result["id"],
-            "snapshot": to_json_safe(result),
-        }, result
+            "id": _row_id(result),
+            "snapshot": serialized,
+        }, serialized
     if command_id == "operating.sources.monthly-days.save":
+        if isinstance(data.get("month"), str):
+            data["month"] = date_cls.fromisoformat(data["month"])
         result = services.save_operating_month_days(actor, project_id, **data)
+        serialized = _serialize_operating_row(result, MonthDaysOut)
         return {
             "project_id": project_id,
-            "id": result["id"],
-            "snapshot": to_json_safe(result),
-        }, result
+            "id": _row_id(result),
+            "snapshot": serialized,
+        }, serialized
     raise ValueError(f"Unknown operating sensitive execute command: {command_id}")
 
 
@@ -600,8 +623,10 @@ def sensitive_result(actor, command_id: str, reference: dict):
     from . import services
 
     sources = services.list_operating_sources(actor, reference["project_id"])
-    bucket = "rates" if command_id == "operating.sources.rate.save" else "monthly_days"
+    is_rate = command_id == "operating.sources.rate.save"
+    bucket = "rates" if is_rate else "monthly_days"
+    schema = ExternalRateOut if is_rate else MonthDaysOut
     for row in sources.get(bucket, []):
-        if row.get("id") == reference["id"]:
-            return row
+        if _row_id(row) == reference["id"]:
+            return _serialize_operating_row(row, schema)
     return reference["snapshot"]

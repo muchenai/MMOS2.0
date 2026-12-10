@@ -108,6 +108,14 @@ def invoke(request, command_id, params, operation_revision, idempotency_key=None
         )
         return scope_effective_actions(result, request.auth.scopes)
     arguments = validated.model_dump()
+    adapter = domain_adapter_for_spec(spec, required_method="cli_read")
+    with cli_audit_context(
+        request_id=request.request_id,
+        command_id=command_id,
+        grant_id=request.auth.pk,
+        execution_id=None,
+    ):
+        output = adapter.cli_read(request.auth.actor, command_id, arguments)
     record_security_event(
         "cli_command",
         command_id,
@@ -117,8 +125,6 @@ def invoke(request, command_id, params, operation_revision, idempotency_key=None
         grant_id=request.auth.pk,
         client_source="cli",
     )
-    adapter = domain_adapter_for_spec(spec, required_method="cli_read")
-    output = adapter.cli_read(request.auth.actor, command_id, arguments)
     # Existing explicit domain DTOs project permitted fields and preserve nulls/decimals.
     return scope_effective_actions(
         spec.output_schema.model_validate(output).model_dump(mode="json"), request.auth.scopes
@@ -156,6 +162,13 @@ def _bound_stream_response(response, *, max_bytes: int):
 def download(request, file_id):
     if "file:read" not in request.auth.scopes:
         raise CliError("SCOPE_DENIED", 403)
+    with cli_audit_context(
+        request_id=request.request_id,
+        command_id="file.download",
+        grant_id=request.auth.pk,
+        execution_id=None,
+    ):
+        response = integration.cli_download(request.auth.actor, file_id)
     record_security_event(
         "cli_command",
         "file.download",
@@ -165,7 +178,7 @@ def download(request, file_id):
         grant_id=request.auth.pk,
         client_source="cli",
     )
-    return integration.cli_download(request.auth.actor, file_id)
+    return response
 
 
 def download_command(request, command_id, params, operation_revision=None):
@@ -176,6 +189,8 @@ def download_command(request, command_id, params, operation_revision=None):
         raise CliError("SCOPE_DENIED", 403)
     if spec.availability != "available":
         raise CliError("COMMAND_NOT_ENABLED", 409, hint=spec.reason or "命令未开放")
+    if spec.confirmation_mode == "session":
+        raise CliError("CONFIRMATION_REQUIRED", 409)
     if spec.transport not in {"download", "export"}:
         raise CliError("INVALID_PARAMS", 422)
     if operation_revision is None:
@@ -187,6 +202,14 @@ def download_command(request, command_id, params, operation_revision=None):
     except ValidationError:
         raise CliError("INVALID_PARAMS", 422) from None
     arguments = validated.model_dump()
+    adapter = domain_adapter_for_spec(spec, required_method="cli_download_command")
+    with cli_audit_context(
+        request_id=request.request_id,
+        command_id=command_id,
+        grant_id=request.auth.pk,
+        execution_id=None,
+    ):
+        response = adapter.cli_download_command(request.auth.actor, command_id, arguments)
     record_security_event(
         "cli_command",
         command_id,
@@ -196,8 +219,6 @@ def download_command(request, command_id, params, operation_revision=None):
         grant_id=request.auth.pk,
         client_source="cli",
     )
-    adapter = domain_adapter_for_spec(spec, required_method="cli_download_command")
-    response = adapter.cli_download_command(request.auth.actor, command_id, arguments)
     max_bytes = int((spec.binary_spec or {}).get("max_bytes", 100_000_000))
     return _bound_stream_response(response, max_bytes=max_bytes)
 
@@ -214,6 +235,11 @@ def lookup_execution(request, command_id, idempotency_key):
         adapter = domain_adapter_for_spec(spec, required_method="cli_upload_result")
         return adapter.cli_upload_result(request.auth.actor, idempotency_key)
     if spec.transport == "multipart":
+        adapter = domain_adapter_for_spec(spec)
+        if callable(getattr(adapter, "cli_upload_result_from_reference", None)):
+            return scope_effective_actions(
+                lookup(request, spec, idempotency_key), request.auth.scopes
+            )
         key = validate_key(idempotency_key)
         adapter = domain_adapter_for_spec(spec, required_method="cli_upload_command_result")
         output = adapter.cli_upload_command_result(request.auth.actor, command_id, key)
@@ -281,7 +307,7 @@ def upload_file(request, **data):
 def upload_command(
     request, command_id, *, params_json, operation_revision, idempotency_key, upload
 ):
-    from .executions import validate_key
+    from .executions import check_domain_idempotency_match, execute_upload, validate_key
 
     spec = command_specs().get(command_id)
     if not spec:
@@ -323,8 +349,27 @@ def upload_command(
     except ValidationError:
         raise CliError("INVALID_PARAMS", 422) from None
     arguments = validated.model_dump(exclude_unset=True)
-    if "idempotency_key" in arguments and str(arguments["idempotency_key"]) != key:
-        raise CliError("IDEMPOTENCY_KEY_MISMATCH", 422)
+    check_domain_idempotency_match(spec, arguments, key)
+    adapter = domain_adapter_for_spec(spec)
+    if callable(getattr(adapter, "cli_upload_command_with_reference", None)):
+        result = execute_upload(
+            request,
+            spec,
+            arguments,
+            validated.model_dump(mode="json", exclude_unset=True),
+            key,
+            upload,
+        )
+        record_security_event(
+            "cli_command",
+            command_id,
+            actor=request.auth.actor,
+            request_id=request.request_id,
+            command_id=command_id,
+            grant_id=request.auth.pk,
+            client_source="cli",
+        )
+        return scope_effective_actions(result, request.auth.scopes)
     adapter = domain_adapter_for_spec(spec, required_method="cli_upload_command")
     with cli_audit_context(
         request_id=request.request_id,
@@ -342,6 +387,15 @@ def upload_command(
             grant_id=request.auth.pk,
             request_id=request.request_id,
         )
+    record_security_event(
+        "cli_command",
+        command_id,
+        actor=request.auth.actor,
+        request_id=request.request_id,
+        command_id=command_id,
+        grant_id=request.auth.pk,
+        client_source="cli",
+    )
     return scope_effective_actions(
         spec.output_schema.model_validate(output).model_dump(mode="json"), request.auth.scopes
     )

@@ -142,6 +142,14 @@ def cli_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = 
     return _owner(command_id).handle_sensitive_preview(actor, command_id, params, lock=lock)
 
 
+def cli_sensitive_authorize_plan(
+    actor, command_id: str, params: dict, bindings: dict, impact: dict
+):
+    return _owner(command_id).handle_sensitive_authorize_plan(
+        actor, command_id, params, bindings, impact
+    )
+
+
 def cli_sensitive_prepare(actor, command_id: str, params: dict):
     return None
 

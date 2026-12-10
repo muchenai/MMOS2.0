@@ -10,6 +10,9 @@ from .cli import (
     cli_read as cli_read,
 )
 from .cli import (
+    cli_sensitive_authorize_plan as cli_sensitive_authorize_plan,
+)
+from .cli import (
     cli_sensitive_execute as cli_sensitive_execute,
 )
 from .cli import (
@@ -26,6 +29,12 @@ from .cli import (
 )
 from .cli import (
     cli_upload_command_result as cli_upload_command_result,
+)
+from .cli import (
+    cli_upload_command_with_reference as cli_upload_command_with_reference,
+)
+from .cli import (
+    cli_upload_result_from_reference as cli_upload_result_from_reference,
 )
 from .cli import (
     cli_write as cli_write,
@@ -1639,12 +1648,15 @@ __all__ += [
     "cli_download_command",
     "cli_operations",
     "cli_read",
+    "cli_sensitive_authorize_plan",
     "cli_sensitive_execute",
     "cli_sensitive_prepare",
     "cli_sensitive_preview",
     "cli_sensitive_result",
     "cli_upload_command",
     "cli_upload_command_result",
+    "cli_upload_command_with_reference",
+    "cli_upload_result_from_reference",
     "cli_write",
     "cli_write_result",
     "contract_template_blocker",

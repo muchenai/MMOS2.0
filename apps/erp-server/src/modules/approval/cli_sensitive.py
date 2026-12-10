@@ -11,9 +11,16 @@ from ninja.errors import HttpError
 from pydantic import Field
 
 from erp_server.business import PositiveId, StrictSchema
-from erp_server.cli_helpers import facts_digest, strict_input_from, write_spec
+from erp_server.cli_helpers import (
+    IDEMPOTENCY_KEY_SCHEMA,
+    derived_uuid,
+    facts_digest,
+    strict_input_from,
+    write_spec,
+)
 from erp_server.command_contracts import OperationSpec, SensitivePreview
 from modules.annotation import services as annotation
+from modules.organization.services import lock_structure_mutation
 
 from .models import ApprovalInstance, ApprovalTask
 from .quotation_policy_schemas import QuotationPolicyKind, QuotationPolicyOut, QuotationPolicySave
@@ -23,6 +30,7 @@ from .routing_schemas import (
     RoutingPolicySave,
     RoutingReassignmentSave,
 )
+from .use_cases.routing import require_admin, task_assignment_metadata
 
 _PREFIX = "/api/v1/approvals/"
 
@@ -36,12 +44,14 @@ CORE_KINDS = {
 # Extended approval kinds validated via live ApprovalTask + todo_detail preflight.
 EXTENDED_KINDS = {
     "subproject": ("PROJECT_INITIATION", "project_initiation_request"),
-    "output-backfill": ("PROJECT_OUTPUT_BACKFILL", None),
-    "attendance-month": ("PM_MONTH_ATTENDANCE", None),
-    "quotation-amendment": ("PROJECT_QUOTATION_AMENDMENT", None),
-    "contract-renewal": ("HR_CONTRACT_RENEWAL", None),
-    "recruitment-request": ("HR_RECRUITMENT_REQUEST", None),
+    "output-backfill": ("PROJECT_OUTPUT_BACKFILL", "project_output_sync_job"),
+    "attendance-month": ("PM_MONTH_ATTENDANCE", "attendance_month_change"),
+    "quotation-amendment": ("PROJECT_QUOTATION_AMENDMENT", "quotation_amendment"),
+    "contract-renewal": ("HR_CONTRACT_RENEWAL", "contract_renewal"),
+    "recruitment-request": ("RECRUITMENT_REQUEST", "recruitment_request"),
 }
+
+_UUID_REQUIRED_REVIEW_KINDS = frozenset({"subproject", "attendance-month"})
 
 KINDS = {**CORE_KINDS, **EXTENDED_KINDS}
 COMMANDS = {
@@ -108,6 +118,15 @@ def operations():
             group="approval",
             risk="write",
             idempotency_mode="required",
+            idempotency_key_schema=IDEMPOTENCY_KEY_SCHEMA,
+            domain_idempotency_parameter=(
+                "idempotency_key" if kind in _UUID_REQUIRED_REVIEW_KINDS else None
+            ),
+            domain_idempotency_mapping=(
+                "uuid5(command_id, actor_id, outer_key)"
+                if kind in _UUID_REQUIRED_REVIEW_KINDS
+                else "identity"
+            ),
             confirmation_mode="session",
         )
         for command, (kind, _) in COMMANDS.items()
@@ -229,24 +248,31 @@ def _preview_governance(actor, command_id, params, *, lock=False):
         )
     if command_id == "approval.reassignment.save":
         canonical = RoutingReassignmentSaveCliInput.model_validate(params).model_dump(mode="json")
+        require_admin(actor, "reassign_project_approval")
         if lock:
+            lock_structure_mutation()
             ApprovalTask.objects.select_for_update().filter(pk=canonical["task_id"]).first()
-        detail = services.todo_detail(actor, canonical["task_id"])
-        if not detail.get("can_reassign"):
+        task = get_object_or_404(
+            ApprovalTask.objects.select_related("instance"), pk=canonical["task_id"]
+        )
+        meta = task_assignment_metadata(actor, task)
+        if not meta.get("can_reassign"):
             raise PermissionDenied
-        if detail.get("assignment_version", 0) != canonical["version"]:
+        if task.status != "PENDING" or meta.get("assignment_version", 0) != canonical["version"]:
             raise HttpError(409, "待办改派版本已变更，请刷新")
+        if not canonical["reason"].strip():
+            raise HttpError(422, "转派原因不能为空")
         return SensitivePreview(
             canonical,
             {
                 "task_id": canonical["task_id"],
-                "version": detail.get("assignment_version", 0),
-                "facts_digest": facts_digest(detail),
+                "version": meta.get("assignment_version", 0),
+                "facts_digest": facts_digest({"task": _task_facts(task), "meta": meta}),
             },
             {
                 "action": command_id,
                 "task_id": canonical["task_id"],
-                "version": detail.get("assignment_version", 0),
+                "version": meta.get("assignment_version", 0),
                 "reason": canonical["reason"],
             },
         )
@@ -314,8 +340,11 @@ def preview(actor, command_id, params, *, lock=False):
             {**domain.impact, "action": command_id, "task_id": task.pk, "decision": decision},
         )
 
-    # Extended approval types validate via live todo_detail and task lock.
+    # Extended approval types validate via live todo_detail and structure -> task lock order.
+    if decision == "RETURN" and not canonical["reason"].strip():
+        raise HttpError(422, "退回原因不能为空")
     if lock:
+        lock_structure_mutation()
         ApprovalInstance.objects.select_for_update().get(pk=task.instance_id)
         ApprovalTask.objects.select_for_update().get(pk=task.pk)
     current = _task(command_id, task.pk)
@@ -328,6 +357,9 @@ def preview(actor, command_id, params, *, lock=False):
         app_info = detail.get("application") or {}
         if app_info.get("project_type") != "SUBPROJECT":
             raise HttpError(409, "仅支持子项目立项审批")
+    detail_version = _extended_detail_version(kind, detail)
+    if detail_version is not None and detail_version != canonical["version"]:
+        raise HttpError(409, "业务对象版本已变更，请刷新")
     bindings = {
         "task": _task_facts(current),
         "detail_digest": facts_digest(detail),
@@ -345,6 +377,23 @@ def preview(actor, command_id, params, *, lock=False):
             "name": detail.get("title", ""),
         },
     )
+
+
+def _extended_detail_version(kind: str, detail: dict):
+    container_key = {
+        "subproject": "application",
+        "output-backfill": "output_backfill",
+        "attendance-month": "attendance_month",
+        "quotation-amendment": "quotation_amendment",
+        "contract-renewal": "contract_renewal",
+        "recruitment-request": "recruitment_request",
+    }.get(kind)
+    if not container_key:
+        return None
+    obj = detail.get(container_key)
+    if isinstance(obj, dict) and isinstance(obj.get("version"), int):
+        return obj["version"]
+    return None
 
 
 def prepare(actor, command_id, params):
@@ -372,11 +421,11 @@ def execute(actor, command_id, params, *, key, prepared):
         out = services.save_quotation_policy(actor, kind, data)
         return {"kind": kind}, out
 
-    _, decision = COMMANDS[command_id]
-    # The technical key is intentionally separate from TodoReview's optional UUID.
-    data = TodoReview.model_validate(
-        {k: value for k, value in params.items() if k != "task_id"} | {"decision": decision}
-    )
+    kind, decision = COMMANDS[command_id]
+    payload = {k: value for k, value in params.items() if k != "task_id"} | {"decision": decision}
+    if kind in _UUID_REQUIRED_REVIEW_KINDS:
+        payload["idempotency_key"] = str(derived_uuid(command_id, actor.pk, key))
+    data = TodoReview.model_validate(payload)
     services.review_todo(actor, params["task_id"], data.model_dump())
     reference = {"task_id": params["task_id"]}
     return reference, result(actor, command_id, reference)
@@ -388,7 +437,11 @@ def authorize_plan(actor, command_id, canonical_params, bindings, impact):
     if command_id == "approval.routing.save":
         return services.project_routing_detail(actor, canonical_params["project_type"])
     if command_id == "approval.reassignment.save":
-        return services.todo_detail(actor, canonical_params["task_id"])
+        require_admin(actor, "reassign_project_approval")
+        task = get_object_or_404(
+            ApprovalTask.objects.select_related("instance"), pk=canonical_params["task_id"]
+        )
+        return task_assignment_metadata(actor, task)
     if command_id == "approval.quotation-policy.save":
         return services.quotation_policy_detail(actor, canonical_params["kind"])
     return result(actor, command_id, bindings["result_reference"])
@@ -400,15 +453,11 @@ def result(actor, command_id, reference):
     if command_id == "approval.routing.save":
         return services.project_routing_detail(actor, reference["project_type"])
     if command_id == "approval.reassignment.save":
-        detail = services.todo_detail(actor, reference["task_id"])
-        return {
-            "routing_mode": detail.get("routing_mode", "LEGACY"),
-            "quotation_policy_kind": detail.get("quotation_policy_kind"),
-            "quotation_policy_mode": detail.get("quotation_policy_mode"),
-            "assignment_version": detail.get("assignment_version", 0),
-            "candidates": detail.get("candidates", []),
-            "can_reassign": detail.get("can_reassign", False),
-        }
+        require_admin(actor, "reassign_project_approval")
+        task = get_object_or_404(
+            ApprovalTask.objects.select_related("instance"), pk=reference["task_id"]
+        )
+        return task_assignment_metadata(actor, task)
     if command_id == "approval.quotation-policy.save":
         return services.quotation_policy_detail(actor, reference["kind"])
 

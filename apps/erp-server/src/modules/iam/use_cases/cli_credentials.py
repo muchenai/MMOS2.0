@@ -386,8 +386,9 @@ def revoke(request, *, grant_id=None, grant=None):
         query = query.filter(pk=grant_id)
         if not query.exists():
             raise CliError("UNKNOWN_GRANT", 404)
-    ids = list(query.values_list("pk", flat=True))
-    query.update(revoked_at=timezone.now())
+    active_query = query.filter(revoked_at__isnull=True)
+    ids = list(active_query.values_list("pk", flat=True))
+    active_query.update(revoked_at=timezone.now())
     for revoked_id in ids:
         record_security_event(
             "cli_revoked",

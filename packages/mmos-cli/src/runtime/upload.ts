@@ -73,7 +73,8 @@ export async function uploadFile(
           })().catch(error => { request.destroy(); reject(error); });
         });
         request.on('socket', socket => {
-          socket.once(url.protocol === 'https:' ? 'secureConnect' : 'connect', () => clearTimeout(connect));
+          if (!socket.connecting) clearTimeout(connect);
+          else socket.once(url.protocol === 'https:' ? 'secureConnect' : 'connect', () => clearTimeout(connect));
         });
         request.setTimeout(timeouts.idle, () => controller.abort());
         request.on('error', reject);
@@ -186,11 +187,13 @@ export async function uploadCommand(
               throw new CliError(error!.code, exitCode, error!.hint, envelope);
             }
             if (!envelope.data || typeof envelope.data !== 'object') throw new CliError('PROTOCOL_MISMATCH', 6);
+            if (envelope.command !== undefined && envelope.command !== commandId) throw new CliError('PROTOCOL_MISMATCH', 6);
             resolve(envelope);
           })().catch(error => { request.destroy(); reject(error); });
         });
         request.on('socket', socket => {
-          socket.once(url.protocol === 'https:' ? 'secureConnect' : 'connect', () => clearTimeout(connect));
+          if (!socket.connecting) clearTimeout(connect);
+          else socket.once(url.protocol === 'https:' ? 'secureConnect' : 'connect', () => clearTimeout(connect));
         });
         request.setTimeout(timeouts.idle, () => controller.abort());
         request.on('error', reject);

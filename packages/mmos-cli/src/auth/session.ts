@@ -96,7 +96,12 @@ export class Session {
       if (!device || ['id', 'device_secret', 'instance_id', 'verification_code', 'verification_uri', 'expires_at'].some(key => typeof device[key as keyof Device] !== 'string' || !device[key as keyof Device]) || !Number.isFinite(Date.parse(device.expires_at)) || !Number.isFinite(device.interval) || device.interval < 1 || device.interval > 60) throw new CliError('PROTOCOL_MISMATCH', 6);
       const verification = new URL(device.verification_uri, this.http.origin);
       if (verification.origin !== this.http.origin) throw new CliError('ORIGIN_MISMATCH', 6);
-      await this.store.save({ origin: this.http.origin, instance_id: device.instance_id, pending: { ...device, next_poll_at: Date.now() + device.interval * 1000 }, ...(recovery ? { recovery } : {}) });
+      try {
+        await this.store.save({ origin: this.http.origin, instance_id: device.instance_id, pending: { ...device, next_poll_at: Date.now() + device.interval * 1000 }, ...(recovery ? { recovery } : {}) });
+      } catch (saveError) {
+        await this.http.request(`${base}/device-requests/${encodeURIComponent(device.id)}/cancel`, { device_secret: device.device_secret }).catch(() => {});
+        throw saveError;
+      }
       return { ...response, data: { request_id: device.id, verification_uri: verification.href, verification_code: device.verification_code, expires_at: device.expires_at, interval: device.interval, ...(recovery ? { ...recovery, revoke_uri: `${this.http.origin}/cli/devices` } : {}) } };
     });
   }

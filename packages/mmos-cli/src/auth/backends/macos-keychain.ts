@@ -83,10 +83,11 @@ export class MacOsKeychainProvider implements KeyringProvider {
     });
     if (result.errorCode || result.code !== 0) throw classifyMacOsError(result);
     // security -i can exit 0 even when a subcommand reports an error to stderr/stdout.
-    if (interactiveStderrError(result.stderr) || /\bsecurity:/i.test(result.stdout)) {
+    const errText = interactiveStderrError(result.stderr);
+    if (errText || /\bsecurity:/i.test(result.stdout)) {
       throw classifyMacOsError({
         ...result,
-        stderr: result.stderr || result.stdout,
+        stderr: errText || result.stdout,
       });
     }
   }

@@ -840,21 +840,21 @@ READ_SPECS: tuple[OperationSpec, ...] = (
     ),
     read_spec(
         "part-time-settlement.line.remark",
-        "part-time-settlement:read",
+        "part-time-settlement:identity:read",
         LineIdInput,
         SettlementRemarkOut,
         f"GET {_PREFIX}part-time-settlement-lines/{{line_id}}/remark",
         group="attendance",
-        title_zh="查看兼职结算明细备注",
+        title_zh="查看兼职结算明细备注（敏感只读）",
     ),
     read_spec(
         "part-time-settlement.history.confirmation",
-        "part-time-settlement:read",
+        "part-time-settlement:identity:read",
         LinkIdInput,
         SettlementConfirmationOut,
         f"GET {_PREFIX}part-time-settlement-history/{{link_id}}/confirmation",
         group="attendance",
-        title_zh="查看兼职结算关联确认结论",
+        title_zh="查看兼职结算关联确认结论（敏感只读）",
     ),
 )
 
@@ -1408,34 +1408,47 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
         return SensitivePreview(canonical, bindings, impact)
 
     if command_id == "output.person-types.reclassification.confirm":
+        from django.core.exceptions import PermissionDenied
+        from django.utils import timezone
+
+        from .use_cases.access import project_for_actor
+
         preview_id = params["preview_id"]
+        services.output_person_type_reclassification_projects(actor, offset=0, limit=1)
         query = (
             OutputPersonTypeReclassification.objects.select_for_update()
             if lock
             else OutputPersonTypeReclassification.objects
         )
         preview = get_object_or_404(query, pk=preview_id)
-        services.output_person_type_reclassification_projects(actor, offset=0, limit=1)
+        if preview.actor_id != actor.pk:
+            raise PermissionDenied
+        project_for_actor(actor, preview.project_id, lock=lock)
+        if preview.expires_at and preview.expires_at <= timezone.now():
+            raise HttpError(409, "重分类预览已过期，请重新生成预览")
+        registry_version = (preview.registry_snapshot or {}).get("version")
+        preview_data = preview.preview or {}
         bindings = {
             "preview_id": str(preview.pk),
             "status": preview.status,
-            "registry_version": preview.registry_version,
+            "registry_version": registry_version,
             "project_id": preview.project_id,
         }
         impact = {
             "action": command_id,
             "preview_id": str(preview.pk),
             "project_id": preview.project_id,
-            "changed_count": preview.changed_count,
-            "affected_report_count": preview.affected_report_count,
+            "changed_count": preview_data.get("changed_count"),
+            "affected_report_count": preview_data.get("affected_report_count"),
         }
         return SensitivePreview(canonical, bindings, impact)
 
     if command_id in {"attendance.month-change.confirm", "attendance.month-change.cancel"}:
         change_id = params["change_id"]
+        detail = services.attendance_month_change_detail(actor, change_id)
         if lock:
             get_object_or_404(AttendanceMonthChange.objects.select_for_update(), pk=change_id)
-        detail = services.attendance_month_change_detail(actor, change_id)
+            detail = services.attendance_month_change_detail(actor, change_id)
         if detail["version"] != params["version"]:
             raise HttpError(409, "出勤变更版本已过期")
         bindings = {
@@ -1457,9 +1470,10 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
 
     if command_id == "attendance.months.fill":
         month_id = params["month_id"]
+        detail = services.attendance_month_detail(actor, month_id)
         if lock:
             get_object_or_404(AttendanceMonth.objects.select_for_update(), pk=month_id)
-        detail = services.attendance_month_detail(actor, month_id)
+            detail = services.attendance_month_detail(actor, month_id)
         bindings = {
             "month_id": month_id,
             "version": detail["version"],
@@ -1478,13 +1492,13 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
 
     if command_id == "attendance.month-effective.edit":
         effective_id = params["effective_id"]
-        query = (
-            AttendanceMonthEffective.objects.select_for_update()
-            if lock
-            else AttendanceMonthEffective.objects
-        )
-        effective = get_object_or_404(query, pk=effective_id)
+        effective = get_object_or_404(AttendanceMonthEffective.objects, pk=effective_id)
         month = services.attendance_month_detail(actor, effective.month_id)
+        if lock:
+            effective = get_object_or_404(
+                AttendanceMonthEffective.objects.select_for_update(), pk=effective_id
+            )
+            month = services.attendance_month_detail(actor, effective.month_id)
         if effective.version != params["version"]:
             raise HttpError(409, "生效出勤记录版本已过期")
         bindings = {
@@ -1523,21 +1537,21 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
 
     if command_id == "part-time-settlement.line.link":
         line_id = params["line_id"]
+        # Validate live read permission BEFORE querying/locking the row.
+        services.part_time_settlement_candidates(actor, line_id)
         query = (
             PartTimeSettlementLine.objects.select_for_update()
             if lock
             else PartTimeSettlementLine.objects
         )
         line = get_object_or_404(query, pk=line_id)
-        # Validate live read permission via domain service without leaking raw ID number
-        services.part_time_settlement_candidates(actor, line_id)
         if line.version != params["version"]:
             raise HttpError(409, "兼职结算明细行版本已过期")
         bindings = {
             "line_id": line_id,
             "version": line.version,
             "subject_id": line.subject_id,
-            "association_status": line.association_status,
+            "match_status": line.match_status,
         }
         impact = {
             "action": command_id,
@@ -1620,7 +1634,11 @@ def sensitive_result(actor, command_id: str, reference: dict):
         detail = services.attendance_month_change_detail(actor, reference["change_id"])
         return {"id": detail["id"], "status": detail["status"], "version": detail["version"]}
     if command_id == "attendance.months.duplicates.reconcile":
-        services.attendance_month_capabilities(actor)
+        from django.core.exceptions import PermissionDenied
+
+        caps = services.attendance_month_capabilities(actor)
+        if not caps.get("can_reconcile_duplicates"):
+            raise PermissionDenied
         return reference["snapshot"]
     if command_id == "part-time-settlement.line.link":
         services.part_time_settlement_candidates(actor, reference["line_id"])

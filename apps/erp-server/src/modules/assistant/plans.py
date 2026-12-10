@@ -69,6 +69,34 @@ def unexpired(plan):
         raise CliError("PLAN_EXPIRED", 410)
 
 
+_SENSITIVE_PARAM_KEYS = frozenset(
+    {
+        "salary_amount",
+        "daily_cost",
+        "daily_rate",
+        "identity_number",
+        "confirmation_result",
+        "account_number",
+        "taxpayer_id",
+    }
+)
+
+
+def _redact_params(value):
+    if isinstance(value, dict):
+        return {
+            key: (
+                "***"
+                if key in _SENSITIVE_PARAM_KEYS and item not in (None, "")
+                else _redact_params(item)
+            )
+            for key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [_redact_params(item) for item in value]
+    return value
+
+
 def projection(plan):
     status = "PENDING"
     if plan.consumed_at:
@@ -81,7 +109,7 @@ def projection(plan):
         "id": str(plan.pk),
         "command_id": plan.command_id,
         "operation_revision": plan.operation_revision,
-        "params": plan.canonical_params,
+        "params": _redact_params(plan.canonical_params),
         "params_digest": plan.params_digest,
         "bindings": plan.bindings,
         "bindings_digest": plan.bindings_digest,
@@ -101,7 +129,9 @@ def create_plan(request, command_id, params, operation_revision):
     if operation_revision != spec.operation_revision:
         raise CliError("CONTRACT_MISMATCH", 409)
     try:
-        params = spec.input_schema.model_validate(params).model_dump(mode="json")
+        params = spec.input_schema.model_validate(params).model_dump(
+            mode="json", exclude_unset=True
+        )
     except ValidationError:
         raise CliError("INVALID_PARAMS", 422) from None
     preview = domain_adapter(command_id).cli_sensitive_preview(
@@ -233,6 +263,14 @@ def execute_plan(request, plan_id, idempotency_key):
     key = validate_key(idempotency_key)
     plan = load(plan_id, request.auth.actor)
     spec = operation(request, plan.command_id)
+    idem_param = spec.domain_idempotency_parameter
+    if (
+        idem_param
+        and spec.domain_idempotency_mapping == "identity"
+        and idem_param in plan.canonical_params
+        and str(plan.canonical_params[idem_param]) != key
+    ):
+        raise CliError("IDEMPOTENCY_KEY_MISMATCH", 422)
     identity = {"actor": request.auth.actor, "command_id": plan.command_id, "idempotency_key": key}
     # Successful receipt is checked before plan lifetime, revision or preparation.
     previous = CommandExecution.objects.filter(**identity).first()

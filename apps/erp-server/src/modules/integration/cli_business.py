@@ -16,6 +16,7 @@ from erp_server.cli_helpers import (
     list_output,
     paged_output,
     read_spec,
+    rehydrate_params,
     strict_input_from,
     to_json_safe,
     with_pagination,
@@ -504,51 +505,40 @@ _DOWNLOAD_SPECS: tuple[OperationSpec, ...] = (
     ),
     download_spec(
         "integration.finance-approval.attachment.download",
-        "integration:finance-approval:read",
+        "integration:finance-approval:attachment:read",
         FinanceAttachmentInput,
         BinaryDownloadOut,
         f"GET {_PREFIX}finance-approvals/{{record_id}}/attachments/{{attachment_index}}",
         domain="integration",
         group="integration",
-        title_zh="下载飞书财务审批附件",
+        title_zh="下载飞书财务审批附件（敏感）",
         max_bytes=50_000_000,
     ),
     download_spec(
         "integration.project-incentive.attachment.download",
-        "integration:project-incentive:read",
+        "integration:project-incentive:attachment:read",
         IncentiveAttachmentInput,
         BinaryDownloadOut,
         f"GET {_PREFIX}project-incentives/plans/{{plan_id}}/attachments/{{attachment_id}}",
         domain="integration",
         group="integration",
-        title_zh="下载项目激励计划附件",
+        title_zh="下载项目激励计划附件（敏感）",
         max_bytes=50_000_000,
     ),
     download_spec(
         "integration.project-incentive.attachment.preview",
-        "integration:project-incentive:read",
+        "integration:project-incentive:attachment:read",
         IncentiveAttachmentInput,
         BinaryDownloadOut,
         f"GET {_PREFIX}project-incentives/plans/{{plan_id}}/attachments/{{attachment_id}}/preview",
         domain="integration",
         group="integration",
-        title_zh="下载项目激励计划附件预览流",
+        title_zh="下载项目激励计划附件预览流（敏感）",
         max_bytes=50_000_000,
     ),
 )
 
 _WRITE_SPECS: tuple[OperationSpec, ...] = (
-    write_spec(
-        "integration.contract-source.sync",
-        "integration:contract-source:sync",
-        ContractSyncCliInput,
-        ContractQueued,
-        f"POST {_PREFIX}contract-sources/{{source_id}}/sync",
-        domain="integration",
-        group="integration",
-        title_zh="触发合同来源异步同步任务",
-        async_mode="job",
-    ),
     write_spec(
         "integration.contract-source.job.retry",
         "integration:contract-source:sync",
@@ -558,17 +548,6 @@ _WRITE_SPECS: tuple[OperationSpec, ...] = (
         domain="integration",
         group="integration",
         title_zh="重试合同来源同步任务",
-        async_mode="job",
-    ),
-    write_spec(
-        "integration.candidate-sync.create",
-        "integration:candidate-sync:write",
-        CandidateJobCreateCliInput,
-        CandidateJobReceipt,
-        f"POST {_PREFIX}candidate-sync-jobs",
-        domain="integration",
-        group="integration",
-        title_zh="发起候选人同步任务（异步）",
         async_mode="job",
     ),
     write_spec(
@@ -618,6 +597,30 @@ _WRITE_SPECS: tuple[OperationSpec, ...] = (
 )
 
 _SENSITIVE_SPECS: tuple[OperationSpec, ...] = (
+    write_spec(
+        "integration.contract-source.sync",
+        "integration:contract-source:sync",
+        ContractSyncCliInput,
+        ContractQueued,
+        f"POST {_PREFIX}contract-sources/{{source_id}}/sync",
+        domain="integration",
+        group="integration",
+        title_zh="触发合同来源异步同步任务",
+        confirmation_mode="session",
+        async_mode="job",
+    ),
+    write_spec(
+        "integration.candidate-sync.create",
+        "integration:candidate-sync:write",
+        CandidateJobCreateCliInput,
+        CandidateJobReceipt,
+        f"POST {_PREFIX}candidate-sync-jobs",
+        domain="integration",
+        group="integration",
+        title_zh="发起候选人同步任务（异步）",
+        confirmation_mode="session",
+        async_mode="job",
+    ),
     write_spec(
         "integration.contract-source.create",
         "integration:contract-source:manage",
@@ -699,6 +702,7 @@ _SENSITIVE_SPECS: tuple[OperationSpec, ...] = (
 )
 
 SPECS: tuple[OperationSpec, ...] = _READ_SPECS + _DOWNLOAD_SPECS + _WRITE_SPECS + _SENSITIVE_SPECS
+SPECS_BY_ID = {spec.command_id: spec for spec in SPECS}
 COMMAND_IDS = frozenset(spec.command_id for spec in SPECS)
 
 
@@ -804,15 +808,6 @@ def handle_download(actor, command_id: str, params: dict):
 def handle_write(actor, command_id: str, params: dict):
     from . import services
 
-    if command_id == "integration.contract-source.sync":
-        try:
-            job = services.request_contract_sync(
-                actor, params["source_id"], params["idempotency_key"]
-            )
-        except ValueError:
-            raise HttpError(409, "合同同步请求无效或已有任务进行中") from None
-        out = {"id": str(job.pk), "state": job.state}
-        return {"job_id": str(job.pk), "snapshot": out}, out
     if command_id == "integration.contract-source.job.retry":
         try:
             job = services.retry_contract_sync(actor, params["job_id"], params["idempotency_key"])
@@ -820,9 +815,6 @@ def handle_write(actor, command_id: str, params: dict):
             raise HttpError(409, "任务不能重试，请刷新状态") from None
         out = {"id": str(job.pk), "state": job.state}
         return {"job_id": str(job.pk), "snapshot": out}, out
-    if command_id == "integration.candidate-sync.create":
-        out = services.request_candidate_sync(actor, **params)
-        return {"snapshot": to_json_safe(out)}, out
     if command_id == "integration.candidate-sync.retry":
         out = services.retry_candidate_sync(actor, params["job_id"], params["request_key"])
         return {"snapshot": to_json_safe(out)}, out
@@ -845,10 +837,10 @@ def handle_write(actor, command_id: str, params: dict):
 def handle_write_result(actor, command_id: str, reference: dict):
     from . import services
 
-    if command_id in {"integration.contract-source.sync", "integration.contract-source.job.retry"}:
+    if command_id == "integration.contract-source.job.retry":
         services.get_contract_sync_status(actor, UUID(reference["job_id"]))
         return reference["snapshot"]
-    if command_id in {"integration.candidate-sync.create", "integration.candidate-sync.retry"}:
+    if command_id == "integration.candidate-sync.retry":
         services.candidate_sync_jobs(actor, page=1, page_size=1)
         return reference["snapshot"]
     if command_id == "integration.finance-approval.retry":
@@ -865,12 +857,46 @@ def handle_write_result(actor, command_id: str, reference: dict):
 def handle_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = False):
     from . import services
 
+    params = rehydrate_params(SPECS_BY_ID[command_id].input_schema, params)
+    if command_id == "integration.contract-source.sync":
+        services.authorize_contract(actor, "integration.sync_contracts")
+        sid = params["source_id"]
+        impact = {"command_id": command_id, "source_id": sid}
+        return build_sensitive_preview(
+            params,
+            summary=f"触发合同来源 #{sid} 异步同步任务",
+            impact=impact,
+            target_type="contract_source",
+            target_id=str(sid),
+            bindings={"source_id": sid},
+        )
+    if command_id == "integration.candidate-sync.create":
+        services.candidate_sync_jobs(actor, page=1, page_size=1)
+        impact = {
+            "command_id": command_id,
+            "arrival_from": str(params.get("arrival_from", "")),
+            "arrival_to": str(params.get("arrival_to", "")),
+            "request_key": params.get("request_key"),
+        }
+        return build_sensitive_preview(
+            params,
+            summary="发起候选人批量异步同步任务",
+            impact=impact,
+            target_type="candidate_sync",
+            target_id=str(params.get("request_key", "sync")),
+            bindings={"request_key": params.get("request_key")},
+        )
     if command_id in {
         "integration.contract-source.create",
         "integration.contract-source.update",
         "integration.contract-source.delete",
     }:
-        services.authorize_contract(actor, "integration.configure_contract_sources")
+        perm = (
+            "integration.delete_contract_sources"
+            if command_id == "integration.contract-source.delete"
+            else "integration.configure_contract_sources"
+        )
+        services.authorize_contract(actor, perm)
         sid = params.get("source_id", "new")
         impact = {
             "command_id": command_id,
@@ -889,6 +915,7 @@ def handle_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool
             impact=impact,
             target_type="contract_source",
             target_id=str(sid),
+            bindings={"source_id": params.get("source_id")},
         )
     if command_id == "integration.project-group.configs.update":
         services.project_group_configurations(actor)
@@ -906,6 +933,7 @@ def handle_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool
             impact=impact,
             target_type="project_group_config",
             target_id=str(cid),
+            bindings={"sync_config_id": cid},
         )
     if command_id in {
         "integration.project-incentive.sources.create",
@@ -925,15 +953,20 @@ def handle_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool
             impact=impact,
             target_type="project_incentive_source",
             target_id=str(sid),
+            bindings={"source_id": params.get("source_id")},
         )
     if command_id == "integration.project-incentive.backfill.confirm":
         preview = services.project_incentive_backfill_preview(actor, params["preview_id"])
+        instance_count = (
+            preview["instance_count"] if isinstance(preview, dict) else preview.instance_count
+        )
+        status = (
+            preview["status"] if isinstance(preview, dict) else getattr(preview, "status", None)
+        )
         impact = {
             "command_id": command_id,
             "preview_id": params["preview_id"],
-            "instance_count": preview["instance_count"]
-            if isinstance(preview, dict)
-            else preview.instance_count,
+            "instance_count": instance_count,
         }
         return build_sensitive_preview(
             params,
@@ -941,13 +974,37 @@ def handle_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool
             impact=impact,
             target_type="project_incentive_backfill",
             target_id=str(params["preview_id"]),
+            bindings={
+                "preview_id": params["preview_id"],
+                "status": status,
+                "instance_count": instance_count,
+            },
         )
     raise ValueError(f"Unknown integration business sensitive preview: {command_id}")
+
+
+def handle_sensitive_authorize_plan(
+    actor, command_id: str, params: dict, bindings: dict, impact: dict
+):
+    return handle_sensitive_preview(actor, command_id, params, lock=False)
 
 
 def handle_sensitive_execute(actor, command_id: str, params: dict, *, key: str, prepared=None):
     from . import services
 
+    params = rehydrate_params(SPECS_BY_ID[command_id].input_schema, params)
+    if command_id == "integration.contract-source.sync":
+        try:
+            job = services.request_contract_sync(
+                actor, params["source_id"], params["idempotency_key"]
+            )
+        except ValueError:
+            raise HttpError(409, "合同同步请求无效或已有任务进行中") from None
+        out = {"id": str(job.pk), "state": job.state}
+        return {"job_id": str(job.pk), "snapshot": out}, out
+    if command_id == "integration.candidate-sync.create":
+        out = services.request_candidate_sync(actor, **params)
+        return {"snapshot": to_json_safe(out)}, out
     if command_id == "integration.contract-source.create":
         try:
             source = services.provision_contract_source(actor, **params)
@@ -998,12 +1055,23 @@ def handle_sensitive_execute(actor, command_id: str, params: dict, *, key: str, 
 def handle_sensitive_result(actor, command_id: str, reference: dict):
     from . import services
 
+    if command_id == "integration.contract-source.sync":
+        services.get_contract_sync_status(actor, UUID(reference["job_id"]))
+        return reference["snapshot"]
+    if command_id == "integration.candidate-sync.create":
+        services.candidate_sync_jobs(actor, page=1, page_size=1)
+        return reference["snapshot"]
     if command_id in {
         "integration.contract-source.create",
         "integration.contract-source.update",
         "integration.contract-source.delete",
     }:
-        services.authorize_contract(actor, "integration.configure_contract_sources")
+        perm = (
+            "integration.delete_contract_sources"
+            if command_id == "integration.contract-source.delete"
+            else "integration.configure_contract_sources"
+        )
+        services.authorize_contract(actor, perm)
         return reference["snapshot"]
     if command_id == "integration.project-group.configs.update":
         services.project_group_configurations(actor)

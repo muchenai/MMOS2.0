@@ -31,10 +31,13 @@ export async function operation(command: Parsed, session: Session): Promise<Enve
   // Reading the plan has no business side effect. A read failure remains a read failure.
   const plan = await session.request<{command_id: string}>(path);
   if (!plan.data || typeof plan.data.command_id !== 'string') throw new CliError('PROTOCOL_MISMATCH', 6);
-  const commandId = commandSpec(plan.data.command_id).command_id;
+  const spec = commandSpec(plan.data.command_id);
+  const commandId = spec.command_id;
   const key = String(command.flags['idempotency-key']);
   invocationPayload({ ...command, id: commandId }, {});
-  return session.request(`${path}/execute`, { idempotency_key: key }, { executionContext: { commandId, idempotencyKey: key } });
+  const response = await session.request(`${path}/execute`, { idempotency_key: key }, { executionContext: { commandId, idempotencyKey: key } });
+  if (spec.async_mode === 'job') process.exitCode = 11;
+  return response;
 }
 export async function reviewCommand(command: Parsed, session: Session): Promise<string> {
   const spec = commandSpec('approval.get');
@@ -47,7 +50,7 @@ export async function reviewCommand(command: Parsed, session: Session): Promise<
     PM_MONTH_ATTENDANCE: 'attendance-month',
     PROJECT_QUOTATION_AMENDMENT: 'quotation-amendment',
     HR_CONTRACT_RENEWAL: 'contract-renewal',
-    HR_RECRUITMENT_REQUEST: 'recruitment-request',
+    RECRUITMENT_REQUEST: 'recruitment-request',
   };
   const task = response.data;
   let kind = task && kinds[task.type];

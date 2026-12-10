@@ -18,6 +18,7 @@ from erp_server.cli_helpers import (
     list_output,
     paged_output,
     read_spec,
+    rehydrate_params,
     strict_input_from,
     to_json_safe,
     with_pagination,
@@ -312,16 +313,6 @@ _READ_SPECS: tuple[OperationSpec, ...] = (
         title_zh="查询候选人到场名单",
     ),
     read_spec(
-        "hr.candidate.confirmations.list",
-        "hr:candidate:read",
-        EmptyInput,
-        CandidateSampleConfirmations,
-        f"GET {_PREFIX}candidate-samples/confirmations",
-        domain="hr",
-        group="hr",
-        title_zh="查询候选人确认状态列表",
-    ),
-    read_spec(
         "hr.candidate.training.list",
         "hr:training:read",
         LocalTrainingListInput,
@@ -449,16 +440,7 @@ _WRITE_SPECS: tuple[OperationSpec, ...] = (
         domain="hr",
         group="hr",
         title_zh="重试招聘需求外部同步投递",
-    ),
-    write_spec(
-        "hr.candidate.project-assessment.submit",
-        "hr:training:write",
-        ProjectTrainingAssessmentCliInput,
-        ProjectTrainingOut,
-        f"POST {_PREFIX}candidates/{{candidate_id}}/project-assessment",
-        domain="hr",
-        group="hr",
-        title_zh="提交候选人项目培训评定",
+        async_mode="job",
     ),
     write_spec(
         "hr.candidate.training-calendar.retry",
@@ -479,36 +461,7 @@ _WRITE_SPECS: tuple[OperationSpec, ...] = (
         domain="hr",
         group="hr",
         title_zh="重试候选人培训结果回写",
-    ),
-    write_spec(
-        "hr.candidate.confirmations.confirm",
-        "hr:candidate:write",
-        CandidateConfirmationsCliInput,
-        CandidateSampleConfirmations,
-        f"POST {_PREFIX}candidate-samples/confirmations",
-        domain="hr",
-        group="hr",
-        title_zh="确认候选人样本状态",
-    ),
-    write_spec(
-        "hr.candidate.copy-supplement",
-        "hr:candidate:write",
-        CandidateCopySupplementCliInput,
-        CopySupplementListOut,
-        f"POST {_PREFIX}candidate-samples/copy-supplement",
-        domain="hr",
-        group="hr",
-        title_zh="按到场日期补录候选人副本",
-    ),
-    write_spec(
-        "hr.candidate.training.action",
-        "hr:training:write",
-        LocalTrainingActionCliInput,
-        OkFlagOut,
-        f"POST {_PREFIX}candidate-samples/training/{{candidate_id}}",
-        domain="hr",
-        group="hr",
-        title_zh="记录新人培训动作或核验编号",
+        async_mode="job",
     ),
     write_spec(
         "hr.candidate.training.materials-link",
@@ -565,6 +518,28 @@ _SENSITIVE_SPECS: tuple[OperationSpec, ...] = (
         confirmation_mode="session",
     ),
     write_spec(
+        "hr.candidate.project-assessment.submit",
+        "hr:training:write",
+        ProjectTrainingAssessmentCliInput,
+        ProjectTrainingOut,
+        f"POST {_PREFIX}candidates/{{candidate_id}}/project-assessment",
+        domain="hr",
+        group="hr",
+        title_zh="提交候选人项目培训评定",
+        confirmation_mode="session",
+    ),
+    write_spec(
+        "hr.candidate.training.action",
+        "hr:training:write",
+        LocalTrainingActionCliInput,
+        OkFlagOut,
+        f"POST {_PREFIX}candidate-samples/training/{{candidate_id}}",
+        domain="hr",
+        group="hr",
+        title_zh="记录新人培训动作或核验编号",
+        confirmation_mode="session",
+    ),
+    write_spec(
         "hr.candidate.training.history-correction",
         "hr:training:write",
         LocalTrainingHistoryCorrectionCliInput,
@@ -577,8 +552,127 @@ _SENSITIVE_SPECS: tuple[OperationSpec, ...] = (
     ),
 )
 
-SPECS: tuple[OperationSpec, ...] = _READ_SPECS + _DOWNLOAD_SPECS + _WRITE_SPECS + _SENSITIVE_SPECS
+_DISABLED_SPECS: tuple[OperationSpec, ...] = (
+    OperationSpec(
+        "hr.candidate.confirmations.list",
+        ("hr", "candidate", "confirmations", "list"),
+        "hr:candidate:read",
+        EmptyInput,
+        CandidateSampleConfirmations,
+        f"GET {_PREFIX}candidate-samples/confirmations",
+        domain="hr",
+        group="hr",
+        title_zh="查询候选人确认状态列表（仅本地样本调试）",
+        risk="read",
+        availability="not_enabled",
+        reason_code="LOCAL_DEBUG_ONLY",
+        reason="该命令仅用于本地样本测试环境，生产 CLI 不开放",
+    ),
+    OperationSpec(
+        "hr.candidate.confirmations.confirm",
+        ("hr", "candidate", "confirmations", "confirm"),
+        "hr:candidate:write",
+        CandidateConfirmationsCliInput,
+        CandidateSampleConfirmations,
+        f"POST {_PREFIX}candidate-samples/confirmations",
+        domain="hr",
+        group="hr",
+        title_zh="确认候选人样本状态（仅本地样本调试）",
+        risk="write",
+        availability="not_enabled",
+        reason_code="LOCAL_DEBUG_ONLY",
+        reason="该命令仅用于本地样本测试环境，生产 CLI 不开放",
+    ),
+    OperationSpec(
+        "hr.candidate.copy-supplement",
+        ("hr", "candidate", "copy-supplement"),
+        "hr:candidate:write",
+        CandidateCopySupplementCliInput,
+        CopySupplementListOut,
+        f"POST {_PREFIX}candidate-samples/copy-supplement",
+        domain="hr",
+        group="hr",
+        title_zh="按到场日期补录候选人副本（仅本地样本调试）",
+        risk="write",
+        availability="not_enabled",
+        reason_code="LOCAL_DEBUG_ONLY",
+        reason="该命令仅用于本地样本测试环境，生产 CLI 不开放",
+    ),
+)
+
+SPECS: tuple[OperationSpec, ...] = (
+    _READ_SPECS + _DOWNLOAD_SPECS + _WRITE_SPECS + _SENSITIVE_SPECS + _DISABLED_SPECS
+)
+SPECS_BY_ID = {spec.command_id: spec for spec in SPECS}
 COMMAND_IDS = frozenset(spec.command_id for spec in SPECS)
+
+_SENSITIVE_CANDIDATE_TOKENS = (
+    "salary",
+    "薪",
+    "工资",
+    "phone",
+    "手机",
+    "电话",
+    "identity",
+    "身份证",
+    "证件",
+    "bank",
+    "银行",
+    "卡号",
+    "address",
+    "住址",
+)
+
+
+def _is_sensitive_candidate_key(key: str, label: str = "") -> bool:
+    haystack = f"{key} {label}".lower()
+    return any(tok in haystack for tok in _SENSITIVE_CANDIDATE_TOKENS)
+
+
+def _mask_phone(phone: str | None) -> str:
+    if not phone:
+        return ""
+    cleaned = str(phone).strip()
+    if len(cleaned) >= 7:
+        return f"{cleaned[:3]}****{cleaned[-4:]}"
+    return "****"
+
+
+def _sanitize_candidate_detail(detail):
+    data = detail.model_dump(mode="python") if hasattr(detail, "model_dump") else dict(detail)
+    if isinstance(data.get("source"), dict):
+        data["source"] = {
+            k: None if _is_sensitive_candidate_key(str(k)) else v for k, v in data["source"].items()
+        }
+    groups = data.get("detail_groups")
+    if isinstance(groups, list):
+        sanitized_groups = []
+        for group in groups:
+            g = dict(group) if isinstance(group, dict) else group.model_dump(mode="python")
+            new_fields = []
+            for field in g.get("fields", []):
+                f = dict(field) if isinstance(field, dict) else field.model_dump(mode="python")
+                if _is_sensitive_candidate_key(str(f.get("key", "")), str(f.get("label", ""))):
+                    f["value"] = None
+                    f["source_value"] = None
+                    f["redacted"] = True
+                new_fields.append(f)
+            g["fields"] = new_fields
+            sanitized_groups.append(g)
+        data["detail_groups"] = sanitized_groups
+    return data
+
+
+def _sanitize_checkout_row(row):
+    item = row.model_dump(mode="python") if hasattr(row, "model_dump") else dict(row)
+    item["phone"] = _mask_phone(item.get("phone"))
+    return item
+
+
+def _sanitize_checkout_page(page):
+    data = page.model_dump(mode="python") if hasattr(page, "model_dump") else dict(page)
+    data["items"] = [_sanitize_checkout_row(row) for row in data.get("items", [])]
+    return data
 
 
 # ---------------------------------------------------------------------------
@@ -602,8 +696,12 @@ def handle_read(actor, command_id: str, params: dict):
     if command_id == "hr.candidate.list":
         return services.candidate_page(actor, query=CandidatePageQuery.model_validate(params))
     if command_id == "hr.candidate.get":
-        return services.candidate_detail(
-            actor, params["candidate_id"], refresh_source=bool(params.get("refresh_source", False))
+        return _sanitize_candidate_detail(
+            services.candidate_detail(
+                actor,
+                params["candidate_id"],
+                refresh_source=bool(params.get("refresh_source", False)),
+            )
         )
     if command_id == "hr.candidate.project-training.get":
         return services.project_training_detail(actor, params["candidate_id"])
@@ -635,7 +733,7 @@ def handle_read(actor, command_id: str, params: dict):
             page_size=params.get("page_size", 20),
         )
     if command_id == "hr.training-checkout.list":
-        return services.training_checkout_page(actor, **params)
+        return _sanitize_checkout_page(services.training_checkout_page(actor, **params))
     raise ValueError(f"Unknown hr recruiting/training read: {command_id}")
 
 
@@ -659,8 +757,6 @@ def handle_download(actor, command_id: str, params: dict):
 
 
 def handle_write(actor, command_id: str, params: dict):
-    from ninja.errors import HttpError
-
     from . import services
 
     if command_id == "hr.recruitment-request.create":
@@ -682,10 +778,6 @@ def handle_write(actor, command_id: str, params: dict):
             actor, params["request_id"], delivery_id=params.get("delivery_id")
         )
         return {"request_id": out["id"]}, out
-    if command_id == "hr.candidate.project-assessment.submit":
-        body = {k: v for k, v in params.items() if k != "candidate_id"}
-        out = services.assess_project_training(actor, params["candidate_id"], **body)
-        return {"candidate_id": params["candidate_id"]}, out
     if command_id == "hr.candidate.training-calendar.retry":
         out = services.repair_training_schedule(actor, params["candidate_id"])
         return {"candidate_id": params["candidate_id"]}, out
@@ -693,24 +785,193 @@ def handle_write(actor, command_id: str, params: dict):
         item = services.retry_training_writeback(actor, params["candidate_id"])
         out = {"item": item}
         return {"candidate_id": params["candidate_id"]}, out
-    if command_id == "hr.candidate.confirmations.confirm":
-        out = services.confirm_candidate_samples(
-            actor, params["source_ids"], recruitment_number=params.get("recruitment_number")
+    if command_id == "hr.candidate.training.materials-link":
+        out = services.issue_material_link(actor, params["candidate_id"])
+        expires_at = (
+            out.get("expires_at") if isinstance(out, dict) else getattr(out, "expires_at", None)
         )
-        return {"count": len(params["source_ids"])}, out
-    if command_id == "hr.candidate.copy-supplement":
-        try:
-            items = services.supplement_candidate_copy_by_dates(
-                actor,
-                params["records"],
-                arrival_from=params.get("arrival_from"),
-                arrival_through=params.get("arrival_through"),
-                apply=bool(params.get("apply", False)),
-            )
-        except ValueError as exc:
-            raise HttpError(400, str(exc)) from exc
-        out = {"items": items, "count": len(items)}
-        return {"snapshot": to_json_safe(out)}, out
+        # Do not cache raw intake link token in CommandExecution.result_reference
+        return {
+            "candidate_id": params["candidate_id"],
+            "expires_at": to_json_safe(expires_at),
+        }, out
+    if command_id == "hr.candidate.training.scope.assign":
+        body = {k: v for k, v in params.items() if k != "candidate_id"}
+        ok = bool(services.assign_training_scope(actor, params["candidate_id"], **body))
+        return {"ok": ok, "candidate_id": params["candidate_id"]}, {"ok": ok}
+    if command_id == "hr.training-policy.save":
+        body = {k: v for k, v in params.items() if k != "project_id"}
+        out = services.save_training_policy(actor, params["project_id"], **body)
+        return {"project_id": params["project_id"]}, out
+    if command_id == "hr.training-checkout.resolve":
+        body = {k: v for k, v in params.items() if k != "checkout_id"}
+        out = _sanitize_checkout_row(
+            services.resolve_training_checkout(actor, params["checkout_id"], **body)
+        )
+        return {
+            "checkout_id": str(params["checkout_id"]),
+            "candidate_id": body["candidate_id"],
+            "snapshot": to_json_safe(out),
+        }, out
+    raise ValueError(f"Unknown hr recruiting/training write: {command_id}")
+
+
+def handle_write_result(actor, command_id: str, reference: dict):
+    from . import services
+
+    if command_id in {
+        "hr.recruitment-request.create",
+        "hr.recruitment-request.resubmit",
+        "hr.recruitment-request.reassign",
+        "hr.recruitment-request.retry",
+    }:
+        return services.recruitment_request_detail(actor, reference["request_id"])
+    if command_id == "hr.recruitment-request.assign":
+        services.recruitment_requests_page(actor, limit=1)
+        return reference["snapshot"]
+    if command_id == "hr.candidate.training-calendar.retry":
+        detail = services.project_training_detail(actor, reference["candidate_id"])
+        return detail["project_training"]
+    if command_id == "hr.candidate.training-writeback.retry":
+        detail = services.project_training_detail(actor, reference["candidate_id"])
+        return {"item": detail.get("project_training")}
+    if command_id == "hr.candidate.training.scope.assign":
+        services.local_training_candidates(actor)
+        return {"ok": bool(reference.get("ok", True))}
+    if command_id == "hr.candidate.training.materials-link":
+        services.candidate_detail(actor, reference["candidate_id"])
+        return {
+            "path": "[redacted-on-replay-reissue-if-needed]",
+            "expires_at": reference.get("expires_at"),
+        }
+    if command_id == "hr.training-policy.save":
+        return services.training_policy(actor, reference["project_id"])
+    if command_id == "hr.training-checkout.resolve":
+        page = _sanitize_checkout_page(
+            services.training_checkout_page(actor, page=1, page_size=100)
+        )
+        services.candidate_detail(actor, reference["candidate_id"])
+        for row in page.get("items", []):
+            if str(row.get("id")) == reference["checkout_id"]:
+                return row
+        if "snapshot" in reference:
+            return reference["snapshot"]
+        raise ValueError("Training checkout record no longer visible")
+    raise ValueError(f"Unknown hr recruiting/training write result: {command_id}")
+
+
+def handle_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = False):
+    from . import services
+
+    params = rehydrate_params(SPECS_BY_ID[command_id].input_schema, params)
+    if command_id == "hr.recruitment-request.review":
+        req = services.recruitment_request_detail(actor, params["request_id"])
+        impact = {
+            "command_id": command_id,
+            "request_id": params["request_id"],
+            "decision": params["decision"],
+            "version": params["version"],
+            "current_status": req["status"],
+        }
+        return build_sensitive_preview(
+            params,
+            summary=f"审批招聘需求 #{params['request_id']}（{params['decision']}）",
+            impact=impact,
+            target_type="recruitment_request",
+            target_id=str(params["request_id"]),
+            bindings={
+                "request_id": params["request_id"],
+                "version": req.get("version"),
+                "status": req.get("status"),
+            },
+        )
+    if command_id == "hr.candidate.project-assessment.submit":
+        detail = services.project_training_detail(actor, params["candidate_id"])
+        training = detail.get("project_training") if isinstance(detail, dict) else None
+        state = training.get("state") if isinstance(training, dict) else None
+        impact = {
+            "command_id": command_id,
+            "candidate_id": params["candidate_id"],
+            "result": params.get("result"),
+            "current_state": state,
+        }
+        return build_sensitive_preview(
+            params,
+            summary=f"提交候选人 #{params['candidate_id']} 项目培训评定",
+            impact=impact,
+            target_type="candidate",
+            target_id=str(params["candidate_id"]),
+            bindings={"candidate_id": params["candidate_id"], "state": state},
+        )
+    if command_id == "hr.candidate.training.action":
+        cand = services.candidate_detail(actor, params["candidate_id"])
+        status = (
+            cand.get("training_result")
+            if isinstance(cand, dict)
+            else getattr(cand, "training_result", None)
+        )
+        impact = {
+            "command_id": command_id,
+            "candidate_id": params["candidate_id"],
+            "action": params["action"],
+            "subsidy_days": params.get("subsidy_days"),
+        }
+        return build_sensitive_preview(
+            params,
+            summary=f"记录候选人 #{params['candidate_id']} 新人培训动作（{params['action']}）",
+            impact=impact,
+            target_type="candidate",
+            target_id=str(params["candidate_id"]),
+            bindings={
+                "candidate_id": params["candidate_id"],
+                "training_result": status,
+            },
+        )
+    if command_id == "hr.candidate.training.history-correction":
+        cand = services.candidate_detail(actor, params["candidate_id"])
+        status = (
+            cand.get("training_result")
+            if isinstance(cand, dict)
+            else getattr(cand, "training_result", None)
+        )
+        impact = {
+            "command_id": command_id,
+            "candidate_id": params["candidate_id"],
+            "action": params["action"],
+            "subsidy_days": params.get("subsidy_days"),
+        }
+        return build_sensitive_preview(
+            params,
+            summary=f"更正候选人 #{params['candidate_id']} 的历史培训记录（{params['action']}）",
+            impact=impact,
+            target_type="candidate",
+            target_id=str(params["candidate_id"]),
+            bindings={
+                "candidate_id": params["candidate_id"],
+                "training_result": status,
+            },
+        )
+    raise ValueError(f"Unknown hr recruiting/training sensitive preview: {command_id}")
+
+
+def handle_sensitive_authorize_plan(
+    actor, command_id: str, params: dict, bindings: dict, impact: dict
+):
+    return handle_sensitive_preview(actor, command_id, params, lock=False)
+
+
+def handle_sensitive_execute(actor, command_id: str, params: dict, *, key: str, prepared=None):
+    from . import services
+
+    params = rehydrate_params(SPECS_BY_ID[command_id].input_schema, params)
+    if command_id == "hr.recruitment-request.review":
+        body = {k: v for k, v in params.items() if k != "request_id"}
+        out = services.review_recruitment_request(actor, params["request_id"], body)
+        return {"request_id": out["id"]}, out
+    if command_id == "hr.candidate.project-assessment.submit":
+        body = {k: v for k, v in params.items() if k != "candidate_id"}
+        out = services.assess_project_training(actor, params["candidate_id"], **body)
+        return {"candidate_id": params["candidate_id"]}, out
     if command_id == "hr.candidate.training.action":
         action = params["action"]
         cid = params["candidate_id"]
@@ -737,117 +998,6 @@ def handle_write(actor, command_id: str, params: dict):
             )
             ok = True
         return {"ok": ok, "candidate_id": cid}, {"ok": ok}
-    if command_id == "hr.candidate.training.materials-link":
-        out = services.issue_material_link(actor, params["candidate_id"])
-        # Do not cache raw intake link token in CommandExecution.result_reference
-        return {"candidate_id": params["candidate_id"]}, out
-    if command_id == "hr.candidate.training.scope.assign":
-        body = {k: v for k, v in params.items() if k != "candidate_id"}
-        ok = bool(services.assign_training_scope(actor, params["candidate_id"], **body))
-        return {"ok": ok, "candidate_id": params["candidate_id"]}, {"ok": ok}
-    if command_id == "hr.training-policy.save":
-        body = {k: v for k, v in params.items() if k != "project_id"}
-        out = services.save_training_policy(actor, params["project_id"], **body)
-        return {"project_id": params["project_id"]}, out
-    if command_id == "hr.training-checkout.resolve":
-        body = {k: v for k, v in params.items() if k != "checkout_id"}
-        out = services.resolve_training_checkout(actor, params["checkout_id"], **body)
-        return {
-            "checkout_id": str(params["checkout_id"]),
-            "candidate_id": body["candidate_id"],
-        }, out
-    raise ValueError(f"Unknown hr recruiting/training write: {command_id}")
-
-
-def handle_write_result(actor, command_id: str, reference: dict):
-    from . import services
-
-    if command_id in {
-        "hr.recruitment-request.create",
-        "hr.recruitment-request.resubmit",
-        "hr.recruitment-request.reassign",
-        "hr.recruitment-request.retry",
-    }:
-        return services.recruitment_request_detail(actor, reference["request_id"])
-    if command_id == "hr.recruitment-request.assign":
-        services.recruitment_requests_page(actor, limit=1)
-        return reference["snapshot"]
-    if command_id in {
-        "hr.candidate.project-assessment.submit",
-        "hr.candidate.training-calendar.retry",
-    }:
-        detail = services.project_training_detail(actor, reference["candidate_id"])
-        return detail["project_training"]
-    if command_id == "hr.candidate.training-writeback.retry":
-        detail = services.project_training_detail(actor, reference["candidate_id"])
-        return {"item": detail.get("project_training")}
-    if command_id == "hr.candidate.confirmations.confirm":
-        return services.candidate_sample_confirmations(actor)
-    if command_id == "hr.candidate.copy-supplement":
-        services.candidate_sample_confirmations(actor)
-        return reference["snapshot"]
-    if command_id in {"hr.candidate.training.action", "hr.candidate.training.scope.assign"}:
-        services.local_training_candidates(actor)
-        return {"ok": bool(reference.get("ok", True))}
-    if command_id == "hr.candidate.training.materials-link":
-        return services.issue_material_link(actor, reference["candidate_id"])
-    if command_id == "hr.training-policy.save":
-        return services.training_policy(actor, reference["project_id"])
-    if command_id == "hr.training-checkout.resolve":
-        page = services.training_checkout_page(actor, page=1, page_size=100)
-        for row in page.get("items", []):
-            if str(row.get("id")) == reference["checkout_id"]:
-                return row
-        raise ValueError("Training checkout record no longer visible")
-    raise ValueError(f"Unknown hr recruiting/training write result: {command_id}")
-
-
-def handle_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = False):
-    from . import services
-
-    if command_id == "hr.recruitment-request.review":
-        req = services.recruitment_request_detail(actor, params["request_id"])
-        impact = {
-            "command_id": command_id,
-            "request_id": params["request_id"],
-            "decision": params["decision"],
-            "version": params["version"],
-            "current_status": req["status"],
-        }
-        return build_sensitive_preview(
-            params,
-            summary=f"审批招聘需求 #{params['request_id']}（{params['decision']}）",
-            impact=impact,
-            target_type="recruitment_request",
-            target_id=str(params["request_id"]),
-            bindings={"request_id": params["request_id"]},
-        )
-    if command_id == "hr.candidate.training.history-correction":
-        services.candidate_detail(actor, params["candidate_id"])
-        impact = {
-            "command_id": command_id,
-            "candidate_id": params["candidate_id"],
-            "action": params["action"],
-            "subsidy_days": params.get("subsidy_days"),
-        }
-        return build_sensitive_preview(
-            params,
-            summary=f"更正候选人 #{params['candidate_id']} 的历史培训记录（{params['action']}）",
-            impact=impact,
-            target_type="candidate",
-            target_id=str(params["candidate_id"]),
-            bindings={"candidate_id": params["candidate_id"]},
-        )
-    raise ValueError(f"Unknown hr recruiting/training sensitive preview: {command_id}")
-
-
-def handle_sensitive_execute(actor, command_id: str, params: dict, *, key: str, prepared=None):
-    from . import services
-
-    if command_id == "hr.recruitment-request.review":
-        body = {k: v for k, v in params.items() if k != "request_id"}
-        out = services.review_recruitment_request(actor, params["request_id"], body)
-        return {"request_id": out["id"]}, out
     if command_id == "hr.candidate.training.history-correction":
         day, outcome = {
             "day_one_eliminated": (1, "eliminated"),
@@ -873,7 +1023,13 @@ def handle_sensitive_result(actor, command_id: str, reference: dict):
 
     if command_id == "hr.recruitment-request.review":
         return services.recruitment_request_detail(actor, reference["request_id"])
-    if command_id == "hr.candidate.training.history-correction":
+    if command_id == "hr.candidate.project-assessment.submit":
+        detail = services.project_training_detail(actor, reference["candidate_id"])
+        return detail["project_training"]
+    if command_id in {
+        "hr.candidate.training.action",
+        "hr.candidate.training.history-correction",
+    }:
         services.candidate_detail(actor, reference["candidate_id"])
         return {"ok": bool(reference.get("ok", True))}
     raise ValueError(f"Unknown hr recruiting/training sensitive result: {command_id}")

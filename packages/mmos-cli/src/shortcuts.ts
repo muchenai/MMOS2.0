@@ -9,6 +9,14 @@ interface Part {
 }
 type Query = (id: string, params: Record<string, unknown>) => Promise<unknown>;
 
+const FATAL_SHORTCUT_ERROR_CODES = new Set([
+  'SECURE_STORE_UNSUPPORTED',
+  'SECURE_STORE_UNAVAILABLE',
+  'SECURE_STORE_FAILED',
+  'CREDENTIAL_LOCKED',
+  'LOCAL_STATE_INVALID',
+]);
+
 export async function shortcut(
   kind: string,
   params: Record<string, unknown>,
@@ -24,21 +32,37 @@ export async function shortcut(
   ) => {
     try {
       const data = await query(command, values);
-      const object = data as { version?: unknown; truncated?: boolean; has_more?: boolean };
+      const object = data as {
+        version?: unknown;
+        truncated?: boolean;
+        has_more?: boolean;
+        total?: unknown;
+        items?: unknown;
+      };
       parts[name] = {
         status: 'ok',
         read_at: new Date().toISOString(),
         data,
         ...(object?.version === undefined ? {} : { version: object.version }),
       };
-      if (object?.truncated || object?.has_more) partial = true;
+      const pageTruncated =
+        typeof object?.total === 'number' &&
+        Array.isArray(object?.items) &&
+        object.items.length < object.total;
+      if (object?.truncated || object?.has_more || pageTruncated) partial = true;
       return data;
     } catch (error) {
+      if (
+        error instanceof CliError &&
+        (error.exitCode === 3 || FATAL_SHORTCUT_ERROR_CODES.has(error.code))
+      ) {
+        throw error;
+      }
       if (required) throw error;
       const known = error as CliError;
       let status: Part['status'] = 'error';
       if (known.exitCode === 4) status = 'forbidden';
-      else if (['UNKNOWN_COMMAND', 'CLI_UNAVAILABLE', 'NOT_ENABLED'].includes(known.code)) status = 'unavailable';
+      else if (['UNKNOWN_COMMAND', 'CLI_UNAVAILABLE', 'COMMAND_NOT_ENABLED'].includes(known.code)) status = 'unavailable';
       parts[name] = {
         status,
         read_at: new Date().toISOString(),

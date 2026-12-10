@@ -8,6 +8,7 @@ from typing import Literal
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from ninja.errors import HttpError
+from pydantic import Field
 
 from erp_server.business import PositiveId, StrictSchema
 from erp_server.cli_helpers import (
@@ -66,6 +67,7 @@ from .quotation_amendment_schemas import (
     QuotationAmendmentSubmit,
     QuotationAmendmentWithdraw,
     QuotationHistoryCandidatePage,
+    QuotationHistoryTarget,
 )
 from .quotation_schemas import QuotationOut, QuotationSigningConfirm
 from .schemas import (
@@ -205,10 +207,19 @@ AcceptanceGroupRetryInput = strict_input_from(
 )
 
 # Read preview input schema
+CliQuotationHistoryTarget = strict_input_from(
+    "CliQuotationHistoryTarget",
+    QuotationHistoryTarget,
+    strict_money_fields=("target_amount",),
+)
 QuotationAmendmentPreviewCliInput = strict_input_from(
     "CliQuotationAmendmentPreviewInput",
     QuotationAmendmentPreviewInput,
-    extra_fields={"project_id": (PositiveId, ...)},
+    exclude=("history",),
+    extra_fields={
+        "project_id": (PositiveId, ...),
+        "history": (list[CliQuotationHistoryTarget], Field(default_factory=list, max_length=100)),
+    },
     strict_money_fields=("unit_price",),
 )
 
@@ -252,8 +263,11 @@ QuotationSigningConfirmCliInput = strict_input_from(
 QuotationAmendmentSubmitCliInput = strict_input_from(
     "CliQuotationAmendmentSubmitInput",
     QuotationAmendmentSubmit,
-    extra_fields={"project_id": (PositiveId, ...)},
-    exclude=("idempotency_key",),
+    extra_fields={
+        "project_id": (PositiveId, ...),
+        "history": (list[CliQuotationHistoryTarget], Field(default_factory=list, max_length=100)),
+    },
+    exclude=("idempotency_key", "history"),
     strict_money_fields=("unit_price",),
 )
 QuotationAmendmentWithdrawCliInput = strict_input_from(
@@ -645,18 +659,6 @@ WRITE_SPECS: tuple[OperationSpec, ...] = (
 
 SENSITIVE_SPECS: tuple[OperationSpec, ...] = (
     write_spec(
-        "project.create",
-        "project:create",
-        ProjectCreateCliInput,
-        ProjectOut,
-        f"POST {_PREFIX}projects",
-        group="project",
-        title_zh="PMO直接创建项目",
-        confirmation_mode="session",
-        domain_idempotency_parameter="idempotency_key",
-        domain_idempotency_mapping="sha256(command_id + ':' + outer_key)",
-    ),
-    write_spec(
         "project.member-permissions.update",
         "project:member-permissions:write",
         ProjectMemberPermissionsUpdateCliInput,
@@ -711,18 +713,6 @@ SENSITIVE_SPECS: tuple[OperationSpec, ...] = (
         domain_idempotency_mapping="sha256(command_id + ':' + outer_key)",
     ),
     write_spec(
-        "quotation.signing.confirm",
-        "quotation:signing:confirm",
-        QuotationSigningConfirmCliInput,
-        QuotationOut,
-        f"POST {_PREFIX}quotations/{{quote_id}}/signing",
-        group="project",
-        title_zh="确认报价签单",
-        confirmation_mode="session",
-        domain_idempotency_parameter="idempotency_key",
-        domain_idempotency_mapping="sha256(command_id + ':' + outer_key)",
-    ),
-    write_spec(
         "quotation.amendment.submit",
         "quotation:amendment:submit",
         QuotationAmendmentSubmitCliInput,
@@ -768,17 +758,56 @@ SENSITIVE_SPECS: tuple[OperationSpec, ...] = (
         domain_idempotency_parameter="idempotency_key",
         domain_idempotency_mapping="sha256(command_id + ':' + outer_key)",
     ),
-    write_spec(
-        "acceptance.group.approve",
-        "acceptance:group:approve",
-        AcceptanceGroupApproveCliInput,
-        AcceptanceGroupOut,
-        f"POST {_PREFIX}acceptance-groups/approve",
+)
+
+DISABLED_SPECS: tuple[OperationSpec, ...] = (
+    OperationSpec(
+        command_id="project.create",
+        cli_path=("project", "create"),
+        scope="project:create",
+        input_schema=ProjectCreateCliInput,
+        output_schema=ProjectOut,
+        http_reference=f"POST {_PREFIX}projects",
+        domain="annotation",
         group="project",
-        title_zh="合并审批通过验收组",
+        title_zh="PMO直接创建项目（已下线）",
+        risk="write",
+        availability="not_enabled",
+        reason_code="RETIRED_ENDPOINT",
+        reason="该接口已在ERP领域下线，请改用新版立项申请与直立项流程",
         confirmation_mode="session",
-        domain_idempotency_parameter="idempotency_key",
-        domain_idempotency_mapping="sha256(command_id + ':' + outer_key)",
+    ),
+    OperationSpec(
+        command_id="quotation.signing.confirm",
+        cli_path=("quotation", "signing", "confirm"),
+        scope="quotation:signing:confirm",
+        input_schema=QuotationSigningConfirmCliInput,
+        output_schema=QuotationOut,
+        http_reference=f"POST {_PREFIX}quotations/{{quote_id}}/signing",
+        domain="annotation",
+        group="project",
+        title_zh="确认报价签单（已下线）",
+        risk="write",
+        availability="not_enabled",
+        reason_code="RETIRED_ENDPOINT",
+        reason="该接口已在ERP领域下线，请改用 project signing update 命令",
+        confirmation_mode="session",
+    ),
+    OperationSpec(
+        command_id="acceptance.group.approve",
+        cli_path=("acceptance", "group", "approve"),
+        scope="acceptance:group:approve",
+        input_schema=AcceptanceGroupApproveCliInput,
+        output_schema=AcceptanceGroupOut,
+        http_reference=f"POST {_PREFIX}acceptance-groups/approve",
+        domain="annotation",
+        group="project",
+        title_zh="合并审批通过验收组（已下线）",
+        risk="write",
+        availability="not_enabled",
+        reason_code="RETIRED_ENDPOINT",
+        reason="该接口已在ERP领域下线，请改用单验收单与审批工作台命令",
+        confirmation_mode="session",
     ),
 )
 
@@ -788,7 +817,7 @@ SENSITIVE_IDS = frozenset(spec.command_id for spec in SENSITIVE_SPECS)
 
 
 def operations() -> tuple[OperationSpec, ...]:
-    return (*READ_SPECS, *WRITE_SPECS, *SENSITIVE_SPECS)
+    return (*READ_SPECS, *WRITE_SPECS, *SENSITIVE_SPECS, *DISABLED_SPECS)
 
 
 # ---------------------------------------------------------------------------
@@ -972,8 +1001,6 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
     from . import services
     from .models import (
         AcceptanceBatch,
-        ProjectQuote,
-        ProjectRequirement,
         ProjectTrial,
         QuotationAdjustment,
         QuotationAmendment,
@@ -984,28 +1011,6 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
         lock_structure_mutation()
 
     canonical = to_json_safe(params)
-
-    if command_id == "project.create":
-        req = services.requirement_detail(actor, params["requirement_id"])
-        if lock:
-            get_object_or_404(
-                ProjectRequirement.objects.select_for_update(), pk=params["requirement_id"]
-            )
-        bindings = {
-            "requirement_id": params["requirement_id"],
-            "requirement_version": req["version"],
-            "requirement_status": req["status"],
-            "pm_id": params["pm_id"],
-            "parent_id": params.get("parent_id"),
-        }
-        impact = {
-            "action": command_id,
-            "requirement_id": params["requirement_id"],
-            "project_name": params["project_name"],
-            "pm_id": params["pm_id"],
-            "purpose": params["purpose"],
-        }
-        return SensitivePreview(canonical, bindings, impact)
 
     if command_id == "project.member-permissions.update":
         project_id = params["project_id"]
@@ -1097,9 +1102,11 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
 
     if command_id == "trial.correction":
         trial_id = params["trial_id"]
-        query = ProjectTrial.objects.select_for_update() if lock else ProjectTrial.objects
-        trial = get_object_or_404(query, pk=trial_id)
+        trial = get_object_or_404(ProjectTrial, pk=trial_id)
         detail = services.trial_detail(actor, trial.project_id)
+        if lock:
+            get_object_or_404(ProjectTrial.objects.select_for_update(), pk=trial_id)
+            detail = services.trial_detail(actor, trial.project_id)
         if detail["version"] != params["version"]:
             raise HttpError(409, "试标版本已过期")
         bindings = {
@@ -1116,28 +1123,7 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
             "project_id": trial.project_id,
             "from_result": detail["result"],
             "to_result": params["result"],
-            "reason": params.get("correction_reason", ""),
-        }
-        return SensitivePreview(canonical, bindings, impact)
-
-    if command_id == "quotation.signing.confirm":
-        quote_id = params["id"]
-        if lock:
-            get_object_or_404(ProjectQuote.objects.select_for_update(), pk=quote_id)
-        detail = services.quotation_detail(actor, quote_id)
-        if detail["version"] != params["version"]:
-            raise HttpError(409, "报价版本已过期")
-        bindings = {
-            "result_reference": {"id": quote_id},
-            "id": quote_id,
-            "version": detail["version"],
-            "status": detail["status"],
-        }
-        impact = {
-            "action": command_id,
-            "id": quote_id,
-            "project_id": detail["project_id"],
-            "signing_confirmation_result": params.get("signing_confirmation_result"),
+            "reason": params.get("reason", ""),
         }
         return SensitivePreview(canonical, bindings, impact)
 
@@ -1170,9 +1156,10 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
 
     if command_id == "quotation.amendment.withdraw":
         amendment_id = params["id"]
+        detail = services.quotation_amendment_detail(actor, amendment_id)
         if lock:
             get_object_or_404(QuotationAmendment.objects.select_for_update(), pk=amendment_id)
-        detail = services.quotation_amendment_detail(actor, amendment_id)
+            detail = services.quotation_amendment_detail(actor, amendment_id)
         if detail["version"] != params["version"]:
             raise HttpError(409, "报价变更版本已过期")
         bindings = {
@@ -1192,10 +1179,13 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
 
     if command_id == "quotation.adjustment.resolve":
         adjustment_id = params["id"]
+        context = services.quotation_adjustment_resolution_context(actor, adjustment_id)
         if lock:
             get_object_or_404(QuotationAdjustment.objects.select_for_update(), pk=adjustment_id)
-        context = services.quotation_adjustment_resolution_context(actor, adjustment_id)
+            context = services.quotation_adjustment_resolution_context(actor, adjustment_id)
         adj = context["adjustment"]
+        if not adj.get("can_resolve"):
+            raise HttpError(403, "当前无权处置报价差额调整")
         if adj["version"] != params["version"]:
             raise HttpError(409, "报价调整版本已过期")
         bindings = {
@@ -1203,7 +1193,9 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
             "id": adjustment_id,
             "version": adj["version"],
             "status": adj["status"],
-            "remaining_amount": str(adj.get("remaining_amount")),
+            "invoice_difference": str(adj.get("invoice_difference")),
+            "receipt_difference": str(adj.get("receipt_difference")),
+            "max_outgoing_amount": str(context.get("max_outgoing_amount")),
         }
         impact = {
             "action": command_id,
@@ -1217,9 +1209,10 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
 
     if command_id == "acceptance.tax-correction.create":
         acceptance_id = params["id"]
+        detail = services.acceptance_detail(actor, acceptance_id)
         if lock:
             get_object_or_404(AcceptanceBatch.objects.select_for_update(), pk=acceptance_id)
-        detail = services.acceptance_detail(actor, acceptance_id)
+            detail = services.acceptance_detail(actor, acceptance_id)
         if detail["version"] != params["version"]:
             raise HttpError(409, "验收单版本已过期")
         bindings = {
@@ -1240,33 +1233,20 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
         }
         return SensitivePreview(canonical, bindings, impact)
 
-    if command_id == "acceptance.group.approve":
-        item_facts = []
-        for item in params["items"]:
-            acc_id = item["acceptance_id"]
-            if lock:
-                get_object_or_404(AcceptanceBatch.objects.select_for_update(), pk=acc_id)
-            detail = services.acceptance_detail(actor, acc_id)
-            if detail["version"] != item["version"]:
-                raise HttpError(409, f"验收单 {acc_id} 版本已过期")
-            item_facts.append(
-                {
-                    "acceptance_id": acc_id,
-                    "version": detail["version"],
-                    "status": detail["status"],
-                    "amount": str(detail["amount"]),
-                }
-            )
-        bindings = {"items": item_facts}
-        impact = {
-            "action": command_id,
-            "acceptance_ids": [item["acceptance_id"] for item in params["items"]],
-            "item_count": len(params["items"]),
-            "reason": params.get("reason", ""),
-        }
-        return SensitivePreview(canonical, bindings, impact)
-
     raise ValueError(f"Unknown project-extra sensitive command: {command_id}")
+
+
+def sensitive_prepare(actor, command_id: str, params: dict):
+    if command_id == "project.signing.update":
+        from .use_cases.file_references import prepare_file_reference
+
+        return prepare_file_reference(
+            actor,
+            params["signing_file_id"],
+            project_id=params["project_id"],
+            purpose="SIGNING",
+        )
+    return None
 
 
 def sensitive_authorize_plan(actor, command_id: str, params: dict, bindings: dict, impact: dict):
@@ -1279,10 +1259,6 @@ def sensitive_execute(actor, command_id: str, params: dict, *, key: str, prepare
     from . import services
 
     data = dict(params)
-    if command_id == "project.create":
-        data["idempotency_key"] = _derived_key(command_id, key)
-        result = services.create_project(actor, data)
-        return {"id": result["project_id"]}, result
     if command_id == "project.member-permissions.update":
         project_id = data.pop("project_id")
         result = services.update_project_member_permissions(actor, project_id, data)
@@ -1294,7 +1270,7 @@ def sensitive_execute(actor, command_id: str, params: dict, *, key: str, prepare
     if command_id == "project.signing.update":
         project_id = data.pop("project_id")
         data["idempotency_key"] = _derived_key(command_id, key)
-        result = services.update_project_signing(actor, project_id, data)
+        result = services.update_project_signing(actor, project_id, data, prepared=prepared)
         return {"project_id": project_id}, result
     if command_id == "application.force-withdraw":
         app_id = data.pop("id")

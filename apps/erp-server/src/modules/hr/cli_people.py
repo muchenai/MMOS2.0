@@ -19,6 +19,7 @@ from erp_server.cli_helpers import (
     list_output,
     paged_output,
     read_spec,
+    rehydrate_params,
     strict_input_from,
     to_json_safe,
     with_pagination,
@@ -561,6 +562,7 @@ _SENSITIVE_SPECS: tuple[OperationSpec, ...] = (
         group="hr",
         title_zh="批量回填人员飞书源附件归档",
         confirmation_mode="session",
+        async_mode="job",
     ),
     write_spec(
         "hr.person.feishu-employment.sync",
@@ -583,6 +585,7 @@ _SENSITIVE_SPECS: tuple[OperationSpec, ...] = (
         group="hr",
         title_zh="批量回填工作经历摘要",
         confirmation_mode="session",
+        async_mode="job",
     ),
     write_spec(
         "hr.personnel-change.release",
@@ -598,7 +601,104 @@ _SENSITIVE_SPECS: tuple[OperationSpec, ...] = (
 )
 
 SPECS: tuple[OperationSpec, ...] = _READ_SPECS + _DOWNLOAD_SPECS + _WRITE_SPECS + _SENSITIVE_SPECS
+SPECS_BY_ID = {spec.command_id: spec for spec in SPECS}
 COMMAND_IDS = frozenset(spec.command_id for spec in SPECS)
+
+_REDACTED_DOSSIER_FIELDS = (
+    "phone",
+    "address",
+    "emergency_name",
+    "emergency_relationship",
+    "emergency_phone",
+    "birthday",
+    "resume_supplement",
+    "identity_type",
+    "identity_number",
+)
+
+_SENSITIVE_FEISHU_SOURCE_TOKENS = (
+    "薪",
+    "工资",
+    "salary",
+    "银行",
+    "卡号",
+    "bank",
+    "账户",
+    "身份证",
+    "证件",
+    "identity",
+    "id_card",
+    "手机",
+    "电话",
+    "phone",
+    "地址",
+    "住址",
+    "address",
+    "紧急",
+    "emergency",
+    "简历",
+    "resume",
+)
+
+
+def _sanitize_feishu_source(source):
+    if source is None:
+        return None
+    data = source.model_dump(mode="python") if hasattr(source, "model_dump") else dict(source)
+    fields = data.get("fields")
+    if isinstance(fields, list):
+        sanitized = []
+        for field in fields:
+            f = field.model_dump(mode="python") if hasattr(field, "model_dump") else dict(field)
+            haystack = f"{f.get('name', '')} {f.get('field_id', '')}".lower()
+            if any(tok in haystack for tok in _SENSITIVE_FEISHU_SOURCE_TOKENS):
+                f["value"] = None
+                f["redacted"] = True
+            sanitized.append(f)
+        data["fields"] = sanitized
+    return data
+
+
+def _sanitize_person_detail(detail):
+    """Strip bank accounts, plaintext IDs, contacts, resume & salary from hr:person:read."""
+    data = detail.model_dump(mode="python") if hasattr(detail, "model_dump") else dict(detail)
+    benefits = data.get("benefits")
+    if benefits is not None:
+        b = (
+            benefits.model_dump(mode="python")
+            if hasattr(benefits, "model_dump")
+            else dict(benefits)
+        )
+        b["bank"] = None
+        b["bank_accounts"] = None
+        data["benefits"] = b
+    dossier = data.get("dossier")
+    if dossier is not None:
+        d = dossier.model_dump(mode="python") if hasattr(dossier, "model_dump") else dict(dossier)
+        values = d.get("values")
+        if values is not None:
+            v = values.model_dump(mode="python") if hasattr(values, "model_dump") else dict(values)
+            for key in _REDACTED_DOSSIER_FIELDS:
+                if key in v:
+                    v[key] = None
+            d["values"] = v
+        data["dossier"] = d
+    if data.get("feishu_source") is not None:
+        data["feishu_source"] = _sanitize_feishu_source(data["feishu_source"])
+    return data
+
+
+def _authorize_bulk_sync(actor, command_id: str, params: dict | None = None):
+    from . import services
+
+    if command_id == "hr.person.feishu-employment.sync":
+        services.require_employment_sync_admin(actor)
+        return
+    if command_id == "hr.work-experience.backfill":
+        kind = (params or {}).get("kind", "person")
+        services._require_global_hr_backfill(actor, kind=kind)
+        return
+    services._require_global_hr_backfill(actor, kind="person")
 
 
 def _parse_month(month: str) -> date:
@@ -621,7 +721,7 @@ def handle_read(actor, command_id: str, params: dict):
     if command_id == "hr.person.list":
         return with_pagination(services.people_page(actor, **params), params)
     if command_id == "hr.person.get":
-        return services.person_detail(actor, params["person_id"])
+        return _sanitize_person_detail(services.person_detail(actor, params["person_id"]))
     if command_id == "hr.people-dashboard.get":
         return services.people_dashboard(actor, PeopleDashboardQuery.model_validate(params))
     if command_id == "hr.people-dashboard.details":
@@ -656,7 +756,8 @@ def handle_read(actor, command_id: str, params: dict):
         return services.historical_assignments(actor, params["person_id"])
     if command_id == "hr.person.historical-assignments.options":
         body = {k: v for k, v in params.items() if k != "person_id"}
-        return services.historical_assignment_options(actor, params["person_id"], **body)
+        items = services.historical_assignment_options(actor, params["person_id"], **body)
+        return {"items": items, "count": len(items)}
     if command_id == "hr.person.monthly-cost-label.get":
         return services.person_monthly_cost_label(actor, params["person_id"], month=params["month"])
     if command_id == "hr.person.onboarding-work-locations":
@@ -721,7 +822,7 @@ def handle_write(actor, command_id: str, params: dict):
         out = services.refresh_personal_attendance(actor, params["person_id"], selected)
         return {"person_id": params["person_id"], "month": selected.strftime("%Y-%m")}, out
     if command_id == "hr.person.feishu-source.refresh":
-        out = services.refresh_personnel_source(actor, params["person_id"])
+        out = _sanitize_feishu_source(services.refresh_personnel_source(actor, params["person_id"]))
         # Never persist Feishu source PII fields inside CommandExecution.result_reference
         return {"person_id": params["person_id"]}, out
     raise ValueError(f"Unknown hr people write: {command_id}")
@@ -742,24 +843,33 @@ def handle_write_result(actor, command_id: str, reference: dict):
             else getattr(detail, "feishu_source", None)
         )
         if source is not None:
-            return source
-        return services.refresh_personnel_source(actor, reference["person_id"])
+            return _sanitize_feishu_source(source)
+        raise HttpError(404, "飞书源资料快照暂不可用")
     raise ValueError(f"Unknown hr people write result: {command_id}")
 
 
 def handle_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = False):
     from . import services
 
+    params = rehydrate_params(SPECS_BY_ID[command_id].input_schema, params)
     if command_id in {"hr.person.create", "hr.person.update"}:
         if services.business_permissions_enabled():
             raise PermissionDenied
         if command_id == "hr.person.update":
-            services.person_detail(actor, params["person_id"])
+            detail = services.person_detail(actor, params["person_id"])
             target_id = str(params["person_id"])
             summary = f"直接修改人员 #{params['person_id']}（仅旧权限模式）"
+            updated_at = (
+                detail.get("updated_at")
+                if isinstance(detail, dict)
+                else getattr(detail, "updated_at", None)
+            )
+            bindings = {"person_id": params["person_id"], "updated_at": to_json_safe(updated_at)}
         else:
+            services.require_people_admin(actor, "edit_person")
             target_id = "new"
             summary = "直接新建人员主档（仅旧权限模式）"
+            bindings = {"person_id": None}
         impact = {
             "command_id": command_id,
             "person_id": params.get("person_id"),
@@ -771,7 +881,7 @@ def handle_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool
             impact=impact,
             target_type="person",
             target_id=target_id,
-            bindings={"person_id": params.get("person_id")},
+            bindings=bindings,
         )
     if command_id == "hr.historical-person.apply":
         services.historical_person_options(actor)
@@ -792,12 +902,20 @@ def handle_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool
     if command_id == "hr.person.assignments.submit":
         pid = params["person_id"]
         services.assignment_history(actor, pid)
+        detail = services.person_detail(actor, pid)
+        assignment_version = (
+            detail.get("assignment_version")
+            if isinstance(detail, dict)
+            else getattr(detail, "assignment_version", None)
+        )
         impact = {
             "command_id": command_id,
             "person_id": pid,
-            "organization_id": params.get("organization_id"),
+            "company_id": params.get("company_id"),
+            "department_id": params.get("department_id"),
             "position_id": params.get("position_id"),
-            "effective_from": str(params.get("effective_from", "")),
+            "manager_id": params.get("manager_id"),
+            "expected_version": params.get("expected_version"),
         }
         return build_sensitive_preview(
             params,
@@ -805,7 +923,7 @@ def handle_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool
             impact=impact,
             target_type="person_assignment",
             target_id=str(pid),
-            bindings={"person_id": pid},
+            bindings={"person_id": pid, "assignment_version": assignment_version},
         )
     if command_id == "hr.person.historical-assignments.save":
         pid = params["person_id"]
@@ -826,12 +944,17 @@ def handle_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool
         )
     if command_id == "hr.person.monthly-cost-label.save":
         pid = params["person_id"]
-        services.person_monthly_cost_label(actor, pid, month=params["month"])
+        current = services.person_monthly_cost_label(actor, pid, month=params["month"])
+        current_version = (
+            current.get("version")
+            if isinstance(current, dict)
+            else getattr(current, "version", None)
+        )
         impact = {
             "command_id": command_id,
             "person_id": pid,
             "month": str(params["month"]),
-            "cost_label": params.get("cost_label"),
+            "label": params.get("label"),
         }
         return build_sensitive_preview(
             params,
@@ -839,7 +962,11 @@ def handle_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool
             impact=impact,
             target_type="monthly_cost_label",
             target_id=f"{pid}:{params['month']}",
-            bindings={"person_id": pid, "month": str(params["month"])},
+            bindings={
+                "person_id": pid,
+                "month": str(params["month"]),
+                "version": current_version,
+            },
         )
     if command_id in {
         "hr.person.feishu-source.sync",
@@ -847,7 +974,7 @@ def handle_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool
         "hr.person.feishu-employment.sync",
         "hr.work-experience.backfill",
     }:
-        services.people_page(actor, limit=1)
+        _authorize_bulk_sync(actor, command_id, params)
         impact = {
             "command_id": command_id,
             "kind": params.get("kind"),
@@ -867,17 +994,18 @@ def handle_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool
             impact=impact,
             target_type="hr_bulk_sync",
             target_id=command_id,
-            bindings={"command_id": command_id},
+            bindings={"command_id": command_id, "kind": params.get("kind")},
         )
     if command_id == "hr.personnel-change.release":
         cid = params["change_id"]
         detail = services.personnel_change_detail(actor, cid)
+        status = (
+            detail.get("status") if isinstance(detail, dict) else getattr(detail, "status", None)
+        )
         impact = {
             "command_id": command_id,
             "change_id": cid,
-            "current_status": detail.get("status")
-            if isinstance(detail, dict)
-            else getattr(detail, "status", None),
+            "current_status": status,
         }
         return build_sensitive_preview(
             params,
@@ -885,14 +1013,21 @@ def handle_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool
             impact=impact,
             target_type="personnel_change",
             target_id=str(cid),
-            bindings={"change_id": cid},
+            bindings={"change_id": cid, "status": status},
         )
     raise ValueError(f"Unknown hr people sensitive preview: {command_id}")
+
+
+def handle_sensitive_authorize_plan(
+    actor, command_id: str, params: dict, bindings: dict, impact: dict
+):
+    return handle_sensitive_preview(actor, command_id, params, lock=False)
 
 
 def handle_sensitive_execute(actor, command_id: str, params: dict, *, key: str, prepared=None):
     from . import services
 
+    params = rehydrate_params(SPECS_BY_ID[command_id].input_schema, params)
     if command_id == "hr.person.create":
         if services.business_permissions_enabled():
             raise PermissionDenied
@@ -968,7 +1103,7 @@ def handle_sensitive_execute(actor, command_id: str, params: dict, *, key: str, 
             page_size=params.get("page_size", 200),
             max_pages=params.get("max_pages", 5),
         )
-        return {"snapshot": to_json_safe(out)}, out
+        return {"kind": params["kind"], "snapshot": to_json_safe(out)}, out
     if command_id == "hr.personnel-change.release":
         body = {k: v for k, v in params.items() if k != "change_id"}
         change = services.release_past_change(actor, params["change_id"], **body)
@@ -1002,7 +1137,7 @@ def handle_sensitive_result(actor, command_id: str, reference: dict):
         "hr.person.feishu-employment.sync",
         "hr.work-experience.backfill",
     }:
-        services.people_page(actor, limit=1)
+        _authorize_bulk_sync(actor, command_id, reference)
         return reference["snapshot"]
     if command_id == "hr.personnel-change.release":
         return services.personnel_change_detail(actor, reference["change_id"])

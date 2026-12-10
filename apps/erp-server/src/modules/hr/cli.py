@@ -31,7 +31,7 @@ def cli_download_command(actor, command_id: str, params: dict):
     return _owner(command_id).handle_download(actor, command_id, params)
 
 
-def cli_upload_command(
+def cli_upload_command_with_reference(
     actor,
     command_id: str,
     params: dict,
@@ -43,8 +43,40 @@ def cli_upload_command(
     request_id,
 ):
     if command_id in cli_onboarding_contracts.COMMAND_IDS:
-        return cli_onboarding_contracts.handle_upload(actor, command_id, params, upload=upload)
+        return cli_onboarding_contracts.handle_upload_with_reference(
+            actor, command_id, params, upload=upload
+        )
     raise ValueError(f"Unknown hr upload command: {command_id}")
+
+
+def cli_upload_result_from_reference(actor, command_id: str, reference: dict):
+    if command_id in cli_onboarding_contracts.COMMAND_IDS:
+        return cli_onboarding_contracts.handle_upload_result(actor, command_id, reference)
+    raise ValueError(f"Unknown hr upload result command: {command_id}")
+
+
+def cli_upload_command(
+    actor,
+    command_id: str,
+    params: dict,
+    *,
+    idempotency_key: str,
+    operation_revision: str,
+    upload,
+    grant_id,
+    request_id,
+):
+    _, out = cli_upload_command_with_reference(
+        actor,
+        command_id,
+        params,
+        idempotency_key=idempotency_key,
+        operation_revision=operation_revision,
+        upload=upload,
+        grant_id=grant_id,
+        request_id=request_id,
+    )
+    return out
 
 
 def cli_upload_command_result(actor, command_id: str, idempotency_key: str):
@@ -67,6 +99,14 @@ def cli_write_result(actor, command_id: str, reference: dict):
 
 def cli_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = False):
     return _owner(command_id).handle_sensitive_preview(actor, command_id, params, lock=lock)
+
+
+def cli_sensitive_authorize_plan(
+    actor, command_id: str, params: dict, bindings: dict, impact: dict
+):
+    return _owner(command_id).handle_sensitive_authorize_plan(
+        actor, command_id, params, bindings, impact
+    )
 
 
 def cli_sensitive_prepare(actor, command_id: str, params: dict):

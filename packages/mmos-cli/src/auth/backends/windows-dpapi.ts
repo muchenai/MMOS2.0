@@ -1,7 +1,7 @@
 import { mkdir, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { CliError } from '../../runtime/output.js';
-import { atomicJson, readJson } from '../../runtime/profile.js';
+import { atomicJson, MISSING, readJson } from '../../runtime/profile.js';
 import { defaultCommandRunner, type CommandRunner, type CredentialBackend } from './types.js';
 
 export class WindowsDpapiBackend implements CredentialBackend {
@@ -38,9 +38,10 @@ export class WindowsDpapiBackend implements CredentialBackend {
   }
 
   async load(): Promise<string | null> {
-    const stored = await readJson<{ version: number; ciphertext: string } | null>(this.location, null);
-    if (!stored) return null;
-    if (stored.version !== 1 || typeof stored.ciphertext !== 'string') {
+    const raw = await readJson<unknown>(this.location, MISSING);
+    if (raw === MISSING) return null;
+    const stored = raw as { version?: unknown; ciphertext?: unknown } | null;
+    if (!stored || typeof stored !== 'object' || Array.isArray(stored) || stored.version !== 1 || typeof stored.ciphertext !== 'string') {
       throw new CliError('SECURE_STORE_FAILED', 6);
     }
     try {

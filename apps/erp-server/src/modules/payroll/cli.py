@@ -2,19 +2,20 @@
 
 from __future__ import annotations
 
-import uuid
 from uuid import UUID
 
-from django.db import transaction
+from django.core.exceptions import PermissionDenied
 from ninja.errors import HttpError
 from pydantic import Field
 
 from erp_server.business import NonEmpty, StrictSchema
 from erp_server.cli_helpers import (
+    derived_uuid,
     facts_digest,
     paged_output,
     read_spec,
     strict_input_from,
+    to_json_safe,
     upload_spec,
     with_pagination,
     write_spec,
@@ -48,11 +49,10 @@ from .schemas import (
 )
 
 _PREFIX = "/api/v1/payroll/"
-_PAYROLL_UUID_NS = uuid.UUID("c2d8a4b2-5e39-4a8e-9b7a-7d98e6a31024")
 
 
 def _derived_uuid(command_id: str, actor_id: int, key: str) -> UUID:
-    return uuid.uuid5(_PAYROLL_UUID_NS, f"{command_id}:{actor_id}:{key}")
+    return derived_uuid(command_id, actor_id, key)
 
 
 # ---------------------------------------------------------------------------
@@ -172,7 +172,7 @@ _UPLOAD_SPECS: tuple[OperationSpec, ...] = (
         group="payroll",
         title_zh="上传岗位成本导入源文件",
         file_field="file",
-        max_bytes=10_000_000,
+        max_bytes=1_048_576,
     ),
 )
 
@@ -271,7 +271,7 @@ def cli_read(actor, command_id: str, params: dict):
     raise ValueError(f"Unknown payroll read command: {command_id}")
 
 
-def cli_upload_command(
+def cli_upload_command_with_reference(
     actor,
     command_id: str,
     params: dict,
@@ -285,12 +285,53 @@ def cli_upload_command(
     from . import services
 
     if command_id == "payroll.position-cost.import.upload":
-        return services.upload_position_cost_import_file(actor, upload)
+        out = services.upload_position_cost_import_file(actor, upload, durable=False)
+        return {"snapshot": to_json_safe(out)}, out
     raise ValueError(f"Unknown payroll upload command: {command_id}")
 
 
-def cli_upload_command_result(actor, command_id: str, idempotency_key: str):
+def cli_upload_result_from_reference(actor, command_id: str, reference: dict):
+    from .use_cases.position_cost_access import authorize
+    from .use_cases.position_cost_projection import require_cost_input
+
     if command_id == "payroll.position-cost.import.upload":
+        authorize(actor, "payroll.view_position_costs", "payroll.import_position_costs")
+        require_cost_input(actor)
+        return reference["snapshot"]
+    raise ValueError(f"Unknown payroll upload lookup: {command_id}")
+
+
+def cli_upload_command(
+    actor,
+    command_id: str,
+    params: dict,
+    *,
+    idempotency_key: str,
+    operation_revision: str,
+    upload,
+    grant_id,
+    request_id,
+):
+    _, out = cli_upload_command_with_reference(
+        actor,
+        command_id,
+        params,
+        idempotency_key=idempotency_key,
+        operation_revision=operation_revision,
+        upload=upload,
+        grant_id=grant_id,
+        request_id=request_id,
+    )
+    return out
+
+
+def cli_upload_command_result(actor, command_id: str, idempotency_key: str):
+    from .use_cases.position_cost_access import authorize
+    from .use_cases.position_cost_projection import require_cost_input
+
+    if command_id == "payroll.position-cost.import.upload":
+        authorize(actor, "payroll.view_position_costs", "payroll.import_position_costs")
+        require_cost_input(actor)
         return {"status": "NOT_OBSERVED"}
     raise ValueError(f"Unknown payroll upload lookup: {command_id}")
 
@@ -321,9 +362,12 @@ def cli_write_result(actor, command_id: str, reference: dict):
 def cli_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = False):
     from . import services
     from .use_cases.position_cost_access import authorize
+    from .use_cases.position_cost_projection import require_cost_input
 
     spec = SPECS_BY_ID[command_id]
-    canonical = spec.input_schema.model_validate(params).model_dump(mode="json")
+    validated = spec.input_schema.model_validate(params)
+    canonical = validated.model_dump(mode="json", exclude_unset=True)
+    typed = validated.model_dump()
 
     if lock:
         lock_structure_mutation()
@@ -331,8 +375,6 @@ def cli_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = 
     if command_id == "payroll.cost-grade-rates.update":
         current = services.cost_grade_rates(actor, canonical["month"])
         if not current["can_edit"]:
-            from django.core.exceptions import PermissionDenied
-
             raise PermissionDenied
         match = next(
             (item for item in current["items"] if item["label"] == canonical["label"]), None
@@ -352,20 +394,36 @@ def cli_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = 
                 "action": command_id,
                 "name": canonical["label"],
                 "month": canonical["month"],
-                "daily_rate": canonical["daily_rate"],
+                "expected_version": canonical["expected_version"],
             },
         )
 
     if command_id == "payroll.position-cost.create":
         authorize(actor, "payroll.view_position_costs", "payroll.create_position_costs")
+        require_cost_input(actor)
+        existing = services.list_position_costs(
+            actor,
+            mode="history",
+            position_name=canonical["position_name"],
+            month=canonical["effective_month"],
+            offset=0,
+            limit=50,
+        )
+        existing_facts = [
+            {"id": item["id"], "version": item.get("version")} for item in existing["items"]
+        ]
         return SensitivePreview(
             canonical,
-            {"facts_digest": facts_digest(canonical)},
+            {
+                "position_name": canonical["position_name"],
+                "effective_month": canonical["effective_month"],
+                "facts_digest": facts_digest({"existing": existing_facts}),
+            },
             {
                 "action": command_id,
                 "name": canonical["position_name"],
                 "month": canonical["effective_month"],
-                "daily_cost": canonical["daily_cost"],
+                "existing_count": len(existing_facts),
             },
         )
 
@@ -388,23 +446,35 @@ def cli_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = 
 
     if command_id == "payroll.position-cost.import":
         authorize(actor, "payroll.view_position_costs", "payroll.import_position_costs")
+        require_cost_input(actor)
+        preview = services.import_position_costs(
+            actor,
+            content=typed["content"],
+            apply=False,
+            archive_id=typed.get("archive_id"),
+        )
+        if typed.get("apply") and typed.get("preview_digest") != preview["digest"]:
+            raise HttpError(409, "岗位成本导入预览已过期，请重新预览")
         return SensitivePreview(
             canonical,
             {
-                "apply": canonical["apply"],
+                "apply": bool(typed.get("apply", False)),
+                "preview_digest": preview["digest"],
+                "archive_id": canonical.get("archive_id"),
                 "facts_digest": facts_digest(
                     {
-                        "apply": canonical["apply"],
-                        "preview_digest": canonical.get("preview_digest"),
+                        "digest": preview["digest"],
+                        "total_count": preview["total_count"],
+                        "created_count": preview["created_count"],
                         "archive_id": canonical.get("archive_id"),
-                        "content_len": len(canonical["content"]),
                     }
                 ),
             },
             {
                 "action": command_id,
-                "apply": canonical["apply"],
+                "apply": bool(typed.get("apply", False)),
                 "archive_id": canonical.get("archive_id"),
+                "total_count": preview["total_count"],
             },
         )
 
@@ -416,16 +486,22 @@ def cli_sensitive_authorize_plan(
 ):
     from . import services
     from .use_cases.position_cost_access import authorize
+    from .use_cases.position_cost_projection import require_cost_input
 
     if command_id == "payroll.cost-grade-rates.update":
-        return services.cost_grade_rates(actor, params["month"])
+        current = services.cost_grade_rates(actor, params["month"])
+        if not current["can_edit"]:
+            raise PermissionDenied
+        return current
     if command_id == "payroll.position-cost.create":
         authorize(actor, "payroll.view_position_costs", "payroll.create_position_costs")
+        require_cost_input(actor)
         return {"ok": True}
     if command_id == "payroll.position-cost.batch.apply":
         return services.preview_position_cost_batch(actor, params["commands"])
     if command_id == "payroll.position-cost.import":
         authorize(actor, "payroll.view_position_costs", "payroll.import_position_costs")
+        require_cost_input(actor)
         return {"ok": True}
     raise ValueError(f"Unknown payroll authorize_plan: {command_id}")
 
@@ -434,7 +510,6 @@ def cli_sensitive_prepare(actor, command_id: str, params: dict):
     return None
 
 
-@transaction.atomic
 def cli_sensitive_execute(actor, command_id: str, params: dict, *, key: str, prepared):
     from . import services
 
@@ -453,11 +528,12 @@ def cli_sensitive_execute(actor, command_id: str, params: dict, *, key: str, pre
             "effective_month": data["effective_month"],
         }, out
     if command_id == "payroll.position-cost.batch.apply":
+        operations = sorted({cmd["operation"] for cmd in data["commands"]})
         data["idempotency_key"] = _derived_uuid(command_id, actor.pk, key)
         out = services.apply_position_cost_batch(actor, **data)
-        return {"snapshot": out}, out
+        return {"operations": operations, "snapshot": out}, out
     if command_id == "payroll.position-cost.import":
-        out = services.import_position_costs(actor, **data)
+        out = services.import_position_costs(actor, **data, durable=False)
         return {"snapshot": out}, out
     raise ValueError(f"Unknown payroll sensitive execute: {command_id}")
 
@@ -465,9 +541,13 @@ def cli_sensitive_execute(actor, command_id: str, params: dict, *, key: str, pre
 def cli_sensitive_result(actor, command_id: str, reference: dict):
     from . import services
     from .use_cases.position_cost_access import authorize
+    from .use_cases.position_cost_projection import require_cost_input
 
     if command_id == "payroll.cost-grade-rates.update":
-        return services.cost_grade_rates(actor, reference["month"])
+        current = services.cost_grade_rates(actor, reference["month"])
+        if not current["can_edit"]:
+            raise PermissionDenied
+        return current
     if command_id == "payroll.position-cost.create":
         page = services.list_position_costs(
             actor,
@@ -482,9 +562,17 @@ def cli_sensitive_result(actor, command_id: str, reference: dict):
                 return item
         raise HttpError(404, "未找到岗位成本记录")
     if command_id == "payroll.position-cost.batch.apply":
-        authorize(actor, "payroll.view_position_costs", "payroll.change_position_costs")
+        op_perm = {
+            "CREATE": "payroll.create_position_costs",
+            "UPDATE": "payroll.change_position_costs",
+            "DELETE": "payroll.delete_position_costs",
+        }
+        ops = reference.get("operations") or ["UPDATE"]
+        codes = ["payroll.view_position_costs", *(op_perm[op] for op in ops if op in op_perm)]
+        authorize(actor, *dict.fromkeys(codes))
         return reference["snapshot"]
     if command_id == "payroll.position-cost.import":
         authorize(actor, "payroll.view_position_costs", "payroll.import_position_costs")
+        require_cost_input(actor)
         return reference["snapshot"]
     raise ValueError(f"Unknown payroll sensitive result: {command_id}")

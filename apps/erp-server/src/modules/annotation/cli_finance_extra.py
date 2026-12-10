@@ -1020,7 +1020,7 @@ _UPLOAD_SPECS: tuple[OperationSpec, ...] = (
         group="settlement",
         title_zh="上传并解析银行对账单预览",
         file_field="file",
-        max_bytes=20_000_000,
+        max_bytes=10_485_760,
     ),
 )
 
@@ -1831,6 +1831,8 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
                 raise HttpError(422, "零金额申请请确认无需开票")
             if app.invoices.filter(status="ISSUED").exists():
                 raise HttpError(409, "该申请已登记有效发票")
+            if not members:
+                raise HttpError(409, "开票申请缺少有效验收分项")
             project_id = members[0].batch.project_id
             inspect_file_reference(
                 actor, canonical["invoice_file_id"], project_id=project_id, write=False
@@ -1896,12 +1898,15 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
                 "version": account.version,
                 "facts_digest": facts_digest(state),
             },
-            {"action": command_id, **canonical},
+            {
+                "action": command_id,
+                **{k: v for k, v in canonical.items() if k != "account_number"},
+            },
         )
 
     # 3. Assign cash journal entry bank account
     if command_id == "cash-journal.bank-account.assign":
-        require_bank_action(actor, "attribute")
+        require_bank_action(actor, "match")
         if lock:
             _lock_cash_and_structure()
         entry, snap = _cash_entry_snapshot(canonical["entry_id"], lock=lock)
@@ -2079,7 +2084,7 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
         }:
             authorize_cash(actor, write=True, lock=lock, operation="allocate")
         elif command_id == "cash-journal.refund":
-            require_cash_action(actor, "refund_cash_entry")
+            authorize_cash(actor, write=True, lock=lock, operation="create")
         elif command_id == "cash-journal.correct":
             require_cash_action(actor, "correct_cash_entry")
         else:
@@ -2095,12 +2100,18 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
             )
             if not alloc.is_active:
                 raise HttpError(409, "原业务关联已失效，请刷新")
+        extra_bindings = (
+            {"preview_token_digest": facts_digest(canonical.get("preview_token", ""))}
+            if command_id == "cash-journal.review.confirm"
+            else {}
+        )
         return SensitivePreview(
             canonical,
             {
                 "entry_id": entry.pk,
                 "version": entry.version,
                 "facts_digest": facts_digest(snap),
+                **extra_bindings,
             },
             {
                 "action": command_id,
@@ -2205,8 +2216,11 @@ def sensitive_authorize_plan(actor, command_id: str, params: dict, bindings: dic
     }:
         transfer_access(actor)
         return {"ok": True}
-    if command_id in {"bank-import.confirm", "bank-import.cancel"}:
+    if command_id == "bank-import.confirm":
         return services.bank_import_detail(actor, params["batch_id"])
+    if command_id == "bank-import.cancel":
+        require_bank_action(actor, "cancel")
+        return {"batch_id": params["batch_id"]}
     if command_id in {"expense-loan-offset.create", "expense-loan-offset.reverse"}:
         return services.expense_loan_offset_detail(actor, params["expense_id"])
     require_bank_action(actor, "view")
@@ -2344,8 +2358,9 @@ def sensitive_execute(actor, command_id: str, params: dict, *, key: str, prepare
 
 def sensitive_result(actor, command_id: str, reference: dict):
     from . import services
-    from .models import BankReconciliation, BankTransfer, BankTransferIntent
-    from .use_cases.banking.balances import _reconciliation_out
+    from .models import BankImportBatch, BankReconciliation, BankTransfer, BankTransferIntent
+    from .use_cases.banking.access import require_bank_action
+    from .use_cases.banking.balances import reconciliation_out
     from .use_cases.banking.transfers import intent_out, transfer_access, transfer_out
 
     if command_id in {
@@ -2359,13 +2374,13 @@ def sensitive_result(actor, command_id: str, reference: dict):
     if command_id in {"bank-account.update", "bank-account.opening"}:
         return services.bank_account(actor, reference["account_id"])
     if command_id == "bank-account.reconciliations.create":
-        services.require_bank_action(actor, "view")
+        require_bank_action(actor, "view")
         row = get_object_or_404(
             BankReconciliation.objects.select_related("account"),
             pk=reference["reconciliation_id"],
             account_id=reference["account_id"],
         )
-        return _reconciliation_out(actor, row)
+        return reconciliation_out(actor, row)
     if command_id in {
         "cash-journal.bank-account.assign",
         "cash-journal.create",
@@ -2387,8 +2402,16 @@ def sensitive_result(actor, command_id: str, reference: dict):
             pk=reference["intent_id"],
         )
         return intent_out(row, fields)
-    if command_id in {"bank-import.confirm", "bank-import.cancel"}:
+    if command_id == "bank-import.confirm":
         return services.bank_import_detail(actor, reference["batch_id"])
+    if command_id == "bank-import.cancel":
+        from .use_cases.bank_imports.service import batch_out
+
+        require_bank_action(actor, "cancel")
+        batch = get_object_or_404(
+            BankImportBatch.objects.select_related("account__bank"), pk=reference["batch_id"]
+        )
+        return batch_out(actor, batch)
     if command_id in {"expense-loan-offset.create", "expense-loan-offset.reverse"}:
         return services.expense_loan_offset_detail(actor, reference["expense_id"])
     raise ValueError(f"Unknown finance-extra sensitive result: {command_id}")

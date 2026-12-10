@@ -395,7 +395,7 @@ def cli_read(actor, command_id, params):
             "PROJECT_OUTPUT_BACKFILL",
             "PM_MONTH_ATTENDANCE",
             "HR_CONTRACT_RENEWAL",
-            "HR_RECRUITMENT_REQUEST",
+            "RECRUITMENT_REQUEST",
             "HR_PROJECT_TRAINING",
         }
         if data["type"] not in known:

@@ -2,22 +2,29 @@
 
 from __future__ import annotations
 
+from django.conf import settings
+from django.db.models import Q
+from django.shortcuts import get_object_or_404
 from ninja import Schema
+from ninja.errors import HttpError
 from pydantic import Field
 
 from erp_server.business import PositiveId, StrictSchema
 from erp_server.cli_helpers import (
-    EmptyInput,
     build_sensitive_preview,
+    facts_digest,
     list_output,
     paged_output,
     read_spec,
+    rehydrate_params,
     strict_input_from,
     to_json_safe,
     with_pagination,
     write_spec,
 )
 from erp_server.command_contracts import OperationSpec
+from modules.hr.models import Person
+from modules.organization.services import lock_structure_mutation
 
 from .authorization_schemas import (
     AuthorizationChange,
@@ -69,10 +76,19 @@ class PersonLinkOptions(Schema):
     items: list[PersonLinkOption]
 
 
+class AuthorizationStateInput(StrictSchema):
+    include_legacy: bool = True
+    include_events: bool = True
+
+
 class SearchPageInput(StrictSchema):
     search: str = Field(default="", max_length=200)
-    offset: int = Field(default=0, ge=0)
+    offset: int = Field(default=0, ge=0, le=100000)
     limit: int = Field(default=50, ge=1, le=100)
+
+
+class AuthorizationEventsInput(SearchPageInput):
+    role_id: PositiveId | None = None
 
 
 class PersonIdInput(StrictSchema):
@@ -107,7 +123,7 @@ _READ_SPECS: tuple[OperationSpec, ...] = (
     read_spec(
         "iam.authorization.state",
         "iam:authorization:read",
-        EmptyInput,
+        AuthorizationStateInput,
         AuthorizationState,
         f"GET {_PREFIX}authorization/state",
         domain="iam",
@@ -116,7 +132,7 @@ _READ_SPECS: tuple[OperationSpec, ...] = (
     ),
     read_spec(
         "iam.authorization.preview",
-        "iam:authorization:read",
+        "iam:authorization:preview",
         AuthorizationPreviewCliInput,
         AuthorizationPreview,
         f"POST {_PREFIX}authorization/preview",
@@ -126,7 +142,7 @@ _READ_SPECS: tuple[OperationSpec, ...] = (
     ),
     read_spec(
         "iam.authorization.delete-preview",
-        "iam:authorization:read",
+        "iam:authorization:preview",
         AuthorizationDeletePreviewCliInput,
         AuthorizationPreview,
         f"POST {_PREFIX}authorization/delete-preview",
@@ -148,7 +164,7 @@ _READ_SPECS: tuple[OperationSpec, ...] = (
     read_spec(
         "iam.authorization.events",
         "iam:authorization:read",
-        SearchPageInput,
+        AuthorizationEventsInput,
         paged_output(AuthorizationEventPage),
         f"GET {_PREFIX}authorization/events",
         domain="iam",
@@ -280,7 +296,11 @@ def cli_read(actor, command_id: str, params: dict):
     from . import services
 
     if command_id == "iam.authorization.state":
-        return services.authorization_state(actor)
+        return services.authorization_state(
+            actor,
+            include_legacy=params.get("include_legacy", True),
+            include_events=params.get("include_events", True),
+        )
     if command_id == "iam.authorization.preview":
         return services.authorization_preview(actor, params)
     if command_id == "iam.authorization.delete-preview":
@@ -302,6 +322,7 @@ def cli_read(actor, command_id: str, params: dict):
                 params.get("search", ""),
                 params.get("offset", 0),
                 params.get("limit", 50),
+                role_id=params.get("role_id"),
             ),
             params,
         )
@@ -360,55 +381,148 @@ def cli_read(actor, command_id: str, params: dict):
 
 def cli_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = False):
     from . import services
+    from .models import FeishuIdentity, LoginGrant, User, UserPersonLink
+    from .use_cases.authorization import require as require_authz
+    from .use_cases.person_links import require_link_admin
 
     if command_id == "iam.authorization.save":
-        state = services.authorization_state(actor)
+        require_authz(actor, write=True)
+        typed = rehydrate_params(AuthorizationSaveCliInput, params)
+        state = services.authorization_state(actor, include_legacy=False, include_events=False)
+        revision = state.get("revision") if isinstance(state, dict) else None
+        kind = typed.get("kind", "")
+        target_id = typed.get("id")
         impact = {
             "command_id": command_id,
-            "current_revision": state.get("revision") if isinstance(state, dict) else None,
-            "expected_revision": params.get("expected_revision"),
+            "kind": kind,
+            "id": target_id,
+            "name": typed.get("name", ""),
+            "current_revision": revision,
+            "reason": typed.get("reason", ""),
         }
         return build_sensitive_preview(
             params,
-            summary="发布保存权限配置变更",
+            summary=f"发布保存权限配置变更（{kind}{f' #{target_id}' if target_id else ''}）",
             impact=impact,
             target_type="iam_authorization",
-            target_id="global",
+            target_id=str(target_id or "global"),
+            bindings={
+                "revision": revision,
+                "kind": kind,
+                "id": target_id,
+                "token_digest": facts_digest(typed.get("preview_token", "")),
+            },
         )
     if command_id == "iam.authorization.delete":
-        state = services.authorization_state(actor)
+        require_authz(actor, write=True)
+        typed = rehydrate_params(AuthorizationDeleteCliInput, params)
+        state = services.authorization_state(actor, include_legacy=False, include_events=False)
+        revision = state.get("revision") if isinstance(state, dict) else None
+        target_kind = typed["kind"]
+        target_id = typed["id"]
         impact = {
             "command_id": command_id,
-            "current_revision": state.get("revision") if isinstance(state, dict) else None,
-            "expected_revision": params.get("expected_revision"),
-            "target_kind": params.get("target_kind"),
-            "target_id": params.get("target_id"),
+            "kind": target_kind,
+            "id": target_id,
+            "current_revision": revision,
+            "reason": typed.get("reason", ""),
         }
-        target_kind = params.get("target_kind", "")
-        target_id = params.get("target_id", "")
         return build_sensitive_preview(
             params,
             summary=f"删除权限对象（{target_kind} #{target_id}）",
             impact=impact,
             target_type="iam_authorization_delete",
-            target_id=str(target_id),
+            target_id=f"{target_kind}:{target_id}",
+            bindings={
+                "revision": revision,
+                "kind": target_kind,
+                "id": target_id,
+                "token_digest": facts_digest(typed.get("preview_token", "")),
+            },
         )
     if command_id == "iam.person-link.create":
-        services.user_options(actor, limit=1)
+        require_link_admin(actor)
+        user_id = params["user_id"]
+        person_id = params["person_id"]
+        if lock:
+            lock_structure_mutation()
+            grant = get_object_or_404(LoginGrant.objects.select_for_update(), user_id=user_id)
+            user = get_object_or_404(User.objects.select_for_update(no_key=True), pk=user_id)
+            person = get_object_or_404(Person.objects.select_for_update(), pk=person_id)
+        else:
+            grant = get_object_or_404(LoginGrant, user_id=user_id)
+            user = get_object_or_404(User, pk=user_id)
+            person = get_object_or_404(Person, pk=person_id)
+        identities = FeishuIdentity.objects.filter(
+            user=user, is_active=True, app_id=settings.FEISHU_CLIENT_ID
+        )
+        if (
+            not user.is_active
+            or user.is_integration_principal
+            or user.integration_authorities.exists()
+            or not grant.is_active
+            or person.status != "ACTIVE"
+            or person.person_type != "INTERNAL"
+            or not person.employee_no
+            or person.employee_no != grant.employee_no
+            or grant.tenant_key not in settings.FEISHU_ALLOWED_TENANT_KEYS
+            or not identities.exists()
+            or identities.exclude(
+                tenant_key=grant.tenant_key, employee_no=person.employee_no
+            ).exists()
+        ):
+            raise HttpError(409, "人员与有效飞书身份及登录授权不一致")
+        existing = UserPersonLink.objects.filter(Q(user=user) | Q(person=person)).first()
+        if existing and not (existing.user_id == user_id and existing.person_id == person_id):
+            raise HttpError(409, "用户或人员已经关联，不允许覆盖")
         impact = {
             "command_id": command_id,
-            "user_id": params["user_id"],
-            "person_id": params["person_id"],
+            "user_id": user_id,
+            "person_id": person_id,
+            "employee_no": person.employee_no,
+            "person_name": person.name,
+            "display_name": grant.display_name,
+            "tenant_key": grant.tenant_key,
         }
+        live_facts = {
+            "user_id": user_id,
+            "person_id": person_id,
+            "user_active": user.is_active,
+            "grant_active": grant.is_active,
+            "employee_no": person.employee_no,
+            "tenant_key": grant.tenant_key,
+            "person_status": person.status,
+            "existing_link_id": existing.pk if existing else None,
+            "identity_ids": sorted(identities.values_list("pk", flat=True)),
+        }
+        summary = (
+            f"绑定登录账号 #{user_id}（{grant.display_name}）"
+            f"到人员 #{person_id}（{person.name} / {person.employee_no}）"
+        )
         return build_sensitive_preview(
             params,
-            summary=f"绑定登录账号 #{params['user_id']} 到人员 #{params['person_id']}",
+            summary=summary,
             impact=impact,
             target_type="user_person_link",
-            target_id=f"{params['user_id']}:{params['person_id']}",
-            bindings={"user_id": params["user_id"], "person_id": params["person_id"]},
+            target_id=f"{user_id}:{person_id}",
+            bindings=live_facts,
         )
     raise ValueError(f"Unknown iam CLI sensitive preview: {command_id}")
+
+
+def cli_sensitive_authorize_plan(
+    actor, command_id: str, canonical_params: dict, bindings: dict, impact: dict
+):
+    from .use_cases.authorization import require as require_authz
+    from .use_cases.person_links import require_link_admin
+
+    if command_id in {"iam.authorization.save", "iam.authorization.delete"}:
+        require_authz(actor, write=True)
+        return
+    if command_id == "iam.person-link.create":
+        require_link_admin(actor)
+        return
+    raise ValueError(f"Unknown iam CLI sensitive plan authorization: {command_id}")
 
 
 def cli_sensitive_prepare(actor, command_id: str, params: dict):
@@ -419,10 +533,12 @@ def cli_sensitive_execute(actor, command_id: str, params: dict, *, key: str, pre
     from . import services
 
     if command_id == "iam.authorization.save":
-        out = services.authorization_save(actor, params)
+        typed = rehydrate_params(AuthorizationSaveCliInput, params)
+        out = services.authorization_save(actor, typed)
         return {"snapshot": to_json_safe(out)}, out
     if command_id == "iam.authorization.delete":
-        out = services.authorization_delete(actor, params)
+        typed = rehydrate_params(AuthorizationDeleteCliInput, params)
+        out = services.authorization_delete(actor, typed)
         return {"snapshot": to_json_safe(out)}, out
     if command_id == "iam.person-link.create":
         out = services.link_person(actor, user_id=params["user_id"], person_id=params["person_id"])
@@ -431,12 +547,13 @@ def cli_sensitive_execute(actor, command_id: str, params: dict, *, key: str, pre
 
 
 def cli_sensitive_result(actor, command_id: str, reference: dict):
-    from . import services
+    from .use_cases.authorization import require as require_authz
+    from .use_cases.person_links import require_link_admin
 
     if command_id in {"iam.authorization.save", "iam.authorization.delete"}:
-        services.authorization_state(actor)
+        require_authz(actor, write=True)
         return reference["snapshot"]
     if command_id == "iam.person-link.create":
-        services.user_options(actor, limit=1)
+        require_link_admin(actor)
         return {"user_id": reference["user_id"], "person_id": reference["person_id"]}
     raise ValueError(f"Unknown iam CLI sensitive result: {command_id}")

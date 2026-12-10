@@ -13,12 +13,17 @@ export interface Field {
   minimum?: number;
   maximum?: number;
   exclusiveMinimum?: number;
+  exclusiveMaximum?: number;
   maxLength?: number;
   minLength?: number;
   pattern?: string;
   format?: string;
   items?: Field;
   properties?: Record<string, Field>;
+  patternProperties?: Record<string, Field>;
+  propertyNames?: Field;
+  minProperties?: number;
+  maxProperties?: number;
   required?: string[];
   additionalProperties?: boolean | Field;
   minItems?: number;
@@ -180,11 +185,28 @@ function parameterType(field: Field, schema: CommandSpec['input_schema']): strin
   }
   return resolved.type;
 }
+function isValidIsoDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [y, m, d] = value.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+function matchesFormat(format: string | undefined, value: string): boolean {
+  if (!format) return true;
+  if (format === 'uuid') return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+  if (format === 'date') return isValidIsoDate(value);
+  if (format === 'date-time') {
+    if (!/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?$/i.test(value)) return false;
+    return isValidIsoDate(value.slice(0, 10)) && Number.isFinite(Date.parse(value));
+  }
+  if (format === 'time') return /^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})?$/i.test(value);
+  return true;
+}
 function matchesField(field: Field, value: unknown, schema: CommandSpec['input_schema']): boolean {
   const resolved = resolvedField(field, schema);
   if (resolved.allOf) return resolved.allOf.every(option => matchesField(option, value, schema));
   if (resolved.anyOf) return resolved.anyOf.some(option => matchesField(option, value, schema));
-  if (resolved.oneOf) return resolved.oneOf.some(option => matchesField(option, value, schema));
+  if (resolved.oneOf) return resolved.oneOf.filter(option => matchesField(option, value, schema)).length === 1;
   if (resolved.enum && !resolved.enum.includes(value)) return false;
   if (Object.hasOwn(resolved, 'const') && value !== resolved.const) return false;
   if (resolved.type === undefined) return true;
@@ -194,17 +216,37 @@ function matchesField(field: Field, value: unknown, schema: CommandSpec['input_s
     case 'integer': return Number.isSafeInteger(value) &&
       (resolved.minimum === undefined || (value as number) >= resolved.minimum) &&
       (resolved.maximum === undefined || (value as number) <= resolved.maximum) &&
-      (resolved.exclusiveMinimum === undefined || (value as number) > resolved.exclusiveMinimum);
+      (resolved.exclusiveMinimum === undefined || (value as number) > resolved.exclusiveMinimum) &&
+      (resolved.exclusiveMaximum === undefined || (value as number) < resolved.exclusiveMaximum);
     case 'number': return typeof value === 'number' && Number.isFinite(value) &&
-      (resolved.minimum === undefined || value >= resolved.minimum) && (resolved.maximum === undefined || value <= resolved.maximum) &&
-      (resolved.exclusiveMinimum === undefined || value > resolved.exclusiveMinimum);
+      (resolved.minimum === undefined || value >= resolved.minimum) &&
+      (resolved.maximum === undefined || value <= resolved.maximum) &&
+      (resolved.exclusiveMinimum === undefined || value > resolved.exclusiveMinimum) &&
+      (resolved.exclusiveMaximum === undefined || value < resolved.exclusiveMaximum);
     case 'array': return Array.isArray(value) && (resolved.minItems === undefined || value.length >= resolved.minItems) &&
       (resolved.maxItems === undefined || value.length <= resolved.maxItems) && value.every(item => !resolved.items || matchesField(resolved.items, item, schema));
     case 'object': {
       if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
       const object = value as Record<string, unknown>;
-      return (resolved.required ?? []).every(key => Object.hasOwn(object, key)) && Object.entries(object).every(([key, item]) => {
-        if (resolved.properties?.[key]) return matchesField(resolved.properties[key], item, schema);
+      const entries = Object.entries(object);
+      if (resolved.minProperties !== undefined && entries.length < resolved.minProperties) return false;
+      if (resolved.maxProperties !== undefined && entries.length > resolved.maxProperties) return false;
+      return (resolved.required ?? []).every(key => Object.hasOwn(object, key)) && entries.every(([key, item]) => {
+        if (resolved.propertyNames && !matchesField(resolved.propertyNames, key, schema)) return false;
+        let matchedKnown = false;
+        if (resolved.properties && Object.hasOwn(resolved.properties, key)) {
+          matchedKnown = true;
+          if (!matchesField(resolved.properties[key], item, schema)) return false;
+        }
+        if (resolved.patternProperties) {
+          for (const [pattern, patternField] of Object.entries(resolved.patternProperties)) {
+            if (new RegExp(pattern).test(key)) {
+              matchedKnown = true;
+              if (!matchesField(patternField, item, schema)) return false;
+            }
+          }
+        }
+        if (matchedKnown) return true;
         if (resolved.additionalProperties === false) return false;
         if (resolved.additionalProperties && typeof resolved.additionalProperties === 'object') {
           return matchesField(resolved.additionalProperties, item, schema);
@@ -214,7 +256,7 @@ function matchesField(field: Field, value: unknown, schema: CommandSpec['input_s
     }
     case 'string': return typeof value === 'string' && (resolved.maxLength === undefined || value.length <= resolved.maxLength) &&
       (resolved.minLength === undefined || value.length >= resolved.minLength) && (!resolved.pattern || new RegExp(resolved.pattern).test(value)) &&
-      (resolved.format !== 'uuid' || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value));
+      matchesFormat(resolved.format, value);
     default: throw new CliError('UNSUPPORTED_SCHEMA', 6);
   }
 }
@@ -226,8 +268,8 @@ export function validateParams(id: string, params: unknown): asserts params is R
     if (!Object.hasOwn(object, required)) throw new CliError('MISSING_PARAMETER', 2, `Required parameter ${required}`);
   }
   for (const [key, value] of Object.entries(object)) {
+    if (!Object.hasOwn(schema.properties, key)) throw new CliError('UNKNOWN_PARAMETER', 2, `Unknown parameter ${key}`);
     const field = schema.properties[key];
-    if (!field) throw new CliError('UNKNOWN_PARAMETER', 2, `Unknown parameter ${key}`);
     if (!matchesField(field, value, schema)) throw new CliError('INVALID_PARAMETER', 2, `Invalid parameter ${key}`);
   }
 }
@@ -259,7 +301,7 @@ function extractLeadingPath(argv: string[]): { path: string[]; hasHelp: boolean;
     }
     if (globalBooleanFlags.has(name)) continue;
     if (globalValueFlags.has(name)) {
-      if (!argv[i + 1] || argv[i + 1].startsWith('--')) break;
+      if (argv[i + 1] === undefined || argv[i + 1].startsWith('--')) break;
       i++;
       continue;
     }
@@ -270,7 +312,7 @@ function extractLeadingPath(argv: string[]): { path: string[]; hasHelp: boolean;
 
 function findOptionValue(argv: string[], optionName: string): string | undefined {
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === `--${optionName}` && argv[i + 1] && !argv[i + 1].startsWith('--')) return argv[i + 1];
+    if (argv[i] === `--${optionName}` && argv[i + 1] !== undefined && !argv[i + 1].startsWith('--')) return argv[i + 1];
   }
   return undefined;
 }
@@ -281,8 +323,8 @@ function buildFlagKinds(path: string[], spec?: CommandSpec): Map<string, FlagKin
     ['format', 'value'],
     ['json', 'boolean'],
     ['help', 'boolean'],
-    ['version', 'boolean'],
   ]);
+  if (path.length === 0) kinds.set('version', 'boolean');
   if (spec) {
     kinds.set('data', 'value');
     kinds.set('dry-run', 'boolean');
@@ -367,7 +409,7 @@ export function parseCommand(argv: string[]): Parsed {
     if (hasTopLevelVersion) flags.version = true;
     for (let i = 0; i < argv.length; i++) {
       if (argv[i] === '--json') flags.json = true;
-      else if (argv[i] === '--format' && argv[i + 1] && !argv[i + 1].startsWith('--')) flags.format = argv[++i];
+      else if (argv[i] === '--format' && argv[i + 1] !== undefined && !argv[i + 1].startsWith('--')) flags.format = argv[++i];
     }
     const format = String(flags.format ?? 'json');
     if (!['json', 'table'].includes(format) || (flags.json && flags.format)) throw new CliError('INVALID_FORMAT');
@@ -405,7 +447,7 @@ export function parseCommand(argv: string[]): Parsed {
     } else if (kind === 'schema-boolean') {
       const value = argv[i + 1];
       flags[name] = value === 'true' || value === 'false' ? argv[++i] === 'true' : true;
-    } else if (argv[i + 1] && !argv[i + 1].startsWith('--')) {
+    } else if (argv[i + 1] !== undefined && !argv[i + 1].startsWith('--')) {
       flags[name] = argv[++i];
     } else {
       throw new CliError('INVALID_FLAG', 2, `Invalid flag ${name}`);
@@ -446,7 +488,12 @@ export function parseCommand(argv: string[]): Parsed {
     }
     if (active.risk === 'write') allowed.push('idempotency-key');
     if (isDownloadSpec(active)) allowed.push('output', 'overwrite');
-    if (active.domain_idempotency_key && flags['idempotency-key'] !== undefined) {
+    if (
+      active.domain_idempotency_key &&
+      active.domain_idempotency_key.mapping === 'identity' &&
+      Object.hasOwn(properties, active.domain_idempotency_key.parameter) &&
+      flags['idempotency-key'] !== undefined
+    ) {
       const domainKey = active.domain_idempotency_key.parameter;
       params[domainKey] = flags['idempotency-key'];
     }

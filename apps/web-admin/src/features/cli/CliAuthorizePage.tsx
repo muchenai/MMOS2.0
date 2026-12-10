@@ -16,7 +16,11 @@ import {
 interface Props { user: { display_name: string; employee_no: string }; requestId: string; navigate?: (path: string) => void }
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function CliAuthorizePage({ user, requestId, navigate }: Props) {
+export function CliAuthorizePage(props: Props) {
+  return <CliAuthorizePageContent key={props.requestId} {...props} />;
+}
+
+function CliAuthorizePageContent({ user, requestId, navigate }: Props) {
   const validId = uuid.test(requestId);
   const [device, setDevice] = useState<DeviceInfo>();
   const [scopes, setScopes] = useState<string[]>([]);
@@ -36,7 +40,12 @@ export function CliAuthorizePage({ user, requestId, navigate }: Props) {
       if (controller.signal.aborted) return;
       if (!response.ok || !data?.ok || !data.data) throw new Error(cliFailure(failure ?? data));
       setDevice(data.data); setScopes(data.data.scopes); setError(''); setChecked(false); setSearch('');
-    }).catch(() => { if (!controller.signal.aborted) setError('无法读取授权请求，请检查登录状态后重试。'); });
+    }).catch(cause => {
+      if (!controller.signal.aborted) {
+        const message = cliErrorMessage(cause);
+        setError(message ? `无法读取授权请求：${message}` : '无法读取授权请求，请检查登录状态后重试。');
+      }
+    });
     return () => controller.abort();
   }, [requestId, validId, retry]);
 
@@ -45,7 +54,7 @@ export function CliAuthorizePage({ user, requestId, navigate }: Props) {
     return () => window.clearInterval(timer);
   }, []);
 
-  const expired = device && Date.parse(device.expires_at) <= now;
+  const expired = device && (!Number.isFinite(Date.parse(device.expires_at)) || Date.parse(device.expires_at) <= now);
   const pending = device?.status === 'PENDING' && !expired;
 
   const { details, unknownScopes } = useMemo(
@@ -92,6 +101,7 @@ export function CliAuthorizePage({ user, requestId, navigate }: Props) {
   }
 
   async function decide(approved: boolean) {
+    if (busy || !pending) return;
     setBusy(true); setError('');
     try {
       const { data, error: failure, response } = await erpApi.POST('/api/v1/iam/cli/device-requests/{device_id}/consent', {

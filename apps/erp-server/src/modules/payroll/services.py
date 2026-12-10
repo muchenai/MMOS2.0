@@ -178,6 +178,12 @@ from .cli import (  # noqa: E402
     cli_upload_command_result as cli_upload_command_result,
 )
 from .cli import (  # noqa: E402
+    cli_upload_command_with_reference as cli_upload_command_with_reference,
+)
+from .cli import (  # noqa: E402
+    cli_upload_result_from_reference as cli_upload_result_from_reference,
+)
+from .cli import (  # noqa: E402
     cli_write as cli_write,
 )
 from .cli import (  # noqa: E402
@@ -191,6 +197,8 @@ __all__ += [
     "cli_write_result",
     "cli_upload_command",
     "cli_upload_command_result",
+    "cli_upload_command_with_reference",
+    "cli_upload_result_from_reference",
     "cli_sensitive_preview",
     "cli_sensitive_authorize_plan",
     "cli_sensitive_prepare",

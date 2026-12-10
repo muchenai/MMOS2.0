@@ -53886,6 +53886,7 @@
         "type": "object"
       },
       "PositionCostQuery": {
+        "additionalProperties": false,
         "properties": {
           "limit": {
             "default": 20,

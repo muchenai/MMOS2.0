@@ -14,6 +14,7 @@ from erp_server.cli_helpers import (
     list_output,
     paged_output,
     read_spec,
+    rehydrate_params,
     strict_input_from,
     to_json_safe,
     with_pagination,
@@ -492,16 +493,6 @@ _READ_SPECS: tuple[OperationSpec, ...] = (
         title_zh="查看飞书外出审批详情",
     ),
     read_spec(
-        "integration.feishu.outing-approvals.preview",
-        "integration:feishu:outing:read",
-        OutingDraftCliInput,
-        OutingPreview,
-        f"POST {_PREFIX}outing-approvals/preview",
-        domain="integration",
-        group="integration",
-        title_zh="预览本地外出审批表单",
-    ),
-    read_spec(
         "integration.feishu.outing-approvals.requests.list",
         "integration:feishu:outing:read",
         EmptyInput,
@@ -533,6 +524,7 @@ _WRITE_SPECS: tuple[OperationSpec, ...] = (
         domain="integration",
         group="integration",
         title_zh="发起飞书通讯录同步预览批次",
+        async_mode="job",
     ),
     write_spec(
         "integration.feishu.directory.items.decide",
@@ -586,16 +578,6 @@ _WRITE_SPECS: tuple[OperationSpec, ...] = (
         title_zh="同步拉取飞书人事审批记录",
     ),
     write_spec(
-        "integration.feishu.approval-execution.retry",
-        "integration:feishu:approval:write",
-        ApprovalExecRetryCliInput,
-        ApprovalExecutionRetryResult,
-        f"POST {_PREFIX}approval-execution/instances/{{instance_code}}/retry",
-        domain="integration",
-        group="integration",
-        title_zh="重试飞书人事审批执行实例",
-    ),
-    write_spec(
         "integration.feishu.outing-approvals.sync",
         "integration:feishu:outing:write",
         EmptyInput,
@@ -614,16 +596,7 @@ _WRITE_SPECS: tuple[OperationSpec, ...] = (
         domain="integration",
         group="integration",
         title_zh="重试读取单条外出审批详情",
-    ),
-    write_spec(
-        "integration.feishu.outing-approvals.local-submissions.create",
-        "integration:feishu:outing:write",
-        OutingSubmitCliInput,
-        OutingReceipt,
-        f"POST {_PREFIX}outing-approvals/local-submissions",
-        domain="integration",
-        group="integration",
-        title_zh="提交本地外出审批记录",
+        async_mode="job",
     ),
     write_spec(
         "integration.feishu.outing-approvals.requests.refresh",
@@ -638,6 +611,18 @@ _WRITE_SPECS: tuple[OperationSpec, ...] = (
 )
 
 _SENSITIVE_SPECS: tuple[OperationSpec, ...] = (
+    write_spec(
+        "integration.feishu.approval-execution.retry",
+        "integration:feishu:approval:write",
+        ApprovalExecRetryCliInput,
+        ApprovalExecutionRetryResult,
+        f"POST {_PREFIX}approval-execution/instances/{{instance_code}}/retry",
+        domain="integration",
+        group="integration",
+        title_zh="重试飞书人事审批执行实例",
+        confirmation_mode="session",
+        async_mode="job",
+    ),
     write_spec(
         "integration.feishu.mappings.person.save",
         "integration:feishu:manage",
@@ -692,6 +677,7 @@ _SENSITIVE_SPECS: tuple[OperationSpec, ...] = (
         group="integration",
         title_zh="确认落库飞书通讯录同步批次",
         confirmation_mode="session",
+        async_mode="job",
     ),
     write_spec(
         "integration.feishu.directory.accounts.confirm",
@@ -726,6 +712,7 @@ _SENSITIVE_SPECS: tuple[OperationSpec, ...] = (
         group="integration",
         title_zh="批量回填历史飞书考勤审批记录",
         confirmation_mode="session",
+        async_mode="job",
     ),
     write_spec(
         "integration.feishu.approval-execution.configs.save",
@@ -748,6 +735,7 @@ _SENSITIVE_SPECS: tuple[OperationSpec, ...] = (
         group="integration",
         title_zh="提交正式飞书外出审批申请",
         confirmation_mode="session",
+        async_mode="job",
     ),
 )
 
@@ -767,9 +755,46 @@ _DISABLED_SPECS: tuple[OperationSpec, ...] = (
         reason_code="DEPRECATED_PROTOCOL",
         reason="旧按 open_id 裁决协议已永久停用，请改用 integration.feishu.directory.items.decide",
     ),
+    OperationSpec(
+        "integration.feishu.outing-approvals.preview",
+        ("integration", "feishu", "outing-approvals", "preview"),
+        "integration:feishu:outing:read",
+        OutingDraftCliInput,
+        OutingPreview,
+        f"POST {_PREFIX}outing-approvals/preview",
+        domain="integration",
+        group="integration",
+        title_zh="预览本地外出审批表单（仅本地模拟调试）",
+        risk="read",
+        availability="not_enabled",
+        reason_code="LOCAL_DEBUG_ONLY",
+        reason=(
+            "该命令仅用于本地模拟测试环境，"
+            "生产 CLI 请使用 integration feishu outing-approvals requests preview"
+        ),
+    ),
+    OperationSpec(
+        "integration.feishu.outing-approvals.local-submissions.create",
+        ("integration", "feishu", "outing-approvals", "local-submissions", "create"),
+        "integration:feishu:outing:write",
+        OutingSubmitCliInput,
+        OutingReceipt,
+        f"POST {_PREFIX}outing-approvals/local-submissions",
+        domain="integration",
+        group="integration",
+        title_zh="提交本地外出审批记录（仅本地模拟调试）",
+        risk="write",
+        availability="not_enabled",
+        reason_code="LOCAL_DEBUG_ONLY",
+        reason=(
+            "该命令仅用于本地模拟测试环境，"
+            "生产 CLI 请使用 integration feishu outing-approvals requests submit"
+        ),
+    ),
 )
 
 SPECS: tuple[OperationSpec, ...] = _READ_SPECS + _WRITE_SPECS + _SENSITIVE_SPECS + _DISABLED_SPECS
+SPECS_BY_ID = {spec.command_id: spec for spec in SPECS}
 COMMAND_IDS = frozenset(spec.command_id for spec in SPECS)
 
 
@@ -909,19 +934,12 @@ def handle_write(actor, command_id: str, params: dict):
     if command_id == "integration.feishu.approvals.sync":
         out = services.sync_hr_approvals(actor)
         return {"snapshot": to_json_safe(out)}, out
-    if command_id == "integration.feishu.approval-execution.retry":
-        body = {k: v for k, v in params.items() if k != "instance_code"}
-        out = services.retry_approval_execution(actor, params["instance_code"], body)
-        return {"snapshot": to_json_safe(out)}, out
     if command_id == "integration.feishu.outing-approvals.sync":
         out = services.sync_outing_approvals(actor)
         return {"snapshot": to_json_safe(out)}, out
     if command_id == "integration.feishu.outing-approvals.retry-read":
         out = services.retry_outing_read(actor, params["record_id"])
         return {"record_id": params["record_id"], "snapshot": to_json_safe(out)}, out
-    if command_id == "integration.feishu.outing-approvals.local-submissions.create":
-        out = services.submit_outing(actor, params)
-        return {"snapshot": to_json_safe(out)}, out
     if command_id == "integration.feishu.outing-approvals.requests.refresh":
         out = services.refresh_outing_test(actor, params["request_id"], official=True)
         return {"snapshot": to_json_safe(out)}, out
@@ -945,15 +963,11 @@ def handle_write_result(actor, command_id: str, reference: dict):
     if command_id == "integration.feishu.approvals.sync":
         services.approval_display_page(actor, limit=1)
         return reference["snapshot"]
-    if command_id == "integration.feishu.approval-execution.retry":
-        services.approval_execution_configurations(actor)
-        return reference["snapshot"]
     if command_id in {
         "integration.feishu.outing-approvals.sync",
-        "integration.feishu.outing-approvals.local-submissions.create",
         "integration.feishu.outing-approvals.requests.refresh",
     }:
-        services.outing_page(actor, limit=1)
+        services.outing_page(actor, offset=0, limit=1)
         return reference["snapshot"]
     if command_id == "integration.feishu.outing-approvals.retry-read":
         services.outing_detail(actor, reference["record_id"])
@@ -963,7 +977,25 @@ def handle_write_result(actor, command_id: str, reference: dict):
 
 def handle_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = False):
     from . import services
+    from .use_cases.outing_pilot import _submission_context
 
+    params = rehydrate_params(SPECS_BY_ID[command_id].input_schema, params)
+    if command_id == "integration.feishu.approval-execution.retry":
+        services.approval_execution_configurations(actor)
+        code = params["instance_code"]
+        impact = {
+            "command_id": command_id,
+            "instance_code": code,
+            "reason": params.get("reason", ""),
+        }
+        return build_sensitive_preview(
+            params,
+            summary=f"重试飞书人事审批自动执行实例 {code}",
+            impact=impact,
+            target_type="approval_execution_instance",
+            target_id=code,
+            bindings={"instance_code": code},
+        )
     if command_id in {
         "integration.feishu.mappings.person.save",
         "integration.feishu.mappings.department.save",
@@ -985,13 +1017,20 @@ def handle_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool
             impact=impact,
             target_type="feishu_mapping",
             target_id=str(params["config_id"]),
+            bindings={"config_id": params["config_id"]},
         )
     if command_id in {
         "integration.feishu.directory.batches.confirm",
         "integration.feishu.directory.accounts.confirm",
     }:
         bid = params["batch_id"]
-        services.directory_batch(actor, bid)
+        batch = services.directory_batch(actor, bid)
+        batch_version = (
+            batch.get("version") if isinstance(batch, dict) else getattr(batch, "version", None)
+        )
+        batch_status = (
+            batch.get("status") if isinstance(batch, dict) else getattr(batch, "status", None)
+        )
         impact = {
             "command_id": command_id,
             "batch_id": bid,
@@ -1009,10 +1048,17 @@ def handle_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool
             impact=impact,
             target_type="directory_batch",
             target_id=str(bid),
+            bindings={"batch_id": bid, "version": batch_version, "status": batch_status},
         )
     if command_id == "integration.feishu.person-links.preview.confirm":
         bid = params["batch_id"]
-        services.person_link_preview_detail(actor, bid)
+        batch = services.person_link_preview_detail(actor, bid)
+        batch_version = (
+            batch.get("version") if isinstance(batch, dict) else getattr(batch, "version", None)
+        )
+        batch_status = (
+            batch.get("status") if isinstance(batch, dict) else getattr(batch, "status", None)
+        )
         impact = {
             "command_id": command_id,
             "batch_id": bid,
@@ -1025,6 +1071,7 @@ def handle_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool
             impact=impact,
             target_type="person_link_batch",
             target_id=str(bid),
+            bindings={"batch_id": bid, "version": batch_version, "status": batch_status},
         )
     if command_id == "integration.feishu.approvals.attendance-backfill":
         services.approval_display_page(actor, limit=1)
@@ -1039,6 +1086,10 @@ def handle_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool
             impact=impact,
             target_type="attendance_approval_backfill",
             target_id=f"{params['start_date']}:{params['through_date']}",
+            bindings={
+                "start_date": str(params["start_date"]),
+                "through_date": str(params["through_date"]),
+            },
         )
     if command_id == "integration.feishu.approval-execution.configs.save":
         services.approval_execution_configurations(actor)
@@ -1055,9 +1106,10 @@ def handle_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool
             impact=impact,
             target_type="approval_execution_config",
             target_id=str(cid),
+            bindings={"config_id": cid},
         )
     if command_id == "integration.feishu.outing-approvals.requests.submit":
-        services.outing_test_requests(actor, official=True)
+        context = _submission_context(actor, official=True)
         impact = {
             "command_id": command_id,
             "outing_type": params["outing_type"],
@@ -1070,13 +1122,28 @@ def handle_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool
             impact=impact,
             target_type="official_outing_request",
             target_id=str(params["request_id"]),
+            bindings={
+                "request_id": str(params["request_id"]),
+                "context_hash": context[-1],
+            },
         )
     raise ValueError(f"Unknown integration feishu sensitive preview: {command_id}")
+
+
+def handle_sensitive_authorize_plan(
+    actor, command_id: str, params: dict, bindings: dict, impact: dict
+):
+    return handle_sensitive_preview(actor, command_id, params, lock=False)
 
 
 def handle_sensitive_execute(actor, command_id: str, params: dict, *, key: str, prepared=None):
     from . import services
 
+    params = rehydrate_params(SPECS_BY_ID[command_id].input_schema, params)
+    if command_id == "integration.feishu.approval-execution.retry":
+        body = {k: v for k, v in params.items() if k != "instance_code"}
+        out = services.retry_approval_execution(actor, params["instance_code"], body)
+        return {"snapshot": to_json_safe(out)}, out
     if command_id == "integration.feishu.mappings.person.save":
         body = {k: v for k, v in params.items() if k not in {"config_id", "person_id"}}
         out = services.save_directory_mapping(
@@ -1130,8 +1197,14 @@ def handle_sensitive_execute(actor, command_id: str, params: dict, *, key: str, 
 
 
 def handle_sensitive_result(actor, command_id: str, reference: dict):
-    from . import services
+    from django.core.exceptions import PermissionDenied
 
+    from . import services
+    from .use_cases.outing_pilot import _context
+
+    if command_id == "integration.feishu.approval-execution.retry":
+        services.approval_execution_configurations(actor)
+        return reference["snapshot"]
     if command_id in {
         "integration.feishu.mappings.person.save",
         "integration.feishu.mappings.department.save",
@@ -1154,6 +1227,7 @@ def handle_sensitive_result(actor, command_id: str, reference: dict):
         services.approval_execution_configurations(actor)
         return reference["snapshot"]
     if command_id == "integration.feishu.outing-approvals.requests.submit":
-        services.outing_test_requests(actor, official=True)
+        if _context(actor, official=True) is None:
+            raise PermissionDenied
         return reference["snapshot"]
     raise ValueError(f"Unknown integration feishu sensitive result: {command_id}")

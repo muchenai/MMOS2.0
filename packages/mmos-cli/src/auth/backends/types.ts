@@ -47,17 +47,26 @@ export const defaultCommandRunner: CommandRunner = (command, args, options = {})
     let stderr = '';
     let settled = false;
     let timedOut = false;
+    let killTimer: ReturnType<typeof setTimeout> | undefined;
 
     const finish = (result: CommandResult) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      if (killTimer) clearTimeout(killTimer);
       resolve(result);
     };
 
     const timer = setTimeout(() => {
       timedOut = true;
-      child.kill();
+      try { child.kill('SIGTERM'); } catch { /* ignore */ }
+      killTimer = setTimeout(() => {
+        try { child.kill('SIGKILL'); } catch { /* ignore */ }
+        child.stdout.destroy();
+        child.stderr.destroy();
+        child.stdin.destroy();
+        finish({ code: null, stdout, stderr, errorCode: 'ETIMEDOUT' });
+      }, 500);
     }, timeoutMs);
 
     child.stdout.setEncoding('utf8').on('data', chunk => { stdout += chunk; });

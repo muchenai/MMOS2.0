@@ -17,6 +17,7 @@ from erp_server.cli_helpers import (
     list_output,
     paged_output,
     read_spec,
+    rehydrate_params,
     strict_input_from,
     to_json_safe,
     with_pagination,
@@ -424,16 +425,6 @@ _READ_SPECS: tuple[OperationSpec, ...] = (
         title_zh="分页查询入职办理台账",
     ),
     read_spec(
-        "hr.onboarding.registration-options",
-        "hr:onboarding:read",
-        OnboardingRegistrationOptionsInput,
-        RegistrationOptionsOut,
-        f"GET {_PREFIX}onboarding-samples/{{onboarding_id}}/registration-options",
-        domain="hr",
-        group="hr",
-        title_zh="查询入职登记可选项",
-    ),
-    read_spec(
         "hr.onboarding.anomalies.list",
         "hr:onboarding:read",
         OnboardingIdInput,
@@ -637,65 +628,65 @@ _DOWNLOAD_SPECS: tuple[OperationSpec, ...] = (
     OperationSpec(
         "hr.onboarding-contract.pdf",
         ("hr", "onboarding-contract", "pdf"),
-        "hr:contract:read",
+        "hr:contract:original:read",
         OnboardingIdInput,
         BinaryDownloadOut,
         f"GET {_PREFIX}onboarding-contract-samples/{{onboarding_id}}/pdf",
         domain="hr",
         group="hr",
-        title_zh="下载入职合同原件 PDF",
+        title_zh="下载入职合同原件 PDF（敏感）",
         transport="download",
         binary_spec={"max_bytes": 50_000_000},
     ),
     OperationSpec(
         "hr.onboarding-contract.export",
         ("hr", "onboarding-contract", "export"),
-        "hr:contract:read",
+        "hr:contract:original:read",
         OnboardingContractExportCliInput,
         BinaryDownloadOut,
         f"POST {_PREFIX}onboarding-contract-samples/export",
         domain="hr",
         group="hr",
-        title_zh="批量导出入职合同 ZIP",
+        title_zh="批量导出入职合同 ZIP（敏感）",
         transport="export",
         binary_spec={"max_bytes": 100_000_000},
     ),
     OperationSpec(
         "hr.historical-contract.pdf",
         ("hr", "historical-contract", "pdf"),
-        "hr:contract:read",
+        "hr:contract:original:read",
         HistoricalContractPdfInput,
         BinaryDownloadOut,
         f"GET {_PREFIX}historical-contracts/{{contract_id}}/pdf",
         domain="hr",
         group="hr",
-        title_zh="下载历史合同原件 PDF",
+        title_zh="下载历史合同原件 PDF（敏感）",
         transport="download",
         binary_spec={"max_bytes": 50_000_000},
     ),
     OperationSpec(
         "hr.historical-contract.export",
         ("hr", "historical-contract", "export"),
-        "hr:contract:read",
+        "hr:contract:original:read",
         HistoricalContractExportCliInput,
         BinaryDownloadOut,
         f"POST {_PREFIX}historical-contracts/export",
         domain="hr",
         group="hr",
-        title_zh="批量导出历史合同 ZIP",
+        title_zh="批量导出历史合同 ZIP（敏感）",
         transport="export",
         binary_spec={"max_bytes": 100_000_000},
     ),
     OperationSpec(
         "hr.renewal.pdf",
         ("hr", "renewal", "pdf"),
-        "hr:renewal:read",
+        "hr:renewal:original:read",
         RenewalPdfInput,
         BinaryDownloadOut,
         f"GET {_PREFIX}contract-renewals/{{renewal_id}}/pdf",
         domain="hr",
         group="hr",
-        title_zh="下载续签合同原件 PDF",
+        title_zh="下载续签合同原件 PDF（敏感）",
         transport="download",
         binary_spec={"max_bytes": 50_000_000},
     ),
@@ -784,17 +775,6 @@ _WRITE_SPECS: tuple[OperationSpec, ...] = (
         title_zh="处置入职异常",
     ),
     write_spec(
-        "hr.onboarding.company-account.request",
-        "hr:onboarding:write",
-        OnboardingIdInput,
-        CompanyAccountRequestOut,
-        f"POST {_PREFIX}onboarding-cases/{{onboarding_id}}/company-account",
-        domain="hr",
-        group="hr",
-        title_zh="发起入职公司账号申请（异步）",
-        async_mode="job",
-    ),
-    write_spec(
         "hr.onboarding.preparation.save",
         "hr:onboarding:write",
         OnboardingPrepSaveCliInput,
@@ -813,16 +793,6 @@ _WRITE_SPECS: tuple[OperationSpec, ...] = (
         domain="hr",
         group="hr",
         title_zh="保存入职工作地点草稿",
-    ),
-    write_spec(
-        "hr.onboarding-material.offer-sources.sync",
-        "hr:onboarding-material:write",
-        EmptyInput,
-        OnboardingOfferSourceSyncOut,
-        f"POST {_PREFIX}onboarding-materials/offer-sources/sync",
-        domain="hr",
-        group="hr",
-        title_zh="同步入职材料 Offer 源表",
     ),
     write_spec(
         "hr.onboarding-material.offer-sources.link",
@@ -885,16 +855,6 @@ _WRITE_SPECS: tuple[OperationSpec, ...] = (
         title_zh="更正入职材料学历信息",
     ),
     write_spec(
-        "hr.onboarding-material.profile-corrections.create",
-        "hr:onboarding-material:write",
-        ProfileCorrectionCliInput,
-        ContactCorrectionReceipt,
-        f"POST {_PREFIX}onboarding-materials/{{intake_id}}/profile-corrections/{{category}}",
-        domain="hr",
-        group="hr",
-        title_zh="更正入职材料档案分类字段",
-    ),
-    write_spec(
         "hr.renewal.discover",
         "hr:renewal:write",
         EmptyInput,
@@ -913,19 +873,43 @@ _WRITE_SPECS: tuple[OperationSpec, ...] = (
         domain="hr",
         group="hr",
         title_zh="指派合同续签确认人",
+        async_mode="job",
     ),
 )
 
 _SENSITIVE_SPECS: tuple[OperationSpec, ...] = (
     write_spec(
-        "hr.onboarding.register",
-        "hr:onboarding:register",
-        OnboardingRegisterCliInput,
-        LocalOnboardingRegistrationResult,
-        f"POST {_PREFIX}onboarding-samples/{{onboarding_id}}/register",
+        "hr.onboarding.company-account.request",
+        "hr:onboarding:write",
+        OnboardingIdInput,
+        CompanyAccountRequestOut,
+        f"POST {_PREFIX}onboarding-cases/{{onboarding_id}}/company-account",
         domain="hr",
         group="hr",
-        title_zh="办理正式入职登记建档",
+        title_zh="发起入职公司账号申请（异步）",
+        confirmation_mode="session",
+        async_mode="job",
+    ),
+    write_spec(
+        "hr.onboarding-material.offer-sources.sync",
+        "hr:onboarding-material:write",
+        EmptyInput,
+        OnboardingOfferSourceSyncOut,
+        f"POST {_PREFIX}onboarding-materials/offer-sources/sync",
+        domain="hr",
+        group="hr",
+        title_zh="同步入职材料 Offer 源表",
+        confirmation_mode="session",
+    ),
+    write_spec(
+        "hr.onboarding-material.profile-corrections.create",
+        "hr:onboarding-material:write",
+        ProfileCorrectionCliInput,
+        ContactCorrectionReceipt,
+        f"POST {_PREFIX}onboarding-materials/{{intake_id}}/profile-corrections/{{category}}",
+        domain="hr",
+        group="hr",
+        title_zh="更正入职材料档案分类字段",
         confirmation_mode="session",
     ),
     write_spec(
@@ -1048,6 +1032,7 @@ _SENSITIVE_SPECS: tuple[OperationSpec, ...] = (
         group="hr",
         title_zh="发起或管理续签电子签署",
         confirmation_mode="session",
+        async_mode="job",
     ),
     write_spec(
         "hr.renewal.transfer-to-hr",
@@ -1117,10 +1102,97 @@ _SENSITIVE_SPECS: tuple[OperationSpec, ...] = (
     ),
 )
 
-SPECS: tuple[OperationSpec, ...] = (
-    _READ_SPECS + _DOWNLOAD_SPECS + _UPLOAD_SPECS + _WRITE_SPECS + _SENSITIVE_SPECS
+_DISABLED_SPECS: tuple[OperationSpec, ...] = (
+    OperationSpec(
+        "hr.onboarding.registration-options",
+        ("hr", "onboarding", "registration-options"),
+        "hr:onboarding:read",
+        OnboardingRegistrationOptionsInput,
+        RegistrationOptionsOut,
+        f"GET {_PREFIX}onboarding-samples/{{onboarding_id}}/registration-options",
+        domain="hr",
+        group="hr",
+        title_zh="查询入职登记可选项（仅本地样本调试）",
+        risk="read",
+        availability="not_enabled",
+        reason_code="LOCAL_DEBUG_ONLY",
+        reason="该命令仅用于本地样本测试环境，生产 CLI 请使用 hr onboarding preparation options",
+    ),
+    OperationSpec(
+        "hr.onboarding.register",
+        ("hr", "onboarding", "register"),
+        "hr:onboarding:register",
+        OnboardingRegisterCliInput,
+        LocalOnboardingRegistrationResult,
+        f"POST {_PREFIX}onboarding-samples/{{onboarding_id}}/register",
+        domain="hr",
+        group="hr",
+        title_zh="办理正式入职登记建档（仅本地样本调试）",
+        risk="write",
+        availability="not_enabled",
+        reason_code="LOCAL_DEBUG_ONLY",
+        reason="该命令仅用于本地样本测试环境，生产 CLI 不开放",
+        confirmation_mode="session",
+    ),
 )
+
+SPECS: tuple[OperationSpec, ...] = (
+    _READ_SPECS
+    + _DOWNLOAD_SPECS
+    + _UPLOAD_SPECS
+    + _WRITE_SPECS
+    + _SENSITIVE_SPECS
+    + _DISABLED_SPECS
+)
+SPECS_BY_ID = {spec.command_id: spec for spec in SPECS}
 COMMAND_IDS = frozenset(spec.command_id for spec in SPECS)
+
+_SENSITIVE_RENEWAL_FIELD_TOKENS = ("salary", "薪", "工资", "银行", "卡号", "身份证", "证件")
+
+
+def _sanitize_renewal_detail(detail):
+    data = detail.model_dump(mode="python") if hasattr(detail, "model_dump") else dict(detail)
+    data["salary_amount"] = None
+    signing_fields = data.get("signing_fields")
+    if isinstance(signing_fields, list):
+        sanitized = []
+        for field in signing_fields:
+            f = field.model_dump(mode="python") if hasattr(field, "model_dump") else dict(field)
+            haystack = f"{f.get('key', '')} {f.get('label', '')}".lower()
+            if any(tok in haystack for tok in _SENSITIVE_RENEWAL_FIELD_TOKENS):
+                f["value"] = None
+                f["redacted"] = True
+            sanitized.append(f)
+        data["signing_fields"] = sanitized
+    return data
+
+
+def _require_onboarding_visible(actor, onboarding_id: int):
+    from ninja.errors import HttpError
+
+    from . import services
+
+    rows = services.list_local_onboarding_accounts(actor, onboarding_id=onboarding_id)
+    if not rows:
+        raise HttpError(404, "入职个案不存在或当前无权访问")
+    return rows[0]
+
+
+def _require_onboarding_contract_visible(actor, onboarding_id: int):
+    from ninja.errors import HttpError
+
+    from . import services
+
+    rows = services.list_local_onboarding_contracts(actor)
+    for row in rows:
+        row_oid = (
+            row.get("onboarding_id")
+            if isinstance(row, dict)
+            else getattr(row, "onboarding_id", None)
+        )
+        if row_oid == onboarding_id:
+            return row
+    raise HttpError(404, "入职合同记录不存在或当前无权访问")
 
 
 # ---------------------------------------------------------------------------
@@ -1242,7 +1314,9 @@ def handle_read(actor, command_id: str, params: dict):
         )
         return with_pagination(page, params)
     if command_id == "hr.renewal.get":
-        return services.contract_renewal_detail(actor, params["renewal_id"])
+        return _sanitize_renewal_detail(
+            services.contract_renewal_detail(actor, params["renewal_id"])
+        )
     raise ValueError(f"Unknown hr onboarding/contracts read: {command_id}")
 
 
@@ -1269,11 +1343,11 @@ def handle_download(actor, command_id: str, params: dict):
     raise ValueError(f"Unknown hr onboarding/contracts download: {command_id}")
 
 
-def handle_upload(actor, command_id: str, params: dict, *, upload):
+def handle_upload_with_reference(actor, command_id: str, params: dict, *, upload):
     from . import services
 
     if command_id == "hr.onboarding-material.attachment-corrections.create":
-        return services.correct_material_attachment(
+        out = services.correct_material_attachment(
             actor,
             params["intake_id"],
             field=params["field"],
@@ -1282,20 +1356,41 @@ def handle_upload(actor, command_id: str, params: dict, *, upload):
             request_id=params["request_id"],
             uploaded=upload,
         )
+        return {"intake_id": params["intake_id"], "snapshot": to_json_safe(out)}, out
     if command_id == "hr.historical-contract.create":
         body = {k: v for k, v in params.items() if k != "file"}
-        return services.add_historical_contract(
+        out = services.add_historical_contract(
             actor, HistoricalContractInput.model_validate(body), upload
         )
+        cid = out["id"] if isinstance(out, dict) else out.id
+        return {"contract_id": cid, "snapshot": to_json_safe(out)}, out
     if command_id == "hr.historical-contract.update":
         body = {k: v for k, v in params.items() if k not in {"contract_id", "file"}}
-        return services.update_historical_contract(
+        out = services.update_historical_contract(
             actor,
             params["contract_id"],
             HistoricalContractUpdateInput.model_validate(body),
             upload,
         )
+        return {"contract_id": params["contract_id"], "snapshot": to_json_safe(out)}, out
     raise ValueError(f"Unknown hr onboarding/contracts upload: {command_id}")
+
+
+def handle_upload_result(actor, command_id: str, reference: dict):
+    from . import services
+
+    if command_id == "hr.onboarding-material.attachment-corrections.create":
+        services.submitted_material_detail(actor, reference["intake_id"])
+        return reference["snapshot"]
+    if command_id in {"hr.historical-contract.create", "hr.historical-contract.update"}:
+        services.list_historical_contract_changes(actor, reference["contract_id"], offset=0)
+        return reference["snapshot"]
+    raise ValueError(f"Unknown hr onboarding/contracts upload result: {command_id}")
+
+
+def handle_upload(actor, command_id: str, params: dict, *, upload):
+    _, out = handle_upload_with_reference(actor, command_id, params, upload=upload)
+    return out
 
 
 def handle_write(actor, command_id: str, params: dict):
@@ -1311,9 +1406,6 @@ def handle_write(actor, command_id: str, params: dict):
     if command_id == "hr.onboarding.anomalies.resolve":
         out = services.resolve_onboarding_anomaly(actor, params["anomaly_id"])
         return {"anomaly_id": params["anomaly_id"], "snapshot": to_json_safe(out)}, out
-    if command_id == "hr.onboarding.company-account.request":
-        out = services.request_onboarding_company_account(actor, params["onboarding_id"])
-        return {"onboarding_id": params["onboarding_id"], "snapshot": to_json_safe(out)}, out
     if command_id == "hr.onboarding.preparation.save":
         body = {k: v for k, v in params.items() if k != "onboarding_id"}
         out = services.save_onboarding_preparation(
@@ -1324,16 +1416,19 @@ def handle_write(actor, command_id: str, params: dict):
         body = {k: v for k, v in params.items() if k != "onboarding_id"}
         out = services.save_onboarding_work_location(actor, params["onboarding_id"], body)
         return {"onboarding_id": params["onboarding_id"]}, out
-    if command_id == "hr.onboarding-material.offer-sources.sync":
-        out = services.sync_onboarding_offer_sources_action(actor)
-        return {"snapshot": to_json_safe(out)}, out
     if command_id == "hr.onboarding-material.offer-sources.link":
         out = services.issue_offer_material_link(actor, params["source_id"])
+        expires_at = (
+            out.get("expires_at") if isinstance(out, dict) else getattr(out, "expires_at", None)
+        )
         # Never persist intake URL tokens in CommandExecution.result_reference
-        return {"source_id": params["source_id"]}, out
+        return {"source_id": params["source_id"], "expires_at": to_json_safe(expires_at)}, out
     if command_id == "hr.onboarding-material.manual-link":
         out = services.issue_manual_material_link(actor)
-        return {"manual": True}, out
+        expires_at = (
+            out.get("expires_at") if isinstance(out, dict) else getattr(out, "expires_at", None)
+        )
+        return {"manual": True, "expires_at": to_json_safe(expires_at)}, out
     if command_id == "hr.onboarding-material.retry-match":
         ok = bool(services.retry_material_match(actor, params["intake_id"]))
         return {"intake_id": params["intake_id"], "ok": ok}, {"ok": ok}
@@ -1350,15 +1445,6 @@ def handle_write(actor, command_id: str, params: dict):
         body = {k: v for k, v in params.items() if k != "intake_id"}
         out = services.correct_material_education(
             actor, params["intake_id"], EducationCorrectionInput.model_validate(body)
-        )
-        return {"intake_id": params["intake_id"], "version": out["version"]}, out
-    if command_id == "hr.onboarding-material.profile-corrections.create":
-        body = {k: v for k, v in params.items() if k not in {"intake_id", "category"}}
-        out = services.correct_material_profile(
-            actor,
-            params["intake_id"],
-            MaterialProfileCorrectionInput.model_validate(body),
-            category=params["category"],
         )
         return {"intake_id": params["intake_id"], "version": out["version"]}, out
     if command_id == "hr.renewal.discover":
@@ -1380,20 +1466,19 @@ def handle_write_result(actor, command_id: str, reference: dict):
     if command_id in {"hr.onboarding.anomalies.recheck", "hr.onboarding.anomalies.resolve"}:
         services.list_local_onboarding_accounts(actor)
         return reference["snapshot"]
-    if command_id == "hr.onboarding.company-account.request":
-        services.list_local_onboarding_accounts(actor, onboarding_id=reference["onboarding_id"])
-        return reference["snapshot"]
     if command_id == "hr.onboarding.preparation.save":
         return services.onboarding_preparation(actor, reference["onboarding_id"])
     if command_id == "hr.onboarding.work-location.save":
         return services.onboarding_work_location(actor, reference["onboarding_id"])
-    if command_id == "hr.onboarding-material.offer-sources.sync":
-        services.material_offer_sources(actor)
-        return reference["snapshot"]
-    if command_id == "hr.onboarding-material.offer-sources.link":
-        return services.issue_offer_material_link(actor, reference["source_id"])
-    if command_id == "hr.onboarding-material.manual-link":
-        return services.issue_manual_material_link(actor)
+    if command_id in {
+        "hr.onboarding-material.offer-sources.link",
+        "hr.onboarding-material.manual-link",
+    }:
+        services.material_offer_sources(actor, search="")
+        return {
+            "path": "[redacted-on-replay-reissue-if-needed]",
+            "expires_at": reference.get("expires_at"),
+        }
     if command_id == "hr.onboarding-material.retry-match":
         services.submitted_material_detail(actor, reference["intake_id"])
         return {"ok": bool(reference.get("ok", True))}
@@ -1403,7 +1488,6 @@ def handle_write_result(actor, command_id: str, reference: dict):
     if command_id in {
         "hr.onboarding-material.contact-corrections.create",
         "hr.onboarding-material.education-corrections.create",
-        "hr.onboarding-material.profile-corrections.create",
     }:
         detail = services.submitted_material_detail(actor, reference["intake_id"])
         return {"version": reference["version"], "material_check": detail["material_check"]}
@@ -1417,16 +1501,60 @@ def handle_write_result(actor, command_id: str, reference: dict):
 
 
 def handle_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = False):
-    from . import services
+    from django.core.exceptions import PermissionDenied
 
+    from . import services
+    from .use_cases.onboarding_access import (
+        permits_material_review,
+        permits_offer_material_issuance,
+    )
+
+    params = rehydrate_params(SPECS_BY_ID[command_id].input_schema, params)
+    if command_id == "hr.onboarding-material.offer-sources.sync":
+        if not (permits_material_review(actor) or permits_offer_material_issuance(actor)):
+            raise PermissionDenied
+        impact = {"command_id": command_id}
+        return build_sensitive_preview(
+            params,
+            summary="同步入职材料 Offer 源表",
+            impact=impact,
+            target_type="onboarding_offer_source",
+            target_id="sync",
+            bindings={"command_id": command_id},
+        )
+    if command_id == "hr.onboarding-material.profile-corrections.create":
+        iid = params["intake_id"]
+        detail = services.submitted_material_detail(actor, iid)
+        current_version = (
+            detail.get("version") if isinstance(detail, dict) else getattr(detail, "version", None)
+        )
+        impact = {
+            "command_id": command_id,
+            "intake_id": iid,
+            "category": params["category"],
+            "expected_version": params.get("expected_version"),
+        }
+        return build_sensitive_preview(
+            params,
+            summary=f"更正入职材料 #{iid} 档案分类字段（{params['category']}）",
+            impact=impact,
+            target_type="material_intake",
+            target_id=str(iid),
+            bindings={"intake_id": iid, "version": current_version},
+        )
     if command_id in {
-        "hr.onboarding.register",
+        "hr.onboarding.company-account.request",
         "hr.onboarding.exit",
         "hr.onboarding.registration.retry",
         "hr.onboarding.work-location.apply",
     }:
         oid = params["onboarding_id"]
-        services.list_local_onboarding_accounts(actor, onboarding_id=oid)
+        row = _require_onboarding_visible(actor, oid)
+        current_status = (
+            row.get("processing_status")
+            if isinstance(row, dict)
+            else getattr(row, "processing_status", None)
+        )
         impact = {"command_id": command_id, "onboarding_id": oid}
         if "expected_version" in params:
             impact["expected_version"] = params["expected_version"]
@@ -1435,7 +1563,7 @@ def handle_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool
         if "position_id" in params:
             impact["position_id"] = params["position_id"]
         labels = {
-            "hr.onboarding.register": f"办理入职个案 #{oid} 正式登记建档",
+            "hr.onboarding.company-account.request": f"为入职个案 #{oid} 发起公司账号申请",
             "hr.onboarding.exit": f"办理入职个案 #{oid} 退出入职",
             "hr.onboarding.registration.retry": f"重试入职个案 #{oid} 正式建档",
             "hr.onboarding.work-location.apply": f"确认生效入职个案 #{oid} 工作地点",
@@ -1446,7 +1574,7 @@ def handle_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool
             impact=impact,
             target_type="onboarding",
             target_id=str(oid),
-            bindings={"onboarding_id": oid},
+            bindings={"onboarding_id": oid, "processing_status": current_status},
         )
     if command_id in {
         "hr.onboarding-contract.recover-task",
@@ -1456,7 +1584,12 @@ def handle_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool
         "hr.onboarding-contract.terms",
     }:
         oid = params["onboarding_id"]
-        services.list_local_onboarding_contracts(actor)
+        row = _require_onboarding_contract_visible(actor, oid)
+        launch_status = (
+            row.get("launch_status")
+            if isinstance(row, dict)
+            else getattr(row, "launch_status", None)
+        )
         impact = {"command_id": command_id, "onboarding_id": oid}
         labels = {
             "hr.onboarding-contract.recover-task": f"恢复入职合同 #{oid} 签署任务",
@@ -1471,11 +1604,14 @@ def handle_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool
             impact=impact,
             target_type="onboarding_contract",
             target_id=str(oid),
-            bindings={"onboarding_id": oid},
+            bindings={"onboarding_id": oid, "launch_status": launch_status},
         )
     if command_id in {"hr.historical-contract.delete", "hr.historical-contract.restore"}:
         cid = params["contract_id"]
-        services.list_historical_contract_changes(actor, cid)
+        changes = services.list_historical_contract_changes(actor, cid, offset=0)
+        change_count = (
+            changes.get("count") if isinstance(changes, dict) else getattr(changes, "count", None)
+        )
         impact = {
             "command_id": command_id,
             "contract_id": cid,
@@ -1488,7 +1624,7 @@ def handle_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool
             impact=impact,
             target_type="historical_contract",
             target_id=str(cid),
-            bindings={"contract_id": cid},
+            bindings={"contract_id": cid, "change_count": change_count},
         )
     if command_id in {
         "hr.renewal.signing",
@@ -1521,20 +1657,41 @@ def handle_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool
             impact=impact,
             target_type="contract_renewal",
             target_id=str(rid),
-            bindings={"renewal_id": rid},
+            bindings={
+                "renewal_id": rid,
+                "stage": detail.get("stage"),
+                "version": detail.get("version"),
+                "round_no": detail.get("round_no"),
+            },
         )
     raise ValueError(f"Unknown hr onboarding/contracts sensitive preview: {command_id}")
+
+
+def handle_sensitive_authorize_plan(
+    actor, command_id: str, params: dict, bindings: dict, impact: dict
+):
+    return handle_sensitive_preview(actor, command_id, params, lock=False)
 
 
 def handle_sensitive_execute(actor, command_id: str, params: dict, *, key: str, prepared=None):
     from . import services
 
-    if command_id == "hr.onboarding.register":
-        body = {k: v for k, v in params.items() if k != "onboarding_id"}
-        out = services.register_local_onboarding_person(
-            actor, params["onboarding_id"], LocalOnboardingRegistrationInput.model_validate(body)
-        )
+    params = rehydrate_params(SPECS_BY_ID[command_id].input_schema, params)
+    if command_id == "hr.onboarding.company-account.request":
+        out = services.request_onboarding_company_account(actor, params["onboarding_id"])
         return {"onboarding_id": params["onboarding_id"], "snapshot": to_json_safe(out)}, out
+    if command_id == "hr.onboarding-material.offer-sources.sync":
+        out = services.sync_onboarding_offer_sources_action(actor)
+        return {"snapshot": to_json_safe(out)}, out
+    if command_id == "hr.onboarding-material.profile-corrections.create":
+        body = {k: v for k, v in params.items() if k not in {"intake_id", "category"}}
+        out = services.correct_material_profile(
+            actor,
+            params["intake_id"],
+            MaterialProfileCorrectionInput.model_validate(body),
+            category=params["category"],
+        )
+        return {"intake_id": params["intake_id"], "version": out["version"]}, out
     if command_id == "hr.onboarding.exit":
         out = services.request_local_onboarding_exit(
             actor, params["onboarding_id"], reason=params["reason"]
@@ -1594,51 +1751,72 @@ def handle_sensitive_execute(actor, command_id: str, params: dict, *, key: str, 
         out = services.manage_renewal_signing(actor, params["renewal_id"], **body)
         return {"renewal_id": params["renewal_id"], "snapshot": to_json_safe(out)}, out
     if command_id == "hr.renewal.transfer-to-hr":
-        out = services.transfer_contract_renewal_to_hr(
-            actor, params["renewal_id"], params["reason"]
+        out = _sanitize_renewal_detail(
+            services.transfer_contract_renewal_to_hr(actor, params["renewal_id"], params["reason"])
         )
         return {"renewal_id": params["renewal_id"]}, out
     if command_id == "hr.renewal.employee-decision":
         body = {k: v for k, v in params.items() if k != "renewal_id"}
-        out = services.record_contract_renewal_employee_decision(
-            actor, params["renewal_id"], **body
+        out = _sanitize_renewal_detail(
+            services.record_contract_renewal_employee_decision(actor, params["renewal_id"], **body)
         )
         return {"renewal_id": params["renewal_id"]}, out
     if command_id == "hr.renewal.pm-decision":
         body = {k: v for k, v in params.items() if k != "renewal_id"}
-        out = services.record_contract_renewal_pm_decision(actor, params["renewal_id"], **body)
+        out = _sanitize_renewal_detail(
+            services.record_contract_renewal_pm_decision(actor, params["renewal_id"], **body)
+        )
         return {"renewal_id": params["renewal_id"]}, out
     if command_id == "hr.renewal.restart":
-        out = services.restart_contract_renewal(actor, params["renewal_id"], params["reason"])
+        out = _sanitize_renewal_detail(
+            services.restart_contract_renewal(actor, params["renewal_id"], params["reason"])
+        )
         return {"renewal_id": params["renewal_id"]}, out
     if command_id == "hr.renewal.manual-result":
-        out = services.record_contract_renewal_manual_result(
-            actor, params["renewal_id"], result=params["result"], reason=params["reason"]
+        out = _sanitize_renewal_detail(
+            services.record_contract_renewal_manual_result(
+                actor, params["renewal_id"], result=params["result"], reason=params["reason"]
+            )
         )
         return {"renewal_id": params["renewal_id"]}, out
     if command_id == "hr.renewal.manual-complete":
-        out = services.complete_contract_renewal_from_contract(
-            actor,
-            params["renewal_id"],
-            contract_id=params["contract_id"],
-            reason=params["reason"],
-            salary_amount=params.get("salary_amount"),
-            salary_unit=params.get("salary_unit"),
-            signing_company=params.get("signing_company"),
+        out = _sanitize_renewal_detail(
+            services.complete_contract_renewal_from_contract(
+                actor,
+                params["renewal_id"],
+                contract_id=params["contract_id"],
+                reason=params["reason"],
+                salary_amount=params.get("salary_amount"),
+                salary_unit=params.get("salary_unit"),
+                signing_company=params.get("signing_company"),
+            )
         )
         return {"renewal_id": params["renewal_id"]}, out
     raise ValueError(f"Unknown hr onboarding/contracts sensitive execute: {command_id}")
 
 
 def handle_sensitive_result(actor, command_id: str, reference: dict):
-    from . import services
+    from django.core.exceptions import PermissionDenied
 
+    from . import services
+    from .use_cases.onboarding_access import (
+        permits_material_review,
+        permits_offer_material_issuance,
+    )
+
+    if command_id == "hr.onboarding-material.offer-sources.sync":
+        if not (permits_material_review(actor) or permits_offer_material_issuance(actor)):
+            raise PermissionDenied
+        return reference["snapshot"]
+    if command_id == "hr.onboarding-material.profile-corrections.create":
+        detail = services.submitted_material_detail(actor, reference["intake_id"])
+        return {"version": reference["version"], "material_check": detail["material_check"]}
     if command_id in {
-        "hr.onboarding.register",
+        "hr.onboarding.company-account.request",
         "hr.onboarding.exit",
         "hr.onboarding.registration.retry",
     }:
-        services.list_local_onboarding_accounts(actor, onboarding_id=reference["onboarding_id"])
+        _require_onboarding_visible(actor, reference["onboarding_id"])
         return reference["snapshot"]
     if command_id == "hr.onboarding.work-location.apply":
         return services.onboarding_work_location(actor, reference["onboarding_id"])
@@ -1649,10 +1827,10 @@ def handle_sensitive_result(actor, command_id: str, reference: dict):
         "hr.onboarding-contract.termination",
         "hr.onboarding-contract.terms",
     }:
-        services.list_local_onboarding_contracts(actor)
+        _require_onboarding_contract_visible(actor, reference["onboarding_id"])
         return {"ok": bool(reference.get("ok", True))}
     if command_id in {"hr.historical-contract.delete", "hr.historical-contract.restore"}:
-        services.list_historical_contract_changes(actor, reference["contract_id"])
+        services.list_historical_contract_changes(actor, reference["contract_id"], offset=0)
         return {"id": reference["contract_id"]}
     if command_id == "hr.renewal.signing":
         services.contract_renewal_detail(actor, reference["renewal_id"])
@@ -1665,5 +1843,7 @@ def handle_sensitive_result(actor, command_id: str, reference: dict):
         "hr.renewal.manual-result",
         "hr.renewal.manual-complete",
     }:
-        return services.contract_renewal_detail(actor, reference["renewal_id"])
+        return _sanitize_renewal_detail(
+            services.contract_renewal_detail(actor, reference["renewal_id"])
+        )
     raise ValueError(f"Unknown hr onboarding/contracts sensitive result: {command_id}")
