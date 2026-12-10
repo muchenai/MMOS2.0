@@ -384,7 +384,7 @@ class PersonAttendanceHistoryEntry(StrictSchema):
     raw_total_days: str | None = None
     summary: PersonAttendanceSummary | None = None
     source: str
-    read_mode: Literal["MANUAL", "PREVIOUS_MONTH", "REREAD"] | None = None
+    read_mode: Literal["MANUAL", "PREVIOUS_MONTH", "REREAD", "DAILY_REFRESH"] | None = None
     version: int | None = None
     state: str | None = None
     is_original_snapshot: bool | None = None

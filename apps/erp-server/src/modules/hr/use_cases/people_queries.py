@@ -160,10 +160,14 @@ def people_page(
         "employment_type": employment_type,
         "employment_status": employment_status,
         "probation_status": probation_status,
-        "hire_date__gte": hire_from,
-        "hire_date__lte": hire_to,
     }
     rows = rows.filter(**{field: value for field, value in filters.items() if value is not None})
+    if hire_from is not None or hire_to is not None:
+        rows = rows.alias(effective_hire_date=Coalesce("hire_date", "probation_start_date"))
+        if hire_from is not None:
+            rows = rows.filter(effective_hire_date__gte=hire_from)
+        if hire_to is not None:
+            rows = rows.filter(effective_hire_date__lte=hire_to)
     cost_month = current_label_month()
     if cost_label_pending:
         rows = pending_label_people(rows, cost_month)
@@ -328,8 +332,8 @@ def directory_entries(page, *, cost_month=None):
             "position_id": person.position_id,
             "position_name": person.position.position_name if person.position else None,
             "manager_id": person.manager_id,
-            # 列表使用现有人员资料与直属经理引用。
-            "hire_date": person.hire_date,
+            # 列表与详情在入职日期缺失时安全兜底试用期开始日期，不覆盖已有正式入职日期。
+            "hire_date": person.hire_date or person.probation_start_date,
             "probation_start_date": person.probation_start_date,
             "first_work_date": person.first_work_date,
             "special_plans": person.special_plans,

@@ -810,3 +810,38 @@ it("defaults standard people to EMPLOYED, removes vertical borders, enables stic
     expect.objectContaining({ params: { query: expect.objectContaining({ employment_status: "EMPLOYED", offset: 0 }) } }),
   ));
 });
+
+it("falls back to probation_start_date in people master when hire_date is empty", async () => {
+  get.mockResolvedValue({
+    data: {
+      count: 2,
+      items: [
+        {
+          person_id: 21,
+          employee_no: "MCE00000002",
+          name: "肖顺样例",
+          status: "ACTIVE",
+          hire_date: null,
+          probation_start_date: "2024-12-23",
+        },
+        {
+          person_id: 22,
+          employee_no: "MCE00000003",
+          name: "正式日期样例",
+          status: "ACTIVE",
+          hire_date: "2024-11-01",
+          probation_start_date: "2024-12-23",
+        },
+      ],
+    },
+    response: new Response(),
+  });
+  render(
+    <AppProviders>
+      <MasterDataPage kind="people" capabilities={{ ...legacyCapabilities, manage_people: true }} />
+    </AppProviders>,
+  );
+  expect(await screen.findByText("肖顺样例")).toBeInTheDocument();
+  expect(screen.getByText("2024-12-23")).toBeInTheDocument();
+  expect(screen.getByText("2024-11-01")).toBeInTheDocument();
+});

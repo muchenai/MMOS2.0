@@ -135,8 +135,11 @@ from .use_cases.personal_attendance import (
     refresh_personal_attendance,
 )
 from .use_cases.personal_attendance_schedule import (
+    read_daily_personal_attendance,
     read_monthly_personal_attendance,
+    recover_daily_personal_attendance,
     recover_monthly_personal_attendance,
+    schedule_daily_personal_attendance,
     schedule_monthly_personal_attendance,
 )
 from .use_cases.personnel_source import (
@@ -201,6 +204,9 @@ __all__ = [
     "verified_hr_account_person_ids",
     "refresh_personal_attendance",
     "can_refresh_personal_attendance",
+    "read_daily_personal_attendance",
+    "recover_daily_personal_attendance",
+    "schedule_daily_personal_attendance",
     "read_monthly_personal_attendance",
     "recover_monthly_personal_attendance",
     "schedule_monthly_personal_attendance",
