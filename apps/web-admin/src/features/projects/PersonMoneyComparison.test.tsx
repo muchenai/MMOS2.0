@@ -29,3 +29,18 @@ it('keeps the value chart when no day has enough data to plot profit', async () 
   expect(await screen.findByText('所选期间暂无同日完整的个人产值和成本')).toBeVisible();
   expect(await screen.findByText(JSON.stringify([['产值', [3]], ['成本', [null]]]))).toBeVisible();
 });
+
+it('matches external worker value and cost by externalSubjectId without mixing same-name subjects', async () => {
+  const row = (id: number, date: string, amount: string, externalSubjectId: number, externalSubjectCode: string) => ({
+    id, date, employee: '', externalSubjectId, externalSubjectCode, amount, kind: 'external', name: '杜言', source: {},
+  });
+  const values = [row(1, '2026-12-02', '100', 963, 'EXT0000000963'), row(2, '2026-12-03', '120', 963, 'EXT0000000963')];
+  const costs = [
+    row(1, '2026-12-02', '32', 963, 'EXT0000000963'),
+    row(2, '2026-12-03', '48', 963, 'EXT0000000963'),
+    row(3, '2026-12-02', '999', 964, 'EXT0000000964'),
+  ];
+  render(<PersonMoneyComparison lines={values} metric="产值" loadOther={async () => costs} />);
+  expect(await screen.findByText(JSON.stringify([['产值', [100, 120]], ['成本', [32, 48]]]))).toBeVisible();
+  expect(screen.getByText(JSON.stringify([['利润', [68, 72]]]))).toBeVisible();
+});

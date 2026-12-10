@@ -23446,6 +23446,10 @@ export interface components {
             external_rate?: string | null;
             /** External Rate Date */
             external_rate_date?: string | null;
+            /** External Subject Code */
+            external_subject_code?: string | null;
+            /** External Subject Id */
+            external_subject_id?: number | null;
             /**
              * External Trial Fee
              * @description 来源表试标成本（元）：外部试标行的完整成本；外部正式作业行的独立附加试标费用。
@@ -28634,6 +28638,10 @@ export interface components {
             employee_no: string;
             /** External Rate */
             external_rate: string | null;
+            /** External Subject Code */
+            external_subject_code?: string | null;
+            /** External Subject Id */
+            external_subject_id?: number | null;
             /** Hourly Cost */
             hourly_cost: string | null;
             /** Id */

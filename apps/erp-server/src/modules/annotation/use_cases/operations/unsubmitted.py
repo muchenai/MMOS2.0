@@ -16,6 +16,7 @@ from .access import (
 )
 from .amount_access import report_amount_permissions
 from .amount_projection import report_projection
+from .cost_detail import backfill_external_subject_identities
 from .dashboard import _period_reports, _ReportReads
 from .periods import DateRange
 from .recalculation import issue_message
@@ -67,6 +68,15 @@ def _preview(
     )
     details = result.get("details", {})
     reconciliation_only = scope.reconciliation_required and not scope.required
+    calculation_detail = (
+        None if reconciliation_only or historical else result.get("calculation_detail")
+    )
+    if calculation_detail and calculation_detail.get("rows"):
+        enriched_rows = backfill_external_subject_identities(
+            calculation_detail["rows"], id_key="source_id"
+        )
+        if enriched_rows is not calculation_detail["rows"]:
+            calculation_detail = {**calculation_detail, "rows": enriched_rows}
     data = {
         "id": None,
         "project_id": project.pk,
@@ -125,9 +135,7 @@ def _preview(
             for key, label, section, unit in DETAIL_METRICS
         ],
         "lookups": report_lookups(project, auth, details.get("lookups", {})),
-        "calculation_detail": None
-        if reconciliation_only or historical
-        else result.get("calculation_detail"),
+        "calculation_detail": calculation_detail,
     }
 
     if partial:

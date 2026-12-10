@@ -695,3 +695,153 @@ def test_partial_attempt_before_first_valid_fact_is_not_outside_lifetime(costs):
     assert result["totals"]["cost"]["value"] is None
     coverage = next(i for i in result["issues"] if i["code"] == "incomplete:output_date_coverage")
     assert "2026-10-21" in coverage["message"]
+
+
+def test_external_subject_identity_exposed_in_cost_value_and_archived_fallbacks(costs):
+    from types import SimpleNamespace
+
+    from modules.annotation.models import ExternalWorkSubject
+    from modules.annotation.use_cases.operations import (
+        cost_detail,
+        report_queries,
+        unsubmitted,
+    )
+    from modules.annotation.use_cases.operations.access import authorization
+
+    actor, person, project, config, report = costs
+    start = date(2026, 10, 16)
+    job = ProjectOutputSyncJob.objects.get(project=project)
+    subject_a = ExternalWorkSubject.objects.create(
+        subject_code="EXT0000000963",
+        subject_type=ExternalWorkSubject.SubjectType.PART_TIME_PERSON,
+        display_name="杜言",
+    )
+    subject_b = ExternalWorkSubject.objects.create(
+        subject_code="EXT0000000964",
+        subject_type=ExternalWorkSubject.SubjectType.PART_TIME_PERSON,
+        display_name="杜言",
+    )
+    out_fact = ProjectOutputFact.objects.get(project=project, source_record_key="out")
+    out_fact.person_name = "杜言"
+    out_fact.external_subject = subject_a
+    out_fact.save(update_fields=["person_name", "external_subject"])
+    out_fact_day2 = ProjectOutputFact.objects.create(
+        project=project,
+        logical_source_id=config.logical_source_id,
+        source_version=config.version,
+        source_record_key="out-day2",
+        business_key="out-day2",
+        last_job=job,
+        person_key="out",
+        person=None,
+        external_subject=subject_a,
+        employee_no="",
+        person_name="杜言",
+        person_type="EXTERNAL",
+        work_date=start + timedelta(days=1),
+        work_type="标注",
+        attendance_hours=6,
+        settlement_hours=6,
+        raw_fields={"人员类别": "外包", "出勤工时": "6", "项目结算工时": "6"},
+    )
+    out_fact_other = ProjectOutputFact.objects.create(
+        project=project,
+        logical_source_id=config.logical_source_id,
+        source_version=config.version,
+        source_record_key="out-other",
+        business_key="out-other",
+        last_job=job,
+        person_key="out-other",
+        person=None,
+        external_subject=subject_b,
+        employee_no="",
+        person_name="杜言",
+        person_type="EXTERNAL",
+        work_date=start + timedelta(days=1),
+        work_type="标注",
+        attendance_hours=4,
+        settlement_hours=4,
+        raw_fields={"人员类别": "外包", "出勤工时": "4", "项目结算工时": "4"},
+    )
+
+    recalculated = json.loads(
+        json.dumps(calculate_report(report, include_calculation_rows=True), default=str)
+    )
+    report.result = recalculated
+    report.calculation_version = report.desired_version
+    report.calculation_status = "SUCCEEDED"
+    report.save(update_fields=["result", "calculation_version", "calculation_status"])
+
+    # 1. Live project cost-profit lines include external_subject_id & external_subject_code.
+    cost_result = query(costs)
+    cost_by_id = {row["id"]: row for row in cost_result["rows"]}
+    in_fact = ProjectOutputFact.objects.get(project=project, source_record_key="in")
+    assert cost_by_id[in_fact.pk]["employee_no"] == person.employee_no
+    assert cost_by_id[in_fact.pk]["external_subject_id"] is None
+    assert cost_by_id[in_fact.pk]["external_subject_code"] is None
+    for fact_id in (out_fact.pk, out_fact_day2.pk):
+        assert cost_by_id[fact_id]["employee_no"] == ""
+        assert cost_by_id[fact_id]["external_subject_id"] == subject_a.pk
+        assert cost_by_id[fact_id]["external_subject_code"] == "EXT0000000963"
+    assert cost_by_id[out_fact_other.pk]["external_subject_id"] == subject_b.pk
+    assert cost_by_id[out_fact_other.pk]["external_subject_code"] == "EXT0000000964"
+
+    # 2. Saved operating weekly report detail returns external subject identity on calculation rows.
+    saved_detail = report_queries.detail(actor, report.pk)
+    value_by_id = {row["source_id"]: row for row in saved_detail["calculation_detail"]["rows"]}
+    assert value_by_id[in_fact.pk]["external_subject_id"] is None
+    assert value_by_id[out_fact.pk]["external_subject_id"] == subject_a.pk
+    assert value_by_id[out_fact.pk]["external_subject_code"] == "EXT0000000963"
+    assert value_by_id[out_fact_day2.pk]["external_subject_id"] == subject_a.pk
+    assert value_by_id[out_fact_other.pk]["external_subject_id"] == subject_b.pk
+    assert value_by_id[out_fact_other.pk]["external_subject_code"] == "EXT0000000964"
+
+    # 3. Pre-deploy archived report snapshot without external_subject fields gets backfilled.
+    legacy_rows = [
+        {k: v for k, v in row.items() if k not in {"external_subject_id", "external_subject_code"}}
+        for row in recalculated["calculation_detail"]["rows"]
+    ]
+    report.result = {
+        **recalculated,
+        "calculation_detail": {**recalculated["calculation_detail"], "rows": legacy_rows},
+    }
+    archived, complete = cost_detail.archived_cost_detail(report)
+    assert complete is True
+    archived_by_id = {row["id"]: row for row in archived["rows"]}
+    assert archived_by_id[in_fact.pk]["external_subject_id"] is None
+    assert archived_by_id[out_fact.pk]["external_subject_id"] == subject_a.pk
+    assert archived_by_id[out_fact.pk]["external_subject_code"] == "EXT0000000963"
+    assert archived_by_id[out_fact_other.pk]["external_subject_id"] == subject_b.pk
+    assert archived_by_id[out_fact_other.pk]["external_subject_code"] == "EXT0000000964"
+
+    # 4. Cached unsubmitted preview fallback enriches legacy rows without mutating source cache.
+    cached_preview = SimpleNamespace(
+        pk=None,
+        project=project,
+        week_start=start,
+        preview_failed=False,
+        preview_last_success=True,
+        result=report.result,
+    )
+    preview_data = unsubmitted._preview(
+        actor,
+        project,
+        start,
+        authorization(actor),
+        include_rows=True,
+        report=cached_preview,
+    )
+    preview_by_id = {row["source_id"]: row for row in preview_data["calculation_detail"]["rows"]}
+    assert preview_by_id[out_fact.pk]["external_subject_id"] == subject_a.pk
+    assert preview_by_id[out_fact.pk]["external_subject_code"] == "EXT0000000963"
+    assert "external_subject_id" not in legacy_rows[0]
+
+    # 5. Live unsubmitted preview also includes external subject identity.
+    report.delete()
+    live_preview = unsubmitted.operating_week_preview(actor, project.pk, start)
+    live_by_id = {row["source_id"]: row for row in live_preview["calculation_detail"]["rows"]}
+    assert live_by_id[out_fact.pk]["external_subject_id"] == subject_a.pk
+    assert live_by_id[out_fact.pk]["external_subject_code"] == "EXT0000000963"
+    assert live_by_id[out_fact_day2.pk]["external_subject_id"] == subject_a.pk
+    assert live_by_id[out_fact_other.pk]["external_subject_id"] == subject_b.pk
+    assert live_by_id[out_fact_other.pk]["external_subject_code"] == "EXT0000000964"

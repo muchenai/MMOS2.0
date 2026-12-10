@@ -44,6 +44,8 @@ class ProjectCostLine(Schema):
     id: int
     work_date: date
     employee_no: str
+    external_subject_id: int | None = None
+    external_subject_code: str | None = None
     person_name: str
     position_name: str | None
     source_kind: str

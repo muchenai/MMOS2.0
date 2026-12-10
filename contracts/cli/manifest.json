@@ -105601,6 +105601,30 @@
                 "default": null,
                 "title": "External Rate Date"
               },
+              "external_subject_code": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "External Subject Code"
+              },
+              "external_subject_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "External Subject Id"
+              },
               "external_trial_fee": {
                 "anyOf": [
                   {
@@ -107506,6 +107530,30 @@
                 "default": null,
                 "title": "External Rate Date"
               },
+              "external_subject_code": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "External Subject Code"
+              },
+              "external_subject_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "External Subject Id"
+              },
               "external_trial_fee": {
                 "anyOf": [
                   {
@@ -108923,6 +108971,30 @@
                 "default": null,
                 "title": "External Rate Date"
               },
+              "external_subject_code": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "External Subject Code"
+              },
+              "external_subject_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "External Subject Id"
+              },
               "external_trial_fee": {
                 "anyOf": [
                   {
@@ -110128,6 +110200,30 @@
                 ],
                 "default": null,
                 "title": "External Rate Date"
+              },
+              "external_subject_code": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "External Subject Code"
+              },
+              "external_subject_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "External Subject Id"
               },
               "external_trial_fee": {
                 "anyOf": [
@@ -111658,6 +111754,30 @@
                 ],
                 "title": "External Rate"
               },
+              "external_subject_code": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "External Subject Code"
+              },
+              "external_subject_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "External Subject Id"
+              },
               "hourly_cost": {
                 "anyOf": [
                   {
@@ -112779,6 +112899,30 @@
                 ],
                 "default": null,
                 "title": "External Rate Date"
+              },
+              "external_subject_code": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "External Subject Code"
+              },
+              "external_subject_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "External Subject Id"
               },
               "external_trial_fee": {
                 "anyOf": [
@@ -114298,6 +114442,30 @@
                 "default": null,
                 "title": "External Rate Date"
               },
+              "external_subject_code": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "External Subject Code"
+              },
+              "external_subject_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "External Subject Id"
+              },
               "external_trial_fee": {
                 "anyOf": [
                   {
@@ -115718,6 +115886,30 @@
                 ],
                 "default": null,
                 "title": "External Rate Date"
+              },
+              "external_subject_code": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "External Subject Code"
+              },
+              "external_subject_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "External Subject Id"
               },
               "external_trial_fee": {
                 "anyOf": [
