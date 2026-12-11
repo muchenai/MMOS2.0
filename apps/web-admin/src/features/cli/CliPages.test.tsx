@@ -31,6 +31,21 @@ describe('CLI authorization', () => {
       expect.objectContaining({ body: { approved: true, scopes } }),
     ));
   });
+  it('授权页可只保留名册查询并取消学历原件下载', async () => {
+    const roster = 'project:personnel:read';
+    const original = 'project:personnel:education-attachment:read';
+    api.GET.mockResolvedValue(result({ ...device, scopes: [roster, original] }));
+    api.POST.mockResolvedValue(result({ ...device, status: 'APPROVED' }));
+    render(<CliAuthorizePage user={user} requestId={device.id} />);
+    fireEvent.click(await screen.findByLabelText('下载项目成员学历证明原件（敏感只读）'));
+    expect(screen.getByLabelText('读取项目人员名册、脱敏用人画像与执行招聘需求')).toBeChecked();
+    fireEvent.click(screen.getByLabelText('我已核对终端中的确认码一致'));
+    fireEvent.click(screen.getByRole('button', { name: '允许授权' }));
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith(
+      '/api/v1/iam/cli/device-requests/{device_id}/consent',
+      expect.objectContaining({ body: { approved: true, scopes: [roster] } }),
+    ));
+  });
   it('requires explicit code acknowledgement and submits only selected scopes', async () => {
     api.POST.mockResolvedValue(result({ ...device, status: 'APPROVED' }));
     render(<CliAuthorizePage user={user} requestId={device.id} />);

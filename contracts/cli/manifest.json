@@ -72501,7 +72501,7 @@
       "reason": null,
       "reason_code": null,
       "risk": "read",
-      "scope": "project:personnel:read",
+      "scope": "project:personnel:education-attachment:read",
       "title_zh": "下载项目成员学历证明附件",
       "transport": "download"
     },
@@ -228271,7 +228271,14 @@
           "id": {
             "exclusiveMinimum": 0,
             "title": "Id",
-            "type": "integer"
+            "type": "integer",
+            "x-allowed-file-purposes": [
+              "EVIDENCE",
+              "ACCEPTANCE",
+              "PROFIT",
+              "SIGNING",
+              "INVOICE"
+            ]
           }
         },
         "required": [
@@ -228301,7 +228308,7 @@
       "reason_code": null,
       "risk": "read",
       "scope": "file:read",
-      "title_zh": "下载受控文件",
+      "title_zh": "查看和下载项目签单、利润、验收及发票文件",
       "transport": "download"
     },
     {
@@ -228650,7 +228657,14 @@
           "file_id": {
             "exclusiveMinimum": 0,
             "title": "File Id",
-            "type": "integer"
+            "type": "integer",
+            "x-allowed-file-purposes": [
+              "EVIDENCE",
+              "ACCEPTANCE",
+              "PROFIT",
+              "SIGNING",
+              "INVOICE"
+            ]
           }
         },
         "required": [
@@ -233596,7 +233610,14 @@
           "file_id": {
             "exclusiveMinimum": 0,
             "title": "File Id",
-            "type": "integer"
+            "type": "integer",
+            "x-allowed-file-purposes": [
+              "EVIDENCE",
+              "ACCEPTANCE",
+              "PROFIT",
+              "SIGNING",
+              "INVOICE"
+            ]
           }
         },
         "required": [
@@ -252764,7 +252785,20 @@
     {
       "availability": "available",
       "commands": [
-        "project.personnel.education-attachment.download",
+        "project.personnel.education-attachment.download"
+      ],
+      "confirmation_mode": "none",
+      "domain": "annotation",
+      "domain_label": "项目经营与财务",
+      "group": "execution",
+      "group_label": "项目执行与调配",
+      "label": "下载项目成员学历证明原件（敏感只读）",
+      "risk": "read",
+      "scope": "project:personnel:education-attachment:read"
+    },
+    {
+      "availability": "available",
+      "commands": [
         "project.personnel.list",
         "project.personnel.profile",
         "project.personnel.summary",
@@ -252775,7 +252809,7 @@
       "domain_label": "项目经营与财务",
       "group": "execution",
       "group_label": "项目执行与调配",
-      "label": "读取项目人员名册与执行招聘需求",
+      "label": "读取项目人员名册、脱敏用人画像与执行招聘需求",
       "risk": "read",
       "scope": "project:personnel:read"
     },
@@ -255106,7 +255140,7 @@
       "domain_label": "文件与外部集成",
       "group": "file",
       "group_label": "受控文件",
-      "label": "下载受控文件",
+      "label": "查看和下载项目签单、利润、验收及发票文件",
       "risk": "read",
       "scope": "file:read"
     },

@@ -61,21 +61,27 @@ def _dispatch(job_id):
         execute_contract_sync_task.delay(str(job_id))
 
 
-def _authorized_source(actor, source_id, permission):
+def _authorized_source(actor, source_id, permission, *, lock=True):
     actor, company_id = authorize_contract(actor, permission)
-    source = (
-        ContractSource.objects.select_for_update()
-        .filter(
-            pk=source_id,
-            company__organization_type="COMPANY",
-            company__status="ACTIVE",
-            deleted_at__isnull=True,
-        )
-        .first()
-    )
+    rows = ContractSource.objects.select_for_update() if lock else ContractSource.objects.all()
+    source = rows.filter(
+        pk=source_id,
+        company__organization_type="COMPANY",
+        company__status="ACTIVE",
+        deleted_at__isnull=True,
+    ).first()
     if source is None or (company_id is not None and source.company_id != company_id):
         raise PermissionDenied
     return actor, source
+
+
+def contract_sync_plan_binding(actor, source_id, *, lock=False):
+    # 执行阶段在创建任务的同一事务中锁定来源，绑定使用与任务相同的配置投影。
+    _, source = _authorized_source(actor, source_id, "integration.sync_contracts", lock=lock)
+    return {
+        "mapping_version": source.mapping_version,
+        "configuration_digest": _digest(_configuration(source)),
+    }
 
 
 @transaction.atomic

@@ -15,7 +15,6 @@ from erp_server.cli_helpers import (
     paged_output,
     read_spec,
     strict_input_from,
-    to_json_safe,
     upload_spec,
     with_pagination,
     write_spec,
@@ -285,19 +284,19 @@ def cli_upload_command_with_reference(
     from . import services
 
     if command_id == "payroll.position-cost.import.upload":
-        out = services.upload_position_cost_import_file(actor, upload, durable=False)
-        return {"snapshot": to_json_safe(out)}, out
+        out = services.upload_position_cost_import_file(
+            actor, upload, source_id=_derived_uuid(command_id, actor.pk, idempotency_key)
+        )
+        return {"archive_id": out["archive_id"]}, out
     raise ValueError(f"Unknown payroll upload command: {command_id}")
 
 
 def cli_upload_result_from_reference(actor, command_id: str, reference: dict):
-    from .use_cases.position_cost_access import authorize
-    from .use_cases.position_cost_projection import require_cost_input
+    from . import services
 
     if command_id == "payroll.position-cost.import.upload":
-        authorize(actor, "payroll.view_position_costs", "payroll.import_position_costs")
-        require_cost_input(actor)
-        return reference["snapshot"]
+        archive_id = reference.get("archive_id") or reference["snapshot"]["archive_id"]
+        return services.position_cost_import_receipt(actor, archive_id, source=True)
     raise ValueError(f"Unknown payroll upload lookup: {command_id}")
 
 
@@ -507,6 +506,15 @@ def cli_sensitive_authorize_plan(
 
 
 def cli_sensitive_prepare(actor, command_id: str, params: dict):
+    if command_id == "payroll.position-cost.import" and params.get("apply"):
+        from . import services
+
+        return services.prepare_position_cost_import(
+            actor,
+            content=params["content"],
+            preview_digest=params["preview_digest"],
+            archive_id=params.get("archive_id"),
+        )
     return None
 
 
@@ -533,7 +541,12 @@ def cli_sensitive_execute(actor, command_id: str, params: dict, *, key: str, pre
         out = services.apply_position_cost_batch(actor, **data)
         return {"operations": operations, "snapshot": out}, out
     if command_id == "payroll.position-cost.import":
-        out = services.import_position_costs(actor, **data, durable=False)
+        if data["apply"]:
+            if prepared is None:
+                raise HttpError(409, "缺少已确认导入的归档")
+            out = services.import_position_costs(actor, **data, prepared_archive_id=prepared)
+            return {"archive_id": out["archive_id"]}, out
+        out = services.import_position_costs(actor, **data)
         return {"snapshot": out}, out
     raise ValueError(f"Unknown payroll sensitive execute: {command_id}")
 
@@ -572,7 +585,16 @@ def cli_sensitive_result(actor, command_id: str, reference: dict):
         authorize(actor, *dict.fromkeys(codes))
         return reference["snapshot"]
     if command_id == "payroll.position-cost.import":
+        if "archive_id" in reference:
+            return services.position_cost_import_receipt(
+                actor, reference["archive_id"], source=False
+            )
+        snapshot = reference["snapshot"]
+        if snapshot.get("archive_id") and snapshot.get("preview") is False:
+            return services.position_cost_import_receipt(
+                actor, snapshot["archive_id"], source=False
+            )
         authorize(actor, "payroll.view_position_costs", "payroll.import_position_costs")
         require_cost_input(actor)
-        return reference["snapshot"]
+        return snapshot
     raise ValueError(f"Unknown payroll sensitive result: {command_id}")

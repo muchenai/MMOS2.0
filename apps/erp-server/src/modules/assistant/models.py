@@ -14,7 +14,8 @@ class CommandExecution(models.Model):
     operation_revision = models.CharField(max_length=32)
     idempotency_key = models.CharField(max_length=128)
     digest = models.CharField(max_length=64)
-    result_reference = models.JSONField(default=dict)
+    # NULL 表示已绑定请求摘要，尚无可重放的成功结果。已有回执保留原值。
+    result_reference = models.JSONField(default=dict, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

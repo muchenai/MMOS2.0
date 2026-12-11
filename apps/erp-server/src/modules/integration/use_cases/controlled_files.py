@@ -289,8 +289,11 @@ def validate_file_reference(
     return row
 
 
-def _download_row(actor, file_id):
-    row = get_object_or_404(FileObject, pk=file_id, status="READY")
+def _download_row(actor, file_id, *, allowed_project_purposes):
+    rows = FileObject.objects.filter(pk=file_id, status="READY")
+    if allowed_project_purposes is not None:
+        rows = rows.filter(owner_kind="PROJECT", purpose__in=allowed_project_purposes)
+    row = get_object_or_404(rows)
     _owner(
         actor,
         owner_kind=row.owner_kind,
@@ -301,40 +304,42 @@ def _download_row(actor, file_id):
     return row
 
 
-def _preview(actor, file_id):
-    row = _download_row(actor, file_id)
+def _preview(actor, file_id, *, allowed_project_purposes):
+    row = _download_row(actor, file_id, allowed_project_purposes=allowed_project_purposes)
     validate_storage_key(row.storage_key)
     storage = get_file_storage(row)
     if not storage.exists(row.storage_key):
         raise HttpError(404, "文件不存在，请联系管理员核查")
     with storage.open(row.storage_key, "rb") as stream:
         data, info = inspect_preview(stream, name=row.original_name, size=row.size)
-    current = _download_row(actor, file_id)
+    current = _download_row(actor, file_id, allowed_project_purposes=allowed_project_purposes)
     if _file_fingerprint(row) != _file_fingerprint(current):
         raise HttpError(409, "文件已更新，请重新打开")
     return row, data, info
 
 
-def file_info(actor, file_id):
-    row, _data, info = _preview(actor, file_id)
+def file_info(actor, file_id, *, allowed_project_purposes=None):
+    row, _data, info = _preview(actor, file_id, allowed_project_purposes=allowed_project_purposes)
     _audit(actor, row, "file.info_read")
     return info
 
 
-def download_file(actor, file_id, *, preview=False):
+def download_file(actor, file_id, *, preview=False, allowed_project_purposes=None):
     if preview:
-        row, data, info = _preview(actor, file_id)
+        row, data, info = _preview(
+            actor, file_id, allowed_project_purposes=allowed_project_purposes
+        )
         response = preview_response(data, info)
         _audit(actor, row, "file.previewed")
         return response
-    row = _download_row(actor, file_id)
+    row = _download_row(actor, file_id, allowed_project_purposes=allowed_project_purposes)
     validate_storage_key(row.storage_key)
     storage = get_file_storage(row)
     if not storage.exists(row.storage_key):
         raise HttpError(404, "文件不存在，请联系管理员核查")
     stream = storage.open(row.storage_key, "rb")
     try:
-        current = _download_row(actor, file_id)
+        current = _download_row(actor, file_id, allowed_project_purposes=allowed_project_purposes)
         if _file_fingerprint(row) != _file_fingerprint(current):
             raise HttpError(409, "文件已更新，请重新打开")
         _audit(actor, row, "file.downloaded")

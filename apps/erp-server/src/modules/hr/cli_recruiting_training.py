@@ -688,9 +688,9 @@ def handle_read(actor, command_id: str, params: dict):
             actor, project_id=params.get("project_id"), trial_id=params.get("trial_id")
         )
     if command_id == "hr.recruitment-request.list":
-        return with_pagination(services.recruitment_requests_page(actor, **params), params)
+        return with_pagination(services.read_recruitment_requests_page(actor, **params), params)
     if command_id == "hr.recruitment-request.get":
-        return services.recruitment_request_detail(
+        return services.read_recruitment_request_detail(
             actor, params["request_id"], project_id=params.get("project_id")
         )
     if command_id == "hr.candidate.list":
@@ -825,10 +825,9 @@ def handle_write_result(actor, command_id: str, reference: dict):
         "hr.recruitment-request.reassign",
         "hr.recruitment-request.retry",
     }:
-        return services.recruitment_request_detail(actor, reference["request_id"])
+        return services.read_recruitment_request_detail(actor, reference["request_id"])
     if command_id == "hr.recruitment-request.assign":
-        services.recruitment_requests_page(actor, limit=1)
-        return reference["snapshot"]
+        return services.read_recruitment_assignment_receipt(actor, reference["snapshot"])
     if command_id == "hr.candidate.training-calendar.retry":
         detail = services.project_training_detail(actor, reference["candidate_id"])
         return detail["project_training"]
@@ -865,7 +864,14 @@ def handle_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool
 
     params = rehydrate_params(SPECS_BY_ID[command_id].input_schema, params)
     if command_id == "hr.recruitment-request.review":
-        req = services.recruitment_request_detail(actor, params["request_id"])
+        from django.core.exceptions import PermissionDenied
+        from ninja.errors import HttpError
+
+        req = services.read_recruitment_request_detail(actor, params["request_id"])
+        if not req["capabilities"]["can_review"]:
+            raise PermissionDenied
+        if req["version"] != params["version"]:
+            raise HttpError(409, "招聘提报版本已更新，请刷新")
         impact = {
             "command_id": command_id,
             "request_id": params["request_id"],
@@ -957,6 +963,10 @@ def handle_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool
 def handle_sensitive_authorize_plan(
     actor, command_id: str, params: dict, bindings: dict, impact: dict
 ):
+    if command_id == "hr.recruitment-request.review":
+        from . import services
+
+        return services.read_recruitment_request_detail(actor, params["request_id"])
     return handle_sensitive_preview(actor, command_id, params, lock=False)
 
 
@@ -1022,7 +1032,7 @@ def handle_sensitive_result(actor, command_id: str, reference: dict):
     from . import services
 
     if command_id == "hr.recruitment-request.review":
-        return services.recruitment_request_detail(actor, reference["request_id"])
+        return services.read_recruitment_request_detail(actor, reference["request_id"])
     if command_id == "hr.candidate.project-assessment.submit":
         detail = services.project_training_detail(actor, reference["candidate_id"])
         return detail["project_training"]

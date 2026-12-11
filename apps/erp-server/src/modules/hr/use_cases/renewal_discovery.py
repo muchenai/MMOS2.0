@@ -52,8 +52,8 @@ def can_discover_renewals(actor):
     )
 
 
-def _source(person, today):
-    source = primary_contract_source(person.pk, today)
+def _source(person, today, *, lock=True):
+    source = primary_contract_source(person.pk, today, lock=lock)
     contract = source["contract"]
     original = None
     if contract is not None:
@@ -439,14 +439,15 @@ def scan_contract_renewals(*, now=None):
     return _scan(Person.objects.all(), (now or timezone.now()).astimezone(BJ))
 
 
-def verify_discovered_renewal(record, person):
-    """Called inside the renewal write lock before a confirmation is committed."""
+def verify_discovered_renewal(record, person, *, lock=True):
+    """预览读取当前来源，正式办理时在事务内锁定同一组依据。"""
     if not confirmation_source_ready(record):
         raise HttpError(409, "续签来源资料待核对，请先由人事处理")
     if record.discovery_key is None:
         return
-    person = Person.objects.select_for_update().get(pk=person.pk)
-    current = _source(person, timezone.localdate(timezone=BJ))
+    if lock:
+        person = Person.objects.select_for_update().get(pk=person.pk)
+    current = _source(person, timezone.localdate(timezone=BJ), lock=lock)
     discovery = record.details.get("discovery") or {}
     if (
         record.status != "ACTIVE"

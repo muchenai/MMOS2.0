@@ -1161,24 +1161,10 @@ SPECS: tuple[OperationSpec, ...] = (
 SPECS_BY_ID = {spec.command_id: spec for spec in SPECS}
 COMMAND_IDS = frozenset(spec.command_id for spec in SPECS)
 
-_SENSITIVE_RENEWAL_FIELD_TOKENS = ("salary", "薪", "工资", "银行", "卡号", "身份证", "证件")
-
-
-def _sanitize_renewal_detail(detail):
-    data = detail.model_dump(mode="python") if hasattr(detail, "model_dump") else dict(detail)
-    data["salary_amount"] = None
-    signing_fields = data.get("signing_fields")
-    if isinstance(signing_fields, list):
-        sanitized = []
-        for field in signing_fields:
-            f = field.model_dump(mode="python") if hasattr(field, "model_dump") else dict(field)
-            haystack = f"{f.get('key', '')} {f.get('label', '')}".lower()
-            if any(tok in haystack for tok in _SENSITIVE_RENEWAL_FIELD_TOKENS):
-                f["value"] = None
-                f["redacted"] = True
-            sanitized.append(f)
-        data["signing_fields"] = sanitized
-    return data
+_DECISION_PARTICIPANTS = {
+    "hr.renewal.employee-decision": "employee",
+    "hr.renewal.pm-decision": "pm",
+}
 
 
 def _require_onboarding_visible(actor, onboarding_id: int):
@@ -1328,7 +1314,7 @@ def handle_read(actor, command_id: str, params: dict):
         )
         return with_pagination(page, params)
     if command_id == "hr.renewal.get":
-        return _sanitize_renewal_detail(
+        return services.restricted_renewal_detail(
             services.contract_renewal_detail(actor, params["renewal_id"])
         )
     if command_id == "hr.onboarding-material.offer-sources.sync.status":
@@ -1469,7 +1455,8 @@ def handle_write(actor, command_id: str, params: dict):
     if command_id == "hr.renewal.confirmer.assign":
         body = {k: v for k, v in params.items() if k != "renewal_id"}
         out = services.assign_renewal_confirmer(actor, params["renewal_id"], **body)
-        return {"renewal_id": params["renewal_id"], "snapshot": to_json_safe(out)}, out
+        receipt = {"queued": out["queued"]}
+        return {"renewal_id": params["renewal_id"], "snapshot": receipt}, receipt
     raise ValueError(f"Unknown hr onboarding/contracts write: {command_id}")
 
 
@@ -1512,7 +1499,7 @@ def handle_write_result(actor, command_id: str, reference: dict):
         return reference["snapshot"]
     if command_id == "hr.renewal.confirmer.assign":
         services.contract_renewal_detail(actor, reference["renewal_id"])
-        return reference["snapshot"]
+        return {"queued": reference["snapshot"]["queued"]}
     raise ValueError(f"Unknown hr onboarding/contracts write result: {command_id}")
 
 
@@ -1652,8 +1639,13 @@ def handle_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool
         "hr.renewal.manual-complete",
     }:
         rid = params["renewal_id"]
-        detail = services.contract_renewal_detail(actor, rid)
-        # Never expose salary_amount in CommandPlan.impact!
+        if command_id in _DECISION_PARTICIPANTS:
+            detail = services.contract_renewal_decision_preview(
+                actor, **params, participant=_DECISION_PARTICIPANTS[command_id], lock=lock
+            )
+        else:
+            detail = services.contract_renewal_detail(actor, rid)
+        # 计划只绑定阶段、轮次和版本，薪资金额仅供业务域办理。
         impact = {
             "command_id": command_id,
             "renewal_id": rid,
@@ -1686,6 +1678,12 @@ def handle_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool
 def handle_sensitive_authorize_plan(
     actor, command_id: str, params: dict, bindings: dict, impact: dict
 ):
+    if command_id in _DECISION_PARTICIPANTS:
+        from . import services
+
+        return services.contract_renewal_decision_preview(
+            actor, **params, participant=_DECISION_PARTICIPANTS[command_id], allow_recorded=True
+        )
     return handle_sensitive_preview(actor, command_id, params, lock=False)
 
 
@@ -1765,38 +1763,42 @@ def handle_sensitive_execute(actor, command_id: str, params: dict, *, key: str, 
     if command_id == "hr.renewal.signing":
         body = {k: v for k, v in params.items() if k != "renewal_id"}
         out = services.manage_renewal_signing(actor, params["renewal_id"], **body)
-        return {"renewal_id": params["renewal_id"], "snapshot": to_json_safe(out)}, out
+        receipt = {"queued": out["queued"]}
+        return {"renewal_id": params["renewal_id"], "snapshot": receipt}, receipt
     if command_id == "hr.renewal.transfer-to-hr":
-        out = _sanitize_renewal_detail(
+        out = services.restricted_renewal_detail(
             services.transfer_contract_renewal_to_hr(actor, params["renewal_id"], params["reason"])
         )
         return {"renewal_id": params["renewal_id"]}, out
-    if command_id == "hr.renewal.employee-decision":
+    if command_id in _DECISION_PARTICIPANTS:
         body = {k: v for k, v in params.items() if k != "renewal_id"}
-        out = _sanitize_renewal_detail(
-            services.record_contract_renewal_employee_decision(actor, params["renewal_id"], **body)
+        record_decision = (
+            services.record_contract_renewal_employee_decision
+            if _DECISION_PARTICIPANTS[command_id] == "employee"
+            else services.record_contract_renewal_pm_decision
         )
-        return {"renewal_id": params["renewal_id"]}, out
-    if command_id == "hr.renewal.pm-decision":
-        body = {k: v for k, v in params.items() if k != "renewal_id"}
-        out = _sanitize_renewal_detail(
-            services.record_contract_renewal_pm_decision(actor, params["renewal_id"], **body)
+        out = services.restricted_renewal_detail(
+            record_decision(actor, params["renewal_id"], **body)
         )
-        return {"renewal_id": params["renewal_id"]}, out
+        return {
+            "renewal_id": params["renewal_id"],
+            "round_no": out["round_no"],
+            "version": out["version"],
+        }, out
     if command_id == "hr.renewal.restart":
-        out = _sanitize_renewal_detail(
+        out = services.restricted_renewal_detail(
             services.restart_contract_renewal(actor, params["renewal_id"], params["reason"])
         )
         return {"renewal_id": params["renewal_id"]}, out
     if command_id == "hr.renewal.manual-result":
-        out = _sanitize_renewal_detail(
+        out = services.restricted_renewal_detail(
             services.record_contract_renewal_manual_result(
                 actor, params["renewal_id"], result=params["result"], reason=params["reason"]
             )
         )
         return {"renewal_id": params["renewal_id"]}, out
     if command_id == "hr.renewal.manual-complete":
-        out = _sanitize_renewal_detail(
+        out = services.restricted_renewal_detail(
             services.complete_contract_renewal_from_contract(
                 actor,
                 params["renewal_id"],
@@ -1850,16 +1852,22 @@ def handle_sensitive_result(actor, command_id: str, reference: dict):
         return {"id": reference["contract_id"]}
     if command_id == "hr.renewal.signing":
         services.contract_renewal_detail(actor, reference["renewal_id"])
-        return reference["snapshot"]
+        return {"queued": reference["snapshot"]["queued"]}
+    if command_id in _DECISION_PARTICIPANTS:
+        return services.contract_renewal_decision_receipt(
+            actor,
+            reference["renewal_id"],
+            participant=_DECISION_PARTICIPANTS[command_id],
+            round_no=reference.get("round_no"),
+            version=reference.get("version"),
+        )
     if command_id in {
         "hr.renewal.transfer-to-hr",
-        "hr.renewal.employee-decision",
-        "hr.renewal.pm-decision",
         "hr.renewal.restart",
         "hr.renewal.manual-result",
         "hr.renewal.manual-complete",
     }:
-        return _sanitize_renewal_detail(
+        return services.restricted_renewal_detail(
             services.contract_renewal_detail(actor, reference["renewal_id"])
         )
     raise ValueError(f"Unknown hr onboarding/contracts sensitive result: {command_id}")

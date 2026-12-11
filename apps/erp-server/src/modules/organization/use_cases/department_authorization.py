@@ -6,6 +6,7 @@ from django.shortcuts import get_object_or_404
 from ninja.errors import HttpError
 
 from ..models import Organization
+from .resource_validation import structure_read_snapshot
 
 
 def department_guard(actor):
@@ -29,16 +30,28 @@ def department_guard(actor):
     return scope, require, validate
 
 
-def visible_department(scope, department_id, *, lock=True):
+def visible_department(scope, department_id, *, lock=True, include_deleted=False):
     rows = Organization.objects.select_for_update() if lock else Organization.objects.all()
+    if not include_deleted:
+        rows = rows.filter(deleted_at__isnull=True)
     return get_object_or_404(
-        rows.filter(
-            scope("view_departments").departments_filter(),
-            organization_type="DEPARTMENT",
-            deleted_at__isnull=True,
-        ),
+        rows.filter(scope("view_departments").departments_filter(), organization_type="DEPARTMENT"),
         pk=department_id,
     )
+
+
+@structure_read_snapshot()
+def department_deletion_target(actor, department_id, *, lock=False, include_deleted=False):
+    scope, require, _ = department_guard(actor)
+    row = visible_department(scope, department_id, lock=lock, include_deleted=include_deleted)
+    require("delete_department", [row.pk])
+    return row
+
+
+def department_profile_fields(row, data):
+    after = {key: data[key] for key in ("sort_order", "remarks", "manager_user_id")}
+    before = {key: getattr(row, key) for key in after} if row else {}
+    return before, after
 
 
 def parent_in_scope(scope, parent_id, *, company_id):

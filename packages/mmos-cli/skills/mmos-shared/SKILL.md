@@ -35,7 +35,7 @@ Preserve the original command ID, plan ID and idempotency key after `EXECUTION_O
 - Discover commands by domain or keyword: `mmos-cli schema --domain <annotation|approval|organization|payroll|hr|integration|iam|audit> --list` or `mmos-cli schema --search KEYWORD`.
 - Inspect scopes and presets before pairing: `mmos-cli scopes list [--domain DOMAIN]` and `mmos-cli capabilities [--domain DOMAIN]`.
 - Login supports scope presets (e.g. `--scopes all:read` or `--scopes project:read-all,hr:read-all`) as well as explicit individual scopes.
-- **Restricted PII read scopes** (`part-time-settlement:identity:read`, `hr:bank-account:read`, `hr:onboarding-material:sensitive:read`, `hr:candidate:attachment:read`, `hr:person:attachment:read`) are NEVER included in `all:read` or domain read presets — request them explicitly only when strictly needed.
+- **Restricted PII read scopes** (`project:personnel:education-attachment:read`, `part-time-settlement:identity:read`, `hr:bank-account:read`, `hr:onboarding-material:sensitive:read`, `hr:candidate:attachment:read`, `hr:person:attachment:read`) are NEVER included in `all:read` or domain read presets — request them explicitly only when strictly needed.
 - Built-in shortcuts: `project +brief --id ID`, `work +today`, `output +summary --project-id ID`, `attendance +month --month YYYY-MM`, `operating +dashboard`, `finance +overview`, `customer +brief --id ID`, `hr +person-brief --id ID`, `hr +onboarding-today [--day YYYY-MM-DD]`.
 - Exit code `11` denotes an accepted async background job (e.g. company account provisioning, contract/candidate/person-link sync, incentive backfill); poll the matching read/status command rather than retrying blindly.
 

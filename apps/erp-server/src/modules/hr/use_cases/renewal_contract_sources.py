@@ -81,10 +81,12 @@ def _fact(contract, person_id, onboardings, today):
     }
 
 
-def primary_contract_source(person_id, today):
+def primary_contract_source(person_id, today, *, lock=True):
+    contracts = EmploymentContract.objects.all()
+    if lock:
+        contracts = contracts.select_for_update()
     contracts = list(
-        EmploymentContract.objects.select_for_update()
-        .filter(status="ACTIVE")
+        contracts.filter(status="ACTIVE")
         .filter(
             Q(details__person_id=person_id)
             | Q(details__person_id=str(person_id))

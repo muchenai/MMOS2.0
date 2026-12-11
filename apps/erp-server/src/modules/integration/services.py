@@ -712,6 +712,15 @@ def configure_contract_source(*args, **kwargs):
 __all__ += ["configure_contract_source"]
 
 
+def contract_sync_plan_binding(actor, source_id, *, lock=False):
+    from .use_cases.contract_sync import contract_sync_plan_binding as execute
+
+    return execute(actor, source_id, lock=lock)
+
+
+__all__ += ["contract_sync_plan_binding"]
+
+
 def request_contract_sync(*args, **kwargs):
     from .use_cases.contract_sync import request_contract_sync as execute
 

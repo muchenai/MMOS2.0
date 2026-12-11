@@ -17,7 +17,12 @@ from modules.iam.models import UserPersonLink
 from ..foundation_schemas import DepartmentProfileInput, PositionProfileInput, StructureDeleteInput
 from ..models import Organization, Position
 from ..types import DepartmentCommand, PositionCommand
-from .department_authorization import department_guard, visible_department
+from .department_authorization import (
+    department_deletion_target,
+    department_guard,
+    department_profile_fields,
+    visible_department,
+)
 from .resource_references import first_reference_label
 from .resource_validation import (
     active_company,
@@ -118,8 +123,7 @@ def save_department_profile(actor, payload, *, department_id=None):
             return visible_department(scope, replay.pk)
     if row is None or row.manager_user_id != data["manager_user_id"]:
         _manager_user(data["manager_user_id"], company.pk)
-    extra = {k: data[k] for k in ("sort_order", "remarks", "manager_user_id")}
-    before = {k: getattr(row, k) for k in extra} if row else {}
+    before, extra = department_profile_fields(row, data)
     if row and extra != before:
         require("edit_department", [row.pk])
     row = save_department(
@@ -294,9 +298,7 @@ def delete_structure_resource(actor, payload, *, kind, object_id):
     _lock()
     data = validated(StructureDeleteInput, payload)
     if kind == "department":
-        scope, require, _ = department_guard(actor)
-        row = visible_department(scope, object_id)
-        require("delete_department", [row.pk])
+        row = department_deletion_target(actor, object_id, lock=True)
     elif kind == "position":
         require = operation_guard(actor)
         require("view_positions")

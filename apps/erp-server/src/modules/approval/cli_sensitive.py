@@ -327,7 +327,7 @@ def preview(actor, command_id, params, *, lock=False):
         current = _task(command_id, task.pk)
         if _task_facts(current) != _task_facts(task):
             raise HttpError(409, "审批待办已更新")
-        if not services.todo_detail(actor, task.pk)["can_review"]:
+        if not services.todo_detail(actor, task.pk, for_cli=True)["can_review"]:
             raise PermissionDenied
         bindings = {
             **domain.bindings,
@@ -350,7 +350,7 @@ def preview(actor, command_id, params, *, lock=False):
     current = _task(command_id, task.pk)
     if _task_facts(current) != _task_facts(task):
         raise HttpError(409, "审批待办已更新")
-    detail = services.todo_detail(actor, task.pk)
+    detail = services.todo_detail(actor, task.pk, for_cli=True)
     if not detail["can_review"]:
         raise PermissionDenied
     if kind == "subproject":
@@ -385,7 +385,7 @@ def _extended_detail_version(kind: str, detail: dict):
         "output-backfill": "output_backfill",
         "attendance-month": "attendance_month",
         "quotation-amendment": "quotation_amendment",
-        "contract-renewal": "contract_renewal",
+        "contract-renewal": "renewal",
         "recruitment-request": "recruitment_request",
     }.get(kind)
     if not container_key:
@@ -463,7 +463,7 @@ def result(actor, command_id, reference):
 
     task = _task(command_id, reference["task_id"])
     # Re-evaluate live read authorization even for a completed application with no detail.
-    detail = services.todo_detail(actor, task.pk)
+    detail = services.todo_detail(actor, task.pk, for_cli=True)
     return {
         "task_id": task.pk,
         "type": detail["type"],

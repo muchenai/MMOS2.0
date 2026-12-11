@@ -344,26 +344,38 @@ def _history(actor, renewal_id):
     ]
 
 
+def _decision_pending(details, participant):
+    stage = _text_value(_fact(details, "stage", "renewal_status", "process_status"))
+    employee_decision = _text_value(_fact(details, "employee_decision", "employee_opinion"))
+    if participant == "employee":
+        return stage == "待员工确认" and not employee_decision
+    round_no = _int_value(_fact(details, "round_no", "round", "current_round")) or 1
+    return (
+        participant == "pm"
+        and stage == "待PM确认"
+        and employee_decision == "同意续签"
+        and details.get("employee_decision_round", round_no) == round_no
+        and not _text_value(_fact(details, "pm_decision", "manager_decision"))
+    )
+
+
 def _detail_with_history(actor, record, person, today):
     from .renewal_detail import execution_detail
     from .renewal_notifications import current_manager_id
 
     detail = _detail(record, {person.pk: person}, today)
     source_ready = confirmation_source_ready(record)
+    actor_person_id = iam.active_person_id(actor)
     detail["can_record_employee_decision"] = (
         source_ready
-        and iam.active_person_id(actor) == person.pk
-        and detail["stage"] == "待员工确认"
-        and detail["employee_decision"] is None
+        and actor_person_id == person.pk
+        and _decision_pending(record.details, "employee")
     )
     detail["can_record_pm_decision"] = (
         source_ready
-        and current_manager_id(record, person) is not None
-        and iam.active_person_id(actor) == current_manager_id(record, person)
-        and detail["stage"] == "待PM确认"
-        and detail["employee_decision"] == "同意续签"
-        and record.details.get("employee_decision_round", detail["round_no"]) == detail["round_no"]
-        and detail["pm_decision"] is None
+        and actor_person_id is not None
+        and actor_person_id == current_manager_id(record, person)
+        and _decision_pending(record.details, "pm")
     )
     return {
         **detail,
@@ -473,27 +485,120 @@ def contract_renewal_detail(actor, renewal_id):
     )
 
 
-def contract_renewal_todo_detail(actor, renewal_id):
-    """Return the non-sensitive renewal projection for its employee or PM task."""
+def _participant_renewal(actor, renewal_id, participant, *, lock=False):
+    from .renewal_notifications import current_manager_id, usable_manager
+
     actor_person_id = iam.active_person_id(actor)
     if actor_person_id is None:
         raise PermissionDenied
-    record = ContractRenewal.objects.filter(pk=renewal_id).first()
-    if record is None:
+    records = ContractRenewal.objects.all()
+    people = Person.objects.select_related("manager")
+    if lock:
+        lock_renewal_updates()
+        records = records.select_for_update()
+        people = people.select_for_update(of=("self",))
+    record = records.filter(pk=renewal_id).first()
+    details = record.details if record and isinstance(record.details, dict) else {}
+    person = people.filter(pk=renewal_person_id(details)).first()
+    if person is None:
         raise HttpError(404, "续签记录不存在")
-    details = record.details if isinstance(record.details, dict) else {}
-    person_id = renewal_person_id(details)
-    person = Person.objects.filter(pk=person_id).first() if person_id else None
-    from .renewal_notifications import current_manager_id
+    if participant in {None, "employee"} and actor_person_id == person.pk:
+        return record, person
+    if (
+        participant in {None, "pm"}
+        and actor_person_id == current_manager_id(record, person)
+        and (participant is None or usable_manager(record, person) is not None)
+    ):
+        return record, person
+    raise HttpError(404, "续签记录不存在")
 
-    if person is None or actor_person_id not in {person.pk, current_manager_id(record, person)}:
-        raise HttpError(404, "续签记录不存在")
+
+def contract_renewal_todo_detail(actor, renewal_id):
+    """按员工或当前确认人授权，保留 Web 办理所需的字段权限。"""
+    record, person = _participant_renewal(actor, renewal_id, None)
     return _detail_with_history(
-        actor,
-        record,
-        person,
-        timezone.localdate(timezone=ZoneInfo("Asia/Shanghai")),
+        actor, record, person, timezone.localdate(timezone=ZoneInfo("Asia/Shanghai"))
     )
+
+
+_DECISION_LABELS = {"renew": "同意续签", "approve": "同意", "not_renewed": "不续签"}
+
+
+def _recorded_decision(actor, details, participant, round_no, min_version):
+    return (
+        details.get(f"{participant}_decided_by") == actor.pk
+        and details.get(f"{participant}_decision_round") == round_no
+        and bool(details.get(f"{participant}_decision"))
+        and _version(details) >= min_version
+    )
+
+
+def contract_renewal_decision_preview(
+    actor,
+    renewal_id,
+    *,
+    participant,
+    decision,
+    expected_round,
+    expected_version,
+    expected_salary_basis=None,
+    lock=False,
+    allow_recorded=False,
+):
+    from .renewal_discovery import verify_discovered_renewal
+
+    record, person = _participant_renewal(actor, renewal_id, participant, lock=lock)
+    details = record.details
+    round_no = _confirmation_round(details, expected_round)
+    if record.status != "ACTIVE":
+        raise HttpError(409, "续签记录已停用")
+    recorded = (
+        allow_recorded
+        and _recorded_decision(actor, details, participant, round_no, expected_version + 1)
+        and details.get(f"{participant}_decision") == _DECISION_LABELS[decision]
+    )
+    if not recorded:
+        _confirmation_version(details, expected_version)
+        if not _decision_pending(details, participant):
+            raise HttpError(409, "当前续签阶段不能提交该决定")
+        verify_discovered_renewal(record, person, lock=lock)
+        if participant == "employee" and decision == "renew":
+            _employee_salary_snapshot(record, person, expected_salary_basis)
+    return {
+        "round_no": round_no,
+        "version": _version(details),
+        "stage": _text_value(_fact(details, "stage", "renewal_status", "process_status")),
+    }
+
+
+def contract_renewal_decision_receipt(
+    actor, renewal_id, *, participant, round_no=None, version=None
+):
+    from .renewal_detail import restricted_renewal_detail
+
+    record, person = _participant_renewal(actor, renewal_id, participant)
+    details = record.details
+    # 旧回执仅有续签 ID，重新开轮后无法再将它归属到某次决定。
+    current_round = _confirmation_round(details, 1 if round_no is None else round_no)
+    if record.status != "ACTIVE" or not _recorded_decision(
+        actor, details, participant, current_round, 2 if version is None else version
+    ):
+        raise HttpError(409, "本轮没有当前操作者的续签决定")
+    detail = _detail_with_history(
+        actor, record, person, timezone.localdate(timezone=ZoneInfo("Asia/Shanghai"))
+    )
+    return restricted_renewal_detail(detail)
+
+
+def _employee_salary_snapshot(record, person, expected_salary_basis):
+    if record.discovery_key is None and expected_salary_basis is None:
+        return None
+    from .renewal_signing_basis import current_salary, salary_basis_digest
+
+    snapshot = current_salary(person)
+    if expected_salary_basis != salary_basis_digest(snapshot):
+        raise HttpError(409, "本轮日薪标准已变化或尚未读取，请刷新后重新确认")
+    return snapshot
 
 
 def transfer_contract_renewal_to_hr(actor, renewal_id, reason):
@@ -579,7 +684,7 @@ def record_contract_renewal_employee_decision(
         current_round = _confirmation_round(details, expected_round)
         person = Person.objects.select_related("manager").get(pk=person_id)
         current_stage = _text_value(_fact(details, "stage", "renewal_status", "process_status"))
-        value = "同意续签" if decision == "renew" else "不续签"
+        value = _DECISION_LABELS[decision]
         if current_stage == "待员工确认":
             pass
         elif (
@@ -593,13 +698,11 @@ def record_contract_renewal_employee_decision(
         from .renewal_discovery import verify_discovered_renewal
 
         verify_discovered_renewal(record, person)
-        salary_snapshot = None
-        if decision == "renew" and (record.discovery_key or expected_salary_basis is not None):
-            from .renewal_signing_basis import current_salary, salary_basis_digest
-
-            salary_snapshot = current_salary(person)
-            if expected_salary_basis != salary_basis_digest(salary_snapshot):
-                raise HttpError(409, "本轮日薪标准已变化或尚未读取，请刷新后重新确认")
+        salary_snapshot = (
+            _employee_salary_snapshot(record, person, expected_salary_basis)
+            if decision == "renew"
+            else None
+        )
         decided_at = timezone.now().isoformat()
         assignee = {
             "name": (person.manager.name if person.manager else "待人事指定确认人")
@@ -698,7 +801,7 @@ def record_contract_renewal_pm_decision(
             raise HttpError(404, "续签记录不存在")
         current_stage = _text_value(_fact(details, "stage", "renewal_status", "process_status"))
         current_round = _confirmation_round(details, expected_round)
-        value = "同意" if decision == "approve" else "不续签"
+        value = _DECISION_LABELS[decision]
         if (
             _text_value(_fact(details, "employee_decision", "employee_opinion")) != "同意续签"
             or details.get("employee_decision_round", current_round) != current_round

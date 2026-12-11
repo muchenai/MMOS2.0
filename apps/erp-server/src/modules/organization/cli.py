@@ -629,11 +629,22 @@ def cli_write_result(actor, command_id: str, reference: dict):
 # ---------------------------------------------------------------------------
 
 
+def _department_update_target(actor, command_id, params, *, lock=False, operations=()):
+    from . import services
+
+    payload = dict(params)
+    profile = command_id == "org.structure.department.update"
+    obj_id = payload.pop("object_id" if profile else "organization_id")
+    return services.department_update_plan(
+        actor, obj_id, payload, profile=profile, lock=lock, required_operations=operations
+    )
+
+
 def cli_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = False):
     from . import services
     from .models import CompanyCalendarSyncPolicy, Position, WorkLocation
     from .use_cases.calendar import require_calendar_company
-    from .use_cases.foundation import department_guard, operation_guard, visible_department
+    from .use_cases.foundation import operation_guard
     from .use_cases.holiday_calendar import _require_manager
 
     spec = SPECS_BY_ID[command_id]
@@ -656,19 +667,8 @@ def cli_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = 
         )
 
     if command_id in {"org.department.update", "org.structure.department.update"}:
-        obj_id = (
-            canonical["organization_id"]
-            if command_id == "org.department.update"
-            else canonical["object_id"]
-        )
-        scope, require, _ = department_guard(actor)
-        row = visible_department(scope, obj_id)
-        require("change_department", [row.pk])
-        if (
-            command_id == "org.structure.department.update"
-            and "expected_version" in canonical
-            and row.version != canonical["expected_version"]
-        ):
+        row, operations = _department_update_target(actor, command_id, canonical, lock=lock)
+        if row.version != canonical.get("expected_version"):
             raise HttpError(409, "部门资料已变更，请刷新")
         state = {
             "id": row.pk,
@@ -678,7 +678,12 @@ def cli_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = 
         }
         return SensitivePreview(
             canonical,
-            {"department_id": row.pk, "version": row.version, "facts_digest": facts_digest(state)},
+            {
+                "department_id": row.pk,
+                "version": row.version,
+                "operations": operations,
+                "facts_digest": facts_digest(state),
+            },
             {"action": command_id, "department_id": row.pk, "name": row.organization_name},
         )
 
@@ -744,9 +749,7 @@ def cli_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = 
         )
 
     if command_id == "org.structure.department.delete":
-        scope, require, _ = department_guard(actor)
-        row = visible_department(scope, canonical["object_id"])
-        require("delete_department", [row.pk])
+        row = services.department_deletion_target(actor, canonical["object_id"], lock=lock)
         if row.version != canonical["expected_version"]:
             raise HttpError(409, "部门资料已变更，请刷新")
         state = {"id": row.pk, "version": row.version, "name": row.organization_name}
@@ -869,21 +872,16 @@ def cli_sensitive_authorize_plan(
 ):
     from . import services
     from .use_cases.calendar import require_calendar_company
-    from .use_cases.foundation import department_guard, operation_guard, visible_department
+    from .use_cases.foundation import operation_guard
     from .use_cases.holiday_calendar import _require_manager
 
     if command_id == "org.company.update":
         services._require_read(actor, "change_company")
         return {"company_id": params["company_id"]}
     if command_id in {"org.department.update", "org.structure.department.update"}:
-        obj_id = (
-            params["organization_id"]
-            if command_id == "org.department.update"
-            else params["object_id"]
+        row, _ = _department_update_target(
+            actor, command_id, params, operations=bindings.get("operations", ())
         )
-        scope, require, _ = department_guard(actor)
-        row = visible_department(scope, obj_id)
-        require("change_department", [row.pk])
         return {"department_id": row.pk}
     if command_id in {"org.position.update", "org.structure.position.update"}:
         require = operation_guard(actor)
@@ -900,9 +898,7 @@ def cli_sensitive_authorize_plan(
         require_calendar_company(params["company_id"])
         return {"company_id": params["company_id"]}
     if command_id == "org.structure.department.delete":
-        scope, require, _ = department_guard(actor)
-        row = visible_department(scope, params["object_id"])
-        require("delete_department", [row.pk])
+        row = services.department_deletion_target(actor, params["object_id"], include_deleted=True)
         return {"department_id": row.pk}
     if command_id == "org.structure.position.delete":
         require = operation_guard(actor)
@@ -994,7 +990,7 @@ def cli_sensitive_result(actor, command_id: str, reference: dict):
     from . import services
     from .models import CompanyCalendarDay
     from .use_cases.calendar import require_calendar_company
-    from .use_cases.foundation import department_guard, operation_guard
+    from .use_cases.foundation import operation_guard
     from .use_cases.holiday_calendar import _require_manager
 
     if command_id == "org.company.update":
@@ -1032,8 +1028,7 @@ def cli_sensitive_result(actor, command_id: str, reference: dict):
         )
         return {"saved": len(rows), "items": rows}
     if command_id == "org.structure.department.delete":
-        _, require, _ = department_guard(actor)
-        require("delete_department", [reference["department_id"]])
+        services.department_deletion_target(actor, reference["department_id"], include_deleted=True)
         return {"deleted": True}
     if command_id == "org.structure.position.delete":
         require = operation_guard(actor)

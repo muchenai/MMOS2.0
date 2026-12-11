@@ -79,7 +79,7 @@ SCOPE_LABELS: dict[str, str] = {
     "acceptance:read": "读取验收",
     "settlement:read": "读取结算",
     "approval:read": "读取审批待办",
-    "file:read": "下载受控文件",
+    "file:read": "查看和下载项目签单、利润、验收及发票文件",
     # Phase 1: Project core extra
     "trial:write": "维护试标复盘与资源借调",
     "project:create": "PMO直接创建项目",
@@ -103,7 +103,8 @@ SCOPE_LABELS: dict[str, str] = {
     "scheduling:read": "读取人员调配工作台与列表",
     "scheduling:write": "重试人员调配通知",
     "scheduling:action": "执行人员调配与归还",
-    "project:personnel:read": "读取项目人员名册与执行招聘需求",
+    "project:personnel:read": "读取项目人员名册、脱敏用人画像与执行招聘需求",
+    "project:personnel:education-attachment:read": "下载项目成员学历证明原件（敏感只读）",
     "external-person:read": "读取外部人员与产出事实",
     "external-person:manage": "核验、合并、拆分外部人员与对账",
     "incentive-plan:read": "读取项目激励计划",

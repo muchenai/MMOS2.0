@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from contextlib import contextmanager
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
@@ -573,35 +574,53 @@ def recruitment_project_completed(project_id):
     return project_id in _completed_project_ids({project_id})
 
 
-def recruitment_trial_failed(*, project_id=None, trial_id=None):
+def _failed_trial_ids(trial_ids):
     from modules.annotation.models import ProjectTrial
 
-    if trial_id is not None and (
-        ProjectTrial.objects.filter(pk=trial_id)
+    if not trial_ids:
+        return set()
+    return set(
+        ProjectTrial.objects.filter(pk__in=trial_ids)
         .filter(
             Q(result="FAILURE")
             | Q(status__in=["FAILED", "RETROSPECTIVE"])
             | Q(project__status__in=["TRIAL_FAILED", "RETROSPECTIVE"])
         )
-        .exists()
-    ):
-        return True
-    if project_id is not None:
-        return project_id in _trial_failed_project_ids({project_id})
-    return False
+        .values_list("pk", flat=True)
+    )
+
+
+def recruitment_trial_failed(*, project_id=None, trial_id=None):
+    return bool(
+        (trial_id is not None and _failed_trial_ids({trial_id}))
+        or (project_id is not None and _trial_failed_project_ids({project_id}))
+    )
+
+
+def _end_reasons(rows, now=None):
+    """单条办理和当页查询共用相同的结束条件及优先级。"""
+    today = (now or timezone.now()).astimezone(SHANGHAI).date()
+    reasons = {row.pk: "DEADLINE" for row in rows if row.deadline < today}
+    pending = [row for row in rows if row.pk not in reasons]
+    failed_trials = _failed_trial_ids({row.trial_id for row in pending if row.trial_id})
+    failed_projects = _trial_failed_project_ids(
+        {row.project_id for row in pending if row.project_id}
+    )
+    reasons.update(
+        (row.pk, "TRIAL_FAILED")
+        for row in pending
+        if row.trial_id in failed_trials or row.project_id in failed_projects
+    )
+    pending = [row for row in pending if row.project_id and row.pk not in reasons]
+    completed = _completed_project_ids({row.project_id for row in pending})
+    reasons.update(
+        (row.pk, "FINAL_ACCEPTANCE_INVOICED") for row in pending if row.project_id in completed
+    )
+    return reasons
 
 
 def recruitment_end_reason(row, now=None):
-    now = now or timezone.now()
-    if now.astimezone(SHANGHAI).date() > row.deadline:
-        return "DEADLINE"
-    if (row.trial_id or row.project_id) and recruitment_trial_failed(
-        project_id=row.project_id, trial_id=row.trial_id
-    ):
-        return "TRIAL_FAILED"
-    if row.project_id and recruitment_project_completed(row.project_id):
-        return "FINAL_ACCEPTANCE_INVOICED"
-    return ""
+    return _end_reasons([row], now).get(row.pk, "")
 
 
 def _event(row, action, actor=None, key=None, **details):
@@ -1011,7 +1030,7 @@ def _snapshot(actor, form, at, *, project_id=None, trial_id=None):
     )
 
 
-def _capabilities(actor, row=None, *, base=None):
+def _capabilities(actor, row=None, *, base=None, ending=False):
     base = base or {
         "can_submit": _can_submit(actor),
         "can_review": _manager(actor, "review_recruitment_request"),
@@ -1031,20 +1050,22 @@ def _capabilities(actor, row=None, *, base=None):
     can_submit = base["can_submit"] or delegated
     manager_review = base["can_review"]
     manager_assign = base["can_assign"]
+    status = "ENDED" if ending else (row.status if row else None)
     return dict(
         can_submit=can_submit,
-        can_review=manager_review and (row is None or row.status == "PENDING_REVIEW"),
-        can_assign=manager_assign and (row is None or row.status == "PENDING_ASSIGNMENT"),
+        can_review=manager_review and (row is None or status == "PENDING_REVIEW"),
+        can_assign=manager_assign and (row is None or status == "PENDING_ASSIGNMENT"),
         can_resubmit=bool(
-            row and row.applicant_id == actor.pk and row.status == "REJECTED" and can_submit
+            row and row.applicant_id == actor.pk and status == "REJECTED" and can_submit
         ),
-        can_reassign=bool(row and row.status == "ACTIVE" and manager_assign),
+        can_reassign=bool(row and status == "ACTIVE" and manager_assign),
         can_retry=bool(
             row
-            and (_scope_allows_applicant(base["retry_scope"], actor.pk, row.applicant_id))
+            and _scope_allows_applicant(base["retry_scope"], actor.pk, row.applicant_id)
+            and (status != "ENDED" or row.external_record_id)
             and any(
                 job.status == "FAILED"
-                and (row.status != "ENDED" or bool(job.record_id or row.external_record_id))
+                and not (ending and job.operation == "CREATE" and not job.record_id)
                 for job in row.deliveries.all()
             )
         ),
@@ -1067,15 +1088,19 @@ def _visible(actor):
     )
 
 
-def _get(actor, request_id, lock=False):
+def _get(actor, request_id, lock=False, *, project_id=None):
+    if project_id is not None:
+        _require_project_context(actor, project_id)
     if lock:
         with connection.cursor() as cursor:
             cursor.execute("SELECT pg_advisory_xact_lock(%s, %s)", [78291, request_id])
     query = _visible(actor)
+    if project_id is not None:
+        query = query.filter(project_id=project_id)
     return get_object_or_404(query.select_for_update() if lock else query, pk=request_id)
 
 
-def _result(actor, row, *, capabilities=None):
+def _result(actor, row, *, capabilities=None, ending=False):
     snapshot = row.snapshot
     return dict(
         id=row.pk,
@@ -1102,7 +1127,7 @@ def _result(actor, row, *, capabilities=None):
         end_reason=row.end_reason,
         external_record_id=row.external_record_id or "",
         external_number=row.external_number,
-        capabilities=_capabilities(actor, row, base=capabilities),
+        capabilities=_capabilities(actor, row, base=capabilities, ending=ending),
         events=[
             {
                 "id": event.pk,
@@ -1147,39 +1172,60 @@ def _result(actor, row, *, capabilities=None):
     )
 
 
+@contextmanager
+def _recruitment_read_snapshot():
+    # 计划和幂等回执可能已在事务内；独立查询自行取得一致的只读快照。
+    if connection.in_atomic_block:
+        yield
+        return
+    with transaction.atomic():
+        with connection.cursor() as cursor:
+            cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        yield
+
+
+def read_recruitment_assignment_receipt(actor, snapshot):
+    """批次回执含办理时的提报详情，只能回放当前仍可见的整批结果。"""
+    ids = {item["id"] for item in snapshot["results"] if item.get("request") is not None}
+    if ids != set(_visible(actor).filter(pk__in=ids).values_list("pk", flat=True)):
+        raise Http404
+    return snapshot
+
+
+def read_recruitment_request_detail(actor, request_id, *, project_id=None):
+    with _recruitment_read_snapshot():
+        row = _get(actor, request_id, project_id=project_id)
+        ending = row.status != "ENDED" and bool(recruitment_end_reason(row))
+        return _result(actor, row, ending=ending)
+
+
 @transaction.atomic
 def recruitment_request_detail(actor, request_id, *, project_id=None):
-    if project_id is not None:
-        _require_project_context(actor, project_id)
-    row = _get(actor, request_id, lock=True)
-    if project_id is not None and row.project_id != project_id:
-        from django.http import Http404
-
-        raise Http404
-    row = end_recruitment_request(row)
-    return _result(actor, row)
+    row = _get(actor, request_id, lock=True, project_id=project_id)
+    return _result(actor, end_recruitment_request(row))
 
 
-@transaction.atomic
-def recruitment_requests_page(
-    actor,
-    *,
-    project_id=None,
-    status="",
-    delivery_status="",
-    search="",
-    hr_person_id=None,
-    submitted_from=None,
-    submitted_to=None,
-    offset=0,
-    limit=50,
-):
+def _visible_page_rows(actor, project_id, offset, limit):
     if offset < 0 or limit < 1 or limit > 100:
         raise HttpError(422, "分页范围无效")
     rows = _visible(actor)
     if project_id is not None:
         _require_project_context(actor, project_id)
         rows = rows.filter(project_id=project_id)
+    return rows
+
+
+def read_recruitment_requests_page(actor, *, project_id=None, offset=0, limit=50, **filters):
+    with _recruitment_read_snapshot():
+        rows = _visible_page_rows(actor, project_id, offset, limit)
+        return _page_result(
+            actor, rows, offset=offset, limit=limit, check_end_conditions=True, **filters
+        )
+
+
+@transaction.atomic
+def recruitment_requests_page(actor, *, project_id=None, offset=0, limit=50, **filters):
+    rows = _visible_page_rows(actor, project_id, offset, limit)
     today = timezone.now().astimezone(SHANGHAI).date()
     non_ended = rows.exclude(status="ENDED")
     candidate_project_ids = set(
@@ -1195,6 +1241,23 @@ def recruitment_requests_page(
         | Q(trial__status__in=["FAILED", "RETROSPECTIVE"])
     ).distinct():
         end_recruitment_request(row)
+    return _page_result(actor, rows, offset=offset, limit=limit, **filters)
+
+
+def _page_result(
+    actor,
+    rows,
+    *,
+    offset,
+    limit,
+    check_end_conditions=False,
+    status="",
+    delivery_status="",
+    search="",
+    hr_person_id=None,
+    submitted_from=None,
+    submitted_to=None,
+):
     if status:
         rows = rows.filter(status=status)
     if delivery_status:
@@ -1240,14 +1303,18 @@ def recruitment_requests_page(
     from modules.annotation.services import member_project_ids
 
     base["member_ids"] = member_project_ids(actor, "recruitment")
+    total = rows.count()
+    page = list(
+        rows.prefetch_related("events", "deliveries", "revisions").order_by("-submitted_at", "-pk")[
+            offset : offset + limit
+        ]
+    )
+    endings = (
+        _end_reasons([row for row in page if row.status != "ENDED"]) if check_end_conditions else {}
+    )
     return dict(
-        total=rows.count(),
-        items=[
-            _result(actor, row, capabilities=base)
-            for row in rows.prefetch_related("events__actor", "deliveries", "revisions").order_by(
-                "-submitted_at", "-pk"
-            )[offset : offset + limit]
-        ],
+        total=total,
+        items=[_result(actor, row, capabilities=base, ending=row.pk in endings) for row in page],
     )
 
 

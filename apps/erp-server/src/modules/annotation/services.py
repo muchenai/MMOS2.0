@@ -660,10 +660,10 @@ def update_project_output_configuration(actor, project_id, data):
     return update_output_configuration(actor, project_id, data)
 
 
-def save_output_source(actor, project_id, data):
+def save_output_source(actor, project_id, data, *, on_publish=None):
     from .use_cases.output_sources import save_output_source as execute
 
-    return execute(actor, project_id, data)
+    return execute(actor, project_id, data, on_publish=on_publish)
 
 
 def output_source_options(actor, project_id, url):
@@ -1984,13 +1984,13 @@ def _cli_extension_adapter(command_id, attr):
     return None
 
 
-def cli_write(actor, command_id, params):
+def cli_write(actor, command_id, params, **options):
     adapter = _cli_extension_adapter(command_id, "WRITE_IDS")
     if adapter is not None:
-        return adapter.cli_write(actor, command_id, params)
+        return adapter.cli_write(actor, command_id, params, **options)
     from .cli_writes import write
 
-    return write(actor, command_id, params)
+    return write(actor, command_id, params, **options)
 
 
 def cli_write_result(actor, command_id, reference):

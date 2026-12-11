@@ -12,6 +12,129 @@ from .onboarding_access import permits_contract_action
 from .person_bank_accounts import _canonical, _full_card_number
 from .renewal_policy import record_person_id, renewal_round, renewal_stage
 
+# 续签 CLI 只公开已确认的业务字段。薪资依据摘要供员工确认当前轮次使用。
+_CLI_DETAIL_FIELDS = (
+    "id",
+    "person_id",
+    "person_name",
+    "employee_no",
+    "employee_type",
+    "original_contract_id",
+    "original_contract_number",
+    "original_starts_on",
+    "original_ends_on",
+    "expiry_delta_days",
+    "renewal_type",
+    "renewal_starts_on",
+    "renewal_ends_on",
+    "stage",
+    "assignee_name",
+    "assignee_kind",
+    "round_no",
+    "version",
+    "decision",
+    "source_status",
+    "salary_basis",
+    "signing_attempt_state",
+    "signing_issue",
+    "signing_task_id",
+    "pdf_url",
+    "notification_issue",
+    "round_history",
+    "can_manage_signing",
+    "can_record_manual_salary",
+    "missing_items",
+    "history",
+    "reminders",
+    "can_record_employee_decision",
+    "can_record_pm_decision",
+    "department_name",
+    "position_name",
+    "work_location",
+    "manager_name",
+    "contract_affiliation",
+    "signing_company",
+    "employee_decision",
+    "employee_decided_at",
+    "pm_decision",
+    "pm_name",
+    "pm_decided_at",
+    "signing_task_status",
+    "contract_number",
+    "new_contract_id",
+    "replacement_effective_on",
+    "replacement_status",
+    "contract_completed_at",
+    "file_state",
+    "discovery_state",
+    "discovery_issues",
+    "initial_reminder_at",
+    "original_contract_url",
+)
+_CLI_NOTICE_FIELDS = (
+    "id",
+    "recipient_role",
+    "recipient_id",
+    "state",
+    "scheduled_for",
+    "sent_at",
+    "attempts",
+    "issue",
+    "reasons",
+)
+_CLI_SIGNING_FIELDS = {
+    ("gender", "性别"),
+    ("school", "学校"),
+    ("major", "专业"),
+    ("position", "岗位"),
+    ("source.姓名", "姓名"),
+    ("source.性别", "性别"),
+    ("source.学校", "学校"),
+    ("source.专业", "专业"),
+    ("source.工作地点", "工作地点"),
+    ("source.岗位名称", "岗位名称"),
+    ("source.部门", "部门"),
+}
+
+
+def _notice_history(events):
+    return [
+        {
+            key: event[key]
+            for key in ("state", "at", "attempt", "issue")
+            if key in event and isinstance(event[key], (str, int))
+        }
+        for event in events or []
+        if isinstance(event, dict)
+    ]
+
+
+def restricted_renewal_detail(detail):
+    """从已按操作者授权的 Web 详情生成 HR 和审批 CLI 共用的只读投影。"""
+    data = detail.model_dump(mode="python") if hasattr(detail, "model_dump") else detail
+    result = {key: data[key] for key in _CLI_DETAIL_FIELDS if key in data}
+    result.update(salary_amount=None, salary_unit=None, salary_captured_at=None, salary_issue=None)
+    result["signing_fields"] = []
+    for field in data.get("signing_fields", []):
+        key, label = field["key"], field["label"]
+        redacted = field.get("redacted", True) or (key, label) not in _CLI_SIGNING_FIELDS
+        result["signing_fields"].append(
+            {
+                "key": key,
+                "label": label,
+                "value": None if redacted else field["value"],
+                "redacted": redacted,
+            }
+        )
+    result["notifications"] = [
+        {
+            **{key: notice[key] for key in _CLI_NOTICE_FIELDS if key in notice},
+            "delivery_history": _notice_history(notice.get("delivery_history")),
+        }
+        for notice in data.get("notifications", [])
+    ]
+    return result
+
 
 def _can_view_sensitive_profile(actor, person_id):
     try:
@@ -141,15 +264,7 @@ def execution_detail(actor, record, person):
         notices = [row for row in notices if row["recipient_id"] == actor_person_id]
     if granular:
         for notice in notices:
-            notice["delivery_history"] = [
-                {
-                    key: event[key]
-                    for key in ("state", "at", "attempt", "issue")
-                    if key in event and isinstance(event[key], (str, int))
-                }
-                for event in (notice["delivery_history"] or [])
-                if isinstance(event, dict)
-            ]
+            notice["delivery_history"] = _notice_history(notice["delivery_history"])
     from .renewal_signing_basis import salary_basis_digest
 
     pdf_url = None

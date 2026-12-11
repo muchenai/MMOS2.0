@@ -51,6 +51,7 @@ from .contract_api import (
     ContractSourceOptionPage,
     ContractSyncRequest,
 )
+from .dto.cli_files import CLI_PROJECT_FILE_PURPOSES, CliProjectFileId
 from .dto.file_preview import FilePreviewInfo
 from .dto.finance_approval_records import (
     FinanceApprovalDetailOut,
@@ -98,7 +99,7 @@ class ContractPresetOut(Schema):
 
 
 class FileIdInput(StrictSchema):
-    file_id: PositiveId
+    file_id: CliProjectFileId
 
 
 class ContractSourceIdPageInput(StrictSchema):
@@ -717,7 +718,9 @@ def handle_read(actor, command_id: str, params: dict):
     if command_id == "integration.runtime-status":
         return services.system_runtime_status(actor)
     if command_id == "file.info":
-        return services.file_info(actor, params["file_id"])
+        return services.file_info(
+            actor, params["file_id"], allowed_project_purposes=CLI_PROJECT_FILE_PURPOSES
+        )
     if command_id == "integration.contract-source.list":
         return with_pagination(services.contract_source_page(actor, "configure", **params), params)
     if command_id == "integration.contract-source.capabilities":
@@ -789,7 +792,12 @@ def handle_download(actor, command_id: str, params: dict):
     from . import services
 
     if command_id == "file.preview":
-        return services.download_file(actor, params["file_id"], preview=True)
+        return services.download_file(
+            actor,
+            params["file_id"],
+            preview=True,
+            allowed_project_purposes=CLI_PROJECT_FILE_PURPOSES,
+        )
     if command_id == "integration.finance-approval.attachment.download":
         return services.finance_approval_attachment(
             actor, params["record_id"], params["attachment_index"]
@@ -859,16 +867,22 @@ def handle_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool
 
     params = rehydrate_params(SPECS_BY_ID[command_id].input_schema, params)
     if command_id == "integration.contract-source.sync":
-        services.authorize_contract(actor, "integration.sync_contracts")
         sid = params["source_id"]
-        impact = {"command_id": command_id, "source_id": sid}
+        try:
+            binding = services.contract_sync_plan_binding(actor, sid, lock=lock)
+        except ValueError:
+            raise HttpError(409, "合同来源配置无效，请核对后重新生成计划") from None
         return build_sensitive_preview(
             params,
             summary=f"触发合同来源 #{sid} 异步同步任务",
-            impact=impact,
+            impact={
+                "command_id": command_id,
+                "source_id": sid,
+                "mapping_version": binding["mapping_version"],
+            },
             target_type="contract_source",
             target_id=str(sid),
-            bindings={"source_id": sid},
+            bindings={"source_id": sid, **binding},
         )
     if command_id == "integration.candidate-sync.create":
         services.candidate_sync_jobs(actor, page=1, page_size=1)

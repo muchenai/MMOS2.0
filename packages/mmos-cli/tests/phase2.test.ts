@@ -73,6 +73,15 @@ describe('Phase 2 Finance, Banking & Customer CRM CLI contract', () => {
     expect(customerBrief.params).toEqual({ id: 42 });
   });
 
+  it.each([false, true])('propagates the completeness of successful finance totals (partial=%s)', async (partial) => {
+    const totals = { month_issued_amount: '10.00', partial };
+    const result = await shortcut('finance', {}, async (id) =>
+      id === 'settlement.invoices.summary' ? totals : { partial: false },
+    );
+    expect(result.partial).toBe(partial);
+    expect(result.parts.invoices_summary).toMatchObject({ status: 'ok', data: totals });
+  });
+
   it('runs finance +overview and customer +brief shortcuts with partial resilience', async () => {
     const calls: string[] = [];
     const fin = await shortcut('finance', { date_from: '2026-12-01' }, async (id) => {

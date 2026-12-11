@@ -91,6 +91,7 @@ try {
     throw new Error('CLI manifest missing scope_presets catalog');
   }
   const restrictedReadScopes = new Set([
+    'project:personnel:education-attachment:read',
     'hr:bank-account:read',
     'hr:candidate:attachment:read',
     'hr:person:attachment:read',

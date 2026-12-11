@@ -26,6 +26,10 @@ from .use_cases.calendar import (
 )
 from .use_cases.company_mapping import apply_company_mapping as apply_company_mapping
 from .use_cases.company_upgrade import initialize_company_upgrade as initialize_company_upgrade
+from .use_cases.department_authorization import (
+    department_deletion_target as department_deletion_target,
+)
+from .use_cases.departments import department_update_plan as department_update_plan
 from .use_cases.departments import save_department as save_department
 from .use_cases.departments import update_department as update_department
 from .use_cases.foundation import (

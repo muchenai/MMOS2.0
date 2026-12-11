@@ -6,6 +6,7 @@ export type ScopeDetail = components['schemas']['ScopeDetail'];
 
 const FALLBACK_GROUPS: Record<string, { domain: string; domain_label: string; group: string; group_label: string }> = {
   project: { domain: 'annotation', domain_label: '项目经营与财务', group: 'project', group_label: '项目经营' },
+  execution: { domain: 'annotation', domain_label: '项目经营与财务', group: 'execution', group_label: '项目执行与调配' },
   requirement: { domain: 'annotation', domain_label: '项目经营与财务', group: 'project', group_label: '项目经营' },
   application: { domain: 'annotation', domain_label: '项目经营与财务', group: 'project', group_label: '项目经营' },
   trial: { domain: 'annotation', domain_label: '项目经营与财务', group: 'project', group_label: '项目经营' },
@@ -62,7 +63,7 @@ export function resolveScopeDetails(
       unknownScopes.push(scope);
       continue;
     }
-    const prefix = scope.split(':')[0] ?? 'project';
+    const prefix = scope.startsWith('project:personnel:') ? 'execution' : scope.split(':')[0] ?? 'project';
     const meta = FALLBACK_GROUPS[prefix] ?? FALLBACK_GROUPS.project;
     details.push({
       scope,
@@ -156,7 +157,9 @@ export const scopeLabels: Record<string, string> = {
   'acceptance:read': '读取验收',
   'settlement:read': '读取结算',
   'approval:read': '读取审批待办',
-  'file:read': '下载受控文件',
+  'project:personnel:read': '读取项目人员名册、脱敏用人画像与执行招聘需求',
+  'project:personnel:education-attachment:read': '下载项目成员学历证明原件（敏感只读）',
+  'file:read': '查看和下载项目签单、利润、验收及发票文件',
 };
 const CLI_ERROR_MESSAGES: Record<string, string> = {
   REQUEST_FAILED: '请求未完成，请稍后重试',

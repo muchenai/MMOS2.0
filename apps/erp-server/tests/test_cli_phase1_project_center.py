@@ -98,7 +98,13 @@ def test_phase1_registry_coverage_and_security_invariants():
 
     # Binary attachment download commands declare transport="download"
     assert by_id["project.contract.attachment.download"]["transport"] == "download"
-    assert by_id["project.personnel.education-attachment.download"]["transport"] == "download"
+    education = by_id["project.personnel.education-attachment.download"]
+    assert education["transport"] == "download"
+    assert education["scope"] == "project:personnel:education-attachment:read"
+    assert all(education["scope"] not in scopes for scopes in presets_by_name.values())
+    assert {
+        by_id[cmd]["scope"] for cmd in ("project.personnel.list", "project.personnel.profile")
+    } == {"project:personnel:read"}
     assert by_id["part-time-settlement.attachment.download"]["transport"] == "download"
 
     # Verify zero uncovered Phase 1 OpenAPI routes under /api/v1/annotation-projects/

@@ -423,7 +423,7 @@ READ_SPECS: tuple[OperationSpec, ...] = (
     ),
     download_spec(
         "project.personnel.education-attachment.download",
-        "project:personnel:read",
+        "project:personnel:education-attachment:read",
         ProjectPersonnelEducationAttachmentDownloadInput,
         ProjectPersonnelEducationAttachmentDownloadMeta,
         (

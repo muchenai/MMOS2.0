@@ -11,16 +11,18 @@ from ninja.errors import HttpError
 from erp_server.business import validated
 from modules.audit import services as audit
 
+from ..foundation_schemas import DepartmentProfileInput
 from ..models import Organization
-from ..schemas import DepartmentCommandInput
+from ..schemas import DepartmentCommandInput, OrganizationUpdateInput
 from ..types import DepartmentCommand
 from .department_authorization import (
     department_guard,
+    department_profile_fields,
     parent_in_scope,
     subtree_ids,
     visible_department,
 )
-from .resource_validation import active_company, check_owned, check_version
+from .resource_validation import active_company, check_owned, check_version, structure_read_snapshot
 
 
 def _parent(company, parent_id, department, *, allow_inactive=False):
@@ -44,6 +46,66 @@ def _parent(company, parent_id, department, *, allow_inactive=False):
     return parent
 
 
+def _authorize_update(
+    guard, row, company, *, name, parent_id, status, profile_changed=False, required=()
+):
+    """以实际变更决定动作；读取历史计划也须保有计划原本需要的动作权限。"""
+    scope, require, validate = guard
+    operations = set(required)
+    moving, changing_status = parent_id != row.parent_id, status != row.status
+    if name != row.organization_name or profile_changed:
+        operations.add("edit_department")
+    if moving:
+        operations.add("reparent_department")
+    if changing_status:
+        operations.add("set_department_status")
+    if not operations:
+        return []
+    for operation in sorted(operations):
+        require(operation, [row.pk])
+    structural = operations & {"reparent_department", "set_department_status"}
+    if structural:
+        affected = subtree_ids(row)
+        require("view_departments", affected)
+        for operation in sorted(structural):
+            require(operation, affected)
+    if "reparent_department" in operations:
+        parent_in_scope(scope("reparent_department"), parent_id, company_id=company.pk)
+        parent_in_scope(scope("view_departments"), parent_id, company_id=company.pk)
+    _parent(
+        company,
+        parent_id,
+        row,
+        allow_inactive=not moving and not (row.status == "INACTIVE" and status == "ACTIVE"),
+    )
+    if moving or changing_status:
+        validate(row.pk, parent_id=parent_id, status=status)
+    return sorted(operations)
+
+
+@structure_read_snapshot()
+def department_update_plan(
+    actor, department_id, payload, *, profile, lock=False, required_operations=()
+):
+    guard = department_guard(actor)
+    row = visible_department(guard[0], department_id, lock=lock)
+    data = validated(DepartmentProfileInput if profile else OrganizationUpdateInput, payload)
+    company = active_company(data["company_id"], lock=lock)
+    check_owned(row, company)
+    before, after = department_profile_fields(row, data) if profile else ({}, {})
+    operations = _authorize_update(
+        guard,
+        row,
+        company,
+        name=data["name"] or row.organization_name,
+        parent_id=data["parent_id"] or row.parent_id,
+        status=data["status"] or row.status,
+        profile_changed=before != after,
+        required=required_operations,
+    )
+    return row, operations
+
+
 @transaction.atomic
 def save_department(actor, command: DepartmentCommand, department_id=None):
     from ..services import lock_structure_mutation
@@ -55,7 +117,7 @@ def save_department(actor, command: DepartmentCommand, department_id=None):
 def _save_department(actor, command, department_id, guard):
     from modules.iam.services import advance_authorization_revision
 
-    scope, require, validate = guard
+    scope, _, _ = guard
     scope("create_department" if department_id is None else "view_departments")
     if not isinstance(command, DepartmentCommand):
         raise HttpError(422, "部门维护必须使用明确的公司命令")
@@ -87,52 +149,30 @@ def _save_department(actor, command, department_id, guard):
         after["assignment_access_preserved"] = True
     changed = {key for key, value in after.items() if before.get(key) != value}
     if department:
-        for field, operation in (
-            ("organization_name", "edit_department"),
-            ("parent_id", "reparent_department"),
-            ("status", "set_department_status"),
-        ):
-            if field in changed:
-                require(operation, [department.pk])
         if not changed:
             return department
-    elif after["status"] != "ACTIVE":
-        parent_in_scope(scope("set_department_status"), data["parent_id"], company_id=company.pk)
-    if department is None:
+        _authorize_update(
+            guard,
+            department,
+            company,
+            name=data["name"],
+            parent_id=data["parent_id"],
+            status=data["status"],
+        )
+    else:
+        if after["status"] != "ACTIVE":
+            parent_in_scope(
+                scope("set_department_status"), data["parent_id"], company_id=company.pk
+            )
         parent_in_scope(scope("create_department"), data["parent_id"], company_id=company.pk)
         parent_in_scope(scope("view_departments"), data["parent_id"], company_id=company.pk)
-    elif "parent_id" in changed:
-        affected = subtree_ids(department)
-        require("reparent_department", affected)
-        require("view_departments", affected)
-        parent_in_scope(scope("reparent_department"), data["parent_id"], company_id=company.pk)
-        parent_in_scope(scope("view_departments"), data["parent_id"], company_id=company.pk)
-    # 原层级可继续维护，创建和移动的目标仍须启用。
-    parent = _parent(
-        company,
-        after["parent_id"],
-        department,
-        # Existing records may still be maintained under a stopped parent so
-        # historical assignments can be corrected. Reactivating a stopped
-        # child is different and must re-check every ancestor's status.
-        allow_inactive=(
-            department is not None
-            and "parent_id" not in changed
-            and not (department.status == "INACTIVE" and after["status"] == "ACTIVE")
-        ),
-    )
-    if department and changed & {"parent_id", "status"}:
-        if "status" in changed:
-            affected = subtree_ids(department)
-            require("set_department_status", affected)
-            require("view_departments", affected)
-        validate(department.pk, parent_id=parent.pk, status=after["status"])
+        _parent(company, data["parent_id"], None)
     # 新规则允许带引用停用；不改人员、项目和授权，删除检查保持独立。
     if (
         Organization.objects.annotate(normalized_name=Trim("organization_name"))
         .filter(
             company=company,
-            parent=parent,
+            parent_id=after["parent_id"],
             normalized_name=after["organization_name"],
             deleted_at__isnull=True,
             organization_type="DEPARTMENT",
@@ -146,7 +186,7 @@ def _save_department(actor, command, department_id, guard):
             organization_code=f"ORG-{uuid4().hex[:16].upper()}",
             organization_name=after["organization_name"],
             company=company,
-            parent=parent,
+            parent_id=after["parent_id"],
             organization_type="DEPARTMENT",
             status=after["status"],
         )

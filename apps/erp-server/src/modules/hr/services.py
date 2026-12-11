@@ -67,6 +67,8 @@ from .use_cases.company_backfill import (
 )
 from .use_cases.contract_renewals import (
     complete_contract_renewal_from_contract,
+    contract_renewal_decision_preview,
+    contract_renewal_decision_receipt,
     contract_renewal_detail,
     contract_renewal_todo_detail,
     contract_renewals_page,
@@ -138,6 +140,7 @@ from .use_cases.project_training_periods import (
     training_policies,
     training_policy,
 )
+from .use_cases.renewal_detail import restricted_renewal_detail
 from .use_cases.renewal_discovery import discover_contract_renewals, scan_contract_renewals
 from .use_cases.renewal_policy import record_person_id as renewal_person_id
 from .use_cases.renewal_reminders import refresh_contract_renewal_reminders
@@ -590,7 +593,10 @@ __all__ = [
     "save_historical_assignment",
     "assignment_options",
     "contract_renewals_page",
+    "contract_renewal_decision_preview",
+    "contract_renewal_decision_receipt",
     "contract_renewal_detail",
+    "restricted_renewal_detail",
     "contract_renewal_todo_detail",
     "record_contract_renewal_employee_decision",
     "record_contract_renewal_pm_decision",
@@ -631,6 +637,9 @@ __all__ += ["operating_position_projection"]
 __all__ += [
     "assign_recruitment_requests",
     "end_recruitment_request",
+    "read_recruitment_assignment_receipt",
+    "read_recruitment_request_detail",
+    "read_recruitment_requests_page",
     "recruitment_end_reason",
     "recruitment_manager_eligible",
     "recruitment_request_detail",
@@ -713,6 +722,24 @@ def recruitment_manager_eligible(*args, **kwargs):
 
 def recruitment_manager_eligibilities(*args, **kwargs):
     from .use_cases.recruitment_requests import recruitment_manager_eligibilities as execute
+
+    return execute(*args, **kwargs)
+
+
+def read_recruitment_assignment_receipt(actor, snapshot):
+    from .use_cases.recruitment_requests import read_recruitment_assignment_receipt as execute
+
+    return execute(actor, snapshot)
+
+
+def read_recruitment_request_detail(*args, **kwargs):
+    from .use_cases.recruitment_requests import read_recruitment_request_detail as execute
+
+    return execute(*args, **kwargs)
+
+
+def read_recruitment_requests_page(*args, **kwargs):
+    from .use_cases.recruitment_requests import read_recruitment_requests_page as execute
 
     return execute(*args, **kwargs)
 

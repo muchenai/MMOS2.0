@@ -386,7 +386,7 @@ def cli_read(actor, command_id, params):
     if command_id == "approval.pm-todos":
         return with_pagination(services.project_manager_todos(actor, **params), params)
     if command_id == "approval.get":
-        data = services.todo_detail(actor, params["id"])
+        data = services.todo_detail(actor, params["id"], for_cli=True)
         known = {
             "PROJECT_INITIATION",
             "PROJECT_QUOTATION",
