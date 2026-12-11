@@ -24,7 +24,7 @@ import {
 import { useMutation, useResource } from "../projects/useResource";
 import { formatSourceTime } from "./candidateSourceLabels";
 import { hrApi } from "./api";
-import { copyNameText } from "@mmos/ui";
+import { ClampedCellText, copyNameText } from "@mmos/ui";
 import { CandidateProfileValue } from "./CandidateProfileGroups";
 import { useClampPage, usePersistedState } from "../../shared/navigation/usePersistedState";
 import "./formal-candidates.css";
@@ -655,22 +655,30 @@ export function CandidateCheckouts({
             title: "培训群链接",
             dataIndex: "group_link",
             width: 180,
-            render: (value) => (
-              <span style={{ overflowWrap: "anywhere", wordBreak: "break-word" }}>
+            render: (value) =>
+              value ? (
+                <ClampedCellText>
+                  <CandidateProfileValue value={value} />
+                </ClampedCellText>
+              ) : (
                 <CandidateProfileValue value={value} />
-              </span>
-            ),
+              ),
           },
-          { title: "放弃原因", dataIndex: "decline_reason", width: 140 },
+          {
+            title: "放弃原因",
+            dataIndex: "decline_reason",
+            width: 180,
+            render: (value: string | null | undefined) => <ClampedCellText text={value} />,
+          },
           {
             title: "关联结果",
             key: "match",
-            width: 130,
+            width: 150,
             render: (_, row) =>
               row.match_state === "matched" ? (
                 <Tag color="green">已关联</Tag>
               ) : (
-                <Space size={4}>
+                <Space size={4} wrap={false}>
                   <Tag color="orange">待核对</Tag>
                   {state.data?.can_resolve && (
                     <Button type="link" style={{ paddingInline: 4 }} onClick={() => setResolving(row)}>

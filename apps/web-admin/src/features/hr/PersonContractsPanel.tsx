@@ -19,15 +19,17 @@ function summaryColumns<Row extends ContractFields>(): TableColumnsType<Row> {
 function OnboardingContracts({ personId }: { personId: number }) {
   const [detail, setDetail] = useState<LocalOnboardingContractRow>();
   const load = useCallback((signal: AbortSignal) => hrApi.localOnboardingContracts(signal, personId), [personId]);
-  const state = useResource(load, { refreshOnPermissionsChanged: true });
-  if (state.error) return <ResourceState error={state.error} reload={state.reload} />;
-  return <><Table<LocalOnboardingContractRow> size="small" loading={state.loading} rowKey="onboarding_id"
-    dataSource={state.data ?? []} scroll={{ x: 680 }} pagination={{ pageSize: 10, hideOnSinglePage: true }}
-    columns={[...summaryColumns<LocalOnboardingContractRow>(), { title: "详情", render: (_, row) => <Button type="link" onClick={() => setDetail(row)}>查看详情</Button> }, {
-      title: "原件", render: (_, row) => row.can_view_original
-        ? <Button type="link" href={onboardingContractPdfPath(row.onboarding_id)} target="_blank" rel="noopener noreferrer">查看原件</Button>
-        : row.archive_status === "archived" ? "已归档" : "—",
-    }]} /><ContractDetailModal row={detail} onClose={() => setDetail(undefined)} /></>;
+  const state = useResource(load, { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
+  return <>
+    {state.error ? <ResourceState error={state.error} reload={state.reload} /> : <Table<LocalOnboardingContractRow> size="small" loading={state.loading} rowKey="onboarding_id"
+      dataSource={state.data ?? []} scroll={{ x: 680 }} pagination={{ pageSize: 10, hideOnSinglePage: true }}
+      columns={[...summaryColumns<LocalOnboardingContractRow>(), { title: "详情", render: (_, row) => <Button type="link" onClick={() => setDetail(row)}>查看详情</Button> }, {
+        title: "原件", render: (_, row) => row.can_view_original
+          ? <Button type="link" href={onboardingContractPdfPath(row.onboarding_id)} target="_blank" rel="noopener noreferrer">查看原件</Button>
+          : row.archive_status === "archived" ? "已归档" : "—",
+      }]} />}
+    <ContractDetailModal row={detail} onClose={() => setDetail(undefined)} />
+  </>;
 }
 
 const pageSize = 25;
@@ -37,17 +39,16 @@ function HistoricalContracts({ personId }: { personId: number }) {
   const [detail, setDetail] = useState<HistoricalContractRow>();
   const load = useCallback((signal: AbortSignal) =>
     hrApi.historicalContracts("", (page - 1) * pageSize, signal, personId), [page, personId]);
-  const state = useResource(load, { refreshOnPermissionsChanged: true });
-  if (state.error) return <ResourceState error={state.error} reload={state.reload} />;
+  const state = useResource(load, { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
   return <>
-    <Table<HistoricalContractRow> size="small" loading={state.loading} rowKey="id"
+    {state.error ? <ResourceState error={state.error} reload={state.reload} /> : <Table<HistoricalContractRow> size="small" loading={state.loading} rowKey="id"
       dataSource={state.data?.items ?? []} scroll={{ x: 760 }}
       pagination={{ current: page, pageSize, total: state.data?.count ?? 0, showSizeChanger: false, hideOnSinglePage: true, onChange: setPage }}
       columns={[{ title: "类型", dataIndex: "contract_type", render: value => value || "待核对" }, ...summaryColumns<HistoricalContractRow>(), { title: "详情", render: (_, row) => <Button type="link" onClick={() => setDetail(row)}>查看详情</Button> }, {
         title: "原件", render: (_, row) => row.can_view_original
           ? <Button type="link" href={`/api/v1/hr/historical-contracts/${row.id}/pdf?download=false`} target="_blank" rel="noopener noreferrer">查看原件</Button>
           : row.has_original ? "已归档" : "—",
-      }]} />
+      }]} />}
     <ContractDetailModal row={detail} onClose={() => setDetail(undefined)} />
   </>;
 }

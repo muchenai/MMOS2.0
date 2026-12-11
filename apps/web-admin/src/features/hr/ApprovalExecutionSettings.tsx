@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { Alert, Button, Card, Checkbox, Descriptions, Empty, Form, Input, Modal, Space, Table, Typography } from 'antd';
-import { useStickyStack } from '@mmos/ui';
+import { ClampedCellText, useStickyStack } from '@mmos/ui';
 import type { Capabilities } from '../projects/api';
 import { canOperate } from '../projects/permissions';
 import { ResourceState } from '../projects/ResourceState';
@@ -84,10 +84,10 @@ function ConfigurationEditor({ config, capabilities, onSaved, onDenied }: { conf
         {config.enabled ? <Button danger disabled={!config.can_manage || busy} onClick={() => setConfirm('pause')}>暂停自动生效</Button> : <Button type="primary" disabled={!canEnable || busy} onClick={() => setConfirm('enable')}>开启自动生效</Button>}
       </Space>
     </Form>
-    {preflight && <><Typography.Title level={3}>开启预检</Typography.Title><Table rowKey="code" size="small" pagination={false} dataSource={preflight.checks} columns={[
-      { title: '检查项', dataIndex: 'label' },
-      { title: '结果', render: (_, row) => row.ok ? '通过' : row.blocking ? '阻止开启' : '需注意' },
-      { title: '说明', dataIndex: 'detail' },
+    {preflight && <><Typography.Title level={3}>开启预检</Typography.Title><Table rowKey="code" size="small" tableLayout="fixed" scroll={{ x: 640 }} pagination={false} dataSource={preflight.checks} columns={[
+      { title: '检查项', dataIndex: 'label', width: 200 },
+      { title: '结果', width: 110, render: (_, row) => row.ok ? '通过' : row.blocking ? '阻止开启' : '需注意' },
+      { title: '说明', dataIndex: 'detail', render: (value: string | null | undefined) => <ClampedCellText text={value} /> },
     ]} /></>}
     <ApprovalExecutionMappings configId={config.config_id} configVersion={config.config_version} capabilities={capabilities} enabled={config.can_manage} onSaved={onSaved} onDenied={onDenied} />
     {canOperate(capabilities, 'integration.view_approval_events') && canOperate(capabilities, 'hr.view_people') && <ExecutionJobs configId={config.config_id} onDenied={onDenied} />}
@@ -150,7 +150,7 @@ function ExecutionJobs({ configId, onDenied }: { configId: number; onDenied: (er
       { title: '审批实例编号', dataIndex: 'instance_code' },
       { title: '审批类型', dataIndex: 'approval_type', render: value => <EnumTag domain="hrApprovalType" value={value} /> },
       { title: '系统生效状态', dataIndex: 'state', render: value => <EnumTag domain="hrExecution" value={value} /> },
-      { title: '执行说明', dataIndex: 'execution_error', render: value => value || '—' },
+      { title: '执行说明', dataIndex: 'execution_error', width: 240, render: (value: string | null | undefined) => <ClampedCellText text={value} /> },
       { title: '飞书发起时间', dataIndex: 'source_created_at', render: formatDateTime },
       { title: '生效时间', dataIndex: 'effective_at', render: formatDateTime },
       { title: '最近核验时间', dataIndex: 'last_checked_at', render: formatDateTime },

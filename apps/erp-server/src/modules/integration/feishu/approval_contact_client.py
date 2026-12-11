@@ -2,7 +2,7 @@
 
 from django.views.decorators.debug import sensitive_variables
 
-from .approval_client import FeishuApprovalClient
+from .approval_client import ApprovalReadError, FeishuApprovalClient
 from .apps import approval_app, approval_app_for_id
 from .contact_client import FeishuContactClient
 
@@ -14,4 +14,6 @@ class FeishuApprovalContactClient(FeishuContactClient):
 
     @sensitive_variables()
     def _json(self, client, method, url, **kwargs):
+        if not self.app.app_id or not self.app.app_secret:
+            raise ApprovalReadError("approval_read_not_configured")
         return FeishuApprovalClient(transport=self.transport)._json(client, method, url, **kwargs)

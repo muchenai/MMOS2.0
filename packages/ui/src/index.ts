@@ -32,6 +32,8 @@ export { pearlBlueTokens } from "./theme/palette";
 export { ThemeVariables } from "./theme/ThemeVariables";
 export { ReviewWorkspace } from "./pages/ReviewWorkspace";
 export { ValueTag } from "./data/ValueTag";
+export { ClampedCellText } from "./data/ClampedCellText";
+export type { ClampedCellTextProps } from "./data/ClampedCellText";
 export { ProjectNameCell } from "./data/ProjectNameCell";
 export { clickableRow } from "./data/clickableRow";
 export { IdentityRows } from "./data/IdentityRows";

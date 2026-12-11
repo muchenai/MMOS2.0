@@ -188,15 +188,17 @@ def refresh_personnel_source(actor, person_id):
 def sync_all_personnel_sources(actor):
     from modules.integration import services as integration_services
 
-    return integration_services.sync_all_personnel_sources(actor)
+    return integration_services.request_personnel_source_sync(actor)
 
 
-def sync_onboarding_offer_sources_action(actor):
-    from django.core.exceptions import PermissionDenied
-    from ninja.errors import HttpError
-
-    from modules.audit.services import record_business_operation
+def personnel_source_sync_status(actor, job_id: int):
     from modules.integration import services as integration_services
+
+    return integration_services.get_personnel_source_sync_status(actor, job_id)
+
+
+def require_onboarding_offer_sync_access(actor) -> None:
+    from django.core.exceptions import PermissionDenied
 
     from .use_cases.onboarding_access import (
         permits_material_review,
@@ -205,23 +207,18 @@ def sync_onboarding_offer_sources_action(actor):
 
     if not (permits_material_review(actor) or permits_offer_material_issuance(actor)):
         raise PermissionDenied
-    try:
-        result = integration_services.sync_onboarding_offer_sources(check_only=False)
-    except ValueError as exc:
-        raise HttpError(503, f"飞书 Offer 源表同步失败：{exc}") from None
-    state = result.get("state")
-    if state == "unconfigured":
-        raise HttpError(409, "当前环境未配置飞书 Offer 源表")
-    if state == "busy":
-        raise HttpError(409, "飞书 Offer 源表同步正在进行中，请稍后重试")
-    record_business_operation(
-        actor=actor,
-        action="onboarding_offer_source.synced",
-        object_type="onboarding_offer_source",
-        object_id=0,
-        after=result,
-    )
-    return result
+
+
+def sync_onboarding_offer_sources_action(actor):
+    from modules.integration import services as integration_services
+
+    return integration_services.request_onboarding_offer_sync(actor)
+
+
+def onboarding_offer_sync_status_action(actor, job_id: int):
+    from modules.integration import services as integration_services
+
+    return integration_services.get_onboarding_offer_sync_status(actor, job_id)
 
 
 def _require_global_hr_backfill(actor, *, kind="person"):
@@ -566,6 +563,9 @@ __all__ = [
     "personnel_changes_page",
     "refresh_personnel_source",
     "sync_all_personnel_sources",
+    "personnel_source_sync_status",
+    "onboarding_offer_sync_status_action",
+    "require_onboarding_offer_sync_access",
     "refresh_personal_attendance",
     "person_attendance",
     "apply_approval_change",

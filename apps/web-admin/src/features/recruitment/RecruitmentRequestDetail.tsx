@@ -11,7 +11,7 @@ import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import { refreshTodos } from "../todos/api";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 
-import { DetailPageHeader } from "@mmos/ui";
+import { ClampedCellText, DetailPageHeader } from "@mmos/ui";
 import { statuses, statusColors, deliveries, deliveryOperations, actions, endReasons, representativeDeliveryStatus } from "./recruitmentLabels";
 
 type TodoTaskOverride = {
@@ -103,14 +103,14 @@ export function RecruitmentRequestDetail({ id, projectId, onChanged, onBack, inD
           ...formFields.filter(([name]) => name !== "test_reviewer_ids").map(([name, label]) => ({ key: name, label, children: displayValue(recordValue(revision.snapshot.form, name)) })),
         ]} />,
       }))} /> : <Empty description="暂无提交记录" /> },
-      { key: "delivery", label: "飞书回写记录", children: <><Descriptions items={[{ key: "external", label: "飞书需求编号", children: request.external_number || "—" }, { key: "record", label: "飞书记录ID", children: request.external_record_id || "—" }]} /><Table rowKey="id" pagination={false} dataSource={request.deliveries} columns={[
+      { key: "delivery", label: "飞书回写记录", children: <><Descriptions items={[{ key: "external", label: "飞书需求编号", children: request.external_number || "—" }, { key: "record", label: "飞书记录ID", children: request.external_record_id || "—" }]} /><Table rowKey="id" tableLayout="fixed" scroll={{ x: 780 }} pagination={false} dataSource={request.deliveries} columns={[
         { title: "任务ID", dataIndex: "id", width: 80 },
-        { title: "回写动作", dataIndex: "operation", render: value => deliveryOperations[value] ?? value },
-        { title: "版本/轮次", render: (_, d) => `v${d.version}（第 ${d.round ?? d.version} 轮）` },
-        { title: "进度", dataIndex: "status", render: value => deliveries[value] ?? value },
-        { title: "说明", dataIndex: "error_message", render: (value, d) => value || d.error_code || "—" },
-        { title: "外部记录/批注", render: (_, d) => d.external_comment_id ? `${d.record_id || "—"}（批注 ${d.external_comment_id}）` : (d.record_id || "—") },
-        { title: "操作", render: (_, d) => d.status === "FAILED" && request.capabilities.can_retry ? <Button size="small" loading={mutation.pending} onClick={() => void mutation.run(() => recruitmentApi.retry(id, d.id), changed)}>重试</Button> : "—" },
+        { title: "回写动作", dataIndex: "operation", width: 110, render: value => deliveryOperations[value] ?? value },
+        { title: "版本/轮次", width: 120, render: (_, d) => `v${d.version}（第 ${d.round ?? d.version} 轮）` },
+        { title: "进度", dataIndex: "status", width: 90, render: value => deliveries[value] ?? value },
+        { title: "说明", dataIndex: "error_message", width: 200, render: (value, d) => <ClampedCellText text={value || d.error_code} /> },
+        { title: "外部记录/批注", width: 120, render: (_, d) => <ClampedCellText text={d.external_comment_id ? `${d.record_id || "—"}（批注 ${d.external_comment_id}）` : d.record_id} /> },
+        { title: "操作", width: 60, render: (_, d) => d.status === "FAILED" && request.capabilities.can_retry ? <Button size="small" loading={mutation.pending} onClick={() => void mutation.run(() => recruitmentApi.retry(id, d.id), changed)}>重试</Button> : "—" },
       ]} /></> },
     ]} /> },
   ];
@@ -229,11 +229,11 @@ export function AssignmentDialog({ requests, reassign: initialReassign = false, 
     {mutation.error && <Alert type="error" title={mutation.error.message} style={{ marginBottom: 12 }} />}
     {batch ? <>
       <Alert type={failedCount ? "warning" : "success"} showIcon style={{ marginBottom: 12 }} title={`分配完成：成功 ${succeededCount} 条，失败 ${failedCount} 条`} />
-      <Table rowKey="id" pagination={false} dataSource={batch.results} columns={[
+      <Table rowKey="id" tableLayout="fixed" scroll={{ x: 520 }} pagination={false} dataSource={batch.results} columns={[
         { title: "需求ID", dataIndex: "id", width: 88, render: value => `#${value}` },
-        { title: "对接HR", render: (_, row) => row.request?.hr_name || "—" },
-        { title: "当前状态", render: (_, row) => row.request ? (statuses[row.request.status] ?? row.request.status) : "—" },
-        { title: "结果", render: (_, row) => row.success ? "分配成功" : row.error },
+        { title: "对接HR", width: 112, render: (_, row) => row.request?.hr_name || "—" },
+        { title: "当前状态", width: 112, render: (_, row) => row.request ? (statuses[row.request.status] ?? row.request.status) : "—" },
+        { title: "结果", width: 208, render: (_, row) => <ClampedCellText text={row.success ? "分配成功" : row.error} /> },
       ]} />
     </> : !options.data ? <ResourceState error={options.error} reload={options.reload} /> : <Form form={form} layout="vertical" disabled={mutation.pending}>
       <Form.Item name="hr_person_id" label="对接招聘HR" rules={[{ required: true, message: "请选择HR" }]}>

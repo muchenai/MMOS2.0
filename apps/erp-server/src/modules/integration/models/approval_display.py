@@ -18,6 +18,10 @@ class ApprovalDisplayMetadata(models.Model):
         "integration.FeishuPersonMapping", null=True, blank=True, on_delete=models.SET_NULL
     )
     mapping_version = models.PositiveIntegerField(null=True, blank=True)
+    # 仅展示参考：严格匹配失败时留存飞书原单主体姓名与工号，绝不用于自动绑定主库。
+    subject_ref_name = models.CharField(max_length=128, blank=True, default="")
+    subject_ref_employee_no = models.CharField(max_length=64, blank=True, default="")
+    unmatched_reason_code = models.CharField(max_length=64, blank=True, default="")
     effective_at = models.DateTimeField(null=True, blank=True)
     target_department = models.ForeignKey(
         "organization.Organization", null=True, blank=True, on_delete=models.PROTECT

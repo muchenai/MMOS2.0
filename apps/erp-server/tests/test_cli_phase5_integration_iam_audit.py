@@ -68,12 +68,12 @@ def test_phase5_global_zero_uncovered_business_endpoint_coverage_and_invariants(
         "approval": 36,
         "organization": 30,
         "payroll": 13,
-        "hr": 130,
-        "integration": 93,
+        "hr": 132,
+        "integration": 94,
         "iam": 15,
         "audit": 1,
     }
-    assert len(cmds) == 684
+    assert len(cmds) == 687
 
     # Every registered scope has an explicit Chinese label
     for scope_entry in manifest["scopes"]:
@@ -189,7 +189,7 @@ def test_phase5_integration_iam_audit_reads_and_domain_filtering(client, employe
     # Domain filter returns exact counts for integration, iam, audit
     _, tokens = pair(client, browser)
     read_headers = {"HTTP_AUTHORIZATION": "Bearer " + tokens["access_token"]}
-    for domain, expected in (("integration", 93), ("iam", 15), ("audit", 1)):
+    for domain, expected in (("integration", 94), ("iam", 15), ("audit", 1)):
         resp = client.get(f"{ASSISTANT}?domain={domain}", **read_headers)
         assert resp.status_code == 200
         items = resp.json()["data"]["commands"]

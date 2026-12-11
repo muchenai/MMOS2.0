@@ -87,3 +87,40 @@ def test_retired_legacy_approval_entrypoints_are_removed():
     assert not hasattr(hr_services, "apply_lifecycle_approval")
     assert not hasattr(hr_services, "apply_probation_approval")
     assert not hasattr(hr_services, "apply_assignment_approval")
+
+
+def test_cli_handlers_reference_existing_module_service_entrypoints():
+    import ast
+    import importlib
+
+    root = Path(__file__).resolve().parents[1] / "src" / "modules"
+    missing = []
+    for file in sorted(root.rglob("cli*.py")):
+        rel = file.relative_to(root)
+        if "tests" in rel.parts:
+            continue
+        mod_name = rel.parts[0]
+        if not (root / mod_name / "services.py").exists():
+            continue
+        tree = ast.parse(file.read_text(encoding="utf-8"))
+        imports_services = any(
+            isinstance(node, ast.ImportFrom)
+            and node.level == 1
+            and node.module is None
+            and any((alias.asname or alias.name) == "services" for alias in node.names)
+            for node in ast.walk(tree)
+        )
+        if not imports_services:
+            continue
+        service_module = importlib.import_module(f"modules.{mod_name}.services")
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Attribute)
+                and isinstance(node.value, ast.Name)
+                and node.value.id == "services"
+                and not hasattr(service_module, node.attr)
+            ):
+                missing.append(
+                    f"{rel.as_posix()}:{node.lineno}: modules.{mod_name}.services.{node.attr}"
+                )
+    assert not missing, "\n".join(missing)

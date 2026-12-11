@@ -1,6 +1,6 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { ObjectDetailPage } from '@mmos/ui';
-import { Alert, Button, Descriptions, Space, Table, Typography } from 'antd';
+import { Alert, App, Button, Descriptions, Space, Table, Typography } from 'antd';
 import type { Capabilities, Schema } from '../projects/api';
 import { ResourceState } from '../projects/ResourceState';
 import { useMutation, useResource } from '../projects/useResource';
@@ -10,6 +10,7 @@ import { formatDate, formatDateTime } from '../../shared/presentation/dateTime';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
 import { hrApi } from './api';
 import { formDetailRows } from './approvalFormDetail';
+import { formatUnmatchedEmployeeNo, formatUnmatchedSubjectRef, unmatchedReasonText } from './approvalUnmatched';
 import { canReadChanges } from './permissions';
 import { approvalCategoryPath, approvalDetailTitle, clearApprovalReturnPath, hasApprovalCategoryPage, HR_APPROVAL_ROOT, lastApprovalReturnPath, rememberApprovalReturnPath } from './approvalSections';
 import { useReturnOrigin } from '../../shared/navigation/pilotNavigation';
@@ -81,10 +82,44 @@ function formatEffectiveDetail(row: Schema['ApprovalDisplayDetail']): string {
   return dt;
 }
 
+type CollapsedTimelineEvent = Schema['ApprovalDisplayEvent'] & {
+  aggregatedCount: number;
+  latestCheckedAt: string | null;
+};
+
+function collapseTimeline(events: Schema['ApprovalDisplayEvent'][]): CollapsedTimelineEvent[] {
+  const result: CollapsedTimelineEvent[] = [];
+  for (const item of events) {
+    const itemCount = Math.max(1, item.check_count ?? 1);
+    const itemCheckedAt = item.last_checked_at ?? item.received_at ?? item.occurred_at ?? null;
+    const prev = result[result.length - 1];
+    if (
+      prev &&
+      item.transport === 'API_CONFIRMED' &&
+      prev.transport === 'API_CONFIRMED' &&
+      prev.feishu_status === item.feishu_status &&
+      prev.erp_status === item.erp_status
+    ) {
+      prev.aggregatedCount += itemCount;
+      prev.latestCheckedAt = itemCheckedAt ?? prev.latestCheckedAt;
+      prev.occurred_at = item.occurred_at ?? prev.occurred_at;
+      prev.received_at = item.received_at;
+      continue;
+    }
+    result.push({
+      ...item,
+      aggregatedCount: itemCount,
+      latestCheckedAt: itemCheckedAt,
+    });
+  }
+  return result;
+}
+
 function RetryExecution({ instanceCode, reload, deny }: { instanceCode: string; reload: () => void; deny: (error: Error) => void }) {
+  const { message } = App.useApp();
   const mutation = useMutation(deny);
   return <Space vertical>
-    <Button loading={mutation.pending} onClick={() => void mutation.run(() => hrApi.retryExecution(instanceCode, createIdempotencyKey()), reload)}>重新核验</Button>
+    <Button loading={mutation.pending} onClick={() => void mutation.run(() => hrApi.retryExecution(instanceCode, createIdempotencyKey()), () => { void message.success?.('已重新提交审批核验'); reload(); })}>重新核验</Button>
     {mutation.error && <Alert type="error" showIcon title={mutation.error.message} />}
   </Space>;
 }
@@ -102,7 +137,9 @@ function ExecutionDifference({ row }: { row: Schema['ApprovalDisplayDetail'] }) 
 }
 
 export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { instanceCode: string; capabilities: Capabilities; navigate: (path: string) => void }) {
-  const state = useResource(useCallback((signal: AbortSignal) => hrApi.approval(instanceCode, signal), [instanceCode]), { refreshOnPermissionsChanged: true });
+  const { message } = App.useApp();
+  const state = useResource(useCallback((signal: AbortSignal) => hrApi.approval(instanceCode, signal), [instanceCode]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
+  const rematch = useMutation(state.deny);
   const row = state.data;
   useEffect(() => {
     if (!row) return;
@@ -113,7 +150,9 @@ export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { i
     }
   }, [row]);
   const isLifecycle = row ? LIFECYCLE_APPROVAL_TYPES.has(row.approval_type) : false;
+  const isAttendanceReadOnly = row ? row.approval_type === 'LEAVE' || row.approval_type === 'OVERTIME' : false;
   const isTransfer = row?.approval_type === 'POSITION_TRANSFER';
+  const timelineRows = useMemo(() => collapseTimeline(row?.timeline ?? []), [row?.timeline]);
   const effectiveLabel = row ? EFFECTIVE_DATE_LABELS[row.approval_type] : undefined;
   const returnTarget = row
     ? (hasApprovalCategoryPage(row.approval_type) ? approvalCategoryPath(row.approval_type) : HR_APPROVAL_ROOT)
@@ -131,7 +170,15 @@ export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { i
   return <div className="hr-detail-page" style={{ overflowWrap: 'anywhere' }}><ObjectDetailPage title={detailTitle} back={{ label: backTarget.label, onClick: () => navigate(backTarget.path) }}
     actions={row?.can_retry_execution && canOperate(capabilities, 'integration.configure_hr_approvals') ? <RetryExecution key={row.instance_code} instanceCode={row.instance_code} reload={state.reload} deny={state.deny} /> : undefined}>
     {!row ? <ResourceState error={state.error} reload={state.reload} /> : <>
-      {row.erp_status === 'OBSERVED' && <p className="ant-typography-secondary">{isLifecycle ? '仅观察，未变更人事资料。' : '只读审批记录，仅作查看留存，不变更人员主库。'}</p>}
+      {row.erp_status === 'OBSERVED' && (
+        <p className="ant-typography-secondary">
+          {isLifecycle
+            ? '仅观察，未变更人事资料。'
+            : isAttendanceReadOnly
+              ? '只读审批记录，已关联至该员工「飞书出勤记录」供核对，不修改员工基础档案。'
+              : '只读审批记录，仅作查看留存，不修改员工基础档案。'}
+        </p>
+      )}
       {row.instance_code.startsWith('LOCAL-TEST-') && <Alert type="info" showIcon title="本地测试数据" description="该记录仅用于本地只读验收，不代表真实飞书审批。" />}
       {row.erp_status === 'PROCESSED' && <p className="ant-typography-secondary">事件已处理；是否生效请查看人事异动结果。</p>}
       {(row.metadata_status !== 'READ' || Boolean(row.metadata_error_code)) && (
@@ -151,17 +198,74 @@ export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { i
           }
         />
       )}
-      {!row.person_id && <Alert type="info" showIcon title="审批记录尚未匹配人员"
-        description="系统不会按姓名自动绑定人员，请在人事主库中按现有工号或姓名核对。"
-        action={<Button type="link" onClick={() => {
-          const value = row.employee_no || row.person_name;
-          navigate(value ? `/people?search=${encodeURIComponent(value)}` : '/people');
-        }}>去人员主库核对</Button>} />}
+      {!row.person_id && (() => {
+        const reason = unmatchedReasonText(row);
+        const refParts = [
+          row.subject_ref_name ? `姓名：${row.subject_ref_name}` : null,
+          row.subject_ref_employee_no ? `飞书工号：${row.subject_ref_employee_no}` : null,
+        ].filter(Boolean);
+        return (
+          <Alert
+            type="warning"
+            showIcon
+            title="审批记录尚未匹配人员"
+            description={
+              <Space orientation="vertical" size={4} style={{ width: '100%' }}>
+                {reason && <div>未匹配原因：{reason}</div>}
+                {refParts.length > 0 && (
+                  <div>飞书原单参考：{refParts.join(' / ')}（仅作核对参考，未自动绑定人员主库）</div>
+                )}
+                <div>系统不会按姓名自动绑定人员，请在人事主库或飞书同步中心核对后点击「重新匹配」。</div>
+                {rematch.error && <Alert type="error" showIcon title={rematch.error.message} />}
+              </Space>
+            }
+            action={
+              <Space wrap>
+                <Button
+                  size="small"
+                  type="primary"
+                  loading={rematch.pending}
+                  onClick={() =>
+                    void rematch.run(
+                      () => hrApi.rematchApproval(row.instance_code),
+                      (updated) => {
+                        if (updated.person_id) {
+                          void message.success?.(
+                            `已完成人员匹配：${updated.person_name ?? ''}${updated.employee_no ? `（${updated.employee_no}）` : ''}`,
+                          );
+                        } else {
+                          const latestReason = unmatchedReasonText(updated);
+                          void message.info?.(
+                            latestReason ? `已重读，仍未匹配：${latestReason}` : '已重读，审批记录仍未匹配人员',
+                          );
+                        }
+                        state.reload();
+                      },
+                    )
+                  }
+                >
+                  重新匹配
+                </Button>
+                <Button
+                  size="small"
+                  type="link"
+                  onClick={() => {
+                    const value = row.employee_no || row.subject_ref_employee_no || row.person_name || row.subject_ref_name;
+                    navigate(value ? `/people?search=${encodeURIComponent(value)}` : '/people');
+                  }}
+                >
+                  去人员主库核对
+                </Button>
+              </Space>
+            }
+          />
+        );
+      })()}
       <Descriptions bordered column={{ xs: 1, md: 2 }} items={[
         { key: 'serial', label: '审批编号', children: row.serial_number ?? '待读取' },
         { key: 'type', label: '审批类型', children: <EnumTag domain="hrApprovalType" value={row.approval_type} /> },
-        { key: 'employee', label: '工号', children: row.employee_no ?? '未匹配' },
-        { key: 'person', label: '姓名', children: row.person_id ? <Button type="link" style={{ whiteSpace: 'normal', height: 'auto', maxWidth: '100%', overflowWrap: 'anywhere' }} onClick={() => navigate(`/people/${row.person_id}`)}>{row.person_name ?? '未匹配'}</Button> : row.person_name ?? '未匹配' },
+        { key: 'employee', label: '工号', children: row.employee_no ?? formatUnmatchedEmployeeNo(row) },
+        { key: 'person', label: '姓名', children: row.person_id ? <Button type="link" style={{ whiteSpace: 'normal', height: 'auto', maxWidth: '100%', overflowWrap: 'anywhere' }} onClick={() => navigate(`/people/${row.person_id}`)}>{row.person_name ?? '未匹配'}</Button> : (row.person_name ?? formatUnmatchedSubjectRef(row)) },
         { key: 'feishu', label: '飞书审批状态', children: <EnumTag domain="feishuApproval" value={row.feishu_status} /> },
         ...(isLifecycle ? [{ key: 'erp', label: '系统同步状态', children: <EnumTag domain="hrExecution" value={row.erp_status} /> }] : []),
         { key: 'metadata', label: '展示资料', children: <EnumTag domain="approvalMetadata" value={row.metadata_status} /> },
@@ -200,10 +304,23 @@ export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { i
       {isLifecycle && <ExecutionDifference row={row} />}
       {isLifecycle && canReadChanges(capabilities) && <><Typography.Title level={2}>关联人事异动</Typography.Title><Space wrap>{row.personnel_change_ids.length ? row.personnel_change_ids.map(id => <Button key={id} type="link" onClick={() => navigate(`/personnel-changes/${id}`)}>异动 #{id}</Button>) : '暂无可见人事异动'}</Space></>}
       <Typography.Title level={2}>事件时间线</Typography.Title>
-      <Table bordered rowKey="id" dataSource={row.timeline} pagination={false} scroll={{ x: 760 }} columns={[
-         { title: '飞书审批状态', dataIndex: 'feishu_status', render: value => <EnumTag domain="feishuApproval" value={value} /> },
+      <Table bordered rowKey="id" dataSource={timelineRows} pagination={false} scroll={{ x: 760 }} columns={[
+        { title: '飞书审批状态', dataIndex: 'feishu_status', render: value => <EnumTag domain="feishuApproval" value={value} /> },
         { title: '系统处理状态', dataIndex: 'erp_status', render: value => <EnumTag domain="hrExecution" value={value} /> },
-        { title: '事件时间', dataIndex: 'occurred_at', render: formatDateTime }, { title: '接收时间', dataIndex: 'received_at', render: formatDateTime }, { title: '接收方式', dataIndex: 'transport', render: (value: string | null) => (value && transportLabels[value]) || value || '—' },
+        { title: '事件时间', dataIndex: 'occurred_at', render: formatDateTime },
+        { title: '接收时间', dataIndex: 'received_at', render: formatDateTime },
+        {
+          title: '接收方式',
+          dataIndex: 'transport',
+          render: (value: string | null, item: CollapsedTimelineEvent) => {
+            const label = (value && transportLabels[value]) || value || '—';
+            if (value === 'API_CONFIRMED' && item.aggregatedCount > 1) {
+              const latestText = item.latestCheckedAt ? formatDateTime(item.latestCheckedAt) : formatDateTime(item.received_at);
+              return `${label}（最近复核于 ${latestText}，累计复核 ${item.aggregatedCount} 次）`;
+            }
+            return label;
+          },
+        },
       ]} />
     </>}
   </ObjectDetailPage></div>;

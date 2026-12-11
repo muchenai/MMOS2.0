@@ -535,6 +535,39 @@ body {
 .ant-table-tbody > tr.mmos-clickable-row:hover > td { background: var(--mmos-hover); }
 .ant-table-tbody > tr.mmos-clickable-row:focus-visible { outline: 2px solid var(--mmos-accent); outline-offset: -2px; }
 
+/* Bounded multi-line table cell text: keeps full text in DOM while preventing row blow-up. */
+.erp-clamped-cell-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--erp-clamp-lines, 2);
+  line-clamp: var(--erp-clamp-lines, 2);
+  max-height: calc(1.45em * var(--erp-clamp-lines, 2));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+.erp-clamped-cell-text > ul {
+  margin: 0;
+  padding-left: 16px;
+}
+.erp-clamped-cell-tooltip {
+  max-height: 260px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.erp-clamped-cell-tooltip > ul {
+  margin: 0;
+  padding-left: 16px;
+}
+.erp-clamped-cell-tooltip a {
+  color: #91caff;
+  text-decoration: underline;
+}
+
 /* Shared detail navigation; list headings keep their existing hierarchy. */
 .erp-detail-header {
   display: flex;

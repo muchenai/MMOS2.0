@@ -102,12 +102,16 @@ class FeishuContactClient:
         return body
 
     @sensitive_variables()
-    def fetch_contact(self, user_id: str, user_id_type: str | None = None) -> dict:
+    def _fetch_contact_raw(
+        self, user_id: str, user_id_type: str | None = None, *, timeout: float = 10
+    ) -> dict:
         if not isinstance(user_id, str) or not user_id.strip():
             raise FeishuError("identity_incomplete")
         user_id = user_id.strip()
         user_id_type = user_id_type or detect_user_id_type(user_id)
-        with httpx.Client(timeout=10, follow_redirects=False, transport=self.transport) as client:
+        with httpx.Client(
+            timeout=timeout, follow_redirects=False, transport=self.transport
+        ) as client:
             token = self._json(
                 client,
                 "POST",
@@ -133,12 +137,31 @@ class FeishuContactClient:
             )
             if identifier(contact, user_id_type) != user_id:
                 raise FeishuError("identity_conflict")
-            return {
-                "user_id": identifier(contact, "user_id", required=False),
-                "open_id": identifier(contact, "open_id", required=False),
-                "union_id": identifier(contact, "union_id", required=False),
-                "employee_no": identifier(contact, "employee_no", 64, required=False),
-            }
+            return contact
+
+    @sensitive_variables()
+    def fetch_contact(self, user_id: str, user_id_type: str | None = None) -> dict:
+        contact = self._fetch_contact_raw(user_id, user_id_type)
+        return {
+            "user_id": identifier(contact, "user_id", required=False),
+            "open_id": identifier(contact, "open_id", required=False),
+            "union_id": identifier(contact, "union_id", required=False),
+            "employee_no": identifier(contact, "employee_no", 64, required=False),
+        }
+
+    @sensitive_variables()
+    def fetch_contact_reference(self, user_id: str, user_id_type: str | None = None) -> dict:
+        """读取联系人稳定标识与仅展示用的飞书姓名/工号参考信息；绝不用于自动绑定主库。"""
+        contact = self._fetch_contact_raw(user_id, user_id_type, timeout=5)
+        raw_name = contact.get("name")
+        name = raw_name.strip()[:128] if isinstance(raw_name, str) else ""
+        return {
+            "user_id": identifier(contact, "user_id", required=False),
+            "open_id": identifier(contact, "open_id", required=False),
+            "union_id": identifier(contact, "union_id", required=False),
+            "employee_no": identifier(contact, "employee_no", 64, required=False),
+            "name": name,
+        }
 
     def _paged_items(self, client, headers, url, params, *, items_key="items"):
         page_token, seen = "", set()
