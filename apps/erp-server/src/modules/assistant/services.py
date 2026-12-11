@@ -12,10 +12,12 @@ from modules.audit.services import cli_audit_context, record_security_event
 from modules.integration import services as integration
 
 from .registry import (
+    GLOBAL_EXCLUDED_ENDPOINTS,
     all_command_specs,
     describe_scopes,
     domain_adapter_for_spec,
     domains_summary,
+    find_uncovered_business_endpoints,
     registered_scopes,
     scope_catalog,
     scope_presets,
@@ -23,11 +25,13 @@ from .registry import (
 )
 
 __all__ = [
+    "GLOBAL_EXCLUDED_ENDPOINTS",
     "command_specs",
     "command_manifest",
     "command_schema",
     "describe_scopes",
     "domains_summary",
+    "find_uncovered_business_endpoints",
     "registered_scopes",
     "scope_catalog",
     "scope_presets",

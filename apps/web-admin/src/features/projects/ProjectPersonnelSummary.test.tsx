@@ -59,6 +59,59 @@ it('opens the person history with all authorized projects selected from the summ
   expect(navigate).toHaveBeenCalledWith('/hr/onboarding/9');
 });
 
+it('loads sanitized project profile in participation drawer without personal phone or HR person endpoint', async () => {
+  get.mockImplementation((path: string) => {
+    if (path === '/api/v1/annotation-projects/project-personnel') {
+      return Promise.resolve({
+        data: {
+          count: 1,
+          people_count: 1,
+          items: [{
+            key: 'person:1', person_id: 1, project_id: 12, project_code: 'TEST-12', project_name: '合成项目',
+            name: '合成人员', employee_no: 'MCE00000001', position: '标注员', roles: ['标注员'],
+          }],
+        },
+        response: new Response(),
+      });
+    }
+    if (path === '/api/v1/annotation-projects/projects/{project_id}/personnel/{key}/profile') {
+      return Promise.resolve({
+        data: {
+          key: 'person:1',
+          person_id: 1,
+          employee_no: 'MCE00000001',
+          name: '合成人员',
+          position: '标注员',
+          has_master_profile: true,
+          department_name: '交付二部',
+          position_name: '高级标注员',
+          company_feishu_account: 'fs-001',
+          company_feishu_account_conflict: false,
+          work_email: 'user@muchen.test',
+        },
+        response: new Response(),
+      });
+    }
+    return Promise.resolve({
+      data: { count: 0, items: [], projects: [{ id: 12, name: '合成项目' }] },
+      response: new Response(),
+    });
+  });
+
+  render(<AppProviders><ProjectPersonnelSummary navigate={vi.fn()} /></AppProviders>);
+  fireEvent.click(await screen.findByRole('button', { name: '合成人员' }));
+
+  expect(await screen.findByText('交付二部')).toBeVisible();
+  expect(screen.getByText('fs-001')).toBeVisible();
+  expect(screen.getByText('user@muchen.test')).toBeVisible();
+  expect(screen.queryByText('联系方式')).not.toBeInTheDocument();
+  expect(get).toHaveBeenCalledWith(
+    '/api/v1/annotation-projects/projects/{project_id}/personnel/{key}/profile',
+    expect.objectContaining({ params: { path: { project_id: 12, key: 'person:1' } } }),
+  );
+  expect(get.mock.calls.some(([path]) => String(path).startsWith('/api/v1/hr/people/'))).toBe(false);
+});
+
 it('translates English work type codes and deduplicates repeated labels', async () => {
   get.mockResolvedValueOnce({ data: { count: 1, people_count: 1, items: [{
     key: 'person:2', project_id: 12, project_code: 'TEST-12', project_name: '超长合成项目名称展示验证',

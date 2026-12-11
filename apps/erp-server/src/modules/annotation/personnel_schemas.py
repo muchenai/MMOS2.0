@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 from typing import Literal
 
 from ninja import Schema
@@ -60,6 +60,68 @@ class ProjectPersonnelHistoryProject(Schema):
 
 class ProjectPersonnelHistory(OutputFactPage):
     projects: list[ProjectPersonnelHistoryProject]
+
+
+class ProjectPersonnelEducationAttachmentOut(StrictSchema):
+    name: str
+    download_url: str
+    state: Literal["PENDING", "ARCHIVED", "FAILED"] | None = None
+    observed_at: datetime | None = None
+    current_source_available: bool | None = None
+
+
+class ProjectPersonnelBackgroundOut(StrictSchema):
+    education: str | None = None
+    institution_tier: str | None = None
+    school: str | None = None
+    major: str | None = None
+    major_type: str | None = None
+    graduation: str | None = None
+    english: str | None = None
+    ability_tags: str | None = None
+    work_experience_summary: str | None = None
+    resume_supplement: str | None = None
+    education_attachments: list[ProjectPersonnelEducationAttachmentOut] = Field(
+        default_factory=list
+    )
+
+
+class ProjectPersonnelProfileOut(StrictSchema):
+    key: str
+    person_id: int | None = None
+    employee_no: str
+    name: str
+    position: str
+    member_type: str = "INTERNAL"
+    identity_status: str | None = None
+    current_member: bool = False
+    roles: list[str] = Field(default_factory=list)
+    sources: list[str] = Field(default_factory=list)
+    work_types: list[str] = Field(default_factory=list)
+    first_work_date: date | None = None
+    last_work_date: date | None = None
+    relation_review_state: Literal["NORMAL", "HISTORICAL", "PENDING_REVIEW"] = "NORMAL"
+    training_stage: str | None = None
+    onboarding_anomalies: list[str] = Field(default_factory=list)
+    special_plans: list[str] = Field(default_factory=list)
+    monthly_cost_label: ProjectPersonnelCostLabel | None = None
+    has_master_profile: bool = False
+    employment_status: Literal["PENDING_ONBOARDING", "EMPLOYED", "LEAVING", "LEFT"] | None = None
+    department_name: str | None = None
+    position_name: str | None = None
+    work_location_name: str | None = None
+    manager_name: str | None = None
+    gender: str | None = None
+    work_email: str | None = None
+    company_feishu_account: str | None = None
+    company_feishu_account_conflict: bool = False
+    employment_type: str | None = None
+    personnel_stage: Literal["INTERNSHIP", "PROBATION", "REGULAR", "REEMPLOYED"] | None = None
+    job_level: str | None = None
+    hire_date: date | None = None
+    on_duty_days: int | None = None
+    onboarding_contract_status: Literal["UNSIGNED", "SIGNED"] | None = None
+    background: ProjectPersonnelBackgroundOut | None = None
 
 
 class ProjectMemberAction(Schema):

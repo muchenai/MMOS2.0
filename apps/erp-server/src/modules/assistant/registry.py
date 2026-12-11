@@ -4,6 +4,7 @@ Assistant only imports public domain `services` modules and never touches
 other modules' models, use_cases, or internal adapters directly.
 """
 
+import re
 from importlib import import_module
 
 from erp_server.cli import CliError
@@ -43,6 +44,59 @@ RESTRICTED_READ_SCOPES = frozenset(
         "integration:finance-approval:attachment:read",
         "integration:project-incentive:attachment:read",
         "iam:authorization:preview",
+    }
+)
+
+# Explicit, audited non-business / system / callback / test-stub / protocol-alias exclusions
+GLOBAL_EXCLUDED_ENDPOINTS = frozenset(
+    {
+        # System root & health
+        "GET /api/v1/",
+        "GET /api/v1/health",
+        # Auth / OAuth / browser session login/logout (not CLI business commands)
+        "GET /api/v1/iam/session",
+        "GET /api/v1/iam/feishu/login",
+        "GET /api/v1/iam/feishu/callback",
+        "POST /api/v1/iam/logout",
+        # External signed webhooks / card callbacks
+        "POST /api/v1/integrations/fadada/sign-task-events",
+        "POST /api/v1/integrations/feishu/approval/events",
+        "POST /api/v1/integrations/feishu/renewal/card",
+        # Raw upload & CLI-self file cleanup (handled via dedicated /assistant/files/* & /cli/files)
+        "POST /api/v1/integrations/files",
+        "GET /api/v1/integrations/cli-files",
+        "POST /api/v1/integrations/cli-files/{_}/confirm",
+        # Dev/test/simulation stubs
+        "GET /api/v1/annotation-projects/attendance/test-clock",
+        "PUT /api/v1/annotation-projects/attendance/test-clock",
+        "POST /api/v1/annotation-projects/attendance/test-clock/reset",
+        "POST /api/v1/hr/onboarding-samples/{_}/simulate",
+        "POST /api/v1/hr/onboarding-samples/{_}/contract-launch",
+        "POST /api/v1/hr/onboarding-samples/{_}/contract-receipt",
+        "GET /api/v1/integrations/feishu/outing-approvals/test-requests",
+        "POST /api/v1/integrations/feishu/outing-approvals/test-requests",
+        "POST /api/v1/integrations/feishu/outing-approvals/test-requests/preview",
+        "POST /api/v1/integrations/feishu/outing-approvals/test-requests/{_}/refresh",
+        # Unauthenticated public trainee checkout OAuth/session routes
+        "GET /api/v1/hr/training-checkout/session",
+        "GET /api/v1/hr/training-checkout/oauth/start",
+        "GET /api/v1/hr/training-checkout/oauth/callback",
+        "POST /api/v1/hr/training-checkout",
+        "PUT /api/v1/hr/training-checkout",
+        "POST /api/v1/hr/training-checkout/reset",
+        # Project review routes mapped to fixed typed approval.*.{approve,return} commands
+        "POST /api/v1/annotation-projects/acceptances/{_}/review",
+        "POST /api/v1/annotation-projects/applications/{_}/review",
+        "POST /api/v1/annotation-projects/attendance/month-changes/{_}/review",
+        "POST /api/v1/annotation-projects/output-sync-requests/{_}/review",
+        "POST /api/v1/annotation-projects/quotation-amendments/{_}/review",
+        "POST /api/v1/annotation-projects/quotations/{_}/review",
+        "POST /api/v1/annotation-projects/subprojects/applications/{_}/review",
+        # Retired M3 settlement receipt endpoints (already represented as not_enabled contracts)
+        "POST /api/v1/annotation-projects/settlement/receipts",
+        "POST /api/v1/annotation-projects/settlement/receipts/{_}/allocate",
+        "POST /api/v1/annotation-projects/settlement/receipts/{_}/reverse",
+        "POST /api/v1/annotation-projects/settlement/allocations/{_}/reverse",
     }
 )
 
@@ -256,3 +310,33 @@ def validate_registry_integrity() -> None:
                 f"Domain {domain!r} registers session-confirmed commands but does not export "
                 f"cli_sensitive_authorize_plan"
             )
+
+
+def _normalize_http_ref(ref: str) -> str:
+    return re.sub(r"\{[^}]+\}", "{_}", ref)
+
+
+def find_uncovered_business_endpoints(schema: dict[str, object]) -> list[str]:
+    covered = {
+        _normalize_http_ref(spec.http_reference)
+        for spec in all_command_specs().values()
+        if spec.http_reference
+    }
+    paths = schema.get("paths") or {}
+    if not isinstance(paths, dict):
+        return []
+    uncovered: list[str] = []
+    for path, methods in sorted(paths.items()):
+        if path.startswith(("/api/v1/assistant/", "/api/v1/iam/cli/")):
+            continue
+        if not isinstance(methods, dict):
+            continue
+        for method in methods:
+            if str(method).lower() not in {"get", "post", "put", "patch", "delete"}:
+                continue
+            ref = _normalize_http_ref(f"{str(method).upper()} {path}")
+            if ref in GLOBAL_EXCLUDED_ENDPOINTS:
+                continue
+            if ref not in covered:
+                uncovered.append(f"{str(method).upper()} {path}")
+    return uncovered

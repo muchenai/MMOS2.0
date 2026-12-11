@@ -36,7 +36,16 @@ const tempManifest = join(tempDirectory, 'manifest.json');
 try {
   run(
     process.platform === 'win32' ? 'uv.exe' : 'uv',
-    ['run', 'python', 'scripts/export_openapi.py', '--output', tempSchema, '--cli-output', tempManifest],
+    [
+      'run',
+      'python',
+      'scripts/export_openapi.py',
+      '--output',
+      tempSchema,
+      '--cli-output',
+      tempManifest,
+      '--check-cli-coverage',
+    ],
     backend,
   );
   const openapiArgs = [

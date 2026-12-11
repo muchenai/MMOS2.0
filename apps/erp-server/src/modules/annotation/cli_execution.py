@@ -5,8 +5,10 @@ from __future__ import annotations
 import hashlib
 import uuid
 from datetime import date
+from io import BytesIO
 from typing import Annotated, Literal
 
+from django.http import FileResponse
 from django.shortcuts import get_object_or_404
 from ninja import Schema
 from ninja.errors import HttpError
@@ -55,7 +57,11 @@ from .external_people_schemas import (
 )
 from .notification_api import NoticeReadOut, ProjectNoticeList
 from .notification_center_api import NotificationPage, NotificationReadOut, NotificationUnreadCount
-from .personnel_schemas import ProjectPersonnelOut, ProjectPersonnelSummary
+from .personnel_schemas import (
+    ProjectPersonnelOut,
+    ProjectPersonnelProfileOut,
+    ProjectPersonnelSummary,
+)
 from .project_incentive_api import (
     IncentiveAssociationInput,
     IncentiveAssociationOptions,
@@ -118,6 +124,15 @@ class ContractAttachmentDownloadMeta(Schema):
     content_type: str | None = None
 
 
+class ProjectPersonnelEducationAttachmentDownloadMeta(Schema):
+    project_id: int
+    key: str
+    attachment_key: str
+    path: str
+    size: int
+    content_type: str | None = None
+
+
 # ---------------------------------------------------------------------------
 # Input Schemas
 # ---------------------------------------------------------------------------
@@ -146,6 +161,17 @@ class ProjectPersonnelSummaryInput(SearchPageInput):
     anomaly: Annotated[str, Field(max_length=64)] = ""
     special_plan: Annotated[str, Field(max_length=64)] = ""
     work_type: Annotated[str, Field(max_length=64)] = ""
+
+
+class ProjectPersonnelProfileInput(StrictSchema):
+    project_id: PositiveId
+    key: Annotated[str, Field(min_length=1, max_length=128)]
+
+
+class ProjectPersonnelEducationAttachmentDownloadInput(StrictSchema):
+    project_id: PositiveId
+    key: Annotated[str, Field(min_length=1, max_length=128)]
+    attachment_key: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,160}$")]
 
 
 class SchedulingRowsInput(SearchPageInput):
@@ -385,6 +411,28 @@ READ_SPECS: tuple[OperationSpec, ...] = (
         f"GET {_PREFIX}projects/{{project_id}}/personnel",
         group="execution",
         title_zh="读取项目人员名册",
+    ),
+    read_spec(
+        "project.personnel.profile",
+        "project:personnel:read",
+        ProjectPersonnelProfileInput,
+        ProjectPersonnelProfileOut,
+        f"GET {_PREFIX}projects/{{project_id}}/personnel/{{key}}/profile",
+        group="execution",
+        title_zh="读取项目成员脱敏用人画像",
+    ),
+    download_spec(
+        "project.personnel.education-attachment.download",
+        "project:personnel:read",
+        ProjectPersonnelEducationAttachmentDownloadInput,
+        ProjectPersonnelEducationAttachmentDownloadMeta,
+        (
+            f"GET {_PREFIX}projects/{{project_id}}/personnel/{{key}}"
+            "/education-attachments/{attachment_key}"
+        ),
+        group="execution",
+        title_zh="下载项目成员学历证明附件",
+        max_bytes=10 * 1024 * 1024,
     ),
     read_spec(
         "project.personnel.summary",
@@ -865,6 +913,8 @@ def cli_read(actor, command_id: str, params: dict):
         return services.personnel_schedule_todo_counts(actor)
     if command_id == "project.personnel.list":
         return {"items": services.project_personnel(actor, params["project_id"])}
+    if command_id == "project.personnel.profile":
+        return services.project_personnel_profile(actor, params["project_id"], params["key"])
     if command_id == "project.personnel.summary":
         return with_pagination(services.project_personnel_summary(actor, **params), params)
     if command_id == "project.people-options":
@@ -938,6 +988,24 @@ def cli_download_command(actor, command_id: str, params: dict):
             params["attachment_id"],
             preview=params.get("preview", False),
         )
+    if command_id == "project.personnel.education-attachment.download":
+        from . import services
+
+        file_obj = services.download_project_personnel_education_attachment(
+            actor,
+            params["project_id"],
+            params["key"],
+            params["attachment_key"],
+        )
+        response = FileResponse(
+            BytesIO(file_obj["content"]),
+            as_attachment=True,
+            filename=file_obj["name"],
+            content_type="application/octet-stream",
+        )
+        response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
+        return response
     raise ValueError(f"Unknown execution download command: {command_id}")
 
 

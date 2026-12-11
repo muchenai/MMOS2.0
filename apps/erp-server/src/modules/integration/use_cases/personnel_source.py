@@ -2,7 +2,9 @@ import hashlib
 import hmac
 import json
 import re
+from datetime import datetime
 from pathlib import PurePosixPath
+from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
@@ -843,6 +845,371 @@ def personnel_snapshot_resignation_dates(person_ids):
         if dt is not None:
             dates[person_id] = dt
     return dates
+
+
+_BEIJING = ZoneInfo("Asia/Shanghai")
+_MS_TIMESTAMP_MIN = 946_656_000_000  # 2000-01-01T00:00:00Z
+_MS_TIMESTAMP_MAX = 4_102_444_800_000  # 2100-01-01T00:00:00Z
+_EDUCATION_ATTACHMENT_FIELD = "学信网报告（在校生）/毕业证、学位证（毕业生）"
+_CANONICAL_EDUCATION_ATTACHMENT_FIELD = _canonical_field_name(_EDUCATION_ATTACHMENT_FIELD)
+_HEX_KEY_RE = re.compile(r"^[0-9a-f]{64}$")
+_PROJECT_PROFILE_SOURCE_FIELDS = (
+    ("gender", "性别"),
+    ("work_email", "邮箱"),
+    ("education", "学历"),
+    ("school", "学校"),
+    ("institution_tier", "院校等级"),
+    ("major", "专业"),
+    ("major_type", "专业类型"),
+    ("graduation", "毕业年月"),
+    ("english", "英语水平"),
+    ("ability_tags", "能力标签"),
+    ("resume_supplement", "简历补充"),
+)
+
+
+def _format_ms_timestamp(ms: float) -> str | None:
+    if not (_MS_TIMESTAMP_MIN <= ms <= _MS_TIMESTAMP_MAX):
+        return None
+    try:
+        return datetime.fromtimestamp(ms / 1000.0, tz=_BEIJING).strftime("%Y-%m-%d")
+    except (OverflowError, OSError, ValueError):
+        return None
+
+
+def _is_plain_text_segment(item) -> bool:
+    return (
+        isinstance(item, dict)
+        and isinstance(item.get("text"), str)
+        and "id" not in item
+        and "download_url" not in item
+        and "avatar_url" not in item
+    )
+
+
+def _readable_project_source_value(value) -> str | None:
+    if value is None or value == "":
+        return None
+    if isinstance(value, bool):
+        return "是" if value else "否"
+    if isinstance(value, (int, float)):
+        return _format_ms_timestamp(float(value)) or str(value)
+    if isinstance(value, str):
+        trimmed = value.strip()
+        if not trimmed:
+            return None
+        if len(trimmed) == 13 and trimmed.isdigit():
+            return _format_ms_timestamp(float(trimmed)) or trimmed
+        return trimmed
+    if isinstance(value, list):
+        if not value:
+            return None
+        if all(_is_plain_text_segment(item) for item in value):
+            joined = "".join(item["text"] for item in value).strip()
+            if not joined:
+                return None
+            if len(joined) == 13 and joined.isdigit():
+                return _format_ms_timestamp(float(joined)) or joined
+            return joined
+        items = [
+            formatted
+            for item in value
+            if (formatted := _readable_project_source_value(item)) is not None
+        ]
+        return "、".join(items) if items else None
+    if isinstance(value, dict):
+        if "link_record_ids" in value:
+            ids = value.get("link_record_ids")
+            count = len([item for item in ids if item]) if isinstance(ids, list) else 0
+            return f"已关联 {count} 条记录" if count else None
+        if "value" in value:
+            return _readable_project_source_value(value.get("value"))
+        if any(key in value for key in ("name", "en_name", "avatar_url")):
+            return _readable_project_source_value(
+                value.get("name") or value.get("en_name") or value.get("text")
+            )
+        if "text" in value or "label" in value:
+            return _readable_project_source_value(value.get("text") or value.get("label"))
+    return None
+
+
+@sensitive_variables()
+def personnel_project_profile_fields(person_id: int) -> dict[str, str | bool | None]:
+    """仅按白名单从已核实飞书人员主库快照提取项目侧用人展示字段，严禁透出隐私与附件。"""
+    empty: dict[str, str | bool | None] = {key: None for key, _ in _PROJECT_PROFILE_SOURCE_FIELDS}
+    empty["company_feishu_account"] = None
+    empty["company_feishu_account_conflict"] = False
+
+    row = (
+        FeishuPersonnelSourceSnapshot.objects.select_related("person")
+        .filter(person_id=person_id, source=SOURCE, last_success_at__isnull=False)
+        .first()
+    )
+    if (
+        row is None
+        or row.employee_no_snapshot != row.person.employee_no
+        or not isinstance(row.snapshot, dict)
+        or not row.snapshot
+    ):
+        return empty
+
+    snapshot = row.snapshot
+    result: dict[str, str | bool | None] = {
+        key: _readable_project_source_value(_snapshot_value(snapshot, (source_name,)))
+        for key, source_name in _PROJECT_PROFILE_SOURCE_FIELDS
+    }
+    account_values = list(
+        dict.fromkeys(
+            value
+            for key in ("工作号", "飞书账号")
+            if (value := _readable_project_source_value(_snapshot_value(snapshot, (key,))))
+        )
+    )
+    result["company_feishu_account"] = " / ".join(account_values) if account_values else None
+    result["company_feishu_account_conflict"] = len(account_values) > 1
+    return result
+
+
+def _is_education_archive_field(field_name: str) -> bool:
+    return (
+        field_name == APPROVAL_PREFIX + EDUCATION_FIELD
+        or _canonical_field_name(field_name) == _CANONICAL_EDUCATION_ATTACHMENT_FIELD
+    )
+
+
+def _education_source_field_mapping() -> tuple[str, str] | None:
+    fields = settings.FEISHU_PERSONNEL_SOURCE.get("fields")
+    if not isinstance(fields, dict):
+        return None
+    matches = [
+        (name, field_id)
+        for name, field_id in fields.items()
+        if _canonical_field_name(name) == _CANONICAL_EDUCATION_ATTACHMENT_FIELD
+        and _valid_id(field_id)
+    ]
+    return matches[0] if len(matches) == 1 else None
+
+
+@sensitive_variables()
+def personnel_project_education_attachments(person_id: int) -> list[dict]:
+    """仅返回指定员工已核验飞书审批及人员主库中的学历证明附件清单，不含其他任何附件。"""
+    approval_rows = list(
+        _approval_archive_rows(person_id).filter(field_name=APPROVAL_PREFIX + EDUCATION_FIELD)
+    )
+    master_rows = [
+        row
+        for row in _master_archive_rows(person_id)
+        if _canonical_field_name(row.field_name) == _CANONICAL_EDUCATION_ATTACHMENT_FIELD
+    ]
+    snap_row = (
+        FeishuPersonnelSourceSnapshot.objects.select_related("person")
+        .filter(person_id=person_id, source=SOURCE, last_success_at__isnull=False)
+        .first()
+    )
+    identity_ok = bool(
+        snap_row
+        and snap_row.employee_no_snapshot == snap_row.person.employee_no
+        and isinstance(snap_row.snapshot, dict)
+    )
+    mapping = _education_source_field_mapping()
+    digest = _mapping_digest()
+    mapping_verified = bool(
+        identity_ok and mapping is not None and digest and snap_row.mapping_digest == digest
+    )
+    current_files = (
+        _personnel_attachments(snap_row.snapshot.get(mapping[0]))
+        if mapping_verified and mapping is not None and snap_row is not None
+        else {}
+    )
+    record_id = snap_row.source_record_id if identity_ok and snap_row is not None else ""
+    mapped_field_id = mapping[1] if mapping is not None else ""
+
+    items = [
+        {
+            "attachment_key": f"archive_{row.version_key}",
+            "name": row.name,
+            "state": row.state,
+            "observed_at": row.observed_at,
+            "current_source_available": False,
+        }
+        for row in approval_rows
+    ]
+    known_fingerprints: set[str] = set()
+    for row in master_rows:
+        if record_id and row.source_record_id == record_id:
+            known_fingerprints.add(row.fingerprint)
+        items.append(
+            {
+                "attachment_key": f"archive_{row.version_key}",
+                "name": row.name,
+                "state": row.state,
+                "observed_at": row.observed_at,
+                "current_source_available": bool(
+                    mapping_verified
+                    and row.source_record_id == record_id
+                    and row.field_id == mapped_field_id
+                    and row.fingerprint in current_files
+                    and row.source_digest == digest
+                ),
+            }
+        )
+    for fingerprint, (filename, _) in current_files.items():
+        if fingerprint in known_fingerprints:
+            continue
+        items.append(
+            {
+                "attachment_key": f"source_{fingerprint}",
+                "name": filename,
+                "state": None,
+                "observed_at": snap_row.last_success_at if snap_row is not None else None,
+                "current_source_available": True,
+            }
+        )
+    return items
+
+
+@sensitive_variables()
+def download_personnel_project_education_attachment(
+    person_id: int, attachment_key: str, *, transport=None
+) -> dict:
+    """下载指定员工的白名单学历证明附件（调用方须先完成项目访问与成员归属鉴权）。"""
+    from modules.hr.models import Person
+
+    person = get_object_or_404(Person, pk=person_id)
+    binding = _person_binding(person)
+
+    def require_same_person():
+        current_person = Person.objects.filter(pk=person_id).first()
+        if current_person is None or _person_binding(current_person) != binding:
+            raise PermissionDenied
+
+    if attachment_key.startswith("archive_"):
+        version_key = attachment_key.removeprefix("archive_")
+        if not _HEX_KEY_RE.fullmatch(version_key):
+            raise HttpError(404, "未找到学历证明附件")
+
+        def archived_row(*, lock=False):
+            approval = _approval_archive_rows(person_id).filter(
+                field_name=APPROVAL_PREFIX + EDUCATION_FIELD, version_key=version_key
+            )
+            master = _master_archive_rows(person_id).filter(version_key=version_key)
+            candidates = approval | master
+            if lock:
+                candidates = candidates.select_for_update(of=("self",))
+            rows = [row for row in candidates[:2] if _is_education_archive_field(row.field_name)]
+            return rows[0] if len(rows) == 1 else None
+
+        def recheck_archive(original):
+            current = archived_row(lock=True)
+            require_same_person()
+            if (
+                current != original
+                or current.version_key != original.version_key
+                or current.field_name != original.field_name
+                or current.source_record_id != original.source_record_id
+                or current.source_digest != original.source_digest
+                or current.fingerprint != original.fingerprint
+                or current.approval_event_id != original.approval_event_id
+            ):
+                raise PermissionDenied
+            return current
+
+        archived = archived_row()
+        if archived is None:
+            raise HttpError(404, "未找到学历证明附件")
+        if archived.state == archived.State.ARCHIVED:
+            data = read_archived_bytes(archived)
+            with transaction.atomic():
+                current = recheck_archive(archived)
+                if (
+                    current.state != current.State.ARCHIVED
+                    or current.content_digest != archived.content_digest
+                ):
+                    raise PermissionDenied
+                return {"content": data, "name": current.name}
+        if archived.approval_event_id:
+            raise HttpError(409, "飞书审批附件尚未归档或读取失败")
+
+        mapping = _education_source_field_mapping()
+        if mapping is None or mapping[1] != archived.field_id:
+            raise HttpError(409, "历史原件尚未归档或读取失败")
+        source_name, field_id = mapping
+        source = _verified_personnel_source(person_id, require_bound_source=True)
+        files = _personnel_attachments(source["fields"].get(source_name)) if source else {}
+        if (
+            not source
+            or source["source_record_id"] != archived.source_record_id
+            or source["mapping_digest"] != archived.source_digest
+            or archived.fingerprint not in files
+        ):
+            raise HttpError(409, "历史原件尚未归档或读取失败")
+        if _mapping_digest() != source["mapping_digest"]:
+            raise HttpError(409, "来源配置已变更，请刷新人员详情")
+        filename, token = files[archived.fingerprint]
+        try:
+            reader = BitableViewReader(
+                _source(settings.FEISHU_PERSONNEL_SOURCE), app_profile="hr", transport=transport
+            )
+            data = reader.download_attachment(
+                token, field_id, source["source_record_id"], max_bytes=10 * 1024 * 1024
+            )
+        except (ContractClientError, ValueError):
+            raise HttpError(503, "飞书学历证明附件暂不可用") from None
+        with transaction.atomic():
+            latest = _verified_personnel_source(person_id, require_bound_source=True, lock=True)
+            recheck_archive(archived)
+            latest_files = (
+                _personnel_attachments(latest["fields"].get(source_name)) if latest else {}
+            )
+            if (
+                not latest
+                or latest["source_record_id"] != source["source_record_id"]
+                or latest["mapping_digest"] != source["mapping_digest"]
+                or latest_files.get(archived.fingerprint) != (filename, token)
+            ):
+                raise HttpError(409, "附件已变更，请刷新人员详情")
+            return {"content": data, "name": filename}
+
+    if attachment_key.startswith("source_"):
+        fingerprint = attachment_key.removeprefix("source_")
+        if not _HEX_KEY_RE.fullmatch(fingerprint):
+            raise HttpError(404, "未找到学历证明附件")
+        mapping = _education_source_field_mapping()
+        if mapping is None:
+            raise HttpError(404, "未找到学历证明附件")
+        source_name, field_id = mapping
+        source = _verified_personnel_source(person_id, require_bound_source=True)
+        files = _personnel_attachments(source["fields"].get(source_name)) if source else {}
+        if not source or fingerprint not in files:
+            raise HttpError(404, "附件已变更或人员档案尚未核验")
+        if _mapping_digest() != source["mapping_digest"]:
+            raise HttpError(409, "来源配置已变更，请刷新人员详情")
+        filename, token = files[fingerprint]
+        try:
+            reader = BitableViewReader(
+                _source(settings.FEISHU_PERSONNEL_SOURCE), app_profile="hr", transport=transport
+            )
+            data = reader.download_attachment(
+                token, field_id, source["source_record_id"], max_bytes=10 * 1024 * 1024
+            )
+        except (ContractClientError, ValueError):
+            raise HttpError(503, "飞书学历证明附件暂不可用") from None
+        with transaction.atomic():
+            latest = _verified_personnel_source(person_id, require_bound_source=True, lock=True)
+            require_same_person()
+            latest_files = (
+                _personnel_attachments(latest["fields"].get(source_name)) if latest else {}
+            )
+            if (
+                not latest
+                or latest["source_record_id"] != source["source_record_id"]
+                or latest["mapping_digest"] != source["mapping_digest"]
+                or latest_files.get(fingerprint) != (filename, token)
+            ):
+                raise HttpError(409, "附件已变更，请刷新人员详情")
+            return {"content": data, "name": filename}
+
+    raise HttpError(404, "未找到学历证明附件")
 
 
 @sensitive_variables()

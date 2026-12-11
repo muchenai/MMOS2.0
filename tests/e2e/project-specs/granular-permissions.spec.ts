@@ -201,8 +201,8 @@ test("administrator previews role scopes, recipient writes own progress, then UI
     const inherited = await (await admin.request.get(`${auth}people/${identities.pmo.person_id}`)).json();
     const inheritedView = inherited.operations.find((operation: { permission_code: string }) => operation.permission_code === "annotation.view_project");
     expect(inheritedView.effective_scope).toBe("all");
-    const pmoExpand = explanationRow.getByRole("button", { name: "展开", exact: true });
-    if (await pmoExpand.isVisible()) await pmoExpand.click();
+    await expect(explanationRow).toContainText("全部");
+    await explanationRow.getByRole("button", { name: "展开", exact: true }).click();
     await expect(page.locator(".ant-table-expanded-row").first()).toContainText("合成PMO角色");
     const requirements = await pmo.newPage();
     requirements.on("pageerror", (error) => errors.push(error.message));

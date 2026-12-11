@@ -1,18 +1,14 @@
 import { ConfigProvider } from "antd";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
-import { EMPTY_CAPABILITIES } from "../permissions";
 import { ApiError } from "../api";
 import { ProjectPersonnel } from "./ProjectPersonnel";
 
-const { personnel, person, recruitment, getAccess, projectCandidates } = vi.hoisted(() => ({
+const { personnel, profileApi, projectCandidates } = vi.hoisted(() => ({
   personnel: vi.fn(),
-  person: vi.fn(),
-  recruitment: vi.fn(),
-  getAccess: vi.fn(),
+  profileApi: vi.fn(),
   projectCandidates: vi.fn(),
 }));
-vi.mock("../../hr/api", () => ({ hrApi: { person, localOnboardingAccounts: recruitment } }));
 vi.mock("../../hr/projectTrainingApi", async importOriginal => ({
   ...await importOriginal<typeof import("../../hr/projectTrainingApi")>(),
   projectTrainingApi: {
@@ -23,42 +19,173 @@ vi.mock("../../hr/projectTrainingApi", async importOriginal => ({
 }));
 vi.mock("../api", async importOriginal => ({
   ...await importOriginal<typeof import("../api")>(),
-  api: { projectPersonnel: personnel, capabilities: getAccess },
+  api: { projectPersonnel: personnel, projectPersonnelProfile: profileApi },
 }));
 
 const rows = [
-    { key: "person:1", employee_no: "E001", name: "参与人员", position: "质检组长", member_type: "INTERNAL", external_subject_id: null, identity_status: null, roles: ["QA"], current_member: true, sources: ["职责配置", "产出同步"], work_types: ["试标", "质检"], first_work_date: "2026-10-01", last_work_date: "2026-10-12" },
-    { key: "person:2", employee_no: "E002", name: "历史参与人员", position: "", member_type: "INTERNAL", external_subject_id: null, identity_status: null, roles: [], current_member: false, sources: ["产出同步"], work_types: ["标注"], first_work_date: "2026-10-02", last_work_date: "2026-10-09" },
+  { key: "person:1", person_id: 1, employee_no: "E001", name: "参与人员", position: "质检组长", member_type: "INTERNAL", external_subject_id: null, identity_status: null, roles: ["QA"], current_member: true, sources: ["职责配置", "产出同步"], work_types: ["试标", "质检"], first_work_date: "2026-10-01", last_work_date: "2026-10-12" },
+  { key: "person:2", person_id: 2, employee_no: "E002", name: "历史参与人员", position: "", member_type: "INTERNAL", external_subject_id: null, identity_status: null, roles: [], current_member: false, sources: ["产出同步"], work_types: ["标注"], first_work_date: "2026-10-02", last_work_date: "2026-10-09" },
 ];
+
+const masterProfile = {
+  key: "person:1",
+  person_id: 1,
+  employee_no: "E001",
+  name: "参与人员",
+  position: "质检组长",
+  member_type: "INTERNAL",
+  identity_status: null,
+  current_member: true,
+  roles: ["QA"],
+  sources: ["职责配置", "产出同步"],
+  work_types: ["试标", "质检"],
+  first_work_date: "2026-10-01",
+  last_work_date: "2026-10-12",
+  relation_review_state: "NORMAL" as const,
+  training_stage: null,
+  onboarding_anomalies: [],
+  special_plans: ["晨星计划第三期"],
+  monthly_cost_label: { month: "2026-12-01", label: "L3", pending: false },
+  has_master_profile: true,
+  employment_status: "EMPLOYED" as const,
+  department_name: "交付部",
+  position_name: "质检组长",
+  work_location_name: "重庆",
+  manager_name: "李经理",
+  gender: "女",
+  work_email: "member@muchen.test",
+  company_feishu_account: "fs-e001",
+  company_feishu_account_conflict: false,
+  employment_type: "FULL_TIME",
+  personnel_stage: "REGULAR" as const,
+  job_level: "P5",
+  hire_date: "2024-03-18",
+  on_duty_days: 365,
+  onboarding_contract_status: "SIGNED" as const,
+  background: {
+    education: "本科",
+    institution_tier: "985",
+    school: "测试大学",
+    major: "软件工程",
+    major_type: "理工",
+    graduation: "2024年6月",
+    english: "CET6",
+    ability_tags: "双语评测、代码质检",
+    work_experience_summary: "3年多模态评测经验",
+    resume_supplement: "擅长代码与推理题质检",
+    education_attachments: [
+      {
+        name: "学历证明附件.pdf",
+        download_url: "/api/v1/annotation-projects/projects/1/personnel/person:1/education-attachments/intake_education_file",
+        state: null,
+        observed_at: "2026-10-01T08:00:00Z",
+        current_source_available: true,
+      },
+      {
+        name: "学信网认证报告.pdf",
+        download_url: "/api/v1/annotation-projects/projects/1/personnel/person:1/education-attachments/archive_" + "a".repeat(64),
+        state: "ARCHIVED" as const,
+        observed_at: "2026-10-02T08:00:00Z",
+        current_source_available: true,
+      },
+    ],
+  },
+};
+
 beforeEach(() => {
   personnel.mockReset().mockResolvedValue(rows);
-  getAccess.mockReset().mockResolvedValue(EMPTY_CAPABILITIES);
+  profileApi.mockReset().mockResolvedValue(masterProfile);
   projectCandidates.mockReset().mockRejectedValue(new ApiError(403, "无权查看项目候选人"));
-  person.mockReset();
-  recruitment.mockReset();
 });
 
-it.each(["INTERNAL", "EXTERNAL"])("opens a project-only profile for a current %s member", async memberType => {
-  personnel.mockResolvedValue([{ ...rows[0], member_type: memberType, special_plan: "晨星计划第三期" }]);
+it("shows two project-staffing tabs without HR privacy fields, attachments, or recruitment tab", async () => {
   render(<ConfigProvider theme={{ token: { motion: false } }}>
     <ProjectPersonnel projectId={1} onDenied={vi.fn()} />
   </ConfigProvider>);
   const current = within(await screen.findByRole("group", { name: "在项人员" }));
   fireEvent.click(current.getByRole("button", { name: "参与人员" }));
-  const profile = within(await screen.findByRole("dialog"));
-  await waitFor(() => expect(profile.getByText("晨星计划第三期")).toBeVisible());
-  expect(profile.getByText("参与人员 · 项目人员详情")).toBeVisible();
-  expect(profile.getByText(memberType === "EXTERNAL" ? "外部" : "内部")).toBeVisible();
-  expect(profile.queryByText(/薪资|银行卡|身份证|联系电话/)).not.toBeInTheDocument();
-  expect(personnel).toHaveBeenCalledTimes(1);
-  expect(person).not.toHaveBeenCalled();
+  const dialogEl = await screen.findByRole("dialog");
+  const dialog = within(dialogEl);
+
+  await waitFor(() => expect(dialog.getByText("交付部")).toBeVisible());
+  expect(profileApi).toHaveBeenCalledWith(1, "person:1", expect.any(AbortSignal));
+  expect(dialog.getByText("参与人员 · 项目人员详情")).toBeVisible();
+  expect(dialog.getAllByRole("tab").map(tab => tab.textContent)).toEqual(["用人概览", "能力与背景"]);
+  expect(dialog.queryByRole("tab", { name: /基本资料|人员档案|招聘来源/ })).not.toBeInTheDocument();
+
+  // 顶部组织条包含 4 项，不含任职字段状态与法人公司
+  expect(dialog.getByText("重庆")).toBeVisible();
+  expect(dialog.getByText("李经理")).toBeVisible();
+  expect(dialog.queryByText(/任职字段状态|档案状态|建档时间|首次参加工作日期|试用期开始日期|转正日期/)).not.toBeInTheDocument();
+
+  // 页签 1：用人概览（项目参与信息默认展开 + 岗位与用工信息含性别、工作邮箱、企业飞书账号、只读成本级别）
+  expect(dialog.getByText("本项目参与情况")).toBeVisible();
+  expect(dialog.getByText("试标、质检")).toBeVisible();
+  expect(dialog.getByText("2024-03-18")).toBeVisible();
+  expect(dialog.getByText("365 天")).toBeVisible();
+  expect(dialog.getByText("fs-e001")).toBeVisible();
+  expect(dialog.getByText("member@muchen.test")).toBeVisible();
+  expect(dialog.getByText("晨星计划第三期")).toBeVisible();
+  expect(dialog.queryByRole("button", { name: /补填|纠错/ })).not.toBeInTheDocument();
+
+  const basicPanel = dialogEl.querySelector(".person-detail__basic");
+  expect(basicPanel).not.toBeNull();
+  const basicScope = within(basicPanel as HTMLElement);
+  const costLabel = basicScope.getByText("人员成本级别", { selector: ".ant-descriptions-item-label" });
+  expect(costLabel.closest(".ant-descriptions-item-container")).toHaveTextContent("人员成本级别L3");
+  const genderLabel = basicScope.getByText("性别", { selector: ".ant-descriptions-item-label" });
+  expect(genderLabel.closest(".ant-descriptions-item-container")).toHaveTextContent("性别女");
+
+  // 确认不包含隐私字段
+  expect(dialog.queryByText(/联系电话|联系地址|紧急联系人|个人飞书|身份证|民族|政治面貌|生日|籍贯|曾用名|银行卡|薪资/)).not.toBeInTheDocument();
+
+  // 页签 2：能力与背景（展示可下载的学历证明附件，不含其他敏感附件与 HR 核验标签）
+  fireEvent.click(dialog.getByRole("tab", { name: "能力与背景" }));
+  expect(dialog.getByText("测试大学")).toBeVisible();
+  expect(dialog.getByText("985")).toBeVisible();
+  expect(dialog.getByText("软件工程")).toBeVisible();
+  expect(dialog.getByText("CET6")).toBeVisible();
+  expect(dialog.getByText("双语评测、代码质检")).toBeVisible();
+  expect(dialog.getByText("3年多模态评测经验")).toBeVisible();
+  expect(dialog.getByText("擅长代码与推理题质检")).toBeVisible();
+  expect(dialog.getByText("学历证明附件", { selector: ".ant-descriptions-item-label" })).toBeVisible();
+  const intakeLink = dialog.getByRole("link", { name: /学历证明附件\.pdf/ });
+  expect(intakeLink).toHaveAttribute(
+    "href",
+    "/api/v1/annotation-projects/projects/1/personnel/person:1/education-attachments/intake_education_file",
+  );
+  expect(intakeLink).toHaveAttribute("download", "学历证明附件.pdf");
+  const archiveLink = dialog.getByRole("link", { name: /学信网认证报告\.pdf/ });
+  expect(archiveLink).toHaveAttribute(
+    "href",
+    `/api/v1/annotation-projects/projects/1/personnel/person:1/education-attachments/archive_${"a".repeat(64)}`,
+  );
+  expect(archiveLink).toHaveAttribute("download", "学信网认证报告.pdf");
+  expect(dialog.queryByText(/银行卡附件|证件附件|已提供|暂无资料|来源已核验/)).not.toBeInTheDocument();
+});
+
+it("shows read-only pending monthly cost label without edit buttons", async () => {
+  personnel.mockResolvedValue([
+    { ...rows[0], monthly_cost_label: { month: "2026-12-01", label: "", pending: true } },
+  ]);
+  profileApi.mockResolvedValue({
+    ...masterProfile,
+    monthly_cost_label: { month: "2026-12-01", label: "", pending: true },
+  });
+  render(<ConfigProvider theme={{ token: { motion: false } }}>
+    <ProjectPersonnel projectId={1} onDenied={vi.fn()} />
+  </ConfigProvider>);
+  fireEvent.click(within(await screen.findByRole("group", { name: "在项人员" })).getByRole("button", { name: "参与人员" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  await waitFor(() => expect(dialog.getByText("待补标签")).toBeVisible());
+  expect(dialog.queryByRole("button", { name: /补填|纠错/ })).not.toBeInTheDocument();
 });
 
 it("preserves plan cohorts and distinguishes an explicit no-plan value from missing dossier data", async () => {
   personnel.mockResolvedValue([
     { ...rows[0], special_plan: "晨星计划第三期" },
     { ...rows[1], current_member: true, special_plan: "无" },
-    { ...rows[0], key: "external:3", name: "外部成员", member_type: "EXTERNAL" },
+    { ...rows[0], key: "external:3", person_id: null, name: "外部成员", member_type: "EXTERNAL" },
   ]);
   render(<ProjectPersonnel projectId={1} onDenied={vi.fn()} />);
   const roster = within(await screen.findByRole("group", { name: "在项人员" }));
@@ -126,7 +253,7 @@ it("shows separate empty states", async () => {
 });
 
 it("shows external identifiers without inventing company positions and filters output without losing configured people", async () => {
-  personnel.mockResolvedValue([...rows, { ...rows[1], key: "external:3", employee_no: "EXT0003", name: "外部张三", member_type: "EXTERNAL", external_subject_id: 3, current_member: true, identity_status: "UNVERIFIED" }]);
+  personnel.mockResolvedValue([...rows, { ...rows[1], key: "external:3", person_id: null, employee_no: "EXT0003", name: "外部张三", member_type: "EXTERNAL", external_subject_id: 3, current_member: true, identity_status: "UNVERIFIED" }]);
   render(<ProjectPersonnel projectId={1} onDenied={vi.fn()} />);
   const configured = within(await screen.findByRole("group", { name: "项目管理人员" }));
   const output = within(screen.getByRole("group", { name: "在项人员" }));
@@ -138,7 +265,7 @@ it("shows external identifiers without inventing company positions and filters o
   fireEvent.change(output.getByRole("textbox", { name: "搜索项目成员" }), { target: { value: "EXT0003" } });
   expect(output.getByText("外部张三")).toBeVisible();
   expect(output.queryByText("历史参与人员")).not.toBeInTheDocument();
-  expect(configured.getByText("参与人员")).toBeVisible();
+  expect(configured.getByText("E001")).toBeVisible();
 });
 
 it("shows pending relation review separately from historical participation", async () => {
@@ -155,7 +282,7 @@ it("shows pending relation review separately from historical participation", asy
 });
 
 it("filters external participation independently of configured internal staff", async () => {
-  personnel.mockResolvedValue([...rows, { ...rows[1], key: "external:3", employee_no: "EXT0003", name: "外部张三", member_type: "EXTERNAL", external_subject_id: 3, current_member: true, identity_status: "UNVERIFIED" }]);
+  personnel.mockResolvedValue([...rows, { ...rows[1], key: "external:3", person_id: null, employee_no: "EXT0003", name: "外部张三", member_type: "EXTERNAL", external_subject_id: 3, current_member: true, identity_status: "UNVERIFIED" }]);
   render(<ProjectPersonnel projectId={1} onDenied={vi.fn()} />);
   const configured = within(await screen.findByRole("group", { name: "项目管理人员" }));
   const output = within(screen.getByRole("group", { name: "在项人员" }));
@@ -166,111 +293,15 @@ it("filters external participation independently of configured internal staff", 
   expect(configured.getByText("E001")).toBeVisible();
 });
 
-it("opens the three HR sections for the selected master person and loads recruitment on selection", async () => {
-  const capabilities = { ...EMPTY_CAPABILITIES, operations: {
-    "hr.view_people": true, "hr.view_onboarding_cases": true, "hr.view_person_material_attachments": true,
-  } };
-  getAccess.mockResolvedValue(capabilities);
-  person.mockResolvedValue({ current_department: { name: "交付部" }, person_id: 1, hire_date: "2024-03-18", job_level: "P5",
-    dossier: { state: "AVAILABLE", intake_id: 11, values: { gender: "女", school: "测试大学" },
-      attachment_fields: ["education_file", "bank_file", "identity_file"] } });
-  recruitment.mockResolvedValue([{ id: 4, recruitment_number: "R-004", role: "样本复核",
-    account: { status: "activated" }, contract_status: "signed" }]);
-  render(<ConfigProvider theme={{ token: { motion: false } }}>
-    <ProjectPersonnel projectId={1} onDenied={vi.fn()} />
-  </ConfigProvider>);
-  const current = within(await screen.findByRole("group", { name: "在项人员" }));
-  fireEvent.click(current.getByRole("button", { name: "参与人员" }));
-  const dialog = within(await screen.findByRole("dialog"));
-  await waitFor(() => expect(dialog.getByText("2024-03-18")).toBeVisible());
-  expect(dialog.getByText("交付部")).toBeVisible();
-  expect(getAccess).toHaveBeenCalledTimes(1);
-  expect(dialog.getAllByRole("tab").map(tab => tab.textContent)).toEqual(["基本资料", "人员档案", "招聘来源"]);
-  expect(person).toHaveBeenCalledWith(1, expect.any(AbortSignal));
-  fireEvent.click(dialog.getByRole("tab", { name: "人员档案" }));
-  expect(dialog.getByText("测试大学")).toBeVisible();
-  expect(dialog.getByRole("link", { name: "查看学历证明附件" })).toBeVisible();
-  expect(dialog.queryByText(/银行卡附件|查看证件附件/)).not.toBeInTheDocument();
-  expect(recruitment).not.toHaveBeenCalled();
-  fireEvent.click(dialog.getByRole("tab", { name: "招聘来源" }));
-  expect(await dialog.findByText("R-004")).toBeVisible();
-  expect(recruitment).toHaveBeenCalledWith(expect.any(AbortSignal), 1);
-  fireEvent.click(dialog.getByRole("button", { expanded: false }));
-  expect(dialog.getByText("样本复核")).toBeVisible();
-});
-
 it.each(["external:1", "candidate:1"])("never treats %s as an employee with the same numeric ID", async key => {
-  personnel.mockResolvedValue([{ ...rows[0], key }]);
+  personnel.mockResolvedValue([{ ...rows[0], key, person_id: null, member_type: key.startsWith("external:") ? "EXTERNAL" : "INTERNAL" }]);
   render(<ConfigProvider theme={{ token: { motion: false } }}>
     <ProjectPersonnel projectId={1} onDenied={vi.fn()} />
   </ConfigProvider>);
   fireEvent.click(within(await screen.findByRole("group", { name: "在项人员" })).getByRole("button", { name: "参与人员" }));
-  await waitFor(() => expect(screen.getByText(/尚未关联人员主库档案/)).toBeVisible());
-  expect(person).not.toHaveBeenCalled();
-  expect(recruitment).not.toHaveBeenCalled();
-});
-
-it("shows read-only monthly cost label without HR permissions and renders labels and values inline", async () => {
-  personnel.mockResolvedValue([
-    { ...rows[0], monthly_cost_label: { month: "2026-12-01", label: "L3", pending: false } },
-    { ...rows[1], key: "person:3", name: "待补成员", current_member: true, monthly_cost_label: { month: "2026-12-01", label: "", pending: true } },
-  ]);
-  render(<ConfigProvider theme={{ token: { motion: false } }}>
-    <ProjectPersonnel projectId={1} onDenied={vi.fn()} />
-  </ConfigProvider>);
-  const current = within(await screen.findByRole("group", { name: "在项人员" }));
-  fireEvent.click(current.getByRole("button", { name: "参与人员" }));
   const dialog = within(await screen.findByRole("dialog"));
-  await waitFor(() => expect(dialog.getByText("L3")).toBeVisible());
-  expect(person).not.toHaveBeenCalled();
-  expect(dialog.queryByRole("button", { name: /补填|纠错/ })).not.toBeInTheDocument();
-  const costLabel = dialog.getByText("人员成本级别", { selector: ".ant-descriptions-item-label" });
-  expect(costLabel.closest(".ant-descriptions-item-container")).toHaveTextContent("人员成本级别L3");
-
-  fireEvent.click(dialog.getByRole("button", { name: "Close" }));
-  fireEvent.click(current.getByRole("button", { name: "待补成员" }));
-  const pendingDialog = within(await screen.findByRole("dialog"));
-  await waitFor(() => expect(pendingDialog.getByText("待补标签")).toBeVisible());
-  expect(pendingDialog.queryByRole("button", { name: /补填|纠错/ })).not.toBeInTheDocument();
-});
-
-it("shows read-only monthly cost label and horizontal single-line fields in authorized HR profile", async () => {
-  const capabilities = { ...EMPTY_CAPABILITIES, operations: { "hr.view_people": true, "hr.maintain_monthly_cost_label": true } };
-  getAccess.mockResolvedValue(capabilities);
-  personnel.mockResolvedValue([
-    { ...rows[0], monthly_cost_label: { month: "2026-12-01", label: "QA", pending: false } },
-  ]);
-  person.mockResolvedValue({
-    current_department: { name: "交付部" },
-    person_id: 1,
-    hire_date: "2024-03-18",
-    job_level: "P5",
-    can_edit_monthly_cost_label: true,
-    monthly_cost_label_options: ["QA", "L3"],
-    monthly_cost_label: { month: "2026-12-01", label: "QA", delivery_line: "通用评测交付线", version: 2, pending: false, source: "MANUAL" },
-    dossier: { state: "AVAILABLE", intake_id: 11, values: { gender: "女" }, attachment_fields: [] },
-  });
-  render(<ConfigProvider theme={{ token: { motion: false } }}>
-    <ProjectPersonnel projectId={1} onDenied={vi.fn()} />
-  </ConfigProvider>);
-  const current = within(await screen.findByRole("group", { name: "在项人员" }));
-  fireEvent.click(current.getByRole("button", { name: "参与人员" }));
-  const dialogEl = await screen.findByRole("dialog");
-  const dialog = within(dialogEl);
-  await waitFor(() => expect(dialog.getByText("2024-03-18")).toBeVisible());
-
-  const basicPanel = dialogEl.querySelector(".person-detail__basic");
-  expect(basicPanel).not.toBeNull();
-  const basicScope = within(basicPanel as HTMLElement);
-  const costLabel = basicScope.getByText("人员成本级别", { selector: ".ant-descriptions-item-label" });
-  expect(costLabel.closest(".ant-descriptions-item-container")).toHaveTextContent("人员成本级别QA");
-  const genderLabel = basicScope.getByText("性别", { selector: ".ant-descriptions-item-label" });
-  expect(genderLabel.closest(".ant-descriptions-item-container")).toHaveTextContent("性别女");
-  expect(basicScope.queryByRole("button", { name: /补填|纠错/ })).not.toBeInTheDocument();
-
-  const summaryPanel = dialogEl.querySelector(".project-person-profile__summary");
-  expect(summaryPanel).not.toBeNull();
-  const summaryScope = within(summaryPanel as HTMLElement);
-  const summaryCostLabel = summaryScope.getByText("人员成本级别", { selector: ".ant-descriptions-item-label" });
-  expect(summaryCostLabel.closest(".ant-descriptions-item-container")).toHaveTextContent("人员成本级别QA");
+  await waitFor(() => expect(dialog.getByText(/尚未关联人员主库档案/)).toBeVisible());
+  expect(dialog.getByText("本项目参与情况")).toBeVisible();
+  expect(dialog.queryByText(/薪资|银行卡|身份证|联系电话/)).not.toBeInTheDocument();
+  expect(profileApi).not.toHaveBeenCalled();
 });

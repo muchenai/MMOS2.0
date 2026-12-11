@@ -6,8 +6,10 @@ from datetime import date
 from django.core.exceptions import PermissionDenied
 from django.db.models import Exists, OuterRef, Q
 from django.db.models.fields.json import KeyTextTransform
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from django.views.decorators.debug import sensitive_variables
 
 from modules.hr import services as hr
 from modules.hr.models import Candidate, OnboardingAnomaly, PendingOnboarding, Person
@@ -488,6 +490,93 @@ def project_personnel(actor, project_id):
     ]
     _complete_personnel(actor, entries)
     return [row for _, row in entries]
+
+
+@sensitive_variables()
+def project_personnel_profile(actor, project_id, key):
+    """返回指定项目内成员的脱敏用人画像；严禁越权查询项目外人员或透出 HR 隐私字段。"""
+    row = next((item for item in project_personnel(actor, project_id) if item["key"] == key), None)
+    if row is None:
+        raise Http404
+    profile = hr.project_person_staffing_profile(row["person_id"]) if row.get("person_id") else None
+    special_plans = list(
+        dict.fromkeys(
+            plan.strip()
+            for plan in [
+                *(row.get("special_plans") or []),
+                *(profile["special_plans"] if profile else []),
+            ]
+            if isinstance(plan, str) and plan.strip()
+        )
+    )
+    return {
+        "key": row["key"],
+        "person_id": row.get("person_id"),
+        "employee_no": row.get("employee_no") or (profile["employee_no"] or "" if profile else ""),
+        "name": row["name"],
+        "position": row.get("position") or "",
+        "member_type": row.get("member_type") or "INTERNAL",
+        "identity_status": row.get("identity_status"),
+        "current_member": bool(row.get("current_member")),
+        "roles": list(row.get("roles") or []),
+        "sources": list(row.get("sources") or []),
+        "work_types": list(row.get("work_types") or []),
+        "first_work_date": row.get("first_work_date"),
+        "last_work_date": row.get("last_work_date"),
+        "relation_review_state": row.get("relation_review_state") or "NORMAL",
+        "training_stage": row.get("training_stage"),
+        "onboarding_anomalies": list(row.get("onboarding_anomalies") or []),
+        "special_plans": special_plans,
+        "monthly_cost_label": (profile["monthly_cost_label"] if profile else None)
+        or row.get("monthly_cost_label"),
+        "has_master_profile": profile is not None,
+        "employment_status": profile["employment_status"] if profile else None,
+        "department_name": profile["department_name"] if profile else None,
+        "position_name": profile["position_name"] if profile else None,
+        "work_location_name": profile["work_location_name"] if profile else None,
+        "manager_name": profile["manager_name"] if profile else None,
+        "gender": profile["gender"] if profile else None,
+        "work_email": profile["work_email"] if profile else None,
+        "company_feishu_account": profile["company_feishu_account"] if profile else None,
+        "company_feishu_account_conflict": (
+            profile["company_feishu_account_conflict"] if profile else False
+        ),
+        "employment_type": profile["employment_type"] if profile else None,
+        "personnel_stage": profile["personnel_stage"] if profile else None,
+        "job_level": profile["job_level"] if profile else None,
+        "hire_date": profile["hire_date"] if profile else None,
+        "on_duty_days": profile["on_duty_days"] if profile else None,
+        "onboarding_contract_status": profile["onboarding_contract_status"] if profile else None,
+        "background": (
+            {
+                **profile["background"],
+                "education_attachments": [
+                    {
+                        "name": item["name"],
+                        "download_url": (
+                            f"/api/v1/annotation-projects/projects/{project_id}/personnel/"
+                            f"{row['key']}/education-attachments/{item['attachment_key']}"
+                        ),
+                        "state": item["state"],
+                        "observed_at": item["observed_at"],
+                        "current_source_available": item["current_source_available"],
+                    }
+                    for item in profile["background"].get("education_attachments", [])
+                ],
+            }
+            if profile
+            else None
+        ),
+    }
+
+
+@sensitive_variables()
+def download_project_personnel_education_attachment(actor, project_id, key, attachment_key):
+    """下载项目内成员的白名单学历证明附件；先校验项目访问权与成员归属。"""
+    row = next((item for item in project_personnel(actor, project_id) if item["key"] == key), None)
+    if row is None or not row.get("person_id"):
+        raise Http404
+    return hr.download_project_person_education_attachment(row["person_id"], attachment_key)
 
 
 def project_personnel_output_history(

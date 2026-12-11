@@ -44,15 +44,20 @@ it.each([['name', '需求名称'], ['business_type', '业务类型']])('maps ser
 });
 
 it('keeps unknown validation errors visible at form level', async () => {
+  const originalScrollIntoView = Element.prototype.scrollIntoView;
   const scrollIntoView = vi.fn();
   Element.prototype.scrollIntoView = scrollIntoView;
-  await mount();
-  post.mockResolvedValue({ error: { detail: [{ loc: ['body', 'unknown_field'], type: 'value_error', msg: 'Invalid value' }] }, response: new Response(null, { status: 422 }) });
-  fireEvent.change(screen.getByLabelText('需求名称'), { target: { value: '测试需求' } });
-  fireEvent.change(screen.getByLabelText('业务类型'), { target: { value: '标注' } });
-  fireEvent.click(screen.getByRole('button', { name: '创建需求' }));
-  expect(await screen.findByText('格式或取值不符合要求', { selector: '.ant-alert-title' })).toBeInTheDocument();
-  await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
+  try {
+    await mount();
+    post.mockResolvedValue({ error: { detail: [{ loc: ['body', 'unknown_field'], type: 'value_error', msg: 'Invalid value' }] }, response: new Response(null, { status: 422 }) });
+    fireEvent.change(screen.getByLabelText('需求名称'), { target: { value: '测试需求' } });
+    fireEvent.change(screen.getByLabelText('业务类型'), { target: { value: '标注' } });
+    fireEvent.click(screen.getByRole('button', { name: '创建需求' }));
+    expect(await screen.findByText('格式或取值不符合要求', { selector: '.ant-alert-title' })).toBeInTheDocument();
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
+  } finally {
+    Element.prototype.scrollIntoView = originalScrollIntoView;
+  }
 });
 
 it.each(['javascript:alert(1)', 'not-a-url', 'http://not-a-url'])('rejects invalid rule_document_url %j before submitting', async badUrl => {

@@ -1,7 +1,6 @@
 """Phase 5 verification: Integration, Feishu, IAM, Audit + Global OpenAPI Coverage Gate."""
 
 import json
-import re
 from pathlib import Path
 
 import pytest
@@ -11,59 +10,6 @@ pytest_plugins = ["tests.test_cli_auth"]
 pytestmark = pytest.mark.django_db
 ASSISTANT = "/api/v1/assistant/commands"
 PLANS = "/api/v1/assistant/plans"
-
-# Explicit, audited non-business / system / callback / test-stub / protocol-alias exclusions
-GLOBAL_EXCLUDED_ENDPOINTS = frozenset(
-    {
-        # System root & health
-        "GET /api/v1/",
-        "GET /api/v1/health",
-        # Auth / OAuth / browser session login/logout (not CLI business commands)
-        "GET /api/v1/iam/session",
-        "GET /api/v1/iam/feishu/login",
-        "GET /api/v1/iam/feishu/callback",
-        "POST /api/v1/iam/logout",
-        # External signed webhooks / card callbacks
-        "POST /api/v1/integrations/fadada/sign-task-events",
-        "POST /api/v1/integrations/feishu/approval/events",
-        "POST /api/v1/integrations/feishu/renewal/card",
-        # Raw upload & CLI-self file cleanup (handled via dedicated /assistant/files/* & /cli/files)
-        "POST /api/v1/integrations/files",
-        "GET /api/v1/integrations/cli-files",
-        "POST /api/v1/integrations/cli-files/{_}/confirm",
-        # Dev/test/simulation stubs
-        "GET /api/v1/annotation-projects/attendance/test-clock",
-        "PUT /api/v1/annotation-projects/attendance/test-clock",
-        "POST /api/v1/annotation-projects/attendance/test-clock/reset",
-        "POST /api/v1/hr/onboarding-samples/{_}/simulate",
-        "POST /api/v1/hr/onboarding-samples/{_}/contract-launch",
-        "POST /api/v1/hr/onboarding-samples/{_}/contract-receipt",
-        "GET /api/v1/integrations/feishu/outing-approvals/test-requests",
-        "POST /api/v1/integrations/feishu/outing-approvals/test-requests",
-        "POST /api/v1/integrations/feishu/outing-approvals/test-requests/preview",
-        "POST /api/v1/integrations/feishu/outing-approvals/test-requests/{_}/refresh",
-        # Unauthenticated public trainee checkout OAuth/session routes
-        "GET /api/v1/hr/training-checkout/session",
-        "GET /api/v1/hr/training-checkout/oauth/start",
-        "GET /api/v1/hr/training-checkout/oauth/callback",
-        "POST /api/v1/hr/training-checkout",
-        "PUT /api/v1/hr/training-checkout",
-        "POST /api/v1/hr/training-checkout/reset",
-        # Project review routes mapped to fixed typed approval.*.{approve,return} commands
-        "POST /api/v1/annotation-projects/acceptances/{_}/review",
-        "POST /api/v1/annotation-projects/applications/{_}/review",
-        "POST /api/v1/annotation-projects/attendance/month-changes/{_}/review",
-        "POST /api/v1/annotation-projects/output-sync-requests/{_}/review",
-        "POST /api/v1/annotation-projects/quotation-amendments/{_}/review",
-        "POST /api/v1/annotation-projects/quotations/{_}/review",
-        "POST /api/v1/annotation-projects/subprojects/applications/{_}/review",
-        # Retired M3 settlement receipt endpoints (already represented as not_enabled contracts)
-        "POST /api/v1/annotation-projects/settlement/receipts",
-        "POST /api/v1/annotation-projects/settlement/receipts/{_}/allocate",
-        "POST /api/v1/annotation-projects/settlement/receipts/{_}/reverse",
-        "POST /api/v1/annotation-projects/settlement/allocations/{_}/reverse",
-    }
-)
 
 
 def _pair_with_scopes(client, browser, scopes):
@@ -104,7 +50,11 @@ def _enable_granular_superuser(user):
 def test_phase5_global_zero_uncovered_business_endpoint_coverage_and_invariants():
     from erp_server.command_contracts import SCOPE_LABELS
     from modules.assistant.registry import RESTRICTED_READ_SCOPES
-    from modules.assistant.services import command_manifest, validate_registry_integrity
+    from modules.assistant.services import (
+        command_manifest,
+        find_uncovered_business_endpoints,
+        validate_registry_integrity,
+    )
 
     validate_registry_integrity()
     manifest = command_manifest()
@@ -114,7 +64,7 @@ def test_phase5_global_zero_uncovered_business_endpoint_coverage_and_invariants(
     # Exact full-system domain counts across all 8 MMOS runtime business domains
     by_domain = {d["domain"]: d["command_count"] for d in manifest["domains"]}
     assert by_domain == {
-        "annotation": 364,
+        "annotation": 366,
         "approval": 36,
         "organization": 30,
         "payroll": 13,
@@ -123,7 +73,7 @@ def test_phase5_global_zero_uncovered_business_endpoint_coverage_and_invariants(
         "iam": 15,
         "audit": 1,
     }
-    assert len(cmds) == 685
+    assert len(cmds) == 687
 
     # Every registered scope has an explicit Chinese label
     for scope_entry in manifest["scopes"]:
@@ -171,24 +121,18 @@ def test_phase5_global_zero_uncovered_business_endpoint_coverage_and_invariants(
     # GLOBAL OpenAPI coverage gate across the ENTIRE MMOS backend!
     openapi_path = Path(__file__).parents[3] / "contracts/openapi/schema.json"
     schema = json.loads(openapi_path.read_text(encoding="utf-8"))
-
-    def norm(ref: str) -> str:
-        return re.sub(r"\{[^}]+\}", "{_}", ref)
-
-    covered = {norm(cmd["http_reference"]) for cmd in cmds if cmd["http_reference"]}
-    uncovered = []
-    for path, methods in sorted(schema["paths"].items()):
-        if path.startswith(("/api/v1/assistant/", "/api/v1/iam/cli/")):
-            continue
-        for method in methods:
-            if method.lower() not in {"get", "post", "put", "patch", "delete"}:
-                continue
-            ref = norm(f"{method.upper()} {path}")
-            if ref in GLOBAL_EXCLUDED_ENDPOINTS:
-                continue
-            if ref not in covered:
-                uncovered.append(f"{method.upper()} {path}")
+    uncovered = find_uncovered_business_endpoints(schema)
     assert uncovered == [], f"Uncovered business endpoints remain: {uncovered}"
+    synthetic = {
+        "paths": {
+            "/api/v1/health": {"get": {}},
+            "/api/v1/assistant/commands": {"get": {}},
+            "/api/v1/annotation-projects/unregistered-probe/{item_id}": {"post": {}},
+        }
+    }
+    assert find_uncovered_business_endpoints(synthetic) == [
+        "POST /api/v1/annotation-projects/unregistered-probe/{item_id}"
+    ]
 
 
 def test_phase5_integration_iam_audit_reads_and_domain_filtering(client, employee):
