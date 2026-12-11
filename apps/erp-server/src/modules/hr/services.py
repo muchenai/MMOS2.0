@@ -129,6 +129,10 @@ from .use_cases.personnel_queries import (
     personnel_changes_page,
 )
 from .use_cases.personnel_source_sync import sync_person_fields_from_verified_facts
+from .use_cases.project_staffing_profile import (
+    download_project_person_education_attachment,
+    project_person_staffing_profile,
+)
 from .use_cases.project_training_periods import (
     save_training_policy,
     training_policies,
@@ -551,6 +555,8 @@ __all__ = [
     "person_monthly_cost_label",
     "save_person_monthly_cost_label",
     "person_detail",
+    "project_person_staffing_profile",
+    "download_project_person_education_attachment",
     "can_access_person_sensitive_field",
     "person_bank_accounts",
     "sync_person_bank_account_from_intake",

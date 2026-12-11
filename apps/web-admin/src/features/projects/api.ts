@@ -106,6 +106,10 @@ export const api = {
     result(erpApi.GET("/api/v1/annotation-projects/projects/{project_id}/personnel", {
       params: { path: { project_id } }, signal,
     })),
+  projectPersonnelProfile: (project_id: number, key: string, signal: AbortSignal) =>
+    result(erpApi.GET("/api/v1/annotation-projects/projects/{project_id}/personnel/{key}/profile", {
+      params: { path: { project_id, key } }, signal,
+    })),
   projectPeople: (project_id: number, query: Query, signal: AbortSignal) =>
     result(erpApi.GET("/api/v1/annotation-projects/projects/{project_id}/people-options", {
       params: { path: { project_id }, query }, signal,

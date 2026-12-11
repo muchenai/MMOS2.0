@@ -4222,6 +4222,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/projects/{project_id}/personnel/{key}/education-attachments/{attachment_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Project Personnel Education Attachment */
+        get: operations["downloadProjectPersonnelEducationAttachment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/projects/{project_id}/personnel/{key}/output-history": {
         parameters: {
             query?: never;
@@ -4231,6 +4248,23 @@ export interface paths {
         };
         /** Project Personnel Output History */
         get: operations["projectPersonnelOutputHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/projects/{project_id}/personnel/{key}/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project Personnel Profile */
+        get: operations["projectPersonnelProfile"];
         put?: never;
         post?: never;
         delete?: never;
@@ -29711,6 +29745,31 @@ export interface components {
             /** Items */
             items: components["schemas"]["ProjectPersonTypeIssue"][];
         };
+        /** ProjectPersonnelBackgroundOut */
+        ProjectPersonnelBackgroundOut: {
+            /** Ability Tags */
+            ability_tags?: string | null;
+            /** Education */
+            education?: string | null;
+            /** Education Attachments */
+            education_attachments?: components["schemas"]["ProjectPersonnelEducationAttachmentOut"][];
+            /** English */
+            english?: string | null;
+            /** Graduation */
+            graduation?: string | null;
+            /** Institution Tier */
+            institution_tier?: string | null;
+            /** Major */
+            major?: string | null;
+            /** Major Type */
+            major_type?: string | null;
+            /** Resume Supplement */
+            resume_supplement?: string | null;
+            /** School */
+            school?: string | null;
+            /** Work Experience Summary */
+            work_experience_summary?: string | null;
+        };
         /** ProjectPersonnelCostLabel */
         ProjectPersonnelCostLabel: {
             /** Label */
@@ -29722,6 +29781,19 @@ export interface components {
             month: string;
             /** Pending */
             pending: boolean;
+        };
+        /** ProjectPersonnelEducationAttachmentOut */
+        ProjectPersonnelEducationAttachmentOut: {
+            /** Current Source Available */
+            current_source_available?: boolean | null;
+            /** Download Url */
+            download_url: string;
+            /** Name */
+            name: string;
+            /** Observed At */
+            observed_at?: string | null;
+            /** State */
+            state?: ("PENDING" | "ARCHIVED" | "FAILED") | null;
         };
         /** ProjectPersonnelHistory */
         ProjectPersonnelHistory: {
@@ -29797,6 +29869,93 @@ export interface components {
             special_plans?: string[];
             /** Training Stage */
             training_stage?: string | null;
+            /** Work Types */
+            work_types?: string[];
+        };
+        /** ProjectPersonnelProfileOut */
+        ProjectPersonnelProfileOut: {
+            background?: components["schemas"]["ProjectPersonnelBackgroundOut"] | null;
+            /** Company Feishu Account */
+            company_feishu_account?: string | null;
+            /**
+             * Company Feishu Account Conflict
+             * @default false
+             */
+            company_feishu_account_conflict: boolean;
+            /**
+             * Current Member
+             * @default false
+             */
+            current_member: boolean;
+            /** Department Name */
+            department_name?: string | null;
+            /** Employee No */
+            employee_no: string;
+            /** Employment Status */
+            employment_status?: ("PENDING_ONBOARDING" | "EMPLOYED" | "LEAVING" | "LEFT") | null;
+            /** Employment Type */
+            employment_type?: string | null;
+            /** First Work Date */
+            first_work_date?: string | null;
+            /** Gender */
+            gender?: string | null;
+            /**
+             * Has Master Profile
+             * @default false
+             */
+            has_master_profile: boolean;
+            /** Hire Date */
+            hire_date?: string | null;
+            /** Identity Status */
+            identity_status?: string | null;
+            /** Job Level */
+            job_level?: string | null;
+            /** Key */
+            key: string;
+            /** Last Work Date */
+            last_work_date?: string | null;
+            /** Manager Name */
+            manager_name?: string | null;
+            /**
+             * Member Type
+             * @default INTERNAL
+             */
+            member_type: string;
+            monthly_cost_label?: components["schemas"]["ProjectPersonnelCostLabel"] | null;
+            /** Name */
+            name: string;
+            /** On Duty Days */
+            on_duty_days?: number | null;
+            /** Onboarding Anomalies */
+            onboarding_anomalies?: string[];
+            /** Onboarding Contract Status */
+            onboarding_contract_status?: ("UNSIGNED" | "SIGNED") | null;
+            /** Person Id */
+            person_id?: number | null;
+            /** Personnel Stage */
+            personnel_stage?: ("INTERNSHIP" | "PROBATION" | "REGULAR" | "REEMPLOYED") | null;
+            /** Position */
+            position: string;
+            /** Position Name */
+            position_name?: string | null;
+            /**
+             * Relation Review State
+             * @default NORMAL
+             * @enum {string}
+             */
+            relation_review_state: "NORMAL" | "HISTORICAL" | "PENDING_REVIEW";
+            /** Roles */
+            roles?: string[];
+            /** Sources */
+            sources?: string[];
+            /** Special Plans */
+            special_plans?: string[];
+            /** Training Stage */
+            training_stage?: string | null;
+            /** Work Email */
+            work_email?: string | null;
+            /** Work Location Name */
+            work_location_name?: string | null;
             /** Work Types */
             work_types?: string[];
         };
@@ -55491,6 +55650,75 @@ export interface operations {
             };
         };
     };
+    downloadProjectPersonnelEducationAttachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                key: string;
+                attachment_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     projectPersonnelOutputHistory: {
         parameters: {
             query?: {
@@ -55514,6 +55742,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectPersonnelHistory"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    projectPersonnelProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectPersonnelProfileOut"];
                 };
             };
             /** @description Unauthorized */

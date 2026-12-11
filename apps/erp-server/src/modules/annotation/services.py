@@ -534,6 +534,20 @@ def project_personnel(actor, project_id):
     return execute(actor, project_id)
 
 
+def project_personnel_profile(actor, project_id, key):
+    from .use_cases.project_personnel import project_personnel_profile as execute
+
+    return execute(actor, project_id, key)
+
+
+def download_project_personnel_education_attachment(actor, project_id, key, attachment_key):
+    from .use_cases.project_personnel import (
+        download_project_personnel_education_attachment as execute,
+    )
+
+    return execute(actor, project_id, key, attachment_key)
+
+
 def project_personnel_output_history(actor, project_id, key, **query):
     from .use_cases.project_personnel import project_personnel_output_history as execute
 

@@ -140,6 +140,9 @@ from .use_cases.personal_attendance_schedule import (
     schedule_monthly_personal_attendance,
 )
 from .use_cases.personnel_source import (
+    download_personnel_project_education_attachment,
+    personnel_project_education_attachments,
+    personnel_project_profile_fields,
     personnel_snapshot_resignation_dates,
     personnel_source_snapshot,
     refresh_personnel_source,
@@ -191,6 +194,9 @@ __all__ = [
     "check_personnel_source",
     "read_all_personnel_records",
     "read_personnel_record",
+    "download_personnel_project_education_attachment",
+    "personnel_project_education_attachments",
+    "personnel_project_profile_fields",
     "personnel_snapshot_resignation_dates",
     "personnel_source_snapshot",
     "refresh_personnel_source",

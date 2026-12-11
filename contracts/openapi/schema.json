@@ -58543,6 +58543,130 @@
         "title": "ProjectPersonTypeIssuePage",
         "type": "object"
       },
+      "ProjectPersonnelBackgroundOut": {
+        "additionalProperties": false,
+        "properties": {
+          "ability_tags": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ability Tags"
+          },
+          "education": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Education"
+          },
+          "education_attachments": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectPersonnelEducationAttachmentOut"
+            },
+            "title": "Education Attachments",
+            "type": "array"
+          },
+          "english": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "English"
+          },
+          "graduation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Graduation"
+          },
+          "institution_tier": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Institution Tier"
+          },
+          "major": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Major"
+          },
+          "major_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Major Type"
+          },
+          "resume_supplement": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resume Supplement"
+          },
+          "school": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "School"
+          },
+          "work_experience_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work Experience Summary"
+          }
+        },
+        "title": "ProjectPersonnelBackgroundOut",
+        "type": "object"
+      },
       "ProjectPersonnelCostLabel": {
         "additionalProperties": false,
         "properties": {
@@ -58566,6 +58690,64 @@
           "pending"
         ],
         "title": "ProjectPersonnelCostLabel",
+        "type": "object"
+      },
+      "ProjectPersonnelEducationAttachmentOut": {
+        "additionalProperties": false,
+        "properties": {
+          "current_source_available": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Source Available"
+          },
+          "download_url": {
+            "title": "Download Url",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "observed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed At"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "enum": [
+                  "PENDING",
+                  "ARCHIVED",
+                  "FAILED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          }
+        },
+        "required": [
+          "name",
+          "download_url"
+        ],
+        "title": "ProjectPersonnelEducationAttachmentOut",
         "type": "object"
       },
       "ProjectPersonnelHistory": {
@@ -58813,6 +58995,348 @@
           "roles"
         ],
         "title": "ProjectPersonnelOut",
+        "type": "object"
+      },
+      "ProjectPersonnelProfileOut": {
+        "additionalProperties": false,
+        "properties": {
+          "background": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectPersonnelBackgroundOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "company_feishu_account": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Feishu Account"
+          },
+          "company_feishu_account_conflict": {
+            "default": false,
+            "title": "Company Feishu Account Conflict",
+            "type": "boolean"
+          },
+          "current_member": {
+            "default": false,
+            "title": "Current Member",
+            "type": "boolean"
+          },
+          "department_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department Name"
+          },
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "employment_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "PENDING_ONBOARDING",
+                  "EMPLOYED",
+                  "LEAVING",
+                  "LEFT"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employment Status"
+          },
+          "employment_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employment Type"
+          },
+          "first_work_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Work Date"
+          },
+          "gender": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gender"
+          },
+          "has_master_profile": {
+            "default": false,
+            "title": "Has Master Profile",
+            "type": "boolean"
+          },
+          "hire_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hire Date"
+          },
+          "identity_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Identity Status"
+          },
+          "job_level": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Level"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "last_work_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Work Date"
+          },
+          "manager_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manager Name"
+          },
+          "member_type": {
+            "default": "INTERNAL",
+            "title": "Member Type",
+            "type": "string"
+          },
+          "monthly_cost_label": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectPersonnelCostLabel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "on_duty_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "On Duty Days"
+          },
+          "onboarding_anomalies": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Onboarding Anomalies",
+            "type": "array"
+          },
+          "onboarding_contract_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "UNSIGNED",
+                  "SIGNED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Onboarding Contract Status"
+          },
+          "person_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Id"
+          },
+          "personnel_stage": {
+            "anyOf": [
+              {
+                "enum": [
+                  "INTERNSHIP",
+                  "PROBATION",
+                  "REGULAR",
+                  "REEMPLOYED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Personnel Stage"
+          },
+          "position": {
+            "title": "Position",
+            "type": "string"
+          },
+          "position_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Name"
+          },
+          "relation_review_state": {
+            "default": "NORMAL",
+            "enum": [
+              "NORMAL",
+              "HISTORICAL",
+              "PENDING_REVIEW"
+            ],
+            "title": "Relation Review State",
+            "type": "string"
+          },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Roles",
+            "type": "array"
+          },
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "special_plans": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Special Plans",
+            "type": "array"
+          },
+          "training_stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Training Stage"
+          },
+          "work_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work Email"
+          },
+          "work_location_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work Location Name"
+          },
+          "work_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Work Types",
+            "type": "array"
+          }
+        },
+        "required": [
+          "key",
+          "employee_no",
+          "name",
+          "position"
+        ],
+        "title": "ProjectPersonnelProfileOut",
         "type": "object"
       },
       "ProjectPersonnelSummary": {
@@ -108174,6 +108698,113 @@
         ]
       }
     },
+    "/api/v1/annotation-projects/projects/{project_id}/personnel/{key}/education-attachments/{attachment_key}": {
+      "get": {
+        "operationId": "downloadProjectPersonnelEducationAttachment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "attachment_key",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,160}$",
+              "title": "Attachment Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Download Project Personnel Education Attachment",
+        "tags": [
+          "annotation-projects"
+        ]
+      }
+    },
     "/api/v1/annotation-projects/projects/{project_id}/personnel/{key}/output-history": {
       "get": {
         "operationId": "projectPersonnelOutputHistory",
@@ -108304,6 +108935,102 @@
           }
         ],
         "summary": "Project Personnel Output History",
+        "tags": [
+          "annotation-projects"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/projects/{project_id}/personnel/{key}/profile": {
+      "get": {
+        "operationId": "projectPersonnelProfile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectPersonnelProfileOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Project Personnel Profile",
         "tags": [
           "annotation-projects"
         ]

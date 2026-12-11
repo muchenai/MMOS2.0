@@ -1,7 +1,11 @@
 from datetime import date
-from typing import Literal
+from io import BytesIO
+from typing import Annotated, Literal
 
+from django.http import FileResponse, HttpResponse
+from django.views.decorators.debug import sensitive_variables
 from ninja import Query, Router
+from pydantic import Field
 
 from erp_server.business import ERRORS, PositiveId
 
@@ -34,6 +38,7 @@ from .personnel_schemas import (
     ProjectMemberPermissionsOut,
     ProjectPersonnelHistory,
     ProjectPersonnelOut,
+    ProjectPersonnelProfileOut,
     ProjectPersonnelSummary,
 )
 from .project_cost_api import router as project_cost_router
@@ -564,6 +569,52 @@ def project_people_options(
 @router.get("projects/{project_id}/personnel", response={200: list[ProjectPersonnelOut], **ERRORS})
 def project_personnel(request, project_id: int):
     return services.project_personnel(request.auth, project_id)
+
+
+@router.get(
+    "projects/{project_id}/personnel/{key}/profile",
+    response={200: ProjectPersonnelProfileOut, **ERRORS},
+    operation_id="projectPersonnelProfile",
+)
+@sensitive_variables()
+def project_personnel_profile(request, project_id: int, key: str, response: HttpResponse):
+    response["Cache-Control"] = "private, no-store"
+    return services.project_personnel_profile(request.auth, project_id, key)
+
+
+@router.get(
+    "projects/{project_id}/personnel/{key}/education-attachments/{attachment_key}",
+    response={200: None, **ERRORS},
+    operation_id="downloadProjectPersonnelEducationAttachment",
+    openapi_extra={
+        "responses": {
+            200: {
+                "content": {
+                    "application/octet-stream": {"schema": {"type": "string", "format": "binary"}}
+                }
+            }
+        }
+    },
+)
+@sensitive_variables()
+def download_project_personnel_education_attachment(
+    request,
+    project_id: int,
+    key: str,
+    attachment_key: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,160}$")],
+):
+    file = services.download_project_personnel_education_attachment(
+        request.auth, project_id, key, attachment_key
+    )
+    response = FileResponse(
+        BytesIO(file["content"]),
+        as_attachment=True,
+        filename=file["name"],
+        content_type="application/octet-stream",
+    )
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 @router.get(

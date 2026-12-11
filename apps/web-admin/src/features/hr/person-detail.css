@@ -9,9 +9,10 @@
 .project-person-profile__summary .ant-descriptions-item-label { color: var(--mmos-muted); white-space: nowrap; word-break: keep-all; }
 .person-detail__basic .ant-descriptions-item-content,
 .project-person-profile__summary .ant-descriptions-item-content { min-width: 0; color: var(--mmos-text); overflow-wrap: anywhere; }
-.project-person-profile__details { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--mmos-atmosphere-line); }
-.project-person-profile__details > summary { cursor: pointer; color: var(--mmos-muted); user-select: none; }
-.project-person-profile__details[open] > summary { margin-bottom: 10px; }
+.project-person-profile__header { margin-bottom: 10px; }
+.project-person-profile__sections { display: grid; gap: 12px; }
+.project-person-profile__section { min-width: 0; padding: 12px 14px 4px; border: 1px solid var(--mmos-atmosphere-line); border-radius: 10px; background: rgba(255, 255, 255, .78); }
+.project-person-profile__section .ant-descriptions-title { margin: 0 0 10px; font-size: 15px; }
 .person-detail__issue { margin-bottom: 16px; }
 .person-detail .ant-tabs-content-holder { min-height: 260px; }
 .person-detail .ant-tabs-tabpane { padding-top: 8px; }

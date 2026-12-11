@@ -28,25 +28,24 @@ const education = [
 const resume = [['resume_supplement', '简历补充', '简历补充']] as const;
 const ability = [['english', '英语水平', '英语水平'], ['ability_tags', '能力标签', '能力标签']] as const;
 
-export function PersonDossierPanel({ dossier, source, canViewSensitive = true, canViewAttachments = true, projectView = false, navigate }: {
+export function PersonDossierPanel({ dossier, source, canViewSensitive = true, canViewAttachments = true, navigate }: {
   dossier: Schema['PersonDossier'];
   source?: Schema['PersonFeishuSource'] | null;
   canViewSensitive?: boolean;
   canViewAttachments?: boolean;
-  projectView?: boolean;
   navigate?: (path: string) => void;
 }) {
   const canReadSource = source?.state === 'AVAILABLE' || source?.state === 'STALE';
   if (dossier.state === 'NOT_CONNECTED' && !canReadSource) {
     return <Alert type="info" showIcon title="人员档案来源待接入"
       description="该人员暂无核验通过的入职资料关联。请先到入职资料表核对招聘编号和资料来源。"
-      action={!projectView && <Button type="link" {...spaLinkProps('/hr/onboarding-materials', navigate)}>去入职资料表核对来源</Button>} />;
+      action={<Button type="link" {...spaLinkProps('/hr/onboarding-materials', navigate)}>去入职资料表核对来源</Button>} />;
   }
   const values = dossier.values;
   if ((dossier.state === 'NEEDS_REVIEW' || !values) && !canReadSource) {
     return <Alert type="warning" showIcon title="入职资料关联待核对"
       description="建档回执与入职资料关联未能核对，请到入职资料表查验原入职清单。"
-      action={!projectView && <Button type="link" {...spaLinkProps('/hr/onboarding-materials', navigate)}>去入职资料表处理</Button>} />;
+      action={<Button type="link" {...spaLinkProps('/hr/onboarding-materials', navigate)}>去入职资料表处理</Button>} />;
   }
   const display = (key: string, value: unknown): string => {
     if (value === null || value === undefined || value === '') return '暂无资料';
@@ -58,15 +57,14 @@ export function PersonDossierPanel({ dossier, source, canViewSensitive = true, c
     education_file: '学历证明附件',
     bank_file: '银行卡附件',
   };
-  const attachmentFields = (dossier.attachment_fields ?? []).filter(field =>
-    !projectView || field === 'education_file');
+  const attachmentFields = dossier.attachment_fields ?? [];
   const historicalAttachments: Record<string, Schema['PersonSourceAttachmentView'][]> = {
     '教育资料': [
       ...(dossier.approval_attachments ?? []),
       ...personnelSourceAttachments(source, '学信网报告（在校生）/毕业证、学位证（毕业生）'),
     ],
-    '履历资料': projectView ? [] : personnelSourceAttachments(source, '简历汇总'),
-    '证件资料': !projectView && canViewSensitive ? personnelSourceAttachments(source, '身份证正反面pdf文件') : [],
+    '履历资料': personnelSourceAttachments(source, '简历汇总'),
+    '证件资料': canViewSensitive ? personnelSourceAttachments(source, '身份证正反面pdf文件') : [],
   };
   const fieldContent = (key: string, value: unknown) => {
     const hasValue = value !== null && value !== undefined && value !== '';
