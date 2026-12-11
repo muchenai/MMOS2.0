@@ -545,3 +545,65 @@ def test_invalid_replacement_keeps_startup_evidence(output_fixture, monkeypatch)
     with pytest.raises(HttpError):
         f.configure(version=1)
     assert ProjectStartupLink.objects.get(project=f.project, kind="OUTPUT").url == good["table_url"]
+
+
+def test_output_sources_and_options_ordered_newest_first(output_fixture):
+    from datetime import UTC, datetime
+
+    from modules.annotation.models import Project
+
+    f = output_fixture
+    nov = Project.objects.create(
+        project_code="OS-20261110-1",
+        project_name="来源列表十一月",
+        customer=f.project.customer,
+        pm=f.person,
+    )
+    dec_first = Project.objects.create(
+        project_code="OS-20261201-1",
+        project_name="来源列表十二月甲",
+        customer=f.project.customer,
+        pm=f.person,
+    )
+    dec_second = Project.objects.create(
+        project_code="OS-20261201-2",
+        project_name="来源列表十二月乙",
+        customer=f.project.customer,
+        pm=f.person,
+    )
+    older_higher_id = Project.objects.create(
+        project_code="OS-20261028-1",
+        project_name="来源列表十月补录",
+        customer=f.project.customer,
+        pm=f.person,
+    )
+    Project.objects.filter(pk=f.project.pk).update(
+        created_at=datetime(2026, 10, 27, 8, 0, tzinfo=UTC)
+    )
+    Project.objects.filter(pk=older_higher_id.pk).update(
+        created_at=datetime(2026, 10, 28, 8, 0, tzinfo=UTC)
+    )
+    Project.objects.filter(pk=nov.pk).update(created_at=datetime(2026, 11, 10, 8, 0, tzinfo=UTC))
+    same_time = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
+    Project.objects.filter(pk__in=(dec_first.pk, dec_second.pk)).update(created_at=same_time)
+
+    expected_ids = [dec_second.pk, dec_first.pk, nov.pk, older_higher_id.pk, f.project.pk]
+    p1 = services.output_sources(f.actor, offset=0, limit=3)
+    p2 = services.output_sources(f.actor, offset=3, limit=3)
+    assert p1["count"] == 5
+    assert [row["project_id"] for row in p1["items"] + p2["items"]] == expected_ids
+
+    filtered = services.output_sources(f.actor, search="来源列表", offset=0, limit=20)
+    assert [row["project_id"] for row in filtered["items"]] == [
+        dec_second.pk,
+        dec_first.pk,
+        nov.pk,
+        older_higher_id.pk,
+    ]
+    options = services.output_source_project_options(f.actor, search="来源列表")
+    assert [row["project_id"] for row in options["items"]] == [
+        dec_second.pk,
+        dec_first.pk,
+        nov.pk,
+        older_higher_id.pk,
+    ]

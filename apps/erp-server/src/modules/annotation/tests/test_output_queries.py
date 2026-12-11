@@ -276,3 +276,61 @@ def test_indexed_summary_scopes_match_coverage_for_every_scope_combination():
             for metric in metrics
             if any(getattr(row, metric) is None for row in contributing)
         ], mask
+
+
+def test_output_projects_ordered_newest_first_across_pages_and_search(output_fixture):
+    from datetime import UTC, datetime
+
+    from modules.annotation.models import Project
+
+    f = output_fixture
+    nov = Project.objects.create(
+        project_code="OP-20261110-1",
+        project_name="同步列表十一月",
+        customer=f.project.customer,
+        pm=f.person,
+    )
+    dec_first = Project.objects.create(
+        project_code="OP-20261201-1",
+        project_name="同步列表十二月甲",
+        customer=f.project.customer,
+        pm=f.person,
+    )
+    dec_second = Project.objects.create(
+        project_code="OP-20261201-2",
+        project_name="同步列表十二月乙",
+        customer=f.project.customer,
+        pm=f.person,
+    )
+    older_higher_id = Project.objects.create(
+        project_code="OP-20261028-1",
+        project_name="同步列表十月补录",
+        customer=f.project.customer,
+        pm=f.person,
+    )
+    Project.objects.filter(pk=f.project.pk).update(
+        created_at=datetime(2026, 10, 27, 8, 0, tzinfo=UTC)
+    )
+    Project.objects.filter(pk=older_higher_id.pk).update(
+        created_at=datetime(2026, 10, 28, 8, 0, tzinfo=UTC)
+    )
+    Project.objects.filter(pk=nov.pk).update(created_at=datetime(2026, 11, 10, 8, 0, tzinfo=UTC))
+    same_time = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
+    Project.objects.filter(pk__in=(dec_first.pk, dec_second.pk)).update(created_at=same_time)
+
+    expected_ids = [dec_second.pk, dec_first.pk, nov.pk, older_higher_id.pk, f.project.pk]
+    client = TestClient(router)
+    p1 = client.get("/output-projects?offset=0&limit=3", auth=f.actor)
+    p2 = client.get("/output-projects?offset=3&limit=3", auth=f.actor)
+    assert p1.status_code == 200 and p2.status_code == 200
+    assert p1.json()["count"] == 5
+    assert [row["project_id"] for row in p1.json()["items"] + p2.json()["items"]] == expected_ids
+
+    filtered = client.get("/output-projects?search=同步列表&offset=0&limit=20", auth=f.actor)
+    assert filtered.status_code == 200
+    assert [row["project_id"] for row in filtered.json()["items"]] == [
+        dec_second.pk,
+        dec_first.pk,
+        nov.pk,
+        older_higher_id.pk,
+    ]
