@@ -3,7 +3,6 @@
 from datetime import timedelta
 
 from django.conf import settings
-from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.http import Http404
 from django.utils import timezone
@@ -34,13 +33,9 @@ def _require_personnel_sync_access(actor) -> None:
 
 
 def _require_offer_sync_access(actor) -> None:
-    from modules.hr.use_cases.onboarding_access import (
-        permits_material_review,
-        permits_offer_material_issuance,
-    )
+    from modules.hr.services import require_onboarding_offer_sync_access
 
-    if not (permits_material_review(actor) or permits_offer_material_issuance(actor)):
-        raise PermissionDenied
+    require_onboarding_offer_sync_access(actor)
 
 
 def _create_or_reuse_job(kind: str, actor) -> tuple[HrBackgroundSyncJob, bool]:

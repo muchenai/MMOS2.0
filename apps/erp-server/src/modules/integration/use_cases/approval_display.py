@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 from django.core.exceptions import EmptyResultSet, PermissionDenied
 from django.db import connection, transaction
-from django.db.models import Case, CharField, Exists, F, OuterRef, Q, Subquery, Value, When
+from django.db.models import Case, CharField, Count, Exists, F, OuterRef, Q, Subquery, Value, When
 from django.db.models.fields.json import KeyTextTransform
 from django.db.models.functions import Coalesce, Substr
 from django.http import Http404
@@ -622,28 +622,38 @@ def _approval_display_page(
         if approval_type in {"LEAVE", "OVERTIME"} or raw_progress["state"] != "NOT_READ":
             history_state = raw_progress["state"]
             history_progress = raw_progress
-    known_reads = AttendanceApprovalRead.objects.none()
+    known_failures = 0
+    known_pending = 0
     if approval_type and approval_type in DISPLAY_MAPPINGS:
-        known_reads = AttendanceApprovalRead.objects.filter(
-            Exists(
-                visible.filter(
-                    config_id=OuterRef("config_id"), instance_code=OuterRef("instance_code")
-                )
+        approval_code = DISPLAY_MAPPINGS[approval_type].approval_code
+        if _attendance_person:
+            known = bound_metadata().filter(
+                person_mapping__person_id=person_id,
+                config_id=OuterRef("config_id"),
+                instance_code=OuterRef("instance_code"),
             )
+            known_reads = AttendanceApprovalRead.objects.filter(
+                Exists(known), approval_code=approval_code
+            )
+        elif scope[1]:
+            known_reads = AttendanceApprovalRead.objects.filter(
+                config__in=outing_configs(), approval_code=approval_code
+            )
+        else:
+            known = bound_metadata().filter(
+                person_mapping__person_id__in=scope[0],
+                config_id=OuterRef("config_id"),
+                instance_code=OuterRef("instance_code"),
+            )
+            known_reads = AttendanceApprovalRead.objects.filter(
+                Exists(known), approval_code=approval_code
+            )
+        read_counts = known_reads.aggregate(
+            failures=Count("pk", filter=~Q(error_code="")),
+            pending=Count("pk", filter=Q(state__in=["pending", "running"])),
         )
-    if _attendance_person:
-        known = bound_metadata().filter(
-            person_mapping__person_id=person_id,
-            config_id=OuterRef("config_id"),
-            instance_code=OuterRef("instance_code"),
-        )
-        known_reads = AttendanceApprovalRead.objects.filter(Exists(known))
-    if approval_type:
-        known_reads = known_reads.filter(
-            approval_code=DISPLAY_MAPPINGS[approval_type].approval_code
-        )
-    known_failures = known_reads.exclude(error_code="").count()
-    known_pending = known_reads.filter(state__in=["pending", "running"]).count()
+        known_failures = read_counts["failures"] or 0
+        known_pending = read_counts["pending"] or 0
     if not _attendance_person and scope[1] and history_progress is not None:
         known_failures = max(known_failures, history_progress["failed_count"])
         known_pending = max(known_pending, history_progress["pending_count"])

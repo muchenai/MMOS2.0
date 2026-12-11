@@ -341,17 +341,14 @@ def _confirm(job, detail):
                 and existing.config_version == current.config.version
                 and existing.execution_policy_version == current.policy.version
                 and existing.approval_created_at == detail.start_time
-                and (
-                    existing_details.get("state_fingerprint") == state_fingerprint
-                    or "state_fingerprint" not in existing_details
-                )
+                and "execution_retry_command_id" not in existing_details
+                and existing.payload_hash == state_fingerprint
             )
             if same_state:
                 now = timezone.now()
                 existing.verified_at = now
                 existing.details = {
                     **existing_details,
-                    "state_fingerprint": state_fingerprint,
                     "last_checked_at": now.isoformat(),
                     "check_count": int(existing_details.get("check_count") or 1) + 1,
                 }
@@ -396,16 +393,17 @@ def _confirm(job, detail):
             event_type="approval_instance",
             correlation_key=correlation,
             event_version=version,
-            payload_hash=scoped_digest(key, current.remote_status, detail.start_time.isoformat()),
+            payload_hash=(
+                state_fingerprint
+                if current.remote_status == "PENDING"
+                else scoped_digest(key, current.remote_status, detail.start_time.isoformat())
+            ),
             occurred_at=now,
             verified_at=now,
             execution_job=current,
             execution_policy_version=current.policy.version,
             approval_created_at=detail.start_time,
             details={
-                "state_fingerprint": state_fingerprint,
-                "check_count": 1,
-                "last_checked_at": now.isoformat(),
                 **({"execution_retry_command_id": retry_command.pk} if retry_command else {}),
                 **(
                     {

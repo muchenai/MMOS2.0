@@ -190,6 +190,18 @@ def personnel_source_sync_status(actor, job_id: int):
     return integration_services.get_personnel_source_sync_status(actor, job_id)
 
 
+def require_onboarding_offer_sync_access(actor) -> None:
+    from django.core.exceptions import PermissionDenied
+
+    from .use_cases.onboarding_access import (
+        permits_material_review,
+        permits_offer_material_issuance,
+    )
+
+    if not (permits_material_review(actor) or permits_offer_material_issuance(actor)):
+        raise PermissionDenied
+
+
 def sync_onboarding_offer_sources_action(actor):
     from modules.integration import services as integration_services
 

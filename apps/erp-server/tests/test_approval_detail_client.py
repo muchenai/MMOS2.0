@@ -40,7 +40,7 @@ def test_list_instances_is_paged_read_with_bounded_creation_window(settings):
     page = client.list_instances(
         CODE,
         start_time=start,
-        end_time=start + timedelta(hours=10),
+        end_time=start + timedelta(days=7),
         page_token="first-page",
         page_size=20,
     )
@@ -50,10 +50,9 @@ def test_list_instances_is_paged_read_with_bounded_creation_window(settings):
     assert request.method == "GET" and request.url.path == "/open-apis/approval/v4/instances"
     assert request.url.params["start_time"] == str(int(start.timestamp() * 1000))
     assert request.url.params["page_token"] == "first-page"
-    with pytest.raises(ApprovalReadError):
-        client.list_instances(
-            CODE, start_time=start, end_time=start + timedelta(hours=10, seconds=1)
-        )
+    with pytest.raises(ApprovalReadError) as exc_info:
+        client.list_instances(CODE, start_time=start, end_time=start + timedelta(days=7, seconds=1))
+    assert exc_info.value.code == "approval_scan_bounds_invalid"
     assert len(requests) == 2
 
 
