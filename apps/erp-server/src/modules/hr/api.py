@@ -5,6 +5,7 @@ from uuid import UUID
 
 from django.core.exceptions import PermissionDenied
 from django.http import FileResponse, HttpResponse
+from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 from ninja import File, Form, Query, Router, Status
 from ninja.errors import HttpError
@@ -391,7 +392,9 @@ def person_attendance(request, person_id: int, month: str = ""):
 
     try:
         selected = (
-            datetime.strptime(month, "%Y-%m").date() if month else date.today().replace(day=1)
+            datetime.strptime(month, "%Y-%m").date()
+            if month
+            else timezone.localdate().replace(day=1)
         )
     except ValueError as exc:
         raise HttpError(422, "月份格式应为 YYYY-MM") from exc
@@ -409,7 +412,9 @@ def refresh_person_attendance(request, person_id: int, month: str = ""):
 
     try:
         selected = (
-            datetime.strptime(month, "%Y-%m").date() if month else date.today().replace(day=1)
+            datetime.strptime(month, "%Y-%m").date()
+            if month
+            else timezone.localdate().replace(day=1)
         )
     except ValueError as exc:
         raise HttpError(422, "月份格式应为 YYYY-MM") from exc

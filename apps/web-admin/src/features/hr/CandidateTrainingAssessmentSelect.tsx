@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Select, Tooltip } from "antd";
 import { ApiError } from "../projects/api";
 import { hrApi, type CandidateDetail, type LocalTrainingAction } from "./api";
@@ -71,6 +71,13 @@ export function CandidateTrainingAssessmentSelect({
     saved,
   );
 
+  useEffect(() => {
+    setBusy(projectMutation.pending);
+    return () => {
+      if (projectMutation.pending) setBusy(false);
+    };
+  }, [projectMutation.pending, setBusy]);
+
   async function submitLegacy(body: LocalTrainingAction) {
     if (busy) return;
     setBusy(true);
@@ -103,6 +110,7 @@ export function CandidateTrainingAssessmentSelect({
               { value: "eliminated", label: "不通过（淘汰）" },
             ]}
             onChange={(next) => {
+              projectMutation.reset();
               if (next === "passed") {
                 setConfirmingProjectDay(targetDay);
               } else {
@@ -115,7 +123,11 @@ export function CandidateTrainingAssessmentSelect({
               day={confirmingProjectDay}
               pending={projectMutation.pending}
               error={projectMutation.error}
-              onCancel={() => setConfirmingProjectDay(undefined)}
+              onCancel={() => {
+                if (projectMutation.pending) return;
+                projectMutation.reset();
+                setConfirmingProjectDay(undefined);
+              }}
               onConfirm={() =>
                 submitProject("passed", undefined, confirmingProjectDay, () =>
                   setConfirmingProjectDay(undefined),
@@ -129,7 +141,11 @@ export function CandidateTrainingAssessmentSelect({
               lockedDays={pt.locked_days}
               pending={projectMutation.pending}
               error={projectMutation.error}
-              onCancel={() => setEliminatingProjectDay(undefined)}
+              onCancel={() => {
+                if (projectMutation.pending) return;
+                projectMutation.reset();
+                setEliminatingProjectDay(undefined);
+              }}
               onConfirm={(days) =>
                 submitProject("eliminated", days, eliminatingProjectDay, () =>
                   setEliminatingProjectDay(undefined),

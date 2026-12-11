@@ -241886,6 +241886,11 @@
                 ],
                 "title": "Applicant"
               },
+              "can_rematch": {
+                "default": false,
+                "title": "Can Rematch",
+                "type": "boolean"
+              },
               "can_retry": {
                 "default": false,
                 "title": "Can Retry",
@@ -241970,6 +241975,54 @@
                 ],
                 "title": "Status",
                 "type": "string"
+              },
+              "subject_ref_employee_no": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Subject Ref Employee No"
+              },
+              "subject_ref_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Subject Ref Name"
+              },
+              "unmatched_reason": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Unmatched Reason"
+              },
+              "unmatched_reason_code": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Unmatched Reason Code"
               },
               "updated_at": {
                 "format": "date-time",
@@ -242218,6 +242271,11 @@
             ],
             "title": "Applicant"
           },
+          "can_rematch": {
+            "default": false,
+            "title": "Can Rematch",
+            "type": "boolean"
+          },
           "can_retry": {
             "default": false,
             "title": "Can Retry",
@@ -242312,6 +242370,54 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "subject_ref_employee_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Subject Ref Employee No"
+          },
+          "subject_ref_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Subject Ref Name"
+          },
+          "unmatched_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Unmatched Reason"
+          },
+          "unmatched_reason_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Unmatched Reason Code"
           },
           "updated_at": {
             "format": "date-time",
@@ -245170,6 +245276,272 @@
       "risk": "write",
       "scope": "integration:feishu:outing:write",
       "title_zh": "重试读取单条外出审批详情"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "integration",
+        "feishu",
+        "outing-approvals",
+        "rematch"
+      ],
+      "command_id": "integration.feishu.outing-approvals.rematch",
+      "confirmation_mode": "none",
+      "domain": "integration",
+      "domain_idempotency_key": null,
+      "group": "integration",
+      "http_reference": "POST /api/v1/integrations/feishu/outing-approvals/{record_id}/rematch",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "record_id": {
+            "exclusiveMinimum": 0,
+            "title": "Record Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "record_id"
+        ],
+        "title": "RecordIdInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "OutingForm": {
+            "properties": {
+              "duration_hours": {
+                "title": "Duration Hours",
+                "type": "string"
+              },
+              "end_at": {
+                "format": "date-time",
+                "title": "End At",
+                "type": "string"
+              },
+              "image_count": {
+                "title": "Image Count",
+                "type": "integer"
+              },
+              "reason": {
+                "title": "Reason",
+                "type": "string"
+              },
+              "start_at": {
+                "format": "date-time",
+                "title": "Start At",
+                "type": "string"
+              }
+            },
+            "required": [
+              "start_at",
+              "end_at",
+              "duration_hours",
+              "reason",
+              "image_count"
+            ],
+            "title": "OutingForm",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "applicant": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applicant"
+          },
+          "can_rematch": {
+            "default": false,
+            "title": "Can Rematch",
+            "type": "boolean"
+          },
+          "can_retry": {
+            "default": false,
+            "title": "Can Retry",
+            "type": "boolean"
+          },
+          "duration_hours": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Hours"
+          },
+          "end_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End At"
+          },
+          "feishu_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feishu Status"
+          },
+          "form": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/OutingForm"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "serial_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serial Number"
+          },
+          "source": {
+            "enum": [
+              "FEISHU",
+              "LOCAL_TEST"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "start_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start At"
+          },
+          "status": {
+            "enum": [
+              "READ",
+              "FAILED",
+              "NOT_READ",
+              "LOCAL_RECORDED",
+              "LOCAL_FAILED"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "subject_ref_employee_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Subject Ref Employee No"
+          },
+          "subject_ref_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Subject Ref Name"
+          },
+          "unmatched_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Unmatched Reason"
+          },
+          "unmatched_reason_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Unmatched Reason Code"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "status",
+          "feishu_status",
+          "serial_number",
+          "applicant",
+          "updated_at",
+          "start_at",
+          "end_at",
+          "duration_hours",
+          "form"
+        ],
+        "title": "OutingDetail",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "integration:feishu:outing:write",
+      "title_zh": "重新匹配单条外出审批人员"
     },
     {
       "audit_action": "cli_command",
@@ -251863,8 +252235,8 @@
       "order": 50
     },
     {
-      "available_count": 91,
-      "command_count": 94,
+      "available_count": 92,
+      "command_count": 95,
       "domain": "integration",
       "label": "文件与外部集成",
       "not_enabled_count": 3,
@@ -255368,6 +255740,7 @@
       "availability": "available",
       "commands": [
         "integration.feishu.outing-approvals.local-submissions.create",
+        "integration.feishu.outing-approvals.rematch",
         "integration.feishu.outing-approvals.requests.refresh",
         "integration.feishu.outing-approvals.retry-read",
         "integration.feishu.outing-approvals.sync"

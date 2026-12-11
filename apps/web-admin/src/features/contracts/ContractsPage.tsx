@@ -42,7 +42,7 @@ type OnboardingContractViewState = {
   status: LocalOnboardingContractRow["contract_status"] | undefined;
   executionStatus: NonNullable<LocalOnboardingContractRow["execution"]>["state"] | undefined;
   contractType: string | undefined;
-  signedDates: [string, string] | null;
+  signedDates: [string | null, string | null] | null;
   page: number;
 };
 
@@ -54,6 +54,13 @@ const initialOnboardingContractViewState: OnboardingContractViewState = {
   signedDates: null,
   page: 1,
 };
+
+function normalizeOptionalDateTuple(raw: unknown): [string | null, string | null] | null {
+  if (!Array.isArray(raw) || raw.length !== 2) return null;
+  const start = typeof raw[0] === "string" && raw[0] ? raw[0] : null;
+  const end = typeof raw[1] === "string" && raw[1] ? raw[1] : null;
+  return start || end ? [start, end] : null;
+}
 
 function normalizeOnboardingContractViewState(
   raw: unknown,
@@ -72,13 +79,7 @@ function normalizeOnboardingContractViewState(
         ? (obj.executionStatus as NonNullable<LocalOnboardingContractRow["execution"]>["state"])
         : undefined,
     contractType: typeof obj.contractType === "string" && obj.contractType ? obj.contractType : undefined,
-    signedDates:
-      Array.isArray(obj.signedDates) &&
-      obj.signedDates.length === 2 &&
-      typeof obj.signedDates[0] === "string" &&
-      typeof obj.signedDates[1] === "string"
-        ? [obj.signedDates[0], obj.signedDates[1]]
-        : null,
+    signedDates: normalizeOptionalDateTuple(obj.signedDates),
     page: typeof obj.page === "number" && Number.isInteger(obj.page) && obj.page >= 1 ? obj.page : fallback.page,
   };
 }
@@ -91,9 +92,11 @@ export function OnboardingContracts({ navigate, canReadHistory = false }: { navi
   );
   const { search, status, executionStatus, contractType, signedDates, page } = view;
   const [cachedTypes, setCachedTypes] = useState<string[]>(["劳动合同", "实习生协议", "兼职劳务合同"]);
-  const signedRange: [Dayjs, Dayjs] | null = signedDates ? [dayjs(signedDates[0]), dayjs(signedDates[1])] : null;
-  const signedFrom = signedDates?.[0];
-  const signedTo = signedDates?.[1];
+  const signedRange: [Dayjs | null, Dayjs | null] | null = signedDates
+    ? [signedDates[0] ? dayjs(signedDates[0]) : null, signedDates[1] ? dayjs(signedDates[1]) : null]
+    : null;
+  const signedFrom = signedDates?.[0] ?? undefined;
+  const signedTo = signedDates?.[1] ?? undefined;
   const load = useCallback(
     (signal: AbortSignal) =>
       hrApi.localOnboardingContractsPage(
@@ -144,7 +147,7 @@ export function OnboardingContracts({ navigate, canReadHistory = false }: { navi
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-  return <EntityListPage title="人员合同管理" description="本地入职合同" showHeader={false}
+  return <EntityListPage title="人员合同管理" description="本地入职合同" showHeader={false} className="erp-sticky-list"
     filters={<FilterPanel onClear={hasFilters ? resetView : undefined}>
       <Input aria-label="搜索姓名、招聘编号或签署任务编号" placeholder="姓名、招聘编号或签署任务编号" allowClear value={search}
         onChange={event => setView(prev => ({ ...prev, search: event.target.value, page: 1 }))} />
@@ -161,7 +164,9 @@ export function OnboardingContracts({ navigate, canReadHistory = false }: { navi
         placeholder={["签署日期起", "签署日期止"]} value={signedRange}
         onChange={dates => setView(prev => ({
           ...prev,
-          signedDates: dates?.[0] && dates?.[1] ? [dates[0].format("YYYY-MM-DD"), dates[1].format("YYYY-MM-DD")] : null,
+          signedDates: dates && (dates[0] || dates[1])
+            ? [dates[0]?.format("YYYY-MM-DD") ?? null, dates[1]?.format("YYYY-MM-DD") ?? null]
+            : null,
           page: 1,
         }))} />
       {canReadHistory && <Button onClick={() => setHistoryOpen(true)}>历史合同</Button>}

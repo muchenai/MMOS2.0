@@ -1,9 +1,14 @@
 import type { Schema } from '../projects/api';
 
-type UnmatchedSubjectFields = Pick<
-  Schema['ApprovalDisplayEntry'],
-  'subject_ref_name' | 'subject_ref_employee_no' | 'unmatched_reason_code' | 'unmatched_reason'
->;
+type UnmatchedSubjectFields = {
+  subject_ref_name?: string | null;
+  subject_ref_employee_no?: string | null;
+  unmatched_reason_code?: string | null;
+  unmatched_reason?: string | null;
+};
+
+type ApprovalSubjectFields = UnmatchedSubjectFields &
+  Pick<Schema['ApprovalDisplayEntry'], 'metadata_status' | 'employee_no' | 'person_name'>;
 
 export const UNMATCHED_REASON_LABELS: Record<string, string> = {
   subject_missing: '审批表单未填写申请人/人员控件，暂无法匹配人员主库',
@@ -32,4 +37,18 @@ export function formatUnmatchedSubjectRef(row: UnmatchedSubjectFields): string {
 export function formatUnmatchedEmployeeNo(row: UnmatchedSubjectFields): string {
   const empNo = row.subject_ref_employee_no?.trim();
   return empNo ? `未匹配（飞书原单：${empNo}）` : '未匹配';
+}
+
+export function formatApprovalEmployeeNo(row: ApprovalSubjectFields): string {
+  if (row.employee_no) return row.employee_no;
+  if (row.metadata_status === 'FAILED') return '读取失败';
+  if (row.metadata_status === 'NOT_READ') return '待读取';
+  return formatUnmatchedEmployeeNo(row);
+}
+
+export function formatApprovalPersonName(row: ApprovalSubjectFields): string {
+  if (row.person_name) return row.person_name;
+  if (row.metadata_status === 'FAILED') return '读取失败';
+  if (row.metadata_status === 'NOT_READ') return '待读取';
+  return formatUnmatchedSubjectRef(row);
 }

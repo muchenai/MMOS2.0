@@ -80,7 +80,7 @@ def attendance_setup(settings, monkeypatch):
     grant_operation(person, "hr.sync_person_attendance")
     grant_operation(viewer_person, "hr.view_people")
     queued = []
-    monkeypatch.setattr(jobs, "_enqueue", queued.append)
+    monkeypatch.setattr(jobs, "_enqueue", lambda pk, *, countdown=0: queued.append(pk))
     monkeypatch.setattr(reads.timezone, "now", lambda: NOW)
     monkeypatch.setattr(
         reads, "read_personal_attendance", lambda *args, **kwargs: attendance_result()

@@ -96,7 +96,8 @@ def display_metadata():
 
 def bound_metadata():
     return display_metadata().filter(
-        status="READ",
+        Q(status="READ") | Q(status="FAILED", read_at__isnull=False),
+        person_mapping__isnull=False,
         person_mapping__version=F("mapping_version"),
         person_mapping__app_id=F("config__app_id"),
         person_mapping__tenant_id=F("config__tenant_id"),

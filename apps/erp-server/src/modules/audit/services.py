@@ -948,7 +948,7 @@ BUSINESS_FIELDS["personnel_source"] = {
     "after_id",
     "has_more",
 }
-BUSINESS_FIELDS["hr_background_sync_job"] = {"kind", "job_id"}
+BUSINESS_FIELDS["hr_background_sync_job"] = {"kind", "job_id", "scope_key"}
 BUSINESS_FIELDS["approval_display_metadata"] = {
     "instance_code",
     "matched",
@@ -962,6 +962,7 @@ BUSINESS_ACTIONS.update(
         "hr_approval.sync_requested",
         "outing_approval.sync_requested",
         "hr_approval.rematched",
+        "outing_approval.rematched",
         "onboarding_offer_source.synced",
         "onboarding_offer_source.sync_queued",
         "personnel_source.sync_queued",

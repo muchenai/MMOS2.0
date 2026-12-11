@@ -184,14 +184,26 @@ function MaterialReview({
   useClampPage(state.data?.count, page, pageSize, handleClampPage);
   const { message } = App.useApp();
   const offerSync = useMutation(state.deny);
+  const reloadRef = useRef(state.reload);
+  useEffect(() => {
+    reloadRef.current = state.reload;
+  }, [state.reload]);
   const [offerSyncResult, setOfferSyncResult] = useState<Schema["OnboardingOfferSourceSyncOut"]>();
   const [offerSyncJobId, setOfferSyncJobId] = useState<number | null>(null);
   const [offerSyncPollError, setOfferSyncPollError] = useState<string>();
   useEffect(() => {
     if (offerSyncJobId === null) return;
     let cancelled = false;
+    let attempts = 0;
+    const maxAttempts = 200;
     const controller = new AbortController();
     const poll = async () => {
+      attempts += 1;
+      if (attempts > maxAttempts) {
+        setOfferSyncJobId(null);
+        setOfferSyncPollError("飞书 Offer 同步等待超时，请稍后手动刷新列表确认结果");
+        return;
+      }
       try {
         const next = await hrApi.onboardingOfferSourceSyncStatus(offerSyncJobId, controller.signal);
         if (cancelled) return;
@@ -199,7 +211,7 @@ function MaterialReview({
         if (next.state === "completed") {
           setOfferSyncJobId(null);
           void message.success?.(`已同步 ${next.synced} 条飞书 Offer 源表记录`);
-          state.reload();
+          reloadRef.current();
         } else if (next.state === "failed") {
           setOfferSyncJobId(null);
           setOfferSyncPollError(next.error_message || "飞书 Offer 源表同步失败，请稍后重试");
@@ -217,7 +229,7 @@ function MaterialReview({
       controller.abort();
       window.clearInterval(timer);
     };
-  }, [offerSyncJobId, message, state]);
+  }, [offerSyncJobId, message]);
   const offerSyncAvailable = state.data?.offer_sync_available ?? true;
   const accessDenied = state.error instanceof ApiError && [401, 403, 404].includes(state.error.status);
   const hasFilters = Boolean(search || status !== "all");

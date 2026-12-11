@@ -517,12 +517,20 @@ def attendance_daily_records(actor, person_id, **query):
 
 
 def person_attendance(actor, person_id, month):
+    from zoneinfo import ZoneInfo
+
+    from django.utils import timezone
+
     from modules.annotation import services as annotation_services
     from modules.integration import services as integration_services
 
+    current_month = timezone.localdate(timezone=ZoneInfo("Asia/Shanghai")).replace(day=1)
+    is_future_month = month.replace(day=1) > current_month
     return {
         **annotation_services.person_attendance(actor, person_id, month),
-        "can_refresh": integration_services.can_refresh_personal_attendance(actor),
+        "can_refresh": (
+            not is_future_month and integration_services.can_refresh_personal_attendance(actor)
+        ),
     }
 
 

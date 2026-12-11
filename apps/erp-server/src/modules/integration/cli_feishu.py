@@ -609,6 +609,16 @@ _WRITE_SPECS: tuple[OperationSpec, ...] = (
         async_mode="job",
     ),
     write_spec(
+        "integration.feishu.outing-approvals.rematch",
+        "integration:feishu:outing:write",
+        RecordIdInput,
+        OutingDetail,
+        f"POST {_PREFIX}outing-approvals/{{record_id}}/rematch",
+        domain="integration",
+        group="integration",
+        title_zh="重新匹配单条外出审批人员",
+    ),
+    write_spec(
         "integration.feishu.outing-approvals.requests.refresh",
         "integration:feishu:outing:write",
         OutingRequestIdInput,
@@ -953,6 +963,9 @@ def handle_write(actor, command_id: str, params: dict):
     if command_id == "integration.feishu.outing-approvals.retry-read":
         out = services.retry_outing_read(actor, params["record_id"])
         return {"record_id": params["record_id"], "snapshot": to_json_safe(out)}, out
+    if command_id == "integration.feishu.outing-approvals.rematch":
+        out = services.rematch_outing_approval(actor, params["record_id"])
+        return {"record_id": params["record_id"], "snapshot": to_json_safe(out)}, out
     if command_id == "integration.feishu.outing-approvals.requests.refresh":
         out = services.refresh_outing_test(actor, params["request_id"], official=True)
         return {"snapshot": to_json_safe(out)}, out
@@ -987,6 +1000,8 @@ def handle_write_result(actor, command_id: str, reference: dict):
     if command_id == "integration.feishu.outing-approvals.retry-read":
         services.outing_detail(actor, reference["record_id"])
         return reference["snapshot"]
+    if command_id == "integration.feishu.outing-approvals.rematch":
+        return services.outing_detail(actor, reference["record_id"])
     raise ValueError(f"Unknown integration feishu write result: {command_id}")
 
 

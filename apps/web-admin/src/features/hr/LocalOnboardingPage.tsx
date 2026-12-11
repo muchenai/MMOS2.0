@@ -438,7 +438,10 @@ export function LocalOnboardingPage({
         : Promise.resolve(undefined),
     [selectedId, selectedOnPage],
   );
-  const fallbackSelected = useResource(loadSelected, { refreshOnPermissionsChanged: true });
+  const fallbackSelected = useResource(loadSelected, {
+    refreshOnPermissionsChanged: true,
+    preserveDataOnReload: true,
+  });
   const selected = selectedOnPage ?? fallbackSelected.data;
   const reloadList = () => {
     state.reload();
@@ -493,7 +496,7 @@ export function LocalOnboardingPage({
       const receipt = await hrApi.requestCompanyAccount(row.id);
       setAccountNotice({ id: row.id, prior: row.account_request?.state, checked: row.account.activation_verified_at, text: receipt.reason || (receipt.state === "bound"
         ? "已受理激活核对，请刷新查看最新结果。" : "已受理，请刷新查看办理结果。") });
-      state.reload();
+      reloadList();
     } catch (failure) {
       setError(failure instanceof ApiError ? failure.message : "账号办理请求失败，请重试。");
     } finally {
@@ -507,7 +510,7 @@ export function LocalOnboardingPage({
     try {
       await hrApi.requestLocalOnboardingExit(row.id, exitReason.trim());
       setExitReason(undefined);
-      state.reload();
+      reloadList();
     } catch (failure) {
       setError(failure instanceof ApiError ? failure.message : "退出申请保存失败，请重试。");
     } finally {
@@ -522,7 +525,7 @@ export function LocalOnboardingPage({
     try {
       if (action === "resolve") await hrApi.resolveOnboardingAnomaly(anomalyId);
       else await hrApi.recheckOnboardingAnomaly(anomalyId);
-      state.reload();
+      reloadList();
     } catch (failure) {
       setError(failure instanceof ApiError ? failure.message : "异常提醒处理失败，请重试。");
     } finally {
@@ -542,7 +545,7 @@ export function LocalOnboardingPage({
     } catch (failure) {
       setError(failure instanceof ApiError ? failure.message : "未取得建档结果，请刷新原清单后核对。");
     } finally {
-      state.reload();
+      reloadList();
       setPendingId(undefined);
     }
   }
@@ -554,7 +557,7 @@ export function LocalOnboardingPage({
     try {
       await hrApi.registerLocalOnboardingPerson(row.id, values);
       setRegistrationOpen(false);
-      state.reload();
+      reloadList();
     } catch (failure) {
       setError(failure instanceof ApiError ? failure.message : "建档失败，请核对资料后重试。");
     } finally {
@@ -576,7 +579,7 @@ export function LocalOnboardingPage({
       } else {
         await hrApi.simulateLocalContractLaunch(row.id, action);
       }
-      state.reload();
+      reloadList();
     } catch (failure) {
       setError(failure instanceof ApiError ? failure.message : "操作失败，请刷新清单后重试。");
     } finally {
@@ -610,7 +613,7 @@ export function LocalOnboardingPage({
   const step = selected ? currentStep(selected) : undefined;
   const conditionItems = selected ? registrationConditions(selected) : [];
 
-  return <EntityListPage title="入职清单" showHeader={false} filters={<FilterPanel
+  return <EntityListPage title="入职清单" showHeader={false} className="erp-sticky-list" filters={<FilterPanel
     onClear={hasFilters ? resetFilters : undefined}>
     <Input allowClear aria-label="搜索姓名或编号" placeholder="姓名或编号"
       value={query} onChange={event => setFilters(prev => ({ ...prev, query: event.target.value, page: 1 }))} />
@@ -684,7 +687,7 @@ export function LocalOnboardingPage({
         }
       }} footer={null}>
       {error && <Alert type="error" title={error} />}
-      {!selected && <Typography.Text>{state.loading ? "正在读取办理记录…" : "当前记录不可用"}</Typography.Text>}
+      {!selected && <Typography.Text>{state.loading || fallbackSelected.loading ? "正在读取办理记录…" : "当前记录不可用"}</Typography.Text>}
       {selected && <div className="onboarding-dialog">
         <Alert className="onboarding-dialog__next" showIcon
           type={selected.account.abandoned_at || selected.training_terminated_at ? "warning" : processingStatus(selected) === "已完成" ? "success" : "info"}
@@ -711,7 +714,7 @@ export function LocalOnboardingPage({
           onRecheck={id => void processAnomaly(id, "recheck")}
           onResolve={id => void processAnomaly(id, "resolve")} />
         {selected.can_prepare && (preparationOpen
-          ? <OnboardingPreparationPanel key={selected.id} onboardingId={selected.id} busy={disabled} onSaved={state.reload} />
+          ? <OnboardingPreparationPanel key={selected.id} onboardingId={selected.id} busy={disabled} onSaved={reloadList} />
           : <Button onClick={() => setPreparationOpen(true)}>维护入职意愿和任职信息</Button>)}
         <details ref={accountDetailsRef} className="onboarding-account">
           <summary className="onboarding-account__toggle">
@@ -754,7 +757,7 @@ export function LocalOnboardingPage({
                 onClick={() => void requestAccount(selected)}>
                 {selected.account_request?.state === "unknown" ? "核对原创建请求" : selected.account.evidence_source ? "重新核对激活" : "办理企业账号"}
               </Button>}
-              {(selected.account_request || accountNotice?.id === selected.id) && <Button disabled={disabled} onClick={() => { state.reload(); void message.success?.("账号结果已刷新"); }}>刷新账号结果</Button>}
+              {(selected.account_request || accountNotice?.id === selected.id) && <Button disabled={disabled} onClick={() => { reloadList(); void message.success?.("账号结果已刷新"); }}>刷新账号结果</Button>}
               {selected.can_simulate && canAdvance && step?.action === "simulate_account" && selected.account.status !== "activated" &&
                 <Button disabled={disabled} onClick={() => void simulate(selected)}>
                   {selected.account.status === "pending" ? "模拟开通" : "模拟激活"}
@@ -821,7 +824,7 @@ export function LocalOnboardingPage({
             awaiting_approval: "账号已激活，待飞书离职审批及实际移除。",
           }[selected.training_account_exit.state]} />}
         {selected.training_subsidy && <TrainingSubsidySummary subsidy={selected.training_subsidy}
-          candidateId={selected.candidate_id} reload={state.reload} busy={disabled} />}
+          candidateId={selected.candidate_id} reload={reloadList} busy={disabled} />}
         {selected.material_check ? <section className="onboarding-dialog__panel" aria-label="本人资料">
           <h3 className="onboarding-dialog__heading">本人资料</h3>
           <Space wrap>
@@ -882,7 +885,7 @@ export function LocalOnboardingPage({
       </div>}
     </Modal>}
     {intakeOpen && selected?.material_intake_id &&
-      <SubmittedMaterialDialog intakeId={selected.material_intake_id} onSaved={state.reload} close={() => setIntakeOpen(false)} />}
+      <SubmittedMaterialDialog intakeId={selected.material_intake_id} onSaved={reloadList} close={() => setIntakeOpen(false)} />}
     {exitReason !== undefined && selected?.can_request_exit && <Modal open
       title={selected.hiring_intent == null ? "确认不入职" : "确认退出办理"}
       okText="保存退出处理" confirmLoading={pendingId === selected.id}

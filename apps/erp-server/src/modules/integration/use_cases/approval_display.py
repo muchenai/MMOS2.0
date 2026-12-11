@@ -645,9 +645,17 @@ def _approval_display_page(
     history_progress = None
     if approval_type and approval_type in DISPLAY_MAPPINGS:
         raw_progress = approval_history_progress(DISPLAY_MAPPINGS[approval_type].approval_code)
-        if approval_type in {"LEAVE", "OVERTIME"} or raw_progress["state"] != "NOT_READ":
-            history_state = raw_progress["state"]
-            history_progress = raw_progress
+        if scope[1]:
+            if approval_type in {"LEAVE", "OVERTIME"} or raw_progress["state"] != "NOT_READ":
+                history_state = raw_progress["state"]
+                history_progress = raw_progress
+        else:
+            # 非全范围用户不暴露全公司补读总计数字，
+            # 仅在后台进行中或考勤未补读时保留状态以支持自动刷新。
+            if raw_progress["state"] == "READING":
+                history_state = "READING"
+            elif approval_type in {"LEAVE", "OVERTIME"}:
+                history_state = raw_progress["state"]
     known_failures = 0
     known_pending = 0
     if approval_type and approval_type in DISPLAY_MAPPINGS:
@@ -743,6 +751,8 @@ def _approval_display_detail(actor, instance_code):
             reason = "当前未开启审批自动生效，仅作记录留存"
     if result["metadata_status"] == "NOT_READ":
         reason = (reason + "；" if reason else "") + "详情未读取"
+    elif result["metadata_status"] == "FAILED":
+        reason = (reason + "；" if reason else "") + "详情读取失败"
     before, after = None, None
     if result["personnel_change_ids"]:
         from modules.hr.services import personnel_change_detail
@@ -809,11 +819,19 @@ def rematch_approval_display(actor, instance_code, *, client=None, contact_clien
         raise Http404
     try:
         enrich_approval_display(
-            latest.pk, client=client, contact_client=contact_client, _force=True
+            latest.pk,
+            client=client,
+            contact_client=contact_client,
+            _force=True,
+            _raise_on_error=True,
         )
     except ApprovalReadError as exc:
         if exc.code == "approval_read_not_configured":
             raise HttpError(409, "当前环境未配置可用的飞书审批读取应用或同步开关已关闭") from None
+        if exc.code == "approval_read_rejected":
+            raise HttpError(503, "飞书审批读取权限被拒绝，请检查应用权限配置。") from None
+        if exc.code in {"approval_detail_invalid", "approval_display_invalid"}:
+            raise HttpError(503, "飞书审批详情格式异常，暂无法完成解析。") from None
         raise HttpError(
             503,
             "飞书接口暂时限流或不可用，请稍后重试。"

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, App, Button, DatePicker, Descriptions, Modal, Select, Space, Table, Tag } from "antd";
+import { Alert, App, Button, DatePicker, Descriptions, Modal, Select, Space, Table, Tag, Tooltip } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { EntityListPage, FilterPanel } from "@mmos/ui";
 import { erpApi } from "../../shared/api/client";
@@ -12,6 +12,7 @@ import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchI
 import { useClampPage, usePersistedState } from "../../shared/navigation/usePersistedState";
 import { AttendanceApprovalBackfillModal } from "./AttendanceApprovalBackfillModal";
 import { formatBackfillProgressText } from "./approvalBackfillProgress";
+import { formatUnmatchedSubjectRef, unmatchedReasonText } from "./approvalUnmatched";
 
 const base = "/api/v1/integrations/feishu/outing-approvals";
 const labels: Record<string, string> = {
@@ -34,11 +35,20 @@ function Source({ value }: { value: Schema["OutingRecord"]["source"] }) {
   return value === "LOCAL_TEST" ? <Tag color="blue">测试 · 本地</Tag> : <Tag>飞书</Tag>;
 }
 
+function formatOutingApplicant(row: Schema["OutingRecord"]): string {
+  if (row.applicant) return row.applicant;
+  if (row.status === "FAILED") return "读取失败";
+  if (row.status === "NOT_READ") return "待读取";
+  if (row.status === "READ") return formatUnmatchedSubjectRef(row);
+  return "—";
+}
+
 function OutingDetail({ id, onClose, onChanged, onDenied }: { id: number; onClose: () => void; onChanged: () => void; onDenied: (error: Error) => void }) {
+  const { message } = App.useApp();
   const state = useResource(useCallback((signal: AbortSignal) => result(erpApi.GET(
     "/api/v1/integrations/feishu/outing-approvals/{record_id}",
     { params: { path: { record_id: id } }, signal },
-  )), [id]), { refreshOnPermissionsChanged: true });
+  )), [id]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
   const action = useMutation(state.deny);
   useEffect(() => {
     if (!(state.error instanceof ApiError)) return;
@@ -56,18 +66,50 @@ function OutingDetail({ id, onClose, onChanged, onDenied }: { id: number; onClos
       onChanged();
     });
   }
+  async function rematch() {
+    await action.run(() => result(erpApi.POST("/api/v1/integrations/feishu/outing-approvals/{record_id}/rematch", {
+      params: { path: { record_id: id } },
+    })), (updated) => {
+      if (updated.applicant) {
+        void message.success?.(`已完成人员匹配：${updated.applicant}`);
+      } else {
+        const latestReason = unmatchedReasonText(updated);
+        void message.info?.(latestReason ? `已重读，仍未匹配：${latestReason}` : "已重读，外出审批仍未匹配人员");
+      }
+      state.reload();
+      onChanged();
+    });
+  }
+  const unmatchedReason = row ? unmatchedReasonText(row) : undefined;
   return <Modal open title="外出申请详情" footer={null} onCancel={onClose}>
     {!row ? <ResourceState error={state.error} reload={state.reload} /> : <Space orientation="vertical" style={{ width: "100%" }}>
       {queued && <Alert type="info" showIcon title="重试已受理，请刷新查看读取结果" action={<Button onClick={() => { state.reload(); onChanged(); }}>刷新</Button>} />}
       {row.status === "FAILED" && <Alert type="warning" showIcon title="飞书详情读取失败"
-        action={row.can_retry && <Button loading={action.pending} onClick={() => void retry()}>重试读取</Button>} />}
+        action={<Space>
+          {row.can_retry && <Button loading={action.pending} onClick={() => void retry()}>重试读取</Button>}
+          {row.can_rematch && <Button size="small" loading={action.pending} onClick={() => void rematch()}>重新匹配</Button>}
+        </Space>} />}
+      {!row.applicant && row.status === "READ" && <Alert type="warning" showIcon title="外出审批尚未匹配人员"
+        description={<Space orientation="vertical" size={4} style={{ width: "100%" }}>
+          {unmatchedReason && <div>未匹配原因：{unmatchedReason}</div>}
+          {(row.subject_ref_name || row.subject_ref_employee_no) && (
+            <div>
+              飞书原单参考：{[
+                row.subject_ref_name ? `姓名：${row.subject_ref_name}` : null,
+                row.subject_ref_employee_no ? `飞书工号：${row.subject_ref_employee_no}` : null,
+              ].filter(Boolean).join(" / ")}（仅作核对参考，未自动绑定人员主库）
+            </div>
+          )}
+          <div>系统不会按姓名自动绑定人员，请在人员主库或飞书同步中心核对后点击「重新匹配」。</div>
+        </Space>}
+        action={row.can_rematch && <Button size="small" type="primary" loading={action.pending} onClick={() => void rematch()}>重新匹配</Button>} />}
       {action.error && <Alert type="error" title={action.error.message} />}
       <Descriptions column={1} bordered size="small" items={[
         { key: "source", label: "来源", children: <Source value={row.source} /> },
         { key: "serial", label: "飞书单号", children: row.serial_number ?? "—" },
         { key: "state", label: "飞书审批状态", children: row.feishu_status ? labels[row.feishu_status] ?? row.feishu_status : "—" },
         { key: "read", label: "MMOS 记录状态", children: labels[row.status] },
-        { key: "person", label: "申请人", children: row.applicant ?? "—" },
+        { key: "person", label: "申请人", children: formatOutingApplicant(row) },
         ...(row.source === "LOCAL_TEST" ? [
           { key: "approver", label: "审批人", children: "本地试提交未分配审批人" },
         ] : []),
@@ -167,6 +209,8 @@ export function OutingApprovalPage() {
   }, [setFiltersState]);
   useClampPage(state.data?.count, currentPage, 20, handleClampPage);
   const sync = useMutation(state.deny);
+  const rematchRow = useMutation(state.deny);
+  const [rematchingId, setRematchingId] = useState<number>();
   const isBackfillActive = Boolean(
     state.data &&
       (state.data.history_read_state === "READING" ||
@@ -177,7 +221,11 @@ export function OutingApprovalPage() {
   useEffect(() => {
     if (wasBackfillActive.current && !isBackfillActive && state.data && !state.error) {
       const progress = state.data.history_progress;
-      if (state.data.history_read_state === "FAILED") {
+      const hasFailures =
+        state.data.history_read_state === "FAILED" ||
+        (state.data.read_failures ?? 0) > 0 ||
+        (progress?.failed_count ?? 0) > 0;
+      if (hasFailures) {
         void message.warning?.("外出审批历史补读存在失败项，请查看顶部提示");
       } else {
         const countText =
@@ -202,7 +250,7 @@ export function OutingApprovalPage() {
     window.addEventListener(PERMISSIONS_CHANGED_EVENT, close);
     return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, close);
   }, []);
-  const canBackfill = state.data?.can_backfill !== false;
+  const canBackfill = Boolean(state.data?.can_backfill);
   const hasFilters = Boolean(q || feishuStatus || readStatus || occurredFrom || occurredTo);
   const filters = <div className="hr-approval-filters"><FilterPanel onClear={hasFilters ? resetFilters : undefined}>
     <ControlledSearchInput
@@ -247,13 +295,15 @@ export function OutingApprovalPage() {
       onChange={value => setFiltersState(prev => ({ ...prev, readStatus: value, offset: 0 }))}
     />
     <Button onClick={() => { state.reload(); void message.success?.("外出记录已刷新"); }}>刷新记录</Button>
-    <Button loading={sync.pending} onClick={() => void sync.run(
-      () => result(erpApi.POST('/api/v1/integrations/feishu/outing-approvals/sync', {})),
-      (res) => {
-        void message.success?.(res.queued ? "已提交飞书外出记录同步任务，后台正在异步拉取并自动刷新…" : "飞书外出记录同步完成");
-        state.reload();
-      },
-    )}>同步飞书记录</Button>
+    <Tooltip title="仅快速同步近 24 小时内的飞书审批变动；如需补拉更早历史记录，请点击右侧「补读历史审批」">
+      <Button loading={sync.pending} onClick={() => void sync.run(
+        () => result(erpApi.POST('/api/v1/integrations/feishu/outing-approvals/sync', {})),
+        (res) => {
+          void message.success?.(res.queued ? "已提交近 24 小时飞书外出记录同步任务，后台正在异步拉取并自动刷新…" : "飞书外出记录同步完成");
+          state.reload();
+        },
+      )}>同步近24小时</Button>
+    </Tooltip>
     {canBackfill && <Button onClick={() => setBackfillOpen(true)}>补读历史审批</Button>}
   </FilterPanel></div>;
   const showProgressBanner = Boolean(
@@ -262,9 +312,10 @@ export function OutingApprovalPage() {
         (state.data.pending_reads ?? 0) > 0),
   );
   return <>
-    <EntityListPage title="外出申请" description="可查看审批记录" showHeader={false} filters={filters}>
+    <EntityListPage title="外出申请" description="可查看审批记录" showHeader={false} className="erp-sticky-list" filters={filters}>
       {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Space orientation="vertical" style={{ width: "100%" }}>
         {sync.error && <Alert type="error" showIcon title={sync.error.message} />}
+        {rematchRow.error && <Alert type="error" showIcon title={rematchRow.error.message} />}
         {!state.data.feishu_configured && <Alert type="warning" showIcon title="飞书外出审批读取未配置" description={feishuReadinessMessages[state.data.feishu_readiness]} />}
         {state.data.feishu_configured && !state.data.observation_enabled && <Alert type="info" showIcon title="飞书审批事件监听尚未启用" description="页面可以读取已保存记录，审批状态由受控刷新补偿。" />}
         {showProgressBanner && (
@@ -281,19 +332,61 @@ export function OutingApprovalPage() {
         )}
         {!!state.data.read_failures && <Alert type="warning" showIcon title={`部分外出审批读取失败（${state.data.read_failures} 条），当前结果可能尚未完整`} />}
         {!showProgressBanner && state.data.feishu_pending_reads && <Alert type="info" showIcon title="有飞书外出审批等待读取" />}
-        <Table<Schema["OutingRecord"]> rowKey="id" dataSource={state.data.items} scroll={{ x: 900 }}
+        <Table<Schema["OutingRecord"]> sticky rowKey="id" dataSource={state.data.items} scroll={{ x: 960 }}
           locale={{ emptyText: state.data.feishu_configured ? "暂无已读取且在当前权限范围内的外出记录" : "暂无本地测试记录" }}
           pagination={{ current: currentPage, total: state.data.count, pageSize: 20, showSizeChanger: false, onChange: page => setFiltersState(prev => ({ ...prev, offset: (page - 1) * 20 })) }}
           columns={[
             { title: "来源", render: (_, row) => <Source value={row.source} /> },
             { title: "飞书单号", ellipsis: true, render: (_, row) => row.serial_number ?? "—" },
-            { title: "申请人", ellipsis: true, render: (_, row) => row.applicant ?? "—" },
+            {
+              title: "申请人",
+              ellipsis: true,
+              render: (_, row) => {
+                const label = formatOutingApplicant(row);
+                const reason = !row.applicant && row.status === "READ" ? unmatchedReasonText(row) : undefined;
+                return reason ? <Tooltip title={reason}><span>{label}</span></Tooltip> : label;
+              },
+            },
             { title: "开始时间", render: (_, row) => stamp(row.start_at) },
             { title: "结束时间", render: (_, row) => stamp(row.end_at) },
             { title: "时长（小时）", render: (_, row) => row.duration_hours ?? "—" },
             { title: "飞书审批状态", render: (_, row) => row.feishu_status ? labels[row.feishu_status] ?? row.feishu_status : "—" },
             { title: "MMOS 记录状态", render: (_, row) => labels[row.status] },
-            { title: "操作", render: (_, row) => <Button type="link" onClick={() => setDetail(row.id)}>查看详情</Button> },
+            {
+              title: "操作",
+              render: (_, row) => (
+                <Space size={4}>
+                  <Button type="link" style={{ paddingInline: 4 }} onClick={() => setDetail(row.id)}>查看详情</Button>
+                  {row.can_rematch && (
+                    <Button
+                      type="link"
+                      style={{ paddingInline: 4 }}
+                      loading={rematchRow.pending && rematchingId === row.id}
+                      onClick={() => {
+                        setRematchingId(row.id);
+                        void rematchRow.run(
+                          () => result(erpApi.POST("/api/v1/integrations/feishu/outing-approvals/{record_id}/rematch", {
+                            params: { path: { record_id: row.id } },
+                          })),
+                          (updated) => {
+                            setRematchingId(undefined);
+                            if (updated.applicant) {
+                              void message.success?.(`已完成人员匹配：${updated.applicant}`);
+                            } else {
+                              const latestReason = unmatchedReasonText(updated);
+                              void message.info?.(latestReason ? `已重读，仍未匹配：${latestReason}` : "已重读，外出审批仍未匹配人员");
+                            }
+                            state.reload();
+                          },
+                        );
+                      }}
+                    >
+                      重新匹配
+                    </Button>
+                  )}
+                </Space>
+              ),
+            },
           ]} />
       </Space>}
     </EntityListPage>

@@ -324,7 +324,7 @@ function PersonalApprovals({
       ((state.data.history_read_state && state.data.history_read_state !== "COMPLETED") ||
         (state.data.pending_reads ?? 0) > 0),
   );
-  const canBackfill = state.data?.can_backfill !== false;
+  const canBackfill = Boolean(state.data?.can_backfill);
   return (
     <Space orientation="vertical" style={{ width: "100%" }}>
       {state.error && <Alert type="error" title={state.error.message} />}
@@ -458,6 +458,7 @@ export function PersonAttendanceRecords({
     { refreshOnPermissionsChanged: true },
   );
   const mutation = useMutation(state.deny);
+  const { reset: resetMutation } = mutation;
   const monthly = state.data && "month" in state.data ? state.data : undefined;
   const errors = state.data && "read_errors" in state.data ? state.data.read_errors : [];
   const currentMonth = new Intl.DateTimeFormat("sv-SE", {
@@ -465,13 +466,18 @@ export function PersonAttendanceRecords({
     year: "numeric",
     month: "2-digit",
   }).format(new Date());
+  const currentMonthStart = dayjs(`${currentMonth}-01`).startOf("month");
+  const isFutureSelectedMonth = month.isAfter(currentMonthStart, "month");
   return (
     <Flex vertical gap={16}>
       <Flex gap={12} wrap align="center">
         <Segmented
           aria-label="出勤日期筛选方式"
           value={mode}
-          onChange={(value) => updateView((prev) => ({ ...prev, mode: value === "range" ? "range" : "month" }))}
+          onChange={(value) => {
+            resetMutation();
+            updateView((prev) => ({ ...prev, mode: value === "range" ? "range" : "month" }));
+          }}
           options={[
             { value: "month", label: "按月" },
             { value: "range", label: "自定义日期" },
@@ -485,13 +491,15 @@ export function PersonAttendanceRecords({
               picker="month"
               value={month}
               allowClear={false}
+              disabledDate={(candidate) => candidate.startOf("month").isAfter(currentMonthStart, "month")}
               onChange={(value) => {
                 if (!value) return;
+                resetMutation();
                 const nextMonth = value.startOf("month");
                 updateView((prev) => ({ ...prev, month: nextMonth.format("YYYY-MM") }));
               }}
             />
-            {monthly?.can_refresh === true && (
+            {monthly?.can_refresh === true && !isFutureSelectedMonth && (
               <Button
                 loading={mutation.pending}
                 onClick={() =>
@@ -515,14 +523,14 @@ export function PersonAttendanceRecords({
             aria-label="出勤日期区间"
             value={[dayjs(from), dayjs(through)]}
             allowClear={false}
-            onChange={(value) =>
-              value?.[0] &&
-              value[1] &&
+            onChange={(value) => {
+              if (!value?.[0] || !value[1]) return;
+              resetMutation();
               updateView((prev) => ({
                 ...prev,
                 range: [value[0]!.format("YYYY-MM-DD"), value[1]!.format("YYYY-MM-DD")],
-              }))
-            }
+              }));
+            }}
           />
         )}
         <Button onClick={() => { state.reload(); void message.success?.("出勤查询已刷新"); }}>刷新查询</Button>
@@ -533,14 +541,24 @@ export function PersonAttendanceRecords({
       {(monthly?.failure_reason || errors.length > 0) && (
         <Alert
           type="warning"
-          title="最近一次读取失败，保留上次成功数据"
+          title={
+            monthly
+              ? "最近一次读取失败，保留上次成功数据"
+              : "所选日期区间内部分月份考勤读取失败"
+          }
           description={
-            <>
-              {monthly?.last_success_at
-                ? `数据截至 ${formatDateTime(monthly.last_success_at)}`
-                : "尚无历史成功读取记录"}
-              {monthly?.failure_reason && ` · 原因：${formatFailureReason(monthly.failure_reason)}`}
-            </>
+            monthly ? (
+              <>
+                {monthly.last_success_at
+                  ? `数据截至 ${formatDateTime(monthly.last_success_at)}`
+                  : "尚无历史成功读取记录"}
+                {monthly.failure_reason && ` · 原因：${formatFailureReason(monthly.failure_reason)}`}
+              </>
+            ) : (
+              errors
+                .map((item) => `${item.month}：${formatFailureReason(item.error_code)}`)
+                .join("；")
+            )
           }
         />
       )}

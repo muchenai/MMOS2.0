@@ -85,7 +85,11 @@ def _candidate_query(actor):
         )
         visible |= Q(training_project_id__in=member_project_ids(actor, "training_assess"))
         if person_id is not None:
-            visible |= Q(training_project__pm_id=person_id)
+            visible |= (
+                Q(training_project__pm_id=person_id)
+                | Q(training_project__deputy_pm_id=person_id)
+                | Q(training_project__mentor_pm_id=person_id)
+            )
         rows = rows.filter(visible)
     return rows, scope
 

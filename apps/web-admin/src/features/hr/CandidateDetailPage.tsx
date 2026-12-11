@@ -271,14 +271,14 @@ export function CandidateDetailPage({ id, navigate }: { id: number; navigate: (p
                 candidate={candidate}
                 busy={busy}
                 setBusy={setTrainingBusy}
-                disabled={record.loading && !candidate}
+                disabled={record.loading || liveLoading}
                 saved={save}
               />
             )}
             <Button
               aria-label="刷新来源资料"
               loading={liveLoading}
-              disabled={busy || liveLoading || (record.loading && !candidate)}
+              disabled={busy || liveLoading || record.loading}
               onClick={refreshLive}
             >
               刷新来源资料

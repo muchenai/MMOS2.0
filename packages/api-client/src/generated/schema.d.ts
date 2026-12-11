@@ -9978,6 +9978,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/feishu/outing-approvals/{record_id}/rematch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rematch Outing Approval */
+        post: operations["rematchOutingApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/feishu/outing-approvals/{record_id}/retry-read": {
         parameters: {
             query?: never;
@@ -24810,6 +24827,11 @@ export interface components {
             /** Applicant */
             applicant: string | null;
             /**
+             * Can Rematch
+             * @default false
+             */
+            can_rematch: boolean;
+            /**
              * Can Retry
              * @default false
              */
@@ -24837,6 +24859,14 @@ export interface components {
              * @enum {string}
              */
             status: "READ" | "FAILED" | "NOT_READ" | "LOCAL_RECORDED" | "LOCAL_FAILED";
+            /** Subject Ref Employee No */
+            subject_ref_employee_no?: string | null;
+            /** Subject Ref Name */
+            subject_ref_name?: string | null;
+            /** Unmatched Reason */
+            unmatched_reason?: string | null;
+            /** Unmatched Reason Code */
+            unmatched_reason_code?: string | null;
             /**
              * Updated At
              * Format: date-time
@@ -24997,6 +25027,11 @@ export interface components {
             /** Applicant */
             applicant: string | null;
             /**
+             * Can Rematch
+             * @default false
+             */
+            can_rematch: boolean;
+            /**
              * Can Retry
              * @default false
              */
@@ -25023,6 +25058,14 @@ export interface components {
              * @enum {string}
              */
             status: "READ" | "FAILED" | "NOT_READ" | "LOCAL_RECORDED" | "LOCAL_FAILED";
+            /** Subject Ref Employee No */
+            subject_ref_employee_no?: string | null;
+            /** Subject Ref Name */
+            subject_ref_name?: string | null;
+            /** Unmatched Reason */
+            unmatched_reason?: string | null;
+            /** Unmatched Reason Code */
+            unmatched_reason_code?: string | null;
             /**
              * Updated At
              * Format: date-time
@@ -82229,6 +82272,82 @@ export interface operations {
             };
             /** @description Unprocessable Content */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    rematchOutingApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutingDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
