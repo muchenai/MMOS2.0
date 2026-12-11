@@ -1332,7 +1332,7 @@ def handle_read(actor, command_id: str, params: dict):
             services.contract_renewal_detail(actor, params["renewal_id"])
         )
     if command_id == "hr.onboarding-material.offer-sources.sync.status":
-        return services.onboarding_offer_source_sync_status(actor, params["job_id"])
+        return services.onboarding_offer_sync_status_action(actor, params["job_id"])
     raise ValueError(f"Unknown hr onboarding/contracts read: {command_id}")
 
 

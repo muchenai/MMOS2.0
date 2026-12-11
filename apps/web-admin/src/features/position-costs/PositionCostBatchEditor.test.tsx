@@ -20,8 +20,8 @@ it('invalidates a preview on per-month editing and re-previews mixed modes', asy
   const monthMode = await screen.findByRole('combobox', { name: '岗位1 2025-11 调整方式' });
   fireEvent.mouseDown(monthMode);
   fireEvent.click(await screen.findByText('仅调整某个月', { selector: '.ant-select-item-option-content' }));
-  expect(screen.queryByText('确认保存')).not.toBeInTheDocument();
-  fireEvent.click(screen.getByText('重新预览逐月调整').closest('button')!);
+  await waitFor(() => expect(screen.queryByText('确认保存')).not.toBeInTheDocument());
+  fireEvent.click((await screen.findByText('重新预览逐月调整')).closest('button')!);
   await waitFor(() => expect(preview).toHaveBeenCalledTimes(2));
   expect(preview.mock.calls[1][0].commands.map((command: { mode: string }) => command.mode)).toEqual(['FORWARD', 'MONTH_ONLY', 'FORWARD']);
 });

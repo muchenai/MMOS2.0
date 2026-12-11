@@ -559,6 +559,7 @@ __all__ = [
     "sync_all_personnel_sources",
     "personnel_source_sync_status",
     "onboarding_offer_sync_status_action",
+    "require_onboarding_offer_sync_access",
     "refresh_personal_attendance",
     "person_attendance",
     "apply_approval_change",

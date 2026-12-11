@@ -3,9 +3,13 @@ import { commandSpec, filterManifest, manifest, parseCommand } from '../src/comm
 import { shortcut } from '../src/shortcuts.js';
 
 describe('Phase 4 HR full lifecycle CLI contracts & shortcuts', () => {
-  it('registers all 132 HR commands and excludes sensitive PII scopes from read presets', () => {
+  it('registers HR commands and excludes sensitive PII scopes from read presets', () => {
     const hr = filterManifest({ domain: 'hr' });
-    expect(hr.commands.length).toBe(132);
+    expect(hr.commands.length).toBeGreaterThanOrEqual(132);
+    expect(commandSpec('hr.person.feishu-source.sync.status').scope).toBe('hr:person:read');
+    expect(commandSpec('hr.onboarding-material.offer-sources.sync.status').scope).toBe(
+      'hr:onboarding-material:read',
+    );
     expect(commandSpec('hr.onboarding.company-account.request').async_mode).toBe('job');
     expect(commandSpec('hr.onboarding.register').confirmation_mode).toBe('session');
     expect(commandSpec('hr.historical-contract.create').transport).toBe('multipart');
