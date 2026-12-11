@@ -41,7 +41,7 @@ class SubprojectProjectFields(StrictSchema):
     project_tag: str | None = Field(default=None, max_length=1000)
 
 
-class SubprojectDraftInput(StrictSchema):
+class SubprojectDraftFields(StrictSchema):
     initiation_entry: Literal["PM", "PMO"] = "PM"
     pm_id: PositiveId | None = None
     application_id: PositiveId | None = None
@@ -55,7 +55,6 @@ class SubprojectDraftInput(StrictSchema):
     quotation_customer_id: PositiveId | None = None
     entry_source: Literal["CREATE", "PROJECT_DETAIL"] = "CREATE"
     entry_parent_id: PositiveId | None = None
-    idempotency_key: NonEmpty = Field(max_length=128)
 
     @model_validator(mode="after")
     def entry_parent(self):
@@ -66,6 +65,10 @@ class SubprojectDraftInput(StrictSchema):
         if self.application_id is None and self.version != 0:
             raise ValueError("新草稿版本必须为0")
         return self
+
+
+class SubprojectDraftInput(SubprojectDraftFields):
+    idempotency_key: NonEmpty = Field(max_length=128)
 
 
 class SubprojectParentOut(Schema):

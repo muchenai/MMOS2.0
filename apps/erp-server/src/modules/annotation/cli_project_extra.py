@@ -1096,10 +1096,12 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
         current = services.project_signing(actor, project_id)
         if not current["can_manage"]:
             raise HttpError(403, "当前无权维护项目签单状态")
-        if current["version"] != params["version"]:
-            raise HttpError(409, "签单版本已过期")
         from modules.integration.services import inspect_file_reference
 
+        from .use_cases.project_signing_management import require_signing, validate_signing_change
+
+        require_signing(current["required"])
+        validate_signing_change(current["state"], current["version"], params)
         bindings = {
             "result_reference": {"project_id": project_id},
             "project_id": project_id,
@@ -1346,10 +1348,6 @@ def sensitive_execute(actor, command_id: str, params: dict, *, key: str, prepare
         data["idempotency_key"] = _derived_key(command_id, key)
         result = services.correct_acceptance_tax(actor, acceptance_id, data)
         return {"id": acceptance_id}, result
-    if command_id == "acceptance.group.approve":
-        data["idempotency_key"] = _derived_key(command_id, key)
-        result = services.approve_acceptance_group(actor, data)
-        return {"id": result["id"]}, result
     raise ValueError(f"Unknown project-extra sensitive execute command: {command_id}")
 
 
@@ -1377,6 +1375,4 @@ def sensitive_result(actor, command_id: str, reference: dict):
         return context["adjustment"]
     if command_id == "acceptance.tax-correction.create":
         return services.acceptance_detail(actor, reference["id"])
-    if command_id == "acceptance.group.approve":
-        return services.acceptance_group_detail(actor, reference["id"])
     raise ValueError(f"Unknown project-extra sensitive result command: {command_id}")

@@ -32,8 +32,8 @@ Sensitive operations include requirement.unpublish, application.direct-initiate,
 {"parent_id": 42, "parent_version": 3, "inheritance_token": "本次继承令牌", "project_name": "第一批数据复核", "pm_id": 17}
 ```
 
-编辑已有草稿时同时传原 `application_id` 和当前 `version`。保存结果中 `can_submit` 为真时用 `subproject.application.submit` 提交待审，`can_direct_initiate` 为真时可用 `subproject.application.direct-initiate` 直接立项。两项操作都使用该申请的 ID 和版本。提交后，审批人用 `approval.get` 比对 `application.inheritance_snapshot.snapshot` 中的父项目冻结值和 `application.snapshot` 中的申请值，再按 `application.version` 用 `approval.subproject.approve` 办理。
+编辑已有草稿时同时传原 `application_id` 和当前 `version`。从项目详情创建的草稿保留原父项目，可省略 `entry_source` 和 `entry_parent_id`；显式传值时必须与原草稿一致。已提交的申请不能作为草稿编辑。保存结果中 `can_submit` 为真时用 `subproject.application.submit` 提交待审，`can_direct_initiate` 为真时可用 `subproject.application.direct-initiate` 直接立项。两项操作都使用该申请的 ID 和版本。提交后，审批人用 `approval.get` 比对 `application.inheritance_snapshot.snapshot` 中的父项目冻结值和 `application.snapshot` 中的申请值，再按 `application.version` 用 `approval.subproject.approve` 办理。
 
-旧 `quotation.signing.confirm` 改按项目登记签单。手上只有报价 ID 时，先查 `quotation.get` 取得 `project_id`。用 `project.signing.get` 读取项目签单版本，再用 `project.signing.update` 提交该项目的签单文件。
+旧 `quotation.signing.confirm` 改按项目登记签单。手上只有报价 ID 时，先查 `quotation.get` 取得 `project_id`。用 `project.signing.get` 核对 `required` 和项目签单版本。需要签单时，用 `project.signing.update` 提交该项目的签单文件；修改已确认资料必须填 `reason`。确认页核对的是附件记录，首次执行还会检查存储中的文件。若提示计划失效，先按原键查回执，再核对项目和附件；文件已丢失时重新上传并另建计划。
 
 旧 `acceptance.group.approve` 改为逐张办理。从 `approval.pending-inbox` 取得本人验收待办的 `approval.id`，用该 ID 查询 `approval.get`，读取 `acceptance.version`。普通项目用 `approval.acceptance.approve` 提交 `task_id` 和这个版本。收件箱的 `assignment_version` 仅记录分派变更。子项目由同一办理人在 ERP 的“我的待办”中打开对应的“审批待办”办理。

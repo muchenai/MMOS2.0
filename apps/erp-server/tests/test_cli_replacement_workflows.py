@@ -1,23 +1,29 @@
 """从旧命令推荐的正式入口办理，核对业务记录、文件、重放和回执。"""
 
+from datetime import timedelta
 from decimal import Decimal
 
 import pytest
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
+from django.utils import timezone
 from tests.test_acceptance_v2 import action, invoice_file, setup_v2
+from tests.test_billing_application_invoices import billing_scenario as billing_scenario
 from tests.test_billing_applications import accepted_pair, application_payload
 from tests.test_cli_auth import pair, post
 from tests.test_cli_plans import confirm, execute
 from tests.test_project_review import _actor
 from tests.test_quotation_signing import local_files as local_files
 from tests.test_quotation_signing import signing_quote, upload_signing
+from tests.test_quotations import setup_quote
+from tests.test_rev7_group_invoices import approved_group
 
 from modules.annotation import services
 from modules.annotation.models import AcceptanceBillingRequest, BillingApplication, ProjectSigning
 from modules.annotation.models.settlement import SettlementInvoice, SettlementReceivable
 from modules.assistant.models import CommandExecution, CommandPlan
 from modules.assistant.services import command_specs
+from modules.hr.models import Person
 from modules.integration.models import FileObject
 
 pytestmark = pytest.mark.django_db
@@ -265,12 +271,147 @@ def test_project_signing_binds_proof_and_records_one_revision(client):
     assert signing.state == saved["state"] == "CONFIRMED"
     assert signing.signing_file_id == file_id and signing.version == current["version"] + 1
     assert signing.revisions.count() == 1
+    before = CommandPlan.objects.filter(command_id=update).count()
+    correction = {
+        **params,
+        "version": signing.version,
+        "signing_file_id": file_id,
+        "signing_confirmed_at": "2026-10-28T10:00:00+08:00",
+        "remarks": "修改已确认资料",
+    }
+    assert request_plan(client, headers, update, correction).status_code == 422
+    assert CommandPlan.objects.filter(command_id=update).count() == before
+    corrected = execute_and_replay(
+        client,
+        pmo,
+        headers,
+        update,
+        {**correction, "reason": "核对补录"},
+        result_id="project_id",
+        key="correct-signing",
+    )
+    assert corrected["version"] == signing.version + 1 and signing.revisions.count() == 2
 
 
-@pytest.mark.parametrize(
-    "already_confirmed", [False, True], ids=["file-unavailable", "file-changed"]
-)
-def test_signing_plan_rechecks_file_before_confirm_and_execute(client, already_confirmed):
+def test_not_required_signing_cannot_start_a_confirmation(client):
+    browser, _, project, _, _ = setup_quote()
+    update = "project.signing.update"
+    headers = grant(client, browser, update, "project.signing.get")
+    params = {"project_id": project.pk}
+    status = data(
+        post(client, f"{ROOT}/commands/project.signing.get/invoke", {"params": params}, **headers)
+    )
+    assert status["required"] is False
+    file_id = upload_signing(browser, project.pk).json()["file_id"]
+    response = request_plan(
+        client,
+        headers,
+        update,
+        {
+            **params,
+            "version": status["version"],
+            "signing_confirmed_at": "2026-10-28T10:00:00+08:00",
+            "signing_file_id": file_id,
+        },
+    )
+    assert (
+        response.status_code == 422 and not CommandPlan.objects.filter(command_id=update).exists()
+    )
+
+
+@pytest.mark.parametrize("conflict", ["future_date", "used_number", "used_file"])
+def test_invoice_plan_checks_date_number_and_file(client, billing_scenario, conflict):
+    _, browser, app, raw = billing_scenario
+    command = "billing-application.invoice.create"
+    headers = grant(client, browser, command)
+    params = {key: value for key, value in raw.items() if key != "idempotency_key"}
+    valid = data(request_plan(client, headers, command, params))
+    if conflict == "future_date":
+        params["issued_on"] = (timezone.localdate() + timedelta(days=1)).isoformat()
+        expected = 422
+    else:
+        file = FileObject.objects.get(pk=params["invoice_file_id"])
+        SettlementInvoice.objects.create(
+            project_id=file.project_id,
+            actor_id=browser.session["_auth_user_id"],
+            amount="1.00",
+            invoice_no=params["invoice_no"] if conflict == "used_number" else "OTHER-INVOICE",
+            issued_on=params["issued_on"],
+            invoice_file=file if conflict == "used_file" else None,
+            idempotency_key="earlier-invoice",
+            request_hash="e" * 64,
+        )
+        stale = confirm(browser, valid)
+        assert stale.status_code == 409 and stale.json()["error"]["code"] == "PLAN_STALE"
+        expected = 409
+    response = request_plan(client, headers, command, params)
+    assert response.status_code == expected
+    assert CommandPlan.objects.filter(command_id=command).count() == 1
+    assert not CommandExecution.objects.filter(command_id=command).exists()
+    assert BillingApplication.objects.get(pk=app["id"]).status == "SUBMITTED"
+
+
+def test_historical_group_receipt_requires_current_access_to_every_member(client):
+    _, browser, first, second, group, batches, _ = approved_group(reviewed_by_pm=True)
+    actor = get_user_model().objects.get(pk=browser.session["_auth_user_id"])
+    assert group.approved_by_id == actor.pk and not actor.is_superuser
+    url = f"/api/v1/annotation-projects/acceptance-groups/{group.pk}"
+    assert browser.get(url).status_code == 200
+    command = "acceptance.group.approve"
+    key = "historical-approval"
+    _, tokens = pair(client, browser, [command_specs()[command].scope])
+    headers = {"HTTP_AUTHORIZATION": "Bearer " + tokens["access_token"]}
+    receipt = CommandExecution.objects.create(
+        actor=actor,
+        command_id=command,
+        idempotency_key=key,
+        grant_id=tokens["grant_id"],
+        operation_revision="historic",
+        digest="d" * 64,
+        result_reference={"id": group.pk},
+    )
+    plan = CommandPlan.objects.create(
+        actor=actor,
+        grant_id=tokens["grant_id"],
+        command_id=command,
+        operation_revision="historic",
+        canonical_params={
+            "items": [{"acceptance_id": batch.pk, "version": batch.version} for batch in batches]
+        },
+        params_digest=receipt.digest,
+        bindings={},
+        bindings_digest="c" * 64,
+        impact={},
+        expires_at=timezone.now() - timedelta(days=1),
+        consumed_at=timezone.now(),
+        consumed_by_execution=receipt,
+    )
+    lookup = {"command_id": command, "idempotency_key": key}
+    ref = {"id": str(plan.pk)}
+    observed = data(post(client, f"{ROOT}/executions/lookup", lookup, **headers))
+    assert observed["execution_id"] == str(receipt.pk) and observed["status"] == "SUCCEEDED"
+    for result in (observed["result"], data(execute(client, headers, ref, key))):
+        assert result["id"] == group.pk
+        assert {m["batch_id"] for m in result["members"]} == {batch.pk for batch in batches}
+    changed_key = execute(client, headers, ref, "new-approval")
+    assert (
+        changed_key.status_code == 409
+        and changed_key.json()["error"]["code"] == "COMMAND_NOT_ENABLED"
+    )
+    assert first.pm_id == second.pm_id
+    second.pm = Person.objects.create(
+        employee_no="CLI-GROUP-PM", name="接任负责人", employment_status="EMPLOYED"
+    )
+    second.save(update_fields=["pm"])
+    assert browser.get(url).status_code == 403
+    assert post(client, f"{ROOT}/executions/lookup", lookup, **headers).status_code == 403
+    assert execute(client, headers, ref, key).status_code == 403
+    assert CommandExecution.objects.filter(command_id=command).count() == 1
+    assert group.members.count() == 2
+
+
+@pytest.mark.parametrize("change", ["file-unavailable", "file-changed", "storage-missing"])
+def test_signing_plan_rechecks_file_before_confirm_and_execute(client, change):
     browser, _, project, _ = signing_quote()
     command = "project.signing.update"
     headers = grant(client, browser, command, "project.signing.get")
@@ -296,15 +437,22 @@ def test_signing_plan_rechecks_file_before_confirm_and_execute(client, already_c
             },
         )
     )
-    if already_confirmed:
-        data(confirm(browser, plan))
-        FileObject.objects.filter(pk=file_id).update(original_name="修订签单.pdf")
-        response = execute(client, headers, plan, "changed-signing-file")
-        assert response.status_code == 409 and response.json()["error"]["code"] == "PLAN_STALE"
-    else:
+    if change == "file-unavailable":
         FileObject.objects.filter(pk=file_id).delete()
         assert confirm(browser, plan).status_code == 404
         assert CommandPlan.objects.get(pk=plan["id"]).confirmed_at is None
+    else:
+        if change == "storage-missing":
+            from django.core.files.storage import default_storage
+
+            row = FileObject.objects.get(pk=file_id)
+            assert row.status == "READY" and default_storage.exists(row.storage_key)
+            default_storage.delete(row.storage_key)
+        data(confirm(browser, plan))
+        if change == "file-changed":
+            FileObject.objects.filter(pk=file_id).update(original_name="修订签单.pdf")
+        response = execute(client, headers, plan, "changed-signing-file")
+        assert response.status_code == 409 and response.json()["error"]["code"] == "PLAN_STALE"
     signing = ProjectSigning.objects.get(project=project)
     assert signing.state == "PENDING" and signing.version == current["version"]
     assert (

@@ -1886,9 +1886,14 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
         elif command_id == "finance.billing-application.complete-zero":
             billing_applications.validate_zero_application(app, members)
         elif command_id == "billing-application.invoice.create":
-            from .use_cases.billing_application_invoices import validate_invoice_application
+            from .use_cases.billing_application_invoices import (
+                require_available_invoice,
+                validate_invoice_application,
+                validate_invoice_date,
+            )
 
             validate_invoice_application(app, members, canonical["version"])
+            validate_invoice_date(validated_model.issued_on)
             state["invoice_file"] = inspect_file_reference(
                 actor,
                 canonical["invoice_file_id"],
@@ -1896,6 +1901,7 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
                 purpose="INVOICE",
                 lock=lock,
             )
+            require_available_invoice(validated_model.invoice_no, canonical["invoice_file_id"])
         return SensitivePreview(
             canonical,
             {"application_id": app.pk, "version": app.version, "facts_digest": facts_digest(state)},
