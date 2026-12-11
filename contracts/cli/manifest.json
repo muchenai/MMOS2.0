@@ -1594,6 +1594,42 @@
       "operation_revision": "1",
       "output_schema": {
         "$defs": {
+          "CliApplicationInheritance": {
+            "properties": {
+              "parent_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Parent Id"
+              },
+              "parent_version": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Parent Version"
+              },
+              "snapshot": {
+                "$ref": "#/$defs/CliInheritedProjectFields"
+              }
+            },
+            "required": [
+              "snapshot"
+            ],
+            "title": "CliApplicationInheritance",
+            "type": "object"
+          },
           "CliApplicationInitiation": {
             "properties": {
               "actor_id": {
@@ -2918,6 +2954,48 @@
             "title": "CliCompanySnapshot",
             "type": "object"
           },
+          "CliInheritedProjectFields": {
+            "properties": {
+              "main_project_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Main Project Name"
+              },
+              "risk_level": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Risk Level"
+              },
+              "security_level": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Security Level"
+              }
+            },
+            "title": "CliInheritedProjectFields",
+            "type": "object"
+          },
           "CliQuotationDecisionOut": {
             "properties": {
               "blocked_reason": {
@@ -3757,7 +3835,15 @@
             "type": "integer"
           },
           "inheritance_snapshot": {
-            "$ref": "#/$defs/CliApplicationSnapshot"
+            "anyOf": [
+              {
+                "$ref": "#/$defs/CliApplicationInheritance"
+              },
+              {
+                "$ref": "#/$defs/CliApplicationSnapshot"
+              }
+            ],
+            "title": "Inheritance Snapshot"
           },
           "initiation": {
             "anyOf": [
@@ -4310,6 +4396,42 @@
       "operation_revision": "1",
       "output_schema": {
         "$defs": {
+          "CliApplicationInheritance": {
+            "properties": {
+              "parent_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Parent Id"
+              },
+              "parent_version": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Parent Version"
+              },
+              "snapshot": {
+                "$ref": "#/$defs/CliInheritedProjectFields"
+              }
+            },
+            "required": [
+              "snapshot"
+            ],
+            "title": "CliApplicationInheritance",
+            "type": "object"
+          },
           "CliApplicationInitiation": {
             "properties": {
               "actor_id": {
@@ -5634,6 +5756,48 @@
             "title": "CliCompanySnapshot",
             "type": "object"
           },
+          "CliInheritedProjectFields": {
+            "properties": {
+              "main_project_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Main Project Name"
+              },
+              "risk_level": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Risk Level"
+              },
+              "security_level": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Security Level"
+              }
+            },
+            "title": "CliInheritedProjectFields",
+            "type": "object"
+          },
           "CliQuotationDecisionOut": {
             "properties": {
               "blocked_reason": {
@@ -6473,7 +6637,15 @@
             "type": "integer"
           },
           "inheritance_snapshot": {
-            "$ref": "#/$defs/CliApplicationSnapshot"
+            "anyOf": [
+              {
+                "$ref": "#/$defs/CliApplicationInheritance"
+              },
+              {
+                "$ref": "#/$defs/CliApplicationSnapshot"
+              }
+            ],
+            "title": "Inheritance Snapshot"
           },
           "initiation": {
             "anyOf": [
@@ -6825,6 +6997,42 @@
       "operation_revision": "1",
       "output_schema": {
         "$defs": {
+          "CliApplicationInheritance": {
+            "properties": {
+              "parent_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Parent Id"
+              },
+              "parent_version": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Parent Version"
+              },
+              "snapshot": {
+                "$ref": "#/$defs/CliInheritedProjectFields"
+              }
+            },
+            "required": [
+              "snapshot"
+            ],
+            "title": "CliApplicationInheritance",
+            "type": "object"
+          },
           "CliApplicationInitiation": {
             "properties": {
               "actor_id": {
@@ -8149,6 +8357,48 @@
             "title": "CliCompanySnapshot",
             "type": "object"
           },
+          "CliInheritedProjectFields": {
+            "properties": {
+              "main_project_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Main Project Name"
+              },
+              "risk_level": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Risk Level"
+              },
+              "security_level": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Security Level"
+              }
+            },
+            "title": "CliInheritedProjectFields",
+            "type": "object"
+          },
           "CliQuotationDecisionOut": {
             "properties": {
               "blocked_reason": {
@@ -8988,7 +9238,15 @@
             "type": "integer"
           },
           "inheritance_snapshot": {
-            "$ref": "#/$defs/CliApplicationSnapshot"
+            "anyOf": [
+              {
+                "$ref": "#/$defs/CliApplicationInheritance"
+              },
+              {
+                "$ref": "#/$defs/CliApplicationSnapshot"
+              }
+            ],
+            "title": "Inheritance Snapshot"
           },
           "initiation": {
             "anyOf": [
@@ -9347,6 +9605,42 @@
       "operation_revision": "1",
       "output_schema": {
         "$defs": {
+          "CliApplicationInheritance": {
+            "properties": {
+              "parent_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Parent Id"
+              },
+              "parent_version": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Parent Version"
+              },
+              "snapshot": {
+                "$ref": "#/$defs/CliInheritedProjectFields"
+              }
+            },
+            "required": [
+              "snapshot"
+            ],
+            "title": "CliApplicationInheritance",
+            "type": "object"
+          },
           "CliApplicationInitiation": {
             "properties": {
               "actor_id": {
@@ -10671,6 +10965,48 @@
             "title": "CliCompanySnapshot",
             "type": "object"
           },
+          "CliInheritedProjectFields": {
+            "properties": {
+              "main_project_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Main Project Name"
+              },
+              "risk_level": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Risk Level"
+              },
+              "security_level": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Security Level"
+              }
+            },
+            "title": "CliInheritedProjectFields",
+            "type": "object"
+          },
           "CliQuotationDecisionOut": {
             "properties": {
               "blocked_reason": {
@@ -11510,7 +11846,15 @@
             "type": "integer"
           },
           "inheritance_snapshot": {
-            "$ref": "#/$defs/CliApplicationSnapshot"
+            "anyOf": [
+              {
+                "$ref": "#/$defs/CliApplicationInheritance"
+              },
+              {
+                "$ref": "#/$defs/CliApplicationSnapshot"
+              }
+            ],
+            "title": "Inheritance Snapshot"
           },
           "initiation": {
             "anyOf": [
@@ -22817,6 +23161,42 @@
       "operation_revision": "1",
       "output_schema": {
         "$defs": {
+          "CliApplicationInheritance": {
+            "properties": {
+              "parent_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Parent Id"
+              },
+              "parent_version": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Parent Version"
+              },
+              "snapshot": {
+                "$ref": "#/$defs/CliInheritedProjectFields"
+              }
+            },
+            "required": [
+              "snapshot"
+            ],
+            "title": "CliApplicationInheritance",
+            "type": "object"
+          },
           "CliApplicationInitiation": {
             "properties": {
               "actor_id": {
@@ -24141,6 +24521,48 @@
             "title": "CliCompanySnapshot",
             "type": "object"
           },
+          "CliInheritedProjectFields": {
+            "properties": {
+              "main_project_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Main Project Name"
+              },
+              "risk_level": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Risk Level"
+              },
+              "security_level": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Security Level"
+              }
+            },
+            "title": "CliInheritedProjectFields",
+            "type": "object"
+          },
           "CliQuotationDecisionOut": {
             "properties": {
               "blocked_reason": {
@@ -24980,7 +25402,15 @@
             "type": "integer"
           },
           "inheritance_snapshot": {
-            "$ref": "#/$defs/CliApplicationSnapshot"
+            "anyOf": [
+              {
+                "$ref": "#/$defs/CliApplicationInheritance"
+              },
+              {
+                "$ref": "#/$defs/CliApplicationSnapshot"
+              }
+            ],
+            "title": "Inheritance Snapshot"
           },
           "initiation": {
             "anyOf": [
@@ -32552,6 +32982,42 @@
       "operation_revision": "1",
       "output_schema": {
         "$defs": {
+          "CliApplicationInheritance": {
+            "properties": {
+              "parent_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Parent Id"
+              },
+              "parent_version": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Parent Version"
+              },
+              "snapshot": {
+                "$ref": "#/$defs/CliInheritedProjectFields"
+              }
+            },
+            "required": [
+              "snapshot"
+            ],
+            "title": "CliApplicationInheritance",
+            "type": "object"
+          },
           "CliApplicationInitiation": {
             "properties": {
               "actor_id": {
@@ -33876,6 +34342,48 @@
             "title": "CliCompanySnapshot",
             "type": "object"
           },
+          "CliInheritedProjectFields": {
+            "properties": {
+              "main_project_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Main Project Name"
+              },
+              "risk_level": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Risk Level"
+              },
+              "security_level": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Security Level"
+              }
+            },
+            "title": "CliInheritedProjectFields",
+            "type": "object"
+          },
           "CliInitiationApplicationOut": {
             "properties": {
               "approval_event_id": {
@@ -34012,7 +34520,15 @@
                 "type": "integer"
               },
               "inheritance_snapshot": {
-                "$ref": "#/$defs/CliApplicationSnapshot"
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/CliApplicationInheritance"
+                  },
+                  {
+                    "$ref": "#/$defs/CliApplicationSnapshot"
+                  }
+                ],
+                "title": "Inheritance Snapshot"
               },
               "initiation": {
                 "anyOf": [
@@ -35104,6 +35620,42 @@
       "operation_revision": "1",
       "output_schema": {
         "$defs": {
+          "CliApplicationInheritance": {
+            "properties": {
+              "parent_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Parent Id"
+              },
+              "parent_version": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Parent Version"
+              },
+              "snapshot": {
+                "$ref": "#/$defs/CliInheritedProjectFields"
+              }
+            },
+            "required": [
+              "snapshot"
+            ],
+            "title": "CliApplicationInheritance",
+            "type": "object"
+          },
           "CliApplicationInitiation": {
             "properties": {
               "actor_id": {
@@ -36428,6 +36980,48 @@
             "title": "CliCompanySnapshot",
             "type": "object"
           },
+          "CliInheritedProjectFields": {
+            "properties": {
+              "main_project_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Main Project Name"
+              },
+              "risk_level": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Risk Level"
+              },
+              "security_level": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Security Level"
+              }
+            },
+            "title": "CliInheritedProjectFields",
+            "type": "object"
+          },
           "CliQuotationDecisionOut": {
             "properties": {
               "blocked_reason": {
@@ -37267,7 +37861,15 @@
             "type": "integer"
           },
           "inheritance_snapshot": {
-            "$ref": "#/$defs/CliApplicationSnapshot"
+            "anyOf": [
+              {
+                "$ref": "#/$defs/CliApplicationInheritance"
+              },
+              {
+                "$ref": "#/$defs/CliApplicationSnapshot"
+              }
+            ],
+            "title": "Inheritance Snapshot"
           },
           "initiation": {
             "anyOf": [
@@ -67728,7 +68330,7 @@
         "type": "object"
       },
       "pagination_mode": "none",
-      "reason": "带 parent_id 的子项目先读取父项目继承信息，再用 parent_version 和 inheritance_token 保存子项目申请，按 can_submit 或 can_direct_initiate 办理。提交后由审批人按子项目待办审批。第 7 版起普通项目由 PM 承接需求、提交申请，再由审批人办理。早期普通项目支持 PMO 代发起，已有申请按版本和可用操作提交或直接立项。",
+      "reason": "带 parent_id 的子项目先读取父项目继承信息，再用 parent_version 和 inheritance_token 保存申请。新建时填写 project_name，PMO 还须指定合格的 pm_id。已有草稿沿用 application_id 和当前 version。按 can_submit 或 can_direct_initiate 办理。提交后由审批人按子项目待办审批。第 7 版起普通项目由 PM 承接需求、提交申请，再由审批人办理。早期普通项目支持 PMO 代发起，已有申请按版本和可用操作提交或直接立项。",
       "reason_code": "RETIRED_ENDPOINT",
       "replacement_commands": [
         "requirement.claim",
@@ -170623,6 +171225,42 @@
             "title": "CliAmendment",
             "type": "object"
           },
+          "CliApplicationInheritance": {
+            "properties": {
+              "parent_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Parent Id"
+              },
+              "parent_version": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Parent Version"
+              },
+              "snapshot": {
+                "$ref": "#/$defs/CliInheritedProjectFields"
+              }
+            },
+            "required": [
+              "snapshot"
+            ],
+            "title": "CliApplicationInheritance",
+            "type": "object"
+          },
           "CliApplicationInitiation": {
             "properties": {
               "actor_id": {
@@ -172054,6 +172692,48 @@
             "title": "CliCompanySnapshot",
             "type": "object"
           },
+          "CliInheritedProjectFields": {
+            "properties": {
+              "main_project_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Main Project Name"
+              },
+              "risk_level": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Risk Level"
+              },
+              "security_level": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Security Level"
+              }
+            },
+            "title": "CliInheritedProjectFields",
+            "type": "object"
+          },
           "CliInitiationApplicationOut": {
             "properties": {
               "approval_event_id": {
@@ -172190,7 +172870,15 @@
                 "type": "integer"
               },
               "inheritance_snapshot": {
-                "$ref": "#/$defs/CliApplicationSnapshot"
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/CliApplicationInheritance"
+                  },
+                  {
+                    "$ref": "#/$defs/CliApplicationSnapshot"
+                  }
+                ],
+                "title": "Inheritance Snapshot"
               },
               "initiation": {
                 "anyOf": [

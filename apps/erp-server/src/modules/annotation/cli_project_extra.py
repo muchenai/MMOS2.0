@@ -776,7 +776,9 @@ DISABLED_SPECS: tuple[OperationSpec, ...] = (
         reason_code="RETIRED_ENDPOINT",
         reason=(
             "带 parent_id 的子项目先读取父项目继承信息，再用 parent_version 和 "
-            "inheritance_token 保存子项目申请，按 can_submit 或 can_direct_initiate 办理。"
+            "inheritance_token 保存申请。新建时填写 project_name，PMO 还须指定合格的 pm_id。"
+            "已有草稿沿用 application_id 和当前 version。"
+            "按 can_submit 或 can_direct_initiate 办理。"
             "提交后由审批人按子项目待办审批。"
             "第 7 版起普通项目由 PM 承接需求、提交申请，再由审批人办理。"
             "早期普通项目支持 PMO 代发起，已有申请按版本和可用操作提交或直接立项。"
@@ -1096,11 +1098,20 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
             raise HttpError(403, "当前无权维护项目签单状态")
         if current["version"] != params["version"]:
             raise HttpError(409, "签单版本已过期")
+        from modules.integration.services import inspect_file_reference
+
         bindings = {
             "result_reference": {"project_id": project_id},
             "project_id": project_id,
             "version": current["version"],
             "state": current["state"],
+            "signing_file": inspect_file_reference(
+                actor,
+                params["signing_file_id"],
+                project_id=project_id,
+                purpose="SIGNING",
+                lock=lock,
+            ),
         }
         impact = {
             "action": command_id,

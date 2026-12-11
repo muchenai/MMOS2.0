@@ -1038,6 +1038,10 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
     canonical = to_json_safe(params)
 
     if command_id == "subproject.application.save":
+        from django.core.exceptions import PermissionDenied
+
+        from .use_cases.subproject_applications import assigned_subproject_pm, draft_initiator
+
         if lock:
             project_for_actor(actor, params["parent_id"], lock=True)
         inheritance = services.subproject_inheritance(actor, params["parent_id"])
@@ -1052,18 +1056,40 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
             "application_id": params.get("application_id"),
             "version": params.get("version", 0),
         }
+        app = None
+        revision = inheritance["flow_revision"]
         if params.get("application_id"):
             app = services.application_detail(actor, params["application_id"])
+            if app["project_type"] != "SUBPROJECT" or app["initiator_id"] != actor.pk:
+                raise PermissionDenied
             if app["version"] != params.get("version", 0):
                 raise HttpError(409, "子项目申请版本已过期")
+            revision = app["flow_revision"]
             bindings["application_status"] = app["status"]
             bindings["result_reference"] = {"id": params["application_id"]}
+        assigned, entry = draft_initiator(
+            actor,
+            params,
+            revision,
+            saved_entry=app["initiation_entry"] if app and revision >= 7 else None,
+        )
+        bindings["initiation_entry"] = entry
+        if entry == "PMO":
+            assigned = assigned_subproject_pm(
+                actor,
+                params.get("pm_id") or (app["responsible_pm_id"] if app else None),
+                quotation=revision < 7 or params.get("quotation") is not None,
+                lock=lock,
+            )
+        bindings["pm_id"] = assigned.pk
+        name = params.get("project_name", app["snapshot"].get("project_name") if app else "")
         impact = {
             "action": command_id,
             "parent_id": params["parent_id"],
             "application_id": params.get("application_id"),
-            "project_name": params.get("project_name") or "",
-            "initiation_entry": params.get("initiation_entry", "PM"),
+            "project_name": (name or "").strip(),
+            "initiation_entry": entry,
+            "pm_id": assigned.pk,
         }
         return SensitivePreview(canonical, bindings, impact)
 

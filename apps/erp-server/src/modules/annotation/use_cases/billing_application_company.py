@@ -31,6 +31,10 @@ def confirmed_values(application):
         if application.company_confirmed_at or application.status == "INVOICED"
         else {}
     )
+    return buyer_values(snapshot)
+
+
+def buyer_values(snapshot):
     return {
         "customer_full_name": snapshot.get("full_name", ""),
         **{field: snapshot.get(field, "") for field in BUYER_FIELDS[1:]},
@@ -66,7 +70,7 @@ def confirmation_allowed(actor, members):
     return all(access[field]["read"] == "full" for field in CONFIRM_FIELDS)
 
 
-def _require_confirmation_access(actor, members):
+def require_confirmation_access(actor, members):
     from .billing_applications import require_application_access
 
     require_application_access(
@@ -89,7 +93,7 @@ def billing_application_companies(actor, application_id, *, search="", offset=0,
     require_finance_workspace(actor)
     application = get_object_or_404(BillingApplication, pk=application_id)
     members = application_members(application)
-    _require_confirmation_access(actor, members)
+    require_confirmation_access(actor, members)
     rows = CustomerCompany.objects.select_related("customer").filter(
         customer_id=application.customer_id, status="ACTIVE"
     )
@@ -130,6 +134,23 @@ def billing_application_companies(actor, application_id, *, search="", offset=0,
     return {"count": rows.count(), "items": items}
 
 
+def buyer_for_confirmation(application, company_id, *, lock=False):
+    if (
+        application.status != "SUBMITTED"
+        or application.invoices.exists()
+        or application.total_amount <= 0
+    ):
+        raise HttpError(409, "申请已更新或已处理，请刷新")
+    company = company_for_customer(application.customer_id, company_id, lock=lock)
+    if (
+        company.status != "ACTIVE"
+        or not company.full_name.strip()
+        or not company.taxpayer_id.strip()
+    ):
+        raise HttpError(409, "请选择有效且开票资料完整的公司主体")
+    return company, company_snapshot(company)
+
+
 @transaction.atomic
 def billing_application_confirm_company(actor, application_id, data):
     from .acceptance_v2 import _actor
@@ -139,7 +160,7 @@ def billing_application_confirm_company(actor, application_id, data):
     payload = validated(BillingApplicationCompanyConfirm, data)
     require_finance_workspace(actor)
     application, members = lock_application(actor, application_id)
-    _require_confirmation_access(actor, members)
+    require_confirmation_access(actor, members)
     digest = fingerprint(
         {"application_id": application_id, "action": "COMPANY_CONFIRMED", **payload}
     )
@@ -151,27 +172,16 @@ def billing_application_confirm_company(actor, application_id, data):
         if existing.request_hash != digest:
             raise HttpError(409, "请求键已用于其他处理内容")
         return application_out(actor, application, finance=True)
-    if (
-        application.version != payload["version"]
-        or application.status != "SUBMITTED"
-        or application.invoices.exists()
-        or application.total_amount <= 0
-    ):
+    if application.version != payload["version"]:
         raise HttpError(409, "申请已更新或已处理，请刷新")
-    company = company_for_customer(application.customer_id, payload["company_id"], lock=True)
-    if (
-        company.status != "ACTIVE"
-        or not company.full_name.strip()
-        or not company.taxpayer_id.strip()
-    ):
-        raise HttpError(409, "请选择有效且开票资料完整的公司主体")
+    company, snapshot = buyer_for_confirmation(application, payload["company_id"], lock=True)
     before = {
         "company_id": application.company_id,
         "company_snapshot": application.company_snapshot,
         "version": application.version,
     }
     application.company = company
-    application.company_snapshot = company_snapshot(company)
+    application.company_snapshot = snapshot
     application.company_confirmed_at = timezone.now()
     application.company_confirmed_by = actor
     application.version += 1

@@ -102,7 +102,7 @@ mmos-cli file upload-result --idempotency-key upload-001
 
 ### 合并新版财务流程后的能力
 
-四项旧开票入口 `settlement.invoice.create`、`settlement.group-invoice.create`、`settlement.billing-request.complete-zero` 和 `settlement.group.complete-zero` 的调用错误为 `error.code=COMMAND_NOT_ENABLED`，退出码为 `5`。离线 `schema` 中的 `reason_code=BILLING_APPLICATION_REQUIRED` 说明应转开票申请办理。已有申请时沿用其 ID 和版本。正金额申请由财务用 `finance.billing-application.confirm-company` 确认公司，再用返回的新版本和发票文件调用 `billing-application.invoice.create`。全零申请用 `finance.billing-application.complete-zero` 办结。
+四项旧开票入口 `settlement.invoice.create`、`settlement.group-invoice.create`、`settlement.billing-request.complete-zero` 和 `settlement.group.complete-zero` 的调用错误为 `error.code=COMMAND_NOT_ENABLED`，退出码为 `5`。离线 `schema` 中的 `reason_code=BILLING_APPLICATION_REQUIRED` 说明应转开票申请办理。已有申请时可用 `finance.billing-application.list` 和 `finance.billing-application.get` 核对申请 ID、状态和版本。对正额申请，用 `finance.billing-application.companies` 查询可选买方，再用 `finance.billing-application.confirm-company` 核对购方抬头、税号、开票项目、税收分类编码和账期。公司资料在建计划后发生变化时须重新核对。买方确认成功后，用返回的新版本和发票文件调用 `billing-application.invoice.create`。全零申请用 `finance.billing-application.complete-zero` 办结。
 
 ### 查询旧命令的正式入口
 
@@ -117,7 +117,7 @@ mmos-cli schema settlement.invoice.register-receipt          # 查看选定入�
 
 | 旧入口 | 如何选择正式入口 |
 | --- | --- |
-| `project.create` | 第 7 版起普通项目由 PM 承接、提交，再按待办审批。带 `parent_id` 的子项目先用 `subproject.inheritance` 取得 `parent_version` 和 `inheritance_token`，再用 `subproject.application.save` 保存。用申请 ID 和版本按 `can_submit` 或 `can_direct_initiate` 选择提交或直接立项；提交后由审批人用 `approval.subproject.approve` 办理子项目待办。 |
+| `project.create` | 第 7 版起普通项目由 PM 承接需求，核对申请的项目名、开始日和用途后提交审批。子项目用 `subproject.inheritance` 取得 `parent_id`、`parent_version` 和 `inheritance_token`。PM 新建草稿时另填 `project_name`，PMO 还须选定合格的 `pm_id`，再调用 `subproject.application.save`。编辑草稿时带原 `application_id` 和当前 `version`。保存后按 `can_submit` 或 `can_direct_initiate` 选择提交或直接立项。提交后由审批人用 `approval.subproject.approve` 办理。 |
 | `acceptance.group.approve` | 从 `approval.pending-inbox` 取单张待办的 `approval.id`，用 `approval.get` 读取 `acceptance.version`。普通项目向 `approval.acceptance.approve` 提供待办 ID 和验收版本。子项目由办理人在 ERP 的“我的待办”中打开相应审批待办。 |
 
 收入登记及整票累计回款须提供有效 `bank_account_id`。收入登记支持成对填写 `transaction_reference` 和 `reference_scope`。预览、执行、回执和重放均遵守当前财务字段权限，隐藏字段返回空值，结果含 `field_access`。立项修改可显式传入 `company_id`，联系人须属于该公司。

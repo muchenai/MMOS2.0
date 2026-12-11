@@ -477,6 +477,18 @@ class CliQuotationDecisionOut(Schema):
     effective_actions: list[str] = Field(default_factory=list)
 
 
+class CliInheritedProjectFields(CliSparseProjection):
+    security_level: str | None = None
+    risk_level: str | None = None
+    main_project_name: str | None = None
+
+
+class CliApplicationInheritance(CliSparseProjection):
+    parent_id: int | None = None
+    parent_version: int | None = None
+    snapshot: CliInheritedProjectFields
+
+
 class CliInitiationApplicationOut(Schema):
     routing_mode: str = "LEGACY"
     quotation_policy_kind: str | None = None
@@ -504,7 +516,9 @@ class CliInitiationApplicationOut(Schema):
     project_type: str
     parent_id: int | None
     parent_version: int | None
-    inheritance_snapshot: CliApplicationSnapshot
+    inheritance_snapshot: CliApplicationInheritance | CliApplicationSnapshot = Field(
+        union_mode="left_to_right"
+    )
     quotation: CliApplicationQuotation | None
     can_approve: bool = False
     can_return: bool = False

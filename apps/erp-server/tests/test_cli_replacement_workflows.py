@@ -13,10 +13,12 @@ from tests.test_project_review import _actor
 from tests.test_quotation_signing import local_files as local_files
 from tests.test_quotation_signing import signing_quote, upload_signing
 
+from modules.annotation import services
 from modules.annotation.models import AcceptanceBillingRequest, BillingApplication, ProjectSigning
 from modules.annotation.models.settlement import SettlementInvoice, SettlementReceivable
-from modules.assistant.models import CommandExecution
+from modules.assistant.models import CommandExecution, CommandPlan
 from modules.assistant.services import command_specs
+from modules.integration.models import FileObject
 
 pytestmark = pytest.mark.django_db
 ROOT = "/api/v1/assistant"
@@ -55,15 +57,31 @@ def submit_application(client, pmo, rows):
     return application
 
 
-def execute_and_replay(client, browser, headers, command, params, *, result_id="id"):
+def request_plan(client, headers, command, params):
     body = {
         "command_id": command,
         "operation_revision": command_specs()[command].operation_revision,
         "params": params,
     }
-    plan = data(post(client, f"{ROOT}/plans", body, **headers))
-    assert data(confirm(browser, plan))["status"] == "CONFIRMED"
-    key = "verify-once"
+    return post(client, f"{ROOT}/plans", body, **headers)
+
+
+def execute_and_replay(
+    client,
+    browser,
+    headers,
+    command,
+    params,
+    *,
+    result_id="id",
+    key="verify-once",
+    expected_impact=None,
+):
+    plan = data(request_plan(client, headers, command, params))
+    confirmed = data(confirm(browser, plan))
+    assert confirmed["status"] == "CONFIRMED"
+    for field, expected in (expected_impact or {}).items():
+        assert confirmed["impact"][field] == expected
     first = data(execute(client, headers, plan, key))
     replay = data(execute(client, headers, plan, key))
     lookup = {"command_id": command, "idempotency_key": key}
@@ -128,6 +146,71 @@ def test_confirm_buyer_then_invoice_accepted_batches(client, settings, tmp_path)
     assert app.status == "INVOICED"
 
 
+@pytest.mark.parametrize(
+    "already_confirmed", [False, True], ids=["before-confirm", "before-execute"]
+)
+def test_changed_buyer_requires_a_new_plan(client, already_confirmed):
+    finance, _, project, _, rows = accepted_pair()
+    application = submit_application(client, finance, rows)
+    app = BillingApplication.objects.get(pk=application["id"])
+    original_snapshot = app.company_snapshot
+    command = "finance.billing-application.confirm-company"
+    headers = grant(client, finance, command)
+    company = project.company
+    params = {"application_id": app.pk, "version": app.version, "company_id": company.pk}
+    plan = data(request_plan(client, headers, command, params))
+    buyer = plan["impact"]["buyer"]
+    assert buyer["payment_terms_days"] == company.payment_terms_days
+    assert buyer["customer_full_name"] == company.full_name
+    assert buyer["taxpayer_id"] == company.taxpayer_id
+    if already_confirmed:
+        assert data(confirm(finance, plan))["impact"]["buyer"] == buyer
+
+    editor = _actor("CLI-COMPANY-EDITOR", admin=True)
+    actor = get_user_model().objects.get(pk=editor.session["_auth_user_id"])
+    new_terms = 45 if company.payment_terms_days != 45 else 30
+    services.save_customer_company(
+        actor, {"version": company.version, "payment_terms_days": new_terms}, company_id=company.pk
+    )
+    response = (
+        execute(client, headers, plan, "stale-buyer")
+        if already_confirmed
+        else confirm(finance, plan)
+    )
+    assert response.status_code == 409 and response.json()["error"]["code"] == "PLAN_STALE"
+    assert bool(CommandPlan.objects.get(pk=plan["id"]).confirmed_at) is already_confirmed
+    app.refresh_from_db()
+    assert app.version == application["version"] and app.company_snapshot == original_snapshot
+    assert not app.company_confirmed and not app.history.filter(action="COMPANY_CONFIRMED").exists()
+    assert not CommandExecution.objects.filter(command_id=command).exists()
+    fresh = data(request_plan(client, headers, command, params))
+    assert fresh["impact"]["buyer"]["payment_terms_days"] == new_terms
+
+
+@pytest.mark.parametrize(
+    "command", ["finance.billing-application.complete-zero", "billing-application.invoice.create"]
+)
+def test_positive_application_needs_buyer_before_invoicing_and_cannot_close_as_zero(
+    client, settings, tmp_path, command
+):
+    finance, _, project, _, rows = accepted_pair()
+    app = submit_application(client, finance, rows)
+    params = {"application_id": app["id"], "version": app["version"]}
+    if command == "finance.billing-application.complete-zero":
+        params["reason"] = "核对是否需要开票"
+    else:
+        actor = get_user_model().objects.get(pk=finance.session["_auth_user_id"])
+        params.update(
+            invoice_no="PENDING-BUYER",
+            issued_on="2026-10-20",
+            invoice_file_id=invoice_file(actor, project, settings, tmp_path),
+        )
+    response = request_plan(client, grant(client, finance, command), command, params)
+    assert response.status_code == 409, response.content
+    assert not CommandPlan.objects.filter(command_id=command).exists()
+    assert not SettlementInvoice.objects.exists()
+
+
 def test_complete_all_zero_application_without_an_invoice(client):
     pmo, pm, _, row, _ = setup_v2(amount="0.00")
     submitted = action(pm, row, "submit")
@@ -182,3 +265,49 @@ def test_project_signing_binds_proof_and_records_one_revision(client):
     assert signing.state == saved["state"] == "CONFIRMED"
     assert signing.signing_file_id == file_id and signing.version == current["version"] + 1
     assert signing.revisions.count() == 1
+
+
+@pytest.mark.parametrize(
+    "already_confirmed", [False, True], ids=["file-unavailable", "file-changed"]
+)
+def test_signing_plan_rechecks_file_before_confirm_and_execute(client, already_confirmed):
+    browser, _, project, _ = signing_quote()
+    command = "project.signing.update"
+    headers = grant(client, browser, command, "project.signing.get")
+    current = data(
+        post(
+            client,
+            f"{ROOT}/commands/project.signing.get/invoke",
+            {"params": {"project_id": project.pk}},
+            **headers,
+        )
+    )
+    file_id = upload_signing(browser, project.pk).json()["file_id"]
+    plan = data(
+        request_plan(
+            client,
+            headers,
+            command,
+            {
+                "project_id": project.pk,
+                "version": current["version"],
+                "signing_file_id": file_id,
+                "signing_confirmed_at": "2026-10-28T10:00:00+08:00",
+            },
+        )
+    )
+    if already_confirmed:
+        data(confirm(browser, plan))
+        FileObject.objects.filter(pk=file_id).update(original_name="修订签单.pdf")
+        response = execute(client, headers, plan, "changed-signing-file")
+        assert response.status_code == 409 and response.json()["error"]["code"] == "PLAN_STALE"
+    else:
+        FileObject.objects.filter(pk=file_id).delete()
+        assert confirm(browser, plan).status_code == 404
+        assert CommandPlan.objects.get(pk=plan["id"]).confirmed_at is None
+    signing = ProjectSigning.objects.get(project=project)
+    assert signing.state == "PENDING" and signing.version == current["version"]
+    assert (
+        not signing.revisions.exists()
+        and not CommandExecution.objects.filter(command_id=command).exists()
+    )

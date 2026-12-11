@@ -24,11 +24,36 @@ from .application_people import role_snapshots
 from .applications import _application_result
 from .pmo_initiation import (
     pmo_initiation_allowed,
-    require_pmo_initiator,
     require_subproject_assignment_scope,
     selected_pm,
 )
 from .subproject_fields import editable_snapshot
+
+
+def draft_initiator(actor, data, revision, *, saved_entry):
+    person = subproject_creator(actor, flow_revision=revision)
+    requested = data.get("initiation_entry")
+    if saved_entry is not None and requested is not None and requested != saved_entry:
+        raise HttpError(409, "立项入口不可更改")
+    pmo_allowed = pmo_initiation_allowed(actor)
+    entry = saved_entry or ("PMO" if pmo_allowed else requested or "PM")
+    if entry == "PMO":
+        if not pmo_allowed:
+            raise PermissionDenied
+    else:
+        if data.get("pm_id") not in {None, person.pk}:
+            raise PermissionDenied
+        if revision >= 7:
+            require_subproject_assignment_scope(actor, person.pk, quotation=False)
+            if data.get("quotation") is not None:
+                raise PermissionDenied("最终报价由有权限的 PMO 确认")
+    return person, entry
+
+
+def assigned_subproject_pm(actor, pm_id, *, quotation, lock):
+    person = selected_pm(pm_id, lock=lock)
+    require_subproject_assignment_scope(actor, person.pk, quotation=quotation)
+    return person
 
 
 @transaction.atomic
@@ -43,22 +68,13 @@ def save_subproject_application(actor, data):
             ProjectInitiationRequest, pk=payload["application_id"], project_type="SUBPROJECT"
         )
     revision = existing.flow_revision if existing else new_flow_revision()
-    person = subproject_creator(actor, flow_revision=revision)
-    pmo_allowed = pmo_initiation_allowed(actor)
-    pmo_entry = payload["initiation_entry"] == "PMO" or pmo_allowed
-    if existing and revision >= 7:
-        saved_entry = existing.details.get("initiation_entry") or "PM"
-        if "initiation_entry" in data and payload["initiation_entry"] != saved_entry:
-            raise HttpError(409, "立项入口不可更改")
-        pmo_entry = saved_entry == "PMO"
-    if pmo_entry:
-        require_pmo_initiator(actor)
-    elif payload.get("pm_id") not in {None, person.pk}:
-        raise PermissionDenied
-    if revision >= 7 and not pmo_entry:
-        require_subproject_assignment_scope(actor, person.pk, quotation=False)
-    if revision >= 7 and not pmo_entry and payload.get("quotation") is not None:
-        raise PermissionDenied("最终报价由有权限的 PMO 确认")
+    saved_entry = (
+        (existing.details.get("initiation_entry") or "PM") if existing and revision >= 7 else None
+    )
+    person, effective_entry = draft_initiator(
+        actor, {key: payload[key] for key in data}, revision, saved_entry=saved_entry
+    )
+    pmo_entry = effective_entry == "PMO"
     # exclude_unset preserves explicitly entered name/quote when parent changes.
     provided = set(data)
     canonical = json.loads(json.dumps(data, cls=DjangoJSONEncoder))
@@ -87,13 +103,10 @@ def save_subproject_application(actor, data):
     parent = parent_for_inheritance(payload["parent_id"], lock=True)
     require_subproject_parent(parent, person_id=person.pk, pmo_entry=pmo_entry)
     if application:
-        effective_entry = "PMO" if pmo_entry else "PM"
         saved_entry = application.details.get("initiation_entry") or "PM"
         if saved_entry != "PMO" and revision < 7:
             raise PermissionDenied("旧 PM 子项目草稿仅可查看或撤回，请由 PMO 新建申请")
-        if saved_entry != effective_entry and not (
-            revision < 7 and pmo_allowed and saved_entry == "PM" and effective_entry == "PMO"
-        ):
+        if saved_entry != effective_entry:
             raise HttpError(409, "立项入口不可更改")
         entry = application.details["entry_source"]
         fixed = application.details.get("entry_parent_id")
@@ -136,16 +149,15 @@ def save_subproject_application(actor, data):
     ):
         raise HttpError(409, "主项目资料已更新，请刷新继承预览后重试")
     assigned = (
-        selected_pm(
-            payload.get("pm_id") or (application.responsible_pm_id if application else None)
+        assigned_subproject_pm(
+            actor,
+            payload.get("pm_id") or (application.responsible_pm_id if application else None),
+            quotation=revision < 7 or payload.get("quotation") is not None,
+            lock=True,
         )
         if pmo_entry
         else person
     )
-    if pmo_entry:
-        require_subproject_assignment_scope(
-            actor, assigned.pk, quotation=revision < 7 or payload.get("quotation") is not None
-        )
     if application is None:
         application = ProjectInitiationRequest(
             project_type="SUBPROJECT",
@@ -158,7 +170,7 @@ def save_subproject_application(actor, data):
             details={
                 "entry_source": entry,
                 "entry_parent_id": fixed,
-                "initiation_entry": "PMO" if pmo_entry else "PM",
+                "initiation_entry": effective_entry,
             },
         )
     else:

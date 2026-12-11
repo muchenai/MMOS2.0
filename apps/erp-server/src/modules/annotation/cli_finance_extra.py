@@ -1798,17 +1798,18 @@ def _cash_entry_snapshot(entry_id: int, *, lock: bool = False):
 
 
 def _authorize_billing_plan(actor, command_id, params, members, *, shows_amount):
-    from .use_cases.billing_application_company import CONFIRM_FIELDS
+    from .use_cases.billing_application_company import require_confirmation_access
     from .use_cases.billing_applications import require_application_access
     from .use_cases.finance_projection import require_payload
 
     require_application_access(actor, members, finance=True)
+    if command_id == "finance.billing-application.confirm-company":
+        require_confirmation_access(actor, members)
+        return
     require_application_access(actor, members, operation="annotation.create_settlement_invoice")
     owners = {member.batch.project.pm_id for member in members}
     fields = ("amount",) if shows_amount else ()
-    if command_id == "finance.billing-application.confirm-company":
-        fields = CONFIRM_FIELDS
-    elif command_id == "billing-application.invoice.create":
+    if command_id == "billing-application.invoice.create":
         require_payload(actor, "invoice", params, owners=owners, protocol=("application_id",))
     else:
         require_payload(actor, "invoice", {"reason": params["reason"]}, owners=owners)
@@ -1857,21 +1858,6 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
         _authorize_billing_plan(actor, command_id, canonical, members, shows_amount=shows_amount)
         if app.version != canonical["version"] or app.status != "SUBMITTED":
             raise HttpError(409, "开票申请已变化、退回或已处理，请刷新")
-        if command_id == "billing-application.invoice.create":
-            if app.total_amount <= 0:
-                raise HttpError(422, "零金额申请请确认无需开票")
-            if app.invoices.filter(status="ISSUED").exists():
-                raise HttpError(409, "该申请已登记有效发票")
-            if not members:
-                raise HttpError(409, "开票申请缺少有效验收分项")
-            project_id = members[0].batch.project_id
-            file_binding = inspect_file_reference(
-                actor,
-                canonical["invoice_file_id"],
-                project_id=project_id,
-                purpose="INVOICE",
-                lock=lock,
-            )
         state = {
             "application_id": app.pk,
             "version": app.version,
@@ -1883,8 +1869,6 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
                 {"batch_id": m.batch_id, "target_amount": str(m.target_amount)} for m in members
             ],
         }
-        if command_id == "billing-application.invoice.create":
-            state["invoice_file"] = file_binding
         impact = {
             "action": command_id,
             "application_id": app.pk,
@@ -1893,6 +1877,25 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
             "member_count": len(members),
             **{k: v for k, v in canonical.items() if k not in {"application_id", "version"}},
         }
+        if command_id == "finance.billing-application.confirm-company":
+            from .use_cases.billing_application_company import buyer_for_confirmation, buyer_values
+
+            _, snapshot = buyer_for_confirmation(app, canonical["company_id"], lock=lock)
+            state["selected_company"] = snapshot
+            impact["buyer"] = buyer_values(snapshot)
+        elif command_id == "finance.billing-application.complete-zero":
+            billing_applications.validate_zero_application(app, members)
+        elif command_id == "billing-application.invoice.create":
+            from .use_cases.billing_application_invoices import validate_invoice_application
+
+            validate_invoice_application(app, members, canonical["version"])
+            state["invoice_file"] = inspect_file_reference(
+                actor,
+                canonical["invoice_file_id"],
+                project_id=members[0].batch.project_id,
+                purpose="INVOICE",
+                lock=lock,
+            )
         return SensitivePreview(
             canonical,
             {"application_id": app.pk, "version": app.version, "facts_digest": facts_digest(state)},

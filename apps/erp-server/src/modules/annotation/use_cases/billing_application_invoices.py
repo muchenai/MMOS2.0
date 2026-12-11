@@ -62,16 +62,14 @@ def _locked_input(actor, data, payload):
     return application, members, context
 
 
-def _ready(application, members, payload):
+def validate_invoice_application(application, members, version):
     from .billing_applications import validate_application_targets
 
-    if application.version != payload["version"] or application.status != "SUBMITTED":
+    if application.version != version or application.status != "SUBMITTED":
         raise HttpError(409, "开票申请已变化、退回或已处理，请刷新")
-    validate_application_targets(application, members)
     if application.total_amount <= 0:
         raise HttpError(422, "零金额申请请确认无需开票")
-    if application.invoices.filter(status="ISSUED").exists():
-        raise HttpError(409, "该申请已登记有效发票")
+    validate_application_targets(application, members)
 
 
 def create_billing_application_invoice(actor, data):
@@ -85,7 +83,7 @@ def create_billing_application_invoice(actor, data):
         replay = _replay(SettlementInvoice, actor, payload)
         if replay:
             return _invoice_write_result(actor, replay, finance_context=context)
-        _ready(application, members, payload)
+        validate_invoice_application(application, members, payload["version"])
         project_id = members[0].batch.project_id
     prepared = prepare_file_reference(
         actor, payload["invoice_file_id"], project_id=project_id, purpose="INVOICE"
@@ -110,7 +108,7 @@ def _create(actor, data, *, prepared):
     replay = _replay(SettlementInvoice, actor, payload)
     if replay:
         return _invoice_write_result(actor, replay, finance_context=context)
-    _ready(application, members, payload)
+    validate_invoice_application(application, members, payload["version"])
     if SettlementInvoice.objects.filter(invoice_no=payload["invoice_no"]).exists():
         raise HttpError(409, "发票号码已登记")
     file = validate_file_reference(

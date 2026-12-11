@@ -237,6 +237,31 @@ def test_nested_cli_contract_has_no_open_json_objects(name):
     check(schema)
 
 
+@pytest.mark.parametrize(
+    ("stored", "expected"),
+    [
+        ({}, {}),
+        ({"project_name": "旧草稿", "parent_id": 4}, {"project_name": "旧草稿", "parent_id": 4}),
+        (
+            {
+                "parent_id": 4,
+                "parent_version": 2,
+                "snapshot": {"security_level": "L2", "unit_price": "12.50"},
+            },
+            {"parent_id": 4, "parent_version": 2, "snapshot": {"security_level": "L2"}},
+        ),
+    ],
+)
+def test_application_inheritance_projects_stored_shapes(stored, expected):
+    from pydantic import TypeAdapter
+
+    from modules.annotation.cli_schemas import CliInitiationApplicationOut
+
+    field = CliInitiationApplicationOut.model_fields["inheritance_snapshot"]
+    inherited = TypeAdapter(field.rebuild_annotation()).validate_python(stored)
+    assert inherited.model_dump(mode="json") == expected
+
+
 def test_application_nested_whitelist_preserves_business_fields_and_missing_values():
     from modules.annotation.cli_schemas import CliApplicationSnapshot
 

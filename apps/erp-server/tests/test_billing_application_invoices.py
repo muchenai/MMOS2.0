@@ -237,13 +237,49 @@ def test_reversal_retains_original_composition_and_returns_to_pmo(billing_scenar
     )
 
 
+def finance_plan_actor(settings):
+    from tests.finance_test_helpers import grant_finance
+    from tests.granular_helpers import grant_operation
+    from tests.granular_settlement_helpers import create_settlement_context
+
+    ctx = create_settlement_context(settings, suffix="finance-plan-fields")
+    grant_finance(ctx.person, "invoice")
+    for operation in ("annotation.view_settlement_invoice", "annotation.create_settlement_invoice"):
+        grant_operation(ctx.person, operation)
+    return ctx
+
+
+def test_existing_buyer_plan_requires_current_taxpayer_field_access(billing_scenario, settings):
+    from django.core.exceptions import PermissionDenied
+
+    from modules.annotation import services
+    from modules.iam.finance_field_catalog import FINANCE_FIELDS
+    from modules.iam.models import PermissionScope
+
+    _, _, app, _ = billing_scenario
+    ctx = finance_plan_actor(settings)
+    command = "finance.billing-application.confirm-company"
+    params = {
+        "application_id": app["id"],
+        "version": app["version"],
+        "company_id": app["company_id"],
+    }
+    preview = services.cli_sensitive_preview(ctx.actor, command, params)
+    assert preview.impact["buyer"]["taxpayer_id"]
+    code = FINANCE_FIELDS["invoice"]["taxpayer_id"].code("view").split(".", 1)[1]
+    PermissionScope.objects.get(person=ctx.person, permission__codename=code).delete()
+    with pytest.raises(PermissionDenied):
+        services.cli_sensitive_authorize_plan(
+            ctx.actor, command, params, preview.bindings, preview.impact
+        )
+    with pytest.raises(PermissionDenied):
+        services.cli_sensitive_preview(ctx.actor, command, params)
+
+
 def test_invoice_requires_readable_amount_even_if_other_invoice_fields_editable(
     billing_scenario, settings
 ):
     from django.core.exceptions import PermissionDenied
-    from tests.finance_test_helpers import grant_finance
-    from tests.granular_helpers import grant_operation
-    from tests.granular_settlement_helpers import create_settlement_context
 
     from modules.annotation import services
     from modules.annotation.models.settlement import SettlementInvoice
@@ -251,10 +287,7 @@ def test_invoice_requires_readable_amount_even_if_other_invoice_fields_editable(
     from modules.iam.models import PermissionScope
 
     _, _, _, payload = billing_scenario
-    ctx = create_settlement_context(settings, suffix="hidden-invoice-amount")
-    grant_finance(ctx.person, "invoice")
-    for operation in ("annotation.view_settlement_invoice", "annotation.create_settlement_invoice"):
-        grant_operation(ctx.person, operation)
+    ctx = finance_plan_actor(settings)
     command = "billing-application.invoice.create"
     params = {key: value for key, value in payload.items() if key != "idempotency_key"}
     preview = services.cli_sensitive_preview(ctx.actor, command, params)
