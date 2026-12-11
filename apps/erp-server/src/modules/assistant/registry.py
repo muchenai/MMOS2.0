@@ -232,6 +232,15 @@ def validate_registry_integrity() -> None:
             raise ValueError(f"Unknown group {spec.resolved_group!r} for {command_id}")
         if spec.risk not in {"read", "write"}:
             raise ValueError(f"Unsupported risk {spec.risk!r} for {command_id}")
+        if spec.replacement_commands:
+            if spec.availability != "not_enabled":
+                raise ValueError(f"Only disabled commands may declare replacements: {command_id}")
+            targets = spec.replacement_commands
+            if len(set(targets)) != len(targets) or any(
+                target not in specs or specs[target].availability != "available"
+                for target in targets
+            ):
+                raise ValueError(f"Duplicate, missing or disabled replacement for {command_id}")
         if spec.transport not in VALID_TRANSPORTS:
             raise ValueError(f"Unsupported transport {spec.transport!r} for {command_id}")
         if spec.async_mode not in VALID_ASYNC_MODES:

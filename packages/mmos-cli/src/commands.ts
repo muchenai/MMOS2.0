@@ -70,6 +70,7 @@ export interface CommandSpec {
   confirmation_mode?: string;
   reason?: string | null;
   reason_code?: string | null;
+  replacement_commands?: string[];
   transport?: string;
   async_mode?: string;
   binary_spec?: { file_field?: string; max_bytes?: number; file_optional?: boolean } | null;
@@ -94,6 +95,40 @@ export function commandSpec(id: string): CommandSpec {
   if (!spec) throw new CliError('UNKNOWN_COMMAND', 2, 'Use schema to list available operation IDs');
   return spec;
 }
+function hasReplacements(spec: CommandSpec): spec is CommandSpec & { replacement_commands: string[] } {
+  return spec.availability === 'not_enabled' && Boolean(spec.replacement_commands?.length);
+}
+
+export function disabledHint(spec: CommandSpec): string {
+  const reason = `${spec.reason_code}: ${spec.reason}`;
+  return hasReplacements(spec)
+    ? `${reason} 正式入口：${spec.replacement_commands.join('、')}。查看新参数：mmos-cli schema ${spec.command_id} --replacements`
+    : reason;
+}
+
+export function replacementGuide(specs: CommandSpec[]) {
+  const items = [];
+  for (const spec of specs) {
+    if (!hasReplacements(spec)) continue;
+    const replacements = spec.replacement_commands.map(id => {
+      const target = commandSpec(id);
+      return {
+        command_id: id,
+        cli_path: target.cli_path.join(' '),
+        title_zh: target.title_zh,
+        risk: target.risk,
+        scope: target.scope,
+        confirmation_mode: target.confirmation_mode,
+        idempotency_mode: target.idempotency_mode,
+        required: target.input_schema.required ?? [],
+        schema_command: `mmos-cli schema ${id}`,
+      };
+    });
+    items.push({ command_id: spec.command_id, reason_code: spec.reason_code, reason: spec.reason, replacements });
+  }
+  return { count: items.length, items };
+}
+
 export function isDownloadSpec(spec: CommandSpec): boolean {
   return spec.transport === 'download' || spec.transport === 'export' || spec.command_id === 'file.download';
 }
@@ -123,7 +158,7 @@ export function expandRequestedScopes(requested?: string[]): string[] {
   if (!expanded.length) throw new CliError('INVALID_SCOPE');
   return [...new Set(expanded)];
 }
-export function filterManifest(options: { domain?: string; search?: string; list?: boolean }) {
+export function filterManifest(options: { domain?: string; search?: string; list?: boolean; replacements?: boolean }) {
   const domain = options.domain?.trim().toLowerCase();
   const search = options.search?.trim().toLowerCase();
   const filtered = manifest.commands.filter(spec => {
@@ -134,6 +169,7 @@ export function filterManifest(options: { domain?: string; search?: string; list
     }
     return true;
   });
+  if (options.replacements) return replacementGuide(filtered);
   if (options.list) {
     return {
       contract_version: manifest.contract_version,
@@ -282,6 +318,7 @@ type FlagKind = 'boolean' | 'value' | 'schema-boolean';
 const globalFlags = ['profile', 'json', 'format', 'help', 'version'];
 const globalValueFlags = new Set(['profile', 'format']);
 const globalBooleanFlags = new Set(['json', 'help']);
+const operationKeyPattern = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
 
 function extractLeadingPath(argv: string[]): { path: string[]; hasHelp: boolean; hasTopLevelVersion: boolean } {
   const path: string[] = [];
@@ -349,6 +386,7 @@ function buildFlagKinds(path: string[], spec?: CommandSpec): Map<string, FlagKin
     kinds.set('domain', 'value');
     kinds.set('search', 'value');
     kinds.set('list', 'boolean');
+    kinds.set('replacements', 'boolean');
   } else if (path[0] === 'capabilities' || key === 'scopes list') {
     kinds.set('domain', 'value');
   } else if (key === 'project +brief' || key === 'customer +brief' || key === 'hr +person-brief') {
@@ -426,6 +464,11 @@ export function parseCommand(argv: string[]): Parsed {
     if (cmdId) spec = commandSpec(cmdId);
   } else {
     spec = manifest.commands.find(command => command.cli_path.join(' ') === initialPath.join(' '));
+  }
+
+  // 仅迁移提示：不读取旧 payload，不把旧授权、参数或幂等键转交给新入口。
+  if (spec && hasReplacements(spec)) {
+    throw new CliError('COMMAND_NOT_ENABLED', 5, disabledHint(spec));
   }
 
   // Stage 2: strictly parse argv using only global + matched command flags.
@@ -557,7 +600,7 @@ export function parseCommand(argv: string[]): Parsed {
       }
     } else if (key === 'work +today' && path.length === 2) { /* no arguments */ }
     else if (path[0] === 'schema' && path.length <= 2) {
-      allowed = ['domain', 'search', 'list'];
+      allowed = ['domain', 'search', 'list', 'replacements'];
       if (path[1]) commandSpec(path[1]);
     }
     else if (path[0] === 'capabilities' && path.length === 1) { allowed = ['domain']; }
@@ -575,7 +618,7 @@ export function parseCommand(argv: string[]): Parsed {
     else if (['operation get', 'operation execute'].includes(key) && path.length === 2) {
       allowed = key === 'operation get' ? ['id'] : ['id', 'idempotency-key'];
       if (typeof flags.id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(flags.id)) throw new CliError('INVALID_PARAMETER');
-      if (key === 'operation execute' && (typeof flags['idempotency-key'] !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(flags['idempotency-key']))) throw new CliError('INVALID_IDEMPOTENCY_KEY');
+      if (key === 'operation execute' && (typeof flags['idempotency-key'] !== 'string' || !operationKeyPattern.test(flags['idempotency-key']))) throw new CliError('INVALID_IDEMPOTENCY_KEY');
     }
     else if (key === 'approval review' && path.length === 2) {
       allowed = ['task-id', 'decision', 'version', 'reason', 'period-start', 'period-end'];
@@ -588,9 +631,15 @@ export function parseCommand(argv: string[]): Parsed {
     }
     else if (key === 'operation result' && path.length === 2) {
       allowed = ['command-id', 'idempotency-key'];
-      if (typeof flags['command-id'] !== 'string' || commandSpec(flags['command-id']).risk !== 'write' || typeof flags['idempotency-key'] !== 'string') throw new CliError('MISSING_PARAMETER');
+      const receiptKey = flags['idempotency-key'];
+      if (typeof flags['command-id'] !== 'string' || typeof receiptKey !== 'string') throw new CliError('MISSING_PARAMETER');
       const resultSpec = commandSpec(flags['command-id']);
-      if (!resultSpec.idempotency_key_schema || !matchesField(resultSpec.idempotency_key_schema, flags['idempotency-key'], resultSpec.input_schema)) throw new CliError('INVALID_IDEMPOTENCY_KEY');
+      if (resultSpec.risk !== 'write') throw new CliError('MISSING_PARAMETER');
+      // 迁移后可能只保留命令标识。历史回执仍按服务端的原命令和原键查询。
+      const validKey = resultSpec.idempotency_key_schema
+        ? matchesField(resultSpec.idempotency_key_schema, receiptKey, resultSpec.input_schema)
+        : hasReplacements(resultSpec) && operationKeyPattern.test(receiptKey);
+      if (!validKey) throw new CliError('INVALID_IDEMPOTENCY_KEY');
     }
     else if (key === 'auth wait' && path.length === 2) allowed = ['request-id'];
     else if (['auth status', 'auth logout', 'skills list'].includes(key) && path.length === 2) { /* no arguments */ }

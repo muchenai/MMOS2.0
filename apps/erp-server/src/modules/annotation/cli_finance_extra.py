@@ -1371,7 +1371,8 @@ _RETIRED_SPECS: tuple[OperationSpec, ...] = (
         availability="not_enabled",
         confirmation_mode="session",
         reason_code="BANK_ACCOUNT_OPENING_REQUIRED",
-        reason="旧总账只读，请使用 bank-account.opening 在银行账户确认账户期初",
+        reason="选定银行账户和版本，以 bank-account.opening 创建计划预览；仅查看时不要确认或执行。",
+        replacement_commands=("bank-account.opening",),
     ),
     OperationSpec(
         command_id="cash-balance.opening.confirm",
@@ -1387,7 +1388,8 @@ _RETIRED_SPECS: tuple[OperationSpec, ...] = (
         availability="not_enabled",
         confirmation_mode="session",
         reason_code="BANK_ACCOUNT_OPENING_REQUIRED",
-        reason="旧总账只读，请使用 bank-account.opening 在银行账户确认账户期初",
+        reason="旧总账只读；请选定银行账户，按账户当前版本、期初日期、金额和凭据确认。",
+        replacement_commands=("bank-account.opening",),
     ),
     OperationSpec(
         command_id="cash-balance.reconciliations.create",
@@ -1403,7 +1405,8 @@ _RETIRED_SPECS: tuple[OperationSpec, ...] = (
         availability="not_enabled",
         confirmation_mode="session",
         reason_code="BANK_ACCOUNT_RECONCILE_REQUIRED",
-        reason="旧总账只读，请使用 bank-account.reconciliations.create 按银行账户核对",
+        reason="旧总账只读；按具体银行账户、对账日期、实际余额及账户当前版本登记余额核对。",
+        replacement_commands=("bank-account.reconciliations.create",),
     ),
     OperationSpec(
         command_id="cash-journal.update",
@@ -1419,7 +1422,11 @@ _RETIRED_SPECS: tuple[OperationSpec, ...] = (
         availability="not_enabled",
         confirmation_mode="session",
         reason_code="CASH_CORRECTION_REQUIRED",
-        reason="不开放日记账整行更改，请使用 cash-journal.correct 办理业务更正",
+        reason=(
+            "不开放整行覆盖；按原流水 entry_id、当前版本、原因和凭据办理更正，"
+            "需替换时明确提供 replacement。"
+        ),
+        replacement_commands=("cash-journal.correct",),
     ),
     OperationSpec(
         command_id="cash-journal.void",
@@ -1435,7 +1442,11 @@ _RETIRED_SPECS: tuple[OperationSpec, ...] = (
         availability="not_enabled",
         confirmation_mode="session",
         reason_code="CASH_CORRECTION_REQUIRED",
-        reason="不开放日记账独立作废，请使用 cash-journal.correct 办理业务更正",
+        reason=(
+            "不开放独立作废；按原流水 entry_id 和当前版本提交带原因及凭据的更正，"
+            "不要另建一笔反向流水。"
+        ),
+        replacement_commands=("cash-journal.correct",),
     ),
 )
 

@@ -80,7 +80,7 @@ def invoke(request, command_id, params, operation_revision, idempotency_key=None
     if spec.scope not in request.auth.scopes:
         raise CliError("SCOPE_DENIED", 403)
     if spec.availability != "available":
-        raise CliError("COMMAND_NOT_ENABLED", 409, hint=spec.reason or "命令未开放")
+        raise CliError("COMMAND_NOT_ENABLED", 409, hint=spec.unavailable_hint)
     if spec.confirmation_mode == "session":
         raise CliError("CONFIRMATION_REQUIRED", 409)
     if operation_revision is None and spec.risk == "read":
@@ -188,7 +188,7 @@ def download_command(request, command_id, params, operation_revision=None):
     if spec.scope not in request.auth.scopes:
         raise CliError("SCOPE_DENIED", 403)
     if spec.availability != "available":
-        raise CliError("COMMAND_NOT_ENABLED", 409, hint=spec.reason or "命令未开放")
+        raise CliError("COMMAND_NOT_ENABLED", 409, hint=spec.unavailable_hint)
     if spec.confirmation_mode == "session":
         raise CliError("CONFIRMATION_REQUIRED", 409)
     if spec.transport not in {"download", "export"}:
@@ -315,7 +315,7 @@ def upload_command(
     if spec.scope not in request.auth.scopes:
         raise CliError("SCOPE_DENIED", 403)
     if spec.availability != "available":
-        raise CliError("COMMAND_NOT_ENABLED", 409, hint=spec.reason or "命令未开放")
+        raise CliError("COMMAND_NOT_ENABLED", 409, hint=spec.unavailable_hint)
     if spec.transport != "multipart":
         raise CliError("INVALID_PARAMS", 422)
     if spec.confirmation_mode == "session":

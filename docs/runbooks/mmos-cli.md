@@ -102,7 +102,18 @@ mmos-cli file upload-result --idempotency-key upload-001
 
 ### 合并新版财务流程后的能力
 
-四项旧开票入口 `settlement.invoice.create`、`settlement.group-invoice.create`、`settlement.billing-request.complete-zero` 和 `settlement.group.complete-zero` 保留可发现元数据，状态为 `not_enabled`，原因码为 `BILLING_APPLICATION_REQUIRED`。请在 ERP 中通过 PMO 开票申请办理。
+四项旧开票入口 `settlement.invoice.create`、`settlement.group-invoice.create`、`settlement.billing-request.complete-zero` 和 `settlement.group.complete-zero` 保留可发现元数据，状态为 `not_enabled`，原因码为 `BILLING_APPLICATION_REQUIRED`。已有 PMO 申请时先核对申请 ID 和版本，勿再创建申请。正金额用 `billing-application.invoice.create` 登记发票，零金额用 `finance.billing-application.complete-zero` 办结。
+
+### 查询旧命令的正式入口
+
+```powershell
+mmos-cli schema --replacements                               # 全部 15 项，不联网
+mmos-cli schema --domain settlement --replacements           # 仅项目财务与结算组
+mmos-cli schema settlement.receipt.create --replacements     # 区分实际收入和发票累计回款
+mmos-cli schema settlement.invoice.register-receipt          # 查看选定入口的完整参数契约
+```
+
+迁移结果给出正式命令的用途、scope、幂等要求和确认方式。`required` 来自目标输入契约的顶层必填字段，办理时还要满足账户、金额等业务条件。按旧命令的 `reason` 选择适用步骤。若旧请求结果未知，先用原命令和原幂等键查回执。迁移清单覆盖 15 条业务入口，其余 9 条用于本地样本或尚无对应的业务操作。
 
 收入登记及整票累计回款须提供有效 `bank_account_id`。收入登记支持成对填写 `transaction_reference` 和 `reference_scope`。预览、执行、回执和重放均遵守当前财务字段权限，隐藏字段返回空值，结果含 `field_access`。立项修改可显式传入 `company_id`，联系人须属于该公司。
 
@@ -112,12 +123,12 @@ mmos-cli file upload-result --idempotency-key upload-001
 
 | 业务域 | 命令数（可用 / 停用） | 代表能力 |
 | --- | --- | --- |
-| `annotation` | 364（351 / 13） | 项目经营全流程、子项目、人员调配、产出收集、PM 月度出勤、兼职结算、经营看板与周报、开票申请、资金日记账、银行流水导入、报销冲抵借款、客户 CRM |
+| `annotation` | 364（348 / 16） | 项目经营全流程、子项目、人员调配、产出收集、PM 月度出勤、兼职结算、经营看板与周报、开票申请、资金日记账、银行流水导入、报销冲抵借款、客户 CRM |
 | `approval` | 36（36 / 0） | 待办查询、9 类固定审批类型 Session 确认审批、路由策略、改派与报价审批策略 |
 | `organization` | 30（30 / 0） | 公司/部门/岗位/工作地点/年度节假日与同步策略 |
 | `payroll` | 13（13 / 0） | 全局分级成本标准、岗位成本维护、批处理预览与应用、CSV 上传导入 |
-| `hr` | 130（130 / 0） | 招聘需求、候选人、项目培训与签退、入职准备/建档/异常/材料与更正、入职/历史合同与续签、花名册/看板/调岗/考勤/异动/全量飞书同步 |
-| `integration` | 93（92 / 1） | 运行状态、受控文件、合同/候选人同步、财务审批、项目群、项目激励、飞书通讯录/身份关联/人事审批/外出审批 |
+| `hr` | 130（125 / 5） | 招聘需求、候选人、项目培训与签退、入职准备/建档/异常/材料与更正、入职/历史合同与续签、花名册/看板/调岗/考勤/异动/全量飞书同步 |
+| `integration` | 93（90 / 3） | 运行状态、受控文件、合同/候选人同步、财务审批、项目群、项目激励、飞书通讯录/身份关联/人事审批/外出审批 |
 | `iam` | 15（15 / 0） | 细粒度权限配置查询/预览/诊断/发布、登录账号与人员关联 |
 | `audit` | 1（1 / 0） | 安全审计事件日志查询 |
 

@@ -26190,8 +26190,12 @@
         "type": "object"
       },
       "pagination_mode": "none",
-      "reason": "请通过 PMO 开票申请办理",
+      "reason": "有 PMO 申请时沿用，缺少时由 PMO 提交；财务按全零申请的 application_id、当前版本和原因办结。请从申请读取 ID。",
       "reason_code": "BILLING_APPLICATION_REQUIRED",
+      "replacement_commands": [
+        "billing-application.create",
+        "finance.billing-application.complete-zero"
+      ],
       "risk": "write",
       "scope": "settlement:billing-request:complete-zero",
       "title_zh": "完成单项零额开票"
@@ -26517,8 +26521,12 @@
         "type": "object"
       },
       "pagination_mode": "none",
-      "reason": "旧回款登记已停用，请使用 settlement.income.create 或 settlement.invoice.register-receipt，资金流水使用 cash_entry_id",
+      "reason": "新增一笔实际收入用 settlement.income.create，填写 income 和应收分配明细；按发票登记已收总额用 settlement.invoice.register-receipt，cumulative_amount 为累计值。两种办理方式都需要有效的 bank_account_id，同一笔到账只选一种。",
       "reason_code": "LEGACY_RECEIPT_REPLACED",
+      "replacement_commands": [
+        "settlement.income.create",
+        "settlement.invoice.register-receipt"
+      ],
       "risk": "write",
       "scope": "settlement:receipt:create",
       "title_zh": "旧回款登记（已停用）"
@@ -26553,8 +26561,11 @@
         "type": "object"
       },
       "pagination_mode": "none",
-      "reason": "旧回款分配已停用，请使用 settlement.income.allocate 并提供 cash_entry_id",
+      "reason": "旧回款分配已停用，请使用 settlement.income.allocate 并提供 cash_entry_id 和当前版本。",
       "reason_code": "LEGACY_RECEIPT_REPLACED",
+      "replacement_commands": [
+        "settlement.income.allocate"
+      ],
       "risk": "write",
       "scope": "settlement:receipt:allocate",
       "title_zh": "旧回款分配（已停用）"
@@ -27578,8 +27589,13 @@
         "type": "object"
       },
       "pagination_mode": "none",
-      "reason": "请通过 PMO 开票申请办理",
+      "reason": "已有 PMO 申请时沿用，缺少时由 PMO 提交。财务按正金额申请确认客户公司、登记发票。",
       "reason_code": "BILLING_APPLICATION_REQUIRED",
+      "replacement_commands": [
+        "billing-application.create",
+        "finance.billing-application.confirm-company",
+        "billing-application.invoice.create"
+      ],
       "risk": "write",
       "scope": "settlement:invoice:create",
       "title_zh": "创建旧版项目发票"
@@ -28583,8 +28599,13 @@
         "type": "object"
       },
       "pagination_mode": "none",
-      "reason": "请通过 PMO 开票申请办理",
+      "reason": "已有 PMO 申请时沿用，缺少时由 PMO 提交。财务按正金额申请确认客户公司、登记发票。",
       "reason_code": "BILLING_APPLICATION_REQUIRED",
+      "replacement_commands": [
+        "billing-application.create",
+        "finance.billing-application.confirm-company",
+        "billing-application.invoice.create"
+      ],
       "risk": "write",
       "scope": "settlement:group-invoice:create",
       "title_zh": "创建验收组发票"
@@ -30909,8 +30930,12 @@
         "type": "object"
       },
       "pagination_mode": "none",
-      "reason": "请通过 PMO 开票申请办理",
+      "reason": "有 PMO 申请时沿用；缺少时由 PMO 提交。财务按全零申请办结，请核对申请 ID。",
       "reason_code": "BILLING_APPLICATION_REQUIRED",
+      "replacement_commands": [
+        "billing-application.create",
+        "finance.billing-application.complete-zero"
+      ],
       "risk": "write",
       "scope": "settlement:group:complete-zero",
       "title_zh": "完成全组零额开票"
@@ -67703,8 +67728,15 @@
         "type": "object"
       },
       "pagination_mode": "none",
-      "reason": "该接口已在ERP领域下线，请改用新版立项申请与直立项流程",
+      "reason": "第 7 版及以后的普通项目由 PM 承接需求、提交立项申请，再由审批人按待办审批。只有早期流程支持 PMO 代发起；已有申请请按其版本和可用操作选择提交或直接立项。",
       "reason_code": "RETIRED_ENDPOINT",
+      "replacement_commands": [
+        "requirement.claim",
+        "application.submit",
+        "approval.application.approve",
+        "application.pmo.create",
+        "application.direct-initiate"
+      ],
       "risk": "write",
       "scope": "project:create",
       "title_zh": "PMO直接创建项目（已下线）"
@@ -68560,8 +68592,12 @@
         "type": "object"
       },
       "pagination_mode": "none",
-      "reason": "该接口已在ERP领域下线，请改用 project signing update 命令",
+      "reason": "签单已改按项目办理。请先查询项目签单状态，使用 project_id、当前版本与签单文件；不要把报价 ID 当作项目 ID。",
       "reason_code": "RETIRED_ENDPOINT",
+      "replacement_commands": [
+        "project.signing.get",
+        "project.signing.update"
+      ],
       "risk": "write",
       "scope": "quotation:signing:confirm",
       "title_zh": "确认报价签单（已下线）"
@@ -69547,8 +69583,12 @@
         "type": "object"
       },
       "pagination_mode": "none",
-      "reason": "该接口已在ERP领域下线，请改用单验收单与审批工作台命令",
+      "reason": "验收组不能批量审批。请查本人对应的单张验收待办，按 task_id 和当前版本单独办理。",
       "reason_code": "RETIRED_ENDPOINT",
+      "replacement_commands": [
+        "approval.pending-inbox",
+        "approval.acceptance.approve"
+      ],
       "risk": "write",
       "scope": "acceptance:group:approve",
       "title_zh": "合并审批通过验收组（已下线）"
@@ -160535,8 +160575,11 @@
         "type": "object"
       },
       "pagination_mode": "none",
-      "reason": "旧总账只读，请使用 bank-account.opening 在银行账户确认账户期初",
+      "reason": "选定银行账户和版本，以 bank-account.opening 创建计划预览；仅查看时不要确认或执行。",
       "reason_code": "BANK_ACCOUNT_OPENING_REQUIRED",
+      "replacement_commands": [
+        "bank-account.opening"
+      ],
       "risk": "write",
       "scope": "cash:legacy:write",
       "title_zh": "旧总账期初预览（已停用）"
@@ -160571,8 +160614,11 @@
         "type": "object"
       },
       "pagination_mode": "none",
-      "reason": "旧总账只读，请使用 bank-account.opening 在银行账户确认账户期初",
+      "reason": "旧总账只读；请选定银行账户，按账户当前版本、期初日期、金额和凭据确认。",
       "reason_code": "BANK_ACCOUNT_OPENING_REQUIRED",
+      "replacement_commands": [
+        "bank-account.opening"
+      ],
       "risk": "write",
       "scope": "cash:legacy:write",
       "title_zh": "旧总账期初确认（已停用）"
@@ -160607,8 +160653,11 @@
         "type": "object"
       },
       "pagination_mode": "none",
-      "reason": "旧总账只读，请使用 bank-account.reconciliations.create 按银行账户核对",
+      "reason": "旧总账只读；按具体银行账户、对账日期、实际余额及账户当前版本登记余额核对。",
       "reason_code": "BANK_ACCOUNT_RECONCILE_REQUIRED",
+      "replacement_commands": [
+        "bank-account.reconciliations.create"
+      ],
       "risk": "write",
       "scope": "cash:legacy:write",
       "title_zh": "旧总账余额核对（已停用）"
@@ -160642,8 +160691,11 @@
         "type": "object"
       },
       "pagination_mode": "none",
-      "reason": "不开放日记账整行更改，请使用 cash-journal.correct 办理业务更正",
+      "reason": "不开放整行覆盖；按原流水 entry_id、当前版本、原因和凭据办理更正，需替换时明确提供 replacement。",
       "reason_code": "CASH_CORRECTION_REQUIRED",
+      "replacement_commands": [
+        "cash-journal.correct"
+      ],
       "risk": "write",
       "scope": "cash:legacy:write",
       "title_zh": "资金日记账整行更改（已停用）"
@@ -160677,8 +160729,11 @@
         "type": "object"
       },
       "pagination_mode": "none",
-      "reason": "不开放日记账独立作废，请使用 cash-journal.correct 办理业务更正",
+      "reason": "不开放独立作废；按原流水 entry_id 和当前版本提交带原因及凭据的更正，不要另建一笔反向流水。",
       "reason_code": "CASH_CORRECTION_REQUIRED",
+      "replacement_commands": [
+        "cash-journal.correct"
+      ],
       "risk": "write",
       "scope": "cash:legacy:write",
       "title_zh": "资金日记账独立作废（已停用）"
@@ -245606,8 +245661,13 @@
         "type": "object"
       },
       "pagination_mode": "none",
-      "reason": "旧按 open_id 裁决协议已永久停用，请改用 integration.feishu.directory.items.decide",
+      "reason": "旧按 open_id 裁决协议已永久停用。先查通讯录预览批次及其明细，按 item_id、批次版本、明细版本和 preview_digest 办理；不能按 open_id 自动匹配人员。",
       "reason_code": "DEPRECATED_PROTOCOL",
+      "replacement_commands": [
+        "integration.feishu.directory.batches.get",
+        "integration.feishu.directory.items.list",
+        "integration.feishu.directory.items.decide"
+      ],
       "risk": "write",
       "scope": "integration:feishu:directory:write",
       "title_zh": "旧按 open_id 裁决通讯录明细（已永久停用）"

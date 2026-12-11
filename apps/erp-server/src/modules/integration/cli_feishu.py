@@ -753,7 +753,15 @@ _DISABLED_SPECS: tuple[OperationSpec, ...] = (
         risk="write",
         availability="not_enabled",
         reason_code="DEPRECATED_PROTOCOL",
-        reason="旧按 open_id 裁决协议已永久停用，请改用 integration.feishu.directory.items.decide",
+        reason=(
+            "旧按 open_id 裁决协议已永久停用。先查通讯录预览批次及其明细，按 item_id、"
+            "批次版本、明细版本和 preview_digest 办理；不能按 open_id 自动匹配人员。"
+        ),
+        replacement_commands=(
+            "integration.feishu.directory.batches.get",
+            "integration.feishu.directory.items.list",
+            "integration.feishu.directory.items.decide",
+        ),
     ),
     OperationSpec(
         "integration.feishu.outing-approvals.preview",

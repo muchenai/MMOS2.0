@@ -774,7 +774,17 @@ DISABLED_SPECS: tuple[OperationSpec, ...] = (
         risk="write",
         availability="not_enabled",
         reason_code="RETIRED_ENDPOINT",
-        reason="该接口已在ERP领域下线，请改用新版立项申请与直立项流程",
+        reason=(
+            "第 7 版及以后的普通项目由 PM 承接需求、提交立项申请，再由审批人按待办审批。"
+            "只有早期流程支持 PMO 代发起；已有申请请按其版本和可用操作选择提交或直接立项。"
+        ),
+        replacement_commands=(
+            "requirement.claim",
+            "application.submit",
+            "approval.application.approve",
+            "application.pmo.create",
+            "application.direct-initiate",
+        ),
         confirmation_mode="session",
     ),
     OperationSpec(
@@ -790,7 +800,11 @@ DISABLED_SPECS: tuple[OperationSpec, ...] = (
         risk="write",
         availability="not_enabled",
         reason_code="RETIRED_ENDPOINT",
-        reason="该接口已在ERP领域下线，请改用 project signing update 命令",
+        reason=(
+            "签单已改按项目办理。请先查询项目签单状态，使用 project_id、当前版本与签单文件；"
+            "不要把报价 ID 当作项目 ID。"
+        ),
+        replacement_commands=("project.signing.get", "project.signing.update"),
         confirmation_mode="session",
     ),
     OperationSpec(
@@ -806,7 +820,8 @@ DISABLED_SPECS: tuple[OperationSpec, ...] = (
         risk="write",
         availability="not_enabled",
         reason_code="RETIRED_ENDPOINT",
-        reason="该接口已在ERP领域下线，请改用单验收单与审批工作台命令",
+        reason="验收组不能批量审批。请查本人对应的单张验收待办，按 task_id 和当前版本单独办理。",
+        replacement_commands=("approval.pending-inbox", "approval.acceptance.approve"),
         confirmation_mode="session",
     ),
 )

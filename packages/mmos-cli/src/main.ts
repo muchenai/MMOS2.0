@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { readFile } from 'node:fs/promises';
-import { parseCommand, manifest, commandSpec, filterManifest, isDownloadSpec, listScopes, mergePayload, validateParams, invocationPayload, type Parsed } from './commands.js';
+import { parseCommand, manifest, commandSpec, disabledHint, filterManifest, isDownloadSpec, listScopes, mergePayload, replacementGuide, validateParams, invocationPayload, type Parsed } from './commands.js';
 import { CliError, result, failure, render, type Envelope } from './runtime/output.js';
 import { ProfileStore } from './runtime/profile.js';
 import { HttpClient } from './runtime/http.js';
@@ -36,7 +36,8 @@ const help = `mmos-cli — employee-delegated MMOS client
 profile add NAME --url URL | profile list | profile use NAME
 auth login [--no-wait] [--scopes SCOPE_OR_PRESET,...] | auth wait [--request-id ID] | auth status | auth logout
 whoami | doctor | capabilities [--domain DOMAIN] | scopes list [--domain DOMAIN]
-schema [ID] [--domain DOMAIN] [--search TEXT] [--list] | skills list | skills read NAME
+schema [ID] [--domain DOMAIN] [--search TEXT] [--list] [--replacements] | skills list | skills read NAME
+--replacements 离线列出旧命令的正式入口和新参数，不转换或执行旧请求。
 project list [--search TEXT] [--limit 1..100] [--offset N] [--page-all] [--max-pages 1..100]
 project get --id ID | quotation context --project-id ID
 project +brief --id ID | work +today | output +summary --project-id ID | attendance +month --month YYYY-MM | operating +dashboard | finance +overview | customer +brief --id ID | hr +person-brief --id ID | hr +onboarding-today
@@ -121,11 +122,15 @@ async function invoke(command: Parsed, params: Record<string, unknown>, session:
 
 async function run(command: Parsed): Promise<Envelope> {
   if (command.path[0] === 'schema') {
-    if (command.path[1]) return result(commandSpec(command.path[1]));
+    const replacements = command.flags.replacements === true;
+    if (command.path[1]) {
+      const spec = commandSpec(command.path[1]);
+      return result(replacements ? replacementGuide([spec]) : spec);
+    }
     const domain = typeof command.flags.domain === 'string' ? command.flags.domain : undefined;
     const search = typeof command.flags.search === 'string' ? command.flags.search : undefined;
     const list = command.flags.list === true;
-    return result(domain || search || list ? filterManifest({ domain, search, list }) : manifest);
+    return result(domain || search || list || replacements ? filterManifest({ domain, search, list, replacements }) : manifest);
   }
   if (command.path.join(' ') === 'scopes list') {
     return result(listScopes(typeof command.flags.domain === 'string' ? command.flags.domain : undefined));
@@ -220,7 +225,7 @@ async function run(command: Parsed): Promise<Envelope> {
 
 try {
   const command = parseCommand(process.argv.length === 2 ? ['--help'] : process.argv.slice(2));
-  if (command.flags.help) process.stdout.write(help + '\n停用命令\n' + manifest.commands.filter(spec => spec.availability === 'not_enabled').map(spec => `${spec.command_id} — ${spec.reason_code} ${spec.reason}`).join('\n') + '\n');
+  if (command.flags.help) process.stdout.write(help + '\n停用命令\n' + manifest.commands.filter(spec => spec.availability === 'not_enabled').map(spec => `${spec.command_id} — ${disabledHint(spec)}`).join('\n') + '\n');
   else if (command.flags.version === true) process.stdout.write('0.2.0\n');
   else process.stdout.write(render(await run(command), command.format) + '\n');
 } catch (error) {
