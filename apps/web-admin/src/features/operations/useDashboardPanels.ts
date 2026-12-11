@@ -27,12 +27,15 @@ function ids(list: string | null | undefined) {
 function dashboardQueries(input: DashboardReadQuery) {
   const date = { kind: input.kind ?? 'week', selected_date: input.selected_date ?? undefined, custom_end: input.custom_end ?? undefined };
   const global = { ...date, project_ids: ids(input.project_ids), group_ids: ids(input.group_ids), pm_id: input.pm_id ?? undefined };
-  const trend = { ...date, project_ids: ids(input.trend_project_ids), granularity: input.granularity ?? 'day' };
+  const trendProjectIds = ids(input.trend_project_ids);
+  const trend = trendProjectIds === undefined
+    ? { ...global, granularity: input.granularity ?? 'day' }
+    : { ...date, project_ids: trendProjectIds, pm_id: input.pm_id ?? undefined, granularity: input.granularity ?? 'day' };
   const comparison = { ...global, metric: 'amount', mode: input.mode ?? 'default',
     selected_project_ids: input.mode === 'custom' ? ids(input.selected_project_ids) : undefined } as const;
   const margin_comparison = { ...global, metric: 'margin', mode: input.margin_mode ?? 'default',
     selected_project_ids: input.margin_mode === 'custom' ? ids(input.margin_selected_project_ids) : undefined } as const;
-  const aggregate = { ...global, trend_project_ids: trend.project_ids, granularity: trend.granularity,
+  const aggregate = { ...global, trend_project_ids: trendProjectIds, granularity: trend.granularity,
     mode: comparison.mode, selected_project_ids: comparison.selected_project_ids,
     margin_mode: margin_comparison.mode, margin_selected_project_ids: margin_comparison.selected_project_ids };
   const keys = { date: JSON.stringify(date), global: JSON.stringify(global), trend: JSON.stringify(trend),

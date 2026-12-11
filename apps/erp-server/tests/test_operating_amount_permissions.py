@@ -385,19 +385,29 @@ def test_panel_comparison_http_keeps_scoped_margin_ranking_permissions(cases, mo
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("empty", [True, False])
-def test_panel_trend_http_keeps_own_project_selection_independent_of_top_pm(cases, empty):
+@pytest.mark.parametrize("mode", ["default", "empty", "subset"])
+def test_panel_trend_http_follows_top_pm_and_rejects_out_of_scope_selection(cases, mode):
     grant_operation(cases.person, "annotation.view_operating_value", "self")
     base = "/api/v1/annotation-projects/operations"
-    query = {"kind": "week", "selected_date": "2026-10-23"}
-    ids = "" if empty else str(cases.projects[1].pk)
-    read = cases.client.get(
-        base + "/dashboard/read", {**query, "trend_project_ids": ids, "pm_id": cases.person.pk}
+    query = {"kind": "week", "selected_date": "2026-10-23", "pm_id": cases.person.pk}
+    extra = (
+        {}
+        if mode == "default"
+        else {"trend_project_ids": ""}
+        if mode == "empty"
+        else {"trend_project_ids": str(cases.projects[0].pk)}
     )
-    trend = cases.client.get(base + "/trend", {**query, "project_ids": ids})
+    trend_extra = {} if mode == "default" else {"project_ids": extra["trend_project_ids"]}
+    read = cases.client.get(base + "/dashboard/read", {**query, **extra})
+    trend = cases.client.get(base + "/trend", {**query, **trend_extra})
     assert trend.status_code == read.status_code == 200
     assert trend.json() == read.json()["trend"]
-    assert trend.json()["project_ids"] == ([] if empty else [cases.projects[1].pk])
+    assert trend.json()["project_ids"] == ([] if mode == "empty" else [cases.projects[0].pk])
+
+    out_of_scope = cases.client.get(
+        base + "/dashboard/read", {**query, "trend_project_ids": str(cases.projects[1].pk)}
+    )
+    assert out_of_scope.status_code == 422
 
 
 @pytest.mark.django_db
@@ -407,5 +417,5 @@ def test_scope_refresh_http_only_returns_scoped_panels(cases):
     all_panels = cases.client.get(base, query)
     scope_only = cases.client.get(base, {**query, "include_trend": "false"})
     assert all_panels.status_code == scope_only.status_code == 200
-    assert all_panels.json()["trend"]["project_ids"] == [project.pk for project in cases.projects]
+    assert all_panels.json()["trend"]["project_ids"] == [cases.projects[0].pk]
     assert scope_only.json() == {**all_panels.json(), "trend": None}
