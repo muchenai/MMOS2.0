@@ -414,17 +414,23 @@ export const hrApi = {
   executionTargets: (config_id: number, kind: 'departments' | 'positions', q: string, offset: number, signal: AbortSignal) => result(erpApi.GET('/api/v1/integrations/feishu/approval-execution/configurations/{config_id}/targets/{kind}', { params: { path: { config_id, kind }, query: { q, offset, limit: 20 } }, signal })),
   approvalDefinitions: (signal: AbortSignal) => result(erpApi.GET('/api/v1/integrations/feishu/hr-approval-definitions', { signal })),
   approvals: (query: ApprovalQuery, signal: AbortSignal) => result(erpApi.GET('/api/v1/integrations/feishu/approvals', { params: { query }, signal })),
-  syncApprovals: () => result(erpApi.POST('/api/v1/integrations/feishu/approvals/sync', {})),
+  syncApprovals: (approval_type?: Schema['ApprovalSyncIn']['approval_type']) =>
+    result(erpApi.POST('/api/v1/integrations/feishu/approvals/sync', { body: approval_type ? { approval_type } : {} })),
   backfillAttendanceApprovals: (body: Schema['AttendanceApprovalBackfillIn']) =>
     result(erpApi.POST('/api/v1/integrations/feishu/approvals/attendance-history/backfill', { body })),
   approval: (instance_code: string, signal: AbortSignal) => result(erpApi.GET('/api/v1/integrations/feishu/approvals/{instance_code}', { params: { path: { instance_code } }, signal })),
+  rematchApproval: (instance_code: string) => result(erpApi.POST('/api/v1/integrations/feishu/approvals/{instance_code}/rematch', { params: { path: { instance_code } } })),
   syncOutingApprovals: () => result(erpApi.POST('/api/v1/integrations/feishu/outing-approvals/sync', {})),
   syncOnboardingOfferSources: () => result(erpApi.POST('/api/v1/hr/onboarding-materials/offer-sources/sync', {})),
+  onboardingOfferSourceSyncStatus: (job_id: number, signal?: AbortSignal) =>
+    result(erpApi.GET('/api/v1/hr/onboarding-materials/offer-sources/sync/{job_id}', { params: { path: { job_id } }, signal })),
   person: (person_id: number, signal: AbortSignal) => result(erpApi.GET('/api/v1/hr/people/{person_id}', { params: { path: { person_id } }, signal })),
   refreshPersonFeishuSource: (person_id: number) => result(
     erpApi.POST('/api/v1/hr/people/{person_id}/feishu-source/refresh', { params: { path: { person_id } } }),
   ),
   syncPeopleFeishuSources: () => result(erpApi.POST('/api/v1/hr/people/feishu-source/sync', {})),
+  peopleFeishuSourceSyncStatus: (job_id: number, signal?: AbortSignal) =>
+    result(erpApi.GET('/api/v1/hr/people/feishu-source/sync/{job_id}', { params: { path: { job_id } }, signal })),
   syncPeopleFeishuEmployment: (body: Schema['FeishuEmploymentSyncIn']) =>
     result(erpApi.POST('/api/v1/hr/people/feishu-employment/sync', { body })),
   backfillWorkExperience: (body: Schema['WorkExperienceBackfillIn']) =>

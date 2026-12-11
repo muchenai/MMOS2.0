@@ -1,7 +1,7 @@
 import { TrainingSubsidySummary } from "./TrainingSubsidySummary";
 import { RightOutlined } from "@ant-design/icons";
 import { useCallback, useRef, useState } from "react";
-import { Alert, Button, Checkbox, Descriptions, Form, Input, Modal, Select, Space, Table, Tag, Typography } from "antd";
+import { Alert, App, Button, Checkbox, Descriptions, Form, Input, Modal, Select, Space, Table, Tag, Typography } from "antd";
 import { EntityListPage, FilterPanel } from "@mmos/ui";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { useReturnOrigin, type ReturnOrigin } from "../../shared/navigation/pilotNavigation";
@@ -482,6 +482,7 @@ export function LocalOnboardingPage({
     if (accountDetailsRef.current) accountDetailsRef.current.open = true;
   }
 
+  const { message } = App.useApp();
   const [accountNotice, setAccountNotice] = useState<{ id: number; text: string; prior?: string; checked?: string | null }>();
   async function requestAccount(row: LocalOnboardingRow) {
     if (pendingId !== undefined) return;
@@ -629,7 +630,7 @@ export function LocalOnboardingPage({
     <Select allowClear aria-label="需求项目" placeholder="需求项目" style={{ width: 160 }}
       value={projectFilter} options={projects.map(value => ({ value }))}
       onChange={value => setFilters(prev => ({ ...prev, projectFilter: value, page: 1 }))} />
-    <Button loading={state.loading} onClick={reloadList}>刷新</Button>
+    <Button loading={state.loading} onClick={() => { reloadList(); void message.success?.("入职清单已刷新"); }}>刷新</Button>
     {state.data && !state.error && <Typography.Text type="secondary">共 {state.data.total} 条</Typography.Text>}
   </FilterPanel>}>
     {state.error && <Alert type="error" title="无法读取入职清单" />}
@@ -753,7 +754,7 @@ export function LocalOnboardingPage({
                 onClick={() => void requestAccount(selected)}>
                 {selected.account_request?.state === "unknown" ? "核对原创建请求" : selected.account.evidence_source ? "重新核对激活" : "办理企业账号"}
               </Button>}
-              {(selected.account_request || accountNotice?.id === selected.id) && <Button disabled={disabled} onClick={() => state.reload()}>刷新账号结果</Button>}
+              {(selected.account_request || accountNotice?.id === selected.id) && <Button disabled={disabled} onClick={() => { state.reload(); void message.success?.("账号结果已刷新"); }}>刷新账号结果</Button>}
               {selected.can_simulate && canAdvance && step?.action === "simulate_account" && selected.account.status !== "activated" &&
                 <Button disabled={disabled} onClick={() => void simulate(selected)}>
                   {selected.account.status === "pending" ? "模拟开通" : "模拟激活"}

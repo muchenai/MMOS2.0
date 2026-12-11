@@ -1,10 +1,12 @@
-import { useCallback, useMemo, useState } from "react";
-import { Alert, Button, DatePicker, Descriptions, Flex, Segmented, Space, Table, Tabs, Tag } from "antd";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Alert, App, Button, DatePicker, Descriptions, Flex, Segmented, Space, Table, Tabs, Tag } from "antd";
 import dayjs from "dayjs";
+import { ClampedCellText } from "@mmos/ui";
 import { hrApi } from "./api";
 import { useMutation, useResource } from "../projects/useResource";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { AttendanceApprovalBackfillModal } from "./AttendanceApprovalBackfillModal";
+import { formatBackfillProgressText } from "./approvalBackfillProgress";
 import type { Schema } from "../projects/api";
 import { useClampPage, usePersistedEntityState } from "../../shared/navigation/usePersistedState";
 
@@ -128,7 +130,7 @@ const attendanceFailureLabels: Record<string, string> = {
   attendance_identity_unmapped: "未关联飞书考勤账号",
   attendance_read_failed: "飞书考勤读取失败",
   attendance_not_configured: "未配置飞书考勤应用",
-  attendance_person_mapping_incomplete: "人员主库档案信息不完整，暂无法同步考勤",
+  attendance_person_mapping_incomplete: "缺少飞书账号映射（可能已离职停用或尚未同步飞书账号），暂无法同步考勤",
   attendance_employee_type_invalid: "人员用工类型未识别，暂无法同步考勤",
   attendance_user_not_authorized: "飞书考勤应用未获得该人员权限",
   attendance_source_unavailable: "飞书考勤数据源暂不可用",
@@ -277,6 +279,7 @@ function PersonalApprovals({
   from: string;
   through: string;
 }) {
+  const { message } = App.useApp();
   const [page, setPage] = useState(1);
   const [backfillOpen, setBackfillOpen] = useState(false);
   const state = useResource(
@@ -285,24 +288,57 @@ function PersonalApprovals({
         hrApi.personAttendanceApprovals(personId, kind, from, through, page, signal),
       [personId, kind, from, through, page],
     ),
-    { refreshOnPermissionsChanged: true },
+    { refreshOnPermissionsChanged: true, preserveDataOnReload: true },
   );
   useClampPage(state.data?.count, page, 20, setPage);
+  const isBackfillActive = Boolean(
+    state.data &&
+      (state.data.history_read_state === "READING" || (state.data.pending_reads ?? 0) > 0),
+  );
+  const wasBackfillActive = useRef(false);
+  useEffect(() => {
+    if (wasBackfillActive.current && !isBackfillActive && state.data && !state.error) {
+      const progress = state.data.history_progress;
+      if (state.data.history_read_state === "FAILED") {
+        void message.warning?.("历史审批补读存在失败项，请查看顶部提示");
+      } else {
+        const countText =
+          progress && progress.discovered_count > 0
+            ? `（已读取 ${progress.completed_count} / 共发现 ${progress.discovered_count} 条）`
+            : "";
+        void message.success?.(`历史审批补读已完成${countText}`);
+      }
+    }
+    wasBackfillActive.current = isBackfillActive;
+  }, [isBackfillActive, message, state.data, state.error]);
+  const { reload } = state;
+  useEffect(() => {
+    if (!isBackfillActive) return;
+    const timer = window.setInterval(() => {
+      reload();
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [isBackfillActive, reload]);
+  const showProgressBanner = Boolean(
+    state.data &&
+      ((state.data.history_read_state && state.data.history_read_state !== "COMPLETED") ||
+        (state.data.pending_reads ?? 0) > 0),
+  );
+  const canBackfill = state.data?.can_backfill !== false;
   return (
     <Space orientation="vertical" style={{ width: "100%" }}>
       {state.error && <Alert type="error" title={state.error.message} />}
-      {state.data?.history_read_state && state.data.history_read_state !== "COMPLETED" && (
+      {showProgressBanner && (
         <Alert
-          type="info"
-          title={
-            state.data.history_read_state === "NOT_READ"
-              ? "历史审批尚未补读，当前显示已取得的记录"
-              : state.data.history_read_state === "FAILED"
-                ? "历史审批补读失败，当前结果尚未完整"
-                : "正在补读历史审批，当前结果尚未完整"
-          }
+          type={state.data?.history_read_state === "FAILED" ? "warning" : "info"}
+          showIcon
+          title={formatBackfillProgressText(
+            state.data?.history_read_state,
+            state.data?.history_progress,
+            state.data?.pending_reads,
+          )}
           action={
-            state.data.history_read_state !== "READING" ? (
+            canBackfill && !isBackfillActive ? (
               <Button size="small" onClick={() => setBackfillOpen(true)}>
                 补读历史审批
               </Button>
@@ -310,9 +346,10 @@ function PersonalApprovals({
           }
         />
       )}
-      {backfillOpen && (
+      {canBackfill && backfillOpen && (
         <AttendanceApprovalBackfillModal
           open
+          approvalType={kind}
           initialFrom={from}
           initialThrough={through}
           onClose={() => setBackfillOpen(false)}
@@ -321,14 +358,14 @@ function PersonalApprovals({
         />
       )}
       {!!state.data?.read_failures && (
-        <Alert type="warning" title="部分飞书审批读取未完成，请稍后重试" />
+        <Alert type="warning" showIcon title="部分飞书审批读取未完成，请稍后重试" />
       )}
-      {!!state.data?.pending_reads && <Alert type="info" title="正在更新飞书审批记录" />}
       <Table
         rowKey="instance_code"
+        tableLayout="fixed"
         loading={state.loading}
         dataSource={state.data?.items ?? []}
-        scroll={{ x: 650 }}
+        scroll={{ x: 680 }}
         pagination={{
           current: page,
           total: state.data?.count ?? 0,
@@ -336,26 +373,31 @@ function PersonalApprovals({
           onChange: setPage,
         }}
         columns={[
-          { title: "审批编号", dataIndex: "serial_number" },
+          { title: "审批编号", dataIndex: "serial_number", width: 140, ellipsis: true },
           {
             title: kind === "LEAVE" ? "请假类型" : "加班类型",
             key: "kind",
-            render: (_, row) =>
-              (kind === "LEAVE" ? row.form_detail?.leave_type : row.form_detail?.overtime_type) ||
-              "—",
+            width: 120,
+            render: (_, row) => (
+              <ClampedCellText
+                text={kind === "LEAVE" ? row.form_detail?.leave_type : row.form_detail?.overtime_type}
+              />
+            ),
           },
           {
             title: "实际发生时段",
             key: "period",
+            width: 220,
             render: (_, row) => {
               const start = row.form_detail?.start_at ? formatDateTime(row.form_detail.start_at) : "";
               const end = row.form_detail?.end_at ? formatDateTime(row.form_detail.end_at) : "";
-              return start || end ? `${start || "—"} ~ ${end || "—"}` : "待核对";
+              return <ClampedCellText text={start || end ? `${start || "—"} ~ ${end || "—"}` : "待核对"} />;
             },
           },
           {
             title: "时长",
             key: "duration",
+            width: 90,
             render: (_, row) => {
               const duration = row.form_detail?.duration;
               if (!duration) return "—";
@@ -364,7 +406,7 @@ function PersonalApprovals({
               return `${duration} ${unitLabel}`.trim();
             },
           },
-          { title: "审批状态", key: "status", render: () => "已通过且有效" },
+          { title: "审批状态", key: "status", width: 110, render: () => "已通过且有效" },
         ]}
       />
     </Space>
@@ -380,6 +422,7 @@ export function PersonAttendanceRecords({
   persistedState?: Partial<PersonAttendanceViewState>;
   onPersistChange?: (next: PersonAttendanceViewState) => void;
 }) {
+  const { message } = App.useApp();
   const [defaultView] = useState<PersonAttendanceViewState>(defaultAttendanceViewState);
   const [localView, setLocalView] = usePersistedEntityState<PersonAttendanceViewState>(
     "detail.person.attendance",
@@ -454,7 +497,12 @@ export function PersonAttendanceRecords({
                 onClick={() =>
                   void mutation.run(
                     () => hrApi.refreshPersonAttendance(personId, month.format("YYYY-MM")),
-                    state.reload,
+                    () => {
+                      void message.success?.(
+                        month.format("YYYY-MM") === currentMonth ? "本月出勤已刷新" : "所选月份出勤已重读",
+                      );
+                      state.reload();
+                    },
                   )
                 }
               >
@@ -477,7 +525,7 @@ export function PersonAttendanceRecords({
             }
           />
         )}
-        <Button onClick={state.reload}>刷新查询</Button>
+        <Button onClick={() => { state.reload(); void message.success?.("出勤查询已刷新"); }}>刷新查询</Button>
       </Flex>
       {(state.error || mutation.error) && (
         <Alert type="error" title={state.error?.message || mutation.error?.message} />
@@ -584,7 +632,9 @@ export function PersonAttendanceRecords({
                     {
                       title: "明细",
                       dataIndex: "values",
-                      render: (value, row) => formatDailyValues(value, row.date),
+                      render: (value, row) => (
+                        <ClampedCellText text={formatDailyValues(value, row.date)} />
+                      ),
                     },
                   ]}
                 />
@@ -615,30 +665,39 @@ export function PersonAttendanceRecords({
                             {
                               title: "明细",
                               dataIndex: "values",
-                              render: (value, dailyRow) => formatDailyValues(value, dailyRow.date),
+                              render: (value, dailyRow) => (
+                                <ClampedCellText text={formatDailyValues(value, dailyRow.date)} />
+                              ),
                             },
                           ]}
                         />
                       ),
                     }}
                     columns={[
-                      { title: "读取时间", dataIndex: "read_at", render: formatDateTime },
+                      { title: "读取时间", dataIndex: "read_at", width: 152, render: formatDateTime },
                       {
                         title: "读取方式",
                         key: "mode",
+                        width: 156,
                         render: (_, row) =>
                           `${readModeLabels[row.read_mode ?? ""] ?? "历史读取"}${row.is_original_snapshot ? " · 3日原始快照" : ""}`,
                       },
-                      { title: "版本", dataIndex: "version", render: (value) => value ?? "—" },
+                      { title: "版本", dataIndex: "version", width: 64, render: (value) => value ?? "—" },
                       {
                         title: "读取结果",
                         dataIndex: "state",
-                        render: (value, row) =>
-                          value === "FAILED"
-                            ? `失败${row.failure_reason ? `（${formatFailureReason(row.failure_reason)}）` : ""}`
-                            : value === "SUCCESS"
-                              ? "成功"
-                              : "待核对",
+                        width: 220,
+                        render: (value, row) => (
+                          <ClampedCellText
+                            text={
+                              value === "FAILED"
+                                ? `失败${row.failure_reason ? `（${formatFailureReason(row.failure_reason)}）` : ""}`
+                                : value === "SUCCESS"
+                                  ? "成功"
+                                  : "待核对"
+                            }
+                          />
+                        ),
                       },
                       { title: "总工时", dataIndex: "total_hours", render: (v) => v ?? "—" },
                       {

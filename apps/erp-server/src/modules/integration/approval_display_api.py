@@ -7,6 +7,7 @@ from .dto.approval_display import (
     ApprovalDisplayDetail,
     ApprovalDisplayPage,
     ApprovalDisplayQuery,
+    ApprovalSyncIn,
     ApprovalSyncResult,
     AttendanceApprovalBackfillIn,
     AttendanceApprovalBackfillOut,
@@ -16,8 +17,11 @@ router = Router(tags=["integration"])
 
 
 @router.post("/sync", response={200: ApprovalSyncResult, 503: Error, **ERRORS})
-def sync_feishu_approvals(request):
-    return services.sync_hr_approvals(request.auth)
+def sync_feishu_approvals(request, payload: ApprovalSyncIn | None = None):
+    return services.sync_hr_approvals(
+        request.auth,
+        approval_type=payload.approval_type if payload else None,
+    )
 
 
 @router.post(
@@ -30,6 +34,7 @@ def backfill_attendance_approval_history(request, payload: AttendanceApprovalBac
         request.auth,
         start_date=payload.start_date,
         through_date=payload.through_date,
+        approval_types=payload.approval_types,
     )
 
 
@@ -41,3 +46,10 @@ def feishu_approvals(request, query: Query[ApprovalDisplayQuery]):
 @router.get("/{instance_code}", response={200: ApprovalDisplayDetail, **ERRORS})
 def feishu_approval_detail(request, instance_code: str):
     return services.approval_display_detail(request.auth, instance_code)
+
+
+@router.post(
+    "/{instance_code}/rematch", response={200: ApprovalDisplayDetail, 503: Error, **ERRORS}
+)
+def rematch_feishu_approval(request, instance_code: str):
+    return services.rematch_approval_display(request.auth, instance_code)

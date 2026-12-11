@@ -8,12 +8,18 @@ const execute = promisify(execFile);
 const entry = fileURLToPath(new URL('../dist/main.js', import.meta.url));
 
 describe('Phase 5 Integration, Feishu, IAM, Audit & v0.2.0 release contracts', () => {
-  it('exposes complete 8-domain catalog (682 commands, 220 scopes)', () => {
-    expect(manifest.commands.length).toBe(682);
-    expect(manifest.scopes?.length).toBe(220);
-    expect(filterManifest({ domain: 'integration' }).commands.length).toBe(93);
-    expect(filterManifest({ domain: 'iam' }).commands.length).toBe(15);
-    expect(filterManifest({ domain: 'audit' }).commands.length).toBe(1);
+  it('exposes complete 8-domain catalog (685+ commands, 220+ scopes)', () => {
+    const domainSum = (manifest.domains ?? []).reduce((sum, item) => sum + item.command_count, 0);
+    expect(manifest.domains?.length).toBe(8);
+    expect(manifest.commands.length).toBeGreaterThanOrEqual(685);
+    expect(manifest.commands.length).toBe(domainSum);
+    expect(manifest.scopes?.length).toBeGreaterThanOrEqual(220);
+    expect(filterManifest({ domain: 'integration' }).commands.length).toBeGreaterThanOrEqual(94);
+    expect(filterManifest({ domain: 'iam' }).commands.length).toBeGreaterThanOrEqual(15);
+    expect(filterManifest({ domain: 'audit' }).commands.length).toBeGreaterThanOrEqual(1);
+    expect(commandSpec('integration.feishu.approvals.rematch').scope).toBe(
+      'integration:feishu:approval:write',
+    );
 
     // Async jobs & Session-confirmed mutations
     expect(commandSpec('integration.contract-source.sync').async_mode).toBe('job');

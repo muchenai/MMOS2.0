@@ -20,6 +20,7 @@ const page = {
   count: 1, items: [testRecord], local_status: "READY", feishu_configured: false,
   feishu_readiness: "PROFILE_NOT_HR", official_submission_enabled: true,
   observation_enabled: false, feishu_pending_reads: false,
+  can_backfill: false, pending_reads: 0, read_failures: 0,
 } satisfies Schema["OutingPage"];
 const mount = () => render(
   <AppProviders>
@@ -184,4 +185,47 @@ it("persists outing approval filters across unmount and clears on reset", async 
     "/api/v1/integrations/feishu/outing-approvals",
     expect.objectContaining({ params: { query: { offset: 0, limit: 20 } } }),
   ));
+});
+
+it("shows backfill modal and live progress banner on outing approvals page", async () => {
+  get.mockResolvedValue(ok({
+    ...page,
+    count: 0,
+    items: [],
+    feishu_configured: true,
+    local_status: "DISABLED",
+    history_read_state: "READING",
+    history_progress: {
+      state: "READING",
+      discovered_count: 12,
+      completed_count: 5,
+      failed_count: 0,
+      pending_count: 7,
+      start_date: "2026-11-01",
+      through_date: "2026-11-30",
+    },
+    pending_reads: 7,
+    can_backfill: true,
+  }));
+  post.mockResolvedValue(ok({
+    job_ids: [55],
+    queued_count: 1,
+    start_date: "2026-11-01",
+    through_date: "2026-11-30",
+    approval_types: ["OUTING_REQUEST"],
+  }));
+
+  render(<AppProviders><OutingApprovalPage /></AppProviders>);
+  expect(await screen.findByText(/正在补读历史审批：已读取 5 \/ 共发现 12 条，剩余 7 条/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "补读历史审批" }));
+  fireEvent.click(await screen.findByRole("button", { name: "开始补读" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      "/api/v1/integrations/feishu/approvals/attendance-history/backfill",
+      expect.objectContaining({
+        body: expect.objectContaining({ approval_types: ["OUTING_REQUEST"] }),
+      }),
+    ),
+  );
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 });

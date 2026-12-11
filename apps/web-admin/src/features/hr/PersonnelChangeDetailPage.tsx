@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { ObjectDetailPage } from '@mmos/ui';
+import { ClampedCellText, ObjectDetailPage } from '@mmos/ui';
 import { Alert, Button, Descriptions, Input, Modal, Space, Table, Typography } from 'antd';
 import type { Capabilities, Schema } from '../projects/api';
 import { ResourceState } from '../projects/ResourceState';
@@ -95,17 +95,19 @@ export function PersonnelChangeDetailPage({ id, capabilities, navigate }: { id: 
           <Typography.Title level={2}>变更前后</Typography.Title>
           <Table
             bordered
+            tableLayout="fixed"
             rowKey="key"
             pagination={false}
+            scroll={{ x: 640 }}
             dataSource={fields.map(field => ({
               ...field,
               before: display(field.key, row.before[field.key] ?? null),
               after: display(field.key, row.after[field.key] ?? null),
             }))}
             columns={[
-              { title: '项目', dataIndex: 'label' },
-              { title: '变更前', dataIndex: 'before' },
-              { title: '变更后', dataIndex: 'after' },
+              { title: '项目', dataIndex: 'label', width: 140 },
+              { title: '变更前', dataIndex: 'before', width: 250, render: (value: string | number) => <ClampedCellText text={value} /> },
+              { title: '变更后', dataIndex: 'after', width: 250, render: (value: string | number) => <ClampedCellText text={value} /> },
             ]}
           />
         </>}

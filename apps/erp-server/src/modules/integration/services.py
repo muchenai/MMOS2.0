@@ -9,6 +9,7 @@ from .use_cases.approval_display import (
     approval_display_detail,
     approval_display_page,
     approval_display_references,
+    rematch_approval_display,
 )
 from .use_cases.approval_display_metadata import (
     enrich_approval_display,
@@ -214,6 +215,7 @@ __all__ = [
     "approval_display_detail",
     "approval_display_page",
     "approval_display_references",
+    "rematch_approval_display",
     "hr_approval_definitions",
     "outing_detail",
     "outing_page",
@@ -1645,12 +1647,17 @@ def request_attendance_approval_history(**payload):
     return execute(**payload)
 
 
-def backfill_attendance_approval_history(actor, *, start_date, through_date):
+def backfill_attendance_approval_history(actor, *, start_date, through_date, approval_types=None):
     from .use_cases.attendance_approval_reads import (
         backfill_attendance_approval_history as execute,
     )
 
-    return execute(actor, start_date=start_date, through_date=through_date)
+    return execute(
+        actor,
+        start_date=start_date,
+        through_date=through_date,
+        approval_types=approval_types,
+    )
 
 
 def read_attendance_approval(pk):
@@ -1834,7 +1841,42 @@ def cli_sensitive_result(*args, **kwargs):
     return execute(*args, **kwargs)
 
 
+def request_personnel_source_sync(actor):
+    from .use_cases.hr_background_sync import request_personnel_source_sync as execute
+
+    return execute(actor)
+
+
+def get_personnel_source_sync_status(actor, job_id: int):
+    from .use_cases.hr_background_sync import get_personnel_source_sync_status as execute
+
+    return execute(actor, job_id)
+
+
+def request_onboarding_offer_sync(actor):
+    from .use_cases.hr_background_sync import request_onboarding_offer_sync as execute
+
+    return execute(actor)
+
+
+def get_onboarding_offer_sync_status(actor, job_id: int):
+    from .use_cases.hr_background_sync import get_onboarding_offer_sync_status as execute
+
+    return execute(actor, job_id)
+
+
+def run_hr_background_sync(job_id: int):
+    from .use_cases.hr_background_sync import run_hr_background_sync as execute
+
+    return execute(job_id)
+
+
 __all__ += [
+    "request_personnel_source_sync",
+    "get_personnel_source_sync_status",
+    "request_onboarding_offer_sync",
+    "get_onboarding_offer_sync_status",
+    "run_hr_background_sync",
     "scan_auto_person_links",
     "auto_link_people",
     "request_auto_person_link",

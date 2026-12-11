@@ -268,6 +268,16 @@ def sync_people_feishu_sources(request):
     return services.sync_all_personnel_sources(request.auth)
 
 
+@router.get(
+    "people/feishu-source/sync/{job_id}",
+    response={200: PersonnelSourceBatchSyncOut, **ERRORS},
+    operation_id="peopleFeishuSourceSyncStatus",
+)
+@sensitive_variables()
+def people_feishu_source_sync_status(request, job_id: int):
+    return services.personnel_source_sync_status(request.auth, job_id)
+
+
 @router.post(
     "people/feishu-employment/sync",
     response={200: FeishuEmploymentSyncOut, 503: Error, **ERRORS},
@@ -1290,6 +1300,16 @@ def material_offer_sources(request, search: str = ""):
 @sensitive_variables()
 def sync_onboarding_offer_sources(request):
     return services.sync_onboarding_offer_sources_action(request.auth)
+
+
+@router.get(
+    "onboarding-materials/offer-sources/sync/{job_id}",
+    response={200: OnboardingOfferSourceSyncOut, **ERRORS},
+    operation_id="onboardingOfferSourceSyncStatus",
+)
+@sensitive_variables()
+def onboarding_offer_source_sync_status(request, job_id: int):
+    return services.onboarding_offer_sync_status_action(request.auth, job_id)
 
 
 @router.post(

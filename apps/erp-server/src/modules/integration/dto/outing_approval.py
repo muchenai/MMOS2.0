@@ -5,6 +5,8 @@ from uuid import UUID
 from ninja import Schema
 from pydantic import AwareDatetime, ConfigDict, Field, StringConstraints
 
+from .approval_display import ApprovalHistoryProgress
+
 
 class OutingDraft(Schema):
     model_config = ConfigDict(extra="forbid")
@@ -93,15 +95,23 @@ class OutingPage(Schema):
     official_submission_enabled: bool
     observation_enabled: bool
     feishu_pending_reads: bool = False
+    history_read_state: Literal["NOT_READ", "READING", "FAILED", "COMPLETED"] | None = None
+    history_progress: ApprovalHistoryProgress | None = None
+    can_backfill: bool = True
+    read_failures: int = 0
+    pending_reads: int = 0
     local_status: Literal["READY", "DISABLED", "IDENTITY_REQUIRED", "NOT_CONFIGURED"]
 
 
 class OutingSyncResult(Schema):
-    discovered: int
-    created: int
-    enriched: int
-    failed: int
-    read_only: Literal[True]
+    discovered: int = 0
+    created: int = 0
+    enriched: int = 0
+    failed: int = 0
+    read_only: Literal[True] = True
+    queued: bool = False
+    queued_count: int = 0
+    job_ids: list[int] = Field(default_factory=list)
 
 
 class OutingQuery(Schema):

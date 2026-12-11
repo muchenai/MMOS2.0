@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CopyOutlined } from "@ant-design/icons";
-import { Alert, Button, Pagination, Popover, Select, Space, Table, Tabs, Tag, Typography } from "antd";
+import { Alert, App, Button, Pagination, Popover, Select, Space, Table, Tabs, Tag, Typography } from "antd";
 import { EntityListPage, FilterPanel } from "@mmos/ui";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
@@ -182,8 +182,42 @@ function MaterialReview({
     onChange({ page: nextPage });
   }, [onChange]);
   useClampPage(state.data?.count, page, pageSize, handleClampPage);
+  const { message } = App.useApp();
   const offerSync = useMutation(state.deny);
   const [offerSyncResult, setOfferSyncResult] = useState<Schema["OnboardingOfferSourceSyncOut"]>();
+  const [offerSyncJobId, setOfferSyncJobId] = useState<number | null>(null);
+  const [offerSyncPollError, setOfferSyncPollError] = useState<string>();
+  useEffect(() => {
+    if (offerSyncJobId === null) return;
+    let cancelled = false;
+    const controller = new AbortController();
+    const poll = async () => {
+      try {
+        const next = await hrApi.onboardingOfferSourceSyncStatus(offerSyncJobId, controller.signal);
+        if (cancelled) return;
+        setOfferSyncResult(next);
+        if (next.state === "completed") {
+          setOfferSyncJobId(null);
+          void message.success?.(`已同步 ${next.synced} 条飞书 Offer 源表记录`);
+          state.reload();
+        } else if (next.state === "failed") {
+          setOfferSyncJobId(null);
+          setOfferSyncPollError(next.error_message || "飞书 Offer 源表同步失败，请稍后重试");
+        }
+      } catch (err) {
+        if (!cancelled && !(err instanceof DOMException && err.name === "AbortError")) {
+          setOfferSyncJobId(null);
+          setOfferSyncPollError(err instanceof Error ? err.message : "同步状态查询失败");
+        }
+      }
+    };
+    const timer = window.setInterval(() => { void poll(); }, 3000);
+    return () => {
+      cancelled = true;
+      controller.abort();
+      window.clearInterval(timer);
+    };
+  }, [offerSyncJobId, message, state]);
   const offerSyncAvailable = state.data?.offer_sync_available ?? true;
   const accessDenied = state.error instanceof ApiError && [401, 403, 404].includes(state.error.status);
   const hasFilters = Boolean(search || status !== "all");
@@ -198,21 +232,36 @@ function MaterialReview({
       <Select aria-label="关联状态" value={status} onChange={value => onChange({ page: 1, status: value })}
         options={[...Object.entries(statuses).map(([value, label]) => ({ value, label })), { value: "all", label: "全部" }]} />
       <Button
-        loading={offerSync.pending}
+        loading={offerSync.pending || offerSyncJobId !== null}
         disabled={!offerSyncAvailable}
         title={!offerSyncAvailable ? "当前环境未配置飞书 Offer 源表" : undefined}
-        onClick={() => void offerSync.run(
-          () => hrApi.syncOnboardingOfferSources(),
-          summary => { setOfferSyncResult(summary); state.reload(); },
-        )}
+        onClick={() => {
+          setOfferSyncPollError(undefined);
+          void offerSync.run(
+            () => hrApi.syncOnboardingOfferSources(),
+            summary => {
+              setOfferSyncResult(summary);
+              if ((summary.state === "queued" || summary.state === "running") && summary.job_id) {
+                setOfferSyncJobId(summary.job_id);
+                void message.success?.("已提交飞书 Offer 源表同步任务，后台正在异步拉取…");
+              } else {
+                void message.success?.(`已同步 ${summary.synced} 条飞书 Offer 源表记录`);
+                state.reload();
+              }
+            },
+          );
+        }}
       >同步飞书 Offer</Button>
-      <Button onClick={state.reload}>刷新</Button>
+      <Button onClick={() => { state.reload(); void message.success?.("入职资料列表已刷新"); }}>刷新</Button>
       {state.data && !offerSyncAvailable && (
         <Typography.Text type="secondary">当前环境未配置飞书 Offer 源表</Typography.Text>
       )}
     </FilterPanel>
-    {offerSync.error && <Alert type="error" showIcon title={offerSync.error.message} style={{ marginBottom: 12 }} />}
-    {offerSyncResult && <Alert type="success" showIcon closable onClose={() => setOfferSyncResult(undefined)}
+    {(offerSync.error || offerSyncPollError) && <Alert type="error" showIcon title={offerSync.error?.message || offerSyncPollError} style={{ marginBottom: 12 }} />}
+    {offerSyncResult && (offerSyncResult.state === "queued" || offerSyncResult.state === "running") && (
+      <Alert type="info" showIcon style={{ marginBottom: 12 }} title="正在后台同步飞书 Offer 源表，完成后将自动刷新列表…" />
+    )}
+    {offerSyncResult && offerSyncResult.state === "completed" && <Alert type="success" showIcon closable onClose={() => setOfferSyncResult(undefined)}
       style={{ marginBottom: 12 }}
       title={`飞书 Offer 源表同步完成：已同步 ${offerSyncResult.synced} 条，待人工核对 ${offerSyncResult.needs_review} 条，停用 ${offerSyncResult.deactivated} 条`} />}
     {accessDenied ? <ResourceState error={state.error} reload={state.reload} /> :

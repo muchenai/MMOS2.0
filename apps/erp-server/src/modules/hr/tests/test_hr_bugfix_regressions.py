@@ -257,8 +257,17 @@ def test_hr_maintenance_buttons_endpoints_and_permissions(settings, monkeypatch)
     assert resp.json()["job_ids"] == [101, 102]
     assert resp.json()["queued_count"] == 2
 
+    from modules.integration.use_cases import (
+        hr_background_sync,
+        onboarding_offer_sync,
+        personnel_source,
+    )
+
+    settings.FEISHU_ONBOARDING_OFFER_SOURCE = {"table_id": "tbl_offer_test"}
+    queued_bg_jobs = []
+    monkeypatch.setattr(hr_background_sync, "_enqueue", queued_bg_jobs.append)
     monkeypatch.setattr(
-        integration_services,
+        onboarding_offer_sync,
         "sync_onboarding_offer_sources",
         lambda **kwargs: {"state": "completed", "synced": 4, "needs_review": 1, "deactivated": 0},
     )
@@ -268,7 +277,50 @@ def test_hr_maintenance_buttons_endpoints_and_permissions(settings, monkeypatch)
         content_type="application/json",
     )
     assert resp.status_code == 200
-    assert resp.json() == {"state": "completed", "synced": 4, "needs_review": 1, "deactivated": 0}
+    body = resp.json()
+    assert body["state"] == "queued"
+    assert isinstance(body["job_id"], int)
+    assert queued_bg_jobs == [body["job_id"]]
+
+    hr_background_sync.run_hr_background_sync(body["job_id"])
+    status_resp = admin_client.get(
+        f"/api/v1/hr/onboarding-materials/offer-sources/sync/{body['job_id']}"
+    )
+    assert status_resp.status_code == 200
+    assert status_resp.json()["state"] == "completed"
+    assert status_resp.json()["synced"] == 4
+    assert status_resp.json()["needs_review"] == 1
+
+    settings.FEISHU_PERSONNEL_SOURCE = {"fields": {"employee_no": "工号"}}
+    monkeypatch.setattr(
+        personnel_source,
+        "sync_all_personnel_sources",
+        lambda actor: {
+            "state": "completed",
+            "total_people": 10,
+            "source_records": 12,
+            "synced": 9,
+            "unmatched": 1,
+            "ambiguous": 0,
+            "synced_at": None,
+        },
+    )
+    resp = admin_client.post(
+        "/api/v1/hr/people/feishu-source/sync",
+        data={},
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    p_body = resp.json()
+    assert p_body["state"] == "queued"
+    assert isinstance(p_body["job_id"], int)
+
+    hr_background_sync.run_hr_background_sync(p_body["job_id"])
+    p_status = admin_client.get(f"/api/v1/hr/people/feishu-source/sync/{p_body['job_id']}")
+    assert p_status.status_code == 200
+    assert p_status.json()["state"] == "completed"
+    assert p_status.json()["synced"] == 9
+    assert p_status.json()["total_people"] == 10
 
     monkeypatch.setattr(
         integration_services,

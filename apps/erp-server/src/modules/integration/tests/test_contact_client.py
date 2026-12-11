@@ -65,6 +65,22 @@ def test_fetch_contact_uses_tenant_token_and_returns_identity_fields(settings_ap
     assert requests[1].headers["Authorization"] == "Bearer t-test"
 
 
+def test_fetch_contact_reference_includes_display_name(settings_app):
+    body = contact_body()
+    body["data"]["user"]["name"] = "  张三  "
+    client = FeishuContactClient(
+        transport_for([{"code": 0, "tenant_access_token": "t-test"}, body], [])
+    )
+    ref = client.fetch_contact_reference("ou_1")
+    assert ref == {
+        "user_id": "u-1",
+        "open_id": "ou_1",
+        "union_id": "on_1",
+        "employee_no": "E-001",
+        "name": "张三",
+    }
+
+
 def test_fetch_contact_uses_union_id_type(settings_app):
     requests = []
     client = FeishuContactClient(

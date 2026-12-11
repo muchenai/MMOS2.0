@@ -232,7 +232,7 @@ def recover_candidate_syncs_task():
     return services.recover_candidate_syncs()
 
 
-@shared_task(ignore_result=True)
+@shared_task(ignore_result=True, rate_limit="8/s")
 def read_attendance_approval_task(pk):
     return services.read_attendance_approval(pk)
 
@@ -377,3 +377,8 @@ def scan_auto_person_links_task():
 @shared_task(max_retries=0)
 def auto_link_people_task(person_ids: list[int]):
     return services.auto_link_people(person_ids)
+
+
+@shared_task(max_retries=0, acks_late=True, reject_on_worker_lost=True)
+def run_hr_background_sync_task(job_id: int):
+    return services.run_hr_background_sync(job_id)

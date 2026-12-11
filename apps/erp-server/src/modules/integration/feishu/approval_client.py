@@ -126,7 +126,7 @@ class FeishuApprovalClient:
             or not isinstance(end_time, datetime)
             or start_time.tzinfo is None
             or end_time.tzinfo is None
-            or not timedelta(0) < end_time - start_time <= timedelta(hours=10)
+            or not timedelta(0) < end_time - start_time <= timedelta(days=7)
             or type(page_size) is not int
             or not 1 <= page_size <= 100
             or page_token is not None

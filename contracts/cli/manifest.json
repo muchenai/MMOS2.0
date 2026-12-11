@@ -206648,6 +206648,107 @@
     {
       "audit_action": "cli_command",
       "availability": "available",
+      "cli_path": [
+        "hr",
+        "onboarding-material",
+        "offer-sources",
+        "sync",
+        "status"
+      ],
+      "command_id": "hr.onboarding-material.offer-sources.sync.status",
+      "confirmation_mode": "none",
+      "domain": "hr",
+      "domain_idempotency_key": null,
+      "group": "hr",
+      "http_reference": "GET /api/v1/hr/onboarding-materials/offer-sources/sync/{job_id}",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "job_id": {
+            "exclusiveMinimum": 0,
+            "title": "Job Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "title": "OfferSyncJobIdInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "deactivated": {
+            "default": 0,
+            "title": "Deactivated",
+            "type": "integer"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Error Message"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Job Id"
+          },
+          "needs_review": {
+            "default": 0,
+            "title": "Needs Review",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "queued",
+              "running",
+              "completed",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "synced": {
+            "default": 0,
+            "title": "Synced",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "title": "OnboardingOfferSourceSyncOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "hr:onboarding-material:read",
+      "title_zh": "查询入职材料 Offer 源表同步任务状态"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
       "binary_spec": {
         "max_bytes": 50000000
       },
@@ -209507,28 +209608,57 @@
         "additionalProperties": false,
         "properties": {
           "deactivated": {
+            "default": 0,
             "title": "Deactivated",
             "type": "integer"
           },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Error Message"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Job Id"
+          },
           "needs_review": {
+            "default": 0,
             "title": "Needs Review",
             "type": "integer"
           },
           "state": {
-            "const": "completed",
+            "enum": [
+              "queued",
+              "running",
+              "completed",
+              "failed"
+            ],
             "title": "State",
             "type": "string"
           },
           "synced": {
+            "default": 0,
             "title": "Synced",
             "type": "integer"
           }
         },
         "required": [
-          "state",
-          "synced",
-          "needs_review",
-          "deactivated"
+          "state"
         ],
         "title": "OnboardingOfferSourceSyncOut",
         "type": "object"
@@ -223459,6 +223589,62 @@
                   }
                 ],
                 "title": "Serial Number"
+              },
+              "subject_ref_employee_no": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Subject Ref Employee No"
+              },
+              "subject_ref_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Subject Ref Name"
+              },
+              "unmatched_reason": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Unmatched Reason"
+              },
+              "unmatched_reason_code": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "subject_missing",
+                      "subject_ambiguous",
+                      "feishu_mapping_missing",
+                      "person_not_internal",
+                      "company_mismatch",
+                      "employee_no_mismatch"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Unmatched Reason Code"
               }
             },
             "required": [
@@ -223514,10 +223700,81 @@
             ],
             "title": "ApprovalDisplayStatistics",
             "type": "object"
+          },
+          "ApprovalHistoryProgress": {
+            "additionalProperties": false,
+            "properties": {
+              "completed_count": {
+                "default": 0,
+                "title": "Completed Count",
+                "type": "integer"
+              },
+              "discovered_count": {
+                "default": 0,
+                "title": "Discovered Count",
+                "type": "integer"
+              },
+              "failed_count": {
+                "default": 0,
+                "title": "Failed Count",
+                "type": "integer"
+              },
+              "pending_count": {
+                "default": 0,
+                "title": "Pending Count",
+                "type": "integer"
+              },
+              "start_date": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Start Date"
+              },
+              "state": {
+                "enum": [
+                  "NOT_READ",
+                  "READING",
+                  "FAILED",
+                  "COMPLETED"
+                ],
+                "title": "State",
+                "type": "string"
+              },
+              "through_date": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Through Date"
+              }
+            },
+            "required": [
+              "state"
+            ],
+            "title": "ApprovalHistoryProgress",
+            "type": "object"
           }
         },
         "additionalProperties": false,
         "properties": {
+          "can_backfill": {
+            "default": true,
+            "title": "Can Backfill",
+            "type": "boolean"
+          },
           "count": {
             "title": "Count",
             "type": "integer"
@@ -223532,6 +223789,17 @@
           "has_more": {
             "title": "Has More",
             "type": "boolean"
+          },
+          "history_progress": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ApprovalHistoryProgress"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           },
           "history_read_state": {
             "anyOf": [
@@ -224236,6 +224504,131 @@
       "risk": "read",
       "scope": "hr:person:read",
       "title_zh": "查看人事异动详情"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "hr",
+        "person",
+        "feishu-source",
+        "sync",
+        "status"
+      ],
+      "command_id": "hr.person.feishu-source.sync.status",
+      "confirmation_mode": "none",
+      "domain": "hr",
+      "domain_idempotency_key": null,
+      "group": "hr",
+      "http_reference": "GET /api/v1/hr/people/feishu-source/sync/{job_id}",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "job_id": {
+            "exclusiveMinimum": 0,
+            "title": "Job Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "title": "SyncJobIdInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "ambiguous": {
+            "default": 0,
+            "title": "Ambiguous",
+            "type": "integer"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Error Message"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Job Id"
+          },
+          "source_records": {
+            "default": 0,
+            "title": "Source Records",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "queued",
+              "running",
+              "completed",
+              "unconfigured",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "synced": {
+            "default": 0,
+            "title": "Synced",
+            "type": "integer"
+          },
+          "synced_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Synced At"
+          },
+          "total_people": {
+            "default": 0,
+            "title": "Total People",
+            "type": "integer"
+          },
+          "unmatched": {
+            "default": 0,
+            "title": "Unmatched",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "title": "PersonnelSourceBatchSyncOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "hr:person:read",
+      "title_zh": "查询人员飞书花名册源表同步任务状态"
     },
     {
       "audit_action": "cli_command",
@@ -226205,15 +226598,43 @@
         "additionalProperties": false,
         "properties": {
           "ambiguous": {
+            "default": 0,
             "title": "Ambiguous",
             "type": "integer"
           },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Error Message"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Job Id"
+          },
           "source_records": {
+            "default": 0,
             "title": "Source Records",
             "type": "integer"
           },
           "state": {
             "enum": [
+              "queued",
+              "running",
               "completed",
               "unconfigured",
               "failed"
@@ -226222,6 +226643,7 @@
             "type": "string"
           },
           "synced": {
+            "default": 0,
             "title": "Synced",
             "type": "integer"
           },
@@ -226239,21 +226661,18 @@
             "title": "Synced At"
           },
           "total_people": {
+            "default": 0,
             "title": "Total People",
             "type": "integer"
           },
           "unmatched": {
+            "default": 0,
             "title": "Unmatched",
             "type": "integer"
           }
         },
         "required": [
-          "state",
-          "total_people",
-          "source_records",
-          "synced",
-          "unmatched",
-          "ambiguous"
+          "state"
         ],
         "title": "PersonnelSourceBatchSyncOut",
         "type": "object"
@@ -239022,6 +239441,62 @@
                   }
                 ],
                 "title": "Serial Number"
+              },
+              "subject_ref_employee_no": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Subject Ref Employee No"
+              },
+              "subject_ref_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Subject Ref Name"
+              },
+              "unmatched_reason": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Unmatched Reason"
+              },
+              "unmatched_reason_code": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "subject_missing",
+                      "subject_ambiguous",
+                      "feishu_mapping_missing",
+                      "person_not_internal",
+                      "company_mismatch",
+                      "employee_no_mismatch"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Unmatched Reason Code"
               }
             },
             "required": [
@@ -239077,10 +239552,81 @@
             ],
             "title": "ApprovalDisplayStatistics",
             "type": "object"
+          },
+          "ApprovalHistoryProgress": {
+            "additionalProperties": false,
+            "properties": {
+              "completed_count": {
+                "default": 0,
+                "title": "Completed Count",
+                "type": "integer"
+              },
+              "discovered_count": {
+                "default": 0,
+                "title": "Discovered Count",
+                "type": "integer"
+              },
+              "failed_count": {
+                "default": 0,
+                "title": "Failed Count",
+                "type": "integer"
+              },
+              "pending_count": {
+                "default": 0,
+                "title": "Pending Count",
+                "type": "integer"
+              },
+              "start_date": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Start Date"
+              },
+              "state": {
+                "enum": [
+                  "NOT_READ",
+                  "READING",
+                  "FAILED",
+                  "COMPLETED"
+                ],
+                "title": "State",
+                "type": "string"
+              },
+              "through_date": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Through Date"
+              }
+            },
+            "required": [
+              "state"
+            ],
+            "title": "ApprovalHistoryProgress",
+            "type": "object"
           }
         },
         "additionalProperties": false,
         "properties": {
+          "can_backfill": {
+            "default": true,
+            "title": "Can Backfill",
+            "type": "boolean"
+          },
           "count": {
             "title": "Count",
             "type": "integer"
@@ -239095,6 +239641,17 @@
           "has_more": {
             "title": "Has More",
             "type": "boolean"
+          },
+          "history_progress": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ApprovalHistoryProgress"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           },
           "history_read_state": {
             "anyOf": [
@@ -239221,6 +239778,11 @@
           "ApprovalDisplayEvent": {
             "additionalProperties": false,
             "properties": {
+              "check_count": {
+                "default": 1,
+                "title": "Check Count",
+                "type": "integer"
+              },
               "erp_status": {
                 "title": "Erp Status",
                 "type": "string"
@@ -239236,6 +239798,19 @@
               "id": {
                 "title": "Id",
                 "type": "integer"
+              },
+              "last_checked_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Last Checked At"
               },
               "occurred_at": {
                 "anyOf": [
@@ -239627,6 +240202,30 @@
             ],
             "title": "Serial Number"
           },
+          "subject_ref_employee_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Subject Ref Employee No"
+          },
+          "subject_ref_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Subject Ref Name"
+          },
           "target": {
             "$ref": "#/$defs/ApprovalSafeTarget"
           },
@@ -239636,6 +240235,38 @@
             },
             "title": "Timeline",
             "type": "array"
+          },
+          "unmatched_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Unmatched Reason"
+          },
+          "unmatched_reason_code": {
+            "anyOf": [
+              {
+                "enum": [
+                  "subject_missing",
+                  "subject_ambiguous",
+                  "feishu_mapping_missing",
+                  "person_not_internal",
+                  "company_mismatch",
+                  "employee_no_mismatch"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Unmatched Reason Code"
           },
           "unprocessed_reason": {
             "anyOf": [
@@ -240441,6 +241072,72 @@
       "operation_revision": "1",
       "output_schema": {
         "$defs": {
+          "ApprovalHistoryProgress": {
+            "additionalProperties": false,
+            "properties": {
+              "completed_count": {
+                "default": 0,
+                "title": "Completed Count",
+                "type": "integer"
+              },
+              "discovered_count": {
+                "default": 0,
+                "title": "Discovered Count",
+                "type": "integer"
+              },
+              "failed_count": {
+                "default": 0,
+                "title": "Failed Count",
+                "type": "integer"
+              },
+              "pending_count": {
+                "default": 0,
+                "title": "Pending Count",
+                "type": "integer"
+              },
+              "start_date": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Start Date"
+              },
+              "state": {
+                "enum": [
+                  "NOT_READ",
+                  "READING",
+                  "FAILED",
+                  "COMPLETED"
+                ],
+                "title": "State",
+                "type": "string"
+              },
+              "through_date": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Through Date"
+              }
+            },
+            "required": [
+              "state"
+            ],
+            "title": "ApprovalHistoryProgress",
+            "type": "object"
+          },
           "OutingRecord": {
             "properties": {
               "applicant": {
@@ -240562,6 +241259,11 @@
           }
         },
         "properties": {
+          "can_backfill": {
+            "default": true,
+            "title": "Can Backfill",
+            "type": "boolean"
+          },
           "count": {
             "title": "Count",
             "type": "integer"
@@ -240589,6 +241291,35 @@
           "has_more": {
             "title": "Has More",
             "type": "boolean"
+          },
+          "history_progress": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ApprovalHistoryProgress"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "history_read_state": {
+            "anyOf": [
+              {
+                "enum": [
+                  "NOT_READ",
+                  "READING",
+                  "FAILED",
+                  "COMPLETED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "History Read State"
           },
           "items": {
             "items": {
@@ -240630,6 +241361,16 @@
           "pages_read": {
             "default": 1,
             "title": "Pages Read",
+            "type": "integer"
+          },
+          "pending_reads": {
+            "default": 0,
+            "title": "Pending Reads",
+            "type": "integer"
+          },
+          "read_failures": {
+            "default": 0,
+            "title": "Read Failures",
             "type": "integer"
           },
           "truncated": {
@@ -242894,20 +243635,65 @@
       "output_schema": {
         "additionalProperties": false,
         "properties": {
+          "approval_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "RESIGNATION",
+                  "PROBATION_CONVERSION",
+                  "POSITION_TRANSFER",
+                  "BUSINESS_TRIP",
+                  "SALARY_ADJUSTMENT",
+                  "REMOTE_WORK",
+                  "PERSONAL_INFO_CHANGE",
+                  "LEAVE",
+                  "OVERTIME",
+                  "OUTING_REQUEST"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Approval Type"
+          },
           "created": {
+            "default": 0,
             "title": "Created",
             "type": "integer"
           },
           "discovered": {
+            "default": 0,
             "title": "Discovered",
             "type": "integer"
           },
           "enriched": {
+            "default": 0,
             "title": "Enriched",
             "type": "integer"
           },
           "failed": {
+            "default": 0,
             "title": "Failed",
+            "type": "integer"
+          },
+          "job_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Job Ids",
+            "type": "array"
+          },
+          "queued": {
+            "default": false,
+            "title": "Queued",
+            "type": "boolean"
+          },
+          "queued_count": {
+            "default": 0,
+            "title": "Queued Count",
             "type": "integer"
           },
           "read_only": {
@@ -242916,12 +243702,6 @@
             "type": "boolean"
           }
         },
-        "required": [
-          "discovered",
-          "created",
-          "enriched",
-          "failed"
-        ],
         "title": "ApprovalSyncResult",
         "type": "object"
       },
@@ -242931,6 +243711,583 @@
       "risk": "write",
       "scope": "integration:feishu:approval:write",
       "title_zh": "同步拉取飞书人事审批记录"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "integration",
+        "feishu",
+        "approvals",
+        "rematch"
+      ],
+      "command_id": "integration.feishu.approvals.rematch",
+      "confirmation_mode": "none",
+      "domain": "integration",
+      "domain_idempotency_key": null,
+      "group": "integration",
+      "http_reference": "POST /api/v1/integrations/feishu/approvals/{instance_code}/rematch",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "instance_code": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Instance Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "instance_code"
+        ],
+        "title": "InstanceCodeInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "ApprovalDisplayEvent": {
+            "additionalProperties": false,
+            "properties": {
+              "check_count": {
+                "default": 1,
+                "title": "Check Count",
+                "type": "integer"
+              },
+              "erp_status": {
+                "title": "Erp Status",
+                "type": "string"
+              },
+              "event_version": {
+                "title": "Event Version",
+                "type": "integer"
+              },
+              "feishu_status": {
+                "title": "Feishu Status",
+                "type": "string"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "last_checked_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Last Checked At"
+              },
+              "occurred_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Occurred At"
+              },
+              "received_at": {
+                "format": "date-time",
+                "title": "Received At",
+                "type": "string"
+              },
+              "transport": {
+                "title": "Transport",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "event_version",
+              "feishu_status",
+              "erp_status",
+              "transport",
+              "occurred_at",
+              "received_at"
+            ],
+            "title": "ApprovalDisplayEvent",
+            "type": "object"
+          },
+          "ApprovalExecutionSummary": {
+            "additionalProperties": false,
+            "properties": {
+              "department_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Department Name"
+              },
+              "employment_status": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Employment Status"
+              },
+              "position_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Position Name"
+              },
+              "probation_status": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "UNKNOWN",
+                      "PROBATION",
+                      "REGULAR"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Probation Status"
+              }
+            },
+            "title": "ApprovalExecutionSummary",
+            "type": "object"
+          },
+          "ApprovalSafeTarget": {
+            "additionalProperties": false,
+            "properties": {
+              "department_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Department Id"
+              },
+              "department_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Department Name"
+              },
+              "position_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Position Id"
+              },
+              "position_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Position Name"
+              }
+            },
+            "title": "ApprovalSafeTarget",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "applied_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Applied At"
+          },
+          "approval_type": {
+            "enum": [
+              "RESIGNATION",
+              "PROBATION_CONVERSION",
+              "POSITION_TRANSFER",
+              "BUSINESS_TRIP",
+              "SALARY_ADJUSTMENT",
+              "REMOTE_WORK",
+              "PERSONAL_INFO_CHANGE",
+              "LEAVE",
+              "OVERTIME"
+            ],
+            "title": "Approval Type",
+            "type": "string"
+          },
+          "can_retry_execution": {
+            "default": false,
+            "title": "Can Retry Execution",
+            "type": "boolean"
+          },
+          "effective_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective At"
+          },
+          "employee_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employee No"
+          },
+          "erp_status": {
+            "enum": [
+              "OBSERVED",
+              "RECEIVED",
+              "PROCESSING",
+              "PROCESSED",
+              "FAILED",
+              "IGNORED_STALE",
+              "CONFLICT",
+              "WAITING",
+              "APPLIED",
+              "REVIEW_REQUIRED",
+              "CANCELED",
+              "COMPENSATION_REQUIRED",
+              "UNCHANGED",
+              "BEFORE_CUTOFF",
+              "PENDING_APPROVAL"
+            ],
+            "title": "Erp Status",
+            "type": "string"
+          },
+          "execution_after": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ApprovalExecutionSummary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "execution_before": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ApprovalExecutionSummary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "execution_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Execution Error"
+          },
+          "execution_job_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Execution Job Id"
+          },
+          "execution_started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Execution Started At"
+          },
+          "feishu_status": {
+            "title": "Feishu Status",
+            "type": "string"
+          },
+          "form_detail": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Form Detail"
+          },
+          "instance_code": {
+            "title": "Instance Code",
+            "type": "string"
+          },
+          "latest_event_id": {
+            "title": "Latest Event Id",
+            "type": "integer"
+          },
+          "metadata_error_code": {
+            "title": "Metadata Error Code",
+            "type": "string"
+          },
+          "metadata_status": {
+            "enum": [
+              "NOT_READ",
+              "READ",
+              "FAILED"
+            ],
+            "title": "Metadata Status",
+            "type": "string"
+          },
+          "occurred_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Occurred At"
+          },
+          "person_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Id"
+          },
+          "person_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Name"
+          },
+          "personnel_change_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Personnel Change Ids",
+            "type": "array"
+          },
+          "read_only": {
+            "default": true,
+            "title": "Read Only",
+            "type": "boolean"
+          },
+          "received_at": {
+            "format": "date-time",
+            "title": "Received At",
+            "type": "string"
+          },
+          "serial_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serial Number"
+          },
+          "subject_ref_employee_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Subject Ref Employee No"
+          },
+          "subject_ref_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Subject Ref Name"
+          },
+          "target": {
+            "$ref": "#/$defs/ApprovalSafeTarget"
+          },
+          "timeline": {
+            "items": {
+              "$ref": "#/$defs/ApprovalDisplayEvent"
+            },
+            "title": "Timeline",
+            "type": "array"
+          },
+          "unmatched_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Unmatched Reason"
+          },
+          "unmatched_reason_code": {
+            "anyOf": [
+              {
+                "enum": [
+                  "subject_missing",
+                  "subject_ambiguous",
+                  "feishu_mapping_missing",
+                  "person_not_internal",
+                  "company_mismatch",
+                  "employee_no_mismatch"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Unmatched Reason Code"
+          },
+          "unprocessed_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unprocessed Reason"
+          }
+        },
+        "required": [
+          "instance_code",
+          "latest_event_id",
+          "serial_number",
+          "approval_type",
+          "person_id",
+          "employee_no",
+          "person_name",
+          "feishu_status",
+          "erp_status",
+          "metadata_status",
+          "metadata_error_code",
+          "received_at",
+          "occurred_at",
+          "effective_at",
+          "personnel_change_ids",
+          "timeline",
+          "target",
+          "unprocessed_reason"
+        ],
+        "title": "ApprovalDisplayDetail",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "integration:feishu:approval:write",
+      "title_zh": "重读并重新匹配单条飞书人事审批人员"
     },
     {
       "audit_action": "cli_command",
@@ -242965,34 +244322,49 @@
       "output_schema": {
         "properties": {
           "created": {
+            "default": 0,
             "title": "Created",
             "type": "integer"
           },
           "discovered": {
+            "default": 0,
             "title": "Discovered",
             "type": "integer"
           },
           "enriched": {
+            "default": 0,
             "title": "Enriched",
             "type": "integer"
           },
           "failed": {
+            "default": 0,
             "title": "Failed",
+            "type": "integer"
+          },
+          "job_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Job Ids",
+            "type": "array"
+          },
+          "queued": {
+            "default": false,
+            "title": "Queued",
+            "type": "boolean"
+          },
+          "queued_count": {
+            "default": 0,
+            "title": "Queued Count",
             "type": "integer"
           },
           "read_only": {
             "const": true,
+            "default": true,
             "title": "Read Only",
             "type": "boolean"
           }
         },
-        "required": [
-          "discovered",
-          "created",
-          "enriched",
-          "failed",
-          "read_only"
-        ],
         "title": "OutingSyncResult",
         "type": "object"
       },
@@ -244724,6 +246096,33 @@
       "input_schema": {
         "additionalProperties": false,
         "properties": {
+          "approval_types": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "RESIGNATION",
+                    "PROBATION_CONVERSION",
+                    "POSITION_TRANSFER",
+                    "BUSINESS_TRIP",
+                    "SALARY_ADJUSTMENT",
+                    "REMOTE_WORK",
+                    "PERSONAL_INFO_CHANGE",
+                    "LEAVE",
+                    "OVERTIME",
+                    "OUTING_REQUEST"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Approval Types"
+          },
           "start_date": {
             "format": "date",
             "title": "Start Date",
@@ -244747,6 +246146,25 @@
       "output_schema": {
         "additionalProperties": false,
         "properties": {
+          "approval_types": {
+            "items": {
+              "enum": [
+                "RESIGNATION",
+                "PROBATION_CONVERSION",
+                "POSITION_TRANSFER",
+                "BUSINESS_TRIP",
+                "SALARY_ADJUSTMENT",
+                "REMOTE_WORK",
+                "PERSONAL_INFO_CHANGE",
+                "LEAVE",
+                "OVERTIME",
+                "OUTING_REQUEST"
+              ],
+              "type": "string"
+            },
+            "title": "Approval Types",
+            "type": "array"
+          },
           "job_ids": {
             "items": {
               "type": "integer"
@@ -249702,16 +251120,16 @@
       "order": 40
     },
     {
-      "available_count": 125,
-      "command_count": 130,
+      "available_count": 127,
+      "command_count": 132,
       "domain": "hr",
       "label": "人事管理",
       "not_enabled_count": 5,
       "order": 50
     },
     {
-      "available_count": 90,
-      "command_count": 93,
+      "available_count": 91,
+      "command_count": 94,
       "domain": "integration",
       "label": "文件与外部集成",
       "not_enabled_count": 3,
@@ -252527,7 +253945,8 @@
     {
       "availability": "available",
       "commands": [
-        "hr.onboarding-material.offer-sources.list"
+        "hr.onboarding-material.offer-sources.list",
+        "hr.onboarding-material.offer-sources.sync.status"
       ],
       "confirmation_mode": "none",
       "domain": "hr",
@@ -252606,6 +254025,7 @@
         "hr.person.attendance.approvals",
         "hr.person.attendance.days",
         "hr.person.attendance.get",
+        "hr.person.feishu-source.sync.status",
         "hr.person.get",
         "hr.person.historical-assignments.list",
         "hr.person.historical-assignments.options",
@@ -253332,6 +254752,7 @@
       "availability": "available",
       "commands": [
         "integration.feishu.approval-execution.retry",
+        "integration.feishu.approvals.rematch",
         "integration.feishu.approvals.sync"
       ],
       "confirmation_mode": "session",

@@ -111,9 +111,10 @@ def current_event(event_id, *, lock=False, include_outing=False):
         "config__tenant", "config__company"
     )
     if lock:
+        # 仅锁定当前收件事件行，避免并发补读争用共享的 FeishuSyncConfig / Tenant / Company 行锁。
         query = query.filter(
             config__isnull=False, config__tenant__isnull=False, config__company__isnull=False
-        ).select_for_update(of=("self", "config", "config__tenant", "config__company"))
+        ).select_for_update(of=("self",))
     row = query.filter(pk=event_id).first()
     if row:
         latest = (

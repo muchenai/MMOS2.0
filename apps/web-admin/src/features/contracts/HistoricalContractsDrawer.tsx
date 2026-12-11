@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { Alert, Button, Checkbox, Drawer, Form, Input, Modal, Pagination, Select, Space, Table, Tag } from "antd";
+import { ClampedCellText } from "@mmos/ui";
 import { createUuid } from "../../shared/api/idempotencyKey";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
@@ -201,13 +202,15 @@ function HistoricalChangesDialog({ contractId, close }: { contractId: number; cl
           { title: "更正时间", dataIndex: "created_at", width: 164, render: formatDateTime },
           { title: "操作人", width: 112, render: (_, row) => row.actor_name || (row.actor_id ? `#${row.actor_id}` : "—") },
           { title: "版本", dataIndex: "revision", width: 68 },
-          { title: "更正依据", dataIndex: "reason", width: 180 },
-          { title: "更正内容", render: (_, row) => row.changes.length
-            ? <ul>{row.changes.map(change => <li key={change.field} style={{ overflowWrap: "anywhere" }}>
-              {change.field === "original_digest"
-                ? <>{originalVersionLink(contractId, change.before, "查看更正前原件")} → {originalVersionLink(contractId, change.after, "查看更正后原件")}</>
-                : <>{changeLabels[change.field] ?? change.field}{" "}{changeValue(change.field, change.before)} → {changeValue(change.field, change.after)}</>}
-            </li>)}</ul>
+          { title: "更正依据", dataIndex: "reason", width: 180, render: (value: string | null | undefined) => <ClampedCellText text={value} /> },
+          { title: "更正内容", width: 296, render: (_, row) => row.changes.length
+            ? <ClampedCellText>
+                <ul>{row.changes.map(change => <li key={change.field} style={{ overflowWrap: "anywhere" }}>
+                  {change.field === "original_digest"
+                    ? <>{originalVersionLink(contractId, change.before, "查看更正前原件")} → {originalVersionLink(contractId, change.after, "查看更正后原件")}</>
+                    : <>{changeLabels[change.field] ?? change.field}{" "}{changeValue(change.field, change.before)} → {changeValue(change.field, change.after)}</>}
+                </li>)}</ul>
+              </ClampedCellText>
             : "暂无可查看的字段前后值" },
         ]} />
       {(state.data?.count ?? 0) > pageSize && <Pagination current={page} pageSize={pageSize}

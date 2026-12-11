@@ -8,14 +8,15 @@ all HR execution decisions to the existing approval pipeline.
 
 from contextlib import suppress
 from datetime import datetime, timedelta
+from uuid import uuid4
 
-from django.db import transaction
+from django.db import connection, transaction
 from django.utils import timezone
 
 from ..feishu.approval_client import ApprovalReadError, FeishuApprovalClient
 from ..feishu.approval_field_mapping import DISPLAY_MAPPINGS
 from ..feishu.outing import OUTING_CODE
-from ..models import FeishuSyncConfig, IntegrationInboxEvent
+from ..models import IntegrationInboxEvent
 from .approval_display_access import outing_configs
 from .approval_display_metadata import enrich_approval_display
 from .approval_inbox import PROVIDER, scoped_digest
@@ -59,7 +60,12 @@ def _record(config, detail):
         payload_hash,
     )
     with transaction.atomic():
-        FeishuSyncConfig.objects.select_for_update().get(pk=config.pk)
+        # 按 (config, instance_code) 加事务级咨询锁，避免争用全局 FeishuSyncConfig 行锁。
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                [f"approval-record:{config.pk}:{detail.instance_code}"],
+            )
         latest = (
             IntegrationInboxEvent.objects.filter(
                 provider=PROVIDER,
@@ -206,23 +212,66 @@ def sync_hr_approval_instances(*, start_time=None, end_time=None, limit=100):
     )
 
 
-def sync_hr_approvals(actor):
-    """Run the bounded HR approval read only after checking viewer scope."""
+def sync_hr_approvals(actor, *, approval_type=None):
+    """Queue a bounded 24h read-only HR approval refresh via Celery without blocking HTTP."""
+    from ninja.errors import HttpError
+
+    from modules.audit.services import record_business_operation
+
     from .approval_display_access import approval_read_scopes
     from .approval_display_metadata import queue_approval_display_reads
+    from .attendance_approval_reads import (
+        backfill_code_map,
+        request_attendance_approval_history,
+    )
 
     approval_read_scopes(actor)
+    code_map = backfill_code_map()
+    if approval_type is not None:
+        if approval_type not in code_map:
+            raise HttpError(422, "不支持的审批同步类型")
+        target_codes = (code_map[approval_type],)
+    else:
+        target_codes = tuple(dict.fromkeys(code_map.values()))
+    now = timezone.now()
+    start_at = now - timedelta(hours=24)
+    request_key = f"sync:{approval_type or 'ALL'}:{now:%Y%m%d%H%M}:{uuid4().hex[:6]}"
     try:
-        result = sync_hr_approval_instances()
-    except ApprovalReadError as exc:
-        from ninja.errors import HttpError
-
-        message = (
-            "飞书接口暂时限流或不可用，请稍后重试。"
-            if exc.retryable
-            else "飞书人事审批读取暂不可用，请检查应用、租户和同步配置。"
+        ids = request_attendance_approval_history(
+            start_at=start_at,
+            through_at=now,
+            request_key=request_key,
+            approval_codes=target_codes,
         )
-        raise HttpError(503, message) from exc
+    except ValueError as exc:
+        code = str(exc)
+        if code == "approval_read_not_configured":
+            raise HttpError(503, "飞书人事审批读取暂不可用，请检查应用、租户和同步配置。") from None
+        raise HttpError(422, f"飞书审批同步参数无效：{code}") from None
     with suppress(Exception):
         queue_approval_display_reads(limit=50)
-    return result
+    with suppress(Exception):
+        record_business_operation(
+            actor=actor,
+            action="hr_approval.sync_requested",
+            object_type="attendance_approval_history",
+            object_id=ids[0] if ids else 0,
+            after={
+                "approval_type": approval_type,
+                "approval_codes": list(target_codes),
+                "job_ids": ids,
+                "request_key": request_key,
+                "async": True,
+            },
+        )
+    return {
+        "discovered": 0,
+        "created": 0,
+        "enriched": 0,
+        "failed": 0,
+        "read_only": True,
+        "queued": True,
+        "queued_count": len(ids),
+        "job_ids": ids,
+        "approval_type": approval_type,
+    }

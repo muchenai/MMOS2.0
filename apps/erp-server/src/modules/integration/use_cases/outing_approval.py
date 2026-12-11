@@ -14,7 +14,6 @@ from ninja.errors import HttpError
 from modules.hr.models import Person
 from modules.iam.models import FeishuIdentity
 
-from ..feishu.approval_client import ApprovalReadError
 from ..feishu.apps import business_app, login_app
 from ..feishu.outing import OUTING_CODE, OUTING_CODES, draft_outing_form
 from ..models import ApprovalDisplayMetadata, FeishuPersonMapping, FeishuSyncConfig
@@ -27,7 +26,6 @@ from .approval_display_access import (
     outing_configs,
 )
 from .approval_display_latest import latest_outing_ids
-from .approval_display_sync import sync_outing_approval_instances as read_outing_instances
 from .approval_inbox import scoped_digest
 
 LOCAL_APP = "mmos-local-outing"
@@ -35,12 +33,50 @@ RETRY = "integration.configure_hr_approvals"
 
 
 def sync_outing_approvals(actor):
-    """Explicit read refresh for official outing records, without submit/write authority."""
+    """Queue a bounded 24h read-only outing refresh via Celery without blocking HTTP."""
+    from contextlib import suppress
+    from datetime import timedelta
+    from uuid import uuid4
+
+    from modules.audit.services import record_business_operation
+
+    from .approval_display_metadata import queue_approval_display_reads
+    from .attendance_approval_reads import request_attendance_approval_history
+
     _scope(actor)
+    now = timezone.now()
+    request_key = f"sync:OUTING_REQUEST:{now:%Y%m%d%H%M}:{uuid4().hex[:6]}"
     try:
-        return read_outing_instances()
-    except ApprovalReadError as exc:
-        raise HttpError(503, "飞书外出审批读取暂不可用，请检查应用、租户和同步配置。") from exc
+        ids = request_attendance_approval_history(
+            start_at=now - timedelta(hours=24),
+            through_at=now,
+            request_key=request_key,
+            approval_codes=(OUTING_CODE,),
+        )
+    except ValueError as exc:
+        if str(exc) == "approval_read_not_configured":
+            raise HttpError(503, "飞书外出审批读取暂不可用，请检查应用、租户和同步配置。") from None
+        raise HttpError(422, f"外出审批同步参数无效：{exc}") from None
+    with suppress(Exception):
+        queue_approval_display_reads(limit=50)
+    with suppress(Exception):
+        record_business_operation(
+            actor=actor,
+            action="outing_approval.sync_requested",
+            object_type="attendance_approval_history",
+            object_id=ids[0] if ids else 0,
+            after={"job_ids": ids, "request_key": request_key, "async": True},
+        )
+    return {
+        "discovered": 0,
+        "created": 0,
+        "enriched": 0,
+        "failed": 0,
+        "read_only": True,
+        "queued": True,
+        "queued_count": len(ids),
+        "job_ids": ids,
+    }
 
 
 def local_configs():
@@ -337,6 +373,13 @@ def _outing_page(
         )
         .exists()
     )
+    from .attendance_approval_reads import approval_history_progress, can_backfill_approval_type
+
+    raw_progress = approval_history_progress(OUTING_CODE) if full else None
+    history_state = (
+        raw_progress["state"] if raw_progress and raw_progress["state"] != "NOT_READ" else None
+    )
+    history_progress = raw_progress if history_state is not None else None
     return dict(
         items=[_record(row, can_retry) for row in rows[offset : offset + limit]],
         count=rows.count(),
@@ -344,7 +387,12 @@ def _outing_page(
         feishu_readiness=readiness,
         official_submission_enabled=config and settings.FEISHU_OUTING_SUBMIT_ENABLED,
         observation_enabled=config and settings.FEISHU_APPROVAL_WEBSOCKET_ENABLED,
-        feishu_pending_reads=pending,
+        feishu_pending_reads=pending or bool(raw_progress and raw_progress["pending_count"] > 0),
+        history_read_state=history_state,
+        history_progress=history_progress,
+        can_backfill=can_backfill_approval_type(actor, "OUTING_REQUEST"),
+        read_failures=raw_progress["failed_count"] if raw_progress else 0,
+        pending_reads=raw_progress["pending_count"] if raw_progress else 0,
         local_status=local_status,
     )
 

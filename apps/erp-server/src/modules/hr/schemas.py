@@ -278,20 +278,24 @@ class PersonFeishuSource(StrictSchema):
 
 
 class PersonnelSourceBatchSyncOut(StrictSchema):
-    state: Literal["completed", "unconfigured", "failed"]
-    total_people: int
-    source_records: int
-    synced: int
-    unmatched: int
-    ambiguous: int
+    job_id: int | None = None
+    state: Literal["queued", "running", "completed", "unconfigured", "failed"]
+    total_people: int = 0
+    source_records: int = 0
+    synced: int = 0
+    unmatched: int = 0
+    ambiguous: int = 0
     synced_at: datetime | None = None
+    error_message: str | None = None
 
 
 class OnboardingOfferSourceSyncOut(StrictSchema):
-    state: Literal["completed"]
-    synced: int
-    needs_review: int
-    deactivated: int
+    job_id: int | None = None
+    state: Literal["queued", "running", "completed", "failed"]
+    synced: int = 0
+    needs_review: int = 0
+    deactivated: int = 0
+    error_message: str | None = None
 
 
 class FeishuEmploymentSyncIn(StrictSchema):

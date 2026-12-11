@@ -39,6 +39,7 @@ from .finance_approval import (
     FinanceApprovalReadJob,
     FinanceApprovalRecord,
 )
+from .hr_background_sync import HrBackgroundSyncJob
 from .outing_pilot import FeishuOutingTestRequest
 from .person_identity_links import PersonIdentityLinkBatch, PersonIdentityLinkItem
 from .personal_attendance import (
@@ -63,6 +64,7 @@ from .sync import (
 
 __all__ = [
     "approval_execution_types",
+    "HrBackgroundSyncJob",
     "PersonalAttendanceDailyRequest",
     "PersonalAttendanceMonthlyRequest",
     "AttendanceApprovalHistory",

@@ -1,5 +1,5 @@
 import { Component, useCallback, useState, type ReactNode } from 'react';
-import { DetailPageHeader } from '@mmos/ui';
+import { ClampedCellText, DetailPageHeader } from '@mmos/ui';
 import { Alert, Table, Tabs, Typography } from 'antd';
 import { api, type Capabilities, type Schema } from '../projects/api';
 import { hasBusinessAccess } from '../projects/permissions';
@@ -76,7 +76,7 @@ function AssignmentHistory({ personId, navigate }: { personId: number; navigate:
     { title: '生效日期', dataIndex: 'effective_from' }, { title: '结束日期', dataIndex: 'effective_to', render: formatAssignmentEndDate },
     ...[{ title: '公司', dataIndex: 'company_name_snapshot' }, { title: '部门', dataIndex: 'department_name_snapshot' }, { title: '职位', dataIndex: 'position_name_snapshot' }, { title: '工作地点', dataIndex: 'work_location_name_snapshot' }, { title: '主管', dataIndex: 'manager_name_snapshot' }].map(column => ({ ...column, render: (value: string | null) => value ?? '—' })),
     { title: '任职状态', dataIndex: 'status', render: (value: string | null) => value === 'ACTIVE' ? '当前任职' : value === 'CLOSED' ? '历史任职' : value ?? '待核对' },
-    { title: '变更依据', dataIndex: 'change_reason', render: (value: string | null) => value || '未记录' },
+    { title: '变更依据', dataIndex: 'change_reason', width: 220, render: (value: string | null) => <ClampedCellText text={value} emptyText="未记录" /> },
     { title: '记录时间', dataIndex: 'created_at', render: formatDateTime },
     { title: '来源', render: (_: unknown, row: { source_change_id?: number | null }) => row.source_change_id ? <Typography.Link onClick={() => navigate(`/personnel-changes/${row.source_change_id}`)}>查看人事变动</Typography.Link> : '历史来源未采集' },
   ]} />;

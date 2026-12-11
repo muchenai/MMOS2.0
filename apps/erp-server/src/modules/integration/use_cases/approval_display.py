@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 from django.core.exceptions import EmptyResultSet, PermissionDenied
 from django.db import connection, transaction
-from django.db.models import Case, CharField, Exists, F, OuterRef, Q, Subquery, Value, When
+from django.db.models import Case, CharField, Count, Exists, F, OuterRef, Q, Subquery, Value, When
 from django.db.models.fields.json import KeyTextTransform
 from django.db.models.functions import Coalesce, Substr
 from django.http import Http404
@@ -32,7 +32,7 @@ from .approval_display_access import (
     outing_configs,
 )
 from .approval_display_latest import latest_display_ids
-from .approval_display_metadata import SAFE_ERRORS
+from .approval_display_metadata import SAFE_ERRORS, UNMATCHED_REASONS, enrich_approval_display
 
 EXECUTION_ERRORS = {
     "approval_before_activation": "审批发起早于启用起点，仅保留观察记录",
@@ -348,6 +348,20 @@ def _entries(actor, rows, *, read=None):
         if kind is None and row.approval_code in OUTING_CODES:
             kind = "OUTING_REQUEST"
         kind = kind or "UNKNOWN"
+        unmatched_code = None
+        subject_ref_name = None
+        subject_ref_employee_no = None
+        if person is None and projection is not None and projection.status == "READ":
+            raw_code = projection.unmatched_reason_code or ""
+            if not raw_code:
+                if projection.error_code == "approval_subject_missing":
+                    raw_code = "subject_missing"
+                elif projection.error_code == "approval_subject_ambiguous":
+                    raw_code = "subject_ambiguous"
+            if raw_code in UNMATCHED_REASONS:
+                unmatched_code = raw_code
+            subject_ref_name = projection.subject_ref_name or None
+            subject_ref_employee_no = projection.subject_ref_employee_no or None
         result.append(
             dict(
                 instance_code=row.instance_code,
@@ -357,6 +371,10 @@ def _entries(actor, rows, *, read=None):
                 person_id=person.pk if person else None,
                 employee_no=person.employee_no if person else None,
                 person_name=person.name if person else None,
+                subject_ref_name=subject_ref_name,
+                subject_ref_employee_no=subject_ref_employee_no,
+                unmatched_reason_code=unmatched_code,
+                unmatched_reason=UNMATCHED_REASONS.get(unmatched_code) if unmatched_code else None,
                 feishu_status=row.approval_status,
                 erp_status=getattr(
                     row, "erp_status", linked[-1]["status"] if linked else row.status
@@ -594,7 +612,15 @@ def _approval_display_page(
         persons = Person.objects.filter(Q(name__icontains=q) | Q(employee_no__icontains=q)).values(
             "pk"
         )
-        metas = display_metadata().filter(serial_number__icontains=q).values("pk")
+        metas = (
+            display_metadata()
+            .filter(
+                Q(serial_number__icontains=q)
+                | Q(subject_ref_name__icontains=q)
+                | Q(subject_ref_employee_no__icontains=q)
+            )
+            .values("pk")
+        )
         rows = rows.filter(Q(person_id__in=persons) | Q(metadata_id__in=metas))
     rows = _with_erp_status(rows, read["changes"])
     if erp_status:
@@ -610,35 +636,63 @@ def _approval_display_page(
             person_id=person_id,
         )
     )
-    history_state = None
-    if approval_type in {"LEAVE", "OVERTIME"}:
-        from .attendance_approval_reads import attendance_history_state
+    from .attendance_approval_reads import (
+        approval_history_progress,
+        can_backfill_approval_type,
+    )
 
-        history_state = attendance_history_state(DISPLAY_MAPPINGS[approval_type].approval_code)
-    known_reads = AttendanceApprovalRead.objects.none()
-    if approval_type in {"LEAVE", "OVERTIME"}:
-        known_reads = AttendanceApprovalRead.objects.filter(
-            Exists(
-                visible.filter(
-                    config_id=OuterRef("config_id"), instance_code=OuterRef("instance_code")
-                )
+    history_state = None
+    history_progress = None
+    if approval_type and approval_type in DISPLAY_MAPPINGS:
+        raw_progress = approval_history_progress(DISPLAY_MAPPINGS[approval_type].approval_code)
+        if approval_type in {"LEAVE", "OVERTIME"} or raw_progress["state"] != "NOT_READ":
+            history_state = raw_progress["state"]
+            history_progress = raw_progress
+    known_failures = 0
+    known_pending = 0
+    if approval_type and approval_type in DISPLAY_MAPPINGS:
+        approval_code = DISPLAY_MAPPINGS[approval_type].approval_code
+        if _attendance_person:
+            known = bound_metadata().filter(
+                person_mapping__person_id=person_id,
+                config_id=OuterRef("config_id"),
+                instance_code=OuterRef("instance_code"),
             )
+            known_reads = AttendanceApprovalRead.objects.filter(
+                Exists(known), approval_code=approval_code
+            )
+        elif scope[1]:
+            known_reads = AttendanceApprovalRead.objects.filter(
+                config__in=outing_configs(), approval_code=approval_code
+            )
+        else:
+            known = bound_metadata().filter(
+                person_mapping__person_id__in=scope[0],
+                config_id=OuterRef("config_id"),
+                instance_code=OuterRef("instance_code"),
+            )
+            known_reads = AttendanceApprovalRead.objects.filter(
+                Exists(known), approval_code=approval_code
+            )
+        read_counts = known_reads.aggregate(
+            failures=Count("pk", filter=~Q(error_code="")),
+            pending=Count("pk", filter=Q(state__in=["pending", "running"])),
         )
-    if _attendance_person:
-        known = bound_metadata().filter(
-            person_mapping__person_id=person_id,
-            config_id=OuterRef("config_id"),
-            instance_code=OuterRef("instance_code"),
-        )
-        known_reads = AttendanceApprovalRead.objects.filter(Exists(known))
-    if approval_type:
-        known_reads = known_reads.filter(
-            approval_code=DISPLAY_MAPPINGS[approval_type].approval_code
-        )
+        known_failures = read_counts["failures"] or 0
+        known_pending = read_counts["pending"] or 0
+    if not _attendance_person and scope[1] and history_progress is not None:
+        known_failures = max(known_failures, history_progress["failed_count"])
+        known_pending = max(known_pending, history_progress["pending_count"])
     return {
         "history_read_state": history_state,
-        "read_failures": known_reads.exclude(error_code="").count(),
-        "pending_reads": known_reads.filter(state__in=["pending", "running"]).count(),
+        "history_progress": history_progress,
+        "can_backfill": (
+            can_backfill_approval_type(actor, approval_type)
+            if approval_type and not _attendance_person
+            else bool(_attendance_person and can_backfill_approval_type(actor, approval_type))
+        ),
+        "read_failures": known_failures,
+        "pending_reads": known_pending,
         "count": sum(summary.values()),
         "summary": summary,
         "statistics": statistics,
@@ -716,6 +770,16 @@ def _approval_display_detail(actor, instance_code):
                 transport=e.transport,
                 occurred_at=e.occurred_at,
                 received_at=e.created_at,
+                last_checked_at=(
+                    (e.details or {}).get("last_checked_at")
+                    if isinstance(e.details, dict)
+                    else None
+                ),
+                check_count=(
+                    int((e.details or {}).get("check_count") or 1)
+                    if isinstance(e.details, dict)
+                    else 1
+                ),
             )
             for e in timeline
         ],
@@ -725,3 +789,47 @@ def _approval_display_detail(actor, instance_code):
 @_without_jit()
 def approval_display_references(actor, event_ids):
     return dict(_visible(actor).filter(pk__in=event_ids).values_list("pk", "instance_code"))
+
+
+def rematch_approval_display(actor, instance_code, *, client=None, contact_client=None):
+    """对可见审批单执行一次严格重读与重匹配（绝不按姓名自动绑定），并记录审计日志。"""
+    from ninja.errors import HttpError
+
+    from modules.audit.services import record_business_operation
+
+    from ..feishu.approval_client import ApprovalReadError
+
+    latest = (
+        _visible(actor)
+        .filter(instance_code=instance_code)
+        .order_by("-event_version", "-pk")
+        .first()
+    )
+    if latest is None:
+        raise Http404
+    try:
+        enrich_approval_display(
+            latest.pk, client=client, contact_client=contact_client, _force=True
+        )
+    except ApprovalReadError as exc:
+        if exc.code == "approval_read_not_configured":
+            raise HttpError(409, "当前环境未配置可用的飞书审批读取应用或同步开关已关闭") from None
+        raise HttpError(
+            503,
+            "飞书接口暂时限流或不可用，请稍后重试。"
+            if exc.retryable
+            else "飞书审批详情读取失败，请检查权限或稍后重试。",
+        ) from None
+    detail = approval_display_detail(actor, instance_code)
+    record_business_operation(
+        actor=actor,
+        action="hr_approval.rematched",
+        object_type="approval_display_metadata",
+        object_id=latest.pk,
+        after={
+            "instance_code": instance_code,
+            "matched": detail["person_id"] is not None,
+            "unmatched_reason_code": detail["unmatched_reason_code"] or "",
+        },
+    )
+    return detail

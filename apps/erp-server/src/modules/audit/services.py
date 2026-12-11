@@ -922,6 +922,11 @@ BUSINESS_FIELDS["attendance_approval_history"] = {
     "through_date",
     "job_ids",
     "request_key",
+    "approval_types",
+    "approval_type",
+    "approval_codes",
+    "async",
+    "read_only_historical",
 }
 BUSINESS_FIELDS["onboarding_offer_source"] = {
     "state",
@@ -943,12 +948,23 @@ BUSINESS_FIELDS["personnel_source"] = {
     "after_id",
     "has_more",
 }
+BUSINESS_FIELDS["hr_background_sync_job"] = {"kind", "job_id"}
+BUSINESS_FIELDS["approval_display_metadata"] = {
+    "instance_code",
+    "matched",
+    "unmatched_reason_code",
+}
 BUSINESS_ACTIONS.update(
     {
         "project.output_personnel_reconciled",
         "project.output_membership_reconciled",
         "attendance_approval_history.backfill_requested",
+        "hr_approval.sync_requested",
+        "outing_approval.sync_requested",
+        "hr_approval.rematched",
         "onboarding_offer_source.synced",
+        "onboarding_offer_source.sync_queued",
+        "personnel_source.sync_queued",
         "work_experience.backfill_requested",
         "personnel_source.attachment_backfill_requested",
     }

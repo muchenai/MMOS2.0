@@ -32,3 +32,40 @@
 .hr-approval-directory .ant-btn-link {
   padding-inline: 0;
 }
+
+/* 审批列表内容列：第一行结构化核心信息，第二行事由/说明严格限 2 行，防止超长文本撑高整屏。 */
+.hr-approval-form-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  line-height: 1.4;
+}
+
+.hr-approval-form-headline {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  word-break: break-word;
+}
+
+.hr-approval-form-note {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  word-break: break-word;
+  font-size: 12px;
+}
+
+.hr-approval-form-tooltip {
+  max-height: 260px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
