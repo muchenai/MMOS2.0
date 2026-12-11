@@ -9,6 +9,11 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Export the Django Ninja OpenAPI schema")
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--cli-output", type=Path)
+    parser.add_argument(
+        "--check-cli-coverage",
+        action="store_true",
+        help="Fail when CLI registry integrity or OpenAPI business endpoint coverage fails",
+    )
     return parser.parse_args()
 
 
@@ -42,6 +47,22 @@ def main() -> None:
             encoding="utf-8",
             newline="\n",
         )
+    if args.check_cli_coverage:
+        from modules.assistant.services import (
+            find_uncovered_business_endpoints,
+            validate_registry_integrity,
+        )
+
+        validate_registry_integrity()
+        uncovered = find_uncovered_business_endpoints(schema)
+        if uncovered:
+            listing = "\n".join(f"  - {item}" for item in uncovered)
+            raise SystemExit(
+                "Uncovered business endpoints remain in CLI registry:\n"
+                f"{listing}\n"
+                "Register matching CLI commands in modules/<domain>/cli_*.py, run "
+                "`pnpm api-client:generate`, and update CLI count tests."
+            )
     print(f"OpenAPI schema exported to {output_path}")
 
 

@@ -48,10 +48,15 @@ function CreateForm({ onBack, onSaved, submitRequest }: {
   const [query, setQuery] = useState('');
   const [customerRefresh, setCustomerRefresh] = useState(0);
   const [error, setError] = useState('');
+  const [errorScrollSeq, setErrorScrollSeq] = useState(0);
   const [recognizing, setRecognizing] = useState(false);
   const recognition = useRef(0);
   const errorRef = useRef<HTMLDivElement>(null);
   useEffect(() => () => { recognition.current += 1; }, []);
+  useEffect(() => {
+    if (!errorScrollSeq || !error) return;
+    errorRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+  }, [errorScrollSeq, error]);
   useEffect(() => {
     const controller = new AbortController();
     const timer = setTimeout(() => {
@@ -138,9 +143,7 @@ function CreateForm({ onBack, onSaved, submitRequest }: {
         }
       }
       if (!mappedToField) {
-        requestAnimationFrame(() => {
-          errorRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
-        });
+        setErrorScrollSeq(seq => seq + 1);
       }
     } finally { setSaving(false); }
   };

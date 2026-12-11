@@ -76,7 +76,11 @@ it('uses one authorized project and dates, shows exact impact and requires expli
   fireEvent.change(screen.getByLabelText('开始日期'), { target: { value: '2026-10-01' } }); fireEvent.keyDown(screen.getByLabelText('开始日期'), { key: 'Enter' }); fireEvent.blur(screen.getByLabelText('开始日期'));
   fireEvent.click(screen.getByRole('button', { name: '生成预览' })); await screen.findByText('合成待核对');
   expect(post.mock.calls[0][1].body).toMatchObject({ project_id: 3, date_from: '2026-10-01' });
-  expect(screen.getByText('受影响周报 6')).toBeVisible(); expect(screen.getByText('冲突 1')).toBeVisible(); expect(screen.getByText('类型未识别')).toBeVisible();
+  await waitFor(() => {
+    expect(screen.getByText('受影响周报 6')).toBeVisible();
+    expect(screen.getByText('冲突 1')).toBeVisible();
+    expect(screen.getByText('类型未识别')).toBeVisible();
+  });
   expect(screen.getByText('确认后将重新计算 6 份受影响周报，原计算结果会保留供追溯。不会修改飞书源表、人员主库或人工关联的外部人员。')).toBeInTheDocument();
   const confirm = screen.getByRole('button', { name: '确认应用重新识别' }); expect(confirm).toBeDisabled(); expect(post).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole('checkbox')); post.mockResolvedValue(ok({ id: preview.id, status: 'APPLIED', updated_count: 2, conflict_count: 1, affected_report_count: 6 }));
