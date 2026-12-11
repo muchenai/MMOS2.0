@@ -314,7 +314,7 @@ def output_projects(actor, query):
             Q(project_code__icontains=query["search"]) | Q(project_name__icontains=query["search"])
         )
     count = rows.count()
-    selected = list(rows.order_by("project_id")[offset : offset + limit])
+    selected = list(rows.order_by("-created_at", "-project_id")[offset : offset + limit])
     configs = {
         r.project_id: r for r in ProjectOutputConfiguration.objects.filter(project__in=selected)
     }

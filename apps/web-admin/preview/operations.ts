@@ -179,7 +179,7 @@ export function operatingPreview(url: URL, savedPages: Record<string, unknown> =
     quick: { day: quick('day'), week: quick('week'), month: quick('month') }, computed_at: selected.length ? snapshot + 'T10:00:00Z' : null,
     issues: [], incomplete_project_count: 0, source_issue_project_count: 0, unconfirmed_project_count: 0, unconfirmed_week_count: 0 };
   if (route === 'summary') return summary;
-  const trendScope = projects.filter(p => matchesIds(p.id, q.get('trend_project_ids'))).map(p => p.id);
+  const trendScope = scope.filter(p => matchesIds(p.id, q.get('trend_project_ids'))).map(p => p.id);
   return { summary, periods, trend: q.get('include_trend') === 'false' ? null : trend(entries.filter(r => trendScope.includes(r.project)), range, grain, trendScope),
     comparison: comparison(selected, 'amount', mode, q.get('selected_project_ids')),
     margin_comparison: comparison(selected, 'margin', q.get('margin_mode') ?? 'default', q.get('margin_selected_project_ids')),

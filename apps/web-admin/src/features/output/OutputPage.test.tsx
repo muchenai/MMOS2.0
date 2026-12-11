@@ -543,3 +543,52 @@ it("persists selected project option label across remount and clears all filters
     ),
   );
 });
+
+it("renders workspace rows, filter options and binding picker in exact backend newest-first order", async () => {
+  const newestItems = [
+    { ...row, project_id: 120, project_code: "C0015202612050002", project_name: "十二月最新项目" },
+    { ...row, project_id: 118, project_code: "C0015202611150001", project_name: "十一月项目" },
+    { ...row, project_id: 57, project_code: "C0015202610270001", project_name: "十月旧项目" },
+  ];
+  mocks.workspace.mockResolvedValue({
+    count: newestItems.length,
+    items: newestItems,
+    today: "2026-12-10",
+    date_from: "2026-12-10",
+    date_to: "2026-12-10",
+    recent_date_from: "2026-11-26",
+  });
+  const { container } = render(
+    <AppProviders>
+      <OutputPage capabilities={capabilities} />
+    </AppProviders>,
+  );
+  await screen.findByText("十二月最新项目");
+  const renderedKeys = Array.from(
+    container.querySelectorAll(".oa-scroll-table tbody tr[data-row-key]"),
+  ).map((tr) => tr.getAttribute("data-row-key"));
+  expect(renderedKeys).toEqual(["120", "118", "57"]);
+
+  fireEvent.mouseDown(screen.getByLabelText("产出项目筛选"));
+  await screen.findByText("C0015202612050002 · 十二月最新项目", {
+    selector: ".ant-select-item-option-content",
+  });
+  const optionLabels = Array.from(
+    document.querySelectorAll(".ant-select-item-option-content"),
+  ).map((el) => el.textContent);
+  expect(optionLabels).toEqual([
+    "C0015202612050002 · 十二月最新项目",
+    "C0015202611150001 · 十一月项目",
+    "C0015202610270001 · 十月旧项目",
+  ]);
+
+  fireEvent.click(screen.getByRole("button", { name: "绑定产出表" }));
+  const pickerInput = await screen.findByLabelText("搜索绑定项目");
+  const modal = pickerInput.closest("[role='dialog']") ?? await screen.findByRole("dialog");
+  await waitFor(() => {
+    const pickerKeys = Array.from(
+      modal.querySelectorAll("tbody tr[data-row-key]"),
+    ).map((tr) => tr.getAttribute("data-row-key"));
+    expect(pickerKeys).toEqual(["120", "118", "57"]);
+  });
+});
