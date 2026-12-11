@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, test, type Browser, type BrowserContext } from "@playwright/test";
 
@@ -23,8 +24,8 @@ test("customer selection can be cleared, validated and changed in requirement an
   const pmo = await session(browser, "pmo");
   const pm = await session(browser, "pm1");
   try {
-    const first = await write(admin, `${base}customers`, { customer_name: "清除验证客户甲", customer_full_name: "清除验证客户甲有限公司", taxpayer_id: "SYNTHETIC-ENTRY-A" });
-    const second = await write(admin, `${base}customers`, { customer_name: "清除验证客户乙", customer_full_name: "清除验证客户乙有限公司", taxpayer_id: "SYNTHETIC-ENTRY-B" });
+    const first = await write(admin, `${base}customers`, { project_prefix: `P${randomUUID().replace(/-/g, "").slice(0, 11).toUpperCase()}`, customer_name: "清除验证客户甲" });
+    const second = await write(admin, `${base}customers`, { project_prefix: `P${randomUUID().replace(/-/g, "").slice(0, 11).toUpperCase()}`, customer_name: "清除验证客户乙" });
     const page = await pmo.newPage();
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
@@ -44,7 +45,7 @@ test("customer selection can be cleared, validated and changed in requirement an
     await choose("清除验证客户甲");
     await clear();
     await page.getByRole("button", { name: "创建需求", exact: true }).click();
-    await expect(page.getByText("请选择客户", { exact: true })).toBeVisible();
+    await expect(page.locator(".ant-form-item-explain-error").filter({ hasText: "请选择客户" })).toBeVisible();
     await expect(page).toHaveURL(/\/requirements\/new$/);
     await choose("清除验证客户乙");
     const created = page.waitForResponse(response => response.request().method() === "POST" && response.url().endsWith(`${base}requirements`));
@@ -65,7 +66,7 @@ test("customer selection can be cleared, validated and changed in requirement an
     await field.locator(".ant-select-clear").click();
     await expect(field.locator(".ant-select-selection-item")).toHaveCount(0);
     await applicationPage.getByRole("button", { name: "提交审核", exact: true }).click();
-    await expect(applicationPage.getByText("请选择客户", { exact: true })).toBeVisible();
+    await expect(applicationPage.locator(".ant-form-item-explain-error").filter({ hasText: "请选择客户" })).toBeVisible();
     await applicationPage.getByLabel("客户", { exact: true }).click();
     await applicationPage.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: "清除验证客户甲" }).click();
     const saved = applicationPage.waitForResponse(response => response.request().method() === "PATCH" && response.url().endsWith(`${base}applications/${application.id}`));
@@ -90,7 +91,7 @@ for (const role of ["pm1"]) test(`application entry selects a requirement and re
   const pmo = await session(browser, "pmo");
   const actor = await session(browser, role);
   try {
-    const customer = await write(admin, `${base}customers`, { customer_name: `入口验证客户-${role}`, customer_full_name: `入口验证客户-${role}有限公司`, taxpayer_id: `SYNTHETIC-ENTRY-${role}` });
+    const customer = await write(admin, `${base}customers`, { project_prefix: `P${randomUUID().replace(/-/g, "").slice(0, 11).toUpperCase()}`, customer_name: `入口验证客户-${role}` });
     const draft = await write(pmo, `${base}requirements`, { name: `入口验证需求-${role}`, customer_id: customer.customer_id, business_type: "文本", pricing_method: "计件" });
     const available = await write(pmo, `${base}requirements/${draft.id}/submit`, { version: draft.version });
     const page = await actor.newPage();

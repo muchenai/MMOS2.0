@@ -5,6 +5,11 @@ import { ApiError, result, type Schema } from '../projects/api';
 import { useMutation, useResource } from '../projects/useResource';
 
 type Label = NonNullable<Schema['PersonDetail']['monthly_cost_label']>;
+export type MonthlyCostLabelDisplay = Pick<Label, 'label' | 'pending'> | null | undefined;
+
+export function MonthlyCostLabelValue({ record }: { record?: MonthlyCostLabelDisplay }) {
+  return <>{record?.label || (record?.pending ? <Tag color="warning">待补标签</Tag> : '—')}</>;
+}
 
 type Props = {
   personId: number; record: Label; options: string[]; editable: boolean;
@@ -15,7 +20,7 @@ export function MonthlyCostLabel(props: Props) {
   const { record, editable } = props;
   const [editing, setEditing] = useState(false);
   if (!editing || !editable) return <Space>
-    {record.label || (record.pending ? <Tag color="warning">待补标签</Tag> : '—')}
+    <MonthlyCostLabelValue record={record} />
     {editable && <Button type="link" size="small" onClick={() => setEditing(true)}>{record.label ? '纠错' : '补填'}</Button>}
   </Space>;
   return <LabelEditor {...props} close={() => setEditing(false)} />;

@@ -476,3 +476,70 @@ def test_workspace_marks_partial_missing_totals_without_changing_summary(sync_fi
     assert item["summary"] == services.output_summary(f.actor, f.project.pk, query)
     assert "output_quantity" in item["incomplete_metrics"]
     assert "effective_quantity" in item["incomplete_metrics"]
+
+
+def test_workspace_orders_newest_first_with_project_id_tiebreaker_across_pages_and_search(
+    output_fixture,
+):
+    from datetime import datetime
+
+    f = output_fixture
+    nov = Project.objects.create(
+        project_code="C0015202611150001",
+        project_name="十一月采集项目",
+        customer=f.project.customer,
+        pm=f.person,
+    )
+    dec_first = Project.objects.create(
+        project_code="C0015202612050001",
+        project_name="十二月同刻项目甲",
+        customer=f.project.customer,
+        pm=f.person,
+    )
+    dec_second = Project.objects.create(
+        project_code="C0015202612050002",
+        project_name="十二月同刻项目乙",
+        customer=f.project.customer,
+        pm=f.person,
+    )
+    older_higher_id = Project.objects.create(
+        project_code="C0015202610280001",
+        project_name="十月补录采集项目",
+        customer=f.project.customer,
+        pm=f.person,
+    )
+    Project.objects.filter(pk=f.project.pk).update(
+        created_at=datetime(2026, 10, 27, 8, 0, tzinfo=UTC)
+    )
+    Project.objects.filter(pk=older_higher_id.pk).update(
+        created_at=datetime(2026, 10, 28, 8, 0, tzinfo=UTC)
+    )
+    Project.objects.filter(pk=nov.pk).update(created_at=datetime(2026, 11, 15, 10, 0, tzinfo=UTC))
+    same_time = datetime(2026, 12, 5, 9, 30, tzinfo=UTC)
+    Project.objects.filter(pk__in=(dec_first.pk, dec_second.pk)).update(created_at=same_time)
+
+    expected_ids = [dec_second.pk, dec_first.pk, nov.pk, older_higher_id.pk, f.project.pk]
+    client = TestClient(router)
+    default_resp = client.get("/output-workspace?search=&offset=0&limit=20", auth=f.actor)
+    assert default_resp.status_code == 200
+    assert default_resp.json()["count"] == 5
+    assert [row["project_id"] for row in default_resp.json()["items"]] == expected_ids
+
+    paged_ids = []
+    for offset in (0, 2, 4):
+        resp = client.get(f"/output-workspace?search=&offset={offset}&limit=2", auth=f.actor)
+        assert resp.status_code == 200
+        assert resp.json()["count"] == 5
+        paged_ids.extend(row["project_id"] for row in resp.json()["items"])
+    assert paged_ids == expected_ids
+
+    search_p1 = client.get("/output-workspace?search=项目&offset=0&limit=2", auth=f.actor)
+    search_p2 = client.get("/output-workspace?search=项目&offset=2&limit=2", auth=f.actor)
+    assert search_p1.status_code == 200 and search_p2.status_code == 200
+    assert search_p1.json()["count"] == 4
+    assert [row["project_id"] for row in search_p1.json()["items"] + search_p2.json()["items"]] == [
+        dec_second.pk,
+        dec_first.pk,
+        nov.pk,
+        older_higher_id.pk,
+    ]

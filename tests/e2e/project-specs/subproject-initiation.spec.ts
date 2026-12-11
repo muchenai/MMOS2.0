@@ -34,7 +34,7 @@ let bypassRestriction: Record<string, unknown>;
 test.beforeEach(async ({ browser }) => {
   const admin = await session(browser, "permission_admin");
   try {
-    for (const code of ["assign_application_pm", "create_subproject", "view_application", "edit_application", "submit_application"]) await revisionGrant(admin, "pmo", [code]);
+    for (const code of ["assign_application_pm", "create_subproject", "view_application", "edit_application", "submit_application", "withdraw_application"]) await revisionGrant(admin, "pmo", [code]);
     const change = { kind: "exception", person_id: identities.pmo.person_id, effect: "deny", reason: "子项目合成场景要求独立审核", scopes: [{ permission_code: "annotation.bypass_quotation_review", scope: "all" }] };
     const preview = await write(admin, "/api/v1/iam/authorization/preview", change);
     const saved = await write(admin, "/api/v1/iam/authorization/save", { ...change, preview_token: preview.preview_token });
@@ -317,7 +317,7 @@ test("child draft, one PMO return/resubmit/withdraw/approve and accepted quote u
     const tasks = await (await actor.request.get("/api/v1/approvals/todos?tab=INITIATED&offset=0&limit=20")).json();
     const related = tasks.items.filter((task: { application_id: number; type: string }) => task.application_id === applicationId);
     expect(related).toHaveLength(3);
-    expect(related.every((task: { type: string }) => task.type === "PROJECT_INITIATION")).toBe(true);
+    expect(related.every((task: { type: string }) => task.type === "PROJECT_SUBPROJECT")).toBe(true);
     expect(errors).toEqual([]);
   } finally { await actor.close(); await reviewer.close(); await pa.close(); await admin.close(); }
 });

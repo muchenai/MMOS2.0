@@ -445,6 +445,9 @@ def _complete_personnel(actor, entries):
         actor,
         [(project.pk, row["candidate_id"]) for project, row in entries if row.get("_assessment")],
     )
+    cost_labels = hr.current_monthly_cost_labels(
+        {row["person_id"] for _, row in entries if row.get("person_id")}
+    )
     for project, row in entries:
         if "_role_sources" in row:
             role_sources = row.pop("_role_sources")
@@ -467,6 +470,13 @@ def _complete_personnel(actor, entries):
             row["can_assess_training"] = (
                 eligible and (project.pk, row["candidate_id"]) in assessable
             )
+        if row.get("person_id"):
+            cost_label = cost_labels[row["person_id"]]
+            row["monthly_cost_label"] = {
+                "month": cost_label["month"],
+                "label": cost_label["label"],
+                "pending": cost_label["pending"],
+            }
 
 
 def project_personnel(actor, project_id):

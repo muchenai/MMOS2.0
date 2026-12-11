@@ -209,3 +209,68 @@ it.each(["external:1", "candidate:1"])("never treats %s as an employee with the 
   expect(person).not.toHaveBeenCalled();
   expect(recruitment).not.toHaveBeenCalled();
 });
+
+it("shows read-only monthly cost label without HR permissions and renders labels and values inline", async () => {
+  personnel.mockResolvedValue([
+    { ...rows[0], monthly_cost_label: { month: "2026-12-01", label: "L3", pending: false } },
+    { ...rows[1], key: "person:3", name: "待补成员", current_member: true, monthly_cost_label: { month: "2026-12-01", label: "", pending: true } },
+  ]);
+  render(<ConfigProvider theme={{ token: { motion: false } }}>
+    <ProjectPersonnel projectId={1} onDenied={vi.fn()} />
+  </ConfigProvider>);
+  const current = within(await screen.findByRole("group", { name: "在项人员" }));
+  fireEvent.click(current.getByRole("button", { name: "参与人员" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  await waitFor(() => expect(dialog.getByText("L3")).toBeVisible());
+  expect(person).not.toHaveBeenCalled();
+  expect(dialog.queryByRole("button", { name: /补填|纠错/ })).not.toBeInTheDocument();
+  const costLabel = dialog.getByText("人员成本级别", { selector: ".ant-descriptions-item-label" });
+  expect(costLabel.closest(".ant-descriptions-item-container")).toHaveTextContent("人员成本级别L3");
+
+  fireEvent.click(dialog.getByRole("button", { name: "Close" }));
+  fireEvent.click(current.getByRole("button", { name: "待补成员" }));
+  const pendingDialog = within(await screen.findByRole("dialog"));
+  await waitFor(() => expect(pendingDialog.getByText("待补标签")).toBeVisible());
+  expect(pendingDialog.queryByRole("button", { name: /补填|纠错/ })).not.toBeInTheDocument();
+});
+
+it("shows read-only monthly cost label and horizontal single-line fields in authorized HR profile", async () => {
+  const capabilities = { ...EMPTY_CAPABILITIES, operations: { "hr.view_people": true, "hr.maintain_monthly_cost_label": true } };
+  getAccess.mockResolvedValue(capabilities);
+  personnel.mockResolvedValue([
+    { ...rows[0], monthly_cost_label: { month: "2026-12-01", label: "QA", pending: false } },
+  ]);
+  person.mockResolvedValue({
+    current_department: { name: "交付部" },
+    person_id: 1,
+    hire_date: "2024-03-18",
+    job_level: "P5",
+    can_edit_monthly_cost_label: true,
+    monthly_cost_label_options: ["QA", "L3"],
+    monthly_cost_label: { month: "2026-12-01", label: "QA", delivery_line: "通用评测交付线", version: 2, pending: false, source: "MANUAL" },
+    dossier: { state: "AVAILABLE", intake_id: 11, values: { gender: "女" }, attachment_fields: [] },
+  });
+  render(<ConfigProvider theme={{ token: { motion: false } }}>
+    <ProjectPersonnel projectId={1} onDenied={vi.fn()} />
+  </ConfigProvider>);
+  const current = within(await screen.findByRole("group", { name: "在项人员" }));
+  fireEvent.click(current.getByRole("button", { name: "参与人员" }));
+  const dialogEl = await screen.findByRole("dialog");
+  const dialog = within(dialogEl);
+  await waitFor(() => expect(dialog.getByText("2024-03-18")).toBeVisible());
+
+  const basicPanel = dialogEl.querySelector(".person-detail__basic");
+  expect(basicPanel).not.toBeNull();
+  const basicScope = within(basicPanel as HTMLElement);
+  const costLabel = basicScope.getByText("人员成本级别", { selector: ".ant-descriptions-item-label" });
+  expect(costLabel.closest(".ant-descriptions-item-container")).toHaveTextContent("人员成本级别QA");
+  const genderLabel = basicScope.getByText("性别", { selector: ".ant-descriptions-item-label" });
+  expect(genderLabel.closest(".ant-descriptions-item-container")).toHaveTextContent("性别女");
+  expect(basicScope.queryByRole("button", { name: /补填|纠错/ })).not.toBeInTheDocument();
+
+  const summaryPanel = dialogEl.querySelector(".project-person-profile__summary");
+  expect(summaryPanel).not.toBeNull();
+  const summaryScope = within(summaryPanel as HTMLElement);
+  const summaryCostLabel = summaryScope.getByText("人员成本级别", { selector: ".ant-descriptions-item-label" });
+  expect(summaryCostLabel.closest(".ant-descriptions-item-container")).toHaveTextContent("人员成本级别QA");
+});

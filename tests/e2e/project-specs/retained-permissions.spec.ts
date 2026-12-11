@@ -75,15 +75,27 @@ test("retained IAM and audit rights use real UI preview, scoped access, explicit
     const roleName = "合成账号审计浏览器角色";
     await page.getByRole("button", { name: "新建角色", exact: true }).click();
     await page.getByLabel("角色名称", { exact: true }).fill(roleName);
-    for (const code of codes) await page.getByRole("checkbox", { name: labels[code], exact: true }).check();
+    await page.getByLabel("变更原因", { exact: true }).fill("合成账号审计角色预览保存");
+    await page.getByRole("button", { name: "下一步：配置权限", exact: true }).click();
+    await page.getByRole("button", { name: "添加权限", exact: true }).click();
+    const picker = page.getByRole("dialog", { name: "添加角色权限", exact: true });
+    for (const code of codes) {
+      await picker.getByLabel("搜索权限", { exact: true }).fill(code);
+      await picker.getByRole("checkbox", { name: labels[code], exact: true }).check();
+    }
+    await picker.getByRole("button", { name: "加入待保存配置", exact: true }).click();
+    await expect(picker).toHaveCount(0);
     await save(page, "合成账号审计角色预览保存");
     await page.getByRole("tab", { name: "授权管理", exact: true }).click();
     await page.getByRole("button", { name: "新增授权", exact: true }).click();
     await choose(page, "角色", roleName);
     await choose(page, "授权人员", "合成账号审计接收人");
+    const expandNew = page.getByRole("button", { name: /^展开全部分组/ });
+    if (await expandNew.isVisible()) await expandNew.click();
     for (const code of codes.filter(code => code !== "audit.view_all_audit_events")) {
       await page.getByRole("checkbox", { name: labels[code], exact: true }).check();
     }
+    await choose(page, `${labels["audit.view_auditevent"]}数据范围`, "本人");
     await save(page, "合成配置只读与本人审计授权");
     expect((await ordinary.request.get(`${auth}state`)).status()).toBe(200);
     expect((await post(ordinary, `${auth}preview`, { kind: "role", name: "越权角色", reason: "合成拒绝测试", permission_codes: [] })).status()).toBe(403);
@@ -116,6 +128,8 @@ test("retained IAM and audit rights use real UI preview, scoped access, explicit
     await page.getByLabel("搜索授权对象或角色", { exact: true }).fill(roleName);
     await page.getByRole("button", { name: /展开授权明细：合成账号审计接收人/ }).click();
     await page.getByRole("button", { name: "管理授权", exact: true }).click();
+    const expandEdit = page.getByRole("button", { name: /^展开全部分组/ });
+    if (await expandEdit.isVisible()) await expandEdit.click();
     await page.getByRole("checkbox", { name: labels["audit.view_all_audit_events"], exact: true }).check();
     await save(page, "合成审计全量查看授权");
     const full = await (await ordinary.request.get("/api/v1/audit/security-events")).json();
@@ -136,7 +150,7 @@ test("retained IAM and audit rights use real UI preview, scoped access, explicit
       return false;
     }).toBe(true);
     await roleRow.getByRole("button", { name: /编\s*辑/ }).click();
-    for (const code of codes) await page.getByRole("checkbox", { name: labels[code], exact: true }).uncheck();
+    await page.getByRole("button", { name: "清空已选权限", exact: true }).click();
     await save(page, "合成撤回全部账号审计权限");
     for (const path of [`${auth}state`, "/api/v1/iam/person-link-options", "/api/v1/audit/security-events"]) {
       expect((await ordinary.request.get(path)).status()).toBe(403);

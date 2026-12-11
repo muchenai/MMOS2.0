@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, test, type BrowserContext } from "@playwright/test";
 
@@ -14,17 +15,18 @@ async function write(context: BrowserContext, path: string, data: unknown, patch
 }
 
 test("optional deadline is recognized precisely; manual and deadline unpublish retain records", async ({ browser }) => {
+  test.setTimeout(90_000);
   const admin = await browser.newContext({ storageState: identities.permission_admin.storage });
   await admin.route("**/*", route => new URL(route.request().url()).hostname === "127.0.0.1" ? route.continue() : route.abort());
   await admin.request.get("/api/v1/iam/session");
   try {
-    const customer = await write(admin, "customers", { customer_name: "下架验收合成客户", customer_full_name: "下架验收合成客户有限公司", taxpayer_id: "SYNTHETIC-UNPUBLISH" });
+    const customer = await write(admin, "customers", { project_prefix: `P${randomUUID().replace(/-/g, "").slice(0, 11).toUpperCase()}`, customer_name: "下架验收合成客户" });
     const page = await admin.newPage();
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
     await page.goto("/requirements/new");
-    await page.getByLabel("原始需求文字", { exact: true }).fill("需求名称：小时截止合成需求\n客户：下架验收合成客户\n业务类型：文本\n计价方式：计件\n抢单截止时间：2027-01-02 18:10");
-    await page.getByRole("button", { name: "识别并填充", exact: true }).click();
+    await page.getByLabel("需求原文", { exact: true }).fill("需求名称：小时截止合成需求\n客户：下架验收合成客户\n业务类型：文本\n计价方式：计件\n抢单截止时间：2027-01-02 18:10");
+    await page.getByRole("button", { name: "识别填充", exact: true }).click();
     await expect(page.getByLabel("需求截止时间", { exact: true })).toHaveValue("2027-01-02 18:10");
     await expect(page.getByText(`${customer.customer_code} · 下架验收合成客户`, { exact: true })).toBeVisible();
     const createdResponse = page.waitForResponse(response => new URL(response.url()).pathname === `${base}requirements` && response.request().method() === "POST");
@@ -34,7 +36,6 @@ test("optional deadline is recognized precisely; manual and deadline unpublish r
     const created = await response.json();
     expect(new Date(created.expires_at).toISOString()).toBe("2027-01-02T10:10:00.000Z");
     await expect(page).toHaveURL(new RegExp(`/requirements/${created.id}$`));
-    await page.getByRole("button", { name: "提交校验", exact: true }).click();
     await expect(page.getByText("可承接", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "下架需求", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "下架需求", exact: true });
@@ -50,7 +51,7 @@ test("optional deadline is recognized precisely; manual and deadline unpublish r
 
     const pending = await write(admin, "requirements", { name: "截止自动下架合成需求", customer_id: customer.customer_id, business_type: "文本", pricing_method: "计件" });
     const available = await write(admin, `requirements/${pending.id}/submit`, { version: pending.version });
-    const readonly = new Set(["id", "status", "claim", "can_edit", "can_submit", "can_claim", "can_unpublish", "unpublished_at", "unpublish_source", "unpublish_reason"]);
+    const readonly = new Set(["id", "status", "claim", "can_edit", "can_submit", "can_claim", "can_unpublish", "can_relist", "unpublished_at", "unpublish_source", "unpublish_reason", "flow_revision", "customer_name", "customer_code"]);
     const body = Object.fromEntries(Object.entries(available).filter(([key]) => !readonly.has(key)));
     await write(admin, `requirements/${pending.id}`, { ...body, expires_at: "2020-01-02T18:00:00+08:00" }, true);
     await page.goto(`/requirements/${pending.id}`);

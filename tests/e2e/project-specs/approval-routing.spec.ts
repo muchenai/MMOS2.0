@@ -27,7 +27,7 @@ test("published routing freezes ordinary and child tasks, isolates assigned revi
  test.setTimeout(180_000);
  const admin = await session(browser, "permission_admin"), pmo = await session(browser, "pmo"), pm = await session(browser, "pm1"), childPm = await session(browser, "subproject_pm"), config = await session(browser, "routing_config"), first = await session(browser, "routing_reviewer"), second = await session(browser, "routing_replacement"), manager = await session(browser, "routing_reassign");
  try {
-  const customer = await write(admin, `${base}customers`, { customer_name: "路由合成客户", customer_full_name: "路由合成客户有限公司", taxpayer_id: "SYNTHETIC-ROUTING" });
+  const customer = await write(admin, `${base}customers`, { project_prefix: `P${randomUUID().replace(/-/g, "").slice(0, 11).toUpperCase()}`, customer_name: "路由合成客户" });
   async function ordinary(title: string) {
    const requirement = await write(pmo, `${base}requirements`, { name: title, customer_id: customer.customer_id, business_type: "文本", pricing_method: "计件" });
    const available = await write(pmo, `${base}requirements/${requirement.id}/submit`, { version: requirement.version });
@@ -42,14 +42,14 @@ test("published routing freezes ordinary and child tasks, isolates assigned revi
    await page.getByRole("region", { name: "审批配置", exact: true }).getByText(label, { exact: true }).click(); await page.getByRole("switch", { name: "启用审批配置" }).check();
    await selectPerson(page, "合成任务审核甲"); await selectPerson(page, "合成PMO"); await page.getByLabel("变更原因", { exact: true }).fill(`配置${label}候选`);
    await clickWrite(page, "预览候选", `/project-routing/${kind}/preview`); await expect(page.getByRole("region", { name: "候选预览" })).toContainText("合成任务审核甲");
-   await clickWrite(page, "发布配置", `/project-routing/${kind}`, "PUT"); await expect(page.getByText("已发布 · 已启用", { exact: true })).toBeVisible(); await expect(page.getByText("配置版本 1", { exact: true })).toBeVisible();
+   const published = await clickWrite(page, "发布配置", `/project-routing/${kind}`, "PUT"); expect(published.version).toBe(1); await expect(page.getByText("已发布 · 已启用", { exact: true })).toBeVisible();
   }
   expect(configRequests.some(path => path.includes("/integrations/"))).toBe(false);
   await page.screenshot({ path: info.outputPath("approval-routing-settings.png"), fullPage: true });
   const draft = await ordinary("冻结路由普通申请"); const pmPage = await pm.newPage(); await pmPage.goto(`/applications/${draft.id}`); const submitted = await clickWrite(pmPage, "提交审核", `/applications/${draft.id}/submit`);
   const frozen = await (await first.request.get(`${routing}todos/${submitted.todo_id}`)).json(); expect(frozen.routing_mode).toBe("CONFIGURED"); expect(frozen.candidates).toHaveLength(2);
   const reviewPage = await first.newPage(); const reads: string[] = []; reviewPage.on("request", request => { if (request.method() === "GET" && request.url().includes("/api/v1/")) reads.push(new URL(request.url()).pathname); });
-  await reviewPage.goto(`/todos/${submitted.todo_id}`); await expect(reviewPage.getByRole("heading", { name: /按审批配置分派 · 冻结候选/ })).toBeVisible(); await expect(reviewPage.getByRole("button", { name: "通过并立项" })).toBeVisible();
+  await reviewPage.goto(`/todos/${submitted.todo_id}`); await expect(reviewPage.getByRole("region", { name: "审批分派" }).getByRole("heading", { name: "审批候选", exact: true })).toBeVisible(); await expect(reviewPage.getByRole("button", { name: "通过并立项" })).toBeVisible();
   const detail = await first.request.get(`${routing}todos/${submitted.todo_id}`); expect(detail.status()).toBe(200); const task = await detail.json(); expect(task.application.can_view_project).toBe(false); expect(task.application.can_view_parent_project).toBe(false);
   expect((await first.request.get(`${base}projects/${identities.subproject_parents.own.id}`)).status()).toBe(403);
   expect(reads.some(path => /annotation-projects\/projects\/\d+/.test(path))).toBe(false);
@@ -71,11 +71,24 @@ test("published routing freezes ordinary and child tasks, isolates assigned revi
   expect(handled.application).toBeNull();
   expect(handled.review_history).toEqual([expect.objectContaining({ round: frozen.round, decision: "APPROVED", reason: "普通项目完整审批意见", reviewer_name: "合成任务审核甲" })]);
   const pendingDraft = await ordinary("等待改派申请"); const pending = await write(pm, `${base}applications/${pendingDraft.id}/submit`, { version: pendingDraft.version });
-  const managerPage = await manager.newPage(); await managerPage.goto("/project-group-settings"); const row = managerPage.getByRole("row").filter({ hasText: "等待改派申请" }); await row.getByRole("button", { name: "改派", exact: true }).click();
-  const dialog = managerPage.getByRole("dialog", { name: "改派审批任务" });
-  // Remove all original sources through the real multi-select controls.
-  await dialog.locator(".ant-select-selection-item-remove").first().click(); await dialog.locator(".ant-select-selection-item-remove").first().click();
-  await selectPerson(managerPage, "合成任务审核乙"); await dialog.getByLabel("变更原因", { exact: true }).fill("审核人轮换"); await clickWrite(managerPage, "预览候选", `/todos/${pending.todo_id}/reassignment/preview`); const reassigned = await clickWrite(managerPage, "确认改派", `/todos/${pending.todo_id}/reassignment`); expect(reassigned.assignment_version).toBe(2);
+  const routingTasks = await manager.request.get(`${routing}project-routing-tasks?search=${encodeURIComponent("等待改派申请")}`);
+  expect(routingTasks.status()).toBe(200);
+  expect((await routingTasks.json()).items.some((item: { id: number }) => item.id === pending.todo_id)).toBe(true);
+  const reassignGrant = { kind: "exception", person_id: identities.pmo.person_id, effect: "allow", reason: "审批路由端到端待办详情改派", scopes: [{ permission_code: "approval.reassign_project_approval", scope: "all" }] };
+  const reassignPreview = await write(admin, "/api/v1/iam/authorization/preview", reassignGrant);
+  const reassignSaved = await write(admin, "/api/v1/iam/authorization/save", { ...reassignGrant, preview_token: reassignPreview.preview_token });
+  try {
+    const managerPage = await pmo.newPage(); await managerPage.goto(`/todos/${pending.todo_id}`); await managerPage.getByRole("button", { name: "改派", exact: true }).click();
+    const dialog = managerPage.getByRole("dialog", { name: "改派审批任务" });
+    // Remove all original sources through the real multi-select controls.
+    await dialog.locator(".ant-select-selection-item-remove").first().click(); await dialog.locator(".ant-select-selection-item-remove").first().click();
+    await selectPerson(managerPage, "合成任务审核乙"); await dialog.getByLabel("变更原因", { exact: true }).fill("审核人轮换"); await clickWrite(managerPage, "预览候选", `/todos/${pending.todo_id}/reassignment/preview`); const reassigned = await clickWrite(managerPage, "确认改派", `/todos/${pending.todo_id}/reassignment`); expect(reassigned.assignment_version).toBe(2);
+    await managerPage.close();
+  } finally {
+    const revoke = { ...reassignGrant, id: reassignSaved.id, is_active: false, reason: "结束审批路由改派验证，撤回临时例外" };
+    const revokePreview = await write(admin, "/api/v1/iam/authorization/preview", revoke);
+    await write(admin, "/api/v1/iam/authorization/save", { ...revoke, preview_token: revokePreview.preview_token });
+  }
   expect((await first.request.get(`${routing}todos/${pending.todo_id}`)).status()).toBe(403); expect((await second.request.get(`${routing}todos/${pending.todo_id}`)).status()).toBe(200);
   const child = identities.historical_routing_child;
   const historicalPage = await pmo.newPage();

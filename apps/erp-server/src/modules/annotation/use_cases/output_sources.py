@@ -144,7 +144,7 @@ def _projects(actor, *, authorization=None, person_id=None, member_ids=None, gra
     rows = (
         Project.objects.select_related("pm")
         .prefetch_related("role_assignments__person")
-        .order_by("project_id")
+        .order_by("-created_at", "-project_id")
     )
     person = person_id if person_id is not None else active_person_id(actor)
     return rows.filter(source_scope_filter(scope, person, member_ids, granular=granular))

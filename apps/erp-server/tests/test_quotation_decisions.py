@@ -276,18 +276,20 @@ def test_legacy_history_compatibility_and_live_candidates_remain_explicit(settin
     settings.FEISHU_SSO_ENABLED = True
     settings.FEISHU_CLIENT_ID = "review-test"
     settings.FEISHU_ALLOWED_TENANT_KEYS = ["review-tenant"]
-    _, pm, project, _, _ = setup_quote(legacy=True)
+    _, pm, project, _, _ = setup_quote(legacy=False)
     actor = User.objects.get(pk=pm.session["_auth_user_id"])
     result = decisions().quotation_operation_decision(actor, project, "create")
     assert result.allowed
     assert "approval.quotation_live_candidates" in result.pending_checks
-    project._legacy_quotation_eligible = False
+    project.commercial_workflow_version = 1
+    project.status = "QUOTING"
+    project.save(update_fields=["commercial_workflow_version", "status"])
     source = source_for_project(project)
     assert decisions().quotation_eligibility_decision(project, source).reason_codes == (
-        "business.quotation_legacy_history",
+        "business.quotation_legacy_state",
     )
-    assert eligibility(project, source) == (False, "项目已有历史，请先核验历史")
+    assert eligibility(project, source) == (False, "历史项目须核验后接入报价流程")
     with pytest.raises(HttpError) as error:
         require_eligible(project)
     assert error.value.status_code == 409
-    assert error.value.message == "项目已有历史，请先核验历史"
+    assert error.value.message == "历史项目须核验后接入报价流程"

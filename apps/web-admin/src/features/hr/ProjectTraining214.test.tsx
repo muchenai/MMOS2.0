@@ -339,7 +339,9 @@ it.each(["0", "-1", "1.5", "999", "abc", "   "])(
     fireEvent.blur(modalInput);
     expect(modalInput).toHaveValue(invalid);
     fireEvent.click(screen.getByRole("button", { name: "保存配置" }));
-    expect(await screen.findByText("请填写 1～365 之间的正整数")).toBeVisible();
+    await waitFor(() =>
+      expect(screen.getByText("请填写 1～365 之间的正整数")).toBeVisible(),
+    );
     expect(modalInput).toHaveValue(invalid);
     expect(put).not.toHaveBeenCalled();
     modal.unmount();
@@ -366,7 +368,9 @@ it.each(["0", "-1", "1.5", "999", "abc", "   "])(
     fireEvent.blur(tableInput);
     expect(tableInput).toHaveValue(invalid);
     fireEvent.click(screen.getByRole("button", { name: "保存 测试项目 培训周期" }));
-    expect(await screen.findByText("请填写 1～365 之间的正整数")).toBeVisible();
+    await waitFor(() =>
+      expect(screen.getByText("请填写 1～365 之间的正整数")).toBeVisible(),
+    );
     expect(tableInput).toHaveValue(invalid);
     expect(put).not.toHaveBeenCalled();
   },
