@@ -42,8 +42,7 @@ def confirmed_company_ready(application):
     company = application.company
     snapshot = application.company_snapshot
     return bool(
-        application.company_confirmed_at
-        and application.company_confirmed_by_id
+        application.company_confirmed
         and company is not None
         and company.status == "ACTIVE"
         and company.customer_id == application.customer_id

@@ -63,6 +63,10 @@ class BillingApplication(models.Model):
     def __str__(self):
         return f"BillingApplication:{self.pk}"
 
+    @property
+    def company_confirmed(self) -> bool:
+        return bool(self.company_confirmed_at and self.company_confirmed_by_id)
+
 
 class ReservationQuerySet(models.QuerySet):
     def update(self, **kwargs):

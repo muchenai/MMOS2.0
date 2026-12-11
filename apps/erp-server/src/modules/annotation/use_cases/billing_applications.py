@@ -391,9 +391,7 @@ def application_out(actor, application, *, finance=False, project_read=False):
 
     value = {
         **confirmed_values(application),
-        "company_confirmed": bool(
-            application.company_confirmed_at and application.company_confirmed_by_id
-        ),
+        "company_confirmed": application.company_confirmed,
         "company_confirmed_at": application.company_confirmed_at,
         "company_confirmed_by_id": application.company_confirmed_by_id,
         "company_confirmed_by_name": user_display_names([application.company_confirmed_by_id]).get(

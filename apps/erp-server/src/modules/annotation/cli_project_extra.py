@@ -775,8 +775,11 @@ DISABLED_SPECS: tuple[OperationSpec, ...] = (
         availability="not_enabled",
         reason_code="RETIRED_ENDPOINT",
         reason=(
-            "第 7 版及以后的普通项目由 PM 承接需求、提交立项申请，再由审批人按待办审批。"
-            "只有早期流程支持 PMO 代发起；已有申请请按其版本和可用操作选择提交或直接立项。"
+            "带 parent_id 的子项目先读取父项目继承信息，再用 parent_version 和 "
+            "inheritance_token 保存子项目申请，按 can_submit 或 can_direct_initiate 办理。"
+            "提交后由审批人按子项目待办审批。"
+            "第 7 版起普通项目由 PM 承接需求、提交申请，再由审批人办理。"
+            "早期普通项目支持 PMO 代发起，已有申请按版本和可用操作提交或直接立项。"
         ),
         replacement_commands=(
             "requirement.claim",
@@ -784,6 +787,11 @@ DISABLED_SPECS: tuple[OperationSpec, ...] = (
             "approval.application.approve",
             "application.pmo.create",
             "application.direct-initiate",
+            "subproject.inheritance",
+            "subproject.application.save",
+            "subproject.application.submit",
+            "approval.subproject.approve",
+            "subproject.application.direct-initiate",
         ),
         confirmation_mode="session",
     ),
@@ -820,8 +828,15 @@ DISABLED_SPECS: tuple[OperationSpec, ...] = (
         risk="write",
         availability="not_enabled",
         reason_code="RETIRED_ENDPOINT",
-        reason="验收组不能批量审批。请查本人对应的单张验收待办，按 task_id 和当前版本单独办理。",
-        replacement_commands=("approval.pending-inbox", "approval.acceptance.approve"),
+        reason=(
+            "从本人待办逐张办理，用待办 ID 查询 approval.get，读取 acceptance.version。"
+            "普通项目以 task_id 和该版本审批，子项目在 ERP 审批待办中办理。"
+        ),
+        replacement_commands=(
+            "approval.pending-inbox",
+            "approval.get",
+            "approval.acceptance.approve",
+        ),
         confirmation_mode="session",
     ),
 )
@@ -1253,7 +1268,7 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
 
 def sensitive_prepare(actor, command_id: str, params: dict):
     if command_id == "project.signing.update":
-        from .use_cases.file_references import prepare_file_reference
+        from modules.integration.services import prepare_file_reference
 
         return prepare_file_reference(
             actor,

@@ -20,6 +20,10 @@ Preserve the original command ID, plan ID and idempotency key after `EXECUTION_O
 
 Sensitive operations include requirement.unpublish, application.direct-initiate, application.force-withdraw, project.reassign, project.member-permissions.update, project.company.change, project.signing.update, trial.result, trial.correction, quotation.amendment.submit/withdraw, quotation.adjustment.resolve, and acceptance.tax-correction.create. trial.result and trial.correction use trial_id. Project delivery supports pause/resume across active projects with live permissions, and confirm-operating on rev7 projects for the current PM. Legacy V1 manual delivery transitions and V1 acceptance confirm/customer-return/void commands have been retired; acceptance reviews use approval.acceptance.approve/return. Use `schema --domain project --list` to inspect current operations.
 
-用 `mmos-cli schema project.create --replacements` 查看立项入口。第 7 版起，普通项目由 PM 通过 `requirement.claim` 承接需求，按申请 ID 与当前版本用 `application.submit` 提交，审批人从本人待办按任务办理。早期流程支持 `application.pmo.create` 代发起，已有申请按其可用操作决定是否使用 `application.direct-initiate`。
+用 `mmos-cli schema project.create --replacements` 查看立项入口。第 7 版起，普通项目由 PM 通过 `requirement.claim` 承接需求，按申请 ID 与当前版本用 `application.submit` 提交，再由审批人按本人待办办理。早期流程支持 `application.pmo.create` 代发起，已有申请按其可用操作决定是否使用 `application.direct-initiate`。
 
-旧 `quotation.signing.confirm` 改按项目登记签单，请用项目 ID 查询签单状态。旧 `acceptance.group.approve` 改按单张验收待办的任务 ID 和版本办理。两者均可用 `mmos-cli schema 旧命令ID --replacements` 查看正式命令和参数。
+带 `parent_id` 的子项目先用 `subproject.inheritance` 读取父项目的 `parent_version` 和 `inheritance_token`，带上这两个值及父项目 ID 调用 `subproject.application.save`。已有草稿时沿用申请 ID 和当前版本。保存结果中 `can_submit` 为真时用 `subproject.application.submit` 提交待审，`can_direct_initiate` 为真时可用 `subproject.application.direct-initiate` 直接立项。两项操作都使用该申请的 ID 和版本。若已提交待审，由审批人在本人待办中核对 `approval.get` 的 `application.version`，再用 `approval.subproject.approve` 处理该任务；已直接立项的申请不再提交审批。
+
+旧 `quotation.signing.confirm` 改按项目登记签单。用 `project.signing.get` 读取项目签单版本，再用 `project.signing.update` 提交该项目的签单文件。
+
+旧 `acceptance.group.approve` 改为逐张办理。从 `approval.pending-inbox` 取得本人验收待办的 `approval.id`，用该 ID 查询 `approval.get`，读取 `acceptance.version`。普通项目用 `approval.acceptance.approve` 提交 `task_id` 和这个版本。收件箱的 `assignment_version` 仅记录分派变更。子项目由同一办理人在 ERP 的“我的待办”中打开对应的“审批待办”办理。

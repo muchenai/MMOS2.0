@@ -17,9 +17,11 @@ const expected: Record<string, string[]> = {
   'project.create': [
     'requirement.claim', 'application.submit', 'approval.application.approve',
     'application.pmo.create', 'application.direct-initiate',
+    'subproject.inheritance', 'subproject.application.save',
+    'subproject.application.submit', 'approval.subproject.approve', 'subproject.application.direct-initiate',
   ],
   'quotation.signing.confirm': ['project.signing.get', 'project.signing.update'],
-  'acceptance.group.approve': ['approval.pending-inbox', 'approval.acceptance.approve'],
+  'acceptance.group.approve': ['approval.pending-inbox', 'approval.get', 'approval.acceptance.approve'],
   'cash-balance.opening.preview': ['bank-account.opening'],
   'cash-balance.opening.confirm': ['bank-account.opening'],
   'cash-balance.reconciliations.create': ['bank-account.reconciliations.create'],
@@ -50,6 +52,16 @@ it('只公布 15 个旧业务入口的正式命令及其当前契约', () => {
       });
     }
   }
+});
+
+it('离线指引给出子项目分流和验收业务版本来源', () => {
+  const project = replacementGuide([commandSpec('project.create')]).items[0];
+  for (const field of ['parent_id', 'parent_version', 'inheritance_token', 'can_submit', 'can_direct_initiate']) {
+    expect(project.reason).toContain(field);
+  }
+  const acceptance = replacementGuide([commandSpec('acceptance.group.approve')]).items[0];
+  expect(acceptance.reason).toContain('acceptance.version');
+  expect(acceptance.reason).toMatch(/子项目.*ERP.*待办/);
 });
 
 it('按原命令所属领域、业务组和搜索词筛选迁移关系', () => {

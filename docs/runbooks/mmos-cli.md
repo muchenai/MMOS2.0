@@ -102,7 +102,7 @@ mmos-cli file upload-result --idempotency-key upload-001
 
 ### 合并新版财务流程后的能力
 
-四项旧开票入口 `settlement.invoice.create`、`settlement.group-invoice.create`、`settlement.billing-request.complete-zero` 和 `settlement.group.complete-zero` 保留可发现元数据，状态为 `not_enabled`，原因码为 `BILLING_APPLICATION_REQUIRED`。已有 PMO 申请时先核对申请 ID 和版本，勿再创建申请。正金额用 `billing-application.invoice.create` 登记发票，零金额用 `finance.billing-application.complete-zero` 办结。
+四项旧开票入口 `settlement.invoice.create`、`settlement.group-invoice.create`、`settlement.billing-request.complete-zero` 和 `settlement.group.complete-zero` 的调用错误为 `error.code=COMMAND_NOT_ENABLED`，退出码为 `5`。离线 `schema` 中的 `reason_code=BILLING_APPLICATION_REQUIRED` 说明应转开票申请办理。已有申请时沿用其 ID 和版本。正金额申请由财务用 `finance.billing-application.confirm-company` 确认公司，再用返回的新版本和发票文件调用 `billing-application.invoice.create`。全零申请用 `finance.billing-application.complete-zero` 办结。
 
 ### 查询旧命令的正式入口
 
@@ -114,6 +114,11 @@ mmos-cli schema settlement.invoice.register-receipt          # 查看选定入�
 ```
 
 迁移结果给出正式命令的用途、scope、幂等要求和确认方式。`required` 来自目标输入契约的顶层必填字段，办理时还要满足账户、金额等业务条件。按旧命令的 `reason` 选择适用步骤。若旧请求结果未知，先用原命令和原幂等键查回执。迁移清单覆盖 15 条业务入口，其余 9 条用于本地样本或尚无对应的业务操作。
+
+| 旧入口 | 如何选择正式入口 |
+| --- | --- |
+| `project.create` | 第 7 版起普通项目由 PM 承接、提交，再按待办审批。带 `parent_id` 的子项目先用 `subproject.inheritance` 取得 `parent_version` 和 `inheritance_token`，再用 `subproject.application.save` 保存。用申请 ID 和版本按 `can_submit` 或 `can_direct_initiate` 选择提交或直接立项；提交后由审批人用 `approval.subproject.approve` 办理子项目待办。 |
+| `acceptance.group.approve` | 从 `approval.pending-inbox` 取单张待办的 `approval.id`，用 `approval.get` 读取 `acceptance.version`。普通项目向 `approval.acceptance.approve` 提供待办 ID 和验收版本。子项目由办理人在 ERP 的“我的待办”中打开相应审批待办。 |
 
 收入登记及整票累计回款须提供有效 `bank_account_id`。收入登记支持成对填写 `transaction_reference` 和 `reference_scope`。预览、执行、回执和重放均遵守当前财务字段权限，隐藏字段返回空值，结果含 `field_access`。立项修改可显式传入 `company_id`，联系人须属于该公司。
 

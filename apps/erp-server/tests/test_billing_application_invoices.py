@@ -255,8 +255,17 @@ def test_invoice_requires_readable_amount_even_if_other_invoice_fields_editable(
     grant_finance(ctx.person, "invoice")
     for operation in ("annotation.view_settlement_invoice", "annotation.create_settlement_invoice"):
         grant_operation(ctx.person, operation)
+    command = "billing-application.invoice.create"
+    params = {key: value for key, value in payload.items() if key != "idempotency_key"}
+    preview = services.cli_sensitive_preview(ctx.actor, command, params)
     code = FINANCE_FIELDS["invoice"]["amount"].code("view").split(".", 1)[1]
     PermissionScope.objects.filter(person=ctx.person, permission__codename=code).delete()
+    with pytest.raises(PermissionDenied):
+        services.cli_sensitive_preview(ctx.actor, command, params)
+    with pytest.raises(PermissionDenied):
+        services.cli_sensitive_authorize_plan(
+            ctx.actor, command, params, preview.bindings, preview.impact
+        )
     with pytest.raises(PermissionDenied):
         services.create_billing_application_invoice(ctx.actor, payload)
     assert not SettlementInvoice.objects.exists()
