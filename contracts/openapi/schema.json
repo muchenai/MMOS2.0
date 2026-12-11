@@ -3214,6 +3214,28 @@
             ],
             "title": "Serial Number"
           },
+          "subject_ref_employee_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject Ref Employee No"
+          },
+          "subject_ref_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject Ref Name"
+          },
           "target": {
             "$ref": "#/components/schemas/ApprovalSafeTarget"
           },
@@ -3223,6 +3245,36 @@
             },
             "title": "Timeline",
             "type": "array"
+          },
+          "unmatched_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unmatched Reason"
+          },
+          "unmatched_reason_code": {
+            "anyOf": [
+              {
+                "enum": [
+                  "subject_missing",
+                  "subject_ambiguous",
+                  "feishu_mapping_missing",
+                  "person_not_internal",
+                  "company_mismatch",
+                  "employee_no_mismatch"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unmatched Reason Code"
           },
           "unprocessed_reason": {
             "anyOf": [
@@ -3472,6 +3524,58 @@
               }
             ],
             "title": "Serial Number"
+          },
+          "subject_ref_employee_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject Ref Employee No"
+          },
+          "subject_ref_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject Ref Name"
+          },
+          "unmatched_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unmatched Reason"
+          },
+          "unmatched_reason_code": {
+            "anyOf": [
+              {
+                "enum": [
+                  "subject_missing",
+                  "subject_ambiguous",
+                  "feishu_mapping_missing",
+                  "person_not_internal",
+                  "company_mismatch",
+                  "employee_no_mismatch"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unmatched Reason Code"
           }
         },
         "required": [
@@ -143413,6 +143517,104 @@
           }
         ],
         "summary": "Feishu Approval Detail",
+        "tags": [
+          "integration",
+          "integration"
+        ]
+      }
+    },
+    "/api/v1/integrations/feishu/approvals/{instance_code}/rematch": {
+      "post": {
+        "operationId": "modules_integration_approval_display_api_rematch_feishu_approval",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "instance_code",
+            "required": true,
+            "schema": {
+              "title": "Instance Code",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalDisplayDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Rematch Feishu Approval",
         "tags": [
           "integration",
           "integration"

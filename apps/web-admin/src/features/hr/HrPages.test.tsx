@@ -1446,3 +1446,83 @@ it('shows distinct read-only detail copy for leave vs business trip and collapse
   ).toBeVisible();
   expect(await screen.findByText(/官方接口复核（最近复核于.*累计复核 3 次）/)).toBeVisible();
 });
+
+it('shows Feishu source reference, exact unmatched reason, and rematch action on unmatched approvals', async () => {
+  const unmatchedEntry = {
+    ...approval,
+    instance_code: 'inst-unmatched-1',
+    approval_type: 'POSITION_TRANSFER',
+    person_id: null,
+    employee_no: null,
+    person_name: null,
+    subject_ref_name: '张三',
+    subject_ref_employee_no: 'MCE88888',
+    unmatched_reason_code: 'company_mismatch',
+    unmatched_reason: '该员工主库「所属公司」为空或与当前审批配置主体不一致，请在人员主库核对所属公司',
+    target: {},
+    timeline: [],
+  };
+  let rematched = false;
+  get.mockImplementation((path: string) => {
+    if (path === '/api/v1/integrations/feishu/approvals') {
+      return Promise.resolve(ok({
+        count: 1,
+        items: [unmatchedEntry],
+        statistics: { pending: 1, approved: 0, waiting: 0, needs_attention: 0, observed: 1 },
+      }));
+    }
+    if (path === '/api/v1/integrations/feishu/approvals/{instance_code}') {
+      return Promise.resolve(ok(rematched ? {
+        ...unmatchedEntry,
+        person_id: 7,
+        employee_no: 'MCE88888',
+        person_name: '张三',
+        subject_ref_name: null,
+        subject_ref_employee_no: null,
+        unmatched_reason_code: null,
+        unmatched_reason: null,
+      } : unmatchedEntry));
+    }
+    return Promise.resolve(ok(person));
+  });
+  post.mockImplementation(async (path: string) => {
+    if (path === '/api/v1/integrations/feishu/approvals/{instance_code}/rematch') {
+      rematched = true;
+      return ok({
+        ...unmatchedEntry,
+        person_id: 7,
+        employee_no: 'MCE88888',
+        person_name: '张三',
+        subject_ref_name: null,
+        subject_ref_employee_no: null,
+        unmatched_reason_code: null,
+        unmatched_reason: null,
+      });
+    }
+    return ok({});
+  });
+
+  const listView = page('/hr-approvals/transfer');
+  expect(await screen.findByText('未匹配（飞书原单：张三 / 工号：MCE88888）')).toBeInTheDocument();
+  expect(screen.getByText(/所属公司.*为空或与当前审批配置主体不一致/)).toBeInTheDocument();
+  listView.unmount();
+
+  page('/hr-approvals/inst-unmatched-1');
+  expect(await screen.findByText('审批记录尚未匹配人员')).toBeVisible();
+  expect(screen.getByText(/未匹配原因：.*所属公司/)).toBeVisible();
+  expect(screen.getByText(/飞书原单参考：姓名：张三 \/ 飞书工号：MCE88888/)).toBeVisible();
+  expect(screen.getByText('未匹配（飞书原单：张三 / 工号：MCE88888）')).toBeVisible();
+
+  fireEvent.click(screen.getByRole('button', { name: '去人员主库核对' }));
+  expect(navigate).toHaveBeenCalledWith('/people?search=MCE88888');
+
+  fireEvent.click(screen.getByRole('button', { name: '重新匹配' }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      '/api/v1/integrations/feishu/approvals/{instance_code}/rematch',
+      { params: { path: { instance_code: 'inst-unmatched-1' } } },
+    ),
+  );
+  expect(await screen.findByRole('button', { name: '张三' })).toBeVisible();
+  expect(screen.queryByText('审批记录尚未匹配人员')).not.toBeInTheDocument();
+});

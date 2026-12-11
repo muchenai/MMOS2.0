@@ -949,6 +949,11 @@ BUSINESS_FIELDS["personnel_source"] = {
     "has_more",
 }
 BUSINESS_FIELDS["hr_background_sync_job"] = {"kind", "job_id"}
+BUSINESS_FIELDS["approval_display_metadata"] = {
+    "instance_code",
+    "matched",
+    "unmatched_reason_code",
+}
 BUSINESS_ACTIONS.update(
     {
         "project.output_personnel_reconciled",
@@ -956,6 +961,7 @@ BUSINESS_ACTIONS.update(
         "attendance_approval_history.backfill_requested",
         "hr_approval.sync_requested",
         "outing_approval.sync_requested",
+        "hr_approval.rematched",
         "onboarding_offer_source.synced",
         "onboarding_offer_source.sync_queued",
         "personnel_source.sync_queued",

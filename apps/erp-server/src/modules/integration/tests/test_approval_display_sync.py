@@ -612,15 +612,22 @@ def test_position_transfer_intern_location_change_matches_only_verified_mapping(
     event, created = _record(approval_config, detail)
     assert created is True
 
+    class NoopContact:
+        def fetch_contact_reference(self, user_id, user_id_type=None):
+            return {"open_id": user_id, "name": "实习生张三", "employee_no": ""}
+
     # Without a verified HR-app FeishuPersonMapping, never fuzzy-match by name.
     enrich_approval_display(
         event.pk,
         _payload=ApprovalDisplayDetail(
             instance=detail, serial_number="202612100049", form_fields=form_fields
         ),
+        contact_client=NoopContact(),
     )
     projection = ApprovalDisplayMetadata.objects.get(source_event=event)
     assert projection.person_mapping_id is None
+    assert projection.unmatched_reason_code == "feishu_mapping_missing"
+    assert projection.subject_ref_name == "实习生张三"
     assert projection.outing_fields["application_type"] == "实习生工作地点变更"
     assert projection.outing_fields["location_change_mode"] == "线上转线下"
     assert projection.outing_fields["current_department"] == "AI数据交付中心"
@@ -660,6 +667,8 @@ def test_position_transfer_intern_location_change_matches_only_verified_mapping(
 def test_pending_approval_recheck_skips_duplicate_timeline_events(approval_config, settings):
     from uuid import uuid4
 
+    from django.utils import timezone
+
     from modules.iam.models import User
     from modules.integration.feishu.approval_field_mapping import MAPPINGS
     from modules.integration.models import ApprovalExecutionJob, ApprovalExecutionPolicy
@@ -671,8 +680,6 @@ def test_pending_approval_recheck_skips_duplicate_timeline_events(approval_confi
     settings.FEISHU_HR_APP_ID = approval_config.app_id
     settings.FEISHU_HR_APP_SECRET = "synthetic-secret"
     settings.FEISHU_ALLOWED_TENANT_KEYS = [approval_config.tenant.tenant_key]
-
-    from django.utils import timezone
 
     principal = User.objects.create(username="exec-dedup-admin", is_active=True)
     now = timezone.now()
@@ -725,3 +732,271 @@ def test_pending_approval_recheck_skips_duplicate_timeline_events(approval_confi
     first.refresh_from_db()
     assert first.details["check_count"] == 2
     assert first.details.get("last_checked_at") is not None
+
+
+def test_unmatched_approval_diagnostics_cover_all_six_reasons_and_rematch(
+    approval_config, settings, monkeypatch
+):
+    from django.http import Http404
+    from tests.granular_helpers import (
+        activate_granular_permissions,
+        create_ready_actor,
+        grant_operation,
+    )
+
+    from modules.audit.models import BusinessOperation
+    from modules.hr.models import Person
+    from modules.integration.feishu.approval_field_mapping import DISPLAY_MAPPINGS
+    from modules.integration.models import (
+        ApprovalDisplayMetadata,
+        FeishuPersonMapping,
+        FeishuTenant,
+        IntegrationInboxEvent,
+    )
+    from modules.integration.use_cases.approval_display import (
+        approval_display_detail,
+        approval_display_page,
+        rematch_approval_display,
+    )
+    from modules.integration.use_cases.approval_display_metadata import (
+        UNMATCHED_REASONS,
+        enrich_approval_display,
+    )
+    from modules.integration.use_cases.approval_display_sync import _record
+    from modules.organization.models import Organization
+
+    settings.FEISHU_APPROVAL_APP_PROFILE = "hr"
+    settings.FEISHU_HR_APP_ID = approval_config.app_id
+    settings.FEISHU_HR_APP_SECRET = "synthetic-secret"
+    settings.FEISHU_ALLOWED_TENANT_KEYS = [approval_config.tenant.tenant_key]
+    mapping = DISPLAY_MAPPINGS["POSITION_TRANSFER"]
+
+    class FakeContactClient:
+        def __init__(self, directory):
+            self.directory = directory
+
+        def fetch_contact_reference(self, user_id, user_id_type=None):
+            return self.directory.get(
+                user_id, {"open_id": user_id, "user_id": "", "employee_no": "", "name": ""}
+            )
+
+    def make_transfer(instance_code, controls, initiator="ou_initiator"):
+        detail = ApprovalInstanceDetail(
+            instance_code=instance_code,
+            approval_code=mapping.approval_code,
+            status="PENDING",
+            reverted=False,
+            initiator_open_id=initiator,
+            controls=controls,
+            start_time=datetime(2026, 12, 10, 2, 0, tzinfo=UTC),
+            end_time=None,
+        )
+        event, _ = _record(approval_config, detail)
+        return event, ApprovalDisplayDetail(
+            instance=detail, serial_number=f"SN-{instance_code}", form_fields={}
+        )
+
+    # 1. subject_missing: empty contact widget -> keeps initiator display ref, never binds by name.
+    Person.objects.create(
+        employee_no="MCE90001",
+        name="发起人甲",
+        company=approval_config.company,
+        person_type="INTERNAL",
+    )
+    contacts = FakeContactClient(
+        {
+            "ou_initiator": {
+                "open_id": "ou_initiator",
+                "name": "发起人甲",
+                "employee_no": "MCE90001",
+            },
+            "ou_unmapped": {"open_id": "ou_unmapped", "name": "张三", "employee_no": "MCE88888"},
+        }
+    )
+    ev_missing, pl_missing = make_transfer(
+        "inst-missing",
+        ({"id": mapping.subject_widget_id, "type": "contact", "open_ids": [], "value": []},),
+    )
+    enrich_approval_display(ev_missing.pk, _payload=pl_missing, contact_client=contacts)
+    meta_missing = ApprovalDisplayMetadata.objects.get(source_event=ev_missing)
+    assert meta_missing.person_mapping_id is None
+    assert meta_missing.unmatched_reason_code == "subject_missing"
+    assert meta_missing.subject_ref_name == "发起人甲"
+    assert meta_missing.subject_ref_employee_no == "MCE90001"
+
+    # 2. subject_ambiguous: multiple open_ids in contact widget.
+    ev_ambig, pl_ambig = make_transfer(
+        "inst-ambig",
+        (
+            {
+                "id": mapping.subject_widget_id,
+                "type": "contact",
+                "open_ids": ["ou_a", "ou_b"],
+                "value": ["u_a", "u_b"],
+            },
+        ),
+    )
+    enrich_approval_display(ev_ambig.pk, _payload=pl_ambig, contact_client=contacts)
+    meta_ambig = ApprovalDisplayMetadata.objects.get(source_event=ev_ambig)
+    assert meta_ambig.person_mapping_id is None
+    assert meta_ambig.unmatched_reason_code == "subject_ambiguous"
+
+    # 3. feishu_mapping_missing: never binds even when Person with same name & employee_no exists.
+    Person.objects.create(
+        employee_no="MCE88888",
+        name="张三",
+        company=approval_config.company,
+        person_type="INTERNAL",
+    )
+    ev_nomap, pl_nomap = make_transfer(
+        "inst-nomap",
+        (
+            {
+                "id": mapping.subject_widget_id,
+                "type": "contact",
+                "open_ids": ["ou_unmapped"],
+                "value": ["uid_unmapped"],
+            },
+        ),
+    )
+    enrich_approval_display(ev_nomap.pk, _payload=pl_nomap, contact_client=contacts)
+    meta_nomap = ApprovalDisplayMetadata.objects.get(source_event=ev_nomap)
+    assert meta_nomap.person_mapping_id is None
+    assert meta_nomap.unmatched_reason_code == "feishu_mapping_missing"
+    assert meta_nomap.subject_ref_name == "张三"
+    assert meta_nomap.subject_ref_employee_no == "MCE88888"
+
+    # 4. person_not_internal: mapping points to EXTERNAL person.
+    ext_person = Person.objects.create(
+        employee_no="EXT0001",
+        name="外部人员乙",
+        company=approval_config.company,
+        person_type="EXTERNAL",
+    )
+    FeishuPersonMapping.objects.create(
+        app_id=approval_config.app_id,
+        tenant=approval_config.tenant,
+        person=ext_person,
+        employee_no_snapshot="EXT0001",
+        open_id="ou_ext",
+        user_id="uid_ext",
+    )
+    ev_ext, pl_ext = make_transfer(
+        "inst-ext",
+        (
+            {
+                "id": mapping.subject_widget_id,
+                "type": "contact",
+                "open_ids": ["ou_ext"],
+                "value": ["uid_ext"],
+            },
+        ),
+    )
+    enrich_approval_display(ev_ext.pk, _payload=pl_ext, contact_client=contacts)
+    meta_ext = ApprovalDisplayMetadata.objects.get(source_event=ev_ext)
+    assert meta_ext.person_mapping_id is None
+    assert meta_ext.unmatched_reason_code == "person_not_internal"
+    assert meta_ext.subject_ref_name == "外部人员乙"
+    assert meta_ext.subject_ref_employee_no == "EXT0001"
+
+    # 5. company_mismatch: internal person has null company or different company.
+    other_company = Organization.objects.create(
+        organization_code="OTHER-CO",
+        organization_name="其他主体",
+        organization_type="COMPANY",
+    )
+    comp_person = Person.objects.create(
+        employee_no="MCE70001",
+        name="跨公司丙",
+        company=other_company,
+        person_type="INTERNAL",
+    )
+    comp_pm = FeishuPersonMapping.objects.create(
+        app_id=approval_config.app_id,
+        tenant=approval_config.tenant,
+        person=comp_person,
+        employee_no_snapshot="MCE70001",
+        open_id="ou_comp",
+        user_id="uid_comp",
+    )
+    ev_comp, pl_comp = make_transfer(
+        "inst-comp",
+        (
+            {
+                "id": mapping.subject_widget_id,
+                "type": "contact",
+                "open_ids": ["ou_comp"],
+                "value": ["uid_comp"],
+            },
+        ),
+    )
+    enrich_approval_display(ev_comp.pk, _payload=pl_comp, contact_client=contacts)
+    meta_comp = ApprovalDisplayMetadata.objects.get(source_event=ev_comp)
+    assert meta_comp.person_mapping_id is None
+    assert meta_comp.unmatched_reason_code == "company_mismatch"
+    assert meta_comp.subject_ref_name == "跨公司丙"
+    assert meta_comp.subject_ref_employee_no == "MCE70001"
+
+    # 6. employee_no_mismatch: mapping snapshot != Person.employee_no.
+    comp_person.company = approval_config.company
+    comp_person.save(update_fields=["company"])
+    comp_pm.employee_no_snapshot = "MCE_OLD"
+    comp_pm.save(update_fields=["employee_no_snapshot"])
+    enrich_approval_display(ev_comp.pk, _payload=pl_comp, contact_client=contacts)
+    meta_comp.refresh_from_db()
+    assert meta_comp.person_mapping_id is None
+    assert meta_comp.unmatched_reason_code == "employee_no_mismatch"
+
+    # API list/detail exposure + search by Feishu ref + rematch endpoint permission & success.
+    activate_granular_permissions()
+    hr_user, hr_person = create_ready_actor(settings, suffix="rematch-hr")
+    grant_operation(hr_person, "integration.view_approval_events", scope="all")
+    grant_operation(hr_person, "hr.view_people", scope="all")
+    scoped_user, scoped_person = create_ready_actor(settings, suffix="rematch-self")
+    grant_operation(scoped_person, "integration.view_approval_events", scope="self")
+    grant_operation(scoped_person, "hr.view_people", scope="self")
+
+    actor_tenant, _ = FeishuTenant.objects.get_or_create(
+        tenant_key=settings.FEISHU_ALLOWED_TENANT_KEYS[0]
+    )
+    approval_config.tenant = actor_tenant
+    approval_config.save(update_fields=["tenant"])
+    comp_pm.tenant = actor_tenant
+    comp_pm.save(update_fields=["tenant"])
+    IntegrationInboxEvent.objects.filter(config=approval_config).update(tenant=actor_tenant)
+
+    page = approval_display_page(hr_user, q="跨公司丙")
+    assert page["count"] == 1
+    assert page["items"][0]["instance_code"] == "inst-comp"
+    assert page["items"][0]["subject_ref_name"] == "跨公司丙"
+    assert page["items"][0]["unmatched_reason_code"] == "employee_no_mismatch"
+    assert page["items"][0]["unmatched_reason"] == UNMATCHED_REASONS["employee_no_mismatch"]
+
+    # Non-full-scope user cannot view or rematch an unmatched approval.
+    from django.core.exceptions import PermissionDenied
+
+    with pytest.raises((Http404, PermissionDenied)):
+        rematch_approval_display(scoped_user, "inst-comp")
+
+    # After HR repairs employee_no_snapshot, clicking rematch re-reads & binds cleanly.
+    comp_pm.employee_no_snapshot = "MCE70001"
+    comp_pm.save(update_fields=["employee_no_snapshot"])
+
+    class FakeApprovalClient:
+        def fetch_display_metadata(self, instance_code, approval_code):
+            assert instance_code == "inst-comp"
+            return pl_comp
+
+    rematched = rematch_approval_display(
+        hr_user, "inst-comp", client=FakeApprovalClient(), contact_client=contacts
+    )
+    assert rematched["person_id"] == comp_person.pk
+    assert rematched["employee_no"] == "MCE70001"
+    assert rematched["person_name"] == "跨公司丙"
+    assert rematched["subject_ref_name"] is None
+    assert rematched["subject_ref_employee_no"] is None
+    assert rematched["unmatched_reason_code"] is None
+    assert rematched["unmatched_reason"] is None
+    assert BusinessOperation.objects.filter(action="hr_approval.rematched").exists()
+    detail_after = approval_display_detail(hr_user, "inst-comp")
+    assert detail_after["person_id"] == comp_person.pk

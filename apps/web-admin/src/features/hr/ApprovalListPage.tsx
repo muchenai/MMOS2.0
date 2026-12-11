@@ -12,6 +12,7 @@ import { approvalPath, hrApi, type ApprovalQuery } from './api';
 import { approvalCategoryPath, clearApprovalReturnPath, hasApprovalCategoryPage, rememberApprovalReturnPath } from './approvalSections';
 import { AttendanceApprovalBackfillModal } from './AttendanceApprovalBackfillModal';
 import { formatBackfillProgressText } from './approvalBackfillProgress';
+import { formatUnmatchedEmployeeNo, formatUnmatchedSubjectRef, unmatchedReasonText } from './approvalUnmatched';
 import { formSummary } from './approvalFormDetail';
 import { usePilotFilters, type HrFilterSlot } from '../../shared/navigation/pilotNavigation';
 import { ControlledSearchInput } from '../../shared/navigation/ControlledSearchInput';
@@ -153,8 +154,8 @@ export function ApprovalTable({
       ),
     },
     ...(!approvalType ? [{ title: '审批类型', dataIndex: 'approval_type', width: 112, render: (value: string) => <EnumTag domain="hrApprovalType" value={value} /> }] : []),
-    { title: '工号', dataIndex: 'employee_no', width: 116, onCell: () => ({ style: { whiteSpace: 'nowrap' } }), render: (value: string | null) => value ?? '未匹配' },
-    { title: '姓名', dataIndex: 'person_name', width: 72, ellipsis: true, render: (value: string | null) => value ?? '未匹配' },
+    { title: '工号', dataIndex: 'employee_no', width: 116, ellipsis: true, onCell: () => ({ style: { whiteSpace: 'nowrap' } }), render: (value: string | null, row: Schema['ApprovalDisplayEntry']) => value ?? formatUnmatchedEmployeeNo(row) },
+    { title: '姓名', dataIndex: 'person_name', width: 72, ellipsis: true, render: (value: string | null, row: Schema['ApprovalDisplayEntry']) => value ?? formatUnmatchedSubjectRef(row) },
     ...(showForm ? [{
       title: formTitle, key: 'form_detail', width: 152,
       render: (_: unknown, row: Schema['ApprovalDisplayEntry']) => {
@@ -170,7 +171,7 @@ export function ApprovalTable({
     ...(showErpStatus ? [{ title: '系统同步状态', dataIndex: 'erp_status', width: 114, render: (value: string) => <EnumTag domain="hrExecution" value={value} /> }] : []),
     { title: '接收时间', dataIndex: 'received_at', width: 128, render: formatDateTime },
     ...(showEffective ? [{ title: effectiveTitle, dataIndex: 'effective_at', width: 98, render: (_: unknown, row: Schema['ApprovalDisplayEntry']) => formatEffectiveValue(row) }] : []),
-    { title: '处理说明', key: 'processing', width: 96, ellipsis: true, render: (_: unknown, row: Schema['ApprovalDisplayEntry']) => row.execution_error || ({ approval_subject_unmatched: '飞书身份与人员主库关联待核对', approval_subject_missing: '来源业务人员身份待核对', approval_subject_ambiguous: '来源包含多名业务人员，归属待核对' } as Record<string, string>)[row.metadata_error_code] || (row.metadata_status === 'FAILED' ? '来源资料读取失败' : '—') },
+    { title: '处理说明', key: 'processing', width: 96, ellipsis: true, render: (_: unknown, row: Schema['ApprovalDisplayEntry']) => row.execution_error || unmatchedReasonText(row) || ({ approval_subject_unmatched: '飞书身份与人员主库关联待核对', approval_subject_missing: '来源业务人员身份待核对', approval_subject_ambiguous: '来源包含多名业务人员，归属待核对' } as Record<string, string>)[row.metadata_error_code] || (row.metadata_status === 'FAILED' ? '来源资料读取失败' : '—') },
   ];
   const scrollWidth = columns.reduce((total, column) => total + column.width, 0);
   return (

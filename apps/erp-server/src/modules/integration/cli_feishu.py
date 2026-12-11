@@ -578,6 +578,16 @@ _WRITE_SPECS: tuple[OperationSpec, ...] = (
         title_zh="同步拉取飞书人事审批记录",
     ),
     write_spec(
+        "integration.feishu.approvals.rematch",
+        "integration:feishu:approval:write",
+        InstanceCodeInput,
+        ApprovalDisplayDetail,
+        f"POST {_PREFIX}approvals/{{instance_code}}/rematch",
+        domain="integration",
+        group="integration",
+        title_zh="重读并重新匹配单条飞书人事审批人员",
+    ),
+    write_spec(
         "integration.feishu.outing-approvals.sync",
         "integration:feishu:outing:write",
         EmptyInput,
@@ -934,6 +944,9 @@ def handle_write(actor, command_id: str, params: dict):
     if command_id == "integration.feishu.approvals.sync":
         out = services.sync_hr_approvals(actor)
         return {"snapshot": to_json_safe(out)}, out
+    if command_id == "integration.feishu.approvals.rematch":
+        out = services.rematch_approval_display(actor, params["instance_code"])
+        return {"instance_code": params["instance_code"], "snapshot": to_json_safe(out)}, out
     if command_id == "integration.feishu.outing-approvals.sync":
         out = services.sync_outing_approvals(actor)
         return {"snapshot": to_json_safe(out)}, out
@@ -963,6 +976,8 @@ def handle_write_result(actor, command_id: str, reference: dict):
     if command_id == "integration.feishu.approvals.sync":
         services.approval_display_page(actor, limit=1)
         return reference["snapshot"]
+    if command_id == "integration.feishu.approvals.rematch":
+        return services.approval_display_detail(actor, reference["instance_code"])
     if command_id in {
         "integration.feishu.outing-approvals.sync",
         "integration.feishu.outing-approvals.requests.refresh",

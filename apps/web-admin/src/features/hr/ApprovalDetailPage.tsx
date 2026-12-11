@@ -10,6 +10,7 @@ import { formatDate, formatDateTime } from '../../shared/presentation/dateTime';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
 import { hrApi } from './api';
 import { formDetailRows } from './approvalFormDetail';
+import { formatUnmatchedEmployeeNo, formatUnmatchedSubjectRef, unmatchedReasonText } from './approvalUnmatched';
 import { canReadChanges } from './permissions';
 import { approvalCategoryPath, approvalDetailTitle, clearApprovalReturnPath, hasApprovalCategoryPage, HR_APPROVAL_ROOT, lastApprovalReturnPath, rememberApprovalReturnPath } from './approvalSections';
 import { useReturnOrigin } from '../../shared/navigation/pilotNavigation';
@@ -136,7 +137,9 @@ function ExecutionDifference({ row }: { row: Schema['ApprovalDisplayDetail'] }) 
 }
 
 export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { instanceCode: string; capabilities: Capabilities; navigate: (path: string) => void }) {
-  const state = useResource(useCallback((signal: AbortSignal) => hrApi.approval(instanceCode, signal), [instanceCode]), { refreshOnPermissionsChanged: true });
+  const { message } = App.useApp();
+  const state = useResource(useCallback((signal: AbortSignal) => hrApi.approval(instanceCode, signal), [instanceCode]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
+  const rematch = useMutation(state.deny);
   const row = state.data;
   useEffect(() => {
     if (!row) return;
@@ -195,17 +198,74 @@ export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { i
           }
         />
       )}
-      {!row.person_id && <Alert type="info" showIcon title="审批记录尚未匹配人员"
-        description="系统不会按姓名自动绑定人员，请在人事主库中按现有工号或姓名核对。"
-        action={<Button type="link" onClick={() => {
-          const value = row.employee_no || row.person_name;
-          navigate(value ? `/people?search=${encodeURIComponent(value)}` : '/people');
-        }}>去人员主库核对</Button>} />}
+      {!row.person_id && (() => {
+        const reason = unmatchedReasonText(row);
+        const refParts = [
+          row.subject_ref_name ? `姓名：${row.subject_ref_name}` : null,
+          row.subject_ref_employee_no ? `飞书工号：${row.subject_ref_employee_no}` : null,
+        ].filter(Boolean);
+        return (
+          <Alert
+            type="warning"
+            showIcon
+            title="审批记录尚未匹配人员"
+            description={
+              <Space orientation="vertical" size={4} style={{ width: '100%' }}>
+                {reason && <div>未匹配原因：{reason}</div>}
+                {refParts.length > 0 && (
+                  <div>飞书原单参考：{refParts.join(' / ')}（仅作核对参考，未自动绑定人员主库）</div>
+                )}
+                <div>系统不会按姓名自动绑定人员，请在人事主库或飞书同步中心核对后点击「重新匹配」。</div>
+                {rematch.error && <Alert type="error" showIcon title={rematch.error.message} />}
+              </Space>
+            }
+            action={
+              <Space wrap>
+                <Button
+                  size="small"
+                  type="primary"
+                  loading={rematch.pending}
+                  onClick={() =>
+                    void rematch.run(
+                      () => hrApi.rematchApproval(row.instance_code),
+                      (updated) => {
+                        if (updated.person_id) {
+                          void message.success?.(
+                            `已完成人员匹配：${updated.person_name ?? ''}${updated.employee_no ? `（${updated.employee_no}）` : ''}`,
+                          );
+                        } else {
+                          const latestReason = unmatchedReasonText(updated);
+                          void message.info?.(
+                            latestReason ? `已重读，仍未匹配：${latestReason}` : '已重读，审批记录仍未匹配人员',
+                          );
+                        }
+                        state.reload();
+                      },
+                    )
+                  }
+                >
+                  重新匹配
+                </Button>
+                <Button
+                  size="small"
+                  type="link"
+                  onClick={() => {
+                    const value = row.employee_no || row.subject_ref_employee_no || row.person_name || row.subject_ref_name;
+                    navigate(value ? `/people?search=${encodeURIComponent(value)}` : '/people');
+                  }}
+                >
+                  去人员主库核对
+                </Button>
+              </Space>
+            }
+          />
+        );
+      })()}
       <Descriptions bordered column={{ xs: 1, md: 2 }} items={[
         { key: 'serial', label: '审批编号', children: row.serial_number ?? '待读取' },
         { key: 'type', label: '审批类型', children: <EnumTag domain="hrApprovalType" value={row.approval_type} /> },
-        { key: 'employee', label: '工号', children: row.employee_no ?? '未匹配' },
-        { key: 'person', label: '姓名', children: row.person_id ? <Button type="link" style={{ whiteSpace: 'normal', height: 'auto', maxWidth: '100%', overflowWrap: 'anywhere' }} onClick={() => navigate(`/people/${row.person_id}`)}>{row.person_name ?? '未匹配'}</Button> : row.person_name ?? '未匹配' },
+        { key: 'employee', label: '工号', children: row.employee_no ?? formatUnmatchedEmployeeNo(row) },
+        { key: 'person', label: '姓名', children: row.person_id ? <Button type="link" style={{ whiteSpace: 'normal', height: 'auto', maxWidth: '100%', overflowWrap: 'anywhere' }} onClick={() => navigate(`/people/${row.person_id}`)}>{row.person_name ?? '未匹配'}</Button> : (row.person_name ?? formatUnmatchedSubjectRef(row)) },
         { key: 'feishu', label: '飞书审批状态', children: <EnumTag domain="feishuApproval" value={row.feishu_status} /> },
         ...(isLifecycle ? [{ key: 'erp', label: '系统同步状态', children: <EnumTag domain="hrExecution" value={row.erp_status} /> }] : []),
         { key: 'metadata', label: '展示资料', children: <EnumTag domain="approvalMetadata" value={row.metadata_status} /> },

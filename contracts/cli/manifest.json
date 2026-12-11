@@ -223589,6 +223589,62 @@
                   }
                 ],
                 "title": "Serial Number"
+              },
+              "subject_ref_employee_no": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Subject Ref Employee No"
+              },
+              "subject_ref_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Subject Ref Name"
+              },
+              "unmatched_reason": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Unmatched Reason"
+              },
+              "unmatched_reason_code": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "subject_missing",
+                      "subject_ambiguous",
+                      "feishu_mapping_missing",
+                      "person_not_internal",
+                      "company_mismatch",
+                      "employee_no_mismatch"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Unmatched Reason Code"
               }
             },
             "required": [
@@ -239385,6 +239441,62 @@
                   }
                 ],
                 "title": "Serial Number"
+              },
+              "subject_ref_employee_no": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Subject Ref Employee No"
+              },
+              "subject_ref_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Subject Ref Name"
+              },
+              "unmatched_reason": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Unmatched Reason"
+              },
+              "unmatched_reason_code": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "subject_missing",
+                      "subject_ambiguous",
+                      "feishu_mapping_missing",
+                      "person_not_internal",
+                      "company_mismatch",
+                      "employee_no_mismatch"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Unmatched Reason Code"
               }
             },
             "required": [
@@ -240090,6 +240202,30 @@
             ],
             "title": "Serial Number"
           },
+          "subject_ref_employee_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Subject Ref Employee No"
+          },
+          "subject_ref_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Subject Ref Name"
+          },
           "target": {
             "$ref": "#/$defs/ApprovalSafeTarget"
           },
@@ -240099,6 +240235,38 @@
             },
             "title": "Timeline",
             "type": "array"
+          },
+          "unmatched_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Unmatched Reason"
+          },
+          "unmatched_reason_code": {
+            "anyOf": [
+              {
+                "enum": [
+                  "subject_missing",
+                  "subject_ambiguous",
+                  "feishu_mapping_missing",
+                  "person_not_internal",
+                  "company_mismatch",
+                  "employee_no_mismatch"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Unmatched Reason Code"
           },
           "unprocessed_reason": {
             "anyOf": [
@@ -243543,6 +243711,583 @@
       "risk": "write",
       "scope": "integration:feishu:approval:write",
       "title_zh": "同步拉取飞书人事审批记录"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "integration",
+        "feishu",
+        "approvals",
+        "rematch"
+      ],
+      "command_id": "integration.feishu.approvals.rematch",
+      "confirmation_mode": "none",
+      "domain": "integration",
+      "domain_idempotency_key": null,
+      "group": "integration",
+      "http_reference": "POST /api/v1/integrations/feishu/approvals/{instance_code}/rematch",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "instance_code": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Instance Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "instance_code"
+        ],
+        "title": "InstanceCodeInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "ApprovalDisplayEvent": {
+            "additionalProperties": false,
+            "properties": {
+              "check_count": {
+                "default": 1,
+                "title": "Check Count",
+                "type": "integer"
+              },
+              "erp_status": {
+                "title": "Erp Status",
+                "type": "string"
+              },
+              "event_version": {
+                "title": "Event Version",
+                "type": "integer"
+              },
+              "feishu_status": {
+                "title": "Feishu Status",
+                "type": "string"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "last_checked_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Last Checked At"
+              },
+              "occurred_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Occurred At"
+              },
+              "received_at": {
+                "format": "date-time",
+                "title": "Received At",
+                "type": "string"
+              },
+              "transport": {
+                "title": "Transport",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "event_version",
+              "feishu_status",
+              "erp_status",
+              "transport",
+              "occurred_at",
+              "received_at"
+            ],
+            "title": "ApprovalDisplayEvent",
+            "type": "object"
+          },
+          "ApprovalExecutionSummary": {
+            "additionalProperties": false,
+            "properties": {
+              "department_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Department Name"
+              },
+              "employment_status": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Employment Status"
+              },
+              "position_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Position Name"
+              },
+              "probation_status": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "UNKNOWN",
+                      "PROBATION",
+                      "REGULAR"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Probation Status"
+              }
+            },
+            "title": "ApprovalExecutionSummary",
+            "type": "object"
+          },
+          "ApprovalSafeTarget": {
+            "additionalProperties": false,
+            "properties": {
+              "department_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Department Id"
+              },
+              "department_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Department Name"
+              },
+              "position_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Position Id"
+              },
+              "position_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Position Name"
+              }
+            },
+            "title": "ApprovalSafeTarget",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "applied_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Applied At"
+          },
+          "approval_type": {
+            "enum": [
+              "RESIGNATION",
+              "PROBATION_CONVERSION",
+              "POSITION_TRANSFER",
+              "BUSINESS_TRIP",
+              "SALARY_ADJUSTMENT",
+              "REMOTE_WORK",
+              "PERSONAL_INFO_CHANGE",
+              "LEAVE",
+              "OVERTIME"
+            ],
+            "title": "Approval Type",
+            "type": "string"
+          },
+          "can_retry_execution": {
+            "default": false,
+            "title": "Can Retry Execution",
+            "type": "boolean"
+          },
+          "effective_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective At"
+          },
+          "employee_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employee No"
+          },
+          "erp_status": {
+            "enum": [
+              "OBSERVED",
+              "RECEIVED",
+              "PROCESSING",
+              "PROCESSED",
+              "FAILED",
+              "IGNORED_STALE",
+              "CONFLICT",
+              "WAITING",
+              "APPLIED",
+              "REVIEW_REQUIRED",
+              "CANCELED",
+              "COMPENSATION_REQUIRED",
+              "UNCHANGED",
+              "BEFORE_CUTOFF",
+              "PENDING_APPROVAL"
+            ],
+            "title": "Erp Status",
+            "type": "string"
+          },
+          "execution_after": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ApprovalExecutionSummary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "execution_before": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ApprovalExecutionSummary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "execution_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Execution Error"
+          },
+          "execution_job_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Execution Job Id"
+          },
+          "execution_started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Execution Started At"
+          },
+          "feishu_status": {
+            "title": "Feishu Status",
+            "type": "string"
+          },
+          "form_detail": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Form Detail"
+          },
+          "instance_code": {
+            "title": "Instance Code",
+            "type": "string"
+          },
+          "latest_event_id": {
+            "title": "Latest Event Id",
+            "type": "integer"
+          },
+          "metadata_error_code": {
+            "title": "Metadata Error Code",
+            "type": "string"
+          },
+          "metadata_status": {
+            "enum": [
+              "NOT_READ",
+              "READ",
+              "FAILED"
+            ],
+            "title": "Metadata Status",
+            "type": "string"
+          },
+          "occurred_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Occurred At"
+          },
+          "person_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Id"
+          },
+          "person_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Name"
+          },
+          "personnel_change_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Personnel Change Ids",
+            "type": "array"
+          },
+          "read_only": {
+            "default": true,
+            "title": "Read Only",
+            "type": "boolean"
+          },
+          "received_at": {
+            "format": "date-time",
+            "title": "Received At",
+            "type": "string"
+          },
+          "serial_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serial Number"
+          },
+          "subject_ref_employee_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Subject Ref Employee No"
+          },
+          "subject_ref_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Subject Ref Name"
+          },
+          "target": {
+            "$ref": "#/$defs/ApprovalSafeTarget"
+          },
+          "timeline": {
+            "items": {
+              "$ref": "#/$defs/ApprovalDisplayEvent"
+            },
+            "title": "Timeline",
+            "type": "array"
+          },
+          "unmatched_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Unmatched Reason"
+          },
+          "unmatched_reason_code": {
+            "anyOf": [
+              {
+                "enum": [
+                  "subject_missing",
+                  "subject_ambiguous",
+                  "feishu_mapping_missing",
+                  "person_not_internal",
+                  "company_mismatch",
+                  "employee_no_mismatch"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Unmatched Reason Code"
+          },
+          "unprocessed_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unprocessed Reason"
+          }
+        },
+        "required": [
+          "instance_code",
+          "latest_event_id",
+          "serial_number",
+          "approval_type",
+          "person_id",
+          "employee_no",
+          "person_name",
+          "feishu_status",
+          "erp_status",
+          "metadata_status",
+          "metadata_error_code",
+          "received_at",
+          "occurred_at",
+          "effective_at",
+          "personnel_change_ids",
+          "timeline",
+          "target",
+          "unprocessed_reason"
+        ],
+        "title": "ApprovalDisplayDetail",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "integration:feishu:approval:write",
+      "title_zh": "重读并重新匹配单条飞书人事审批人员"
     },
     {
       "audit_action": "cli_command",
@@ -250383,8 +251128,8 @@
       "order": 50
     },
     {
-      "available_count": 90,
-      "command_count": 93,
+      "available_count": 91,
+      "command_count": 94,
       "domain": "integration",
       "label": "文件与外部集成",
       "not_enabled_count": 3,
@@ -254007,6 +254752,7 @@
       "availability": "available",
       "commands": [
         "integration.feishu.approval-execution.retry",
+        "integration.feishu.approvals.rematch",
         "integration.feishu.approvals.sync"
       ],
       "confirmation_mode": "session",

@@ -46,3 +46,10 @@ def feishu_approvals(request, query: Query[ApprovalDisplayQuery]):
 @router.get("/{instance_code}", response={200: ApprovalDisplayDetail, **ERRORS})
 def feishu_approval_detail(request, instance_code: str):
     return services.approval_display_detail(request.auth, instance_code)
+
+
+@router.post(
+    "/{instance_code}/rematch", response={200: ApprovalDisplayDetail, 503: Error, **ERRORS}
+)
+def rematch_feishu_approval(request, instance_code: str):
+    return services.rematch_approval_display(request.auth, instance_code)

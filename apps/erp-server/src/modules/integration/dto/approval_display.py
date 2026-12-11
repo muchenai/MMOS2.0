@@ -72,6 +72,16 @@ class ApprovalDisplayQuery(StrictSchema):
         return self
 
 
+UnmatchedReasonCode = Literal[
+    "subject_missing",
+    "subject_ambiguous",
+    "feishu_mapping_missing",
+    "person_not_internal",
+    "company_mismatch",
+    "employee_no_mismatch",
+]
+
+
 class ApprovalDisplayEntry(StrictSchema):
     instance_code: str
     latest_event_id: int
@@ -80,6 +90,10 @@ class ApprovalDisplayEntry(StrictSchema):
     person_id: int | None
     employee_no: str | None
     person_name: str | None
+    subject_ref_name: str | None = None
+    subject_ref_employee_no: str | None = None
+    unmatched_reason_code: UnmatchedReasonCode | None = None
+    unmatched_reason: str | None = None
     feishu_status: str
     erp_status: ERPStatus
     metadata_status: Literal["NOT_READ", "READ", "FAILED"]

@@ -12,9 +12,25 @@ from django.views.decorators.debug import sensitive_variables
 from ..feishu.approval_client import ApprovalReadError, FeishuApprovalClient
 from ..feishu.approval_contact_client import FeishuApprovalContactClient
 from ..feishu.approval_field_mapping import DISPLAY_MAPPINGS, MAPPINGS
+from ..feishu.oauth_client import FeishuError
 from ..feishu.outing import OUTING_CODES
 from ..models import ApprovalDisplayMetadata, ApprovalTargetMapping, FeishuPersonMapping
 from .approval_display_access import current_event, display_events, display_metadata
+
+UNMATCHED_REASONS: dict[str, str] = {
+    "subject_missing": "审批表单未填写申请人/人员控件，暂无法匹配人员主库",
+    "subject_ambiguous": "审批表单选择了多名人员，系统无法自动确定归属",
+    "feishu_mapping_missing": (
+        "未同步到该员工的飞书账号映射，请在飞书同步中心同步通讯录并完成身份关联"
+    ),
+    "person_not_internal": "该飞书账号映射到的员工属于外部人员库，不属于内部员工主库",
+    "company_mismatch": (
+        "该员工主库「所属公司」为空或与当前审批配置主体不一致，请在人员主库核对所属公司"
+    ),
+    "employee_no_mismatch": (
+        "该员工的飞书映射工号与人员主库当前工号不一致，请核对工号并重新同步映射"
+    ),
+}
 
 SAFE_ERRORS = frozenset(
     {
@@ -58,17 +74,24 @@ def _find_controls(controls, widget_id, *, container_widget_ids=()):
     return found
 
 
-def _contact(mapping, controls):
-    """顶层优先；「加班人」或引用多维表格组内联系人递归查找。"""
+def _contact_with_status(mapping, controls):
+    """顶层优先；「加班人」或引用多维表格组内联系人递归查找，并标记是否存在多个控件冲突。"""
     top = [c for c in controls if isinstance(c, dict) and c.get("id") == mapping.subject_widget_id]
     if top:
-        return top[0] if len(top) == 1 else None
+        return (top[0], False) if len(top) == 1 else (None, True)
     found = _find_controls(
         controls,
         mapping.subject_widget_id,
         container_widget_ids=mapping.container_widget_ids if mapping.subject_nested else (),
     )
-    return found[0] if len(found) == 1 else None
+    if len(found) > 1:
+        return None, True
+    return (found[0], False) if len(found) == 1 else (None, False)
+
+
+def _contact(mapping, controls):
+    """顶层优先；「加班人」或引用多维表格组内联系人递归查找。"""
+    return _contact_with_status(mapping, controls)[0]
 
 
 def _single_user_id(users):
@@ -85,34 +108,155 @@ def _single_user_id(users):
     return user
 
 
-def _subject(detail, mapping):
+def _extract_contact_label(control):
+    """从联系人控件 value 中提取可读姓名（排除 open_id / union_id / 纯 ASCII 技术 ID）。"""
+    if not isinstance(control, dict):
+        return ""
+    users = control.get("value")
+    if not isinstance(users, list) or len(users) != 1:
+        return ""
+    raw = users[0]
+    if not isinstance(raw, str):
+        return ""
+    text = raw.strip()
+    if not text or text.startswith(("ou_", "on_")) or re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", text):
+        return ""
+    return text[:128]
+
+
+def _subject_with_reason(detail, mapping):
     if mapping.subject_policy == "SELF_APPLICANT":
-        return detail.initiator_open_id, None
+        if detail.initiator_open_id:
+            return detail.initiator_open_id, None, "", None
+        return None, None, "subject_missing", None
     if mapping.subject_policy != "FORM_CONTACT":
-        return None, None
-    control = _contact(mapping, detail.controls)
-    if control is not None and control.get("type") != "contact":
-        return None, None
-    ids = control.get("open_ids") if control is not None else None
-    users = control.get("value", []) if control is not None else []
+        return None, None, "subject_missing", None
+    control, multiple_widgets = _contact_with_status(mapping, detail.controls)
+    if multiple_widgets:
+        return None, None, "subject_ambiguous", None
+    if control is None or control.get("type") != "contact":
+        if mapping.subject_fallback:
+            return (
+                detail.initiator_open_id or None,
+                None,
+                "" if detail.initiator_open_id else "subject_missing",
+                None,
+            )
+        return None, None, "subject_missing", None
+    ids = control.get("open_ids")
+    users = control.get("value", [])
+    if (isinstance(ids, list) and len(ids) > 1) or (isinstance(users, list) and len(users) > 1):
+        return None, None, "subject_ambiguous", control
     if not ids:
         if mapping.subject_fallback:
             # 非必填的人员控件为空时按声明回退发起人；多选仍保留未关联状态。
-            return detail.initiator_open_id, None
-        return None, _single_user_id(users)
-    if not isinstance(ids, list) or len(ids) != 1 or not isinstance(users, list) or len(users) > 1:
-        return None, None
+            return (
+                detail.initiator_open_id or None,
+                None,
+                "" if detail.initiator_open_id else "subject_missing",
+                control,
+            )
+        uid = _single_user_id(users)
+        return None, uid, "" if uid else "subject_missing", control
+    if not isinstance(ids, list) or len(ids) != 1 or not isinstance(users, list):
+        return None, None, "subject_missing", control
     if not isinstance(ids[0], str) or not re.fullmatch(r"ou_[a-zA-Z0-9_-]{1,125}", ids[0]):
-        return None, None
+        return None, None, "subject_missing", control
     if mapping.subject_fallback:
         # 「加班人」这类多选联系人控件的 value 是显示名而非 user_id，归属只按 open_id 校验。
-        return ids[0], None
+        return ids[0], None, "", control
     user = users[0] if users else None
     if user is not None and (
         not isinstance(user, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", user)
     ):
-        return None, None
-    return ids[0], user
+        return None, None, "subject_missing", control
+    return ids[0], user, "", control
+
+
+def _subject(detail, mapping):
+    open_id, user_id, _, _ = _subject_with_reason(detail, mapping)
+    return open_id, user_id
+
+
+def _match_person_mapping(event, open_id, user_id, subject_reason):
+    """严格校验 FeishuPersonMapping；匹配失败时返回精确未匹配原因码与候选映射（绝不放宽绑定）。"""
+    if subject_reason:
+        return None, subject_reason, None
+    if not open_id:
+        return None, "feishu_mapping_missing", None
+    candidate = (
+        FeishuPersonMapping.objects.select_related("person")
+        .filter(
+            app_id=event.app_id,
+            tenant_id=event.tenant_id,
+            open_id=open_id,
+        )
+        .first()
+    )
+    if candidate is None:
+        return None, "feishu_mapping_missing", None
+    if candidate.person.person_type != "INTERNAL":
+        return None, "person_not_internal", candidate
+    if candidate.person.company_id != event.config.company_id:
+        return None, "company_mismatch", candidate
+    if candidate.employee_no_snapshot != candidate.person.employee_no:
+        return None, "employee_no_mismatch", candidate
+    if user_id is not None and candidate.user_id != user_id:
+        return None, "feishu_mapping_missing", candidate
+    return candidate, "", candidate
+
+
+def _read_subject_reference(
+    event,
+    detail,
+    open_id,
+    user_id,
+    contact_control,
+    contact_ref,
+    candidate,
+    *,
+    contact_client=None,
+    client=None,
+):
+    """仅展示用参考信息读取：优先复用已读联系人与本地候选映射，缺失时弱依赖飞书联系人接口。"""
+    ref_name = (contact_ref.get("name") or "").strip() if isinstance(contact_ref, dict) else ""
+    ref_employee_no = (
+        (contact_ref.get("employee_no") or "").strip() if isinstance(contact_ref, dict) else ""
+    )
+    if candidate is not None:
+        if not ref_name and candidate.person.name:
+            ref_name = candidate.person.name.strip()
+        if not ref_employee_no:
+            ref_employee_no = (
+                candidate.employee_no_snapshot or candidate.person.employee_no or ""
+            ).strip()
+    if (not ref_name or (candidate is None and not ref_employee_no)) and (
+        contact_client is not None or (event.app_id and event.app_id != "local-approval-test")
+    ):
+        lookup_id, lookup_type = (
+            (open_id, "open_id")
+            if open_id
+            else ((user_id, "user_id") if user_id else (detail.initiator_open_id, "open_id"))
+        )
+        if lookup_id:
+            reader = contact_client
+            if reader is None:
+                transport = getattr(client, "transport", None) if client is not None else None
+                if client is None or transport is not None:
+                    reader = FeishuApprovalContactClient(transport=transport, app_id=event.app_id)
+            if reader is not None:
+                try:
+                    fetched = reader.fetch_contact_reference(lookup_id, user_id_type=lookup_type)
+                    if isinstance(fetched, dict):
+                        if not ref_name and isinstance(fetched.get("name"), str):
+                            ref_name = fetched["name"].strip()
+                        if not ref_employee_no and isinstance(fetched.get("employee_no"), str):
+                            ref_employee_no = fetched["employee_no"].strip()
+                except (ApprovalReadError, FeishuError):
+                    pass
+    if not ref_name:
+        ref_name = _extract_contact_label(contact_control)
+    return ref_name[:128], ref_employee_no[:64]
 
 
 def _effective(detail, mapping):
@@ -198,7 +342,15 @@ def _expected_subject(event, payload, receipt):
 
 
 @sensitive_variables()
-def enrich_approval_display(event_id, *, client=None, _payload=None, _expected_receipt=None):
+def enrich_approval_display(
+    event_id,
+    *,
+    client=None,
+    contact_client=None,
+    _payload=None,
+    _expected_receipt=None,
+    _force=False,
+):
     with transaction.atomic():
         event = current_event(event_id, lock=True, include_outing=_expected_receipt is None)
         if event is None:
@@ -221,16 +373,17 @@ def enrich_approval_display(event_id, *, client=None, _payload=None, _expected_r
             projection.config_version = config_version
             projection.status, projection.error_code, projection.attempt_count = "NOT_READ", "", 0
             projection.person_mapping = projection.mapping_version = None
+            projection.subject_ref_name = projection.subject_ref_employee_no = ""
+            projection.unmatched_reason_code = ""
             projection.serial_number = projection.effective_at = projection.read_at = None
             projection.target_department = projection.target_position = None
             projection.outing_fields = {}
         projection.source_event = event
         projection.source_event_version = event.event_version
-        if projection.attempt_count >= 4 and _payload is None:
+        if projection.attempt_count >= 4 and _payload is None and not _force:
             return None
-        if _payload is not None:
-            # A fresh verified link owns a separate bounded read budget. Its
-            # already fetched subject can repair an exhausted older projection.
+        if _payload is not None or _force:
+            # A fresh verified link or explicit HR rematch owns a fresh bounded read budget.
             projection.attempt_count = 0
         lease = timezone.now() + timedelta(seconds=120)
         projection.lease_until = lease
@@ -252,7 +405,18 @@ def enrich_approval_display(event_id, *, client=None, _payload=None, _expected_r
             or not form_fields
         ):
             raise ApprovalReadError("approval_display_invalid")
-        open_id, user_id = (detail.initiator_open_id, None) if outing else _subject(detail, mapping)
+        if outing:
+            open_id, user_id, subject_reason, contact_control = (
+                detail.initiator_open_id or None,
+                None,
+                "" if detail.initiator_open_id else "subject_missing",
+                None,
+            )
+        else:
+            open_id, user_id, subject_reason, contact_control = _subject_with_reason(
+                detail, mapping
+            )
+        contact_ref = None
         if not outing and not open_id and user_id:
             mapped_open = (
                 FeishuPersonMapping.objects.filter(
@@ -265,13 +429,24 @@ def enrich_approval_display(event_id, *, client=None, _payload=None, _expected_r
                 .values_list("open_id", flat=True)
                 .first()
             )
+            if not mapped_open:
+                # 兜底查任意同应用/租户映射的 open_id，以便精准区分公司不一致或外部人员原因。
+                mapped_open = (
+                    FeishuPersonMapping.objects.filter(
+                        app_id=event.app_id,
+                        tenant_id=event.tenant_id,
+                        user_id=user_id,
+                    )
+                    .values_list("open_id", flat=True)
+                    .first()
+                )
             if mapped_open:
                 open_id = mapped_open
-            elif event.app_id:
+            elif contact_client is not None or event.app_id:
                 try:
-                    fetched = FeishuApprovalContactClient(app_id=event.app_id).fetch_contact(
-                        user_id, user_id_type="user_id"
-                    )
+                    reader = contact_client or FeishuApprovalContactClient(app_id=event.app_id)
+                    fetched = reader.fetch_contact_reference(user_id, user_id_type="user_id")
+                    contact_ref = fetched
                     resolved = fetched.get("open_id")
                     if isinstance(resolved, str) and re.fullmatch(
                         r"ou_[a-zA-Z0-9_-]{1,125}", resolved
@@ -280,6 +455,27 @@ def enrich_approval_display(event_id, *, client=None, _payload=None, _expected_r
                 except ApprovalReadError as exc:
                     if exc.retryable:
                         raise
+                except FeishuError:
+                    pass
+        # 在事务外预判是否需要读取仅展示参考信息，避免持锁期间发生网络调用。
+        pre_matched, _, pre_candidate = _match_person_mapping(
+            event, open_id, user_id, subject_reason
+        )
+        ref_name, ref_employee_no = (
+            ("", "")
+            if pre_matched is not None
+            else _read_subject_reference(
+                event,
+                detail,
+                open_id,
+                user_id,
+                contact_control,
+                contact_ref,
+                pre_candidate,
+                contact_client=contact_client,
+                client=client,
+            )
+        )
         with transaction.atomic():
             current = current_event(event_id, lock=True, include_outing=_expected_receipt is None)
             projection = ApprovalDisplayMetadata.objects.select_for_update().get(pk=projection.pk)
@@ -300,27 +496,28 @@ def enrich_approval_display(event_id, *, client=None, _payload=None, _expected_r
                 or projection.source_event_id != event.pk
             ):
                 return None
-            person_mapping = (
-                FeishuPersonMapping.objects.select_related("person")
-                .filter(
-                    app_id=event.app_id,
-                    tenant_id=event.tenant_id,
-                    open_id=open_id,
-                    person__company_id=event.config.company_id,
-                    person__person_type="INTERNAL",
-                )
-                .first()
-                if open_id
-                else None
+            person_mapping, unmatched_reason, candidate = _match_person_mapping(
+                event, open_id, user_id, subject_reason
             )
-            if person_mapping and (
-                person_mapping.employee_no_snapshot != person_mapping.person.employee_no
-                or user_id is not None
-                and person_mapping.user_id != user_id
-            ):
-                person_mapping = None
             projection.person_mapping = person_mapping
             projection.mapping_version = person_mapping.version if person_mapping else None
+            if person_mapping is not None:
+                projection.subject_ref_name = ""
+                projection.subject_ref_employee_no = ""
+                projection.unmatched_reason_code = ""
+            else:
+                final_ref_name = ref_name
+                final_ref_emp = ref_employee_no
+                if candidate is not None:
+                    if not final_ref_name and candidate.person.name:
+                        final_ref_name = candidate.person.name.strip()[:128]
+                    if not final_ref_emp:
+                        final_ref_emp = (
+                            candidate.employee_no_snapshot or candidate.person.employee_no or ""
+                        ).strip()[:64]
+                projection.subject_ref_name = final_ref_name
+                projection.subject_ref_employee_no = final_ref_emp
+                projection.unmatched_reason_code = unmatched_reason
             projection.serial_number = payload.serial_number
             projection.effective_at = effective_at
             # 组控件审批（外出/请假/加班）的明细存在同一列；其他审批保持为空。
@@ -338,16 +535,12 @@ def enrich_approval_display(event_id, *, client=None, _payload=None, _expected_r
             from ..feishu.attendance_forms import attendance_codes
 
             if event.approval_code in attendance_codes() and person_mapping is None:
-                projection.error_code = (
-                    "approval_subject_unmatched" if open_id else "approval_subject_missing"
-                )
-                contact = (
-                    _contact(mapping, detail.controls)
-                    if mapping.subject_policy == "FORM_CONTACT"
-                    else None
-                )
-                if contact and len(contact.get("open_ids") or []) > 1:
+                if unmatched_reason == "subject_ambiguous":
                     projection.error_code = "approval_subject_ambiguous"
+                elif unmatched_reason == "subject_missing":
+                    projection.error_code = "approval_subject_missing"
+                else:
+                    projection.error_code = "approval_subject_unmatched"
             projection.read_at = timezone.now()
             projection.lease_until = None
             projection.save()

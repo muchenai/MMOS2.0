@@ -9421,6 +9421,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/feishu/approvals/{instance_code}/rematch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rematch Feishu Approval */
+        post: operations["modules_integration_approval_display_api_rematch_feishu_approval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/feishu/configs": {
         parameters: {
             query?: never;
@@ -12107,9 +12124,17 @@ export interface components {
             received_at: string;
             /** Serial Number */
             serial_number: string | null;
+            /** Subject Ref Employee No */
+            subject_ref_employee_no?: string | null;
+            /** Subject Ref Name */
+            subject_ref_name?: string | null;
             target: components["schemas"]["ApprovalSafeTarget"];
             /** Timeline */
             timeline: components["schemas"]["ApprovalDisplayEvent"][];
+            /** Unmatched Reason */
+            unmatched_reason?: string | null;
+            /** Unmatched Reason Code */
+            unmatched_reason_code?: ("subject_missing" | "subject_ambiguous" | "feishu_mapping_missing" | "person_not_internal" | "company_mismatch" | "employee_no_mismatch") | null;
             /** Unprocessed Reason */
             unprocessed_reason: string | null;
         };
@@ -12179,6 +12204,14 @@ export interface components {
             received_at: string;
             /** Serial Number */
             serial_number: string | null;
+            /** Subject Ref Employee No */
+            subject_ref_employee_no?: string | null;
+            /** Subject Ref Name */
+            subject_ref_name?: string | null;
+            /** Unmatched Reason */
+            unmatched_reason?: string | null;
+            /** Unmatched Reason Code */
+            unmatched_reason_code?: ("subject_missing" | "subject_ambiguous" | "feishu_mapping_missing" | "person_not_internal" | "company_mismatch" | "employee_no_mismatch") | null;
         };
         /** ApprovalDisplayEvent */
         ApprovalDisplayEvent: {
@@ -79455,6 +79488,82 @@ export interface operations {
             };
             /** @description Unprocessable Content */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_approval_display_api_rematch_feishu_approval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instance_code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalDisplayDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

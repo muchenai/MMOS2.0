@@ -9,6 +9,7 @@ from .use_cases.approval_display import (
     approval_display_detail,
     approval_display_page,
     approval_display_references,
+    rematch_approval_display,
 )
 from .use_cases.approval_display_metadata import (
     enrich_approval_display,
@@ -214,6 +215,7 @@ __all__ = [
     "approval_display_detail",
     "approval_display_page",
     "approval_display_references",
+    "rematch_approval_display",
     "hr_approval_definitions",
     "outing_detail",
     "outing_page",
