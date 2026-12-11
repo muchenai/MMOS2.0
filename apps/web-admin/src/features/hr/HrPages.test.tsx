@@ -1526,3 +1526,69 @@ it('shows Feishu source reference, exact unmatched reason, and rematch action on
   expect(await screen.findByRole('button', { name: '张三' })).toBeVisible();
   expect(screen.queryByText('审批记录尚未匹配人员')).not.toBeInTheDocument();
 });
+
+it('separates structured approval summary from 2-line clamped long reasons with scrollable tooltip preview', async () => {
+  const longReason = '第一行紧急交付项目加班说明：完成 5000 条标注质检复核。\n第二行补充说明：同步整理异常样本并回传客户验收报告，避免影响次日上线节点。'.repeat(4);
+  get.mockImplementation((path: string) => {
+    if (path === '/api/v1/integrations/feishu/approvals') {
+      return Promise.resolve(ok({
+        count: 2,
+        items: [
+          {
+            ...approval,
+            instance_code: 'ot-long-1',
+            approval_type: 'OVERTIME',
+            serial_number: '202612110001',
+            form_detail: {
+              overtime_type: '工作日加班',
+              duration: '4',
+              duration_unit: 'HOUR',
+              start_at: '2026-12-10T18:30:00+08:00',
+              end_at: '2026-12-10T22:30:00+08:00',
+              reason: longReason,
+            },
+          },
+          {
+            ...approval,
+            instance_code: 'trip-long-2',
+            approval_type: 'BUSINESS_TRIP',
+            serial_number: '202612110002',
+            form_detail: {
+              trip_type: '项目驻场',
+              departure: '重庆',
+              destination: '上海',
+              date_interval: '2026-12-12 ~ 2026-12-15',
+              reason: '拜访客户沟通年度交付方案',
+            },
+          },
+        ],
+        statistics: { pending: 0, approved: 2, waiting: 0, needs_attention: 0, observed: 2 },
+      }));
+    }
+    return Promise.resolve(ok(person));
+  });
+
+  const { container } = render(
+    <AppProviders>
+      <PilotNavigationProvider path={approvalCategoryPath('OVERTIME')} userId={1}>
+        <ApprovalListPage approvalType="OVERTIME" navigate={navigate} />
+      </PilotNavigationProvider>
+    </AppProviders>,
+  );
+  expect(await screen.findByText('工作日加班 · 4小时 · 2026-12-10 18:30 ~ 2026-12-10 22:30')).toBeInTheDocument();
+  expect(screen.getByText('项目驻场 · 重庆 → 上海 · 2026-12-12 ~ 2026-12-15')).toBeInTheDocument();
+
+  const headlines = container.querySelectorAll('.hr-approval-form-headline');
+  const notes = container.querySelectorAll('.hr-approval-form-note');
+  expect(headlines).toHaveLength(2);
+  expect(notes).toHaveLength(2);
+  expect(headlines[0].textContent).not.toContain('紧急交付项目加班说明');
+  expect(notes[0].textContent).toContain('第一行紧急交付项目加班说明');
+
+  // Hovering the form cell previews the full reason in a scrollable tooltip; clicking row still opens detail.
+  fireEvent.mouseEnter(notes[0]);
+  expect(await screen.findByRole('tooltip')).toHaveTextContent('第二行补充说明：同步整理异常样本');
+
+  fireEvent.click(headlines[0]);
+  expect(navigate).toHaveBeenCalledWith('/hr-approvals/ot-long-1');
+});

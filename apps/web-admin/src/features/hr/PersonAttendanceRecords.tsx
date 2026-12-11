@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, App, Button, DatePicker, Descriptions, Flex, Segmented, Space, Table, Tabs, Tag } from "antd";
 import dayjs from "dayjs";
+import { ClampedCellText } from "@mmos/ui";
 import { hrApi } from "./api";
 import { useMutation, useResource } from "../projects/useResource";
 import { formatDateTime } from "../../shared/presentation/dateTime";
@@ -361,9 +362,10 @@ function PersonalApprovals({
       )}
       <Table
         rowKey="instance_code"
+        tableLayout="fixed"
         loading={state.loading}
         dataSource={state.data?.items ?? []}
-        scroll={{ x: 650 }}
+        scroll={{ x: 680 }}
         pagination={{
           current: page,
           total: state.data?.count ?? 0,
@@ -371,26 +373,31 @@ function PersonalApprovals({
           onChange: setPage,
         }}
         columns={[
-          { title: "审批编号", dataIndex: "serial_number" },
+          { title: "审批编号", dataIndex: "serial_number", width: 140, ellipsis: true },
           {
             title: kind === "LEAVE" ? "请假类型" : "加班类型",
             key: "kind",
-            render: (_, row) =>
-              (kind === "LEAVE" ? row.form_detail?.leave_type : row.form_detail?.overtime_type) ||
-              "—",
+            width: 120,
+            render: (_, row) => (
+              <ClampedCellText
+                text={kind === "LEAVE" ? row.form_detail?.leave_type : row.form_detail?.overtime_type}
+              />
+            ),
           },
           {
             title: "实际发生时段",
             key: "period",
+            width: 220,
             render: (_, row) => {
               const start = row.form_detail?.start_at ? formatDateTime(row.form_detail.start_at) : "";
               const end = row.form_detail?.end_at ? formatDateTime(row.form_detail.end_at) : "";
-              return start || end ? `${start || "—"} ~ ${end || "—"}` : "待核对";
+              return <ClampedCellText text={start || end ? `${start || "—"} ~ ${end || "—"}` : "待核对"} />;
             },
           },
           {
             title: "时长",
             key: "duration",
+            width: 90,
             render: (_, row) => {
               const duration = row.form_detail?.duration;
               if (!duration) return "—";
@@ -399,7 +406,7 @@ function PersonalApprovals({
               return `${duration} ${unitLabel}`.trim();
             },
           },
-          { title: "审批状态", key: "status", render: () => "已通过且有效" },
+          { title: "审批状态", key: "status", width: 110, render: () => "已通过且有效" },
         ]}
       />
     </Space>
@@ -625,7 +632,9 @@ export function PersonAttendanceRecords({
                     {
                       title: "明细",
                       dataIndex: "values",
-                      render: (value, row) => formatDailyValues(value, row.date),
+                      render: (value, row) => (
+                        <ClampedCellText text={formatDailyValues(value, row.date)} />
+                      ),
                     },
                   ]}
                 />
@@ -656,30 +665,39 @@ export function PersonAttendanceRecords({
                             {
                               title: "明细",
                               dataIndex: "values",
-                              render: (value, dailyRow) => formatDailyValues(value, dailyRow.date),
+                              render: (value, dailyRow) => (
+                                <ClampedCellText text={formatDailyValues(value, dailyRow.date)} />
+                              ),
                             },
                           ]}
                         />
                       ),
                     }}
                     columns={[
-                      { title: "读取时间", dataIndex: "read_at", render: formatDateTime },
+                      { title: "读取时间", dataIndex: "read_at", width: 152, render: formatDateTime },
                       {
                         title: "读取方式",
                         key: "mode",
+                        width: 156,
                         render: (_, row) =>
                           `${readModeLabels[row.read_mode ?? ""] ?? "历史读取"}${row.is_original_snapshot ? " · 3日原始快照" : ""}`,
                       },
-                      { title: "版本", dataIndex: "version", render: (value) => value ?? "—" },
+                      { title: "版本", dataIndex: "version", width: 64, render: (value) => value ?? "—" },
                       {
                         title: "读取结果",
                         dataIndex: "state",
-                        render: (value, row) =>
-                          value === "FAILED"
-                            ? `失败${row.failure_reason ? `（${formatFailureReason(row.failure_reason)}）` : ""}`
-                            : value === "SUCCESS"
-                              ? "成功"
-                              : "待核对",
+                        width: 220,
+                        render: (value, row) => (
+                          <ClampedCellText
+                            text={
+                              value === "FAILED"
+                                ? `失败${row.failure_reason ? `（${formatFailureReason(row.failure_reason)}）` : ""}`
+                                : value === "SUCCESS"
+                                  ? "成功"
+                                  : "待核对"
+                            }
+                          />
+                        ),
                       },
                       { title: "总工时", dataIndex: "total_hours", render: (v) => v ?? "—" },
                       {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { DateInput, EntityListPage, FilterPanel, SummaryCards, clickableRow } from '@mmos/ui';
-import { Alert, App, Button, DatePicker, Select, Table, Tag } from 'antd';
+import { ClampedCellText, DateInput, EntityListPage, FilterPanel, SummaryCards, clickableRow } from '@mmos/ui';
+import { Alert, App, Button, DatePicker, Select, Table, Tag, Tooltip } from 'antd';
 import dayjs from 'dayjs';
 import type { Schema } from '../projects/api';
 import { ResourceState } from '../projects/ResourceState';
@@ -161,17 +161,47 @@ export function ApprovalTable({
       render: (_: unknown, row: Schema['ApprovalDisplayEntry']) => {
         if (!row.form_detail) return '—';
         const summary = formSummary(row.form_detail);
-        return <div>
-          <div>{summary.kind}</div>
-          {summary.span && <div className="ant-typography-secondary">{summary.span}</div>}
-        </div>;
+        const content = (
+          <div className="hr-approval-form-cell">
+            <div className="hr-approval-form-headline">{summary.headline}</div>
+            {summary.note && <div className="ant-typography-secondary hr-approval-form-note">{summary.note}</div>}
+          </div>
+        );
+        if (!summary.fullText) return content;
+        return (
+          <Tooltip
+            styles={{ root: { maxWidth: 420 } }}
+            title={<div className="hr-approval-form-tooltip">{summary.fullText}</div>}
+          >
+            {content}
+          </Tooltip>
+        );
       },
     }] : []),
     { title: '飞书审批状态', dataIndex: 'feishu_status', width: 96, render: (value: string) => <EnumTag domain="feishuApproval" value={value} /> },
     ...(showErpStatus ? [{ title: '系统同步状态', dataIndex: 'erp_status', width: 114, render: (value: string) => <EnumTag domain="hrExecution" value={value} /> }] : []),
     { title: '接收时间', dataIndex: 'received_at', width: 128, render: formatDateTime },
     ...(showEffective ? [{ title: effectiveTitle, dataIndex: 'effective_at', width: 98, render: (_: unknown, row: Schema['ApprovalDisplayEntry']) => formatEffectiveValue(row) }] : []),
-    { title: '处理说明', key: 'processing', width: 96, ellipsis: true, render: (_: unknown, row: Schema['ApprovalDisplayEntry']) => row.execution_error || unmatchedReasonText(row) || ({ approval_subject_unmatched: '飞书身份与人员主库关联待核对', approval_subject_missing: '来源业务人员身份待核对', approval_subject_ambiguous: '来源包含多名业务人员，归属待核对' } as Record<string, string>)[row.metadata_error_code] || (row.metadata_status === 'FAILED' ? '来源资料读取失败' : '—') },
+    {
+      title: '处理说明',
+      key: 'processing',
+      width: 96,
+      ellipsis: { showTitle: false },
+      render: (_: unknown, row: Schema['ApprovalDisplayEntry']) => (
+        <ClampedCellText
+          text={
+            row.execution_error ||
+            unmatchedReasonText(row) ||
+            ({
+              approval_subject_unmatched: '飞书身份与人员主库关联待核对',
+              approval_subject_missing: '来源业务人员身份待核对',
+              approval_subject_ambiguous: '来源包含多名业务人员，归属待核对',
+            } as Record<string, string>)[row.metadata_error_code] ||
+            (row.metadata_status === 'FAILED' ? '来源资料读取失败' : null)
+          }
+        />
+      ),
+    },
   ];
   const scrollWidth = columns.reduce((total, column) => total + column.width, 0);
   return (

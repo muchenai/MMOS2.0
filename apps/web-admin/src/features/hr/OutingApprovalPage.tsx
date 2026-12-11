@@ -286,8 +286,8 @@ export function OutingApprovalPage() {
           pagination={{ current: currentPage, total: state.data.count, pageSize: 20, showSizeChanger: false, onChange: page => setFiltersState(prev => ({ ...prev, offset: (page - 1) * 20 })) }}
           columns={[
             { title: "来源", render: (_, row) => <Source value={row.source} /> },
-            { title: "飞书单号", render: (_, row) => row.serial_number ?? "—" },
-            { title: "申请人", render: (_, row) => row.applicant ?? "—" },
+            { title: "飞书单号", ellipsis: true, render: (_, row) => row.serial_number ?? "—" },
+            { title: "申请人", ellipsis: true, render: (_, row) => row.applicant ?? "—" },
             { title: "开始时间", render: (_, row) => stamp(row.start_at) },
             { title: "结束时间", render: (_, row) => stamp(row.end_at) },
             { title: "时长（小时）", render: (_, row) => row.duration_hours ?? "—" },

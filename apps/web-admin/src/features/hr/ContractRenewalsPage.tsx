@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { Alert, Button, DatePicker, Descriptions, Drawer, Empty, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Typography } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import { EntityListPage, FilterPanel } from '@mmos/ui';
+import { ClampedCellText, EntityListPage, FilterPanel } from '@mmos/ui';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { useClampPage, usePersistedState } from '../../shared/navigation/usePersistedState';
 import { employmentTypeLabel } from './employmentTypeLabels';
@@ -442,7 +442,12 @@ function RenewalDetail({ row, renewalId, canManage, canViewOriginal, refreshBoth
         { key: 'pm-name', label: '实际确认人', children: row.pm_name || '—' },
         { key: 'pm-at', label: 'PM确认时间', children: row.pm_decided_at ? formatDateTime(row.pm_decided_at) : '—' },
       ]} />
-      {(row.round_history?.length ?? 0) > 0 && <Table size="small" rowKey={(_, index) => String(index)} dataSource={row.round_history} pagination={false} columns={[{ title: '轮次', dataIndex: 'round_no' }, { title: '员工意见', dataIndex: 'employee_decision' }, { title: 'PM意见', dataIndex: 'pm_decision' }, { title: '重新发起依据', dataIndex: 'reason' }]} />}
+      {(row.round_history?.length ?? 0) > 0 && <Table size="small" tableLayout="fixed" scroll={{ x: 640 }} rowKey={(_, index) => String(index)} dataSource={row.round_history} pagination={false} columns={[
+        { title: '轮次', dataIndex: 'round_no', width: 72 },
+        { title: '员工意见', dataIndex: 'employee_decision', width: 180, render: (value: string | null | undefined) => <ClampedCellText text={value} /> },
+        { title: 'PM意见', dataIndex: 'pm_decision', width: 180, render: (value: string | null | undefined) => <ClampedCellText text={value} /> },
+        { title: '重新发起依据', dataIndex: 'reason', width: 208, render: (value: string | null | undefined) => <ClampedCellText text={value} /> },
+      ]} />}
       <Descriptions bordered column={1} size="small" title="签署与文件" style={{ marginTop: 16 }} items={[
         { key: 'task-id', label: '法大大任务', children: row.signing_task_id || '待发放' },
         { key: 'task', label: '签署任务状态', children: signingStatusLabels[row.signing_task_status || ''] || row.signing_task_status || '尚无签署任务' },

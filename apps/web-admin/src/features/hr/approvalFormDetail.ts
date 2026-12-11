@@ -194,29 +194,69 @@ function formatFieldDate(raw: string, dateOnly = false): string {
   return formatted === '—' ? raw : formatted;
 }
 
-export function formSummary(detail: ApprovalFormDetail): { kind: string; span: string } {
+export interface ApprovalFormSummary {
+  /** 第一行：结构化核心信息（类型、时长、起止城市、去向、起止时间等） */
+  headline: string;
+  /** 第二行：次要灰色事由/说明预览（列表限制最多 2 行） */
+  note: string;
+  /** 悬停 Tooltip 完整正文（保留原文换行，支持滚动预览） */
+  fullText: string;
+  /** 兼容旧字段名 */
+  kind: string;
+  span: string;
+}
+
+export function formSummary(detail: ApprovalFormDetail): ApprovalFormSummary {
+  const kindLabel = formKind(detail);
+  const modeLabel =
+    detail.location_change_mode && detail.location_change_mode !== kindLabel
+      ? detail.location_change_mode
+      : '';
+  const durationLabel = formDuration(detail);
   const route = [detail.departure, detail.destination].filter(Boolean).join(' → ');
   const target = [detail.target_department_raw, detail.target_position_raw, detail.target_work_location]
     .filter(Boolean)
     .join(' · ');
   const currentOrg = [detail.organization, detail.position].filter(Boolean).join(' · ');
   const edu = [detail.school, detail.major, detail.education].filter(Boolean).join(' · ');
+  const score = detail.total_score ? `考核 ${detail.total_score}` : '';
   const resignationDay = detail.last_workday ? `最后工作日 ${formatFieldDate(detail.last_workday, true)}` : '';
-  const primary = [formKind(detail), formDuration(detail)].filter(Boolean).join(' · ');
-  const kind = primary || route || target || edu || currentOrg || detail.reason || resignationDay || '已读取申请内容';
   const start = detail.start_at ? formatFieldDate(detail.start_at) : '';
   const end = detail.end_at ? formatFieldDate(detail.end_at) : '';
   const dateSpan = start || end ? `${start || '—'} ~ ${end || '—'}` : (detail.date_interval ?? '');
-  const span = [
-    route && route !== kind ? route : '',
-    target && target !== kind ? target : '',
-    resignationDay && resignationDay !== kind ? resignationDay : '',
+
+  const structuredParts = [
+    kindLabel,
+    modeLabel,
+    durationLabel,
+    route,
+    target,
+    resignationDay,
     dateSpan,
-    detail.reason && detail.reason !== kind ? detail.reason : '',
-  ]
-    .filter(Boolean)
-    .join(' · ');
-  return { kind, span };
+    edu,
+    !route && !target ? currentOrg : '',
+    score,
+    !edu && detail.bank_name ? detail.bank_name : '',
+  ].filter((part): part is string => Boolean(part));
+
+  const uniqueStructured = Array.from(new Set(structuredParts));
+  const narrativeRaw = [detail.reason, detail.hr_note, detail.hr_salary_note, detail.summary]
+    .map(text => text?.trim() ?? '')
+    .filter(Boolean);
+  const uniqueNarrative = Array.from(new Set(narrativeRaw));
+
+  const headline = uniqueStructured.join(' · ') || (uniqueNarrative.length > 0 ? '申请事由' : '已读取申请内容');
+  const fullNote = uniqueNarrative.join('\n');
+  const note = fullNote.replace(/\s+/g, ' ').trim();
+  const fullText = [uniqueStructured.join(' · '), fullNote].filter(Boolean).join('\n');
+
+  return {
+    headline,
+    note,
+    fullText,
+    kind: headline,
+    span: note,
+  };
 }
 
 export function formDetailRows(detail: ApprovalFormDetail) {
