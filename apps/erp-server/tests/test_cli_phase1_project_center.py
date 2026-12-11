@@ -43,9 +43,9 @@ def test_phase1_registry_coverage_and_security_invariants():
     cmds = manifest["commands"]
     by_id = {cmd["command_id"]: cmd for cmd in cmds}
 
-    # Exact Phase 1 adapter counts: 51 + 53 + 65 + 24 = 193 new commands (at least 262 total)
+    # Exact Phase 1 adapter counts: 51 + 55 + 65 + 24 = 195 new commands (at least 262 total)
     assert len(cli_project_extra.operations()) == 51
-    assert len(cli_execution.operations()) == 53
+    assert len(cli_execution.operations()) == 55
     assert len(cli_output_attendance.operations()) == 65
     assert len(cli_operating.operations()) == 24
     assert len(cmds) >= 262
@@ -98,6 +98,7 @@ def test_phase1_registry_coverage_and_security_invariants():
 
     # Binary attachment download commands declare transport="download"
     assert by_id["project.contract.attachment.download"]["transport"] == "download"
+    assert by_id["project.personnel.education-attachment.download"]["transport"] == "download"
     assert by_id["part-time-settlement.attachment.download"]["transport"] == "download"
 
     # Verify zero uncovered Phase 1 OpenAPI routes under /api/v1/annotation-projects/

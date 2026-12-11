@@ -8,8 +8,8 @@ const execute = promisify(execFile);
 const entry = fileURLToPath(new URL('../dist/main.js', import.meta.url));
 
 describe('Phase 5 Integration, Feishu, IAM, Audit & v0.2.0 release contracts', () => {
-  it('exposes complete 8-domain catalog (682 commands, 220 scopes)', () => {
-    expect(manifest.commands.length).toBe(682);
+  it('exposes complete 8-domain catalog (684 commands, 220 scopes)', () => {
+    expect(manifest.commands.length).toBe(684);
     expect(manifest.scopes?.length).toBe(220);
     expect(filterManifest({ domain: 'integration' }).commands.length).toBe(93);
     expect(filterManifest({ domain: 'iam' }).commands.length).toBe(15);

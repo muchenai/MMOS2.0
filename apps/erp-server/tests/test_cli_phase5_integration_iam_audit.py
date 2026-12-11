@@ -114,7 +114,7 @@ def test_phase5_global_zero_uncovered_business_endpoint_coverage_and_invariants(
     # Exact full-system domain counts across all 8 MMOS runtime business domains
     by_domain = {d["domain"]: d["command_count"] for d in manifest["domains"]}
     assert by_domain == {
-        "annotation": 364,
+        "annotation": 366,
         "approval": 36,
         "organization": 30,
         "payroll": 13,
@@ -123,7 +123,7 @@ def test_phase5_global_zero_uncovered_business_endpoint_coverage_and_invariants(
         "iam": 15,
         "audit": 1,
     }
-    assert len(cmds) == 682
+    assert len(cmds) == 684
 
     # Every registered scope has an explicit Chinese label
     for scope_entry in manifest["scopes"]:

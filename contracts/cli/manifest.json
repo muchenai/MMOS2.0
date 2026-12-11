@@ -71776,6 +71776,741 @@
       "cli_path": [
         "project",
         "personnel",
+        "profile"
+      ],
+      "command_id": "project.personnel.profile",
+      "confirmation_mode": "none",
+      "domain": "annotation",
+      "domain_idempotency_key": null,
+      "group": "execution",
+      "http_reference": "GET /api/v1/annotation-projects/projects/{project_id}/personnel/{key}/profile",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Key",
+            "type": "string"
+          },
+          "project_id": {
+            "exclusiveMinimum": 0,
+            "title": "Project Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "project_id",
+          "key"
+        ],
+        "title": "ProjectPersonnelProfileInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "ProjectPersonnelBackgroundOut": {
+            "additionalProperties": false,
+            "properties": {
+              "ability_tags": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Ability Tags"
+              },
+              "education": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Education"
+              },
+              "education_attachments": {
+                "items": {
+                  "$ref": "#/$defs/ProjectPersonnelEducationAttachmentOut"
+                },
+                "title": "Education Attachments",
+                "type": "array"
+              },
+              "english": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "English"
+              },
+              "graduation": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Graduation"
+              },
+              "institution_tier": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Institution Tier"
+              },
+              "major": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Major"
+              },
+              "major_type": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Major Type"
+              },
+              "resume_supplement": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Resume Supplement"
+              },
+              "school": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "School"
+              },
+              "work_experience_summary": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Work Experience Summary"
+              }
+            },
+            "title": "ProjectPersonnelBackgroundOut",
+            "type": "object"
+          },
+          "ProjectPersonnelCostLabel": {
+            "additionalProperties": false,
+            "properties": {
+              "label": {
+                "title": "Label",
+                "type": "string"
+              },
+              "month": {
+                "format": "date",
+                "title": "Month",
+                "type": "string"
+              },
+              "pending": {
+                "title": "Pending",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "month",
+              "label",
+              "pending"
+            ],
+            "title": "ProjectPersonnelCostLabel",
+            "type": "object"
+          },
+          "ProjectPersonnelEducationAttachmentOut": {
+            "additionalProperties": false,
+            "properties": {
+              "current_source_available": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Current Source Available"
+              },
+              "download_url": {
+                "title": "Download Url",
+                "type": "string"
+              },
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "observed_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Observed At"
+              },
+              "state": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "PENDING",
+                      "ARCHIVED",
+                      "FAILED"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "State"
+              }
+            },
+            "required": [
+              "name",
+              "download_url"
+            ],
+            "title": "ProjectPersonnelEducationAttachmentOut",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "background": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ProjectPersonnelBackgroundOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "company_feishu_account": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Company Feishu Account"
+          },
+          "company_feishu_account_conflict": {
+            "default": false,
+            "title": "Company Feishu Account Conflict",
+            "type": "boolean"
+          },
+          "current_member": {
+            "default": false,
+            "title": "Current Member",
+            "type": "boolean"
+          },
+          "department_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Department Name"
+          },
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "employment_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "PENDING_ONBOARDING",
+                  "EMPLOYED",
+                  "LEAVING",
+                  "LEFT"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Employment Status"
+          },
+          "employment_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Employment Type"
+          },
+          "first_work_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "First Work Date"
+          },
+          "gender": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Gender"
+          },
+          "has_master_profile": {
+            "default": false,
+            "title": "Has Master Profile",
+            "type": "boolean"
+          },
+          "hire_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Hire Date"
+          },
+          "identity_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Identity Status"
+          },
+          "job_level": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Job Level"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "last_work_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Last Work Date"
+          },
+          "manager_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Manager Name"
+          },
+          "member_type": {
+            "default": "INTERNAL",
+            "title": "Member Type",
+            "type": "string"
+          },
+          "monthly_cost_label": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ProjectPersonnelCostLabel"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "on_duty_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "On Duty Days"
+          },
+          "onboarding_anomalies": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Onboarding Anomalies",
+            "type": "array"
+          },
+          "onboarding_contract_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "UNSIGNED",
+                  "SIGNED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Onboarding Contract Status"
+          },
+          "person_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Person Id"
+          },
+          "personnel_stage": {
+            "anyOf": [
+              {
+                "enum": [
+                  "INTERNSHIP",
+                  "PROBATION",
+                  "REGULAR",
+                  "REEMPLOYED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Personnel Stage"
+          },
+          "position": {
+            "title": "Position",
+            "type": "string"
+          },
+          "position_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Position Name"
+          },
+          "relation_review_state": {
+            "default": "NORMAL",
+            "enum": [
+              "NORMAL",
+              "HISTORICAL",
+              "PENDING_REVIEW"
+            ],
+            "title": "Relation Review State",
+            "type": "string"
+          },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Roles",
+            "type": "array"
+          },
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "special_plans": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Special Plans",
+            "type": "array"
+          },
+          "training_stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Training Stage"
+          },
+          "work_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Work Email"
+          },
+          "work_location_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Work Location Name"
+          },
+          "work_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Work Types",
+            "type": "array"
+          }
+        },
+        "required": [
+          "key",
+          "employee_no",
+          "name",
+          "position"
+        ],
+        "title": "ProjectPersonnelProfileOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "project:personnel:read",
+      "title_zh": "读取项目成员脱敏用人画像"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "binary_spec": {
+        "max_bytes": 10485760
+      },
+      "cli_path": [
+        "project",
+        "personnel",
+        "education-attachment",
+        "download"
+      ],
+      "command_id": "project.personnel.education-attachment.download",
+      "confirmation_mode": "none",
+      "domain": "annotation",
+      "domain_idempotency_key": null,
+      "group": "execution",
+      "http_reference": "GET /api/v1/annotation-projects/projects/{project_id}/personnel/{key}/education-attachments/{attachment_key}",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "attachment_key": {
+            "pattern": "^[A-Za-z0-9_-]{1,160}$",
+            "title": "Attachment Key",
+            "type": "string"
+          },
+          "key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Key",
+            "type": "string"
+          },
+          "project_id": {
+            "exclusiveMinimum": 0,
+            "title": "Project Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "project_id",
+          "key",
+          "attachment_key"
+        ],
+        "title": "ProjectPersonnelEducationAttachmentDownloadInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "attachment_key": {
+            "title": "Attachment Key",
+            "type": "string"
+          },
+          "content_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Content Type"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "project_id",
+          "key",
+          "attachment_key",
+          "path",
+          "size"
+        ],
+        "title": "ProjectPersonnelEducationAttachmentDownloadMeta",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "project:personnel:read",
+      "title_zh": "下载项目成员学历证明附件",
+      "transport": "download"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "project",
+        "personnel",
         "summary"
       ],
       "command_id": "project.personnel.summary",
@@ -249670,8 +250405,8 @@
   "contract_version": "1",
   "domains": [
     {
-      "available_count": 348,
-      "command_count": 364,
+      "available_count": 350,
+      "command_count": 366,
       "domain": "annotation",
       "label": "项目经营与财务",
       "not_enabled_count": 16,
@@ -250611,7 +251346,9 @@
     {
       "availability": "available",
       "commands": [
+        "project.personnel.education-attachment.download",
         "project.personnel.list",
+        "project.personnel.profile",
         "project.personnel.summary",
         "project.recruitment-demands"
       ],
