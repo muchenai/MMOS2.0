@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert, Button, DatePicker, Descriptions, Drawer, Empty, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Typography } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { ClampedCellText, EntityListPage, FilterPanel } from '@mmos/ui';
@@ -157,6 +157,23 @@ function RenewalList({
   canViewOriginal: boolean;
 }) {
   const { search, stage, dates, page } = filters;
+  const [prevSearch, setPrevSearch] = useState(search);
+  const [searchInput, setSearchInput] = useState(search);
+  if (search !== prevSearch) {
+    setPrevSearch(search);
+    setSearchInput(search);
+  }
+  const onFiltersChangeRef = useRef(onFiltersChange);
+  useEffect(() => {
+    onFiltersChangeRef.current = onFiltersChange;
+  }, [onFiltersChange]);
+  useEffect(() => {
+    if (searchInput === search) return;
+    const timer = window.setTimeout(() => {
+      onFiltersChangeRef.current({ page: 1, search: searchInput });
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [searchInput, search]);
   const pickerDates = useMemo<[Dayjs | null, Dayjs | null] | null>(
     () => (dates && (dates[0] || dates[1]) ? [dates[0] ? dayjs(dates[0]) : null, dates[1] ? dayjs(dates[1]) : null] : null),
     [dates],
@@ -171,7 +188,7 @@ function RenewalList({
     limit: 20,
   }), [dates, page, search, stage, tab]);
   const load = useCallback((signal: AbortSignal) => hrApi.contractRenewals(query, signal), [query]);
-  const state = useResource(load, { refreshOnPermissionsChanged: true });
+  const state = useResource(load, { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
   const data = state.data;
   const handleClampPage = useCallback((nextPage: number) => {
     onFiltersChange({ page: nextPage });
@@ -180,7 +197,11 @@ function RenewalList({
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const discovery = useMutation();
   const [discoveryResult, setDiscoveryResult] = useState<ContractRenewalDiscoveryResult>();
-  const hasFilters = Boolean(search || stage || dates?.[0] || dates?.[1]);
+  const hasFilters = Boolean(searchInput || search || stage || dates?.[0] || dates?.[1]);
+  const handleClearFilters = useCallback(() => {
+    setSearchInput('');
+    onClearFilters();
+  }, [onClearFilters]);
 
   return <>
     <Alert
@@ -203,13 +224,19 @@ function RenewalList({
         {item.person_name || item.employee_no || `记录 ${item.id}`}
       </Button>)}{data.review_count > (data.review_items?.length ?? 0) && <span>可按姓名或员工编号搜索其余记录</span>}</Space>}
       style={{ marginBottom: 16 }} />}
-    <FilterPanel onClear={hasFilters ? onClearFilters : undefined}>
+    <FilterPanel onClear={hasFilters ? handleClearFilters : undefined}>
       <Input
         allowClear
         aria-label="姓名或员工编号"
         placeholder="姓名或员工编号"
-        value={search}
-        onChange={event => onFiltersChange({ page: 1, search: event.target.value })}
+        value={searchInput}
+        onChange={event => {
+          const next = event.target.value;
+          setSearchInput(next);
+          if (!next && search) {
+            onFiltersChange({ page: 1, search: '' });
+          }
+        }}
       />
       <Select
         allowClear
@@ -319,7 +346,10 @@ type Confirmation = { round: number; version: number } & (
 function RenewalDetailDrawer({ renewalId, onClose, onChanged, canManage, canViewOriginal }: {
   renewalId: number; onClose: () => void; onChanged: () => void; canManage: boolean; canViewOriginal: boolean;
 }) {
-  const state = useResource(useCallback((signal: AbortSignal) => hrApi.contractRenewal(renewalId, signal), [renewalId]), { refreshOnPermissionsChanged: true });
+  const state = useResource(useCallback((signal: AbortSignal) => hrApi.contractRenewal(renewalId, signal), [renewalId]), {
+    refreshOnPermissionsChanged: true,
+    preserveDataOnReload: true,
+  });
   const { reload: reloadDetail } = state;
   const refreshBoth = useCallback(() => {
     reloadDetail();

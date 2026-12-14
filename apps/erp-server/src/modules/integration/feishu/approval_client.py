@@ -269,9 +269,21 @@ class FeishuApprovalClient:
                 projection = replace(
                     mapping, fields={k: v for k, v in mapping.fields.items() if k in keys}
                 )
-            # 组控件审批（外出/请假/加班）只保留读取器归一后的明细，不投影原始控件；
-            # 其余人事审批保留安全控件投影的同时，提取类型专属展示字段供前端差异化呈现。
-            safe = () if reader else project_approval_controls(controls, projection)
+            # 组控件审批（外出/请假/加班）保留读取器归一后的明细；
+            # 若声明了 FORM_CONTACT 主体控件（如加班人 widgetWorkGroupOvertimeWorkers），
+            # 额外只投影该主体联系人控件供归属匹配，不泄露其他原始字段。
+            if reader:
+                if (
+                    display
+                    and mapping is not None
+                    and mapping.subject_policy == "FORM_CONTACT"
+                    and mapping.subject_widget_id
+                ):
+                    safe = project_approval_controls(controls, replace(mapping, fields={}))
+                else:
+                    safe = ()
+            else:
+                safe = project_approval_controls(controls, projection)
             form_fields = (
                 reader(controls)
                 if reader

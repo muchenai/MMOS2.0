@@ -11,37 +11,128 @@ from ninja.errors import HttpError
 from ..models import HrBackgroundSyncJob
 
 ACTIVE_DEDUP_WINDOW = timedelta(minutes=15)
+PENDING_STALE_TIMEOUT = timedelta(minutes=3)
+RUNNING_STALE_TIMEOUT = timedelta(minutes=10)
+_SCOPE_KEY_FIELD = "_scope_key"
+
+
+def _mark_enqueue_failed(job_id: int, reason: str) -> None:
+    now = timezone.now()
+    HrBackgroundSyncJob.objects.filter(pk=job_id, state=HrBackgroundSyncJob.State.PENDING).update(
+        state=HrBackgroundSyncJob.State.FAILED,
+        error_message=reason[:256],
+        completed_at=now,
+        updated_at=now,
+    )
 
 
 def _enqueue(job_id: int) -> None:
     from ..tasks import run_hr_background_sync_task
 
-    transaction.on_commit(
-        lambda: run_hr_background_sync_task.apply_async(args=[job_id], retry=False),
-        robust=True,
-    )
+    def _dispatch() -> None:
+        try:
+            run_hr_background_sync_task.apply_async(args=[job_id], retry=False)
+        except Exception as exc:
+            _mark_enqueue_failed(
+                job_id,
+                f"后台同步任务投递失败（{type(exc).__name__}），请重试",
+            )
+
+    transaction.on_commit(_dispatch, robust=True)
 
 
-def _require_personnel_sync_access(actor) -> None:
+def _personnel_sync_scope_key(actor) -> str:
+    """校验人员同步权限并返回范围隔离键：全范围共用 'all'，局部权限按触发人隔离。"""
     from modules.hr.services import require_people_admin
     from modules.iam.services import business_permissions_enabled, business_read_scope
 
+    from .approval_display_access import full_scope
+
     if business_permissions_enabled():
-        business_read_scope(actor, "hr.view_people")
-    else:
-        require_people_admin(actor)
+        scope = business_read_scope(actor, "hr.view_people")
+        if full_scope(scope):
+            return "all"
+        return f"user:{getattr(actor, 'pk', 0)}"
+    require_people_admin(actor)
+    return "all"
 
 
-def _require_offer_sync_access(actor) -> None:
+def _require_offer_sync_access(actor) -> str:
     from modules.hr.services import require_onboarding_offer_sync_access
 
     require_onboarding_offer_sync_access(actor)
+    return "all"
 
 
-def _create_or_reuse_job(kind: str, actor) -> tuple[HrBackgroundSyncJob, bool]:
+def _job_scope_key(job: HrBackgroundSyncJob) -> str:
+    summary = job.summary if isinstance(job.summary, dict) else {}
+    raw = summary.get(_SCOPE_KEY_FIELD)
+    return str(raw) if isinstance(raw, str) and raw else "all"
+
+
+def _is_stale(job: HrBackgroundSyncJob, now) -> str | None:
+    if job.state == HrBackgroundSyncJob.State.PENDING:
+        if job.created_at <= now - PENDING_STALE_TIMEOUT:
+            return "后台同步任务排队超时（Worker 未响应），请重试"
+    elif job.state == HrBackgroundSyncJob.State.RUNNING:
+        anchor = job.started_at or job.updated_at or job.created_at
+        if anchor <= now - RUNNING_STALE_TIMEOUT:
+            return "后台同步任务执行超时，请重试"
+    return None
+
+
+def _reap_if_stale(job: HrBackgroundSyncJob) -> HrBackgroundSyncJob:
+    now = timezone.now()
+    reason = _is_stale(job, now)
+    if not reason:
+        return job
+    updated = HrBackgroundSyncJob.objects.filter(pk=job.pk, state=job.state).update(
+        state=HrBackgroundSyncJob.State.FAILED,
+        error_message=reason,
+        completed_at=now,
+        updated_at=now,
+    )
+    if updated:
+        job.refresh_from_db()
+    return job
+
+
+def _reap_stale_jobs(kind: str) -> None:
+    now = timezone.now()
+    HrBackgroundSyncJob.objects.filter(
+        kind=kind,
+        state=HrBackgroundSyncJob.State.PENDING,
+        created_at__lte=now - PENDING_STALE_TIMEOUT,
+    ).update(
+        state=HrBackgroundSyncJob.State.FAILED,
+        error_message="后台同步任务排队超时（Worker 未响应），请重试",
+        completed_at=now,
+        updated_at=now,
+    )
+    running = list(
+        HrBackgroundSyncJob.objects.filter(
+            kind=kind,
+            state=HrBackgroundSyncJob.State.RUNNING,
+        )
+    )
+    stale_running_ids = [job.pk for job in running if _is_stale(job, now)]
+    if stale_running_ids:
+        HrBackgroundSyncJob.objects.filter(
+            pk__in=stale_running_ids,
+            state=HrBackgroundSyncJob.State.RUNNING,
+        ).update(
+            state=HrBackgroundSyncJob.State.FAILED,
+            error_message="后台同步任务执行超时，请重试",
+            completed_at=now,
+            updated_at=now,
+        )
+
+
+def _create_or_reuse_job(kind: str, actor, *, scope_key: str) -> tuple[HrBackgroundSyncJob, bool]:
     cutoff = timezone.now() - ACTIVE_DEDUP_WINDOW
     with transaction.atomic():
-        existing = (
+        _reap_stale_jobs(kind)
+        active = list(
             HrBackgroundSyncJob.objects.select_for_update()
             .filter(
                 kind=kind,
@@ -49,14 +140,18 @@ def _create_or_reuse_job(kind: str, actor) -> tuple[HrBackgroundSyncJob, bool]:
                 created_at__gte=cutoff,
             )
             .order_by("-pk")
-            .first()
         )
-        if existing is not None:
+        for existing in active:
+            if _job_scope_key(existing) != scope_key:
+                continue
+            if scope_key != "all" and existing.requested_by_id != getattr(actor, "pk", None):
+                continue
             return existing, False
         job = HrBackgroundSyncJob.objects.create(
             kind=kind,
             state=HrBackgroundSyncJob.State.PENDING,
             requested_by_id=getattr(actor, "pk", None),
+            summary={_SCOPE_KEY_FIELD: scope_key},
         )
         _enqueue(job.pk)
         return job, True
@@ -104,39 +199,49 @@ def _format_offer_status(job: HrBackgroundSyncJob) -> dict:
 def request_personnel_source_sync(actor) -> dict:
     from modules.audit.services import record_business_operation
 
-    _require_personnel_sync_access(actor)
+    scope_key = _personnel_sync_scope_key(actor)
     config = settings.FEISHU_PERSONNEL_SOURCE
     if not config or not config.get("fields"):
         raise HttpError(409, "尚未配置飞书人员主库来源映射")
-    job, created = _create_or_reuse_job(HrBackgroundSyncJob.Kind.PERSONNEL_SOURCE, actor)
+    job, created = _create_or_reuse_job(
+        HrBackgroundSyncJob.Kind.PERSONNEL_SOURCE, actor, scope_key=scope_key
+    )
     if created:
         record_business_operation(
             actor=actor,
             action="personnel_source.sync_queued",
             object_type="hr_background_sync_job",
             object_id=job.pk,
-            after={"kind": job.kind, "job_id": job.pk},
+            after={"kind": job.kind, "job_id": job.pk, "scope_key": scope_key},
         )
     return _format_personnel_status(job)
 
 
 def get_personnel_source_sync_status(actor, job_id: int) -> dict:
-    _require_personnel_sync_access(actor)
+    scope_key = _personnel_sync_scope_key(actor)
     job = HrBackgroundSyncJob.objects.filter(
         pk=job_id, kind=HrBackgroundSyncJob.Kind.PERSONNEL_SOURCE
     ).first()
     if job is None:
         raise Http404
+    job_scope = _job_scope_key(job)
+    if scope_key != "all" and (
+        job_scope != scope_key or job.requested_by_id != getattr(actor, "pk", None)
+    ):
+        raise Http404
+    job = _reap_if_stale(job)
     return _format_personnel_status(job)
 
 
 def request_onboarding_offer_sync(actor) -> dict:
     from modules.audit.services import record_business_operation
 
-    _require_offer_sync_access(actor)
+    scope_key = _require_offer_sync_access(actor)
     if not settings.FEISHU_ONBOARDING_OFFER_SOURCE:
         raise HttpError(409, "当前环境未配置飞书 Offer 源表")
-    job, created = _create_or_reuse_job(HrBackgroundSyncJob.Kind.ONBOARDING_OFFER, actor)
+    job, created = _create_or_reuse_job(
+        HrBackgroundSyncJob.Kind.ONBOARDING_OFFER, actor, scope_key=scope_key
+    )
     if created:
         record_business_operation(
             actor=actor,
@@ -155,6 +260,7 @@ def get_onboarding_offer_sync_status(actor, job_id: int) -> dict:
     ).first()
     if job is None:
         raise Http404
+    job = _reap_if_stale(job)
     return _format_offer_status(job)
 
 
@@ -168,6 +274,7 @@ def run_hr_background_sync(job_id: int) -> dict | None:
         job = HrBackgroundSyncJob.objects.select_for_update().filter(pk=job_id).first()
         if job is None or job.state != HrBackgroundSyncJob.State.PENDING:
             return None
+        scope_key = _job_scope_key(job)
         job.state = HrBackgroundSyncJob.State.RUNNING
         job.started_at = timezone.now()
         job.save(update_fields=["state", "started_at", "updated_at"])
@@ -208,11 +315,12 @@ def run_hr_background_sync(job_id: int) -> dict | None:
         serialized = {}
         error_msg = (str(exc) or type(exc).__name__)[:256]
 
+    stored_summary = {**serialized, _SCOPE_KEY_FIELD: scope_key}
     HrBackgroundSyncJob.objects.filter(pk=job_id).update(
         state=HrBackgroundSyncJob.State.SUCCEEDED
         if succeeded
         else HrBackgroundSyncJob.State.FAILED,
-        summary=serialized,
+        summary=stored_summary,
         error_message=error_msg,
         completed_at=timezone.now(),
         updated_at=timezone.now(),

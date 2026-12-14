@@ -27,7 +27,7 @@ type DirectorySyncViewState = {
   configId?: number;
   q: string;
   batchStatus?: string;
-  createdDates: [string, string] | null;
+  createdDates: [string | null, string | null] | null;
   offset: number;
 };
 
@@ -64,13 +64,12 @@ function normalizeSyncViewState(raw: unknown, fallback: DirectorySyncViewState):
       ? candidate.offset
       : 0;
   const batchStatus = typeof candidate.batchStatus === 'string' && candidate.batchStatus ? candidate.batchStatus : undefined;
-  const createdDates =
-    Array.isArray(candidate.createdDates) &&
-    candidate.createdDates.length === 2 &&
-    typeof candidate.createdDates[0] === 'string' &&
-    typeof candidate.createdDates[1] === 'string'
-      ? [candidate.createdDates[0], candidate.createdDates[1]] as [string, string]
-      : null;
+  const createdDates: [string | null, string | null] | null = (() => {
+    if (!Array.isArray(candidate.createdDates) || candidate.createdDates.length !== 2) return null;
+    const start = typeof candidate.createdDates[0] === 'string' && candidate.createdDates[0] ? candidate.createdDates[0] : null;
+    const end = typeof candidate.createdDates[1] === 'string' && candidate.createdDates[1] ? candidate.createdDates[1] : null;
+    return start || end ? [start, end] : null;
+  })();
   return {
     section,
     settingsTab,
@@ -119,10 +118,11 @@ function DirectorySyncCenter({ capabilities, navigate }: { capabilities: Capabil
     { normalize: normalizeSyncViewState },
   );
   const { configId, batchId, settingsTab, section, offset, q, batchStatus, createdDates } = view;
-  const createdFrom = createdDates?.[0];
-  const createdTo = createdDates?.[1];
-  const createdPickerValue: [Dayjs, Dayjs] | null =
-    createdDates ? [dayjs(createdDates[0]), dayjs(createdDates[1])] : null;
+  const createdFrom = createdDates?.[0] ?? undefined;
+  const createdTo = createdDates?.[1] ?? undefined;
+  const createdPickerValue: [Dayjs | null, Dayjs | null] | null = createdDates
+    ? [createdDates[0] ? dayjs(createdDates[0]) : null, createdDates[1] ? dayjs(createdDates[1]) : null]
+    : null;
   const batches = useResource(useCallback((signal: AbortSignal) => syncApi.batches(signal, offset, q, {
     ...(batchStatus ? { status: batchStatus } : {}),
     ...(createdFrom ? { created_from: createdFrom } : {}),
@@ -233,7 +233,9 @@ function DirectorySyncCenter({ capabilities, navigate }: { capabilities: Capabil
             value={createdPickerValue}
             onChange={dates => setView(prev => ({
               ...prev,
-              createdDates: dates?.[0] && dates?.[1] ? [dates[0].format('YYYY-MM-DD'), dates[1].format('YYYY-MM-DD')] : null,
+              createdDates: dates && (dates[0] || dates[1])
+                ? [dates[0]?.format('YYYY-MM-DD') ?? null, dates[1]?.format('YYYY-MM-DD') ?? null]
+                : null,
               offset: 0,
             }))}
           />

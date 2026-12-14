@@ -10,7 +10,7 @@ import { formatDate, formatDateTime } from '../../shared/presentation/dateTime';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
 import { hrApi } from './api';
 import { formDetailRows } from './approvalFormDetail';
-import { formatUnmatchedEmployeeNo, formatUnmatchedSubjectRef, unmatchedReasonText } from './approvalUnmatched';
+import { formatApprovalEmployeeNo, formatApprovalPersonName, unmatchedReasonText } from './approvalUnmatched';
 import { canReadChanges } from './permissions';
 import { approvalCategoryPath, approvalDetailTitle, clearApprovalReturnPath, hasApprovalCategoryPage, HR_APPROVAL_ROOT, lastApprovalReturnPath, rememberApprovalReturnPath } from './approvalSections';
 import { useReturnOrigin } from '../../shared/navigation/pilotNavigation';
@@ -173,7 +173,7 @@ export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { i
       {row.erp_status === 'OBSERVED' && (
         <p className="ant-typography-secondary">
           {isLifecycle
-            ? '仅观察，未变更人事资料。'
+            ? '仅展示记录，未自动修改人员主库档案。'
             : isAttendanceReadOnly
               ? '只读审批记录，已关联至该员工「飞书出勤记录」供核对，不修改员工基础档案。'
               : '只读审批记录，仅作查看留存，不修改员工基础档案。'}
@@ -193,12 +193,46 @@ export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { i
                 : '审批展示资料待读取'
           }
           description={
-            (row.metadata_error_code && metadataErrorLabels[row.metadata_error_code])
-            || (row.metadata_error_code ? '审批展示资料读取异常，请稍后重试。' : '审批编号、人员和生效信息尚未完整读取。')
+            <Space orientation="vertical" size={4} style={{ width: '100%' }}>
+              <div>
+                {(row.metadata_error_code && metadataErrorLabels[row.metadata_error_code])
+                  || (row.metadata_error_code ? '审批展示资料读取异常，请稍后重试。' : '审批编号、人员和生效信息尚未完整读取。')}
+              </div>
+              {row.metadata_status !== 'READ' && rematch.error && (
+                <Alert type="error" showIcon title={rematch.error.message} />
+              )}
+            </Space>
+          }
+          action={
+            row.metadata_status !== 'READ' ? (
+              <Button
+                size="small"
+                loading={rematch.pending}
+                onClick={() =>
+                  void rematch.run(
+                    () => hrApi.rematchApproval(row.instance_code),
+                    (updated) => {
+                      if (updated.person_id) {
+                        void message.success?.(
+                          `已重新读取并匹配人员：${updated.person_name ?? ''}${updated.employee_no ? `（${updated.employee_no}）` : ''}`,
+                        );
+                      } else if (updated.metadata_status === 'READ') {
+                        void message.info?.('已重新读取审批详情，人员关联待核对');
+                      } else {
+                        void message.warning?.('审批展示资料仍未读取完成，请稍后重试');
+                      }
+                      state.reload();
+                    },
+                  )
+                }
+              >
+                重新读取
+              </Button>
+            ) : undefined
           }
         />
       )}
-      {!row.person_id && (() => {
+      {!row.person_id && row.metadata_status === 'READ' && (() => {
         const reason = unmatchedReasonText(row);
         const refParts = [
           row.subject_ref_name ? `姓名：${row.subject_ref_name}` : null,
@@ -264,8 +298,8 @@ export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { i
       <Descriptions bordered column={{ xs: 1, md: 2 }} items={[
         { key: 'serial', label: '审批编号', children: row.serial_number ?? '待读取' },
         { key: 'type', label: '审批类型', children: <EnumTag domain="hrApprovalType" value={row.approval_type} /> },
-        { key: 'employee', label: '工号', children: row.employee_no ?? formatUnmatchedEmployeeNo(row) },
-        { key: 'person', label: '姓名', children: row.person_id ? <Button type="link" style={{ whiteSpace: 'normal', height: 'auto', maxWidth: '100%', overflowWrap: 'anywhere' }} onClick={() => navigate(`/people/${row.person_id}`)}>{row.person_name ?? '未匹配'}</Button> : (row.person_name ?? formatUnmatchedSubjectRef(row)) },
+        { key: 'employee', label: '工号', children: formatApprovalEmployeeNo(row) },
+        { key: 'person', label: '姓名', children: row.person_id ? <Button type="link" style={{ whiteSpace: 'normal', height: 'auto', maxWidth: '100%', overflowWrap: 'anywhere' }} onClick={() => navigate(`/people/${row.person_id}`)}>{row.person_name ?? '未匹配'}</Button> : formatApprovalPersonName(row) },
         { key: 'feishu', label: '飞书审批状态', children: <EnumTag domain="feishuApproval" value={row.feishu_status} /> },
         ...(isLifecycle ? [{ key: 'erp', label: '系统同步状态', children: <EnumTag domain="hrExecution" value={row.erp_status} /> }] : []),
         { key: 'metadata', label: '展示资料', children: <EnumTag domain="approvalMetadata" value={row.metadata_status} /> },

@@ -12,7 +12,7 @@ import { approvalPath, hrApi, type ApprovalQuery } from './api';
 import { approvalCategoryPath, clearApprovalReturnPath, hasApprovalCategoryPage, rememberApprovalReturnPath } from './approvalSections';
 import { AttendanceApprovalBackfillModal } from './AttendanceApprovalBackfillModal';
 import { formatBackfillProgressText } from './approvalBackfillProgress';
-import { formatUnmatchedEmployeeNo, formatUnmatchedSubjectRef, unmatchedReasonText } from './approvalUnmatched';
+import { formatApprovalEmployeeNo, formatApprovalPersonName, unmatchedReasonText } from './approvalUnmatched';
 import { formSummary } from './approvalFormDetail';
 import { usePilotFilters, type HrFilterSlot } from '../../shared/navigation/pilotNavigation';
 import { ControlledSearchInput } from '../../shared/navigation/ControlledSearchInput';
@@ -154,8 +154,8 @@ export function ApprovalTable({
       ),
     },
     ...(!approvalType ? [{ title: '审批类型', dataIndex: 'approval_type', width: 112, render: (value: string) => <EnumTag domain="hrApprovalType" value={value} /> }] : []),
-    { title: '工号', dataIndex: 'employee_no', width: 116, ellipsis: true, onCell: () => ({ style: { whiteSpace: 'nowrap' } }), render: (value: string | null, row: Schema['ApprovalDisplayEntry']) => value ?? formatUnmatchedEmployeeNo(row) },
-    { title: '姓名', dataIndex: 'person_name', width: 72, ellipsis: true, render: (value: string | null, row: Schema['ApprovalDisplayEntry']) => value ?? formatUnmatchedSubjectRef(row) },
+    { title: '工号', dataIndex: 'employee_no', width: 116, ellipsis: true, onCell: () => ({ style: { whiteSpace: 'nowrap' } }), render: (_: string | null, row: Schema['ApprovalDisplayEntry']) => formatApprovalEmployeeNo(row) },
+    { title: '姓名', dataIndex: 'person_name', width: 72, ellipsis: true, render: (_: string | null, row: Schema['ApprovalDisplayEntry']) => formatApprovalPersonName(row) },
     ...(showForm ? [{
       title: formTitle, key: 'form_detail', width: 152,
       render: (_: unknown, row: Schema['ApprovalDisplayEntry']) => {
@@ -282,6 +282,10 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
   }, [setQuery]);
   useClampPage(state.data?.count, currentPage, 20, handleClampPage);
   const sync = useMutation(state.deny);
+  const { reset: resetSyncError } = sync;
+  useEffect(() => {
+    resetSyncError();
+  }, [approvalType, resetSyncError]);
   const [backfillOpen, setBackfillOpen] = useState(false);
   const isBackfillActive = Boolean(
     state.data && (state.data.history_read_state === 'READING' || (state.data.pending_reads ?? 0) > 0),
@@ -290,7 +294,11 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
   useEffect(() => {
     if (wasBackfillActive.current && !isBackfillActive && state.data && !state.error) {
       const progress = state.data.history_progress;
-      if (state.data.history_read_state === 'FAILED') {
+      const hasFailures =
+        state.data.history_read_state === 'FAILED' ||
+        (state.data.read_failures ?? 0) > 0 ||
+        (progress?.failed_count ?? 0) > 0;
+      if (hasFailures) {
         void message.warning?.('历史审批补读存在失败项，请查看顶部提示');
       } else {
         const countText =
@@ -310,7 +318,7 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
     }, 5000);
     return () => window.clearInterval(timer);
   }, [isBackfillActive, reload]);
-  const canBackfill = Boolean(!embedded && approvalType && state.data?.can_backfill !== false);
+  const canBackfill = Boolean(!embedded && approvalType && state.data?.can_backfill);
   const formKindLabel = (approvalType && FORM_KIND_LABELS[approvalType]) || '表单选项';
   const formKindOptions = state.data?.form_kind_options ?? [];
   const visibleFormKindOptions = [...new Set(query.form_kind ? [query.form_kind, ...formKindOptions] : formKindOptions)];
@@ -364,24 +372,26 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
     <Select aria-label="飞书审批状态" placeholder="飞书审批状态" value={query.feishu_status} allowClear style={{ minWidth: 150 }} options={feishuOptions.map(value => ({ value, label: enumLabel('feishuApproval', value) }))} onChange={feishu_status => update({ feishu_status })} />
     {!isReadOnlyCategory && <Select aria-label="系统同步状态" placeholder="系统同步状态" showSearch={{ optionFilterProp: 'label' }} value={query.erp_status} allowClear style={{ minWidth: 150 }} options={erpOptions.map(value => ({ value, label: enumLabel('hrExecution', value) }))} onChange={erp_status => update({ erp_status })} />}
     {!embedded && (
-      <Button
-        loading={sync.pending}
-        onClick={() =>
-          void sync.run(
-            () => hrApi.syncApprovals(approvalType),
-            (result) => {
-              void message.success?.(
-                result.queued
-                  ? '已提交飞书记录同步任务，后台正在异步拉取并自动刷新…'
-                  : '飞书审批记录同步完成',
-              );
-              state.reload();
-            },
-          )
-        }
-      >
-        同步飞书记录
-      </Button>
+      <Tooltip title="仅快速同步近 24 小时内的飞书审批变动；如需补拉更早历史记录，请点击右侧「补读历史审批」">
+        <Button
+          loading={sync.pending}
+          onClick={() =>
+            void sync.run(
+              () => hrApi.syncApprovals(approvalType),
+              (result) => {
+                void message.success?.(
+                  result.queued
+                    ? '已提交近 24 小时飞书审批同步任务，后台正在异步拉取并自动刷新…'
+                    : '飞书审批记录同步完成',
+                );
+                state.reload();
+              },
+            )
+          }
+        >
+          同步近24小时
+        </Button>
+      </Tooltip>
     )}
     {canBackfill && <Button onClick={() => setBackfillOpen(true)}>补读历史审批</Button>}
     {attendance ? <>
@@ -431,13 +441,13 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
     { label: '待审批', value: stats?.pending },
     { label: '已通过', value: stats?.approved },
     { label: '需关注', value: stats?.needs_attention },
-    { label: '仅观察', value: stats?.observed },
+    { label: '仅展示', value: stats?.observed },
   ] : [
     { label: '待审批', value: stats?.pending },
     { label: '已通过', value: stats?.approved },
     { label: '待生效', value: stats?.waiting },
     { label: '需关注', value: stats?.needs_attention },
-    { label: '仅观察', value: stats?.observed },
+    { label: '仅展示', value: stats?.observed },
   ]} />;
   return (
     <>
@@ -445,6 +455,7 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
         title={title}
         description={description}
         showHeader={false}
+        className="erp-sticky-list"
         filters={filters}
         summary={summary}
       >

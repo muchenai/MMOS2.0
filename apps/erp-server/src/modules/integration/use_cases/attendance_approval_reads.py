@@ -516,13 +516,79 @@ def recover_attendance_approval_reads():
         _enqueue_history(pk)
 
 
-def approval_history_progress(approval_code):
-    configs = list(outing_configs().values_list("pk", flat=True))
-    latest = list(
-        AttendanceApprovalHistory.objects.filter(config_id__in=configs, approval_code=approval_code)
+def _select_progress_rows(configs, approval_code):
+    """为每个配置选择用于进度展示的批次：优先展示活跃中的长区间补读，不被近24h快同步覆盖。"""
+    if not configs:
+        return []
+    selected = {}
+    # 1. 优先选出正在运行或排队中的扫描任务（长区间补读优先于 sync: 24h 快同步）。
+    active_rows = list(
+        AttendanceApprovalHistory.objects.filter(
+            config_id__in=configs,
+            approval_code=approval_code,
+            state__in=["pending", "running"],
+        ).order_by("config_id", "-pk")
+    )
+    for row in active_rows:
+        is_sync = row.request_key.startswith("sync:")
+        prev = selected.get(row.config_id)
+        if prev is None or (prev.request_key.startswith("sync:") and not is_sync):
+            selected[row.config_id] = row
+
+    remaining = [cid for cid in configs if cid not in selected]
+    if not remaining:
+        return [selected[cid] for cid in configs if cid in selected]
+
+    # 2. 对未处于扫描阶段的其余配置，取最新批次与最新长区间补读批次；
+    # 若补读仍有待读详情则优先保留补读进度。
+    latest_any = {
+        row.config_id: row
+        for row in AttendanceApprovalHistory.objects.filter(
+            config_id__in=remaining, approval_code=approval_code
+        )
         .order_by("config_id", "-pk")
         .distinct("config_id")
-    )
+    }
+    latest_backfill = {
+        row.config_id: row
+        for row in AttendanceApprovalHistory.objects.filter(
+            config_id__in=remaining, approval_code=approval_code
+        )
+        .exclude(request_key__startswith="sync:")
+        .order_by("config_id", "-pk")
+        .distinct("config_id")
+    }
+    check_pending_q = Q()
+    candidates_to_check = {}
+    for cid in remaining:
+        any_row = latest_any.get(cid)
+        bf_row = latest_backfill.get(cid)
+        if bf_row is not None and any_row is not None and bf_row.pk != any_row.pk:
+            candidates_to_check[cid] = bf_row
+            check_pending_q |= Q(config_id=cid, request_key__startswith=f"history:{bf_row.pk}:")
+    backfill_with_pending = set()
+    if candidates_to_check:
+        pending_keys = list(
+            AttendanceApprovalRead.objects.filter(
+                approval_code=approval_code,
+                state__in=["pending", "running"],
+            )
+            .filter(check_pending_q)
+            .values_list("config_id", flat=True)
+            .distinct()
+        )
+        backfill_with_pending = set(pending_keys)
+    for cid in remaining:
+        if cid in backfill_with_pending:
+            selected[cid] = candidates_to_check[cid]
+        elif cid in latest_any:
+            selected[cid] = latest_any[cid]
+    return [selected[cid] for cid in configs if cid in selected]
+
+
+def approval_history_progress(approval_code):
+    configs = list(outing_configs().values_list("pk", flat=True))
+    latest = _select_progress_rows(configs, approval_code)
     if not configs or not latest:
         return {
             "state": "NOT_READ",
@@ -547,10 +613,10 @@ def approval_history_progress(approval_code):
         completed_count + failed_count + pending_count,
     )
     states = {row.state for row in latest}
-    if "failed" in states:
-        state = "FAILED"
-    elif states.intersection({"pending", "running"}) or pending_count > 0:
+    if states.intersection({"pending", "running"}) or pending_count > 0:
         state = "READING"
+    elif "failed" in states or failed_count > 0:
+        state = "FAILED"
     elif len(latest) == len(configs) and states == {"succeeded"}:
         state = "COMPLETED"
     else:

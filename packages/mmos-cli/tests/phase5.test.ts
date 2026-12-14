@@ -20,6 +20,9 @@ describe('Phase 5 Integration, Feishu, IAM, Audit & v0.2.0 release contracts', (
     expect(commandSpec('integration.feishu.approvals.rematch').scope).toBe(
       'integration:feishu:approval:write',
     );
+    expect(commandSpec('integration.feishu.outing-approvals.rematch').scope).toBe(
+      'integration:feishu:outing:write',
+    );
 
     // Async jobs & Session-confirmed mutations
     expect(commandSpec('integration.contract-source.sync').async_mode).toBe('job');

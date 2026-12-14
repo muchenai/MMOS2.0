@@ -12,7 +12,7 @@ const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
 const ok = (data: unknown) => ({ data, response: new Response() });
 const testRecord = {
-  id: 17, source: "LOCAL_TEST", applicant: "测试申请人", status: "LOCAL_RECORDED", can_retry: false,
+  id: 17, source: "LOCAL_TEST", applicant: "测试申请人", status: "LOCAL_RECORDED", can_retry: false, can_rematch: false,
   feishu_status: null, serial_number: null, start_at: "2026-11-19T09:00:00+08:00",
   end_at: "2026-11-19T10:30:00+08:00", duration_hours: "1.5", updated_at: "2026-11-19T10:00:00+08:00",
 } satisfies Schema["OutingRecord"];
@@ -119,7 +119,7 @@ it("explicitly syncs official Feishu records before reloading the list", async (
   get.mockResolvedValue(ok(configured));
   post.mockResolvedValue(ok({ discovered: 2, created: 2, enriched: 2, failed: 0, read_only: true }));
   mount();
-  fireEvent.click(await screen.findByRole("button", { name: "同步飞书记录" }));
+  fireEvent.click(await screen.findByRole("button", { name: "同步近24小时" }));
   await waitFor(() => expect(post).toHaveBeenCalledWith(
     "/api/v1/integrations/feishu/outing-approvals/sync", {},
   ));

@@ -265,14 +265,7 @@ def project_candidates(actor, project_id, *, q="", status="", page=1, page_size=
         person_id and person_id in {project.pm_id, project.deputy_pm_id, project.mentor_pm_id}
     )
     has_member_assess = project.pk in member_project_ids(actor, "training_assess")
-    has_global_training = any(
-        permits_onboarding_action(actor, code)
-        for code in (
-            "hr.manage_candidate_training_scope",
-            "hr.change_candidate",
-            "hr.view_candidate",
-        )
-    ) or training_permission(actor, "hr.configure_project_training")
+    has_global_training = permits_onboarding_action(actor, "hr.manage_candidate_training_scope")
     if not (is_project_manager or has_member_assess or has_global_training):
         raise PermissionDenied
 

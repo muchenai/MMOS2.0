@@ -73,7 +73,11 @@ def _training_scope_filter(actor, scope, *, write=False):
     project_ids = member_project_ids(actor, "training_assess")
     visible = Q(training_project_id__in=project_ids)
     if person_id is not None:
-        visible |= Q(training_project__pm_id=person_id)
+        visible |= (
+            Q(training_project__pm_id=person_id)
+            | Q(training_project__deputy_pm_id=person_id)
+            | Q(training_project__mentor_pm_id=person_id)
+        )
     if write:
         visible &= ~Q(training_project__status__in=TERMINAL_PROJECT_STATUSES)
     # 部门经理判定与候选人库列表共用同一份组织字典，避免逐条全表加载。
@@ -109,7 +113,13 @@ def _within_training_scope(
 
             member_projects = member_project_ids(actor, "training_assess")
         return bool(
-            ((person_id and project.pm_id == person_id) or project.pk in member_projects)
+            (
+                (
+                    person_id
+                    and person_id in {project.pm_id, project.deputy_pm_id, project.mentor_pm_id}
+                )
+                or project.pk in member_projects
+            )
             and (not write or project.status not in TERMINAL_PROJECT_STATUSES)
         )
     department_id = candidate.training_department_id
