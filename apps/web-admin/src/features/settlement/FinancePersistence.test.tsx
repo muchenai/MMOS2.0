@@ -426,7 +426,9 @@ it("persists PositionCostsPage mode, list search and CostGradeRates month across
     </AppProviders>,
   );
   await screen.findByText("L1");
-  await fillDateInput(screen.getByLabelText("适用月份"), "2027-02");
+  const monthInput = screen.getByLabelText("适用月份");
+  await waitFor(() => expect(monthInput).toHaveValue("2026-12"));
+  fillDateInput(monthInput, "2027-02");
   await waitFor(() =>
     expect(get).toHaveBeenCalledWith(
       "/api/v1/payroll/cost-grade-rates",

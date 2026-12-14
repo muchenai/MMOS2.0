@@ -72,7 +72,9 @@ it('changes the selected month while preserving the inherited price month', asyn
   }));
   mount();
   await screen.findByRole('row', { name: /^L3\s/ });
-  await fillDateInput(screen.getByLabelText('适用月份'), '2027-02');
+  const monthInput = screen.getByLabelText('适用月份');
+  await waitFor(() => expect(monthInput).toHaveValue('2026-12'));
+  fillDateInput(monthInput, '2027-02');
   await waitFor(() => expect(get).toHaveBeenCalledWith(endpoint, expect.objectContaining({ params: { query: { month: '2027-02' } } })));
   const row = await screen.findByRole('row', { name: /^L3\s/ });
   expect(within(row).getByText('2026-12')).toBeVisible();
