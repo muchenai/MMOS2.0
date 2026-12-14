@@ -138,7 +138,8 @@ mmos-cli schema settlement.invoice.register-receipt          # 查看选定入�
 | `audit` | 1（1 / 0） | 安全审计事件日志查询 |
 
 - **命令与权限发现**：支持 `mmos-cli schema --domain DOMAIN --list`、`--search TEXT`、`mmos-cli scopes list [--domain DOMAIN]`、`mmos-cli capabilities [--domain DOMAIN]`，以及 `auth login --scopes all:read` 或分域 preset；Web 授权页按领域与风险等级分组展示并支持搜索。
-- **敏感 PII 只读隔离**：`part-time-settlement:identity:read`、`hr:bank-account:read`、`hr:onboarding-material:sensitive:read`、`hr:candidate:attachment:read`、`hr:person:attachment:read` 属于受限只读 scope，不会包含在 `all:read` 或领域预设中，必须显式申请。
+- 项目成员学历证明原件须显式申请 `project:personnel:education-attachment:read`，下载时按当前项目、成员及学历附件字段鉴权。已有 `project:personnel:read` 委托继续用于名册和脱敏画像查询。学历原件与 `part-time-settlement:identity:read`、`hr:bank-account:read`、`hr:onboarding-material:sensitive:read`、`hr:candidate:attachment:read`、`hr:person:attachment:read` 等受限只读授权均排除在 `all:read` 和分域预设之外。
+- `file:read` 可查看元信息、预览和下载项目的 `EVIDENCE`、`ACCEPTANCE`、`PROFIT`、`SIGNING`、`INVOICE` 文件，每次读取均校验 ERP 项目和用途权限。持有相应产出权限的项目 PM 可在 Web 下载项目的 `OUTPUT` 原件。
 - **通用文件流与异步任务**：支持通用 `/commands/{command_id}/download`（下载/ZIP 导出）与 `/commands/{command_id}/upload`（multipart 上传，兼容可选 PDF 附件）；异步后台任务统一标注 `async_mode="job"` 并返回退出码 `11`。
 - **打包安装**：`pnpm --dir packages/mmos-cli pack --pack-destination ../../scratch/cli-package` 生成 `mmos-cli-0.2.0.tgz`（零第三方运行时依赖）。
 

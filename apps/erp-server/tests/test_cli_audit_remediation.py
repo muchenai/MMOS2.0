@@ -10,7 +10,6 @@ from uuid import uuid4
 import pytest
 from django.core.exceptions import PermissionDenied
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db import transaction
 from ninja.errors import HttpError
 from pydantic import ValidationError
 
@@ -35,6 +34,7 @@ def test_registry_integrity_and_restricted_read_scope_isolation():
     doc = command_manifest()
     presets = {preset["name"]: set(preset["scopes"]) for preset in doc["scope_presets"]}
     expected_restricted = {
+        "project:personnel:education-attachment:read",
         "hr:bank-account:read",
         "hr:candidate:attachment:read",
         "hr:person:attachment:read",
@@ -228,9 +228,6 @@ def test_plan_projection_redacts_sensitive_params_and_rehydrate_preserves_unset(
 
 def test_hr_pii_redaction_and_read_only_materials_link_replay():
     from modules.hr.cli_onboarding_contracts import (
-        _sanitize_renewal_detail,
-    )
-    from modules.hr.cli_onboarding_contracts import (
         handle_write_result as onboarding_write_result,
     )
     from modules.hr.cli_people import _sanitize_person_detail
@@ -313,7 +310,9 @@ def test_hr_pii_redaction_and_read_only_materials_link_replay():
     assert cand_clean["detail_groups"][0]["fields"][0]["value"] is None
     assert cand_clean["detail_groups"][0]["fields"][0]["redacted"] is True
 
-    renewal_clean = _sanitize_renewal_detail(
+    from modules.hr.services import restricted_renewal_detail
+
+    renewal_clean = restricted_renewal_detail(
         {
             "salary_amount": "18000.00",
             "signing_fields": [
@@ -535,10 +534,10 @@ def test_iam_sensitive_plan_get_and_superuser_enforcement(client, employee):
 
 
 @pytest.mark.django_db
-def test_payroll_upload_atomic_idempotency_and_nested_durable_false(client, employee):
+def test_payroll_upload_idempotency_and_lookup(client, employee):
     from tests.test_cli_auth import pair
 
-    user, browser = employee
+    _, browser = employee
     _, tokens = pair(
         client, browser, scopes=[_spec_by_id()["payroll.position-cost.import.upload"].scope]
     )
@@ -555,10 +554,7 @@ def test_payroll_upload_atomic_idempotency_and_nested_durable_false(client, empl
             "modules.payroll.services.upload_position_cost_import_file",
             return_value=fake_receipt,
         ) as mock_upload,
-        patch(
-            "modules.payroll.use_cases.position_cost_access.authorize", return_value=(user, None)
-        ),
-        patch("modules.payroll.use_cases.position_cost_projection.require_cost_input"),
+        patch("modules.payroll.services.position_cost_import_receipt", return_value=fake_receipt),
     ):
         upload1 = SimpleUploadedFile(
             "costs.csv", b"position_name,daily_cost\nQA,500\n", content_type="text/csv"
@@ -575,7 +571,6 @@ def test_payroll_upload_atomic_idempotency_and_nested_durable_false(client, empl
         )
         assert r1.status_code == 200, r1.content
         assert mock_upload.call_count == 1
-        assert mock_upload.call_args.kwargs.get("durable") is False
 
         # Replaying with identical file & key must NOT invoke domain upload a second time
         upload2 = SimpleUploadedFile(
@@ -620,22 +615,6 @@ def test_payroll_upload_atomic_idempotency_and_nested_durable_false(client, empl
         assert lookup.status_code == 200, lookup.content
         assert lookup.json()["data"]["status"] == "SUCCEEDED"
         assert lookup.json()["data"]["result"]["original_file_id"] == 42
-
-    # Verify payroll.position-cost.import passes durable=False inside outer transaction.atomic()
-    from modules.payroll.cli import cli_sensitive_execute
-
-    with patch(
-        "modules.payroll.services.import_position_costs", return_value={"created": 1}
-    ) as mock_imp:
-        with transaction.atomic():
-            cli_sensitive_execute(
-                user,
-                "payroll.position-cost.import",
-                {"content": "a,b\n1,2\n", "preview_digest": "d" * 64},
-                key="k-1",
-                prepared=None,
-            )
-        assert mock_imp.call_args.kwargs.get("durable") is False
 
 
 @pytest.mark.django_db

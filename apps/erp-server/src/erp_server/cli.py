@@ -50,6 +50,35 @@ def envelope(request, data=None, *, command=None, error=None):
     return result
 
 
+def bound_stream_response(response, *, max_bytes: int):
+    length = response.get("Content-Length")
+    if length is not None and int(length) > max_bytes:
+        response.close()
+        raise CliError("FILE_TOO_LARGE", 422)
+    if response.streaming:
+        chunks = response.streaming_content
+        file_stream = getattr(response, "file_to_stream", None)
+
+        def bounded_stream():
+            size = 0
+            try:
+                for chunk in chunks:
+                    size += len(chunk)
+                    if size > max_bytes:
+                        raise CliError("FILE_TOO_LARGE", 422)
+                    yield chunk
+            finally:
+                if file_stream is not None:
+                    file_stream.close()
+
+        response.streaming_content = bounded_stream()
+    elif len(response.content) > max_bytes:
+        response.close()
+        raise CliError("FILE_TOO_LARGE", 422)
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
 def is_cli_request(request):
     return request.path.startswith(
         (

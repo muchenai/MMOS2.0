@@ -7,7 +7,7 @@ import json
 
 from pydantic import ValidationError
 
-from erp_server.cli import CliError
+from erp_server.cli import CliError, bound_stream_response
 from modules.audit.services import cli_audit_context, record_security_event
 from modules.integration import services as integration
 
@@ -135,54 +135,8 @@ def invoke(request, command_id, params, operation_revision, idempotency_key=None
     )
 
 
-def _bound_stream_response(response, *, max_bytes: int):
-    length = response.get("Content-Length")
-    if length is not None and int(length) > max_bytes:
-        response.close()
-        raise CliError("FILE_TOO_LARGE", 422)
-    if getattr(response, "streaming", False):
-        original_stream = response.streaming_content
-
-        def bounded_stream():
-            size = 0
-            try:
-                for chunk in original_stream:
-                    size += len(chunk)
-                    if size > max_bytes:
-                        raise CliError("FILE_TOO_LARGE", 422)
-                    yield chunk
-            finally:
-                stream = getattr(response, "file_to_stream", None)
-                if stream is not None:
-                    stream.close()
-
-        response.streaming_content = bounded_stream()
-    elif len(response.content) > max_bytes:
-        raise CliError("FILE_TOO_LARGE", 422)
-    response["Cache-Control"] = "private, no-store"
-    return response
-
-
 def download(request, file_id):
-    if "file:read" not in request.auth.scopes:
-        raise CliError("SCOPE_DENIED", 403)
-    with cli_audit_context(
-        request_id=request.request_id,
-        command_id="file.download",
-        grant_id=request.auth.pk,
-        execution_id=None,
-    ):
-        response = integration.cli_download(request.auth.actor, file_id)
-    record_security_event(
-        "cli_command",
-        "file.download",
-        actor=request.auth.actor,
-        request_id=request.request_id,
-        command_id="file.download",
-        grant_id=request.auth.pk,
-        client_source="cli",
-    )
-    return response
+    return download_command(request, "file.download", {"id": file_id})
 
 
 def download_command(request, command_id, params, operation_revision=None):
@@ -214,17 +168,21 @@ def download_command(request, command_id, params, operation_revision=None):
         execution_id=None,
     ):
         response = adapter.cli_download_command(request.auth.actor, command_id, arguments)
-    record_security_event(
-        "cli_command",
-        command_id,
-        actor=request.auth.actor,
-        request_id=request.request_id,
-        command_id=command_id,
-        grant_id=request.auth.pk,
-        client_source="cli",
-    )
+    try:
+        record_security_event(
+            "cli_command",
+            command_id,
+            actor=request.auth.actor,
+            request_id=request.request_id,
+            command_id=command_id,
+            grant_id=request.auth.pk,
+            client_source="cli",
+        )
+    except Exception:
+        response.close()
+        raise
     max_bytes = int((spec.binary_spec or {}).get("max_bytes", 100_000_000))
-    return _bound_stream_response(response, max_bytes=max_bytes)
+    return bound_stream_response(response, max_bytes=max_bytes)
 
 
 def lookup_execution(request, command_id, idempotency_key):

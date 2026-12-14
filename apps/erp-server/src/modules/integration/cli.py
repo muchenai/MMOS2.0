@@ -2,19 +2,20 @@
 
 from __future__ import annotations
 
-from typing import Literal
-
 from ninja import Schema
 
 from erp_server.business import PositiveId, StrictSchema
-from erp_server.cli import CliError
+from erp_server.cli import CliError, bound_stream_response
 from erp_server.command_contracts import OperationSpec
 
 from . import cli_business, cli_feishu
+from .dto.cli_files import CLI_PROJECT_FILE_PURPOSES, CliProjectFileId, CliProjectFilePurpose
+
+FILE_DOWNLOAD_MAX_BYTES = 100_000_000
 
 
 class FileDownloadInput(StrictSchema):
-    id: PositiveId
+    id: CliProjectFileId
 
 
 class FileDownloadOut(Schema):
@@ -25,7 +26,7 @@ class FileDownloadOut(Schema):
 
 class FileUploadInput(StrictSchema):
     project_id: PositiveId
-    purpose: Literal["EVIDENCE", "ACCEPTANCE", "PROFIT", "SIGNING", "INVOICE"]
+    purpose: CliProjectFilePurpose
     file: str
 
 
@@ -69,7 +70,7 @@ _CORE_SPECS: tuple[OperationSpec, ...] = (
         domain="integration",
         group="file",
         transport="download",
-        binary_spec={"max_bytes": 100_000_000},
+        binary_spec={"max_bytes": FILE_DOWNLOAD_MAX_BYTES},
     ),
 )
 
@@ -89,36 +90,17 @@ def cli_operations() -> tuple[OperationSpec, ...]:
 
 
 def cli_download(actor, file_id):
-    from . import services
-
-    response = services.download_file(actor, file_id)
-    length = response.get("Content-Length")
-    if length is not None and int(length) > 100_000_000:
-        response.close()
-        raise CliError("FILE_TOO_LARGE", 422)
-    original_stream = response.streaming_content
-
-    def bounded_stream():
-        size = 0
-        try:
-            for chunk in original_stream:
-                size += len(chunk)
-                if size > 100_000_000:
-                    raise CliError("FILE_TOO_LARGE", 422)
-                yield chunk
-        finally:
-            stream = getattr(response, "file_to_stream", None)
-            if stream is not None:
-                stream.close()
-
-    response.streaming_content = bounded_stream()
-    response["Cache-Control"] = "private, no-store"
-    return response
+    response = cli_download_command(actor, "file.download", {"id": file_id})
+    return bound_stream_response(response, max_bytes=FILE_DOWNLOAD_MAX_BYTES)
 
 
 def cli_download_command(actor, command_id: str, params: dict):
     if command_id == "file.download":
-        return cli_download(actor, params["id"])
+        from . import services
+
+        return services.download_file(
+            actor, params["id"], allowed_project_purposes=CLI_PROJECT_FILE_PURPOSES
+        )
     if command_id in cli_business.COMMAND_IDS:
         return cli_business.handle_download(actor, command_id, params)
     raise CliError("UNKNOWN_COMMAND", 404)

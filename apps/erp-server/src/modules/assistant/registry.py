@@ -33,6 +33,7 @@ VALID_TRANSPORTS = frozenset({"json", "multipart", "download", "export"})
 VALID_ASYNC_MODES = frozenset({"sync", "job"})
 RESTRICTED_READ_SCOPES = frozenset(
     {
+        "project:personnel:education-attachment:read",
         "part-time-settlement:identity:read",
         "bank-import:source:read",
         "hr:bank-account:read",

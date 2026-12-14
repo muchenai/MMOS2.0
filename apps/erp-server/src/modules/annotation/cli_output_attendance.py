@@ -1262,15 +1262,21 @@ def cli_download_command(actor, command_id: str, params: dict):
 # ---------------------------------------------------------------------------
 
 
-def cli_write(actor, command_id: str, params: dict):
+def cli_write(actor, command_id: str, params: dict, *, on_publish=None):
     from . import services
 
     data = dict(params)
     # Output writes
     if command_id == "output.config.save":
         project_id = data.pop("project_id")
-        result = services.save_output_source(actor, project_id, data)
-        return {"project_id": project_id}, result
+        reference = {"project_id": project_id}
+        result = services.save_output_source(
+            actor,
+            project_id,
+            data,
+            on_publish=(lambda result: on_publish(reference, result)) if on_publish else None,
+        )
+        return reference, result
     if command_id == "output.config.metric-basis.update":
         project_id = data.pop("project_id")
         result = services.update_output_metric_basis(actor, project_id, data)

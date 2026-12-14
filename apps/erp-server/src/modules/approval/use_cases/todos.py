@@ -1102,7 +1102,7 @@ def _get_todo_task(task_id):
     )
 
 
-def todo_detail(actor, task_id):
+def todo_detail(actor, task_id, *, for_cli=False):
     from django.core.exceptions import PermissionDenied
 
     from modules.annotation import services as annotation_services
@@ -1128,11 +1128,14 @@ def todo_detail(actor, task_id):
         initiated = _renewal_tasks(actor, "INITIATED", authorization).filter(pk=task_id).exists()
         if not pending and not handled and not initiated:
             raise PermissionDenied
+        renewal = hr_services.contract_renewal_todo_detail(actor, task.instance.object_id)
         return {
             **_todo_result(actor, task, can_review=pending, authorization=authorization),
-            "renewal": hr_services.contract_renewal_todo_detail(actor, task.instance.object_id),
+            "renewal": hr_services.restricted_renewal_detail(renewal) if for_cli else renewal,
             "submitted_snapshot": _todo_snapshot(
-                task.instance.approval_type, task.details, granular=authorization["granular"]
+                task.instance.approval_type,
+                task.details,
+                granular=for_cli or authorization["granular"],
             ),
         }
     if task.instance.approval_type == "HR_PROJECT_TRAINING":
@@ -1149,8 +1152,11 @@ def todo_detail(actor, task_id):
     if task.instance.approval_type == "RECRUITMENT_REQUEST":
         from modules.hr import services as hr_services
 
-        detail = hr_services.recruitment_request_detail(actor, task.instance.object_id)
-        task.refresh_from_db()
+        if for_cli:
+            detail = hr_services.read_recruitment_request_detail(actor, task.instance.object_id)
+        else:
+            detail = hr_services.recruitment_request_detail(actor, task.instance.object_id)
+            task.refresh_from_db()
         return {
             **_todo_result(
                 actor,

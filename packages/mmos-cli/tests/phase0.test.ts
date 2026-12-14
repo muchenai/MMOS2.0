@@ -67,6 +67,17 @@ describe('Phase 0 scalable command parser and scope presets', () => {
     expect(() => expandRequestedScopes(['nonexistent:read-all'])).toThrow();
   });
 
+  it('在缺少默认预设时要求显式授权', () => {
+    const presets = manifest.scope_presets;
+    try {
+      manifest.scope_presets = [];
+      expect(() => expandRequestedScopes()).toThrow();
+      expect(expandRequestedScopes(['project:read'])).toEqual(['project:read']);
+    } finally {
+      manifest.scope_presets = presets;
+    }
+  });
+
   it('filters schema by domain, search keyword, and compact list mode', () => {
     const approvalOnly = filterManifest({ domain: 'approval', list: true });
     expect('items' in approvalOnly && approvalOnly.items.length).toBeGreaterThan(0);

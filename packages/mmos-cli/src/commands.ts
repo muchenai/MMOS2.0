@@ -138,7 +138,7 @@ export function expandRequestedScopes(requested?: string[]): string[] {
     if (defaultPreset && defaultPreset.scopes.length > 0) {
       return [...new Set(defaultPreset.scopes)];
     }
-    return [...new Set(manifest.commands.filter(command => command.risk === 'read').map(command => command.scope))];
+    throw new CliError('INVALID_SCOPE', 2, '当前契约未提供默认只读预设，请显式指定 scopes');
   }
   const presets = new Map((manifest.scope_presets ?? []).map(preset => [preset.name, preset.scopes]));
   const known = new Set(manifest.commands.map(command => command.scope));

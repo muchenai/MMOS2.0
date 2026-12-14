@@ -48,6 +48,20 @@ def test_registry_integrity_and_unified_scope_catalog(client, employee):
         for item in manifest["scopes"]
     )
 
+    allowed_purposes = {"ACCEPTANCE", "EVIDENCE", "INVOICE", "PROFIT", "SIGNING"}
+    by_id = {command["command_id"]: command for command in manifest["commands"]}
+    for command_id, key in (
+        ("file.download", "id"),
+        ("file.preview", "file_id"),
+        ("file.info", "file_id"),
+    ):
+        file_id_schema = by_id[command_id]["input_schema"]["properties"][key]
+        assert set(file_id_schema["x-allowed-file-purposes"]) == allowed_purposes
+    assert (
+        set(by_id["file.upload"]["input_schema"]["properties"]["purpose"]["enum"])
+        == allowed_purposes
+    )
+
     preset_map = {item["name"]: item for item in scope_presets()}
     assert "all:read" in preset_map
     assert "project:read-all" in preset_map

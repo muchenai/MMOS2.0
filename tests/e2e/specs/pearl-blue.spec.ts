@@ -44,7 +44,7 @@ test("compact project stages remain readable without document overflow", async (
 const widths = [1440, 1280, 1024, 390, 375];
 for (const [path, title, ready] of [
   ["/people", "人员主库", syntheticName],
-  ["/hr-approvals/transfer", "岗位变动申请", "仅观察"],
+  ["/hr-approvals/transfer", "岗位变动申请", "仅展示"],
   ["/directory-sync", "飞书同步中心", "暂无同步来源"],
   ["/finance/customers", "客户管理", syntheticName],
   ["/permissions", "权限管理", "查看本人项目"],
@@ -61,7 +61,7 @@ for (const [path, title, ready] of [
         : path === "/people"
           ? page.getByRole("tab", { name: "全部" })
           : path === "/hr-approvals/transfer"
-            ? page.getByRole("button", { name: "同步飞书记录" })
+            ? page.getByRole("button", { name: "同步近24小时" })
             : path === "/directory-sync"
               ? page.getByRole("button", { name: "配置", exact: true })
               : path === "/finance/customers"

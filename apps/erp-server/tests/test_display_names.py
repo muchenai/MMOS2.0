@@ -21,13 +21,15 @@ def test_names_use_explicit_links_without_matching_same_numeric_person_id(
     django_assert_num_queries,
 ):
     user = User.objects.create(username="feishu_technical", first_name="账号姓名")
-    unlinked = User.objects.create(username="unmaintained")
     grant_user = User.objects.create(username="feishu_other")
     LoginGrant.objects.create(
         user=grant_user, tenant_key="names", employee_no="G1", display_name="飞书姓名"
     )
-    Person.objects.create(pk=unlinked.pk, employee_no="OTHER", name="不能按主键匹配")
     person = Person.objects.create(employee_no="LINKED", name="人员主库姓名")
+    unlinked = User.objects.create(username="unmaintained")
+    while Person.objects.filter(pk=unlinked.pk).exists():
+        unlinked = User.objects.create(username=f"unmaintained_{unlinked.pk}")
+    Person.objects.create(pk=unlinked.pk, employee_no="OTHER", name="不能按主键匹配")
     UserPersonLink.objects.create(user=user, person=person, created_by=user)
     with django_assert_num_queries(1):
         names = services.user_display_names([user.pk, unlinked.pk, grant_user.pk, 999999])

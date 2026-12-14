@@ -3,7 +3,7 @@
 import hashlib
 import json
 from pathlib import PurePath
-from uuid import NAMESPACE_URL, UUID, uuid5
+from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from django.core.exceptions import PermissionDenied
 from django.db import connection, transaction
@@ -23,6 +23,13 @@ MAX_BYTES = 1024 * 1024
 CODES = ("payroll.view_position_costs", "payroll.import_position_costs")
 
 
+def _archive_id(value):
+    try:
+        return UUID(str(value))
+    except (ValueError, TypeError, AttributeError):
+        raise HttpError(422, "导入归档编号无效") from None
+
+
 def position_cost_import_file_access(actor, archive_id, *, write=False, purpose=None):
     lock = connection.in_atomic_block
     actor, company_id = authorize(actor, *CODES, lock=lock)
@@ -30,10 +37,7 @@ def position_cost_import_file_access(actor, archive_id, *, write=False, purpose=
         require_cost_input(actor)
     elif purpose is not None:
         require_cost_original(actor, purpose)
-    try:
-        archive_id = UUID(str(archive_id))
-    except (ValueError, TypeError, AttributeError):
-        raise HttpError(422, "导入归档编号无效") from None
+    archive_id = _archive_id(archive_id)
     rows = PositionCostImportArchive.objects
     if lock:
         rows = rows.select_for_update()
@@ -80,7 +84,7 @@ def _content_bytes(content):
 
 
 @cost_response("import", page=False)
-def upload_position_cost_import_file(actor, upload, *, durable=True):
+def upload_position_cost_import_file(actor, upload, *, source_id=None):
     actor, company_id = authorize(actor, *CODES)
     require_cost_input(actor)
     if PurePath(upload.name.replace("\\", "/")).suffix.lower() != ".csv":
@@ -92,24 +96,39 @@ def upload_position_cost_import_file(actor, upload, *, durable=True):
         data.decode("utf-8-sig")
     except UnicodeError:
         raise HttpError(422, "CSV 文件须使用 UTF-8 编码") from None
-    with transaction.atomic(durable=durable):
+    checksum = hashlib.sha256(data).hexdigest()
+    with transaction.atomic(durable=True):
         actor, current_scope = authorize(actor, *CODES, lock=True)
         require_cost_input(actor)
         if current_scope != company_id:
             raise PermissionDenied
-        archive = PositionCostImportArchive.objects.create(
-            actor=actor,
-            company_id=company_id,
-            status="SOURCE",
-            content_checksum=hashlib.sha256(data).hexdigest(),
+        archive, created = PositionCostImportArchive.objects.get_or_create(
+            pk=source_id or uuid4(),
+            defaults=dict(
+                actor=actor, company_id=company_id, status="SOURCE", content_checksum=checksum
+            ),
         )
+        if not created:
+            archive = position_cost_import_file_access(
+                actor, archive.pk, write=True, purpose=SOURCE
+            )
+            if archive.content_checksum != checksum:
+                raise HttpError(409, "该归档已绑定其他文件内容")
+            if archive.original_file_id:
+                return _source_result(archive)
     stored = _store(actor, archive, purpose=SOURCE, data=data, name=upload.name)
     with transaction.atomic():
         archive = position_cost_import_file_access(actor, archive.pk, write=True, purpose=SOURCE)
         archive.original_file = stored
         archive.save(update_fields=["original_file", "updated_at"])
+        return _source_result(archive)
+
+
+def _source_result(archive):
     return dict(
-        archive_id=str(archive.pk), original_file_id=stored.pk, original_name=stored.original_name
+        archive_id=str(archive.pk),
+        original_file_id=archive.original_file_id,
+        original_name=archive.original_file.original_name,
     )
 
 
@@ -156,16 +175,15 @@ def _attempt_id(actor, company_id, source, checksum, preview_digest):
     return uuid5(NAMESPACE_URL, json.dumps(identity, separators=(",", ":")))
 
 
-def _completed(actor, attempt_id):
+def _is_completed(actor, attempt_id):
     if not PositionCostImportArchive.objects.filter(pk=attempt_id, status="COMPLETED").exists():
-        return None
-    return position_cost_import_file_access(actor, attempt_id, write=True).result
+        return False
+    position_cost_import_file_access(actor, attempt_id, write=True)
+    return True
 
 
-@cost_response("import", page=False)
-def import_position_costs(
-    actor, *, content, apply=False, preview_digest=None, archive_id=None, durable=True
-):
+def prepare_position_cost_import(actor, *, content, preview_digest, archive_id=None):
+    """保存可恢复的提交文件。岗位成本只在后续发布事务中写入。"""
     actor, company_id = authorize(actor, *CODES)
     require_cost_input(actor)
     data = _content_bytes(content)
@@ -173,9 +191,6 @@ def import_position_costs(
     supplied = (
         position_cost_import_file_access(actor, archive_id, write=True) if archive_id else None
     )
-    if not apply:
-        result = _result(actor, content, apply=False)
-        return {**result, **(_links(supplied) if supplied else {})}
     if not isinstance(preview_digest, str) or not preview_digest:
         raise HttpError(422, "请先预览导入内容")
     if supplied and supplied.status != "SOURCE":
@@ -188,18 +203,16 @@ def import_position_costs(
         if source and not source.original_file_id:
             raise HttpError(409, "原件尚未上传完成")
         attempt_id = _attempt_id(actor, company_id, source, checksum, preview_digest)
-    completed = _completed(actor, attempt_id)
-    if completed is not None:
-        return completed
+    if _is_completed(actor, attempt_id):
+        return attempt_id
     try:
         _result(actor, content, apply=False, preview_digest=preview_digest, validate_preview=True)
     except HttpError:
         # A simultaneous request can finish between the replay check and preview.
-        completed = _completed(actor, attempt_id)
-        if completed is not None:
-            return completed
+        if _is_completed(actor, attempt_id):
+            return attempt_id
         raise
-    with transaction.atomic(durable=durable):
+    with transaction.atomic(durable=True):
         actor, current_scope = authorize(actor, *CODES, lock=True)
         require_cost_input(actor)
         if current_scope != company_id:
@@ -217,16 +230,44 @@ def import_position_costs(
                 preview_digest=preview_digest,
             ),
         )
+        if archive.status in {"STORED", "COMPLETED"}:
+            return attempt_id
     stored = _store(actor, archive, purpose=CONTENT, data=data, name="submitted.csv")
     with transaction.atomic():
         archive = position_cost_import_file_access(actor, archive.pk, write=True, purpose=CONTENT)
-        if archive.status == "COMPLETED":
-            return archive.result
-        archive.submitted_file = stored
-        archive.status = "STORED"
-        archive.save(update_fields=["submitted_file", "status", "updated_at"])
+        if archive.status != "COMPLETED":
+            archive.submitted_file = stored
+            archive.status = "STORED"
+            archive.save(update_fields=["submitted_file", "status", "updated_at"])
+    return attempt_id
+
+
+@cost_response("import", page=False)
+def import_position_costs(
+    actor, *, content, apply=False, preview_digest=None, archive_id=None, prepared_archive_id=None
+):
+    if not apply:
+        actor, _ = authorize(actor, *CODES)
+        require_cost_input(actor)
+        _content_bytes(content)
+        supplied = (
+            position_cost_import_file_access(actor, archive_id, write=True) if archive_id else None
+        )
+        result = _result(actor, content, apply=False)
+        return {**result, **(_links(supplied) if supplied else {})}
+    attempt_id = prepared_archive_id or prepare_position_cost_import(
+        actor, content=content, preview_digest=preview_digest, archive_id=archive_id
+    )
     with transaction.atomic():
-        archive = position_cost_import_file_access(actor, archive.pk, write=True, purpose=CONTENT)
+        archive = position_cost_import_file_access(actor, attempt_id, write=True, purpose=CONTENT)
+        source_id = _archive_id(archive_id) if archive_id else None
+        if (
+            archive.status not in {"COMPLETED", "STORED"}
+            or archive.preview_digest != preview_digest
+            or archive.content_checksum != hashlib.sha256(_content_bytes(content)).hexdigest()
+            or source_id not in {archive.pk, archive.source_archive_id}
+        ):
+            raise HttpError(409, "导入归档与本次提交不匹配")
         if archive.status == "COMPLETED":
             return archive.result
         result = _result(actor, content, apply=True, preview_digest=preview_digest)
@@ -234,6 +275,18 @@ def import_position_costs(
         archive.status = "COMPLETED"
         archive.save(update_fields=["result", "status", "updated_at"])
         return archive.result
+
+
+@cost_response("import", page=False)
+def position_cost_import_receipt(actor, archive_id, *, source):
+    archive = position_cost_import_file_access(
+        actor, archive_id, write=True, purpose=SOURCE if source else CONTENT
+    )
+    if source and archive.original_file_id:
+        return _source_result(archive)
+    if not source and archive.status == "COMPLETED":
+        return archive.result
+    raise HttpError(409, "导入归档尚未完成")
 
 
 @cost_response("archive", page=True, read_only=True)

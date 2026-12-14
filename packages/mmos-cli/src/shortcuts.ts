@@ -34,6 +34,7 @@ export async function shortcut(
       const data = await query(command, values);
       const object = data as {
         version?: unknown;
+        partial?: boolean;
         truncated?: boolean;
         has_more?: boolean;
         total?: unknown;
@@ -49,7 +50,7 @@ export async function shortcut(
         typeof object?.total === 'number' &&
         Array.isArray(object?.items) &&
         object.items.length < object.total;
-      if (object?.truncated || object?.has_more || pageTruncated) partial = true;
+      if (object?.partial === true || object?.truncated || object?.has_more || pageTruncated) partial = true;
       return data;
     } catch (error) {
       if (

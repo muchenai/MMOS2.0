@@ -15,6 +15,7 @@ from ninja.errors import HttpError
 
 from erp_server.cli import CliError
 
+from ..dto.cli_files import CLI_PROJECT_FILE_PURPOSES
 from ..models import CliFileUpload, FileObject
 from . import controlled_files
 from .file_locations import get_file_storage
@@ -70,7 +71,7 @@ def cli_upload_file(
     key = validate_key(idempotency_key)
     if operation_revision != "1":
         raise CliError("CONTRACT_MISMATCH", 409)
-    if purpose not in controlled_files.PURPOSES - {"OUTPUT"}:
+    if purpose not in CLI_PROJECT_FILE_PURPOSES:
         raise CliError("INVALID_PARAMS", 422)
     # Decode once using the same bounded validation as browser uploads.
     from .file_validation import validate_upload

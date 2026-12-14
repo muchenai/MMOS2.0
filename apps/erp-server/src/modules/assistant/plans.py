@@ -5,16 +5,22 @@ import json
 from datetime import timedelta
 from uuid import UUID
 
-from django.db import IntegrityError, OperationalError, connection, transaction
+from django.db import connection, transaction
 from django.utils import timezone
 from ninja.errors import HttpError
 from pydantic import ValidationError
 
 from erp_server.cli import CliError
-from modules.audit.services import cli_audit_context, record_security_event
+from modules.audit.services import record_security_event
 from modules.iam.services import cli_validate_grant
 
-from .executions import current_result, validate_key
+from .executions import (
+    command_receipt,
+    current_result,
+    execution_audit,
+    publish_result,
+    validate_key,
+)
 from .models import CommandExecution, CommandPlan
 from .registry import all_command_specs, domain_adapter_for_spec
 
@@ -259,6 +265,38 @@ def first_execution(request, plan, spec):
         raise CliError("PLAN_NOT_CONFIRMED", 409)
 
 
+def _lock_confirmed_plan(request, plan, spec):
+    plan = load(plan.pk, request.auth.actor, lock=True)
+    first_execution(request, plan, spec)
+    revalidate(request.auth.actor, plan, lock=True)
+    unexpired(plan)
+    return plan
+
+
+def _publish_plan(request, plan, spec, execution, adapter, key, prepared):
+    plan = _lock_confirmed_plan(request, plan, spec)
+    with execution_audit(request, execution):
+        reference, result = adapter.cli_sensitive_execute(
+            request.auth.actor, plan.command_id, plan.canonical_params, key=key, prepared=prepared
+        )
+        output = publish_result(execution, spec, reference, result)
+        plan.consumed_by_execution = execution
+        plan.consumed_at = timezone.now()
+        plan.save(update_fields=["consumed_by_execution", "consumed_at"])
+        return output
+
+
+def _prepare(request, plan, adapter):
+    try:
+        return adapter.cli_sensitive_prepare(
+            request.auth.actor, plan.command_id, plan.canonical_params
+        )
+    except HttpError as error:
+        if error.status_code in {409, 422}:
+            raise CliError("PLAN_STALE", 409) from None
+        raise
+
+
 def execute_plan(request, plan_id, idempotency_key):
     key = validate_key(idempotency_key)
     plan = load(plan_id, request.auth.actor)
@@ -277,76 +315,40 @@ def execute_plan(request, plan_id, idempotency_key):
     if previous is not None:
         if previous.digest != plan.params_digest:
             raise CliError("IDEMPOTENCY_CONFLICT", 409)
-        return current_result(request.auth.actor, spec, previous)
+        if previous.result_reference is not None:
+            return current_result(request.auth.actor, spec, previous)
     adapter = domain_adapter(plan.command_id)
+    if plan.command_id == "payroll.position-cost.import" and plan.canonical_params.get("apply"):
+        with command_receipt(
+            request,
+            spec,
+            key,
+            plan.params_digest,
+            staged=True,
+            plan=plan,
+            before_prepare=lambda: _lock_confirmed_plan(request, plan, spec),
+        ) as execution:
+            if execution.result_reference is not None:
+                return current_result(request.auth.actor, spec, execution)
+            with execution_audit(request, execution):
+                prepared = _prepare(request, plan, adapter)
+            with transaction.atomic():
+                with connection.cursor() as cursor:
+                    cursor.execute("SET LOCAL lock_timeout = '5s'")
+                return _publish_plan(request, plan, spec, execution, adapter, key, prepared)
+
     prepared = None
     preparation_error = None
     try:
         first_execution(request, plan, spec)
-        prepared = adapter.cli_sensitive_prepare(
-            request.auth.actor, plan.command_id, plan.canonical_params
-        )
+        prepared = _prepare(request, plan, adapter)
     except Exception as error:
         # A concurrent successful receipt takes precedence even if its commit
         # invalidated this request's preliminary checks or short-lived proof.
         preparation_error = error
-    try:
-        with transaction.atomic():
-            with connection.cursor() as cursor:
-                cursor.execute("SET LOCAL lock_timeout = '5s'")
-            try:
-                with transaction.atomic():
-                    execution = CommandExecution.objects.create(
-                        **identity,
-                        grant_id=request.auth.pk,
-                        operation_revision=plan.operation_revision,
-                        digest=plan.params_digest,
-                    )
-                created = True
-            except IntegrityError as error:
-                if (
-                    getattr(getattr(error.__cause__, "diag", None), "constraint_name", None)
-                    != "command_execution_key_uq"
-                ):
-                    raise
-                execution = CommandExecution.objects.select_for_update().get(**identity)
-                created = False
-            if execution.digest != plan.params_digest:
-                raise CliError("IDEMPOTENCY_CONFLICT", 409)
-            if not created:
-                return current_result(request.auth.actor, spec, execution)
-            if preparation_error is not None:
-                if isinstance(preparation_error, HttpError) and preparation_error.status_code in {
-                    409,
-                    422,
-                }:
-                    raise CliError("PLAN_STALE", 409) from None
-                raise preparation_error
-            plan = load(plan.pk, request.auth.actor, lock=True)
-            first_execution(request, plan, spec)
-            revalidate(request.auth.actor, plan, lock=True)
-            unexpired(plan)
-            with cli_audit_context(
-                request_id=request.request_id,
-                command_id=plan.command_id,
-                execution_id=execution.pk,
-                grant_id=request.auth.pk,
-            ):
-                reference, result = adapter.cli_sensitive_execute(
-                    request.auth.actor,
-                    plan.command_id,
-                    plan.canonical_params,
-                    key=key,
-                    prepared=prepared,
-                )
-                output = spec.output_schema.model_validate(result).model_dump(mode="json")
-                execution.result_reference = reference
-                execution.save(update_fields=["result_reference"])
-                plan.consumed_by_execution = execution
-                plan.consumed_at = timezone.now()
-                plan.save(update_fields=["consumed_by_execution", "consumed_at"])
-                return output
-    except OperationalError as error:
-        if getattr(error.__cause__, "sqlstate", None) in {"55P03", "57014", "40P01"}:
-            raise CliError("EXECUTION_OUTCOME_UNKNOWN", 503) from None
-        raise
+    with command_receipt(request, spec, key, plan.params_digest) as execution:
+        if execution.result_reference is not None:
+            return current_result(request.auth.actor, spec, execution)
+        if preparation_error is not None:
+            raise preparation_error
+        return _publish_plan(request, plan, spec, execution, adapter, key, prepared)

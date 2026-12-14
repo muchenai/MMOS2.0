@@ -5,6 +5,7 @@ import json
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
+from django.core.serializers.json import DjangoJSONEncoder
 from django.db import transaction
 from ninja.errors import HttpError
 
@@ -50,6 +51,7 @@ def submit_project_startup_documents(actor, project_id, data):
         json.dumps(
             {"management_url": management, "output": output},
             sort_keys=True,
+            cls=DjangoJSONEncoder,
         ).encode()
     ).hexdigest()
     actor = get_user_model().objects.filter(pk=actor.pk, is_active=True).first()

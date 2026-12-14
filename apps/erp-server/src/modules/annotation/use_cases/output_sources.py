@@ -378,7 +378,9 @@ def _record_validation_failure(actor, project_id, kind, error):
     )
 
 
-def save_output_source(actor, project_id, data, *, _project_for_update=None, _before_publish=None):
+def save_output_source(
+    actor, project_id, data, *, _project_for_update=None, _before_publish=None, on_publish=None
+):
     mapping = data.get("field_mapping", {})
     if mapping and data.get("mapping_confirmed") is not True:
         raise HttpError(422, "请显式确认字段映射")
@@ -415,6 +417,7 @@ def save_output_source(actor, project_id, data, *, _project_for_update=None, _be
         row.validation_token = token
         row.validation_expires_at = now + timedelta(seconds=LEASE_SECONDS)
         row.save(update_fields=["validation_token", "validation_expires_at"])
+    publishing_receipt = False
     try:
         locator = {}
         file = None
@@ -541,7 +544,11 @@ def save_output_source(actor, project_id, data, *, _project_for_update=None, _be
             if _before_publish:
                 _before_publish(project)
             publish_output_binding(actor, project, row)
-            return _result(actor, project, row)
+            result = _result(actor, project, row)
+            if on_publish:
+                publishing_receipt = True
+                return on_publish(result)
+            return result
     except (PermissionDenied, HttpError):
         raise
     except integration.ProjectTableSourceError as error:
@@ -553,6 +560,8 @@ def save_output_source(actor, project_id, data, *, _project_for_update=None, _be
             SOURCE_ERROR_MESSAGES.get(str(error), "来源暂时无法完成校验，请检查访问权限和表格结构"),
         ) from None
     except Exception as error:
+        if publishing_receipt:
+            raise
         _record_validation_failure(actor, project_id, kind, error)
         raise HttpError(422, "来源暂时无法完成校验，请检查访问权限和表格结构") from None
     finally:

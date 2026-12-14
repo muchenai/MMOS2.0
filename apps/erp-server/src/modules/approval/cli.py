@@ -386,7 +386,7 @@ def cli_read(actor, command_id, params):
     if command_id == "approval.pm-todos":
         return with_pagination(services.project_manager_todos(actor, **params), params)
     if command_id == "approval.get":
-        data = services.todo_detail(actor, params["id"])
+        data = services.todo_detail(actor, params["id"], for_cli=True)
         if data["type"] == "PROJECT_SUBPROJECT":
             summary = CliTodo.model_validate(data).model_dump()
             if data["can_review"] and data.get("application") is not None:

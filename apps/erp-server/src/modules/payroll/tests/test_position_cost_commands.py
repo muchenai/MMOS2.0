@@ -1,5 +1,6 @@
 """Real PostgreSQL command boundaries: authorization, replay and atomic timelines."""
 
+import re
 from datetime import date
 from decimal import Decimal
 from uuid import uuid4
@@ -404,8 +405,9 @@ def test_noninteractive_principal_and_legacy_ordinary_rejected(roster):
 
 def test_safe_general_audit_has_no_amounts(roster):
     actor, _, _, position = roster
-    apply(actor, [command(position)])
+    result = apply(actor, [command(position)])
     audit = BusinessOperation.objects.get(action="position_cost_batch.applied")
+    assert audit.before == {}
     assert set(audit.after) == {
         "change_id",
         "position_id",
@@ -416,7 +418,19 @@ def test_safe_general_audit_has_no_amounts(roster):
         "after_version",
         "permission_codes",
     }
-    assert "150" not in str(audit.after)
+    assert audit.after["change_id"] == result["groups"][0]["change_id"]
+    assert audit.after["position_id"] == position.pk
+    assert audit.after["company_id"] == position.company_id
+    assert audit.after["changed_count"] == 1
+    assert audit.after["interval_count"] == 1
+    for key in ("before_version", "after_version"):
+        assert re.fullmatch(r"[0-9a-f]{64}", audit.after[key])
+    non_digest_fields = {
+        key: value
+        for key, value in audit.after.items()
+        if key not in {"before_version", "after_version", "change_id", "position_id", "company_id"}
+    }
+    assert "150" not in str(non_digest_fields)
 
 
 def test_mixed_modes_restore_evolving_batch_timeline(roster):
