@@ -45,7 +45,7 @@ def operation(request, command_id):
 
 def available(spec):
     if spec.availability != "available":
-        raise CliError("COMMAND_NOT_ENABLED", 409, hint=spec.reason or "命令未开放")
+        raise CliError("COMMAND_NOT_ENABLED", 409, hint=spec.unavailable_hint)
     if spec.confirmation_mode != "session":
         raise CliError("INVALID_PARAMS", 422)
 

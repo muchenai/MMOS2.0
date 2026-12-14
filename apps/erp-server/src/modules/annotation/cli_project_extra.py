@@ -774,7 +774,27 @@ DISABLED_SPECS: tuple[OperationSpec, ...] = (
         risk="write",
         availability="not_enabled",
         reason_code="RETIRED_ENDPOINT",
-        reason="该接口已在ERP领域下线，请改用新版立项申请与直立项流程",
+        reason=(
+            "带 parent_id 的子项目先读取父项目继承信息，再用 parent_version 和 "
+            "inheritance_token 保存申请。新建时填写 project_name，PMO 还须指定合格的 pm_id。"
+            "已有草稿沿用 application_id 和当前 version。"
+            "按 can_submit 或 can_direct_initiate 办理。"
+            "提交后由审批人按子项目待办审批。"
+            "第 7 版起普通项目由 PM 承接需求、提交申请，再由审批人办理。"
+            "早期普通项目支持 PMO 代发起，已有申请按版本和可用操作提交或直接立项。"
+        ),
+        replacement_commands=(
+            "requirement.claim",
+            "application.submit",
+            "approval.application.approve",
+            "application.pmo.create",
+            "application.direct-initiate",
+            "subproject.inheritance",
+            "subproject.application.save",
+            "subproject.application.submit",
+            "approval.subproject.approve",
+            "subproject.application.direct-initiate",
+        ),
         confirmation_mode="session",
     ),
     OperationSpec(
@@ -790,7 +810,11 @@ DISABLED_SPECS: tuple[OperationSpec, ...] = (
         risk="write",
         availability="not_enabled",
         reason_code="RETIRED_ENDPOINT",
-        reason="该接口已在ERP领域下线，请改用 project signing update 命令",
+        reason=(
+            "签单已改按项目办理。请先查询项目签单状态，使用 project_id、当前版本与签单文件；"
+            "不要把报价 ID 当作项目 ID。"
+        ),
+        replacement_commands=("project.signing.get", "project.signing.update"),
         confirmation_mode="session",
     ),
     OperationSpec(
@@ -806,7 +830,15 @@ DISABLED_SPECS: tuple[OperationSpec, ...] = (
         risk="write",
         availability="not_enabled",
         reason_code="RETIRED_ENDPOINT",
-        reason="该接口已在ERP领域下线，请改用单验收单与审批工作台命令",
+        reason=(
+            "从本人待办逐张办理，用待办 ID 查询 approval.get，读取 acceptance.version。"
+            "普通项目以 task_id 和该版本审批，子项目在 ERP 审批待办中办理。"
+        ),
+        replacement_commands=(
+            "approval.pending-inbox",
+            "approval.get",
+            "approval.acceptance.approve",
+        ),
         confirmation_mode="session",
     ),
 )
@@ -1064,13 +1096,24 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
         current = services.project_signing(actor, project_id)
         if not current["can_manage"]:
             raise HttpError(403, "当前无权维护项目签单状态")
-        if current["version"] != params["version"]:
-            raise HttpError(409, "签单版本已过期")
+        from modules.integration.services import inspect_file_reference
+
+        from .use_cases.project_signing_management import require_signing, validate_signing_change
+
+        require_signing(current["required"])
+        validate_signing_change(current["state"], current["version"], params)
         bindings = {
             "result_reference": {"project_id": project_id},
             "project_id": project_id,
             "version": current["version"],
             "state": current["state"],
+            "signing_file": inspect_file_reference(
+                actor,
+                params["signing_file_id"],
+                project_id=project_id,
+                purpose="SIGNING",
+                lock=lock,
+            ),
         }
         impact = {
             "action": command_id,
@@ -1238,7 +1281,7 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
 
 def sensitive_prepare(actor, command_id: str, params: dict):
     if command_id == "project.signing.update":
-        from .use_cases.file_references import prepare_file_reference
+        from modules.integration.services import prepare_file_reference
 
         return prepare_file_reference(
             actor,
@@ -1305,10 +1348,6 @@ def sensitive_execute(actor, command_id: str, params: dict, *, key: str, prepare
         data["idempotency_key"] = _derived_key(command_id, key)
         result = services.correct_acceptance_tax(actor, acceptance_id, data)
         return {"id": acceptance_id}, result
-    if command_id == "acceptance.group.approve":
-        data["idempotency_key"] = _derived_key(command_id, key)
-        result = services.approve_acceptance_group(actor, data)
-        return {"id": result["id"]}, result
     raise ValueError(f"Unknown project-extra sensitive execute command: {command_id}")
 
 
@@ -1336,6 +1375,4 @@ def sensitive_result(actor, command_id: str, reference: dict):
         return context["adjustment"]
     if command_id == "acceptance.tax-correction.create":
         return services.acceptance_detail(actor, reference["id"])
-    if command_id == "acceptance.group.approve":
-        return services.acceptance_group_detail(actor, reference["id"])
     raise ValueError(f"Unknown project-extra sensitive result command: {command_id}")

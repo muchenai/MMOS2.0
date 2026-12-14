@@ -453,7 +453,14 @@ def validate_acceptance_review(actor, batch, payload, task, *, task_id=None):
     _validate({"period_start": start, "period_end": end})
     if payload["approve"]:
         review_tax(batch, payload)
-    return reason, start, end
+        if (
+            batch.is_final
+            and AcceptanceBatch.objects.filter(project=batch.project, workflow_version=1)
+            .exclude(status__in={S.ACCEPTED, S.VOIDED})
+            .exists()
+        ):
+            raise HttpError(409, "仍有旧版验收批次未完成，请先完成或作废后再通过最终验收")
+    return reason, start, end, S.ACCEPTED if payload["approve"] else S.NEEDS_CHANGES
 
 
 def acceptance_review_v2(actor, acceptance_id, data, *, task_id=None):
@@ -470,18 +477,11 @@ def acceptance_review_v2(actor, acceptance_id, data, *, task_id=None):
         task = current_business_task(
             approval_type="PROJECT_ACCEPTANCE", object_id=batch.pk, lock=True
         )
-        reason, start, end = validate_acceptance_review(
+        reason, start, end, target_status = validate_acceptance_review(
             actor, batch, payload, task, task_id=task_id
         )
         before = _snapshot(batch)
         if payload["approve"]:
-            if (
-                batch.is_final
-                and AcceptanceBatch.objects.filter(project=batch.project, workflow_version=1)
-                .exclude(status__in={S.ACCEPTED, S.VOIDED})
-                .exists()
-            ):
-                raise HttpError(409, "仍有旧版验收批次未完成，请先完成或作废后再通过最终验收")
             approved_company, _ = resolved_company_facts(batch)
             batch.period_start = start
             batch.period_end = end
@@ -491,7 +491,6 @@ def acceptance_review_v2(actor, acceptance_id, data, *, task_id=None):
             batch.tax_confirmed_by = actor
             batch.tax_confirmed_at = batch.approved_at
             _event(actor, batch, "TAX_CONFIRM", before)
-            batch.status = S.ACCEPTED
             batch.effective_at = batch.approved_at
             if batch.is_final and batch.project.status != "CLOSED":
                 from .delivery import _transition
@@ -503,8 +502,7 @@ def acceptance_review_v2(actor, acceptance_id, data, *, task_id=None):
                     "最终验收通过，项目结束",
                     {"acceptance_id": batch.pk},
                 )
-        else:
-            batch.status = S.NEEDS_CHANGES
+        batch.status = target_status
         billing_snapshot = None
         if payload["approve"]:
             billing_snapshot = {

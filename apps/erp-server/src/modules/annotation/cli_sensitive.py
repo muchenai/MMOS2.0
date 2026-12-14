@@ -143,7 +143,18 @@ def operations():
                 idempotency_key_schema=specs[0].idempotency_key_schema,
                 availability="not_enabled" if retired else "available",
                 reason_code="BILLING_APPLICATION_REQUIRED" if retired else None,
-                reason="请通过 PMO 开票申请办理" if retired else None,
+                reason=(
+                    "有 PMO 申请时沿用，缺少时由 PMO 提交；财务按全零申请的 application_id、"
+                    "当前版本和原因办结。请从申请读取 ID。"
+                    if retired
+                    else None
+                ),
+                replacement_commands=(
+                    "billing-application.create",
+                    "finance.billing-application.complete-zero",
+                )
+                if retired
+                else (),
                 domain_idempotency_parameter="idempotency_key" if mapped else None,
                 domain_idempotency_mapping="sha256(command_id + ':' + outer_key)"
                 if mapped

@@ -31,7 +31,7 @@ from erp_server.cli_helpers import (
     write_spec,
 )
 from erp_server.command_contracts import OperationSpec, SensitivePreview
-from modules.iam.services import require_finance_workspace
+from modules.iam.services import require_finance_fields, require_finance_workspace
 from modules.integration.services import inspect_file_reference, prepare_file_reference
 from modules.organization.services import lock_structure_mutation
 
@@ -1371,7 +1371,8 @@ _RETIRED_SPECS: tuple[OperationSpec, ...] = (
         availability="not_enabled",
         confirmation_mode="session",
         reason_code="BANK_ACCOUNT_OPENING_REQUIRED",
-        reason="旧总账只读，请使用 bank-account.opening 在银行账户确认账户期初",
+        reason="选定银行账户和版本，以 bank-account.opening 创建计划预览；仅查看时不要确认或执行。",
+        replacement_commands=("bank-account.opening",),
     ),
     OperationSpec(
         command_id="cash-balance.opening.confirm",
@@ -1387,7 +1388,8 @@ _RETIRED_SPECS: tuple[OperationSpec, ...] = (
         availability="not_enabled",
         confirmation_mode="session",
         reason_code="BANK_ACCOUNT_OPENING_REQUIRED",
-        reason="旧总账只读，请使用 bank-account.opening 在银行账户确认账户期初",
+        reason="旧总账只读；请选定银行账户，按账户当前版本、期初日期、金额和凭据确认。",
+        replacement_commands=("bank-account.opening",),
     ),
     OperationSpec(
         command_id="cash-balance.reconciliations.create",
@@ -1403,7 +1405,8 @@ _RETIRED_SPECS: tuple[OperationSpec, ...] = (
         availability="not_enabled",
         confirmation_mode="session",
         reason_code="BANK_ACCOUNT_RECONCILE_REQUIRED",
-        reason="旧总账只读，请使用 bank-account.reconciliations.create 按银行账户核对",
+        reason="旧总账只读；按具体银行账户、对账日期、实际余额及账户当前版本登记余额核对。",
+        replacement_commands=("bank-account.reconciliations.create",),
     ),
     OperationSpec(
         command_id="cash-journal.update",
@@ -1419,7 +1422,11 @@ _RETIRED_SPECS: tuple[OperationSpec, ...] = (
         availability="not_enabled",
         confirmation_mode="session",
         reason_code="CASH_CORRECTION_REQUIRED",
-        reason="不开放日记账整行更改，请使用 cash-journal.correct 办理业务更正",
+        reason=(
+            "不开放整行覆盖；按原流水 entry_id、当前版本、原因和凭据办理更正，"
+            "需替换时明确提供 replacement。"
+        ),
+        replacement_commands=("cash-journal.correct",),
     ),
     OperationSpec(
         command_id="cash-journal.void",
@@ -1435,7 +1442,11 @@ _RETIRED_SPECS: tuple[OperationSpec, ...] = (
         availability="not_enabled",
         confirmation_mode="session",
         reason_code="CASH_CORRECTION_REQUIRED",
-        reason="不开放日记账独立作废，请使用 cash-journal.correct 办理业务更正",
+        reason=(
+            "不开放独立作废；按原流水 entry_id 和当前版本提交带原因及凭据的更正，"
+            "不要另建一笔反向流水。"
+        ),
+        replacement_commands=("cash-journal.correct",),
     ),
 )
 
@@ -1786,6 +1797,26 @@ def _cash_entry_snapshot(entry_id: int, *, lock: bool = False):
     }
 
 
+def _authorize_billing_plan(actor, command_id, params, members, *, shows_amount):
+    from .use_cases.billing_application_company import require_confirmation_access
+    from .use_cases.billing_applications import require_application_access
+    from .use_cases.finance_projection import require_payload
+
+    require_application_access(actor, members, finance=True)
+    if command_id == "finance.billing-application.confirm-company":
+        require_confirmation_access(actor, members)
+        return
+    require_application_access(actor, members, operation="annotation.create_settlement_invoice")
+    owners = {member.batch.project.pm_id for member in members}
+    fields = ("amount",) if shows_amount else ()
+    if command_id == "billing-application.invoice.create":
+        require_payload(actor, "invoice", params, owners=owners, protocol=("application_id",))
+    else:
+        require_payload(actor, "invoice", {"reason": params["reason"]}, owners=owners)
+    for owner in owners:
+        require_finance_fields(actor, "invoice", fields, action="view", owner_person_id=owner)
+
+
 def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = False):
     from . import services
     from .models import (
@@ -1823,20 +1854,10 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
         else:
             app = get_object_or_404(BillingApplication, pk=app_id)
             members = billing_applications.application_members(app)
-        billing_applications.require_application_access(actor, members, finance=True)
+        shows_amount = command_id != "finance.billing-application.return"
+        _authorize_billing_plan(actor, command_id, canonical, members, shows_amount=shows_amount)
         if app.version != canonical["version"] or app.status != "SUBMITTED":
             raise HttpError(409, "开票申请已变化、退回或已处理，请刷新")
-        if command_id == "billing-application.invoice.create":
-            if app.total_amount <= 0:
-                raise HttpError(422, "零金额申请请确认无需开票")
-            if app.invoices.filter(status="ISSUED").exists():
-                raise HttpError(409, "该申请已登记有效发票")
-            if not members:
-                raise HttpError(409, "开票申请缺少有效验收分项")
-            project_id = members[0].batch.project_id
-            inspect_file_reference(
-                actor, canonical["invoice_file_id"], project_id=project_id, write=False
-            )
         state = {
             "application_id": app.pk,
             "version": app.version,
@@ -1852,10 +1873,35 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
             "action": command_id,
             "application_id": app.pk,
             "version": app.version,
-            "total_amount": str(app.total_amount),
+            "total_amount": str(app.total_amount) if shows_amount else None,
             "member_count": len(members),
             **{k: v for k, v in canonical.items() if k not in {"application_id", "version"}},
         }
+        if command_id == "finance.billing-application.confirm-company":
+            from .use_cases.billing_application_company import buyer_for_confirmation, buyer_values
+
+            _, snapshot = buyer_for_confirmation(app, canonical["company_id"], lock=lock)
+            state["selected_company"] = snapshot
+            impact["buyer"] = buyer_values(snapshot)
+        elif command_id == "finance.billing-application.complete-zero":
+            billing_applications.validate_zero_application(app, members)
+        elif command_id == "billing-application.invoice.create":
+            from .use_cases.billing_application_invoices import (
+                require_available_invoice,
+                validate_invoice_application,
+                validate_invoice_date,
+            )
+
+            validate_invoice_application(app, members, canonical["version"])
+            validate_invoice_date(validated_model.issued_on)
+            state["invoice_file"] = inspect_file_reference(
+                actor,
+                canonical["invoice_file_id"],
+                project_id=members[0].batch.project_id,
+                purpose="INVOICE",
+                lock=lock,
+            )
+            require_available_invoice(validated_model.invoice_no, canonical["invoice_file_id"])
         return SensitivePreview(
             canonical,
             {"application_id": app.pk, "version": app.version, "facts_digest": facts_digest(state)},
@@ -2188,7 +2234,18 @@ def sensitive_authorize_plan(actor, command_id: str, params: dict, bindings: dic
         "finance.billing-application.confirm-company",
         "billing-application.invoice.create",
     }:
-        return services.billing_application_detail(actor, params["application_id"], finance=True)
+        from .models import BillingApplication
+        from .use_cases.billing_applications import application_members
+
+        app = get_object_or_404(BillingApplication, pk=params["application_id"])
+        _authorize_billing_plan(
+            actor,
+            command_id,
+            params,
+            application_members(app),
+            shows_amount=impact.get("total_amount") is not None,
+        )
+        return
     if command_id in {
         "bank-account.update",
         "bank-account.opening",

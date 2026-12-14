@@ -35,10 +35,11 @@ def configure(settings, tmp_path):
     settings.SESSION_COOKIE_SECURE = False
 
 
-def approved_group(*, second_amount="50.00"):
+def approved_group(*, second_amount="50.00", reviewed_by_pm=False):
     """Trusted immutable group fixture; group approval itself is covered in T08."""
     pmo, pm, first, initial, _ = setup_v2()
-    actor = get_user_model().objects.get(pk=pmo.session["_auth_user_id"])
+    reviewer = pm if reviewed_by_pm else pmo
+    actor = get_user_model().objects.get(pk=reviewer.session["_auth_user_id"])
     first.flow_revision = 7
     first.status = "CLOSED"
     first.save()

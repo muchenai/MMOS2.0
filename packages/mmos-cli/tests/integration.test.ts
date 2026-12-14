@@ -38,6 +38,34 @@ async function invoke(directory: string, argv: string[]) {
   catch (error) { return error as { stdout: string; stderr: string; code: number }; }
 }
 
+it('旧回款调用在本地退出，只有显式查回执会带原命令和原幂等键访问服务端', async () => {
+  const calls: Array<{ path: string; body: unknown }> = [];
+  const context = await setup(async (request, response) => {
+    let text = '';
+    for await (const chunk of request) text += chunk.toString('utf8');
+    calls.push({ path: request.url!, body: text ? JSON.parse(text) : null });
+    json(response, result({ status: 'NOT_OBSERVED' }));
+  });
+  await context.store.save({ origin: context.origin, instance_id: 'instance', tokens: tokens() });
+  const id = 'settlement.receipt.create';
+  const key = 'legacy-receipt-key';
+  for (const argv of [
+    ['settlement', 'receipt', 'create', '--receipt-id', '17'],
+    ['call', id, '--data', '@missing-old-payload.json', '--idempotency-key', key],
+    ['operation', 'plan', '--command-id', id, '--data', '@missing-old-payload.json'],
+  ]) {
+    const response = await invoke(context.directory, argv);
+    expect(response.code).toBe(5);
+    expect(JSON.parse(response.stdout).error).toMatchObject({
+      code: 'COMMAND_NOT_ENABLED', hint: expect.stringContaining(`mmos-cli schema ${id} --replacements`),
+    });
+  }
+  expect(calls).toEqual([]);
+  const lookup = await invoke(context.directory, ['operation', 'result', '--command-id', id, '--idempotency-key', key]);
+  expect(lookup.code).toBe(0);
+  expect(calls).toEqual([{ path: '/api/v1/assistant/executions/lookup', body: { command_id: id, idempotency_key: key } }]);
+});
+
 it('routes real CLI multipart and both upload recovery commands through the dedicated upload protocol', async () => {
   const paths: string[] = [];
   const context = await setup(async (request, response) => {

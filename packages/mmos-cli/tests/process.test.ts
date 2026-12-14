@@ -28,6 +28,36 @@ it('reads the bundled schema and skills without a repository or profile', async 
   expect(JSON.parse((await child(['schema', 'project.get'])).stdout).data.command_id).toBe('project.get');
   expect(JSON.parse((await child(['skills', 'read', 'mmos-shared'])).stdout).data.content).toContain('mmos-cli');
 });
+it('从随包契约离线区分回款的两种办理方式和确认要求', async () => {
+  const guide = await child(['schema', 'settlement.receipt.create', '--replacements']);
+  expect(guide.code).toBe(0);
+  expect(JSON.parse(guide.stdout).data).toMatchObject({ count: 1, items: [{
+    command_id: 'settlement.receipt.create',
+    reason: expect.stringContaining('累计'),
+    replacements: [
+      { command_id: 'settlement.income.create', scope: 'settlement:income:create', confirmation_mode: 'session' },
+      { command_id: 'settlement.invoice.register-receipt', required: expect.arrayContaining(['invoice_id', 'cumulative_amount']) },
+    ],
+  }] });
+  const filtered = await child(['schema', '--domain', 'settlement', '--replacements']);
+  expect(JSON.parse(filtered.stdout).data.count).toBe(11);
+  const excluded = await child(['schema', 'settlement.receipt.reverse', '--replacements']);
+  expect(JSON.parse(excluded.stdout).data).toEqual({ count: 0, items: [] });
+});
+
+it('零额办结要求开票申请 ID，并用新命令创建确认计划', async () => {
+  const id = 'finance.billing-application.complete-zero';
+  const oldParams = await child(['call', id, '--group-id', '7', '--version', '2', '--reason', '零额办结']);
+  expect(oldParams.code).toBe(2);
+  const args = ['--application-id', '9', '--version', '2', '--reason', '零额办结'];
+  const target = await child(['call', id, ...args]);
+  expect(target.code).toBe(10);
+  expect(JSON.parse(target.stdout).error).toMatchObject({ code: 'CONFIRMATION_REQUIRED', hint: expect.stringContaining(id) });
+  const dry = await child(['operation', 'plan', '--command-id', id, ...args, '--dry-run']);
+  expect(dry.code).toBe(0);
+  expect(JSON.parse(dry.stdout).data).toMatchObject({ command_id: id, params: { application_id: 9, version: 2 }, dry_run: true });
+});
+
 it.each([
   ['call', 'unknown', '--dry-run'], ['project', 'get', '--id', 'NaN'], ['project', 'get', '--data', '{bad'],
   ['project', 'get', '--id', '1', '--data', '-bad'], ['skills', 'read', '../../secret'],

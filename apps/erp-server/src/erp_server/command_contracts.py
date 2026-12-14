@@ -352,6 +352,8 @@ class OperationSpec:
     domain_idempotency_mapping: str = "identity"
     async_mode: str = "sync"
     binary_spec: dict[str, Any] | None = None
+    # 仅用于发现正式入口，不转发旧命令的参数、授权或幂等键。
+    replacement_commands: tuple[str, ...] = ()
 
     @property
     def resolved_group(self) -> str:
@@ -360,6 +362,13 @@ class OperationSpec:
     @property
     def resolved_title(self) -> str:
         return self.title_zh or resolve_scope_label(self.scope)
+
+    @property
+    def unavailable_hint(self) -> str:
+        reason = self.reason or "命令未开放"
+        if self.replacement_commands:
+            return f"{reason} 正式入口：{'、'.join(self.replacement_commands)}"
+        return reason
 
     def manifest(self):
         return {
@@ -374,6 +383,11 @@ class OperationSpec:
             "availability": self.availability,
             "reason_code": self.reason_code,
             "reason": self.reason,
+            **(
+                {"replacement_commands": list(self.replacement_commands)}
+                if self.replacement_commands
+                else {}
+            ),
             "operation_revision": self.operation_revision,
             "minimum_protocol_version": "1",
             "input_schema": self.input_schema.model_json_schema(),
