@@ -91,6 +91,9 @@ def apply_effective_quantities(rows, *, scope=None):
     for row in rows:
         if not getattr(row, "project_id", None):
             continue
+        missing_columns = getattr(row, "missing_columns", [])
+        if "产出量" in missing_columns:
+            row.output_quantity = None
         defaults = {
             column: "0" for column in QUANTITY_COLUMNS if captured_blank_quantity(row, column)
         }
@@ -104,7 +107,7 @@ def apply_effective_quantities(rows, *, scope=None):
             row.output_quantity,
             original,
             accepted=scope.accepted(row.project_id, row.work_date),
-            column_missing="有效产出量" in getattr(row, "missing_columns", []),
+            column_missing="有效产出量" in missing_columns,
         )
         row.effective_quantity = value
         row._effective_quantity_basis = basis

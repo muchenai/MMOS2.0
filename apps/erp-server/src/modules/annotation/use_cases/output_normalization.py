@@ -374,7 +374,11 @@ def normalize(project, row, *, source_kind, old=None, identity=None, registry=No
         elif column == "子项目标识":
             normalized[column] = fields["subproject_identifier"]
         elif column in NUMBERS or column == "质检通过量":
-            number = numeric_value(value, column=column)
+            # Base retains old raw fields when a column disappears. Only a current blank is zero.
+            if column not in row.values and is_blank_quantity(column, value):
+                number = None
+            else:
+                number = numeric_value(value, column=column)
             if column in NUMBERS:
                 fields[NUMBERS[column]] = number
             normalized[column] = format(number.normalize(), "f") if number is not None else None

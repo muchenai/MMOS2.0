@@ -482,7 +482,7 @@ def execute_output_sync(job_id):
                         if column not in row.values:
                             fields[field] = getattr(fact, field)
                 fields["effective_quantity"], effective_basis = effective_value(
-                    fields.get("output_quantity"),
+                    fields.get("output_quantity") if "产出量" in snapshot.headers else None,
                     fields.get("effective_quantity"),
                     accepted=acceptance_scope.accepted(current.project_id, fields["work_date"]),
                     column_missing="有效产出量" in snapshot.missing_columns,
