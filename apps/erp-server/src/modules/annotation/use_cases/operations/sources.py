@@ -31,7 +31,7 @@ from modules.hr.services import operating_position_projection
 from modules.organization.services import company_calendar_projection, sole_calendar_company_id
 from modules.payroll.services import resolve_position_cost
 
-from ..output_effective_quantity import apply_effective_quantities
+from ..output_effective_quantity import apply_effective_quantities, captured_blank_quantity
 from ..output_person_types import (
     classify_output_person,
     external_billing_category,
@@ -82,6 +82,8 @@ def _fact_number(fact, name):
     if name == "effective_quantity":
         # The typed fact can contain an acceptance-dependent fallback. Only
         # captured source evidence is a billable quantity, including zero.
+        if captured_blank_quantity(fact, column):
+            return Decimal(0)
         return _decimal(source_field_value(fact, column))
     return getattr(fact, name, None)
 

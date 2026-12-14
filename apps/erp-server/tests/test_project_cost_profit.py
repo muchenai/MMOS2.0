@@ -256,6 +256,28 @@ def test_blank_manual_charges_are_zero_without_hiding_attendance(costs):
     assert result["totals"]["profit"]["value"] == "-82"
 
 
+def test_piecework_blank_does_not_hide_other_output_or_cost_on_the_same_day(costs):
+    from modules.annotation import services
+
+    _, _, project, _, report = costs
+    ProjectQuote.objects.filter(project=project).update(pricing_method="计件")
+    facts = ProjectOutputFact.objects.filter(project=project)
+    facts.filter(source_record_key="in").update(normalized_fields={"有效产出量": None})
+    facts.filter(source_record_key="out").update(normalized_fields={"有效产出量": "12"})
+    services.invalidate_operating_sources(project.pk, week_starts=[report.week_start])
+    report.refresh_from_db()
+    assert report.calculation_status == "PENDING"
+    assert services.recalculate_operating_report(report.pk, report.desired_version) == "SUCCEEDED"
+    report.refresh_from_db()
+    assert report.result["automatic_quantity"] == "12"
+    assert report.result["output_value"] == "160"  # Reviewed quantity remains 16.
+    result = query(costs, date_from=report.week_start, date_to=report.week_start)
+    assert result["daily"][0]["value"] == "120"
+    assert result["daily"][0]["cost"] == "238"
+    assert result["daily"][0]["profit"] == "-118"
+    assert "missing:effective_quantity" not in {issue["code"] for issue in result["issues"]}
+
+
 @pytest.mark.parametrize("old_cost,delta", [("10262", "-10000"), (None, "")])
 def test_preview_payment_cost_corrections_keeps_submissions_and_versions(costs, old_cost, delta):
     import csv

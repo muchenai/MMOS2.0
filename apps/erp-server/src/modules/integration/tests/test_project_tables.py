@@ -43,7 +43,7 @@ def test_base_blank_cells_clear_old_values_but_absent_columns_preserve_them(
     project = SimpleNamespace(pk=1, project_name="Synthetic project", project_code="SYNTHETIC")
     result = normalize(project, mapped.rows[0], source_kind="BASE", old=old)
 
-    assert result["effective_quantity"] == (None if quantity_header else Decimal("8"))
+    assert result["effective_quantity"] == Decimal("0" if quantity_header else "8")
     assert result["raw_fields"]["有效产出量"] == (None if quantity_header else "8")
 
 

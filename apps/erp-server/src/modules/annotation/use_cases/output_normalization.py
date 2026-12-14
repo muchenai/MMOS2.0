@@ -17,6 +17,7 @@ from modules.integration import services as integration
 
 from ..models import Project
 from ..project_names import NAME_WHITESPACE
+from .output_effective_quantity import is_blank_quantity
 from .output_person_types import (
     build_person_type_snapshot,
     classify_output_person,
@@ -324,8 +325,10 @@ def normalize_identity(project, row, *, source_kind, old=None, registry=None, st
     return fields, canonical
 
 
-def numeric_value(value):
+def numeric_value(value, *, column=None):
     """Keep optional blanks and the existing decimal bounds consistent."""
+    if is_blank_quantity(column, value):
+        return Decimal(0)
     if value is None or value == "":
         return None
     try:
@@ -371,7 +374,7 @@ def normalize(project, row, *, source_kind, old=None, identity=None, registry=No
         elif column == "子项目标识":
             normalized[column] = fields["subproject_identifier"]
         elif column in NUMBERS or column == "质检通过量":
-            number = numeric_value(value)
+            number = numeric_value(value, column=column)
             if column in NUMBERS:
                 fields[NUMBERS[column]] = number
             normalized[column] = format(number.normalize(), "f") if number is not None else None
@@ -568,6 +571,9 @@ def record_fingerprint(fields):
             continue
         value = values.get(column)
         if column in NUMBERS or column == "质检通过量":
+            # Keep pre-existing multiline keys and distinguish a blank from a written zero.
+            if is_blank_quantity(column, fields["raw_fields"].get(column)):
+                value = None
             value = format(Decimal(value).normalize(), "f") if value is not None else ""
             if value == "-0":
                 value = "0"

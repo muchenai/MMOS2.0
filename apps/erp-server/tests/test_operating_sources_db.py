@@ -572,7 +572,9 @@ def test_true_external_sources_compute_without_reusing_summary_or_old_source(dat
     fact = ProjectOutputFact.objects.get(source_record_key="1", project=project)
     for fields, missing, expected in [
         ({"有效产出量": "0"}, [], "0"),
-        ({"有效产出量": None}, [], None),
+        ({"有效产出量": None}, [], "0"),
+        ({"有效产出量": "  "}, [], "0"),
+        ({"有效产出量": "bad"}, [], None),
         ({}, [], None),
         ({"有效产出量": "999"}, ["有效产出量"], None),
     ]:
@@ -583,6 +585,9 @@ def test_true_external_sources_compute_without_reusing_summary_or_old_source(dat
         assert computed["output_value"] == computed["automatic_quantity"] == expected
         assert computed["calculation_detail"]["rows"][0]["quantity"] == expected
         assert computed["value_complete"] == (expected is not None)
+        if expected == "0":
+            assert computed["profit"] == "-430"
+            assert "missing:effective_quantity" not in computed["issues"]
     report.checked_quantity = "0"
     zero_value = calculate_report(report)
     assert "zero:value" not in zero_value["issues"]

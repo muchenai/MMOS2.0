@@ -162,7 +162,7 @@ def test_replay_is_idempotent_and_decimal(sync_fixture):
     assert services.execute_output_sync(second.pk)["updated_count"] == 0
 
 
-def test_missing_required_column_preserves_fact_and_present_blank_uses_output(sync_fixture):
+def test_missing_quantity_column_preserves_evidence_but_present_blank_resets_it(sync_fixture):
     f = sync_fixture
     f.sync([f.row(有效产出量="8")])
     missing = [column for column in OUTPUT_COLUMNS if column != "有效产出量"]
@@ -176,7 +176,8 @@ def test_missing_required_column_preserves_fact_and_present_blank_uses_output(sy
     f.sync([f.row(有效产出量="")])
     fact.refresh_from_db()
     assert fact.effective_quantity == fact.output_quantity
-    assert fact.normalized_fields["有效产出量"] is None
+    assert fact.normalized_fields["有效产出量"] == "0"
+    assert "有效产出量" not in fact.missing_columns
 
 
 def test_external_name_key_never_creates_hr_person(sync_fixture):
