@@ -41,7 +41,7 @@
   min-width: 0;
   border: 1px solid var(--cd-border);
   border-radius: var(--mmos-radius, 8px);
-  background: var(--mmos-surface, #ffffff);
+  background: #f5f8fc;
   overflow: hidden;
 }
 
@@ -236,7 +236,7 @@
   max-width: 100%;
   padding: 1px 8px;
   border-radius: 4px;
-  background: #f4f7fb;
+  background: #eaf2ff;
   font-weight: 600;
   color: var(--cd-ink);
 }

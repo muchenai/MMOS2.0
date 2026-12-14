@@ -1095,6 +1095,20 @@ def cli_write_result(actor, command_id: str, reference: dict):
 # ---------------------------------------------------------------------------
 
 
+def _subproject_draft_target(actor, params, *, lock):
+    from .use_cases.applications import _application_for_actor
+    from .use_cases.subproject_applications import draft_target
+
+    app = (
+        _application_for_actor(actor, params["application_id"])
+        if params.get("application_id")
+        else None
+    )
+    if app and app.project_type != "SUBPROJECT":
+        raise HttpError(409, "该申请不是子项目申请")
+    return app, draft_target(actor, params, app, lock=lock)
+
+
 def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = False):
     from . import services
     from .models import ExternalWorkSubject, ProjectIncentivePlan
@@ -1106,32 +1120,38 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
     canonical = to_json_safe(params)
 
     if command_id == "subproject.application.save":
-        if lock:
-            project_for_actor(actor, params["parent_id"], lock=True)
-        inheritance = services.subproject_inheritance(actor, params["parent_id"])
-        if inheritance["parent_version"] != params["parent_version"]:
-            raise HttpError(409, "父项目版本已变化，请重新获取继承令牌")
-        if inheritance["inheritance_token"] != params["inheritance_token"]:
-            raise HttpError(409, "父项目继承令牌已失效")
+        from erp_server.business import validated
+
+        from .subproject_schemas import SubprojectDraftFields
+        from .use_cases.subproject_applications import editable_inheritance, saved_draft_origin
+
+        app, target = _subproject_draft_target(actor, params, lock=lock)
+        if app:
+            canonical.update(saved_draft_origin(app, params))
+        payload = validated(SubprojectDraftFields, canonical)
+        inheritance = editable_inheritance(app, target.parent, payload)
+        assigned = target.assigned_pm(actor, payload, app, lock=lock)
+        entry = target.entry
         bindings = {
-            "parent_id": params["parent_id"],
+            "parent_id": target.parent.pk,
+            "flow_revision": target.revision,
             "parent_version": inheritance["parent_version"],
             "inheritance_token": inheritance["inheritance_token"],
             "application_id": params.get("application_id"),
-            "version": params.get("version", 0),
+            "version": payload["version"],
+            "initiation_entry": entry,
+            "pm_id": assigned.pk,
         }
-        if params.get("application_id"):
-            app = services.application_detail(actor, params["application_id"])
-            if app["version"] != params.get("version", 0):
-                raise HttpError(409, "子项目申请版本已过期")
-            bindings["application_status"] = app["status"]
-            bindings["result_reference"] = {"id": params["application_id"]}
+        if app:
+            bindings.update(application_status=app.status, result_reference={"id": app.pk})
+        name = params.get("project_name", app.snapshot.get("project_name") if app else "")
         impact = {
             "action": command_id,
             "parent_id": params["parent_id"],
             "application_id": params.get("application_id"),
-            "project_name": params.get("project_name") or "",
-            "initiation_entry": params.get("initiation_entry", "PM"),
+            "project_name": (name or "").strip(),
+            "initiation_entry": entry,
+            "pm_id": assigned.pk,
         }
         return SensitivePreview(canonical, bindings, impact)
 
@@ -1271,6 +1291,12 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
 
 
 def sensitive_authorize_plan(actor, command_id: str, params: dict, bindings: dict, impact: dict):
+    if command_id == "subproject.application.save" and "result_reference" in bindings:
+        # 读取既有计划复核原计划的父项目和所选 PM，不要求草稿仍可首次执行。
+        access_params = {**params, "pm_id": bindings.get("pm_id", params.get("pm_id"))}
+        app, target = _subproject_draft_target(actor, access_params, lock=False)
+        target.assigned_pm(actor, access_params, app, lock=False)
+        return
     if "result_reference" in bindings:
         return sensitive_result(actor, command_id, bindings["result_reference"])
     return sensitive_preview(actor, command_id, params, lock=False)

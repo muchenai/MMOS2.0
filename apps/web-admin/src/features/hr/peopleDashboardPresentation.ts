@@ -20,6 +20,7 @@ export const eventLabels: Record<EventType, string> = { active: "在职", hire: 
 const detailEventLabels: Record<string, string> = { ACTIVE: "在职", HIRE: "入职", LEAVE: "离职" };
 const sourceLabels: Record<string, string> = {
   ASSIGNMENT: "任职记录",
+  FEISHU_PERSONNEL_SOURCE: "飞书人员主库",
   PERSON: "人员档案",
   PERSON_CURRENT: "人员档案",
   PERSON_HIRE_DATE: "入职日期",

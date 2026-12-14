@@ -138,3 +138,12 @@ def outing_approval_detail(request, record_id: int):
 )
 def retry_outing_approval_read(request, record_id: int):
     return services.retry_outing_read(request.auth, record_id)
+
+
+@router.post(
+    "/{record_id}/rematch",
+    response={200: OutingDetail, 503: Error, **ERRORS},
+    operation_id="rematchOutingApproval",
+)
+def rematch_outing_approval(request, record_id: int):
+    return services.rematch_outing_approval(request.auth, record_id)

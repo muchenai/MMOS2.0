@@ -479,6 +479,9 @@ def _on_duty_days(page):
     today = timezone.localdate()
     result = {}
     for person in page:
+        if person.employment_status == Person.EmploymentStatus.PENDING_ONBOARDING:
+            result[person.pk] = None
+            continue
         start = starts.get(person.pk)
         end = (
             end_dates.get(person.pk)
@@ -488,6 +491,6 @@ def _on_duty_days(page):
         if start is not None and end is not None and end >= start:
             result[person.pk] = (end - start).days + 1
         else:
-            # 缺少已核实起日或已离职人员缺少获批最后工作日时，交给人事核对。
+            # 缺少已核实起日、尚未到岗（未来起日）或已离职人员缺少获批最后工作日时，不计算在岗天数。
             result[person.pk] = None
     return result

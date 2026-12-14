@@ -105,7 +105,7 @@ export function ExternalPeoplePage({ navigate }: { navigate: (path: string) => v
     }
     return loaded;
   }, [projects.data, projectId, projectLabel]);
-  return <EntityListPage title="外部人员库" showHeader={false} filters={<FilterPanel>
+  return <EntityListPage title="外部人员库" showHeader={false} className="erp-sticky-list" filters={<FilterPanel>
     <ControlledSearchInput
       aria-label="搜索外部人员"
       placeholder="人员编号或来源姓名"

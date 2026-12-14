@@ -43,11 +43,13 @@ def _configuration_digest():
     ).hexdigest()
 
 
-def _enqueue(pk):
+def _enqueue(pk, *, countdown=0):
     from ..tasks import read_monthly_personal_attendance_task
 
     transaction.on_commit(
-        lambda: read_monthly_personal_attendance_task.apply_async(args=[pk], retry=False),
+        lambda: read_monthly_personal_attendance_task.apply_async(
+            args=[pk], countdown=countdown, retry=False
+        ),
         robust=True,
     )
 
@@ -67,20 +69,17 @@ def _daily_countdown(index: int) -> int:
     return (index // DAILY_ENQUEUE_BURST) * DAILY_ENQUEUE_STEP_SECONDS
 
 
-def _daily_eligible_person_ids(month) -> list[int]:
-    """Scope daily refreshes to active internal staff plus staff leaving in the target month."""
+def _eligible_person_ids(month, *, include_pending_onboarding=True) -> list[int]:
+    """Scope scheduled reads to active internal staff plus staff leaving in target month."""
+    active_statuses = [
+        Person.EmploymentStatus.EMPLOYED,
+        Person.EmploymentStatus.LEAVING,
+    ]
+    if include_pending_onboarding:
+        active_statuses.append(Person.EmploymentStatus.PENDING_ONBOARDING)
     active_ids = set(
         Person.objects.filter(person_type="INTERNAL", status="ACTIVE")
-        .filter(
-            Q(
-                employment_status__in=[
-                    Person.EmploymentStatus.EMPLOYED,
-                    Person.EmploymentStatus.LEAVING,
-                    Person.EmploymentStatus.PENDING_ONBOARDING,
-                ]
-            )
-            | Q(employment_status__isnull=True)
-        )
+        .filter(Q(employment_status__in=active_statuses) | Q(employment_status__isnull=True))
         .values_list("pk", flat=True)
     )
     left_ids = list(
@@ -118,14 +117,18 @@ def _daily_eligible_person_ids(month) -> list[int]:
     return sorted(active_ids | current_month_left_ids)
 
 
+def _daily_eligible_person_ids(month) -> list[int]:
+    return _eligible_person_ids(month, include_pending_onboarding=False)
+
+
 def schedule_monthly_personal_attendance(*, now=None):
     current = (now or timezone.now()).astimezone(BEIJING)
     if not enabled() or current.day != 3:
         return {"created": 0, "existing": 0}
     month = (current.date().replace(day=1) - timedelta(days=1)).replace(day=1)
     digest = _configuration_digest()
-    created = existing = 0
-    for person_id in Person.objects.filter(person_type="INTERNAL").values_list("pk", flat=True):
+    created = existing = enqueued = 0
+    for person_id in _eligible_person_ids(month, include_pending_onboarding=False):
         with transaction.atomic():
             row, new = PersonalAttendanceMonthlyRequest.objects.get_or_create(
                 person_id=person_id,
@@ -138,8 +141,11 @@ def schedule_monthly_personal_attendance(*, now=None):
             )
             created += int(new)
             existing += int(not new)
-            if row.state == "pending":
-                _enqueue(row.pk)
+            if row.state == "pending" and (
+                row.next_attempt_at is None or row.next_attempt_at <= current
+            ):
+                _enqueue(row.pk, countdown=_daily_countdown(enqueued))
+                enqueued += 1
     return {"created": created, "existing": existing}
 
 
@@ -224,13 +230,26 @@ def _execute_scheduled_read(model, pk, *, read_mode, request_key_prefix):
             attempted_at=row.requested_at,
             request_key=f"{request_key_prefix}:{row.pk}:{row.attempt_count}",
         )
-        row.result = receipt
-        row.error_code = error
-        row.state = "succeeded" if not error else "failed" if row.attempt_count >= 4 else "pending"
-        row.next_attempt_at = (
-            timezone.now() + timedelta(minutes=2 ** (row.attempt_count - 1)) if error else None
+        effective_error = error or (
+            receipt.failure_reason
+            if receipt.state == FeishuPersonalAttendanceRead.State.FAILED
+            else ""
         )
-        row.completed_at = timezone.now() if not error else None
+        row.result = receipt
+        row.error_code = effective_error
+        row.state = (
+            "succeeded"
+            if not effective_error
+            else "failed"
+            if row.attempt_count >= 4
+            else "pending"
+        )
+        row.next_attempt_at = (
+            timezone.now() + timedelta(minutes=2 ** (row.attempt_count - 1))
+            if effective_error
+            else None
+        )
+        row.completed_at = timezone.now() if not effective_error else None
         row.lease_token = row.lease_until = None
         row.save()
 
@@ -257,10 +276,10 @@ def recover_monthly_personal_attendance():
     ids = list(
         PersonalAttendanceMonthlyRequest.objects.filter(_runnable(timezone.now()))
         .order_by("pk")
-        .values_list("pk", flat=True)[:100]
+        .values_list("pk", flat=True)[:DAILY_RECOVERY_BATCH_SIZE]
     )
-    for pk in ids:
-        _enqueue(pk)
+    for index, pk in enumerate(ids):
+        _enqueue(pk, countdown=_daily_countdown(index))
     return len(ids)
 
 

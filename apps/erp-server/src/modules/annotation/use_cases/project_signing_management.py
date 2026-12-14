@@ -247,6 +247,18 @@ def _reevaluate_startup(actor, project):
     enqueue_project_startup(project.pk)
 
 
+def require_signing(required):
+    if not required:
+        raise HttpError(422, "本项目无需签单")
+
+
+def validate_signing_change(state, version, payload):
+    if version != payload["version"]:
+        raise HttpError(409, "签单资料已更新，请刷新后重试")
+    if state == "CONFIRMED" and not payload.get("reason"):
+        raise HttpError(422, "修改已确认签单资料必须填写原因")
+
+
 def update_project_signing(actor, project_id, data, *, prepared=None):
     payload = validated(ProjectSigningUpdate, data)
     digest = hashlib.sha256(
@@ -255,10 +267,9 @@ def update_project_signing(actor, project_id, data, *, prepared=None):
     with transaction.atomic():
         project = signing_project(actor, project_id, write=True, lock=True)
         existing = ProjectSigning.objects.select_for_update().filter(project=project).first()
-        if (existing and not existing.required) or (
-            existing is None and not project.customer.requires_quotation_signing
-        ):
-            raise HttpError(422, "本项目无需签单")
+        require_signing(
+            existing.required if existing else project.customer.requires_quotation_signing
+        )
         receipt = (
             existing.revisions.filter(
                 actor=actor, idempotency_key=payload["idempotency_key"]
@@ -282,8 +293,7 @@ def update_project_signing(actor, project_id, data, *, prepared=None):
         project = signing_project(actor, project_id, write=True, lock=True)
         row = ensure_project_signing(project)
         row = ProjectSigning.objects.select_for_update().get(pk=row.pk)
-        if not row.required:
-            raise HttpError(422, "本项目无需签单")
+        require_signing(row.required)
         receipt = row.revisions.filter(
             actor=actor, idempotency_key=payload["idempotency_key"]
         ).first()
@@ -292,10 +302,7 @@ def update_project_signing(actor, project_id, data, *, prepared=None):
                 raise HttpError(409, "请求标识已用于其他签单资料")
             _reevaluate_startup(actor, project)
             return _result(actor, project, row)
-        if row.version != payload["version"]:
-            raise HttpError(409, "签单资料已更新，请刷新后重试")
-        if row.state == "CONFIRMED" and not payload["reason"]:
-            raise HttpError(422, "修改已确认签单资料必须填写原因")
+        validate_signing_change(row.state, row.version, payload)
         file = validate_file_reference(
             actor,
             payload["signing_file_id"],

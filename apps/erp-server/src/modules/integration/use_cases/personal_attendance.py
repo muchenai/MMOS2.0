@@ -464,6 +464,17 @@ def read_personal_attendance(person, month, *, read_mode="MANUAL", transport=Non
             duration_mode = "TASK_SPAN"
         elif actual_days is not None:
             duration_mode = "STATS_DAYS"
+        elif stats_error:
+            # 统计接口异常且无法从打卡任务推导工时时，
+            # 交由外层按可重试读取失败处理，不误判为字段未映射。
+            raise FeishuError(stats_error)
+        elif not any(_is_clocked_in_entry(day)[0] is not None for day in daily) and not _stat_items(
+            stats
+        ):
+            # 尚无打卡与统计数据（如月初 1 日 00:05 尚无打卡）正常落为 0 出勤，不误报字段未映射。
+            total_hours = Decimal("0")
+            actual_days = Decimal("0")
+            duration_mode = "NO_RECORDS"
         else:
             duration_mode = "UNMAPPED"
     else:

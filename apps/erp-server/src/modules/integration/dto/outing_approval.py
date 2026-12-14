@@ -70,11 +70,16 @@ class OutingRecord(Schema):
     feishu_status: str | None
     serial_number: str | None
     applicant: str | None
+    subject_ref_name: str | None = None
+    subject_ref_employee_no: str | None = None
+    unmatched_reason_code: str | None = None
+    unmatched_reason: str | None = None
     updated_at: datetime
     start_at: datetime | None
     end_at: datetime | None
     duration_hours: str | None
     can_retry: bool = False
+    can_rematch: bool = False
 
 
 class OutingDetail(OutingRecord):

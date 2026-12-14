@@ -199,10 +199,24 @@ _PATHS = {
 }
 
 
+_INVOICE_MIGRATION = {
+    "reason": ("已有 PMO 申请时沿用，缺少时由 PMO 提交。财务按正金额申请确认客户公司、登记发票。"),
+    "replacement_commands": (
+        "billing-application.create",
+        "finance.billing-application.confirm-company",
+        "billing-application.invoice.create",
+    ),
+}
 RETIRED = {
-    "settlement.invoice.create",
-    "settlement.group-invoice.create",
-    "settlement.group.complete-zero",
+    "settlement.invoice.create": _INVOICE_MIGRATION,
+    "settlement.group-invoice.create": _INVOICE_MIGRATION,
+    "settlement.group.complete-zero": {
+        "reason": "有 PMO 申请时沿用；缺少时由 PMO 提交。财务按全零申请办结，请核对申请 ID。",
+        "replacement_commands": (
+            "billing-application.create",
+            "finance.billing-application.complete-zero",
+        ),
+    },
 }
 
 
@@ -223,7 +237,7 @@ def operations():
             http_reference="POST /api/v1/annotation-projects/" + _PATHS[command],
             availability="not_enabled" if command in RETIRED else "available",
             reason_code="BILLING_APPLICATION_REQUIRED" if command in RETIRED else None,
-            reason="请通过 PMO 开票申请办理" if command in RETIRED else None,
+            **RETIRED.get(command, {}),
             risk="write",
             idempotency_mode="required",
             confirmation_mode="session",
@@ -246,20 +260,25 @@ def legacy_operations():
     replacements = {
         "settlement.receipt.create": (
             "LEGACY_RECEIPT_REPLACED",
-            "旧回款登记已停用，请使用 settlement.income.create 或 "
-            "settlement.invoice.register-receipt，资金流水使用 cash_entry_id",
+            "新增一笔实际收入用 settlement.income.create，填写 income 和应收分配明细；"
+            "按发票登记已收总额用 settlement.invoice.register-receipt，cumulative_amount 为累计值。"
+            "两种办理方式都需要有效的 bank_account_id，同一笔到账只选一种。",
+            ("settlement.income.create", "settlement.invoice.register-receipt"),
         ),
         "settlement.receipt.allocate": (
             "LEGACY_RECEIPT_REPLACED",
-            "旧回款分配已停用，请使用 settlement.income.allocate 并提供 cash_entry_id",
+            "旧回款分配已停用，请使用 settlement.income.allocate 并提供 cash_entry_id 和当前版本。",
+            ("settlement.income.allocate",),
         ),
         "settlement.receipt.reverse": (
             "BUSINESS_OPERATION_UNAVAILABLE",
             "当前尚无回款冲销业务能力",
+            (),
         ),
         "settlement.allocation.reverse": (
             "BUSINESS_OPERATION_UNAVAILABLE",
             "当前尚无分配冲销业务能力",
+            (),
         ),
     }
     return tuple(
@@ -275,8 +294,9 @@ def legacy_operations():
             confirmation_mode="session",
             reason_code=code,
             reason=reason,
+            replacement_commands=targets,
         )
-        for command, (code, reason) in replacements.items()
+        for command, (code, reason, targets) in replacements.items()
     )
 
 

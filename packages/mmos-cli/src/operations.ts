@@ -1,11 +1,11 @@
-import { commandSpec, invocationPayload, type Parsed } from './commands.js';
+import { commandSpec, disabledHint, invocationPayload, type Parsed } from './commands.js';
 import type { Session } from './auth/session.js';
 import { CliError, type Envelope } from './runtime/output.js';
 
 const base = '/api/v1/assistant';
 export function requireEnabled(commandId: string): void {
   const spec = commandSpec(commandId);
-  if (spec.availability === 'not_enabled') throw new CliError('COMMAND_NOT_ENABLED', 5, `${spec.reason_code}: ${spec.reason}`);
+  if (spec.availability === 'not_enabled') throw new CliError('COMMAND_NOT_ENABLED', 5, disabledHint(spec));
 }
 export function requireConfirmation(commandId: string): void {
   requireEnabled(commandId);

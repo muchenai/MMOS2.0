@@ -346,15 +346,20 @@ def application_snapshots_current(
     )
 
 
+def validate_zero_application(application, members):
+    if application.total_amount != 0:
+        raise HttpError(409, "仅零金额申请可确认无需开票")
+    validate_application_targets(application, members)
+
+
 def validate_application_targets(application, members):
     if application.status != "SUBMITTED" or not members or application.invoices.exists():
         raise HttpError(409, "申请已处理，请刷新后重试")
-    customer = Customer.objects.select_for_update().get(pk=application.customer_id)
     if application.total_amount > 0:
         from .billing_application_company import require_confirmed_company
 
         require_confirmed_company(application)
-    if not application_snapshots_current(application, members, customer):
+    if not application_snapshots_current(application, members, application.customer):
         raise HttpError(409, "申请金额或验收来源已变化，请反馈开票问题，由 PMO 核对后重新安排")
 
 
@@ -391,9 +396,7 @@ def application_out(actor, application, *, finance=False, project_read=False):
 
     value = {
         **confirmed_values(application),
-        "company_confirmed": bool(
-            application.company_confirmed_at and application.company_confirmed_by_id
-        ),
+        "company_confirmed": application.company_confirmed,
         "company_confirmed_at": application.company_confirmed_at,
         "company_confirmed_by_id": application.company_confirmed_by_id,
         "company_confirmed_by_name": user_display_names([application.company_confirmed_by_id]).get(
@@ -886,9 +889,7 @@ def billing_application_action(actor, application_id, data, *, action):
 
         from .acceptance_billing import _complete_zero_request
 
-        validate_application_targets(application, members)
-        if application.total_amount != 0:
-            raise HttpError(409, "仅零金额申请可确认无需开票")
+        validate_zero_application(application, members)
         for member in members:
             require_finance_fields(
                 actor,

@@ -34,10 +34,10 @@ def project_approval_controls(controls, mapping):
         if control["id"] in wanted:
             visit(control)
         elif control["id"] in mapping.container_widget_ids:
-            if control.get("type") != "mutableGroup":
+            if control.get("type") not in {"mutableGroup", "workGroup"}:
                 raise ValueError("approval_controls_invalid")
             visit(control.get("value"))
-        elif control.get("type") == "mutableGroup":
-            # 复制模板或未列举的引用多维表格容器也只投影白名单控件，不泄露兄弟字段。
+        elif control.get("type") in {"mutableGroup", "workGroup"}:
+            # 复制模板或未列举的引用多维表格/加班组容器也只投影白名单控件，不泄露兄弟字段。
             visit(control.get("value"))
     return tuple(selected)

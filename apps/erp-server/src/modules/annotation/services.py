@@ -2094,6 +2094,9 @@ def cli_sensitive_execute(actor, command_id, params, *, key, prepared):
 
 
 def cli_sensitive_result(actor, command_id, reference):
+    # 旧回执引用验收组，而不是同号的单张验收。这里只读，不注册旧写入口。
+    if command_id == "acceptance.group.approve":
+        return acceptance_group_detail(actor, reference["id"])
     adapter = _cli_extension_adapter(command_id, "SENSITIVE_IDS")
     if adapter is not None:
         return adapter.sensitive_result(actor, command_id, reference)

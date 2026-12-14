@@ -88,7 +88,9 @@ Session 确认不证明真人在场。确认只记录计划状态，执行是独
 - [ ] 旧 receipt create/allocate 显示替代入口，receipt.reverse/allocation.reverse 显示业务未提供，执行入口拒绝。
 - [ ] 桌面与手机可完整阅读并确认，退出失败保留实际错误，401 清理前端身份。
 
-## M3 逐命令状态
+## M3 逐命令状态（2026-11-13 历史快照）
+
+以下表格及数量记录当时的 M3 验收，不是当前的可执行清单。表中的四个旧直接开票／零额办结入口现已停用：正金额通过 PMO 开票申请、财务确认公司及 `billing-application.invoice.create` 登记；全零申请通过 `finance.billing-application.complete-zero` 办结。操作前以当前包的 `mmos-cli schema --replacements` 和目标命令的 schema 为准。
 
 数据核对源为 `contracts/cli/manifest.json`。每行 scope 为独立授权项，仍需员工真实领域权限及当前对象可见性。available 表示已登记接入。所有 session 命令默认 TTL 五分钟，执行前重新授权、检查版本和领域关联事实。下表证据路径相对于 `apps/erp-server/tests/`，参数化节点的具体 command/action/decision 在括号标明。
 

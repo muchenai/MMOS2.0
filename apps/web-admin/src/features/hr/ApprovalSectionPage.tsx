@@ -47,7 +47,7 @@ export function ApprovalSectionPage({ path, directory, navigate }: {
   if (!resolvedItem) return <PageState state="forbidden" />;
   if (resolvedItem.category === 'OUTING_REQUEST') return <OutingApprovalPage />;
   if (resolvedItem.can_read_records && resolvedItem.records_query_type) {
-    return <ApprovalListPage title={resolvedItem.name} description={recordsLabels.SUPPORTED}
+    return <ApprovalListPage key={resolvedItem.records_query_type} title={resolvedItem.name} description={recordsLabels.SUPPORTED}
       approvalType={resolvedItem.records_query_type} navigate={navigate} />;
   }
   return <EntityListPage title={resolvedItem.name} showHeader={false}>

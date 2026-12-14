@@ -21,6 +21,7 @@ import { OnboardingContractStatus, PersonnelStage } from "../hr/PersonnelStatus"
 import { HistoricalPersonCheck } from "../hr/HistoricalPersonCheck";
 import { PeopleMaintenanceModal } from "../hr/PeopleMaintenanceModal";
 import { employmentTypeLabel } from "../hr/employmentTypeLabels";
+import { formatOnDutyDays } from "../hr/onDutyDays";
 import { hrApi } from "../hr/api";
 import { canReadPersonDetail } from "../hr/permissions";
 import { canPreviewLinks, canReadLinks } from '../person-links/permissions';
@@ -334,12 +335,27 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
     hasExplicitUrl: (params) => params.has("search") || params.get("identity_links") === "1",
     readFromUrl: (params) => {
       const isIdentityLinks = params.get("identity_links") === "1";
+      const urlSearch = params.get("search") ?? "";
+      const explicitStatus = params.get("employment_status");
+      const validExplicitStatus =
+        explicitStatus === "PENDING_ONBOARDING" ||
+        explicitStatus === "EMPLOYED" ||
+        explicitStatus === "LEAVING" ||
+        explicitStatus === "LEFT"
+          ? explicitStatus
+          : undefined;
+      const hasSearch = Boolean(urlSearch.trim());
+      const nextPeopleFilters: PeopleFilters = validExplicitStatus
+        ? { employment_status: validExplicitStatus }
+        : !isIdentityLinks && !hasSearch && capabilities.permissions_mode === "GRANULAR"
+          ? { employment_status: "EMPLOYED" }
+          : {};
       return {
-        search: params.get("search") ?? "",
+        search: urlSearch,
         page: 1,
         identityMode: isIdentityLinks,
         linkFilters: { login_state: "", hr_state: "" },
-        peopleFilters: !isIdentityLinks && capabilities.permissions_mode === "GRANULAR" ? { employment_status: "EMPLOYED" } : {},
+        peopleFilters: nextPeopleFilters,
       };
     },
     writeToUrl: () => {},
@@ -608,14 +624,26 @@ function LoadedMasterDataPage({
   const [historicalCheck, setHistoricalCheck] = useState(false);
   const [maintenanceOpen, setMaintenanceOpen] = useState(false);
   const sourceSync = useMutation(state.deny);
+  const reloadRef = useRef(state.reload);
+  useEffect(() => {
+    reloadRef.current = state.reload;
+  }, [state.reload]);
   const [sourceSyncResult, setSourceSyncResult] = useState<Schema["PersonnelSourceBatchSyncOut"]>();
   const [sourceSyncJobId, setSourceSyncJobId] = useState<number | null>(null);
   const [sourceSyncPollError, setSourceSyncPollError] = useState<string>();
   useEffect(() => {
     if (sourceSyncJobId === null) return;
     let cancelled = false;
+    let attempts = 0;
+    const maxAttempts = 200;
     const controller = new AbortController();
     const poll = async () => {
+      attempts += 1;
+      if (attempts > maxAttempts) {
+        setSourceSyncJobId(null);
+        setSourceSyncPollError("人员同步等待超时，请稍后手动刷新列表确认结果");
+        return;
+      }
       try {
         const status = await hrApi.peopleFeishuSourceSyncStatus(sourceSyncJobId, controller.signal);
         if (cancelled) return;
@@ -623,7 +651,7 @@ function LoadedMasterDataPage({
         if (status.state === "completed") {
           setSourceSyncJobId(null);
           void message.success?.(`已同步 ${status.synced} 名人员的飞书资料`);
-          state.reload();
+          reloadRef.current();
         } else if (status.state === "failed" || status.state === "unconfigured") {
           setSourceSyncJobId(null);
           setSourceSyncPollError(status.error_message || "飞书人员来源同步失败，请稍后重试");
@@ -641,7 +669,7 @@ function LoadedMasterDataPage({
       controller.abort();
       window.clearInterval(timer);
     };
-  }, [sourceSyncJobId, message, state]);
+  }, [sourceSyncJobId, message]);
   const standardPeople = kind === "people" && capabilities.permissions_mode === "GRANULAR" && !identityMode;
   const title = kind === "people" ? "人员" : "客户";
   const can = (code: string) => hasBusinessAccess(capabilities, `hr.${code}`);
@@ -918,13 +946,13 @@ function LoadedMasterDataPage({
                 { title: "直属经理", dataIndex: "managerName", render: (value: string | null | undefined) => value ?? "—" },
                 ...(!standardPeople ? [
                   { title: "入职日期", dataIndex: "hireDate", render: (value: string | null | undefined) => value ?? "—" },
-                  { title: "在岗时长", dataIndex: "onDutyDays", render: (value: number | null | undefined) => value == null ? "待核实" : `${value} 天` },
+                  { title: "在岗时长", dataIndex: "onDutyDays", render: (value: number | null | undefined, row: Row) => formatOnDutyDays(value, row.employmentStatus, row.hireDate) },
                 ] : []),
                 { title: "在职状态", dataIndex: "employmentStatus", render: (value: Row["employmentStatus"]) => value ? <EnumTag domain="employment" value={value} /> : "待确认" },
                 ...(standardPeople ? [
                   { title: "人员阶段", render: (_: unknown, row: Row) => <PersonnelStage value={row.personnelStage} /> },
                   { title: "入职日期", dataIndex: "hireDate", render: (value: string | null | undefined) => value ?? "—" },
-                  { title: "在岗时长", dataIndex: "onDutyDays", render: (value: number | null | undefined) => value == null ? "待核实" : `${value} 天` },
+                  { title: "在岗时长", dataIndex: "onDutyDays", render: (value: number | null | undefined, row: Row) => formatOnDutyDays(value, row.employmentStatus, row.hireDate) },
                   { title: "入职异常", render: (_: unknown, row: Row) => <OnboardingContractStatus value={row.onboardingContractStatus} /> },
                 ] : []),
               ]

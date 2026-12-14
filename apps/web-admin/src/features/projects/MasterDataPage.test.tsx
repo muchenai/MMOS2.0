@@ -639,9 +639,11 @@ it("persists people filters per account, supports explicit URL override, clears 
   );
   await screen.findByText("持久化员工");
   expect(screen.getByRole("searchbox", { name: "搜索人员" })).toHaveValue("URL-OVERRIDE");
+  expect(screen.getByRole("tab", { name: "全部" })).toHaveAttribute("aria-selected", "true");
   expect(get).toHaveBeenLastCalledWith("/api/v1/hr/people", expect.objectContaining({
     params: { query: expect.objectContaining({ search: "URL-OVERRIDE", offset: 0 }) },
   }));
+  expect(get.mock.calls.at(-1)?.[1]?.params?.query?.employment_status).toBeUndefined();
   fireEvent.click(screen.getByRole("button", { name: /重\s*置/ }));
   await waitFor(() => expect(screen.getByRole("searchbox", { name: "搜索人员" })).toHaveValue(""));
   expect(screen.getByRole("tab", { name: "在职" })).toHaveAttribute("aria-selected", "true");

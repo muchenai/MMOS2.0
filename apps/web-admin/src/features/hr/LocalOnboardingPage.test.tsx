@@ -11,7 +11,7 @@ beforeEach(() => {
   clearAllPersistedPageStates();
 });
 
-vi.mock("./api", () => ({ hrApi: { localOnboardingAccounts: vi.fn(), localOnboardingAccountsPage: vi.fn(), simulateLocalContractLaunch: vi.fn(),
+vi.mock("./api", () => ({ hrApi: { localOnboardingAccount: vi.fn(), localOnboardingAccounts: vi.fn(), localOnboardingAccountsPage: vi.fn(), simulateLocalContractLaunch: vi.fn(),
   localTrainingCandidates: vi.fn(), simulateLocalOnboardingAccount: vi.fn(), localRegistrationOptions: vi.fn(),
   retryFormalRegistration: vi.fn(), requestCompanyAccount: vi.fn(), onboardingPreparation: vi.fn(), saveOnboardingPreparation: vi.fn(), onboardingPreparationOptions: vi.fn(),
   recheckOnboardingAnomaly: vi.fn(), resolveOnboardingAnomaly: vi.fn() } }));
@@ -763,7 +763,46 @@ it("keeps sticky right-fixed 操作 header stacked above scrolling headers in lo
     expect(Number(getComputedStyle(actionHeader).zIndex)).toBe(4);
     expect(Number(getComputedStyle(nameHeader).zIndex)).toBe(3);
     expect(Number(getComputedStyle(actionHeader).zIndex)).toBeGreaterThan(Number(getComputedStyle(nameHeader).zIndex));
+    expect(container.querySelector(".erp-sticky-list")).not.toBeNull();
   } finally {
     style.remove();
   }
+});
+
+it("reloads off-page fallback onboarding record after modal action when opened via initialId", async () => {
+  const pageRow: LocalOnboardingRow = {
+    id: 1, recruitment_number: "PAGE1-1", person_name: "首页新人", employee_no: null,
+    project: null, training_passed_date: null, hiring_confirmed: false,
+    registration_completed: false, account: { status: "pending" }, contract_status: "unknown",
+    contract_launch: { status: "pending", task_id: null, missing: [] },
+    registration_blockers: [], recruitment_link_verified: true, training_account_followup_required: false,
+    can_manage: true, can_simulate: false,
+  };
+  const offPageInitial: LocalOnboardingRow = {
+    ...pageRow,
+    id: 999,
+    recruitment_number: "OFFPAGE-999",
+    person_name: "跨页直达新人",
+    hiring_confirmed: true,
+    account: { status: "activated" },
+    contract_launch: { status: "pending", task_id: null, missing: [] },
+    can_simulate: true,
+  };
+  const offPageUpdated: LocalOnboardingRow = {
+    ...offPageInitial,
+    contract_launch: { status: "launched", task_id: "offpage-task-999", missing: [] },
+  };
+  vi.mocked(hrApi.localOnboardingAccountsPage).mockReset().mockResolvedValue(pageOf([pageRow]));
+  const loadOne = vi.mocked(hrApi.localOnboardingAccounts).mockReset()
+    .mockResolvedValueOnce([offPageInitial])
+    .mockResolvedValueOnce([offPageUpdated]);
+  vi.mocked(hrApi.simulateLocalContractLaunch).mockResolvedValue({ status: "launched", task_id: "offpage-task-999", missing: [] });
+
+  render(<LocalOnboardingPage initialId={999} />);
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(await dialog.findByText("入职办理 · OFFPAGE-999")).toBeInTheDocument();
+  fireEvent.click(dialog.getByRole("button", { name: "模拟发起签约" }));
+
+  await waitFor(() => expect(loadOne).toHaveBeenCalledTimes(2));
+  expect(await dialog.findByText("offpage-task-999")).toBeInTheDocument();
 });

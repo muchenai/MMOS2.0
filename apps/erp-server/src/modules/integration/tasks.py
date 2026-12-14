@@ -324,7 +324,7 @@ def archive_part_time_attachment_task(record_id, attachment_id, *, generation, v
     )
 
 
-@shared_task(max_retries=0, acks_late=True, reject_on_worker_lost=True)
+@shared_task(max_retries=0, acks_late=True, reject_on_worker_lost=True, rate_limit="5/s")
 def read_monthly_personal_attendance_task(pk):
     return services.read_monthly_personal_attendance(pk)
 

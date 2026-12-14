@@ -69,7 +69,10 @@ def _find_controls(controls, widget_id, *, container_widget_ids=()):
     for control in controls:
         if not isinstance(control, dict):
             continue
-        if control.get("id") in container_widget_ids or control.get("type") == "mutableGroup":
+        if control.get("id") in container_widget_ids or control.get("type") in {
+            "mutableGroup",
+            "workGroup",
+        }:
             scan(control.get("value"))
     return found
 
@@ -148,8 +151,11 @@ def _subject_with_reason(detail, mapping):
     if (isinstance(ids, list) and len(ids) > 1) or (isinstance(users, list) and len(users) > 1):
         return None, None, "subject_ambiguous", control
     if not ids:
-        if mapping.subject_fallback:
-            # 非必填的人员控件为空时按声明回退发起人；多选仍保留未关联状态。
+        has_user_values = isinstance(users, list) and any(
+            isinstance(item, str) and item.strip() for item in users
+        )
+        if mapping.subject_fallback and not has_user_values:
+            # 非必填的人员控件为空时按声明回退发起人；多选或仅填显示名缺 open_id 不回退发起人。
             return (
                 detail.initiator_open_id or None,
                 None,
@@ -350,6 +356,7 @@ def enrich_approval_display(
     _payload=None,
     _expected_receipt=None,
     _force=False,
+    _raise_on_error=False,
 ):
     with transaction.atomic():
         event = current_event(event_id, lock=True, include_outing=_expected_receipt is None)
@@ -561,8 +568,8 @@ def enrich_approval_display(
             projection.save(
                 update_fields=["status", "error_code", "attempt_count", "lease_until", "updated_at"]
             )
-        if exc.retryable and projection.attempt_count < 4:
-            raise ApprovalReadError(projection.error_code, retryable=True) from None
+        if (exc.retryable and projection.attempt_count < 4) or _raise_on_error:
+            raise ApprovalReadError(projection.error_code, retryable=exc.retryable) from None
         return None
 
 

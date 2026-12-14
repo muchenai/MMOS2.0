@@ -932,3 +932,28 @@ it('opens the historical contract add modal on LAN HTTP without crypto.randomUUI
     vi.unstubAllGlobals();
   }
 });
+
+it('applies erp-sticky-list and supports single-sided signed date filter on onboarding contracts', async () => {
+  get.mockResolvedValue({
+    data: { items: [], total: 0, page: 1, page_size: 20, filter_options: { contract_types: [] } },
+    response: new Response(),
+  });
+  const { container } = render(<AppProviders><OnboardingContracts navigate={vi.fn()} /></AppProviders>);
+  await waitFor(() => expect(get).toHaveBeenCalledWith('/api/v1/hr/onboarding-contract-samples/page', expect.any(Object)));
+  expect(container.querySelector('.erp-sticky-list')).not.toBeNull();
+  const startInput = screen.getByPlaceholderText('签署日期起');
+  fireEvent.mouseDown(startInput);
+  fireEvent.change(startInput, { target: { value: '2026-12-01' } });
+  fireEvent.keyDown(startInput, { key: 'Enter', code: 'Enter' });
+  fireEvent.blur(startInput);
+  const endInput = screen.getByPlaceholderText('签署日期止');
+  fireEvent.keyDown(endInput, { key: 'Enter', code: 'Enter' });
+  fireEvent.blur(endInput);
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(
+    '/api/v1/hr/onboarding-contract-samples/page',
+    expect.objectContaining({
+      params: { query: expect.objectContaining({ signed_from: '2026-12-01' }) },
+    }),
+  ));
+  expect(get.mock.calls.at(-1)?.[1]?.params?.query?.signed_to).toBeUndefined();
+});

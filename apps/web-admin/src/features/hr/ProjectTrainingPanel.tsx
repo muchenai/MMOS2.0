@@ -227,6 +227,7 @@ export function ProjectTrainingPanel({
   });
 
   function onDayChange(day: number, next: DaySelectValue) {
+    mutation.reset();
     if (next === "passed") {
       setConfirmingDay(day);
     } else if (next === "eliminated") {
@@ -373,7 +374,10 @@ export function ProjectTrainingPanel({
               danger
               size="small"
               disabled={mutation.pending}
-              onClick={() => setEliminatingDay(0)}
+              onClick={() => {
+                mutation.reset();
+                setEliminatingDay(0);
+              }}
             >
               直接评定淘汰
             </Button>
@@ -428,7 +432,11 @@ export function ProjectTrainingPanel({
           day={confirmingDay}
           pending={mutation.pending}
           error={mutation.error}
-          onCancel={() => setConfirmingDay(undefined)}
+          onCancel={() => {
+            if (mutation.pending) return;
+            mutation.reset();
+            setConfirmingDay(undefined);
+          }}
           onConfirm={() => submit("passed", undefined, confirmingDay)}
         />
       )}
@@ -438,7 +446,11 @@ export function ProjectTrainingPanel({
           lockedDays={training.locked_days}
           pending={mutation.pending}
           error={mutation.error}
-          onCancel={() => setEliminatingDay(undefined)}
+          onCancel={() => {
+            if (mutation.pending) return;
+            mutation.reset();
+            setEliminatingDay(undefined);
+          }}
           onConfirm={(days) =>
             submit("eliminated", days, eliminatingDay > 0 ? eliminatingDay : undefined)
           }

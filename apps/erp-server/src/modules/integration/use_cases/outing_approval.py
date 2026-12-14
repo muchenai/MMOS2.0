@@ -181,22 +181,53 @@ def _records(people, full, *, latest_ids=None):
     )
 
 
-def _record(row, can_retry, *, detail=False):
+def _record(row, can_retry, *, detail=False, can_rematch=False):
+    from .approval_display_metadata import UNMATCHED_REASONS
+
     local = row.config.app_id == LOCAL_APP
     readable = local or row.readable
+    unmatched_read = not local and not readable and row.status == "READ"
     form = row.outing_fields if readable and row.status in {"READ", "LOCAL_RECORDED"} else {}
+    unmatched_code = None
+    subject_ref_name = None
+    subject_ref_employee_no = None
+    if unmatched_read:
+        raw_code = row.unmatched_reason_code or ""
+        if not raw_code:
+            if row.error_code == "approval_subject_missing":
+                raw_code = "subject_missing"
+            elif row.error_code == "approval_subject_ambiguous":
+                raw_code = "subject_ambiguous"
+            elif row.person_mapping_id is None:
+                raw_code = "feishu_mapping_missing"
+        if raw_code in UNMATCHED_REASONS:
+            unmatched_code = raw_code
+        subject_ref_name = row.subject_ref_name or None
+        subject_ref_employee_no = row.subject_ref_employee_no or None
+    feishu_status = (
+        form.get("feishu_status")
+        if readable
+        else ((row.outing_fields or {}).get("feishu_status") if unmatched_read else None)
+    )
     result = dict(
         id=row.pk,
         source="LOCAL_TEST" if local else "FEISHU",
         status=row.status,
-        feishu_status=form.get("feishu_status"),
-        serial_number=row.serial_number if readable else None,
+        feishu_status=feishu_status,
+        serial_number=row.serial_number if (readable or unmatched_read) else None,
         applicant=row.person_mapping.person.name if readable else None,
+        subject_ref_name=subject_ref_name,
+        subject_ref_employee_no=subject_ref_employee_no,
+        unmatched_reason_code=unmatched_code,
+        unmatched_reason=UNMATCHED_REASONS.get(unmatched_code) if unmatched_code else None,
         updated_at=row.updated_at,
         start_at=form.get("start_at"),
         end_at=form.get("end_at"),
         duration_hours=form.get("duration_hours"),
         can_retry=can_retry and not local and row.status == "FAILED",
+        can_rematch=bool(
+            can_rematch and not local and not readable and row.status in {"READ", "FAILED"}
+        ),
     )
     if detail:
         result["form"] = form or None
@@ -336,8 +367,14 @@ def _outing_page(
             rows = rows.filter(start_day__lte=occurred_to.isoformat())
     q = (q or "").strip()
     if q:
-        q_filter = Q(serial_number__icontains=q) | Q(person_mapping__person__name__icontains=q)
-        rows = rows.filter(q_filter).filter(Q(readable=True) | Q(config__app_id=LOCAL_APP))
+        q_filter = (
+            Q(serial_number__icontains=q)
+            | Q(person_mapping__person__name__icontains=q)
+            | Q(subject_ref_name__icontains=q)
+        )
+        rows = rows.filter(q_filter).filter(
+            Q(readable=True) | Q(config__app_id=LOCAL_APP) | Q(status="READ")
+        )
     readiness = _feishu_readiness()
     config = readiness == "READY"
     # Only full-scope HR may learn about yet-unbound receipts.
@@ -375,24 +412,33 @@ def _outing_page(
     )
     from .attendance_approval_reads import approval_history_progress, can_backfill_approval_type
 
-    raw_progress = approval_history_progress(OUTING_CODE) if full else None
-    history_state = (
-        raw_progress["state"] if raw_progress and raw_progress["state"] != "NOT_READ" else None
-    )
-    history_progress = raw_progress if history_state is not None else None
+    raw_progress = approval_history_progress(OUTING_CODE)
+    if full:
+        history_state = raw_progress["state"] if raw_progress["state"] != "NOT_READ" else None
+        history_progress = raw_progress if history_state is not None else None
+        read_failures = raw_progress["failed_count"]
+        pending_reads = raw_progress["pending_count"]
+        feishu_pending = pending or raw_progress["pending_count"] > 0
+    else:
+        # 非全范围用户不暴露全公司补读数字，但保留同步进行中状态以便触发自动轮询刷新。
+        history_state = "READING" if raw_progress["state"] == "READING" else None
+        history_progress = None
+        read_failures = 0
+        pending_reads = 0
+        feishu_pending = False
     return dict(
-        items=[_record(row, can_retry) for row in rows[offset : offset + limit]],
+        items=[_record(row, can_retry, can_rematch=full) for row in rows[offset : offset + limit]],
         count=rows.count(),
         feishu_configured=config,
         feishu_readiness=readiness,
         official_submission_enabled=config and settings.FEISHU_OUTING_SUBMIT_ENABLED,
         observation_enabled=config and settings.FEISHU_APPROVAL_WEBSOCKET_ENABLED,
-        feishu_pending_reads=pending or bool(raw_progress and raw_progress["pending_count"] > 0),
+        feishu_pending_reads=feishu_pending,
         history_read_state=history_state,
         history_progress=history_progress,
         can_backfill=can_backfill_approval_type(actor, "OUTING_REQUEST"),
-        read_failures=raw_progress["failed_count"] if raw_progress else 0,
-        pending_reads=raw_progress["pending_count"] if raw_progress else 0,
+        read_failures=read_failures,
+        pending_reads=pending_reads,
         local_status=local_status,
     )
 
@@ -406,7 +452,54 @@ def outing_detail(actor, record_id):
         row = _records(people, full).filter(pk=record_id).first()
         if not row:
             raise Http404
-        return _record(row, can_retry, detail=True)
+        return _record(row, can_retry, detail=True, can_rematch=full)
+
+
+def rematch_outing_approval(actor, record_id, *, client=None, contact_client=None):
+    """对可见的飞书外出审批执行一次严格重读与重匹配（绝不按姓名自动绑定），并记录审计日志。"""
+    from modules.audit.services import record_business_operation
+
+    from ..feishu.approval_client import ApprovalReadError
+    from .approval_display_metadata import enrich_approval_display
+
+    people, full = _scope(actor)
+    row = _records(people, full).exclude(config__app_id=LOCAL_APP).filter(pk=record_id).first()
+    if not row or not row.source_event_id:
+        raise Http404
+    try:
+        enrich_approval_display(
+            row.source_event_id,
+            client=client,
+            contact_client=contact_client,
+            _force=True,
+            _raise_on_error=True,
+        )
+    except ApprovalReadError as exc:
+        if exc.code == "approval_read_not_configured":
+            raise HttpError(409, "当前环境未配置可用的飞书审批读取应用或同步开关已关闭") from None
+        if exc.code == "approval_read_rejected":
+            raise HttpError(503, "飞书审批读取权限被拒绝，请检查应用权限配置。") from None
+        if exc.code in {"approval_detail_invalid", "approval_display_invalid"}:
+            raise HttpError(503, "飞书外出审批详情格式异常，暂无法完成解析。") from None
+        raise HttpError(
+            503,
+            "飞书接口暂时限流或不可用，请稍后重试。"
+            if exc.retryable
+            else "飞书外出审批详情读取失败，请检查权限或稍后重试。",
+        ) from None
+    detail = outing_detail(actor, record_id)
+    record_business_operation(
+        actor=actor,
+        action="outing_approval.rematched",
+        object_type="approval_display_metadata",
+        object_id=row.pk,
+        after={
+            "instance_code": row.instance_code,
+            "matched": detail["applicant"] is not None,
+            "unmatched_reason_code": detail["unmatched_reason_code"] or "",
+        },
+    )
+    return detail
 
 
 def retry_outing_read(actor, record_id):
