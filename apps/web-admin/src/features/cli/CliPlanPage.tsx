@@ -5,6 +5,7 @@ import type { components } from '@mmos/api-client';
 import { erpApi } from '../../shared/api/client';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { spaLinkProps } from '../../shared/navigation/spaLink';
+import { CliRequestError, cliFailureDetail, type CliFailureDetail } from './presentation';
 
 type Plan = NonNullable<components['schemas']['CliEnvelope_dict_']['data']>;
 const labels: Record<string, string> = {
@@ -63,8 +64,84 @@ const labels: Record<string, string> = {
   start_at: '开始时间', end_at: '结束时间', label: '成本标签', manager_id: '直属上级 ID',
   taxpayer_id_updated: '是否更新税号', bank_account_updated: '是否更新银行账号',
   account_number_updated: '是否更新账户号码',
+  preview_token: '预览校验令牌', token_digest: '令牌摘要', inheritance_token: '继承校验令牌',
 };
-function Facts({ value }: { value: unknown }) {
+
+const LONG_TEXT_THRESHOLD = 120;
+const TOKEN_COLLAPSE_THRESHOLD = 48;
+
+function isTokenField(fieldKey?: string): boolean {
+  return Boolean(fieldKey && (fieldKey === 'preview_token' || fieldKey.endsWith('_token')));
+}
+
+function summarizeLongText(text: string, token: boolean): string {
+  if (token && text.length > 64) {
+    return `${text.slice(0, 32)}…${text.slice(-16)}`;
+  }
+  return `${text.slice(0, 88)}…`;
+}
+
+function CollapsibleFactText({ text, fieldKey }: { text: string; fieldKey?: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const token = isTokenField(fieldKey);
+  const shouldCollapse = text.length > LONG_TEXT_THRESHOLD || (token && text.length > TOKEN_COLLAPSE_THRESHOLD);
+
+  if (!shouldCollapse) {
+    return <span style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{text}</span>;
+  }
+
+  return (
+    <div style={{ minWidth: 0, maxWidth: '100%' }}>
+      <Space size={[8, 4]} wrap align="baseline">
+        {!expanded && (
+          token ? (
+            <Typography.Text code style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
+              {summarizeLongText(text, true)}
+            </Typography.Text>
+          ) : (
+            <span style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+              {summarizeLongText(text, false)}
+            </span>
+          )
+        )}
+        <Typography.Text type="secondary" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
+          共 {text.length} 字符
+        </Typography.Text>
+        <Button
+          type="link"
+          size="small"
+          aria-expanded={expanded}
+          style={{ paddingInline: 0, height: 'auto' }}
+          onClick={() => setExpanded(value => !value)}
+        >
+          {expanded ? '收起' : '展开'}
+        </Button>
+      </Space>
+      {expanded && (
+        <div
+          style={{
+            maxHeight: 240,
+            overflowY: 'auto',
+            marginTop: 6,
+            padding: '8px 10px',
+            borderRadius: 6,
+            background: 'var(--mmos-subtle, #f5f5f5)',
+            border: '1px solid var(--mmos-divider, #e5e7eb)',
+            fontFamily: token ? 'monospace' : undefined,
+            fontSize: token ? 12 : undefined,
+            whiteSpace: 'pre-wrap',
+            overflowWrap: 'anywhere',
+            wordBreak: 'break-word',
+          }}
+        >
+          {text}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Facts({ value, fieldKey }: { value: unknown; fieldKey?: string }) {
   if (value === null || value === undefined) return <span>—</span>;
   if (Array.isArray(value)) {
     if (value.length === 0) return <span>—</span>;
@@ -86,11 +163,11 @@ function Facts({ value }: { value: unknown }) {
   if (typeof value === 'object') return (
     <div style={{ overflowX: 'auto' }}>
       <Descriptions column={1} size="small" bordered items={Object.entries(value).map(([key, item]) => ({
-        key, label: labels[key] ? `${labels[key]} (${key})` : key, children: <Facts value={item} />,
+        key, label: labels[key] ? `${labels[key]} (${key})` : key, children: <Facts value={item} fieldKey={key} />,
       }))} />
     </div>
   );
-  return <span style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{String(value)}</span>;
+  return <CollapsibleFactText text={String(value)} fieldKey={fieldKey} />;
 }
 export function CliPlanPage(props: { planId: string; navigate?: (path: string) => void }) {
   return <CliPlanPageContent key={props.planId} {...props} />;
@@ -98,7 +175,7 @@ export function CliPlanPage(props: { planId: string; navigate?: (path: string) =
 function CliPlanPageContent({ planId, navigate }: { planId: string; navigate?: (path: string) => void }) {
   const valid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(planId);
   const [plan, setPlan] = useState<Plan>();
-  const [error, setError] = useState('');
+  const [error, setError] = useState<CliFailureDetail | null>(null);
   const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -110,9 +187,18 @@ function CliPlanPageContent({ planId, navigate }: { planId: string; navigate?: (
       params: { path: { plan_id: planId } }, signal: controller.signal,
     }).then(({ data, error: failure, response }) => {
       if (controller.signal.aborted) return;
-      if (!response.ok || !data?.ok || !data.data) throw new Error(JSON.stringify(failure ?? data));
-      setPlan(data.data); setError(''); setChecked(false);
-    }).catch(cause => { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : '请求未完成，请稍后重试'); });
+      if (!response.ok || !data?.ok || !data.data) {
+        const detail = cliFailureDetail(failure ?? data, response);
+        throw new CliRequestError(detail.message, detail.requestId);
+      }
+      setPlan(data.data); setError(null); setChecked(false);
+    }).catch(cause => {
+      if (!controller.signal.aborted) {
+        setError(cause instanceof CliRequestError
+          ? { message: cause.message, requestId: cause.requestId }
+          : { message: '请求未完成，请稍后重试' });
+      }
+    });
     return () => controller.abort();
   }, [planId, valid, retry]);
   useEffect(() => {
@@ -128,9 +214,16 @@ function CliPlanPageContent({ planId, navigate }: { planId: string; navigate?: (
       const { data, error: failure, response } = await erpApi.POST('/api/v1/assistant/plans/{plan_id}/confirmation', {
         params: { path: { plan_id: planId } }, body: {},
       });
-      if (!response.ok || !data?.ok || !data.data) throw new Error(JSON.stringify(failure ?? data));
+      if (!response.ok || !data?.ok || !data.data) {
+        const detail = cliFailureDetail(failure ?? data, response);
+        throw new CliRequestError(detail.message, detail.requestId);
+      }
       setPlan(data.data); setChecked(false);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : '请求未完成，请稍后重试'); }
+    } catch (cause) {
+      setError(cause instanceof CliRequestError
+        ? { message: cause.message, requestId: cause.requestId }
+        : { message: '请求未完成，请稍后重试' });
+    }
     finally { setBusy(false); }
   }
   return <ObjectDetailPage
@@ -142,8 +235,16 @@ function CliPlanPageContent({ planId, navigate }: { planId: string; navigate?: (
     <Card>
       <Space orientation="vertical" size={16} style={{ width: '100%', minWidth: 0 }}>
         {!valid ? <Alert type="error" title="计划链接无效，请从 CLI 重新获取。" /> : <>
-          {error && <Alert type="error" title="请求未完成，请重新读取核实状态。" description={<div style={{ overflowWrap: 'anywhere' }}>{error}</div>}
-            action={<Button disabled={busy} onClick={() => { setPlan(undefined); setChecked(false); setRetry(value => value + 1); }}>重新读取</Button>} />}
+          {error && <Alert
+            type="error"
+            title={error.message}
+            description={error.requestId ? (
+              <Typography.Text type="secondary" style={{ fontSize: 12, overflowWrap: 'anywhere' }}>
+                请求编号：{error.requestId}
+              </Typography.Text>
+            ) : undefined}
+            action={<Button disabled={busy} onClick={() => { setPlan(undefined); setError(null); setChecked(false); setRetry(value => value + 1); }}>重新读取</Button>}
+          />}
           {!plan && !error && <PageState state="loading" />}
           {plan && <>
             <Descriptions column={{ xs: 1, md: 2 }} bordered items={[

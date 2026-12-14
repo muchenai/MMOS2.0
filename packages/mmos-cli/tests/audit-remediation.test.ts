@@ -8,7 +8,7 @@ import { defaultCommandRunner, type KeyringProvider } from '../src/auth/backends
 import { WindowsDpapiBackend } from '../src/auth/backends/windows-dpapi.js';
 import { CredentialStore } from '../src/auth/credentials.js';
 import { Session } from '../src/auth/session.js';
-import { parseCommand, validateParams } from '../src/commands.js';
+import { mergePayload, parseCommand, validateParams } from '../src/commands.js';
 import { operation, reviewCommand } from '../src/operations.js';
 import type { HttpClient } from '../src/runtime/http.js';
 import { CliError } from '../src/runtime/output.js';
@@ -297,5 +297,71 @@ describe('Audit remediation: parser, schema validator, shortcuts & operations', 
       fakeSession,
     );
     expect(mapped).toBe('approval.recruitment-request.approve');
+  });
+
+  it('rejects NUL bytes in flags, validateParams, and merged JSON payloads with exit code 2', () => {
+    expect(() => parseCommand(['project', 'list', '--search', 'abc\0def'])).toThrowError(
+      expect.objectContaining({ code: 'INVALID_PARAMETER', exitCode: 2 }),
+    );
+    expect(() => validateParams('project.list', { search: 'abc\0def', limit: 2 })).toThrowError(
+      expect.objectContaining({ code: 'INVALID_PARAMETER', exitCode: 2 }),
+    );
+    expect(() =>
+      validateParams('settlement.income.create', {
+        business_date: '2026-12-14',
+        summary: 'ok',
+        income: '10.00',
+        allocations: [{ receivable_id: 1, amount: '10.00', note: 'nested\0nul' }],
+      }),
+    ).toThrowError(expect.objectContaining({ code: 'INVALID_PARAMETER', exitCode: 2 }));
+    const parsed = parseCommand(['call', 'project.list', '--data', '@payload.json']);
+    expect(() =>
+      mergePayload(parsed, JSON.parse('{"search":"abc\\u0000def","limit":2}')),
+    ).toThrowError(expect.objectContaining({ code: 'INVALID_PARAMETER', exitCode: 2 }));
+  });
+
+  it('normalizes operation plan and get confirmation_url to full HTTPS origin and rejects cross-origin', async () => {
+    const planId = '11111111-1111-1111-1111-111111111111';
+    const makeSession = (confirmationUrl: string, origin = 'https://mmostest.muchenai.com') =>
+      ({
+        http: { origin },
+        request: vi.fn(async () => ({
+          ok: true,
+          data: {
+            id: planId,
+            command_id: 'requirement.unpublish',
+            status: 'PENDING',
+            confirmation_url: confirmationUrl,
+          },
+          meta: { request_id: 'r1', contract_version: '1' },
+        })),
+      }) as unknown as Session;
+
+    const planCmd = {
+      path: ['operation', 'plan'],
+      id: 'requirement.unpublish',
+      params: { id: 1, version: 1, reason: 'test' },
+      flags: { 'command-id': 'requirement.unpublish' },
+      format: 'json',
+    };
+    const fromRelative = await operation(planCmd, makeSession(`/cli/plans/${planId}`));
+    expect(fromRelative.data).toMatchObject({
+      confirmation_url: `https://mmostest.muchenai.com/cli/plans/${planId}`,
+    });
+    expect(process.exitCode).toBe(10);
+
+    const fromHttpSameHost = await operation(
+      { path: ['operation', 'get'], params: {}, flags: { id: planId }, format: 'json' },
+      makeSession(`http://mmostest.muchenai.com/cli/plans/${planId}`),
+    );
+    expect(fromHttpSameHost.data).toMatchObject({
+      confirmation_url: `https://mmostest.muchenai.com/cli/plans/${planId}`,
+    });
+
+    process.exitCode = undefined;
+    await expect(
+      operation(planCmd, makeSession(`https://evil.example/cli/plans/${planId}`)),
+    ).rejects.toMatchObject({ code: 'ORIGIN_MISMATCH', exitCode: 6 });
+    expect(process.exitCode).toBeUndefined();
   });
 });

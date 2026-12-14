@@ -438,8 +438,29 @@ it('plans from a Chinese payload path preserving decimal strings and returns exi
   const params={business_date:'2026-11-13',summary:'中文收入',income:'9007199254740993.01'};
   await writeFile(file,JSON.stringify(params));
   const response=await invoke(context.directory,['operation','plan','--command-id','settlement.income.create','--data',`@${file}`]);
-  expect(response.code).toBe(10);expect(response.stderr).toBe('');expect(JSON.parse(response.stdout)).toEqual(responseEnvelope);
+  expect(response.code).toBe(10);expect(response.stderr).toBe('');expect(JSON.parse(response.stdout)).toEqual({
+    ...responseEnvelope,
+    data: { ...responseEnvelope.data, confirmation_url: `${context.origin}/cli/plans/${planId}` },
+  });
   expect(calls).toEqual([{path:'/api/v1/assistant/plans',body:{command_id:'settlement.income.create',operation_revision:'1',params}}]);
+});
+it('blocks @json payload containing NUL bytes before calling the server', async () => {
+  const calls: string[] = [];
+  const context = await setup((request, response) => {
+    calls.push(request.url!);
+    json(response, result({ items: [] }));
+  });
+  await context.store.save({ origin: context.origin, instance_id: 'instance', tokens: tokens() });
+  const file = join(context.directory, 'nul-search.json');
+  await writeFile(file, '{"search":"abc\\u0000def","limit":2}');
+  const response = await invoke(context.directory, ['call', 'project.list', '--data', `@${file}`]);
+  expect(response.code).toBe(2);
+  expect(response.stderr).toBe('');
+  expect(JSON.parse(response.stdout).error).toMatchObject({
+    type: 'client_error',
+    code: 'INVALID_PARAMETER',
+  });
+  expect(calls).toEqual([]);
 });
 it.each(['proxy','broken JSON','disconnect'] as const)('preserves original plan/key after %s then recovers with a replacement grant and expired plan',async failure=>{
   const calls: {path:string;body:unknown}[]=[];

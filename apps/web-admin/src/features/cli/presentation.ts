@@ -110,9 +110,13 @@ export function scopeRiskTag(detail: ScopeDetail): { color: string; text: string
   return { color: 'orange', text: '写入' };
 }
 
-export function formatGrantScopes(scopes: string[], serverDetails?: ScopeDetail[]): string {
+export function resolveGrantScopeLabels(scopes: string[], serverDetails?: ScopeDetail[]): string[] {
   const byScope = new Map((serverDetails ?? []).map(item => [item.scope, item.label]));
-  return scopes.map(scope => byScope.get(scope) ?? scopeLabels[scope] ?? scope).join('、');
+  return scopes.map(scope => byScope.get(scope) ?? scopeLabels[scope] ?? scope);
+}
+
+export function formatGrantScopes(scopes: string[], serverDetails?: ScopeDetail[]): string {
+  return resolveGrantScopeLabels(scopes, serverDetails).join('、');
 }
 export const scopeLabels: Record<string, string> = {
   'requirement:unpublish': '下架需求',
@@ -168,19 +172,21 @@ const CLI_ERROR_MESSAGES: Record<string, string> = {
   AUTHENTICATION_REQUIRED: '登录状态已失效，请重新登录',
   NOT_FOUND: '对应记录不存在或已失效',
   UNKNOWN_REQUEST: '授权请求不存在或已失效',
-  UNKNOWN_PLAN: '计划不存在或已失效',
+  UNKNOWN_PLAN: '计划不存在、已失效或当前账号无权查看',
   EXPIRED: '请求已过期',
   EXPIRED_REQUEST: '授权请求已过期',
-  PLAN_EXPIRED: '计划已过期，请重新生成',
+  PLAN_EXPIRED: '计划已过期，请返回 CLI 重新生成计划',
   REQUEST_ALREADY_DECIDED: '该授权请求已处理',
   INSTANCE_MISMATCH: '当前系统实例不匹配',
   INVALID_SCOPE: '请求包含不支持的操作权限',
   SCOPE_DENIED: '当前权限不足',
   CLI_UNAVAILABLE: 'CLI 服务暂不可用',
+  COMMAND_NOT_ENABLED: '当前命令暂未开放，无法继续操作',
+  CONTRACT_MISMATCH: '客户端契约版本与服务端不一致，请更新后重试',
   RATE_LIMITED: '操作过于频繁，请稍后再试',
   MIXED_AUTH: '认证方式冲突，请刷新后重试',
-  PLAN_STALE: '业务数据已变化，请重新生成计划',
-  PLAN_CONSUMED: '该计划已执行',
+  PLAN_STALE: '业务数据已变化，请返回 CLI 重新生成计划',
+  PLAN_CONSUMED: '该计划已执行，无需重复确认',
   PLAN_NOT_CONFIRMED: '该计划尚未确认',
   IDEMPOTENCY_CONFLICT: '重复提交冲突，请核实处理结果',
   CONFLICT: '记录状态已变更，请刷新后重试',
@@ -193,25 +199,67 @@ const CLI_ERROR_MESSAGES: Record<string, string> = {
   EXECUTION_OUTCOME_UNKNOWN: '执行结果暂不可确认，请刷新核实',
 };
 
+export interface CliFailureDetail {
+  message: string;
+  requestId?: string;
+}
+
+export class CliRequestError extends Error {
+  readonly requestId?: string;
+
+  constructor(message: string, requestId?: string) {
+    super(message);
+    this.name = 'CliRequestError';
+    this.requestId = requestId;
+  }
+}
+
+export function extractCliRequestId(
+  value: unknown,
+  response?: { headers?: { get(name: string): string | null } },
+): string | undefined {
+  if (value && typeof value === 'object') {
+    if ('meta' in value && value.meta && typeof value.meta === 'object' && 'request_id' in value.meta) {
+      const id = value.meta.request_id;
+      if (typeof id === 'string' && id.trim()) return id.trim();
+    }
+    if ('request_id' in value && typeof value.request_id === 'string' && value.request_id.trim()) {
+      return value.request_id.trim();
+    }
+  }
+  const headerId = response?.headers?.get?.('X-Request-ID')?.trim();
+  return headerId || undefined;
+}
+
 export function cliFailure(value: unknown): string {
   if (value && typeof value === 'object' && 'error' in value) {
     const error = value.error;
     if (error && typeof error === 'object' && 'code' in error &&
-        typeof error.code === 'string' && /^[A-Z_]{1,60}$/.test(error.code)) {
+        typeof error.code === 'string' && /^[A-Z0-9_]{1,60}$/.test(error.code)) {
       return CLI_ERROR_MESSAGES[error.code] ?? '服务处理异常，请稍后重试';
     }
   }
   if (value && typeof value === 'object' && 'detail' in value && typeof value.detail === 'string') {
     const detail = value.detail.trim();
-    if (detail && !/^[A-Z_]{1,60}$/.test(detail)) return detail;
+    if (detail && !/^[A-Z0-9_]{1,60}$/.test(detail)) return detail;
   }
   return CLI_ERROR_MESSAGES.REQUEST_FAILED;
+}
+
+export function cliFailureDetail(
+  value: unknown,
+  response?: { headers?: { get(name: string): string | null } },
+): CliFailureDetail {
+  return {
+    message: cliFailure(value),
+    requestId: extractCliRequestId(value, response),
+  };
 }
 
 export function cliErrorMessage(cause: unknown): string {
   if (cause instanceof Error) {
     const text = cause.message.trim();
-    if (/^[A-Z_]{1,60}$/.test(text)) {
+    if (/^[A-Z0-9_]{1,60}$/.test(text)) {
       return CLI_ERROR_MESSAGES[text] ?? CLI_ERROR_MESSAGES.REQUEST_FAILED;
     }
     if (text && text !== 'load') return text;
