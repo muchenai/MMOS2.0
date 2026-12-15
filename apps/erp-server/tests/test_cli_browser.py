@@ -33,10 +33,18 @@ def isolated_cli_database():
     return database
 
 
+@pytest.fixture
+def cli_entry():
+    entry = Path(os.environ.get("MMOS_CLI_ENTRY", ""))
+    if not entry.is_absolute() or not entry.is_file():
+        pytest.fail("Set MMOS_CLI_ENTRY to the absolute path of the built mmos-cli/dist/main.js")
+    return entry
+
+
 @pytest.mark.skipif(os.getenv("MMOS_CLI_ACCEPTANCE_E2E") != "1", reason="Explicit CLI tax run only")
-def test_cli_acceptance_v2_tax(client, settings, live_server, tmp_path):
+def test_cli_acceptance_v2_tax(cli_entry, settings, live_server, tmp_path):
     from tests.test_acceptance_v2 import setup_v2
-    from tests.test_cli_auth import pair
+    from tests.test_cli_auth import BASE, post
 
     isolated_cli_database()
     settings.FEISHU_SSO_ENABLED = True
@@ -45,13 +53,12 @@ def test_cli_acceptance_v2_tax(client, settings, live_server, tmp_path):
     settings.MMOS_CLI_INSTANCE_ID = "cli-acceptance-test"
     settings.SESSION_COOKIE_SECURE = False
     _, pm, _, _, payload = setup_v2()
-    executable = ROOT / "packages/mmos-cli/dist/main.js"
 
     environment = {**os.environ, "MMOS_CLI_HOME": str(tmp_path / "cli-home")}
 
     def cli(*args, data=None, expect_success=True):
         process = subprocess.run(
-            ["node", executable, *args],
+            ["node", cli_entry, *args],
             input=json.dumps(data) if data is not None else None,
             env=environment,
             capture_output=True,
@@ -64,29 +71,18 @@ def test_cli_acceptance_v2_tax(client, settings, live_server, tmp_path):
         return envelope["data"] if expect_success else envelope["error"]
 
     cli("profile", "add", "tax-test", "--url", live_server.url)
+    selected = cli("profile", "use", "tax-test")
+    assert selected["active"] == "tax-test"
+    assert selected["profiles"]["tax-test"]["origin"] == live_server.url
     scopes = ["acceptance:write", "acceptance:submit", "acceptance:read"]
-    _, tokens = pair(client, pm, scopes)
-    # Pair through IAM and supply the real per-profile encrypted store over private stdin.
-    subprocess.run(
-        [
-            "node",
-            "--input-type=module",
-            "-e",
-            """
-        import {CredentialStore} from './auth/credentials.js';
-        let raw = ''; for await (const chunk of process.stdin) raw += chunk;
-        const {origin, tokens} = JSON.parse(raw);
-        await new CredentialStore(process.env.MMOS_CLI_HOME, 'tax-test', origin)
-          .save({origin, instance_id: tokens.instance_id, tokens});
-        """,
-        ],
-        cwd=executable.parent,
-        input=json.dumps({"origin": live_server.url, "tokens": tokens}),
-        env=environment,
-        encoding="utf-8",
-        timeout=35,
-        check=True,
+    login = cli("auth", "login", "--no-wait", "--scopes", ",".join(scopes))
+    consent = post(
+        pm,
+        f"{BASE}/device-requests/{login['request_id']}/consent",
+        {"approved": True, "scopes": scopes},
     )
+    assert consent.status_code == 200
+    assert cli("auth", "wait", "--request-id", login["request_id"])["authenticated"]
     created = cli(
         "acceptance",
         "create",
@@ -147,7 +143,9 @@ def test_cli_acceptance_v2_tax(client, settings, live_server, tmp_path):
 @pytest.mark.skipif(
     os.getenv("MMOS_CLI_BROWSER_E2E") != "1", reason="Explicit CLI browser run only"
 )
-def test_cli_pair_query_revoke_browser(ctx, settings, live_server, tmp_path, monkeypatch):
+def test_cli_pair_query_revoke_browser(
+    cli_entry, ctx, settings, live_server, tmp_path, monkeypatch
+):
     database = isolated_cli_database()
     settings.FEISHU_SSO_ENABLED = True
     settings.FEISHU_CLIENT_SECRET = "synthetic-browser-secret"
@@ -362,6 +360,7 @@ def test_cli_pair_query_revoke_browser(ctx, settings, live_server, tmp_path, mon
         **os.environ,
         "ERP_API_PROXY": live_server.url.replace("localhost", "127.0.0.1"),
         "MMOS_CLI_E2E_ORIGIN": origin,
+        "MMOS_CLI_ENTRY": str(cli_entry),
         "MMOS_CLI_E2E_DATABASE": database,
         "MMOS_CLI_E2E_FIXTURES": str(fixtures),
         "MMOS_CLI_HOME": str(tmp_path / "cli-home"),

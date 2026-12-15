@@ -2,7 +2,11 @@
 
 供公司内部使用的经营管理 ERP。当前采用 React 管理端、Django 模块化单体、PostgreSQL、Redis、Celery 和 Docker Compose，优先保证单人开发时的可理解性、数据正确性、权限和审计。
 
-## CLI 当前实施状态
+## MMOS CLI
+
+客户端在 [muchenai/mmos-cli](https://github.com/muchenai/mmos-cli) 独立构建和发布。本仓库维护服务端命令、授权网页和 `contracts/cli/manifest.json`。跨仓联调见 [CLI 使用手册](docs/runbooks/mmos-cli.md)。
+
+### 历史交付
 
 2026-12-10，`@mmos/cli` `0.2.0` 已按 Phase 0–6 分层完成全系统 8 个业务域接入与跨平台安全凭据适配：共注册 **682 条命令**（668 条 `available` + 14 条显式 `not_enabled` 停用保留契约）、**215 个独立 scope**、**9 个只读快捷组合命令**与 **19 项内置技能**，覆盖项目经营与执行、财务开票/资金/银行/客户 CRM、审批治理（含全部 9 类真实审批任务）、组织架构与日历、职位成本与薪资、人事全生命周期（含 5 项受限 PII 只读 scope 隔离）、外部集成与飞书同步、IAM 权限治理及安全审计。所有高危写操作统一强制 ERP Session `CommandPlan` 确认门禁；非业务/OAuth/Webhook/测试桩端点均已排除。客户端凭据存储已支持 Windows CurrentUser DPAPI、macOS Keychain 与 Linux Secret Service（零运行时依赖、stdin 传密、无可用后端时 fail-closed 不降级明文）。当前验证均为 Windows 本机隔离回归、跨平台协议级单测与本机 Chromium E2E，macOS/Linux 真实宿主冒烟待对应环境执行，尚未推送远端或部署共享环境，远端 CI 未运行。详见 [CLI 安装与联调手册](docs/runbooks/mmos-cli.md) 与 [CLI M3 使用与验收](docs/runbooks/mmos-cli-m3.md)。
 
@@ -253,7 +257,7 @@ lint 和格式；本地与 CI 使用同一检查入口。检查工具改动另�
 
 ### MMOS CLI
 
-仓库内独立包 `packages/mmos-cli` 提供员工授权的经营查询及普通项目草稿、修改与提交。从 0.2.1 起，`mmos-cli auth login` 默认申请当前版本全部已开放的 CLI 操作，含写入与敏感读取。网页确认后，实际操作和数据范围随账号实时权限变化。用 `--scopes all:read` 限制为普通只读，或用 `--scopes project:read` 仅申请项目查询。文件通过流式 multipart 上传，结果未知时凭原键查询专用回执。本人 CLI 新上传文件就绪满 24 小时且无业务引用后进入候选，经 `/cli/files` 的当前 Session 明确确认，再由后台清理并保留状态与审计记录。凭据和命令入口由现有 IAM/Assistant 模块承载，支持 Windows DPAPI。当前完成本地专项验证，尚未部署，人工验收延后。安装、部署配置和隔离联调见 [CLI 使用手册](docs/runbooks/mmos-cli.md)。
+独立客户端 [mmos-cli](https://github.com/muchenai/mmos-cli) 提供员工授权的经营查询及普通项目草稿、修改与提交。从 0.2.1 起，`mmos-cli auth login` 默认申请当前版本全部已开放的 CLI 操作，含写入与敏感读取。网页确认后，实际操作和数据范围随账号实时权限变化。用 `--scopes all:read` 限制为普通只读，或用 `--scopes project:read` 仅申请项目查询。文件通过流式 multipart 上传，结果未知时凭原键查询专用回执。本人 CLI 新上传文件就绪满 24 小时且无业务引用后进入候选，经 `/cli/files` 的当前 Session 明确确认，再由后台清理并保留状态与审计记录。凭据和命令入口由现有 IAM/Assistant 模块承载，支持 Windows DPAPI。当前完成本地专项验证，尚未部署，人工验收延后。安装、部署配置和隔离联调见 [CLI 使用手册](docs/runbooks/mmos-cli.md)。
 
 ## 组织管理本地初代
 
