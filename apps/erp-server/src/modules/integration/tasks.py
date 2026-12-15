@@ -11,6 +11,22 @@ from .use_cases.trial_resource_dispatch import RetryableTrialResourceDispatchErr
 from .use_cases.trial_resource_processing import RetryableInboxProcessingError
 
 
+@shared_task(bind=True, max_retries=2, ignore_result=True)
+def refresh_avatars_task(self, person_ids, identity_id=None):
+    result = services.refresh_avatars(
+        person_ids, identity_id=identity_id, force=identity_id is not None
+    )
+    if failed := result["failed"]:
+        logging.getLogger(__name__).warning(
+            "avatar_refresh_failed count=%d attempt=%d", len(failed), self.request.retries + 1
+        )
+        raise self.retry(
+            args=[failed if identity_id is None else [], identity_id],
+            countdown=15 * (self.request.retries + 1),
+            exc=RuntimeError("avatar_refresh_failed"),
+        )
+
+
 @shared_task(max_retries=0, acks_late=True, reject_on_worker_lost=True)
 def cleanup_unpublished_files_task():
     # Durable upload markers own the lease and finite attempt budget.

@@ -18,7 +18,14 @@ from django.views.decorators.debug import sensitive_variables
 
 from modules.audit.services import record_business_operation, record_security_event
 from modules.hr.models import Person
-from modules.integration.services import AUTHORIZE_URL, FeishuError, FeishuOAuthClient
+from modules.integration.services import (
+    AUTHORIZE_URL,
+    FeishuError,
+    FeishuOAuthClient,
+    login_avatar_status,
+    queue_grant_avatar,
+    queue_login_avatar,
+)
 from modules.organization.services import lock_structure_mutation
 
 from .cli_admin import (
@@ -487,6 +494,7 @@ def complete_login(request, *, state, code, error=""):
         request.session["iam_identity_id"] = identity.pk
         request.session["iam_auth_version"] = user.auth_version
         initialize_interactive_session(request.session)
+        queue_login_avatar(identity.pk)
     return safe_return_to(return_to)
 
 
@@ -533,6 +541,17 @@ def current_actor(request, *, renew=True):
     return user
 
 
+def avatar_file(actor, identity_id, *, version, person_id):
+    from django.http import Http404
+
+    from modules.hr.services import visible_directory_people
+    from modules.integration.services import open_avatar
+
+    if person_id is not None and not visible_directory_people(actor).filter(pk=person_id).exists():
+        raise Http404
+    return open_avatar(identity_id=identity_id, version=version, person_id=person_id)
+
+
 def session_info(request):
     user = current_actor(request, renew=False)
     grant = LoginGrant.objects.get(user=user) if user else None
@@ -543,6 +562,7 @@ def session_info(request):
         "user": {
             "id": user.pk,
             "display_name": user_display_names([user.pk])[user.pk],
+            **login_avatar_status(request.session["iam_identity_id"], user.last_login),
             "employee_no": grant.employee_no,
             "permissions": sorted(user.get_all_permissions()),
         }
@@ -580,6 +600,7 @@ def provision_access(*, tenant_key, employee_no, display_name, administrator=Fal
     )
     # 可信 CLI 的操作者不是该新员工；不伪造“员工给自己开权限”。
     record_security_event("access_provisioned", target_user=user)
+    queue_grant_avatar(grant.pk)
     return grant
 
 

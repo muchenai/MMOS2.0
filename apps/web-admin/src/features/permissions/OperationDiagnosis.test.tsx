@@ -37,7 +37,9 @@ function deferred<T>() { let resolve!: (value: T) => void; const promise = new P
 function page(canDiagnose = true, account = 9) { return <AppProviders><PermissionManagementPage key={account} canManage canDiagnose={canDiagnose} /></AppProviders>; }
 async function choose(label: string, text: string) {
   fireEvent.mouseDown(screen.getByRole("combobox", { name: label }));
-  fireEvent.click(await screen.findByText(text, { selector: ".ant-select-item-option-content" }));
+  fireEvent.click(await screen.findByText(text, {
+    selector: ".ant-select-item-option-content, .ant-select-item-option-content > span",
+  }));
 }
 async function openDiagnosis() { const view = render(page()); fireEvent.click(await screen.findByRole("tab", { name: "操作诊断" })); return view; }
 async function selectApplication() { await choose("诊断人员", "测试人员甲"); await choose("诊断单据", "立项测试单"); }

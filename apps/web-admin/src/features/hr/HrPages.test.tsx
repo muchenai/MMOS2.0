@@ -243,6 +243,14 @@ it('drops sensitive rows and links during a detail reload and ignores its reply 
   expectStaleValuesCleared();
 });
 
+it('shows the work avatar on the correct person detail page', async () => {
+  const src = '/api/v1/iam/avatar/' + 'c'.repeat(64) + '?person_id=7';
+  get.mockResolvedValue(ok({ ...person, avatar_url: src }));
+  render(<AppProviders><PersonDetailPage id={7} capabilities={capabilities} navigate={navigate} /></AppProviders>);
+  const heading = await screen.findByRole('heading', { name: person.name });
+  expect(heading.closest('header')?.querySelector('img')).toHaveAttribute('src', src);
+});
+
 it('discards the previous person and their pending source refresh when the person changes', async () => {
   let finishRefresh!: (value: ReturnType<typeof ok>) => void;
   let finishNextPerson!: (value: ReturnType<typeof ok>) => void;

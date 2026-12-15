@@ -183,6 +183,19 @@ describe("Batch A & D permission defect regressions", () => {
     expect(screen.queryByText("authorization.changed")).not.toBeInTheDocument();
   });
 
+  it("renders the work avatar with the employee number in the person picker", async () => {
+    const src = "/api/v1/iam/avatar/" + "e".repeat(64) + "?person_id=1";
+    get.mockResolvedValue(ok([{ id: 1, name: "同名员工", employee_no: "E101", status: "ACTIVE", avatar_url: src }]));
+    render(<AppProviders><PersonSelect label="选择员工" known={[]} onChange={vi.fn()} /></AppProviders>);
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "选择员工" }));
+    const option = await screen.findByText("同名员工 E101");
+    const image = option.closest(".ant-select-item-option")?.querySelector("img");
+    expect(image).toHaveAttribute("src", src);
+    fireEvent.error(image!);
+    expect(option).toHaveTextContent(/^同名员工 E101$/);
+    expect(option.closest(".ant-select-item-option")?.querySelector(".erp-person-avatar")).toHaveTextContent("同");
+  });
+
   it("BUG-SYS-005: searches authorization bindings case-insensitively and debounces PersonSelect with allowClear", async () => {
     const dataWithBinding: State = {
       ...baseState,

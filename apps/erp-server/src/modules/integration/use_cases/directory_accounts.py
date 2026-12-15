@@ -15,6 +15,7 @@ from modules.organization.services import lock_structure_mutation
 
 from ..dto.directory_accounts import DirectoryAccountConfirmInput, DirectoryAccountSelection
 from ..models import DirectoryAccountConfirmation, DirectoryAccountEntry, FeishuPersonMapping
+from .avatars import queue_person_avatars
 from .directory_fingerprint import digest, master_digest, revision
 from .sync_access import object_scope, structured_batches, sync_context
 from .sync_state import _require_version
@@ -157,6 +158,7 @@ def provision_directory_accounts(actor, batch_id, payload):
         )
         DirectoryAccountEntry.objects.create(confirmation=confirmation, receipt=receipt)
     result = _result(confirmation, replayed=False)
+    queue_person_avatars([mapping.person_id for mapping in mappings])
     audit.record_business_operation(
         actor=actor,
         action="directory_accounts.confirmed",

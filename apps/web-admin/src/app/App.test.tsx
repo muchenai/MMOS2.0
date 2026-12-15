@@ -161,6 +161,20 @@ beforeEach(() => {
 });
 
 describe("App", () => {
+  it("shows the same work avatar in the menu and account and falls back on image failure", async () => {
+    const src = "/api/v1/iam/avatar/" + "a".repeat(64);
+    get.mockResolvedValue({ data: { ...authorized, user: { ...authorized.user, avatar_url: src } }, response: new Response() });
+    window.history.replaceState(null, "", "/account");
+    renderApp();
+    const button = await screen.findByRole("button", { name: "测试员工的个人菜单" });
+    await screen.findByRole("heading", { name: "我的账号" });
+    const image = button.querySelector("img");
+    expect(image).toHaveAttribute("src", src);
+    expect(document.querySelectorAll(`img[src="${src}"]`)).toHaveLength(2);
+    fireEvent.error(image!);
+    expect(within(button).getByText("测")).toBeVisible();
+  });
+
   it("shows the MMOS brand on the configured login page", async () => {
     get.mockResolvedValue({
       data: {

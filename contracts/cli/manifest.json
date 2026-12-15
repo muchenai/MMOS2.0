@@ -229503,6 +229503,18 @@
                 "title": "Assignment Version",
                 "type": "integer"
               },
+              "avatar_url": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Avatar Url"
+              },
               "conversion_date": {
                 "anyOf": [
                   {
@@ -230994,6 +231006,18 @@
           "assignment_version": {
             "title": "Assignment Version",
             "type": "integer"
+          },
+          "avatar_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Avatar Url"
           },
           "benefits": {
             "anyOf": [
@@ -249107,6 +249131,18 @@
                 "title": "Assignment Version",
                 "type": "integer"
               },
+              "avatar_url": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Avatar Url"
+              },
               "conversion_date": {
                 "anyOf": [
                   {
@@ -249735,6 +249771,18 @@
               "assignment_version": {
                 "title": "Assignment Version",
                 "type": "integer"
+              },
+              "avatar_url": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Avatar Url"
               },
               "conversion_date": {
                 "anyOf": [
@@ -259819,6 +259867,89 @@
             "title": "AuthorizationOption",
             "type": "object"
           },
+          "AuthorizationPersonOption": {
+            "properties": {
+              "avatar_url": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Avatar Url"
+              },
+              "department_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Department Id"
+              },
+              "employee_no": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Employee No"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "organization_type": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Organization Type"
+              },
+              "parent_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Parent Id"
+              },
+              "status": {
+                "title": "Status",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "status"
+            ],
+            "title": "AuthorizationPersonOption",
+            "type": "object"
+          },
           "AuthorizationRecord": {
             "additionalProperties": false,
             "properties": {
@@ -260158,7 +260289,7 @@
           },
           "people": {
             "items": {
-              "$ref": "#/$defs/AuthorizationOption"
+              "$ref": "#/$defs/AuthorizationPersonOption"
             },
             "title": "People",
             "type": "array"
