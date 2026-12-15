@@ -18,7 +18,7 @@
     "test:backend:preflight": "pnpm test:backend preflight",
     "test:e2e": "pnpm --filter @mmos/e2e test",
     "test:e2e:project": "uv run --project apps/erp-server python tests/e2e/run-project-e2e.py",
-    "test:e2e:cli": "pnpm --filter @mmos/cli build && uv run --project apps/erp-server python tests/e2e/run-cli-e2e.py",
+    "test:e2e:cli": "uv run --locked --project apps/erp-server python tests/e2e/run-cli-e2e.py",
     "test:e2e:sync": "uv run --project apps/erp-server python tests/e2e/run-sync-e2e.py",
     "test:e2e:hr": "uv run --project apps/erp-server python tests/e2e/run-hr-e2e.py",
     "openapi:export": "cd apps/erp-server && uv run python scripts/export_openapi.py --output ../../contracts/openapi/schema.json --cli-output ../../contracts/cli/manifest.json",
