@@ -85,7 +85,10 @@ export const PersonSelect = memo(function PersonSelect({ label, value, onChange,
       showSearch={{ filterOption: false, onSearch: handleSearch }}
       options={options}
       optionRender={({ data }) => (
-        <><PersonAvatar name={data.person.name} src={data.person.avatar_url} size={24} />{data.label}</>
+        <>
+          <PersonAvatar name={data.person.name} src={data.person.avatar_url} size={24} />
+          <span>{data.label}</span>
+        </>
       )}
     />
     {state.error && <Alert type="error" title={state.error.message} action={<Button onClick={state.reload}>重试</Button>} />}

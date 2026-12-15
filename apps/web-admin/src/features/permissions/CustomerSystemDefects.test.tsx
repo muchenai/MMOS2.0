@@ -189,7 +189,11 @@ describe("Batch A & D permission defect regressions", () => {
     render(<AppProviders><PersonSelect label="选择员工" known={[]} onChange={vi.fn()} /></AppProviders>);
     fireEvent.mouseDown(screen.getByRole("combobox", { name: "选择员工" }));
     const option = await screen.findByText("同名员工 E101");
-    expect(option.closest(".ant-select-item-option")?.querySelector("img")).toHaveAttribute("src", src);
+    const image = option.closest(".ant-select-item-option")?.querySelector("img");
+    expect(image).toHaveAttribute("src", src);
+    fireEvent.error(image!);
+    expect(option).toHaveTextContent(/^同名员工 E101$/);
+    expect(option.closest(".ant-select-item-option")?.querySelector(".erp-person-avatar")).toHaveTextContent("同");
   });
 
   it("BUG-SYS-005: searches authorization bindings case-insensitively and debounces PersonSelect with allowClear", async () => {

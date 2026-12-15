@@ -44,7 +44,12 @@ function Command({ row, action, close, saved }: { row: Schema['ContractRenewalDe
           options={(people.data ?? []).filter(person => person.person_id !== row.person_id).map(person => ({
             value: person.person_id, label: `${person.name}（${person.employee_no}）`, person,
           }))}
-          optionRender={({ data }) => <><PersonAvatar name={data.person.name} src={data.person.avatar_url} size={24} />{data.label}</>}
+          optionRender={({ data }) => (
+            <>
+              <PersonAvatar name={data.person.name} src={data.person.avatar_url} size={24} />
+              <span>{data.label}</span>
+            </>
+          )}
         />
       </Form.Item>}
       <Form.Item label="办理依据" required><Input.TextArea aria-label="续签办理依据" value={reason} onChange={event => setReason(event.target.value)} maxLength={1000} /></Form.Item>
