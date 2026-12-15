@@ -16,7 +16,11 @@ import { canGroupFinanceApprovals, canViewFinanceApprovals } from "../features/f
 import { canOpenRenewalManagement } from "../features/hr/permissions";
 import { canAccessRecruitment } from "../features/recruitment/access";
 import { canViewFinanceHome } from "../features/finance-home/access";
-import { canViewPayrollEntities, canViewSalaryProfiles } from "../features/payroll/access";
+import {
+  canViewAttendanceFusion,
+  canViewPayrollEntities,
+  canViewSalaryProfiles,
+} from "../features/payroll/access";
 import { attendanceBookmarkDestination, isRetiredAttendancePath } from "../features/attendance-month/navigation";
 
 const CliPlanPage = lazy(() => import('../features/cli/CliPlanPage').then(module => ({ default: module.CliPlanPage })));
@@ -46,6 +50,7 @@ const HistoricalContractsDrawer = lazy(() => import('../features/contracts/Histo
 const ContractRenewalsPage = lazy(() => import('../features/hr/ContractRenewalsPage'));
 const PayrollEntitiesPage = lazy(() => import('../features/payroll/PayrollEntitiesPage'));
 const PayrollProfilesPage = lazy(() => import('../features/payroll/PayrollProfilesPage'));
+const AttendanceFusionPage = lazy(() => import('../features/payroll/AttendanceFusionPage'));
 const PositionCostsPage = lazy(() => import('../features/position-costs/PositionCostsPage'));
 const ProjectGroupSettings = lazy(() => import('../features/project-groups/ProjectGroupSettings'));
 const TodoPage = lazy(() => import("../features/todos/TodoPage"));
@@ -187,6 +192,14 @@ export function AppRoutes({
   if (path === '/payroll/profiles') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
     return canViewSalaryProfiles(capabilities) ? <PayrollProfilesPage key={`payroll-profiles:${user.id}`} /> : <PageState state="forbidden" />;
+  }
+  if (path === '/payroll/attendance-fusion') {
+    if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
+    return canViewAttendanceFusion(capabilities) ? (
+      <AttendanceFusionPage key={`payroll-attendance-fusion:${user.id}`} navigate={navigate} />
+    ) : (
+      <PageState state="forbidden" />
+    );
   }
   if (path === '/project-group-settings') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;

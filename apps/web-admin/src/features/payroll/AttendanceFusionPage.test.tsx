@@ -1,0 +1,330 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AppRoutes } from '../../app/AppRoutes';
+import { buildNavigation } from '../../app/navigation';
+import type { Capabilities } from '../projects/api';
+import { AttendanceFusionPage } from './AttendanceFusionPage';
+
+const get = vi.fn();
+const post = vi.fn();
+
+vi.mock('../../shared/api/client', () => ({
+  csrfCookie: () => 'test-csrf',
+  erpApi: {
+    GET: (...args: unknown[]) => get(...args),
+    POST: (...args: unknown[]) => post(...args),
+  },
+}));
+
+function ok<T>(data: T) {
+  return { data, error: undefined, response: new Response(null, { status: 200 }) };
+}
+
+const baseCapabilities: Capabilities = {
+  permissions_mode: 'GRANULAR',
+  can_view_projects: true,
+  can_manage_project_signing: false,
+  view_permission_management: false,
+  manage_permission_management: false,
+  operations: {
+    'hr.view_people': true,
+    'annotation.view_project': true,
+  },
+} as unknown as Capabilities;
+
+const fusionCapabilities: Capabilities = {
+  ...baseCapabilities,
+  operations: {
+    ...baseCapabilities.operations,
+    'payroll.view_attendance_fusion': true,
+    'payroll.manage_attendance_fusion': true,
+  },
+};
+
+const sessionUser = { id: 1, username: 'hr-payroll', display_name: '薪酬专员' } as never;
+
+describe('Payroll Phase 1 Loop 3 Frontend', () => {
+  beforeEach(() => {
+    get.mockReset();
+    post.mockReset();
+  });
+
+  it('hides attendance fusion menu and blocks /payroll/attendance-fusion before mount without permission', () => {
+    const nav = buildNavigation({ capabilities: baseCapabilities, canReadAudit: false });
+    expect(nav.some(item => item.key === 'payroll-management')).toBe(false);
+
+    render(
+      <AppRoutes
+        path="/payroll/attendance-fusion"
+        user={sessionUser}
+        capabilities={baseCapabilities}
+        capabilitiesFailed={false}
+        canReadAudit={false}
+        navigate={vi.fn()}
+      />,
+    );
+    expect(get).not.toHaveBeenCalled();
+    expect(screen.getByText(/无权|没有权限|禁止/)).toBeInTheDocument();
+  });
+
+  it('exposes 双线考勤预检与融合 under 薪资管理 when payroll.view_attendance_fusion is granted', () => {
+    const nav = buildNavigation({ capabilities: fusionCapabilities, canReadAudit: false });
+    const group = nav.find(item => item.key === 'payroll-management');
+    expect(group?.label).toBe('薪资管理');
+    expect(group?.children?.map(c => c.key)).toContain('/payroll/attendance-fusion');
+  });
+
+  it('renders grouped precheck issues, Rule 8 17-item drawer, cross-line reward tags, and explicit error alerts', async () => {
+    get.mockImplementation((path: string) => {
+      if (path === '/api/v1/payroll/attendance-fusion/overview') {
+        return Promise.resolve(
+          ok({
+            month: '2026-11',
+            cycle_id: 1,
+            status: 'EXCEPTIONS_PENDING',
+            version: 2,
+            required_work_days: '21.00',
+            calendar_ready: true,
+            calendar_missing_days: [],
+            last_precheck_at: '2026-12-04T09:00:00+08:00',
+            blocking_issue_count: 2,
+            warning_issue_count: 1,
+            baseline_frozen_at: '2026-12-04T09:10:00+08:00',
+            baseline_mode: 'MANUAL',
+            pending_late_review_count: 0,
+            sealed_at: null,
+            fusion_generated_at: '2026-12-08T10:00:00+08:00',
+            fusion_row_count: 1,
+            latest_push: null,
+            latest_functional_import: null,
+            can_manage: true,
+          }),
+        );
+      }
+      if (path === '/api/v1/payroll/attendance-fusion/precheck/issues') {
+        return Promise.resolve(
+          ok({
+            month: '2026-11',
+            cycle_status: 'EXCEPTIONS_PENDING',
+            run_seq: 1,
+            last_precheck_at: '2026-12-04T09:00:00+08:00',
+            blocking_count: 1,
+            warning_count: 1,
+            normal_count: 0,
+            groups: [
+              {
+                rule_code: 'RULE_8',
+                rule_label: '规则8：同名多工号核验',
+                blocking_count: 1,
+                warning_count: 0,
+                normal_count: 0,
+                total_count: 1,
+                items: [
+                  {
+                    id: 101,
+                    rule_code: 'RULE_8',
+                    rule_label: '规则8：同名多工号核验',
+                    severity: 'BLOCKING',
+                    issue_type: 'same_name_inactive_emp_no',
+                    owner_pm_id: 10,
+                    owner_pm_name: '王经理',
+                    person_id: 21,
+                    project_id: 5,
+                    row_location: '第9行',
+                    employee_no: 'MCE30100',
+                    employee_name: '陈同名',
+                    project_code: 'PRJ-01',
+                    project_name: '测试项目',
+                    summary: '未使用主库在职编号',
+                    details: {
+                      submitted_employee_no: 'MCE30100',
+                      submitted_name: '陈同名',
+                      owner_pm_name: '王经理',
+                      row_location: '第9行',
+                      project_code: 'PRJ-01',
+                      project_name: '测试项目',
+                      submitted_person_id: 21,
+                      submitted_employment_status: 'LEFT',
+                      submitted_department: '标注部',
+                      submitted_position: '标注员',
+                      submitted_hire_date: '2025-01-01',
+                      submitted_id_masked: '510104********1234',
+                      same_name_count: 2,
+                      active_employee_nos: ['MCE30101'],
+                      peer_records: [
+                        {
+                          person_id: 22,
+                          employee_no: 'MCE30101',
+                          employment_status: 'EMPLOYED',
+                          department_name: '标注部',
+                          position_name: '标注员',
+                          id_number_masked: '510104********1234',
+                        },
+                      ],
+                      id_comparison_result: 'SAME_ID',
+                      tri_state_verdict: 'SAME_PERSON_NON_ACTIVE_ERROR',
+                    },
+                    is_resolved: false,
+                    resolved_note: '',
+                    created_at: '2026-12-04T09:00:00Z',
+                  },
+                ],
+              },
+            ],
+            items: [],
+          }),
+        );
+      }
+      if (path === '/api/v1/payroll/attendance-fusion/baseline/diff') {
+        return Promise.resolve(
+          ok({
+            month: '2026-11',
+            baseline_frozen: true,
+            baseline_frozen_at: '2026-12-04T09:10:00+08:00',
+            added_count: 0,
+            removed_count: 0,
+            modified_count: 1,
+            unchanged_count: 0,
+            total_count: 1,
+            pending_late_changes: [],
+            items: [
+              {
+                key: '10:5:0:21',
+                diff_status: 'MODIFIED',
+                owner_pm_name: '王经理',
+                project_code: 'PRJ-01',
+                project_name: '测试项目',
+                person_id: 21,
+                employee_no: 'MCE31003',
+                person_name: '修正员甲',
+                baseline: { attendance_days: '18.000' },
+                current: { attendance_days: '20.000' },
+                changed_fields: [
+                  { field: 'attendance_days', label: '出勤总天数', before: '18.000', after: '20.000' },
+                ],
+              },
+            ],
+          }),
+        );
+      }
+      if (path === '/api/v1/payroll/attendance-fusion/functional/imports') {
+        return Promise.resolve(ok({ items: [] }));
+      }
+      return Promise.resolve(
+        ok({
+          month: '2026-11',
+          cycle_status: 'EXCEPTIONS_PENDING',
+          total: 1,
+          offset: 0,
+          limit: 20,
+          items: [
+            {
+              id: 1,
+              person_id: 10,
+              employee_no: 'MCE32001',
+              person_name: '职能PM',
+              employment_status: 'EMPLOYED',
+              department_name: '项目管理部',
+              position_name: '项目经理',
+              salary_line: 'FUNCTIONAL',
+              line_segments: [],
+              required_work_days: '21.00',
+              project_attendance_days: '0.000',
+              discarded_project_attendance_days: '4.000',
+              feishu_workday_days: '19.000',
+              feishu_overtime_hours: '24.000',
+              converted_overtime_days: '3.0000',
+              total_attendance_days: '22.0000',
+              effective_overtime_days: '1.0000',
+              leave_annual_days: '1.000',
+              leave_comp_off_days: '0.000',
+              leave_sick_days: '0.500',
+              leave_personal_days: '0.000',
+              leave_statutory_days: '0.000',
+              leave_other_days: '0.000',
+              project_performance_amount: '2000.00',
+              project_extra_amount: '300.00',
+              cross_line_reward_retained: true,
+              functional_source: 'FEISHU_API',
+              project_details: [],
+              feishu_details: {
+                source: 'FEISHU_API',
+                daily: [
+                  { date: '2026-11-02', status: 'Normal', values: { hours: '8' } },
+                  { date: '2026-11-07', status: 'NoNeedCheck' },
+                ],
+                overtimes: [
+                  {
+                    instance_code: 'OT-01',
+                    serial_number: '202611200001',
+                    start_date: '2026-11-20',
+                    end_date: '2026-11-22',
+                    hours: '24.000',
+                    overtime_type: '周末加班',
+                    reason: '版本上线支持',
+                  },
+                ],
+                leaves: [
+                  {
+                    instance_code: 'LV-01',
+                    serial_number: '202611050001',
+                    leave_type: '年假',
+                    category: 'annual',
+                    start_date: '2026-11-05',
+                    end_date: '2026-11-05',
+                    days: '1.000',
+                  },
+                ],
+              },
+              anomaly_flags: [],
+              diff_status: 'UNCHANGED',
+              updated_at: '2026-12-08T10:00:00Z',
+            },
+          ],
+        }),
+      );
+    });
+
+    post.mockResolvedValueOnce({
+      data: undefined,
+      error: { detail: '源表读取异常：缺少企业工作日历' },
+      response: new Response(null, { status: 422 }),
+    });
+
+    render(<AttendanceFusionPage />);
+
+    // 规则 8 分组与 17 项明细抽屉（校验中文化标签，不再暴露英文枚举）
+    expect(await screen.findByText('规则8：同名多工号核验')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '查看17项明细' }));
+    expect(await screen.findByText('规则 8：同名多工号 17 项完整核验明细')).toBeInTheDocument();
+    expect(screen.getAllByText('MCE30101').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText('已离职')).toBeInTheDocument();
+    expect(screen.getByText('在职')).toBeInTheDocument();
+    expect(screen.getByText('身份证号一致')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+
+    // 点击执行预检默认携带 scan_live_sheets: true，失败时必须显式提示，不可静默吞错
+    fireEvent.click(screen.getByRole('button', { name: '执行预检' }));
+    expect(await screen.findByText('源表读取异常：缺少企业工作日历')).toBeInTheDocument();
+    expect(post).toHaveBeenCalledWith(
+      '/api/v1/payroll/attendance-fusion/precheck/run',
+      expect.objectContaining({
+        body: expect.objectContaining({ scan_live_sheets: true }),
+      }),
+    );
+
+    // 切换至「双线融合标准底表」验证跨线保留奖励与飞书下钻明细
+    fireEvent.click(screen.getByRole('tab', { name: '双线融合标准底表' }));
+    await waitFor(() => expect(screen.getByText('职能PM')).toBeInTheDocument());
+    expect(screen.getByText('跨线保留奖励')).toBeInTheDocument();
+    expect(screen.getByText('已剔除 4.000 天')).toBeInTheDocument();
+
+    // 打开下钻明细抽屉，验证飞书加班、请假与每日打卡明细渲染
+    fireEvent.click(screen.getByRole('button', { name: '下钻明细' }));
+    expect(await screen.findByText('飞书加班审批下钻明细（1 条）')).toBeInTheDocument();
+    expect(screen.getByText('版本上线支持')).toBeInTheDocument();
+    expect(screen.getByText('飞书请假分类下钻明细（1 条 · 原值保留不做工资换算）')).toBeInTheDocument();
+    expect(screen.getByText('正常打卡')).toBeInTheDocument();
+    expect(screen.getByText('免打卡/休息日')).toBeInTheDocument();
+  });
+});

@@ -246,6 +246,110 @@ __all__ += [
     "version_as_of_date",
 ]
 
+# ---------------------------------------------------------------------------
+# MMOS 2.16.0 薪资体系一期 · 闭环三（双线考勤预检与融合）
+# ---------------------------------------------------------------------------
+
+from .use_cases.attendance_fusion import (  # noqa: E402
+    attendance_baseline_diff as attendance_baseline_diff,
+)
+from .use_cases.attendance_fusion import (  # noqa: E402
+    attendance_export_audit_replay as attendance_export_audit_replay,
+)
+from .use_cases.attendance_fusion import (  # noqa: E402
+    attendance_fusion_overview as attendance_fusion_overview,
+)
+from .use_cases.attendance_fusion import (  # noqa: E402
+    attendance_fusion_row_detail as attendance_fusion_row_detail,
+)
+from .use_cases.attendance_fusion import (  # noqa: E402
+    build_attendance_fusion as build_attendance_fusion,
+)
+from .use_cases.attendance_fusion import (  # noqa: E402
+    export_attendance_fusion_csv as export_attendance_fusion_csv,
+)
+from .use_cases.attendance_fusion import (  # noqa: E402
+    export_attendance_verification_sheet as export_attendance_verification_sheet,
+)
+from .use_cases.attendance_fusion import (  # noqa: E402
+    freeze_attendance_baseline as freeze_attendance_baseline,
+)
+from .use_cases.attendance_fusion import (  # noqa: E402
+    get_attendance_push_log as get_attendance_push_log,
+)
+from .use_cases.attendance_fusion import (  # noqa: E402
+    get_functional_attendance_import as get_functional_attendance_import,
+)
+from .use_cases.attendance_fusion import (  # noqa: E402
+    import_resigned_functional_attendance as import_resigned_functional_attendance,
+)
+from .use_cases.attendance_fusion import (  # noqa: E402
+    list_attendance_fusion_rows as list_attendance_fusion_rows,
+)
+from .use_cases.attendance_fusion import (  # noqa: E402
+    list_functional_attendance_imports as list_functional_attendance_imports,
+)
+from .use_cases.attendance_fusion import (  # noqa: E402
+    reread_functional_attendance as reread_functional_attendance,
+)
+from .use_cases.attendance_fusion import (  # noqa: E402
+    seal_attendance_cycle as seal_attendance_cycle,
+)
+from .use_cases.attendance_fusion import (  # noqa: E402
+    sealed_attendance_fusion_for_month as sealed_attendance_fusion_for_month,
+)
+from .use_cases.attendance_precheck import (  # noqa: E402
+    get_attendance_precheck_issue_resolution as get_attendance_precheck_issue_resolution,
+)
+from .use_cases.attendance_precheck import (  # noqa: E402
+    list_attendance_precheck_issues as list_attendance_precheck_issues,
+)
+from .use_cases.attendance_precheck import (  # noqa: E402
+    payroll_attendance_notifications as payroll_attendance_notifications,
+)
+from .use_cases.attendance_precheck import (  # noqa: E402
+    push_attendance_precheck_issues as push_attendance_precheck_issues,
+)
+from .use_cases.attendance_precheck import (  # noqa: E402
+    read_payroll_attendance_notifications as read_payroll_attendance_notifications,
+)
+from .use_cases.attendance_precheck import (  # noqa: E402
+    resolve_attendance_precheck_issue as resolve_attendance_precheck_issue,
+)
+from .use_cases.attendance_precheck import (  # noqa: E402
+    run_attendance_precheck as run_attendance_precheck,
+)
+from .use_cases.payroll_access import (  # noqa: E402
+    can_manage_attendance_fusion as can_manage_attendance_fusion,
+)
+
+__all__ += [
+    "can_manage_attendance_fusion",
+    "attendance_fusion_overview",
+    "run_attendance_precheck",
+    "list_attendance_precheck_issues",
+    "resolve_attendance_precheck_issue",
+    "get_attendance_precheck_issue_resolution",
+    "push_attendance_precheck_issues",
+    "payroll_attendance_notifications",
+    "read_payroll_attendance_notifications",
+    "freeze_attendance_baseline",
+    "attendance_baseline_diff",
+    "reread_functional_attendance",
+    "import_resigned_functional_attendance",
+    "list_functional_attendance_imports",
+    "get_functional_attendance_import",
+    "get_attendance_push_log",
+    "build_attendance_fusion",
+    "seal_attendance_cycle",
+    "list_attendance_fusion_rows",
+    "attendance_fusion_row_detail",
+    "export_attendance_verification_sheet",
+    "export_attendance_fusion_csv",
+    "attendance_export_audit_replay",
+    "sealed_attendance_fusion_for_month",
+]
+
 from .cli import (  # noqa: E402
     cli_operations as cli_operations,
 )

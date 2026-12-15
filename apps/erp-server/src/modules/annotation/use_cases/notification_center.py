@@ -29,6 +29,7 @@ CATEGORIES = {"output_sync": "output", "runtime": "system"}
 
 def _other_sources(actor, *, unread_only=False):
     from modules.hr.services import training_reminder_notifications
+    from modules.payroll.services import payroll_attendance_notifications
 
     try:
         projects = _notifications(actor)
@@ -37,10 +38,14 @@ def _other_sources(actor, *, unread_only=False):
     schedules = visible_personnel_schedule_notices(actor, unread_only=unread_only).annotate(
         is_read=Case(When(read_at__isnull=False, then=Value(True)), default=Value(False))
     )
+    payroll_notices = payroll_attendance_notifications(actor, unread_only=unread_only).annotate(
+        is_read=Case(When(read_at__isnull=False, then=Value(True)), default=Value(False))
+    )
     return {
         "project": projects,
         "schedule": schedules,
         "training": training_reminder_notifications(actor),
+        "payroll": payroll_notices,
     }
 
 
@@ -119,7 +124,12 @@ def notification_center_unread_count(actor):
 def _filter(source, rows, status, category):
     if category != "all":
         if source != "reminder":
-            if ("project" if source in {"schedule", "training"} else source) != category:
+            mapped_cat = (
+                "operating"
+                if source == "payroll"
+                else ("project" if source in {"schedule", "training"} else source)
+            )
+            if mapped_cat != category:
                 return rows.none()
         elif category == "output":
             rows = rows.filter(kind="output_sync")
@@ -196,6 +206,14 @@ def _item(source, row, actor, costs, output_auth, *, schedule_titles=None):
         target = row.target_url
         first = last = row.created_at
         resolved, severity = None, "info"
+    elif source == "payroll":
+        category, project = "operating", None
+        title = row.title
+        reason = row.reason
+        kind = "payroll_attendance_push"
+        target = row.target_url
+        first = last = row.created_at
+        resolved, severity = None, row.severity or "warning"
     elif source == "project":
         category, project = "project", row.project
         title = {
@@ -341,6 +359,10 @@ def notification_center_read(actor, notification_id):
         from modules.hr.services import read_training_notifications
 
         read_training_notifications(actor, [pk])
+    elif source == "payroll":
+        from modules.payroll.services import read_payroll_attendance_notifications
+
+        read_payroll_attendance_notifications(actor, [pk])
     elif source == "project":
         ProjectNotificationRead.objects.get_or_create(notification=row, user=actor)
     elif source == "schedule":
@@ -360,6 +382,7 @@ def notification_center_read(actor, notification_id):
 @transaction.atomic
 def notification_center_read_all(actor, *, category="all"):
     from modules.hr.services import read_training_notifications
+    from modules.payroll.services import read_payroll_attendance_notifications
 
     if category not in {"all", "project", "output", "operating", "system"}:
         raise HttpError(422, "通知分类参数无效")
@@ -374,6 +397,8 @@ def notification_center_read_all(actor, *, category="all"):
             ignore_conflicts=True,
         )
         sources["schedule"].filter(read_at__isnull=True).update(read_at=timezone.now())
+    if category in {"all", "operating"}:
+        read_payroll_attendance_notifications(actor)
     reminders = _filter("reminder", sources["reminder"], "all", category)
     ReminderRead.objects.bulk_create(
         [

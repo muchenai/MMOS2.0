@@ -5372,6 +5372,340 @@
         "title": "AttendanceApprovalBackfillOut",
         "type": "object"
       },
+      "AttendanceBaselineDiffOut": {
+        "properties": {
+          "added_count": {
+            "title": "Added Count",
+            "type": "integer"
+          },
+          "baseline_frozen": {
+            "title": "Baseline Frozen",
+            "type": "boolean"
+          },
+          "baseline_frozen_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline Frozen At"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BaselineDiffRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "modified_count": {
+            "title": "Modified Count",
+            "type": "integer"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "pending_late_changes": {
+            "items": {
+              "$ref": "#/components/schemas/PendingLateChangeRow"
+            },
+            "title": "Pending Late Changes",
+            "type": "array"
+          },
+          "removed_count": {
+            "title": "Removed Count",
+            "type": "integer"
+          },
+          "total_count": {
+            "title": "Total Count",
+            "type": "integer"
+          },
+          "unchanged_count": {
+            "title": "Unchanged Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "baseline_frozen",
+          "added_count",
+          "removed_count",
+          "modified_count",
+          "unchanged_count",
+          "total_count",
+          "pending_late_changes",
+          "items"
+        ],
+        "title": "AttendanceBaselineDiffOut",
+        "type": "object"
+      },
+      "AttendanceBaselineDiffQuery": {
+        "properties": {
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          },
+          "only_changed": {
+            "default": false,
+            "title": "Only Changed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "AttendanceBaselineDiffQuery",
+        "type": "object"
+      },
+      "AttendanceBaselineFreezeIn": {
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "default": "MANUAL",
+            "maxLength": 16,
+            "title": "Mode",
+            "type": "string"
+          },
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "AttendanceBaselineFreezeIn",
+        "type": "object"
+      },
+      "AttendanceCsvExportOut": {
+        "properties": {
+          "audit_log_id": {
+            "title": "Audit Log Id",
+            "type": "integer"
+          },
+          "content_csv": {
+            "title": "Content Csv",
+            "type": "string"
+          },
+          "export_sha256": {
+            "title": "Export Sha256",
+            "type": "string"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "filename",
+          "content_csv",
+          "row_count",
+          "export_sha256",
+          "audit_log_id"
+        ],
+        "title": "AttendanceCsvExportOut",
+        "type": "object"
+      },
+      "AttendanceCycleOverviewOut": {
+        "properties": {
+          "baseline_frozen_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline Frozen At"
+          },
+          "baseline_mode": {
+            "title": "Baseline Mode",
+            "type": "string"
+          },
+          "blocking_issue_count": {
+            "title": "Blocking Issue Count",
+            "type": "integer"
+          },
+          "calendar_missing_days": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Calendar Missing Days",
+            "type": "array"
+          },
+          "calendar_ready": {
+            "title": "Calendar Ready",
+            "type": "boolean"
+          },
+          "can_manage": {
+            "title": "Can Manage",
+            "type": "boolean"
+          },
+          "cycle_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cycle Id"
+          },
+          "fusion_generated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fusion Generated At"
+          },
+          "fusion_row_count": {
+            "title": "Fusion Row Count",
+            "type": "integer"
+          },
+          "last_precheck_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Precheck At"
+          },
+          "latest_functional_import": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FunctionalImportSummaryRow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "latest_push": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AttendancePushSummaryRow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "pending_late_review_count": {
+            "title": "Pending Late Review Count",
+            "type": "integer"
+          },
+          "required_work_days": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Required Work Days"
+          },
+          "sealed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sealed At"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "warning_issue_count": {
+            "title": "Warning Issue Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "status",
+          "version",
+          "calendar_ready",
+          "calendar_missing_days",
+          "blocking_issue_count",
+          "warning_issue_count",
+          "baseline_mode",
+          "pending_late_review_count",
+          "fusion_row_count",
+          "can_manage"
+        ],
+        "title": "AttendanceCycleOverviewOut",
+        "type": "object"
+      },
+      "AttendanceCycleSealIn": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_version": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Version"
+          },
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "AttendanceCycleSealIn",
+        "type": "object"
+      },
       "AttendanceDuplicateInput": {
         "additionalProperties": false,
         "properties": {
@@ -5657,6 +5991,354 @@
           "edit_reason"
         ],
         "title": "AttendanceEffectiveRow",
+        "type": "object"
+      },
+      "AttendanceExportIn": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "AttendanceExportIn",
+        "type": "object"
+      },
+      "AttendanceFusionBuildIn": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "AttendanceFusionBuildIn",
+        "type": "object"
+      },
+      "AttendanceFusionMonthQuery": {
+        "properties": {
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "AttendanceFusionMonthQuery",
+        "type": "object"
+      },
+      "AttendanceFusionPageOut": {
+        "properties": {
+          "cycle_status": {
+            "title": "Cycle Status",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AttendanceFusionRowOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "cycle_status",
+          "items",
+          "total",
+          "offset",
+          "limit"
+        ],
+        "title": "AttendanceFusionPageOut",
+        "type": "object"
+      },
+      "AttendanceFusionRowOut": {
+        "properties": {
+          "anomaly_flags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Anomaly Flags",
+            "type": "array"
+          },
+          "converted_overtime_days": {
+            "title": "Converted Overtime Days",
+            "type": "string"
+          },
+          "cross_line_reward_retained": {
+            "title": "Cross Line Reward Retained",
+            "type": "boolean"
+          },
+          "department_name": {
+            "title": "Department Name",
+            "type": "string"
+          },
+          "diff_status": {
+            "title": "Diff Status",
+            "type": "string"
+          },
+          "discarded_project_attendance_days": {
+            "title": "Discarded Project Attendance Days",
+            "type": "string"
+          },
+          "effective_overtime_days": {
+            "title": "Effective Overtime Days",
+            "type": "string"
+          },
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "employment_status": {
+            "title": "Employment Status",
+            "type": "string"
+          },
+          "feishu_details": {
+            "additionalProperties": true,
+            "title": "Feishu Details",
+            "type": "object"
+          },
+          "feishu_overtime_hours": {
+            "title": "Feishu Overtime Hours",
+            "type": "string"
+          },
+          "feishu_workday_days": {
+            "title": "Feishu Workday Days",
+            "type": "string"
+          },
+          "functional_source": {
+            "title": "Functional Source",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "leave_annual_days": {
+            "title": "Leave Annual Days",
+            "type": "string"
+          },
+          "leave_comp_off_days": {
+            "title": "Leave Comp Off Days",
+            "type": "string"
+          },
+          "leave_other_days": {
+            "title": "Leave Other Days",
+            "type": "string"
+          },
+          "leave_personal_days": {
+            "title": "Leave Personal Days",
+            "type": "string"
+          },
+          "leave_sick_days": {
+            "title": "Leave Sick Days",
+            "type": "string"
+          },
+          "leave_statutory_days": {
+            "title": "Leave Statutory Days",
+            "type": "string"
+          },
+          "line_segments": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Line Segments",
+            "type": "array"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          },
+          "position_name": {
+            "title": "Position Name",
+            "type": "string"
+          },
+          "project_attendance_days": {
+            "title": "Project Attendance Days",
+            "type": "string"
+          },
+          "project_details": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Project Details",
+            "type": "array"
+          },
+          "project_extra_amount": {
+            "title": "Project Extra Amount",
+            "type": "string"
+          },
+          "project_performance_amount": {
+            "title": "Project Performance Amount",
+            "type": "string"
+          },
+          "required_work_days": {
+            "title": "Required Work Days",
+            "type": "string"
+          },
+          "salary_line": {
+            "title": "Salary Line",
+            "type": "string"
+          },
+          "total_attendance_days": {
+            "title": "Total Attendance Days",
+            "type": "string"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "person_id",
+          "employee_no",
+          "person_name",
+          "employment_status",
+          "department_name",
+          "position_name",
+          "salary_line",
+          "line_segments",
+          "required_work_days",
+          "project_attendance_days",
+          "discarded_project_attendance_days",
+          "feishu_workday_days",
+          "feishu_overtime_hours",
+          "converted_overtime_days",
+          "total_attendance_days",
+          "effective_overtime_days",
+          "leave_annual_days",
+          "leave_comp_off_days",
+          "leave_sick_days",
+          "leave_personal_days",
+          "leave_statutory_days",
+          "leave_other_days",
+          "project_performance_amount",
+          "project_extra_amount",
+          "cross_line_reward_retained",
+          "functional_source",
+          "project_details",
+          "feishu_details",
+          "anomaly_flags",
+          "diff_status",
+          "updated_at"
+        ],
+        "title": "AttendanceFusionRowOut",
+        "type": "object"
+      },
+      "AttendanceFusionRowsQuery": {
+        "properties": {
+          "cross_line_only": {
+            "default": false,
+            "title": "Cross Line Only",
+            "type": "boolean"
+          },
+          "limit": {
+            "default": 20,
+            "maximum": 200,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          },
+          "offset": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "salary_line": {
+            "default": "",
+            "maxLength": 24,
+            "title": "Salary Line",
+            "type": "string"
+          },
+          "search": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Search",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "AttendanceFusionRowsQuery",
+        "type": "object"
+      },
+      "AttendanceIssuesPushIn": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          },
+          "push_kind": {
+            "default": "PRECHECK_ISSUES",
+            "maxLength": 32,
+            "title": "Push Kind",
+            "type": "string"
+          },
+          "target_role_name": {
+            "default": "人事运营与薪酬部负责人",
+            "maxLength": 128,
+            "title": "Target Role Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "AttendanceIssuesPushIn",
         "type": "object"
       },
       "AttendanceMonthCancelOut": {
@@ -7351,6 +8033,529 @@
           "version"
         ],
         "title": "AttendanceMonthVersionInput",
+        "type": "object"
+      },
+      "AttendancePrecheckGroupRow": {
+        "properties": {
+          "blocking_count": {
+            "title": "Blocking Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AttendancePrecheckIssueRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "normal_count": {
+            "title": "Normal Count",
+            "type": "integer"
+          },
+          "rule_code": {
+            "title": "Rule Code",
+            "type": "string"
+          },
+          "rule_label": {
+            "title": "Rule Label",
+            "type": "string"
+          },
+          "total_count": {
+            "title": "Total Count",
+            "type": "integer"
+          },
+          "warning_count": {
+            "title": "Warning Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rule_code",
+          "rule_label",
+          "blocking_count",
+          "warning_count",
+          "normal_count",
+          "total_count",
+          "items"
+        ],
+        "title": "AttendancePrecheckGroupRow",
+        "type": "object"
+      },
+      "AttendancePrecheckIssueResolveIn": {
+        "additionalProperties": false,
+        "properties": {
+          "resolution_note": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Resolution Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "resolution_note"
+        ],
+        "title": "AttendancePrecheckIssueResolveIn",
+        "type": "object"
+      },
+      "AttendancePrecheckIssueResolveOut": {
+        "properties": {
+          "blocking_issue_count": {
+            "title": "Blocking Issue Count",
+            "type": "integer"
+          },
+          "cycle_status": {
+            "title": "Cycle Status",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_resolved": {
+            "title": "Is Resolved",
+            "type": "boolean"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "resolved_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved At"
+          },
+          "resolved_note": {
+            "title": "Resolved Note",
+            "type": "string"
+          },
+          "rule_code": {
+            "title": "Rule Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "month",
+          "rule_code",
+          "is_resolved",
+          "resolved_note",
+          "blocking_issue_count",
+          "cycle_status"
+        ],
+        "title": "AttendancePrecheckIssueResolveOut",
+        "type": "object"
+      },
+      "AttendancePrecheckIssueRow": {
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "details": {
+            "additionalProperties": true,
+            "title": "Details",
+            "type": "object"
+          },
+          "employee_name": {
+            "title": "Employee Name",
+            "type": "string"
+          },
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_resolved": {
+            "title": "Is Resolved",
+            "type": "boolean"
+          },
+          "issue_type": {
+            "title": "Issue Type",
+            "type": "string"
+          },
+          "owner_pm_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Pm Id"
+          },
+          "owner_pm_name": {
+            "title": "Owner Pm Name",
+            "type": "string"
+          },
+          "person_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Id"
+          },
+          "project_code": {
+            "title": "Project Code",
+            "type": "string"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "resolved_note": {
+            "title": "Resolved Note",
+            "type": "string"
+          },
+          "row_location": {
+            "title": "Row Location",
+            "type": "string"
+          },
+          "rule_code": {
+            "title": "Rule Code",
+            "type": "string"
+          },
+          "rule_label": {
+            "title": "Rule Label",
+            "type": "string"
+          },
+          "severity": {
+            "title": "Severity",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "rule_code",
+          "rule_label",
+          "severity",
+          "issue_type",
+          "owner_pm_name",
+          "row_location",
+          "employee_no",
+          "employee_name",
+          "project_code",
+          "project_name",
+          "summary",
+          "details",
+          "is_resolved",
+          "resolved_note",
+          "created_at"
+        ],
+        "title": "AttendancePrecheckIssueRow",
+        "type": "object"
+      },
+      "AttendancePrecheckIssuesOut": {
+        "properties": {
+          "blocking_count": {
+            "title": "Blocking Count",
+            "type": "integer"
+          },
+          "cycle_status": {
+            "title": "Cycle Status",
+            "type": "string"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/AttendancePrecheckGroupRow"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AttendancePrecheckIssueRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "last_precheck_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Precheck At"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "normal_count": {
+            "title": "Normal Count",
+            "type": "integer"
+          },
+          "run_seq": {
+            "title": "Run Seq",
+            "type": "integer"
+          },
+          "warning_count": {
+            "title": "Warning Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "cycle_status",
+          "run_seq",
+          "blocking_count",
+          "warning_count",
+          "normal_count",
+          "groups",
+          "items"
+        ],
+        "title": "AttendancePrecheckIssuesOut",
+        "type": "object"
+      },
+      "AttendancePrecheckIssuesQuery": {
+        "properties": {
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          },
+          "rule_code": {
+            "default": "",
+            "maxLength": 32,
+            "title": "Rule Code",
+            "type": "string"
+          },
+          "severity": {
+            "default": "",
+            "maxLength": 16,
+            "title": "Severity",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "AttendancePrecheckIssuesQuery",
+        "type": "object"
+      },
+      "AttendancePrecheckRunIn": {
+        "additionalProperties": false,
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          },
+          "scan_live_sheets": {
+            "default": false,
+            "title": "Scan Live Sheets",
+            "type": "boolean"
+          },
+          "sheet_inspections": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SheetInspectionIn"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sheet Inspections"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "AttendancePrecheckRunIn",
+        "type": "object"
+      },
+      "AttendancePushLogOut": {
+        "properties": {
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Name"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "failure_reason": {
+            "title": "Failure Reason",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "issue_count": {
+            "title": "Issue Count",
+            "type": "integer"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "push_kind": {
+            "title": "Push Kind",
+            "type": "string"
+          },
+          "recipient_count": {
+            "title": "Recipient Count",
+            "type": "integer"
+          },
+          "recipients": {
+            "items": {
+              "$ref": "#/components/schemas/AttendancePushRecipientRow"
+            },
+            "title": "Recipients",
+            "type": "array"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "target_role_name": {
+            "title": "Target Role Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "month",
+          "push_kind",
+          "target_role_name",
+          "recipient_count",
+          "issue_count",
+          "status",
+          "recipients",
+          "failure_reason",
+          "created_at"
+        ],
+        "title": "AttendancePushLogOut",
+        "type": "object"
+      },
+      "AttendancePushRecipientRow": {
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "match_source": {
+            "title": "Match Source",
+            "type": "string"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "integer"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "username",
+          "display_name",
+          "match_source"
+        ],
+        "title": "AttendancePushRecipientRow",
+        "type": "object"
+      },
+      "AttendancePushSummaryRow": {
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "failure_reason": {
+            "title": "Failure Reason",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "issue_count": {
+            "title": "Issue Count",
+            "type": "integer"
+          },
+          "push_kind": {
+            "title": "Push Kind",
+            "type": "string"
+          },
+          "recipient_count": {
+            "title": "Recipient Count",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "target_role_name": {
+            "title": "Target Role Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "push_kind",
+          "target_role_name",
+          "recipient_count",
+          "issue_count",
+          "status",
+          "failure_reason",
+          "created_at"
+        ],
+        "title": "AttendancePushSummaryRow",
         "type": "object"
       },
       "AttendanceReadError": {
@@ -11376,6 +12581,126 @@
           "count"
         ],
         "title": "BankTransferPage",
+        "type": "object"
+      },
+      "BaselineDiffFieldRow": {
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "label"
+        ],
+        "title": "BaselineDiffFieldRow",
+        "type": "object"
+      },
+      "BaselineDiffRow": {
+        "properties": {
+          "baseline": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline"
+          },
+          "changed_fields": {
+            "items": {
+              "$ref": "#/components/schemas/BaselineDiffFieldRow"
+            },
+            "title": "Changed Fields",
+            "type": "array"
+          },
+          "current": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current"
+          },
+          "diff_status": {
+            "title": "Diff Status",
+            "type": "string"
+          },
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "owner_pm_name": {
+            "title": "Owner Pm Name",
+            "type": "string"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          },
+          "project_code": {
+            "title": "Project Code",
+            "type": "string"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "diff_status",
+          "owner_pm_name",
+          "project_code",
+          "project_name",
+          "person_id",
+          "employee_no",
+          "person_name",
+          "changed_fields"
+        ],
+        "title": "BaselineDiffRow",
         "type": "object"
       },
       "BatchSettlementOut": {
@@ -31862,6 +33187,188 @@
         "title": "FormalRegistrationRetry",
         "type": "object"
       },
+      "FunctionalAttendanceRereadIn": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          },
+          "person_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Ids"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "FunctionalAttendanceRereadIn",
+        "type": "object"
+      },
+      "FunctionalImportRowOut": {
+        "properties": {
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Name"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "error_count": {
+            "title": "Error Count",
+            "type": "integer"
+          },
+          "errors": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "file_sha256": {
+            "title": "File Sha256",
+            "type": "string"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "matched_count": {
+            "title": "Matched Count",
+            "type": "integer"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "source_kind": {
+            "title": "Source Kind",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "month",
+          "source_kind",
+          "filename",
+          "file_sha256",
+          "row_count",
+          "matched_count",
+          "error_count",
+          "errors",
+          "version",
+          "note",
+          "created_at"
+        ],
+        "title": "FunctionalImportRowOut",
+        "type": "object"
+      },
+      "FunctionalImportSummaryRow": {
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "error_count": {
+            "title": "Error Count",
+            "type": "integer"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "matched_count": {
+            "title": "Matched Count",
+            "type": "integer"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "source_kind": {
+            "title": "Source Kind",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "source_kind",
+          "filename",
+          "row_count",
+          "matched_count",
+          "error_count",
+          "version",
+          "created_at"
+        ],
+        "title": "FunctionalImportSummaryRow",
+        "type": "object"
+      },
+      "FunctionalImportsOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FunctionalImportRowOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "FunctionalImportsOut",
+        "type": "object"
+      },
       "GrantInfo": {
         "properties": {
           "device_name": {
@@ -51393,6 +52900,54 @@
           "items"
         ],
         "title": "PendingInboxPage",
+        "type": "object"
+      },
+      "PendingLateChangeRow": {
+        "properties": {
+          "change_id": {
+            "title": "Change Id",
+            "type": "integer"
+          },
+          "error_count": {
+            "title": "Error Count",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "owner_pm_id": {
+            "title": "Owner Pm Id",
+            "type": "integer"
+          },
+          "owner_pm_name": {
+            "title": "Owner Pm Name",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "submitted_at": {
+            "title": "Submitted At",
+            "type": "string"
+          },
+          "valid_count": {
+            "title": "Valid Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "change_id",
+          "owner_pm_id",
+          "owner_pm_name",
+          "kind",
+          "status",
+          "submitted_at",
+          "valid_count",
+          "error_count"
+        ],
+        "title": "PendingLateChangeRow",
         "type": "object"
       },
       "PeopleDashboardCard": {
@@ -77330,6 +78885,84 @@
           "version"
         ],
         "title": "SettlementVersionOut",
+        "type": "object"
+      },
+      "SheetInspectionIn": {
+        "additionalProperties": false,
+        "properties": {
+          "header_row": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Header Row"
+          },
+          "hidden_columns": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "title": "Hidden Columns",
+            "type": "array"
+          },
+          "hidden_rows": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Hidden Rows",
+            "type": "array"
+          },
+          "owner_pm_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Pm Id"
+          },
+          "owner_pm_name": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Owner Pm Name",
+            "type": "string"
+          },
+          "sheet_title": {
+            "default": "",
+            "maxLength": 255,
+            "title": "Sheet Title",
+            "type": "string"
+          },
+          "spreadsheet_title": {
+            "default": "",
+            "maxLength": 255,
+            "title": "Spreadsheet Title",
+            "type": "string"
+          }
+        },
+        "title": "SheetInspectionIn",
         "type": "object"
       },
       "StartupDocumentsInput": {
@@ -157724,6 +159357,1542 @@
         "tags": [
           "organization",
           "organization"
+        ]
+      }
+    },
+    "/api/v1/payroll/attendance-fusion/baseline/diff": {
+      "get": {
+        "operationId": "modules_payroll_api_payroll_attendance_baseline_diff",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9]{4}-[0-9]{2}$",
+              "title": "Month",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "only_changed",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Only Changed",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceBaselineDiffOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Attendance Baseline Diff",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/attendance-fusion/baseline/freeze": {
+      "post": {
+        "operationId": "modules_payroll_api_payroll_attendance_baseline_freeze",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttendanceBaselineFreezeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceBaselineDiffOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Attendance Baseline Freeze",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/attendance-fusion/build": {
+      "post": {
+        "operationId": "modules_payroll_api_payroll_attendance_fusion_build",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttendanceFusionBuildIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceCycleOverviewOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Attendance Fusion Build",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/attendance-fusion/export": {
+      "post": {
+        "operationId": "modules_payroll_api_payroll_attendance_fusion_export",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttendanceExportIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceCsvExportOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Attendance Fusion Export",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/attendance-fusion/functional/imports": {
+      "get": {
+        "operationId": "modules_payroll_api_payroll_attendance_functional_imports",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9]{4}-[0-9]{2}$",
+              "title": "Month",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FunctionalImportsOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Attendance Functional Imports",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/attendance-fusion/functional/reread": {
+      "post": {
+        "operationId": "modules_payroll_api_payroll_attendance_functional_reread",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FunctionalAttendanceRereadIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FunctionalImportRowOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Attendance Functional Reread",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/attendance-fusion/functional/resigned-import": {
+      "post": {
+        "operationId": "modules_payroll_api_payroll_attendance_resigned_import",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "title": "Month",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "note",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Note",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "file": {
+                    "format": "binary",
+                    "title": "File",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "title": "FileParams",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FunctionalImportRowOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Attendance Resigned Import",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/attendance-fusion/overview": {
+      "get": {
+        "operationId": "modules_payroll_api_payroll_attendance_fusion_overview",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9]{4}-[0-9]{2}$",
+              "title": "Month",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceCycleOverviewOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Attendance Fusion Overview",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/attendance-fusion/precheck/issues": {
+      "get": {
+        "operationId": "modules_payroll_api_payroll_attendance_precheck_issues",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9]{4}-[0-9]{2}$",
+              "title": "Month",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "rule_code",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 32,
+              "title": "Rule Code",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "severity",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 16,
+              "title": "Severity",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendancePrecheckIssuesOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Attendance Precheck Issues",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/attendance-fusion/precheck/issues/{issue_id}/resolve": {
+      "post": {
+        "operationId": "modules_payroll_api_payroll_attendance_precheck_issue_resolve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "issue_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Issue Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttendancePrecheckIssueResolveIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendancePrecheckIssueResolveOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Attendance Precheck Issue Resolve",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/attendance-fusion/precheck/push": {
+      "post": {
+        "operationId": "modules_payroll_api_payroll_attendance_precheck_push",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttendanceIssuesPushIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendancePushLogOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Attendance Precheck Push",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/attendance-fusion/precheck/run": {
+      "post": {
+        "operationId": "modules_payroll_api_payroll_attendance_precheck_run",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttendancePrecheckRunIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendancePrecheckIssuesOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Attendance Precheck Run",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/attendance-fusion/rows": {
+      "get": {
+        "operationId": "modules_payroll_api_payroll_attendance_fusion_rows",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9]{4}-[0-9]{2}$",
+              "title": "Month",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 64,
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "salary_line",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 24,
+              "title": "Salary Line",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cross_line_only",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Cross Line Only",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceFusionPageOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Attendance Fusion Rows",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/attendance-fusion/rows/{person_id}": {
+      "get": {
+        "operationId": "modules_payroll_api_payroll_attendance_fusion_row_detail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Person Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "title": "Month",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceFusionRowOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Attendance Fusion Row Detail",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/attendance-fusion/seal": {
+      "post": {
+        "operationId": "modules_payroll_api_payroll_attendance_fusion_seal",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttendanceCycleSealIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceCycleOverviewOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Attendance Fusion Seal",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/attendance-fusion/verification/export": {
+      "post": {
+        "operationId": "modules_payroll_api_payroll_attendance_verification_export",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttendanceExportIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceCsvExportOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Attendance Verification Export",
+        "tags": [
+          "payroll"
         ]
       }
     },

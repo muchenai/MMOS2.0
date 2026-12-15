@@ -25,6 +25,8 @@ PERM_MANAGE_PROFILES = "payroll.manage_salary_profiles"
 PERM_CHANGE_BANK_CARD = "payroll.change_payroll_bank_card"
 PERM_MANAGE_SPECIAL_COST = "payroll.manage_special_cost_plans"
 PERM_EXPORT_SENSITIVE = "payroll.export_sensitive_payroll"
+PERM_VIEW_ATTENDANCE_FUSION = "payroll.view_attendance_fusion"
+PERM_MANAGE_ATTENDANCE_FUSION = "payroll.manage_attendance_fusion"
 
 ALL_PAYROLL_FOUNDATION_PERMS = (
     PERM_VIEW_ENTITIES,
@@ -34,6 +36,8 @@ ALL_PAYROLL_FOUNDATION_PERMS = (
     PERM_CHANGE_BANK_CARD,
     PERM_MANAGE_SPECIAL_COST,
     PERM_EXPORT_SENSITIVE,
+    PERM_VIEW_ATTENDANCE_FUSION,
+    PERM_MANAGE_ATTENDANCE_FUSION,
 )
 
 
@@ -79,3 +83,7 @@ def payroll_foundation_capabilities(actor) -> dict[str, bool]:
     if user is None:
         return {code: False for code in ALL_PAYROLL_FOUNDATION_PERMS}
     return {code: _user_has_payroll_permission(user, code) for code in ALL_PAYROLL_FOUNDATION_PERMS}
+
+
+def can_manage_attendance_fusion(actor) -> bool:
+    return has_payroll_permission(actor, PERM_MANAGE_ATTENDANCE_FUSION)

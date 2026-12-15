@@ -47,7 +47,13 @@ def permission_guidance(code, definition, catalog, dependencies):
         "contract_sync",
         "finance_approval",
     }:
-        if obj in {"payroll_entity", "salary_profile", "payroll_bank_card", "special_cost_plan"}:
+        if obj in {
+            "payroll_entity",
+            "salary_profile",
+            "payroll_bank_card",
+            "special_cost_plan",
+            "attendance_fusion",
+        }:
             scope = (
                 "独立薪资授权，与普通人事及项目角色彻底隔离；未单独授予时所有页面与接口均拒绝访问。"
             )

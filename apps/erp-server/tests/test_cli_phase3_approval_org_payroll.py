@@ -40,10 +40,10 @@ def test_phase3_registry_coverage_and_security_invariants():
     cmds = manifest["commands"]
     by_id = {cmd["command_id"]: cmd for cmd in cmds}
 
-    # Phase 3 + Phase 1 Loop 1 counts: 36 approval + 30 organization + 38 payroll
+    # Phase 3 + Phase 1 Loop 1 & Loop 3 counts: 36 approval + 30 organization + 54 payroll
     assert len(approval_services.cli_operations()) == 36
     assert len(org_services.cli_operations()) == 30
-    assert len(payroll_services.cli_operations()) == 38
+    assert len(payroll_services.cli_operations()) == 54
     assert len(cmds) >= 445
 
     # Every registered scope has an explicit Chinese label
@@ -172,7 +172,7 @@ def test_phase3_reads_and_domain_filtering(client, employee):
     # Domain filtering for approval, organization, payroll
     _, tokens = pair(client, browser)
     read_headers = {"HTTP_AUTHORIZATION": "Bearer " + tokens["access_token"]}
-    for domain, expected in (("approval", 36), ("organization", 30), ("payroll", 38)):
+    for domain, expected in (("approval", 36), ("organization", 30), ("payroll", 54)):
         resp = client.get(f"{ASSISTANT}?domain={domain}", **read_headers)
         assert resp.status_code == 200, (domain, resp.content)
         items = resp.json()["data"]["commands"]

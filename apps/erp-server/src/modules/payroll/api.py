@@ -323,3 +323,163 @@ def payroll_sensitive_reveal(request, person_id: PositiveId, payload: PayrollSen
 @router.get("sensitive-audit-logs", response={200: PayrollSensitiveAuditLogPageOut, **ERRORS})
 def payroll_sensitive_audit_logs(request, query: Query[PayrollSensitiveAuditLogQuery]):
     return services.list_payroll_sensitive_audit_logs(request.auth, **query.model_dump())
+
+
+# ---------------------------------------------------------------------------
+# MMOS 2.16.0 薪资体系一期 · 闭环三（双线考勤采集、新版 8 条预检与融合）
+# ---------------------------------------------------------------------------
+
+from .schemas_attendance_fusion import (  # noqa: E402
+    AttendanceBaselineDiffOut,
+    AttendanceBaselineDiffQuery,
+    AttendanceBaselineFreezeIn,
+    AttendanceCsvExportOut,
+    AttendanceCycleOverviewOut,
+    AttendanceCycleSealIn,
+    AttendanceExportIn,
+    AttendanceFusionBuildIn,
+    AttendanceFusionMonthQuery,
+    AttendanceFusionPageOut,
+    AttendanceFusionRowOut,
+    AttendanceFusionRowsQuery,
+    AttendanceIssuesPushIn,
+    AttendancePrecheckIssueResolveIn,
+    AttendancePrecheckIssueResolveOut,
+    AttendancePrecheckIssuesOut,
+    AttendancePrecheckIssuesQuery,
+    AttendancePrecheckRunIn,
+    AttendancePushLogOut,
+    FunctionalAttendanceRereadIn,
+    FunctionalImportRowOut,
+    FunctionalImportsOut,
+)
+
+
+@router.get("attendance-fusion/overview", response={200: AttendanceCycleOverviewOut, **ERRORS})
+def payroll_attendance_fusion_overview(request, query: Query[AttendanceFusionMonthQuery]):
+    return services.attendance_fusion_overview(request.auth, **query.model_dump())
+
+
+@router.get(
+    "attendance-fusion/precheck/issues", response={200: AttendancePrecheckIssuesOut, **ERRORS}
+)
+def payroll_attendance_precheck_issues(request, query: Query[AttendancePrecheckIssuesQuery]):
+    return services.list_attendance_precheck_issues(request.auth, **query.model_dump())
+
+
+@router.post(
+    "attendance-fusion/precheck/run", response={200: AttendancePrecheckIssuesOut, **ERRORS}
+)
+def payroll_attendance_precheck_run(request, payload: AttendancePrecheckRunIn):
+    return services.run_attendance_precheck(request.auth, **payload.model_dump(exclude_unset=True))
+
+
+@router.post(
+    "attendance-fusion/precheck/issues/{issue_id}/resolve",
+    response={200: AttendancePrecheckIssueResolveOut, **ERRORS},
+)
+def payroll_attendance_precheck_issue_resolve(
+    request, issue_id: PositiveId, payload: AttendancePrecheckIssueResolveIn
+):
+    return services.resolve_attendance_precheck_issue(
+        request.auth,
+        issue_id=issue_id,
+        **payload.model_dump(),
+    )
+
+
+@router.post("attendance-fusion/precheck/push", response={200: AttendancePushLogOut, **ERRORS})
+def payroll_attendance_precheck_push(request, payload: AttendanceIssuesPushIn):
+    return services.push_attendance_precheck_issues(
+        request.auth, **payload.model_dump(exclude_unset=True)
+    )
+
+
+@router.get("attendance-fusion/baseline/diff", response={200: AttendanceBaselineDiffOut, **ERRORS})
+def payroll_attendance_baseline_diff(request, query: Query[AttendanceBaselineDiffQuery]):
+    return services.attendance_baseline_diff(request.auth, **query.model_dump())
+
+
+@router.post(
+    "attendance-fusion/baseline/freeze", response={200: AttendanceBaselineDiffOut, **ERRORS}
+)
+def payroll_attendance_baseline_freeze(request, payload: AttendanceBaselineFreezeIn):
+    return services.freeze_attendance_baseline(
+        request.auth, **payload.model_dump(exclude_unset=True)
+    )
+
+
+@router.post(
+    "attendance-fusion/verification/export", response={200: AttendanceCsvExportOut, **ERRORS}
+)
+def payroll_attendance_verification_export(request, payload: AttendanceExportIn):
+    return services.export_attendance_verification_sheet(
+        request.auth, **payload.model_dump(exclude_unset=True)
+    )
+
+
+@router.get("attendance-fusion/functional/imports", response={200: FunctionalImportsOut, **ERRORS})
+def payroll_attendance_functional_imports(request, query: Query[AttendanceFusionMonthQuery]):
+    return {
+        "items": services.list_functional_attendance_imports(request.auth, **query.model_dump())
+    }
+
+
+@router.post(
+    "attendance-fusion/functional/reread", response={200: FunctionalImportRowOut, **ERRORS}
+)
+def payroll_attendance_functional_reread(request, payload: FunctionalAttendanceRereadIn):
+    return services.reread_functional_attendance(
+        request.auth, **payload.model_dump(exclude_unset=True)
+    )
+
+
+_MAX_RESIGNED_IMPORT_BYTES = 10 * 1024 * 1024
+
+
+@router.post(
+    "attendance-fusion/functional/resigned-import",
+    response={200: FunctionalImportRowOut, **ERRORS},
+)
+def payroll_attendance_resigned_import(
+    request, month: str, file: File[UploadedFile], note: str = ""
+):
+    from ninja.errors import HttpError
+
+    raw_bytes = file.read(_MAX_RESIGNED_IMPORT_BYTES + 1)
+    if len(raw_bytes) > _MAX_RESIGNED_IMPORT_BYTES:
+        raise HttpError(422, "上传文件大小不能超过 10MB")
+    return services.import_resigned_functional_attendance(
+        request.auth,
+        month=month,
+        filename=file.name or "resigned-attendance.xlsx",
+        raw_bytes=raw_bytes,
+        note=note,
+    )
+
+
+@router.get("attendance-fusion/rows", response={200: AttendanceFusionPageOut, **ERRORS})
+def payroll_attendance_fusion_rows(request, query: Query[AttendanceFusionRowsQuery]):
+    return services.list_attendance_fusion_rows(request.auth, **query.model_dump())
+
+
+@router.get("attendance-fusion/rows/{person_id}", response={200: AttendanceFusionRowOut, **ERRORS})
+def payroll_attendance_fusion_row_detail(request, person_id: PositiveId, month: str):
+    return services.attendance_fusion_row_detail(request.auth, month=month, person_id=person_id)
+
+
+@router.post("attendance-fusion/build", response={200: AttendanceCycleOverviewOut, **ERRORS})
+def payroll_attendance_fusion_build(request, payload: AttendanceFusionBuildIn):
+    return services.build_attendance_fusion(request.auth, **payload.model_dump())
+
+
+@router.post("attendance-fusion/seal", response={200: AttendanceCycleOverviewOut, **ERRORS})
+def payroll_attendance_fusion_seal(request, payload: AttendanceCycleSealIn):
+    return services.seal_attendance_cycle(request.auth, **payload.model_dump(exclude_unset=True))
+
+
+@router.post("attendance-fusion/export", response={200: AttendanceCsvExportOut, **ERRORS})
+def payroll_attendance_fusion_export(request, payload: AttendanceExportIn):
+    return services.export_attendance_fusion_csv(
+        request.auth, **payload.model_dump(exclude_unset=True)
+    )

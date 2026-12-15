@@ -14,7 +14,11 @@ import { financeApprovalSections, financeApprovalSectionPath } from "../features
 import { HR_APPROVAL_ROOT, type ApprovalDefinition } from '../features/hr/approvalSections';
 import { canViewOutputPersonTypes } from '../features/output-person-types/access';
 import { canOpenIncentiveSettings } from '../features/project-incentives/access';
-import { canViewPayrollEntities, canViewSalaryProfiles } from '../features/payroll/access';
+import {
+  canViewAttendanceFusion,
+  canViewPayrollEntities,
+  canViewSalaryProfiles,
+} from '../features/payroll/access';
 
 export interface NavigationContext {
   capabilities: Capabilities;
@@ -106,6 +110,7 @@ export function buildNavigation({
   });
   if (canViewPayrollEntities(capabilities)) payrollItems.push({ key: '/payroll/entities', label: '公司发薪主体' });
   if (canViewSalaryProfiles(capabilities)) payrollItems.push({ key: '/payroll/profiles', label: '个人薪资档案' });
+  if (canViewAttendanceFusion(capabilities)) payrollItems.push({ key: '/payroll/attendance-fusion', label: '双线考勤预检与融合' });
   if (can("organization.view_departments") || can("organization.view_positions") || can("organization.view_work_locations")) organizationItems.push({ key: "/organization", label: "组织与职位维护" });
   if (can("organization.manage_operating_calendar")) organizationItems.push({ key: "/company-calendar", label: "公司工作日历" });
   if (can('integration.view_sync') || can('integration.configure_hr_approvals')) hrItems.push({ key: "/directory-sync", label: "飞书同步中心" });
@@ -154,6 +159,7 @@ const navigationIcons = {
   "system-management": SettingOutlined,
   "/payroll/entities": BankOutlined,
   "/payroll/profiles": WalletOutlined,
+  "/payroll/attendance-fusion": CalendarOutlined,
   "/projects": FolderOpenOutlined,
   "/applications": FileDoneOutlined,
   "/trials": CheckSquareOutlined,

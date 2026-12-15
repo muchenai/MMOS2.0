@@ -232,6 +232,8 @@ MANUAL_ONLY_OPERATIONS = (
             "payroll.change_payroll_bank_card",
             "payroll.manage_special_cost_plans",
             "payroll.export_sensitive_payroll",
+            "payroll.view_attendance_fusion",
+            "payroll.manage_attendance_fusion",
             # These newer bank, personnel scheduling, recruitment, candidate sync,
             # and outing operations have no legacy permission source.
             "annotation.cancel_bank_imports",

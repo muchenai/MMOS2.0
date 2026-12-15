@@ -142,6 +142,7 @@ from .use_cases.personal_attendance import (
     person_month_clocked_days,
     personal_attendance,
     refresh_personal_attendance,
+    refresh_personal_attendance_for_payroll,
 )
 from .use_cases.personal_attendance_schedule import (
     read_daily_personal_attendance,
@@ -363,13 +364,38 @@ __all__ += [
 __all__ += ["ATTENDANCE_COLUMNS"]
 
 
+def attendance_source_columns() -> tuple[str, ...]:
+    from .dto.project_tables import ATTENDANCE_SOURCE_COLUMNS
+
+    return ATTENDANCE_SOURCE_COLUMNS
+
+
+def hr_approval_codes_snapshot() -> dict[str, str]:
+    """只读返回当前生效的飞书人事/考勤审批定义代码映射（含环境覆盖）。"""
+    from .feishu.approval_field_mapping import DISPLAY_MAPPINGS
+
+    return {key: mapping.approval_code for key, mapping in DISPLAY_MAPPINGS.items()}
+
+
 def read_attendance_sheet_source(locator):
     from .use_cases.attendance_sheet import read_attendance_sheet_source as execute
 
     return execute(locator)
 
 
-__all__ += ["read_attendance_sheet_source"]
+def inspect_attendance_sheet_structure(locator, *, transport=None):
+    from .use_cases.attendance_sheet import inspect_attendance_sheet_structure as execute
+
+    return execute(locator, transport=transport)
+
+
+__all__ += [
+    "attendance_source_columns",
+    "hr_approval_codes_snapshot",
+    "read_attendance_sheet_source",
+    "inspect_attendance_sheet_structure",
+    "refresh_personal_attendance_for_payroll",
+]
 
 
 def capture_project_group_audience(*args, **kwargs):
