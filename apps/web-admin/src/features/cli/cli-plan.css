@@ -1,0 +1,362 @@
+/* CLI 计划确认页：响应式分栏与多层嵌套事实排版，防止窄列将字段名与枚举/数字折成竖条。 */
+
+.cli-plan-page {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.cli-plan-page .ant-space-item {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.cli-plan-overview.ant-descriptions > .ant-descriptions-view {
+  overflow-x: auto;
+}
+
+.cli-plan-overview.ant-descriptions .ant-descriptions-item-label {
+  white-space: nowrap;
+  word-break: keep-all;
+}
+
+@media (max-width: 520px) {
+  .cli-plan-overview.ant-descriptions .ant-descriptions-item-label {
+    white-space: normal;
+  }
+}
+
+.cli-plan-overview.ant-descriptions .ant-descriptions-item-content {
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
+.cli-plan-sections-host {
+  container-type: inline-size;
+  container-name: cli-plan-sections;
+  width: 100%;
+  min-width: 0;
+}
+
+/* 默认移动/窄视口：纵向单栏堆叠，避免挤压。 */
+.cli-plan-sections {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    "params"
+    "bindings"
+    "impact";
+  gap: 16px;
+  align-items: start;
+  min-width: 0;
+}
+
+.cli-plan-section {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.cli-plan-section--params {
+  grid-area: params;
+}
+
+.cli-plan-section--bindings {
+  grid-area: bindings;
+}
+
+.cli-plan-section--impact {
+  grid-area: impact;
+}
+
+.cli-plan-section-title.ant-typography {
+  margin-top: 0;
+  margin-bottom: 10px;
+}
+
+/* 中等宽度（含 1280px 桌面、以及 1440px 下含多层嵌套证据的页面）：
+   上排左右并列「规范参数 / 实际影响」，下排全宽承载「关联事实与证据」，杜绝三栏硬挤。 */
+@container cli-plan-sections (min-width: 760px) {
+  .cli-plan-sections {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      "params impact"
+      "bindings bindings";
+  }
+}
+
+/* 普通无深层嵌套的计划在宽容器下保持三栏，同时给予中间栏更宽占比。 */
+@container cli-plan-sections (min-width: 1080px) {
+  .cli-plan-sections:not(.cli-plan-sections--wide-bindings) {
+    grid-template-columns: minmax(280px, 1fr) minmax(420px, 1.5fr) minmax(280px, 1fr);
+    grid-template-areas: "params bindings impact";
+  }
+}
+
+/* 含多层嵌套对象的计划在超宽屏下切换三栏，中间栏占据超过一半宽度。 */
+@container cli-plan-sections (min-width: 1320px) {
+  .cli-plan-sections.cli-plan-sections--wide-bindings {
+    grid-template-columns: minmax(290px, 1fr) minmax(600px, 2.1fr) minmax(290px, 1fr);
+    grid-template-areas: "params bindings impact";
+  }
+}
+
+.cli-plan-facts-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.cli-plan-empty {
+  color: var(--mmos-muted, #64748b);
+}
+
+/* 标量键值表：独立容器查询，保证键/值有合理最小宽度，超窄时自动上下堆叠。 */
+.cli-plan-kv-wrap {
+  container-type: inline-size;
+  container-name: cli-plan-kv;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--mmos-atmosphere-line, var(--mmos-divider, #e5e7eb));
+  border-radius: var(--mmos-radius, 8px);
+  background: var(--mmos-atmosphere-surface, var(--mmos-surface, #ffffff));
+  overflow-x: auto;
+}
+
+.cli-plan-kv-list {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.cli-plan-kv-row {
+  display: grid;
+  grid-template-columns: minmax(136px, 40%) minmax(0, 1fr);
+  min-width: 0;
+}
+
+.cli-plan-kv-row + .cli-plan-kv-row {
+  border-top: 1px solid var(--mmos-atmosphere-line, var(--mmos-divider, #e5e7eb));
+}
+
+.cli-plan-kv-label {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 12px;
+  background: var(--mmos-atmosphere-filter, var(--mmos-subtle, #f7f9fc));
+  border-right: 1px solid var(--mmos-atmosphere-line, var(--mmos-divider, #e5e7eb));
+  color: var(--mmos-text);
+  font-size: 13px;
+  line-height: 1.45;
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
+.cli-plan-kv-label-title {
+  font-weight: 500;
+  color: var(--mmos-text);
+}
+
+.cli-plan-kv-label-key {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  color: var(--mmos-muted, #64748b);
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
+.cli-plan-kv-label-key--only {
+  font-size: 13px;
+  color: var(--mmos-text);
+}
+
+.cli-plan-kv-value {
+  margin: 0;
+  min-width: 0;
+  max-width: 100%;
+  padding: 8px 12px;
+  color: var(--mmos-text);
+  font-size: 13px;
+  line-height: 1.55;
+  word-break: normal;
+  overflow-wrap: break-word;
+  overflow-x: auto;
+}
+
+@container cli-plan-kv (min-width: 540px) {
+  .cli-plan-kv-row {
+    grid-template-columns: minmax(180px, 248px) minmax(0, 1fr);
+  }
+}
+
+@container cli-plan-kv (max-width: 339px) {
+  .cli-plan-kv-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cli-plan-kv-label {
+    border-right: 0;
+    border-bottom: 1px solid var(--mmos-atmosphere-line, var(--mmos-divider, #e5e7eb));
+    padding: 6px 10px;
+  }
+
+  .cli-plan-kv-value {
+    padding: 8px 10px;
+  }
+}
+
+.cli-plan-value-text {
+  white-space: pre-wrap;
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
+/* 短数字、状态枚举（CLOSED/ACTIVE/PENDING）与短标识禁止逐字拆行。 */
+.cli-plan-value-text--atomic {
+  display: inline-block;
+  white-space: nowrap;
+  word-break: keep-all;
+  overflow-wrap: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.cli-plan-collapsible-text {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.cli-plan-expanded-text {
+  margin-top: 6px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--mmos-subtle, #f5f5f5);
+  border: 1px solid var(--mmos-divider, #e5e7eb);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+.cli-plan-expanded-text--code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+.cli-plan-primitive-list {
+  margin: 0;
+  padding-left: 18px;
+  min-width: 0;
+}
+
+.cli-plan-primitive-list > li {
+  min-width: 0;
+}
+
+.cli-plan-list-scroll {
+  max-height: 280px;
+  overflow-y: auto;
+  margin-top: 4px;
+}
+
+/* 多层嵌套对象区块：以可折叠层级卡片独立展开，不再挤入外层表格单元格。 */
+.cli-plan-nested-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cli-plan-nested-collapse.ant-collapse {
+  min-width: 0;
+  max-width: 100%;
+  background: var(--mmos-atmosphere-surface, var(--mmos-surface, #ffffff));
+  border-color: var(--mmos-atmosphere-line, var(--mmos-divider, #e5e7eb));
+}
+
+.cli-plan-nested-collapse .ant-collapse-header {
+  align-items: center !important;
+  min-width: 0;
+}
+
+.cli-plan-nested-collapse .ant-collapse-header-text {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.cli-plan-nested-collapse .ant-collapse-content-box {
+  padding: 12px !important;
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.cli-plan-nested-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  min-width: 0;
+  width: 100%;
+}
+
+.cli-plan-nested-title {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cli-plan-nested-title-zh {
+  font-weight: 600;
+  color: var(--mmos-text);
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
+.cli-plan-nested-title-key {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  color: var(--mmos-muted, #64748b);
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
+.cli-plan-nested-count.ant-tag {
+  margin-inline-end: 0;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.cli-plan-array-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.cli-plan-array-scroll {
+  max-height: 360px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.cli-plan-array-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cli-plan-array-item-index {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--mmos-muted, #64748b);
+}
