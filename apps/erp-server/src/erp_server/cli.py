@@ -1,13 +1,62 @@
 """Transport contract for the bounded CLI protocol."""
 
+import re
 from urllib.parse import urlsplit
 
 from django.conf import settings
 from ninja import Schema
 
+DEFAULT_ERROR_HINT = "Request rejected"
+MAX_VALIDATION_HINT_LENGTH = 300
+
+
+def sanitize_validation_hint(message: object, *, default: str = DEFAULT_ERROR_HINT) -> str:
+    """Keep explicit 422 business/validation hints single-line, bounded, and stack-free."""
+    if message is None:
+        return default
+    text = re.sub(r"[\x00-\x1f\x7f]+", " ", str(message)).strip()
+    text = re.sub(r"\s{2,}", " ", text)
+    if not text or "Traceback (" in text:
+        return default
+    if len(text) > MAX_VALIDATION_HINT_LENGTH:
+        return text[: MAX_VALIDATION_HINT_LENGTH - 3].rstrip() + "..."
+    return text
+
+
+def format_validation_errors(errors, *, default: str = DEFAULT_ERROR_HINT) -> str:
+    """Format Pydantic/Ninja field validation errors without echoing raw user input values."""
+    if not isinstance(errors, (list, tuple)):
+        return default
+    wrappers = {"body", "payload", "query", "form", "path", "params"}
+    parts: list[str] = []
+    seen: set[str] = set()
+    for item in errors:
+        if not isinstance(item, dict):
+            continue
+        raw_loc = item.get("loc") or ()
+        loc_parts = [str(segment) for segment in raw_loc if str(segment)]
+        while len(loc_parts) > 1 and loc_parts[0] in wrappers:
+            loc_parts.pop(0)
+        field_path = ".".join(loc_parts)
+        msg = str(item.get("msg") or "").strip()
+        if msg.startswith("Value error, "):
+            msg = msg.removeprefix("Value error, ").strip()
+        if not msg:
+            continue
+        entry = f"{field_path}: {msg}" if field_path else msg
+        if entry in seen:
+            continue
+        seen.add(entry)
+        parts.append(entry)
+        if len(parts) >= 5:
+            break
+    if not parts:
+        return default
+    return sanitize_validation_hint("; ".join(parts), default=default)
+
 
 class CliError(Exception):
-    def __init__(self, code, status=401, *, hint="Request rejected"):
+    def __init__(self, code, status=401, *, hint=DEFAULT_ERROR_HINT):
         self.code, self.status, self.hint = code, status, hint
 
 

@@ -9,6 +9,7 @@ from pydantic import Field
 
 from erp_server.business import PositiveId, StrictSchema
 from erp_server.command_contracts import OperationSpec
+from modules.iam.types import FinanceFieldAccessMap
 
 from . import cli_schemas as dto
 from .models.acceptance import AcceptanceStatus
@@ -266,6 +267,7 @@ class ReceivablePage(PageMetadata):
 
 
 class BillingPage(PageMetadata):
+    field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     summary: dict[str, int]
     items: list[dto.CliBillingRequestOut]
 

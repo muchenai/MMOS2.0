@@ -1,3 +1,8 @@
+---
+name: mmos-hr
+description: Query and manage MMOS HR personnel profiles, assignments, attendance, recruitment requests, and personnel changes.
+---
+
 # mmos-hr — 人事档案、任职调动、考勤、招聘需求与人事异动
 
 使用 `mmos-cli schema --domain hr` 查看全部人事域命令与精确参数定义；使用 `mmos-cli scopes list --domain hr` 查看细分权限范围。

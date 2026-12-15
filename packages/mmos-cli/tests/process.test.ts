@@ -2,10 +2,10 @@ import { afterEach, expect, it } from 'vitest';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { mergePayload, parseCommand } from '../src/commands.js';
+import { manifest, mergePayload, parseCommand } from '../src/commands.js';
 
 const execute = promisify(execFile);
 const entry = fileURLToPath(new URL('../dist/main.js', import.meta.url));
@@ -82,8 +82,76 @@ it('lists and reads every bundled skill in real processes', async () => {
   for (const name of listed) {
     const response = await child(['skills', 'read', name]);
     expect(response.code).toBe(0);
-    expect(JSON.parse(response.stdout).data.content).toContain('schema');
+    const content = JSON.parse(response.stdout).data.content as string;
+    expect(content).toContain('schema');
+    expect(content).toMatch(new RegExp(`^---\\r?\\nname: ${name}\\r?\\ndescription: .+\\r?\\n---\\r?\\n`));
   }
+  const iamSkill = JSON.parse((await child(['skills', 'read', 'mmos-iam-audit'])).stdout).data.content as string;
+  expect(iamSkill).toContain('iam:authorization:preview');
+  expect(iamSkill).not.toMatch(/只读查询与预览（`iam:authorization:read`）/);
+  const integrationSkill = JSON.parse((await child(['skills', 'read', 'mmos-integration'])).stdout).data.content as string;
+  const integrationDomain = manifest.domains?.find(item => item.domain === 'integration');
+  expect(integrationDomain).toMatchObject({ command_count: 95, available_count: 92, not_enabled_count: 3 });
+  expect(integrationSkill).toContain('95 条命令（92 可用 + 3 明确停用）');
+});
+
+it('executes multipart historical-contract commands with --data @file.json and optional --file in real processes', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'mmos-multipart-proc-'));
+  directories.push(dir);
+  const contractFile = join(dir, 'contract.json');
+  await writeFile(contractFile, JSON.stringify({
+    person_id: 7,
+    request_key: '11111111-1111-4111-8111-111111111111',
+    reason: '补录历史纸质合同',
+    contract_number: 'HT-PROC-001',
+    contract_type: 'LABOR',
+    contract_form: 'NEW',
+    affiliation: 'COMPANY',
+  }), 'utf8');
+  const dryCreate = await child([
+    'hr', 'historical-contract', 'create',
+    '--data', `@${contractFile}`,
+    '--file', 'scanned.pdf',
+    '--idempotency-key', 'hc-proc-1',
+    '--dry-run',
+  ], dir);
+  expect(dryCreate.code).toBe(0);
+  expect(JSON.parse(dryCreate.stdout)).toMatchObject({
+    ok: true,
+    data: {
+      command_id: 'hr.historical-contract.create',
+      idempotency_key: 'hc-proc-1',
+      dry_run: true,
+      params: { person_id: 7, contract_number: 'HT-PROC-001', file: 'scanned.pdf' },
+    },
+  });
+
+  const updateFile = join(dir, 'update.json');
+  await writeFile(updateFile, JSON.stringify({
+    expected_revision: 1,
+    contract_type: 'LABOR',
+    contract_number: 'HT-PROC-001',
+    contract_form: 'NEW',
+    affiliation: 'COMPANY',
+    reason: '更正合同',
+  }), 'utf8');
+  const dryUpdate = await child([
+    'hr', 'historical-contract', 'update',
+    '--contract-id', '15',
+    '--data', `@${updateFile}`,
+    '--idempotency-key', 'hc-proc-2',
+    '--dry-run',
+  ], dir);
+  expect(dryUpdate.code).toBe(0);
+  expect(JSON.parse(dryUpdate.stdout)).toMatchObject({
+    ok: true,
+    data: {
+      command_id: 'hr.historical-contract.update',
+      idempotency_key: 'hc-proc-2',
+      dry_run: true,
+      params: { contract_id: 15, expected_revision: 1, contract_number: 'HT-PROC-001' },
+    },
+  });
 });
 it.each([['file', 'download'], ['call', 'file.download']])('requires output before authentication for %j', async (...command) => {
   const response = await child([...command, '--id', '7']);

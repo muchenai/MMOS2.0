@@ -1,3 +1,8 @@
+---
+name: mmos-hr-onboarding
+description: Query and manage MMOS candidates, newcomer training, checkout records, onboarding cases, and onboarding materials.
+---
+
 # mmos-hr-onboarding — 候选人、新人培训、签退、入职办理与材料收集
 
 使用 `mmos-cli schema --domain hr --search onboarding` 或 `--search candidate` / `--search training` 检索具体命令定义。

@@ -10,7 +10,7 @@ from django.utils import timezone
 from ninja.errors import HttpError
 from pydantic import ValidationError
 
-from erp_server.cli import CliError, build_cli_web_url
+from erp_server.cli import CliError, build_cli_web_url, format_validation_errors
 from erp_server.middleware import NUL_ERROR_DETAIL, contains_nul
 from modules.audit.services import record_security_event
 from modules.iam.services import cli_validate_grant
@@ -141,8 +141,12 @@ def create_plan(request, command_id, params, operation_revision):
         params = spec.input_schema.model_validate(params).model_dump(
             mode="json", exclude_unset=True
         )
-    except ValidationError:
-        raise CliError("INVALID_PARAMS", 422) from None
+    except ValidationError as exc:
+        raise CliError(
+            "INVALID_PARAMS",
+            422,
+            hint=format_validation_errors(exc.errors(include_url=False, include_input=False)),
+        ) from None
     preview = domain_adapter(command_id).cli_sensitive_preview(
         request.auth.actor, command_id, params
     )

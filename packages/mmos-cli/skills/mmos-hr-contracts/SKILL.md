@@ -1,3 +1,8 @@
+---
+name: mmos-hr-contracts
+description: Query and manage MMOS onboarding contracts, historical contract ledgers, and contract renewals.
+---
+
 # mmos-hr-contracts — 入职合同、历史合同台账与合同续签
 
 使用 `mmos-cli schema --domain hr --search contract` 或 `--search renewal` 查看精确参数与响应结构。
