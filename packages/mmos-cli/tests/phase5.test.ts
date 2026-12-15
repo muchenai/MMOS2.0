@@ -7,7 +7,7 @@ import { commandSpec, filterManifest, manifest, parseCommand } from '../src/comm
 const execute = promisify(execFile);
 const entry = fileURLToPath(new URL('../dist/main.js', import.meta.url));
 
-describe('Phase 5 Integration, Feishu, IAM, Audit & v0.2.0 release contracts', () => {
+describe('Phase 5 Integration, Feishu, IAM, Audit & CLI release contracts', () => {
   it('exposes complete 8-domain catalog (685+ commands, 220+ scopes)', () => {
     const domainSum = (manifest.domains ?? []).reduce((sum, item) => sum + item.command_count, 0);
     expect(manifest.domains?.length).toBe(8);
@@ -54,8 +54,11 @@ describe('Phase 5 Integration, Feishu, IAM, Audit & v0.2.0 release contracts', (
     expect(feishuCmd.params).toEqual({ limit: 10 });
   });
 
-  it('reports bumped CLI version 0.2.0', async () => {
+  it('identifies the account-scope release and explains how to request read-only access', async () => {
     const { stdout } = await execute(process.execPath, [entry, '--version']);
-    expect(stdout.trim()).toBe('0.2.0');
+    expect(stdout.trim()).toBe('0.2.1');
+    const help = await execute(process.execPath, [entry, '--help']);
+    expect(help.stdout).toContain('账号实时权限');
+    expect(help.stdout).toContain('--scopes all:read');
   });
 });

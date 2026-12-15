@@ -251,9 +251,9 @@ docker compose --env-file .env -f deploy/compose/compose.yaml -f deploy/compose/
 lint 和格式；本地与 CI 使用同一检查入口。检查工具改动另运行 `pnpm verify:test-tools`。
 范围及结果报告要求见 [测试门禁说明](docs/runbooks/test-gate.md#提交前静态检查与-ci-一致性)。
 
-### MMOS CLI（M0、M1b 与 M2）
+### MMOS CLI
 
-仓库内独立包 `packages/mmos-cli` 提供员工授权的经营查询及普通项目草稿、修改与提交。当前登记 44 项操作、19 个 scope，默认登录申请 9 个只读 scope，写入须显式申请并经员工 Session 授权。文件通过流式 multipart 上传，结果未知时凭原键查询专用回执。本人 CLI 新上传文件就绪满 24 小时且无业务引用后进入候选，经 `/cli/files` 的当前 Session 明确确认，再由后台清理并保留状态与审计记录。凭据和命令入口由现有 IAM/Assistant 模块承载，支持 Windows DPAPI。当前完成本地专项验证，尚未部署，人工验收延后。安装、部署配置和隔离联调见 [CLI 使用手册](docs/runbooks/mmos-cli.md)。
+仓库内独立包 `packages/mmos-cli` 提供员工授权的经营查询及普通项目草稿、修改与提交。从 0.2.1 起，`mmos-cli auth login` 默认申请当前版本全部已开放的 CLI 操作，含写入与敏感读取。网页确认后，实际操作和数据范围随账号实时权限变化。用 `--scopes all:read` 限制为普通只读，或用 `--scopes project:read` 仅申请项目查询。文件通过流式 multipart 上传，结果未知时凭原键查询专用回执。本人 CLI 新上传文件就绪满 24 小时且无业务引用后进入候选，经 `/cli/files` 的当前 Session 明确确认，再由后台清理并保留状态与审计记录。凭据和命令入口由现有 IAM/Assistant 模块承载，支持 Windows DPAPI。当前完成本地专项验证，尚未部署，人工验收延后。安装、部署配置和隔离联调见 [CLI 使用手册](docs/runbooks/mmos-cli.md)。
 
 ## 组织管理本地初代
 
