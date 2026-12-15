@@ -55,6 +55,49 @@ it("drops the cached session when the server says logged out", async () => {
   expect(sessionStorage.getItem("erp.session")).toBeNull();
 });
 
+it("rechecks a pending login avatar and stops as soon as it is available", async () => {
+  vi.useFakeTimers();
+  try {
+    const src = "/api/v1/iam/avatar/" + "d".repeat(64);
+    get.mockResolvedValueOnce({
+      data: { ...cached, user: { ...cached.user, avatar_refresh_pending: true } },
+      response: new Response(),
+    }).mockResolvedValue({
+      data: { ...cached, user: { ...cached.user, avatar_url: src, avatar_refresh_pending: false } },
+      response: new Response(),
+    });
+    const { result, unmount } = renderHook(useAuthSession);
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(result.current.session?.authenticated).toBe(true);
+    await act(async () => { await vi.advanceTimersByTimeAsync(4000); });
+    expect(result.current.session?.user?.avatar_url).toBe(src);
+    await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
+    expect(get).toHaveBeenCalledTimes(2);
+    unmount();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("cancels pending avatar checks when the session expires", async () => {
+  vi.useFakeTimers();
+  try {
+    get.mockResolvedValue({
+      data: { ...cached, user: { ...cached.user, avatar_refresh_pending: true } },
+      response: new Response(),
+    });
+    const { result, unmount } = renderHook(useAuthSession);
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    act(() => window.dispatchEvent(new Event("erp:auth-expired")));
+    await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(result.current.session?.authenticated).toBe(false);
+    unmount();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("a stale session response cannot restore identity after 401", async () => {
   let finish: (value: { data: Session; response: Response }) => void = () => {};
   get.mockReturnValue(

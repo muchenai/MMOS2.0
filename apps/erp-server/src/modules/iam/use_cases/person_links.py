@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 
 
 def _sync_sso_person_mapping_best_effort(person_id, *, actor):
-    from modules.integration.services import sync_person_mapping_from_sso
+    from modules.integration.services import queue_person_avatars, sync_person_mapping_from_sso
 
     try:
         with transaction.atomic():
@@ -32,6 +32,8 @@ def _sync_sso_person_mapping_best_effort(person_id, *, actor):
             person_id,
             result.reason,
         )
+    elif result.status in {"created", "updated", "unchanged"}:
+        queue_person_avatars([person_id])
 
 
 def require_link_admin(actor):

@@ -409,6 +409,18 @@ it("restores customer list filters and carries them through row navigation", asy
 });
 
 
+it("shows the work avatar alongside the personnel name", async () => {
+  const src = "/api/v1/iam/avatar/" + "b".repeat(64) + "?person_id=8";
+  get.mockResolvedValue({ data: { count: 1, items: [
+    { person_id: 8, employee_no: "E008", name: "头像员工", avatar_url: src, employment_status: "EMPLOYED" },
+    { person_id: 9, employee_no: "E009", name: "未绑定员工", employment_status: "EMPLOYED" },
+  ] }, response: new Response() });
+  render(<AppProviders><MasterDataPage kind="people" capabilities={{ ...legacyCapabilities, manage_people: true }} /></AppProviders>);
+  const row = (await screen.findByText("头像员工")).closest("tr")!;
+  expect(row.querySelector("img")).toHaveAttribute("src", src);
+  expect(within(screen.getByText("未绑定员工").closest("tr")!).getByText("未")).toBeVisible();
+});
+
 it("shows the standard personnel columns and switches the employment status tab", async () => {
   get.mockResolvedValue({ data: { count: 1, items: [{ person_id: 8, employee_no: null, employment_type: "INTERN", name: "筛选员工", employment_status: "EMPLOYED", probation_status: "PROBATION", personnel_stage: "PROBATION" }] }, response: new Response() });
   render(<AppProviders><MasterDataPage kind="people" capabilities={{ ...legacyCapabilities, permissions_mode: "GRANULAR", operations: { "hr.view_people": true } }} /></AppProviders>);

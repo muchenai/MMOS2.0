@@ -162,6 +162,7 @@ export function AuthenticatedApp({
       breadcrumbs={buildBreadcrumbs(path, PRODUCT_NAME, items, window.location.search)}
       headerActions={<Space size={16}><Badge count={todos.data?.count ?? 0}><Button onClick={() => { todos.reload(); navigate("/todos"); }} aria-label={`待办${todos.data ? `，${todos.data.count} 项待处理` : ""}`}>待办</Button></Badge><ReminderCenter key={user.id} navigate={navigateWithSearch} locationSearch={locationSearch} /></Space>}
       displayName={user.display_name}
+      avatarUrl={user.avatar_url}
       userMenuItems={[
         { key: "/account", label: "个人中心", icon: <UserOutlined aria-hidden /> },
         { key: "/settings", label: "我的设置", icon: <SettingOutlined aria-hidden /> },

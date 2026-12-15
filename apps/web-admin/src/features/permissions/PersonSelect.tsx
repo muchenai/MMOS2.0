@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button, Select, Space } from "antd";
+import { PersonAvatar } from "@mmos/ui";
 import { useResource } from "../projects/useResource";
 import { permissionApi, type State } from "./api";
 
@@ -56,7 +57,7 @@ export const PersonSelect = memo(function PersonSelect({ label, value, onChange,
         choices.push(seenById.get(id) ?? knownById.get(id) ?? { id, name: "姓名未维护", status: "UNKNOWN" });
       }
     }
-    return choices.map((row) => ({ value: row.id, label: `${row.name} ${row.employee_no ?? ""}`.trim() }));
+    return choices.map(row => ({ value: row.id, label: `${row.name} ${row.employee_no ?? ""}`.trim(), person: row }));
   }, [known, query.offset, query.search, seen, state.data, value]);
 
   const hasMore = state.data ? state.data.length >= 50 : known.length >= 50;
@@ -83,6 +84,9 @@ export const PersonSelect = memo(function PersonSelect({ label, value, onChange,
       loading={query.active && state.loading}
       showSearch={{ filterOption: false, onSearch: handleSearch }}
       options={options}
+      optionRender={({ data }) => (
+        <><PersonAvatar name={data.person.name} src={data.person.avatar_url} size={24} />{data.label}</>
+      )}
     />
     {state.error && <Alert type="error" title={state.error.message} action={<Button onClick={state.reload}>重试</Button>} />}
     {!compact && pager}

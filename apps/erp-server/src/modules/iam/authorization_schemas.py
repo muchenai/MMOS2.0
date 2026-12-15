@@ -113,6 +113,10 @@ class AuthorizationOption(Schema):
     organization_type: str | None = None
 
 
+class AuthorizationPersonOption(AuthorizationOption):
+    avatar_url: str | None = None
+
+
 class AuthorizationLegacy(Schema):
     display_name: str = "姓名未维护"
     user_id: int
@@ -156,7 +160,7 @@ class AuthorizationState(Schema):
     roles: list[AuthorizationRole]
     bindings: list[AuthorizationRecord]
     exceptions: list[AuthorizationRecord]
-    people: list[AuthorizationOption]
+    people: list[AuthorizationPersonOption]
     departments: list[AuthorizationOption]
     positions: list[AuthorizationOption]
     legacy: list[AuthorizationLegacy]

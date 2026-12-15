@@ -158,6 +158,8 @@ def _person_audit_snapshot(row):
 
 
 def _person_mapping(actor, config, person, data):
+    from .avatars import queue_person_avatars
+
     if person.assignment_version != data["target_version"]:
         raise HttpError(409, "人员任职已变化")
     if (
@@ -167,7 +169,9 @@ def _person_mapping(actor, config, person, data):
         or person.employee_no != data["employee_no"]
     ):
         raise HttpError(422, "人员状态或员工编号不一致")
-    return _persist_person_mapping(actor, config, person, data)
+    row = _persist_person_mapping(actor, config, person, data)
+    queue_person_avatars([person.pk])
+    return row
 
 
 def _validate_person_mapping_identity(config, person, data):

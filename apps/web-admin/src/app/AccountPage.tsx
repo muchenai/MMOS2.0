@@ -1,5 +1,5 @@
 import { Button, Card, Descriptions, Space } from "antd";
-import { ObjectDetailPage } from "@mmos/ui";
+import { ObjectDetailPage, PersonAvatar } from "@mmos/ui";
 import type { Schema } from "../features/projects/api";
 import { spaLinkProps } from "../shared/navigation/spaLink";
 
@@ -20,7 +20,12 @@ export function AccountPage({ user, navigate }: { user: Schema["SessionUser"]; n
           bordered
           column={1}
           items={[
-            { key: "name", label: "姓名", children: user.display_name },
+            { key: "name", label: "姓名", children: (
+              <Space size={12}>
+                <PersonAvatar name={user.display_name} src={user.avatar_url} size={56} />
+                {user.display_name}
+              </Space>
+            ) },
             { key: "employee", label: "员工编号", children: user.employee_no },
             { key: "login", label: "登录方式", children: "飞书单点登录" },
           ]}

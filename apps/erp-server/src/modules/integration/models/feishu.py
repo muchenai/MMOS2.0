@@ -80,6 +80,22 @@ class FeishuSyncConfig(models.Model):
             raise ValidationError({"company": "必须指定有效的公司根节点"})
 
 
+class FeishuAvatar(models.Model):
+    """One replaceable thumbnail per verified application, tenant, account and employee."""
+
+    identity_digest = models.CharField(max_length=64, primary_key=True)
+    content_digest = models.CharField(max_length=64)
+    storage_name = models.CharField(max_length=256)
+    refreshed_at = models.DateTimeField()
+
+    class Meta:
+        db_table = "feishu_avatar"
+        default_permissions = ()
+
+    def __str__(self):
+        return f"FeishuAvatar:{self.pk[:12]}"
+
+
 class FeishuPersonMapping(models.Model):
     id = models.BigAutoField(primary_key=True)
     app_id = models.CharField(max_length=64)

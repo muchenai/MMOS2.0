@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from "react";
 import {
-  Avatar,
   Button,
   Drawer,
   Dropdown,
@@ -10,6 +9,7 @@ import {
   type MenuProps,
 } from "antd";
 import { AppBreadcrumbs, type AppBreadcrumbItem } from "./AppBreadcrumbs";
+import { PersonAvatar } from "../data/PersonAvatar";
 import { pearlBlueTokens } from "../theme/palette";
 
 export interface NavigationItem {
@@ -26,6 +26,7 @@ interface Props {
   currentLabel?: string;
   breadcrumbs?: AppBreadcrumbItem[];
   displayName: string;
+  avatarUrl?: string | null;
   items: NavigationItem[];
   activeKey: string;
   routePath?: string;
@@ -44,6 +45,7 @@ export function AppShell({
   currentLabel,
   breadcrumbs,
   displayName,
+  avatarUrl,
   items,
   activeKey,
   routePath,
@@ -189,7 +191,7 @@ export function AppShell({
                     }
                   }}
                 >
-                  <Avatar aria-hidden>{displayName.slice(0, 1)}</Avatar>
+                  <PersonAvatar name={displayName} src={avatarUrl} />
                   <span className="erp-user-name">{displayName}</span>
                 </Button>
               </Dropdown>

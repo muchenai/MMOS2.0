@@ -24,6 +24,7 @@ from .contract_sync import (
 from .directory_accounts import DirectoryAccountConfirmation, DirectoryAccountEntry
 from .directory_execution import DirectoryImportConfirmation, DirectoryImportEntry
 from .feishu import (
+    FeishuAvatar,
     FeishuPersonMapping,
     FeishuSyncConfig,
     FeishuTenant,
@@ -63,6 +64,7 @@ from .sync import (
 )
 
 __all__ = [
+    "FeishuAvatar",
     "approval_execution_types",
     "HrBackgroundSyncJob",
     "PersonalAttendanceDailyRequest",

@@ -139,6 +139,7 @@ class MonthlyCostLabelInput(StrictSchema):
 
 
 class PersonnelDirectoryEntry(PersonOut):
+    avatar_url: str | None = None
     monthly_cost_label: MonthlyCostLabel | None = None
     probation_start_date: date | None = None
     first_work_date: date | None = None

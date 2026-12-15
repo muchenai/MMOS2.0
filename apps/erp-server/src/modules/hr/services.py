@@ -119,7 +119,12 @@ from .use_cases.monthly_cost_labels import (
 from .use_cases.operating_positions import operating_position_projection
 from .use_cases.people import import_directory_people, require_people_admin, save_person
 from .use_cases.people_dashboard import people_dashboard, people_dashboard_details
-from .use_cases.people_queries import historical_person_check, people_page, people_projection
+from .use_cases.people_queries import (
+    historical_person_check,
+    people_page,
+    people_projection,
+    visible_directory_people,
+)
 from .use_cases.person_bank_accounts import (
     auto_initialize_person_payroll_bank_card,
     is_cmb_bank_name,
@@ -631,6 +636,7 @@ __all__ = [
     "preview_historical_person",
     "people_page",
     "people_projection",
+    "visible_directory_people",
     "people_dashboard",
     "people_dashboard_details",
     "save_person",

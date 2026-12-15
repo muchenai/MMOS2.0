@@ -80,7 +80,9 @@ def test_account_preview_does_not_open_accounts(accounts_ready):
     assert "open_id" not in str(result) and "password" not in str(result)
 
 
-def test_explicit_confirmation_creates_only_passwordless_nonprivileged_account(accounts_ready):
+def test_explicit_confirmation_creates_only_passwordless_nonprivileged_account(
+    accounts_ready, mocker, django_capture_on_commit_callbacks
+):
     r = accounts_ready
     data = dict(
         **r.people,
@@ -88,7 +90,10 @@ def test_explicit_confirmation_creates_only_passwordless_nonprivileged_account(a
         preview_digest=preview(r)["preview_digest"],
         idempotency_key="account-idempotent",
     )
-    result = provision(r, data)
+    publish = mocker.patch("modules.integration.tasks.refresh_avatars_task.apply_async")
+    with django_capture_on_commit_callbacks(execute=True):
+        result = provision(r, data)
+        assert not publish.called
     assert result["accounts_created"] == 1 and result["ready"] == 1
     grant = LoginGrant.objects.get(employee_no="NEW-01")
     user = grant.user
@@ -97,7 +102,9 @@ def test_explicit_confirmation_creates_only_passwordless_nonprivileged_account(a
     assert not user.groups.exists() and not user.user_permissions.exists()
     assert FeishuIdentity.objects.get(open_id="ou-new").user_id == user.pk
     assert UserPersonLink.objects.get(person=r.imported).user_id == user.pk
-    repeated = provision(r, data)
+    with django_capture_on_commit_callbacks(execute=True):
+        repeated = provision(r, data)
+    publish.assert_called_once_with(args=[[r.imported.pk], None], retry=False)
     assert repeated["replayed"] is True and repeated["accounts_created"] == 1
     assert LoginGrant.objects.filter(employee_no="NEW-01").count() == 1
 

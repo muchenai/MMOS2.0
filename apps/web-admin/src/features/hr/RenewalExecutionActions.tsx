@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { Alert, Button, Form, Input, Modal, Select, Space } from 'antd';
+import { PersonAvatar } from '@mmos/ui';
 import { erpApi } from '../../shared/api/client';
 import { api, result, type Schema } from '../projects/api';
 import { useMutation, useResource } from '../projects/useResource';
@@ -38,7 +39,14 @@ function Command({ row, action, close, saved }: { row: Schema['ContractRenewalDe
     {action === 'request_non_renewal' && <Alert type="info" title="请先在法大大办理撤销或终止。系统读取到对应任务的确认结果后，将本轮更新为不续签。" />}
     <Form layout="vertical" disabled={mutation.pending}>
       {action === 'recover_task' && <Form.Item label="原请求实际建立的任务编号" required><Input aria-label="原签署任务编号" value={taskId} onChange={event => setTaskId(event.target.value)} maxLength={128} /></Form.Item>}
-      {action === 'confirmer' && <Form.Item label="确认人" required><Select aria-label="续签确认人" showSearch filterOption={false} onSearch={setSearch} value={personId} onChange={setPersonId} loading={people.loading} options={(people.data ?? []).filter(person => person.person_id !== row.person_id).map(person => ({ value: person.person_id, label: `${person.name}（${person.employee_no}）` }))} /></Form.Item>}
+      {action === 'confirmer' && <Form.Item label="确认人" required>
+        <Select aria-label="续签确认人" showSearch filterOption={false} onSearch={setSearch} value={personId} onChange={setPersonId} loading={people.loading}
+          options={(people.data ?? []).filter(person => person.person_id !== row.person_id).map(person => ({
+            value: person.person_id, label: `${person.name}（${person.employee_no}）`, person,
+          }))}
+          optionRender={({ data }) => <><PersonAvatar name={data.person.name} src={data.person.avatar_url} size={24} />{data.label}</>}
+        />
+      </Form.Item>}
       <Form.Item label="办理依据" required><Input.TextArea aria-label="续签办理依据" value={reason} onChange={event => setReason(event.target.value)} maxLength={1000} /></Form.Item>
     </Form>
     {people.error && <Alert type="error" title="确认人读取失败" action={<Button onClick={people.reload}>重试</Button>} />}

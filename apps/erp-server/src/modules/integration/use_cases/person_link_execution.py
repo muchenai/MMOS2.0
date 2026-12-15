@@ -27,6 +27,7 @@ from ..models import (
     FeishuSyncConfig,
     PersonIdentityLinkBatch,
 )
+from .avatars import queue_person_avatars
 from .directory_mappings import _persist_person_mapping, _validate_person_mapping_identity
 from .person_link_access import _read_context, _scope
 from .person_link_preview import (
@@ -412,6 +413,8 @@ def _commit(batch_id, item_id, token, reads):
     item.display_refresh_status = "PENDING" if "hr" in receipt else "NOT_REQUESTED"
     item.display_refresh_context = {}
     item.save()
+    if changed:
+        queue_person_avatars([person.pk])
     if "hr" in receipt:
         from .person_link_refresh import enqueue_person_link_refresh
 
