@@ -754,6 +754,37 @@ def test_case5_cost_grading_by_standard_and_special_cost_plan_override_and_fallb
         assert PayrollPersonProfile.objects.filter(person=emp).exists()
 
 
+def test_legacy_payroll_capabilities_read_grants_once_and_recheck_revocation():
+    from django.contrib.auth.models import Group, Permission
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from modules.iam.models import BusinessPermissionCutover, User
+    from modules.payroll.services import payroll_foundation_capabilities
+
+    BusinessPermissionCutover.objects.update_or_create(pk=1, defaults={"mode": "LEGACY"})
+    actor = User.objects.create(username="payroll_capabilities")
+    permissions = Permission.objects.filter(content_type__app_label="payroll")
+    actor.user_permissions.add(permissions.get(codename="manage_salary_profiles"))
+    assert not payroll_foundation_capabilities(actor)["payroll.manage_salary_profiles"]
+
+    group = Group.objects.create(name="payroll_readers")
+    group.permissions.add(permissions.get(codename="view_salary_profiles"))
+    actor.groups.add(group)
+    assert actor.has_perm("payroll.view_salary_profiles")
+    with CaptureQueriesContext(connection) as queries:
+        flags = payroll_foundation_capabilities(actor)
+    assert {code for code, granted in flags.items() if granted} == {
+        "payroll.view_salary_profiles",
+        "payroll.manage_salary_profiles",
+    }
+    # One active user, one permission mode, one direct and one group permission read.
+    assert len(queries) <= 4
+
+    actor.groups.remove(group)
+    assert not any(payroll_foundation_capabilities(actor).values())
+
+
 def test_review_regressions_security_cli_concurrency_and_cost_fallback(settings):
     """覆盖逐行审查发现的全部 11 项缺陷与边界回归用例。"""
     from django.core.exceptions import PermissionDenied

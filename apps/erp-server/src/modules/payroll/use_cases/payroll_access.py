@@ -11,6 +11,7 @@ from __future__ import annotations
 from django.core.exceptions import PermissionDenied
 
 from modules.iam.services import (
+    authorization_read_scope,
     business_permission_dependencies,
     business_permission_scope,
     business_permissions_enabled,
@@ -43,25 +44,18 @@ def _active_actor(actor):
     return user
 
 
-def _has_single_payroll_permission(user, code: str) -> bool:
+def _user_has_payroll_permission(user, code: str) -> bool:
     if user.is_superuser:
         return True
+    required = (code, *business_permission_dependencies(code))
     if business_permissions_enabled():
-        return business_permission_scope(user, code) == "all"
-    return user.has_perm(code)
+        return all(business_permission_scope(user, item) == "all" for item in required)
+    return user.has_perms(required)
 
 
 def has_payroll_permission(actor, code: str) -> bool:
     user = interactive_user(actor)
-    if user is None:
-        return False
-    if user.is_superuser:
-        return True
-    if not _has_single_payroll_permission(user, code):
-        return False
-    return all(
-        _has_single_payroll_permission(user, dep) for dep in business_permission_dependencies(code)
-    )
+    return user is not None and _user_has_payroll_permission(user, code)
 
 
 def require_payroll_permission(actor, code: str):
@@ -78,8 +72,10 @@ def require_any_payroll_permission(actor, *codes: str):
     return user
 
 
+@authorization_read_scope
 def payroll_foundation_capabilities(actor) -> dict[str, bool]:
+    # 在本次查询内复用同一份用户权限。下次调用重新读取，确保撤权立即生效。
     user = interactive_user(actor)
     if user is None:
         return {code: False for code in ALL_PAYROLL_FOUNDATION_PERMS}
-    return {code: has_payroll_permission(user, code) for code in ALL_PAYROLL_FOUNDATION_PERMS}
+    return {code: _user_has_payroll_permission(user, code) for code in ALL_PAYROLL_FOUNDATION_PERMS}
