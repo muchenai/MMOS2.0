@@ -8610,6 +8610,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/iam/avatar/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Avatar */
+        get: operations["readAvatar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/iam/cli/device-requests": {
         parameters: {
             query?: never;
@@ -15072,6 +15089,25 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** AuthorizationPersonOption */
+        AuthorizationPersonOption: {
+            /** Avatar Url */
+            avatar_url?: string | null;
+            /** Department Id */
+            department_id?: number | null;
+            /** Employee No */
+            employee_no?: string | null;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Organization Type */
+            organization_type?: string | null;
+            /** Parent Id */
+            parent_id?: number | null;
+            /** Status */
+            status: string;
+        };
         /** AuthorizationPreview */
         AuthorizationPreview: {
             /** Affected Count */
@@ -15293,7 +15329,7 @@ export interface components {
             /** Notice */
             notice: string;
             /** People */
-            people: components["schemas"]["AuthorizationOption"][];
+            people: components["schemas"]["AuthorizationPersonOption"][];
             /** Positions */
             positions: components["schemas"]["AuthorizationOption"][];
             /** Revision */
@@ -29477,6 +29513,8 @@ export interface components {
             assignment_status: "VALID" | "PERSON_INELIGIBLE" | "COMPANY_UNCONFIRMED" | "NO_CURRENT_ASSIGNMENT" | "ASSIGNMENT_CONFLICT" | "PROJECTION_CONFLICT" | "STRUCTURE_INVALID" | "READ_CHANGED";
             /** Assignment Version */
             assignment_version: number;
+            /** Avatar Url */
+            avatar_url?: string | null;
             benefits?: components["schemas"]["PersonBenefits"] | null;
             /**
              * Can Edit Monthly Cost Label
@@ -30294,6 +30332,8 @@ export interface components {
             assignment_status: "VALID" | "PERSON_INELIGIBLE" | "COMPANY_UNCONFIRMED" | "NO_CURRENT_ASSIGNMENT" | "ASSIGNMENT_CONFLICT" | "PROJECTION_CONFLICT" | "STRUCTURE_INVALID" | "READ_CHANGED";
             /** Assignment Version */
             assignment_version: number;
+            /** Avatar Url */
+            avatar_url?: string | null;
             /** Conversion Date */
             conversion_date: string | null;
             current_company: components["schemas"]["CurrentAssignmentResource"] | null;
@@ -36326,6 +36366,10 @@ export interface components {
         };
         /** SessionUser */
         SessionUser: {
+            /** Avatar Refresh Pending */
+            avatar_refresh_pending?: boolean;
+            /** Avatar Url */
+            avatar_url?: string | null;
             /** Display Name */
             display_name: string;
             /** Employee No */
@@ -78116,7 +78160,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AuthorizationOption"][];
+                    "application/json": components["schemas"]["AuthorizationPersonOption"][];
                 };
             };
             /** @description Unauthorized */
@@ -78390,6 +78434,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuthorizationState"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readAvatar: {
+        parameters: {
+            query?: {
+                person_id?: number | null;
+            };
+            header?: never;
+            path: {
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
                 };
             };
             /** @description Unauthorized */

@@ -35,6 +35,16 @@ from .use_cases.approval_processing import (
     process_due_approval_changes,
 )
 from .use_cases.approval_recovery import recover_approval_events
+from .use_cases.avatars import (
+    avatar_backfill_scope,
+    login_avatar_status,
+    open_avatar,
+    person_avatar_urls,
+    queue_grant_avatar,
+    queue_login_avatar,
+    queue_person_avatars,
+    refresh_avatars,
+)
 from .use_cases.contract_fields import (
     CONTRACT_FIELDS,
     KNOWN_SOURCE_MAPPING,
@@ -180,6 +190,14 @@ from .work_experience_provider import experience_provider as experience_provider
 from .work_experience_provider import inspect_resume_metadata as inspect_resume_metadata
 
 __all__ = [
+    "avatar_backfill_scope",
+    "login_avatar_status",
+    "open_avatar",
+    "person_avatar_urls",
+    "queue_grant_avatar",
+    "queue_login_avatar",
+    "queue_person_avatars",
+    "refresh_avatars",
     "read_finance_approval_snapshot",
     "check_finance_approval_observation_config",
     "FinanceApprovalSource",

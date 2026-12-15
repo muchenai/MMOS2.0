@@ -140,3 +140,153 @@ it('displays item count summary for batch arrays larger than five entries', asyn
   render(<CliPlanPage planId={id} />);
   await screen.findByText('共 6 项');
 });
+it('uses wide-bindings layout and collapsible sections for approval plans with nested bindings', async () => {
+  const objectDigest = '9e1b4f00'.repeat(8);
+  const factsDigest = 'a3f58e12'.repeat(8);
+  const evidenceDigest = '7b2c9a44'.repeat(8);
+  const acceptancePlan = {
+    id,
+    command_id: 'approval.acceptance.approve',
+    operation_revision: '1',
+    status: 'PENDING',
+    expires_at: '2099-01-01T00:00:00Z',
+    params: { task_id: 456, version: 1, reason: '同意验收', period_start: '2026-10-01', period_end: '2026-10-31' },
+    bindings: {
+      object: objectDigest,
+      group: null,
+      project: {
+        project_id: 1323,
+        version: 4,
+        status: 'CLOSED',
+        flow_revision: 7,
+        commercial_workflow_version: 2,
+        project_type: 'ORDINARY',
+        custom_round_flag: 'CUSTOM_FLAG',
+      },
+      commercial: {
+        facts_digest: factsDigest,
+      },
+      customer: [
+        { pk: 8, status: 'ACTIVE', project_prefix: 'ACME' },
+      ],
+      task: {
+        task_id: 456,
+        type: 'PROJECT_ACCEPTANCE',
+        object_type: 'acceptance_batch',
+        status: 'PENDING',
+        round: 1,
+        evidence: evidenceDigest,
+      },
+    },
+    impact: {
+      action: 'approval.acceptance.approve',
+      decision: 'APPROVE',
+      from_status: 'PENDING',
+      to_status: 'APPROVED',
+      creates: ['billing_request'],
+    },
+  };
+  api.GET.mockResolvedValue(result(acceptancePlan));
+  api.POST.mockResolvedValue(result({ ...acceptancePlan, status: 'CONFIRMED' }));
+
+  const { container } = render(<CliPlanPage planId={id} />);
+  await screen.findByText('1323');
+
+  const sections = container.querySelector('.cli-plan-sections');
+  expect(sections).toHaveAttribute('data-layout-mode', 'wide-bindings');
+  expect(sections).toHaveClass('cli-plan-sections--wide-bindings');
+
+  // Nested bindings must render as collapsible sections rather than nested tables inside tables.
+  const bindingsSection = screen.getByRole('region', { name: '关联事实' });
+  expect(bindingsSection.querySelector('table table')).toBeNull();
+  expect(bindingsSection.querySelector('.cli-plan-nested-collapse')).not.toBeNull();
+
+  // Atomic identifiers, enums, and numbers keep dedicated nowrap atomic styling.
+  for (const token of ['1323', 'CLOSED', 'ACTIVE', 'PROJECT_ACCEPTANCE', 'CUSTOM_FLAG']) {
+    expect(screen.getByText(token)).toHaveClass('cli-plan-value-text--atomic');
+  }
+  expect(screen.getByText('round')).toHaveClass('cli-plan-kv-label-key');
+  expect(screen.getByText('custom_round_flag')).toHaveClass('cli-plan-kv-label-key--only');
+
+  // 64-char SHA-256 digests collapse by default and expand inside bounded boxes.
+  expect(screen.getAllByText('共 64 字符')).toHaveLength(3);
+  expect(screen.queryByText(factsDigest)).toBeNull();
+  const commercialHeader = screen.getByText('commercial').closest('.ant-collapse-item')!;
+  fireEvent.click(commercialHeader.querySelector('button')!);
+  const expandedDigest = await screen.findByText(factsDigest);
+  expect(expandedDigest).toHaveStyle({ maxHeight: '240px', overflowY: 'auto' });
+
+  // Single nested panel collapse/expand works independently.
+  const projectButton = screen.getByText('project').closest('[role="button"]')!;
+  expect(projectButton).toHaveAttribute('aria-expanded', 'true');
+  fireEvent.click(projectButton);
+  expect(projectButton).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(projectButton);
+  expect(projectButton).toHaveAttribute('aria-expanded', 'true');
+
+  // Batch collapse/expand toggles all top-level nested groups.
+  const toggleAll = screen.getByRole('button', { name: '全部收起' });
+  fireEvent.click(toggleAll);
+  expect(screen.getByRole('button', { name: '全部展开' })).toBeInTheDocument();
+  const collapsedHeaders = bindingsSection.querySelectorAll('.ant-collapse-header[aria-expanded="false"]');
+  expect(collapsedHeaders.length).toBe(4);
+
+  fireEvent.click(screen.getByRole('button', { name: '全部展开' }));
+  const expandedHeaders = bindingsSection.querySelectorAll('.ant-collapse-header[aria-expanded="true"]');
+  expect(expandedHeaders.length).toBe(4);
+
+  // Side sections and plan confirmation remain intact.
+  expect(screen.getByRole('region', { name: '规范参数' })).toHaveTextContent('同意验收');
+  expect(screen.getByRole('region', { name: '实际影响' })).toHaveTextContent('billing_request');
+  fireEvent.click(screen.getByLabelText('我已核对以上对象、动作和实际影响'));
+  fireEvent.click(screen.getByRole('button', { name: '确认此计划' }));
+  await screen.findByText('已确认，请返回 CLI 使用原计划和幂等键执行。');
+});
+it('keeps deeper nested levels collapsed by default and expands multi-item arrays on demand', async () => {
+  api.GET.mockResolvedValue(result({
+    ...plan,
+    command_id: 'approval.application.approve',
+    bindings: {
+      people: {
+        people: [{ pk: 11, status: 'ACTIVE', employment_status: 'EMPLOYED' }],
+        assignments: [
+          { pk: 21, person_id: 11, status: 'ACTIVE' },
+          { pk: 22, person_id: 11, status: 'INACTIVE' },
+        ],
+      },
+    },
+  }));
+
+  render(<CliPlanPage planId={id} />);
+  await screen.findByText('任职信息');
+
+  // Depth-1 sub-groups start collapsed to avoid vertical flooding.
+  expect(screen.queryByText('INACTIVE')).toBeNull();
+  const assignmentsHeader = screen.getByText('assignments').closest('[role="button"]')!;
+  expect(assignmentsHeader).toHaveAttribute('aria-expanded', 'false');
+
+  fireEvent.click(assignmentsHeader);
+  expect(await screen.findByText('INACTIVE')).toHaveClass('cli-plan-value-text--atomic');
+  expect(screen.getByText('第 1 项')).toBeInTheDocument();
+  expect(screen.getByText('第 2 项')).toBeInTheDocument();
+});
+it('keeps ordinary flat plans in balanced layout without nested group toolbars and wraps long unbroken strings safely', async () => {
+  const mediumUnbroken = 'https://example.internal/contracts/2026/acceptance/evidence/item-1234567890';
+  api.GET.mockResolvedValue(result({
+    ...plan,
+    bindings: { members: [12], evidence: mediumUnbroken, downstream: ['财务交接'] },
+  }));
+
+  const { container } = render(<CliPlanPage planId={id} />);
+  await screen.findByText(mediumUnbroken);
+
+  const sections = container.querySelector('.cli-plan-sections');
+  expect(sections).toHaveAttribute('data-layout-mode', 'balanced');
+  expect(sections).not.toHaveClass('cli-plan-sections--wide-bindings');
+  expect(screen.queryByText(/组嵌套结构/)).toBeNull();
+
+  // Medium-length (>32, <=120) unbroken strings allow safe wrapping instead of forcing nowrap overflow.
+  const urlEl = screen.getByText(mediumUnbroken);
+  expect(urlEl).toHaveClass('cli-plan-value-text');
+  expect(urlEl).not.toHaveClass('cli-plan-value-text--atomic');
+});

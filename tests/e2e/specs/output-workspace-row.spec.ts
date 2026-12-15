@@ -99,8 +99,12 @@ for (const width of [1440, 390]) {
     await page.screenshot({ path: test.info().outputPath(`output-row-${width}.png`), fullPage: true, animations: "disabled" });
     await row.getByRole("cell", { name: "37", exact: true }).click();
     await expect(page).toHaveURL(/\/outputs\/projects\/12$/);
+    // The detail page also reads the workspace with dates. Wait for that read to finish
+    // before counting the requests made by the restored list.
+    const returnButton = page.getByRole("button", { name: "返回产出收集" });
+    await expect(returnButton).toBeVisible();
     const beforeReturn = workspaceReads.length;
-    await page.getByRole("button", { name: "返回产出收集" }).click();
+    await returnButton.click();
     await expect(search).toHaveValue("合成搜索");
     await expect(page.getByRole("textbox", { name: "产出日期范围" }).first()).toHaveValue("2026-10-21");
     const restoredRead = () => workspaceReads.slice(beforeReturn).find(u => u.searchParams.has("date_from"));

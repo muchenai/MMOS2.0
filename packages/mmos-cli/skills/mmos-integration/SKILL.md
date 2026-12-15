@@ -1,6 +1,11 @@
+---
+name: mmos-integration
+description: Inspect MMOS runtime status, manage controlled files, and operate Feishu and external integrations.
+---
+
 # mmos-integration — 受控文件、系统运行状态与飞书/外部集成
 
-使用 `mmos-cli schema --domain integration` 查看全部集成域 93 条命令（92 可用 + 1 明确停用）；使用 `mmos-cli scopes list --domain integration` 查看独立 scope。
+使用 `mmos-cli schema --domain integration` 查看全部集成域 95 条命令（92 可用 + 3 明确停用）；使用 `mmos-cli scopes list --domain integration` 查看独立 scope。
 
 ## 1. 运行状态与受控文件
 
@@ -21,4 +26,4 @@
 - **通讯录同步**：`integration feishu directory batches list/get/preflight/create/cancel`、`items list/decide`、`departments resolve`、`accounts preview`；落库确认 `batches confirm` 与批量开号 `accounts confirm` 强制 ERP Session 确认；旧协议 `items legacy-resolve` 明确标注 `not_enabled`（`DEPRECATED_PROTOCOL`）。
 - **人员身份关联**：`integration feishu person-links people/person get/person history/preview get/preview items`；异步预览 `preview create`（退出码 `11`）；确认绑定 `preview confirm` 强制 ERP Session 确认（退出码 `11`）。
 - **人事审批与执行**：`integration feishu approvals list/get/sync`、`approval-execution configs list/jobs list/preflight/targets list/retry`；策略保存 `configs save` 与历史考勤回填 `approvals attendance-backfill` 强制 ERP Session 确认。
-- **外出审批**：`integration feishu outing-approvals list/get/preview/sync/retry-read/local-submissions create/requests list/requests preview/requests refresh`；提交正式外出申请 `requests submit` 强制 ERP Session 确认（测试入口 `test-requests*` 与外部 webhook 回调均已排除）。
+- **外出审批**：`integration feishu outing-approvals list/get/sync/retry-read/requests list/requests preview/requests refresh`；提交正式外出申请 `requests submit` 强制 ERP Session 确认；本地调试旧入口 `preview` 与 `local-submissions create` 明确标注 `not_enabled`（`LOCAL_DEBUG_ONLY`，测试入口 `test-requests*` 与外部 webhook 回调均已排除）。

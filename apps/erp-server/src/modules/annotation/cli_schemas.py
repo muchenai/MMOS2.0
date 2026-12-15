@@ -13,6 +13,8 @@ from typing import Literal
 from ninja import Schema
 from pydantic import Field, model_serializer
 
+from modules.iam.types import FinanceFieldAccessMap
+
 
 class CliSparseProjection(Schema):
     """Project only reviewed keys while preserving sparse JSON and explicit nulls."""
@@ -43,14 +45,14 @@ class CliRequirementSnapshot(CliSparseProjection):
     languages: str | None = None
     tool_capabilities: str | None = None
     rule_document_url: str | None = None
-    claim_deadline: date | None = None
-    expires_at: datetime | None = None
+    claim_deadline: date | Literal[""] | None = None
+    expires_at: datetime | Literal[""] | None = None
     personnel_profile: str | None = None
-    headcount: int | None = None
+    headcount: int | Literal[""] | None = None
     personnel_level: str | None = None
     expected_city: str | None = None
-    resource_start_date: date | None = None
-    resource_end_date: date | None = None
+    resource_start_date: date | Literal[""] | None = None
+    resource_end_date: date | Literal[""] | None = None
     target_efficiency: str | None = None
     target_accuracy: str | None = None
     accepts_part_time: bool | None = None
@@ -134,9 +136,9 @@ class CliApplicationSnapshot(CliSparseProjection):
     customer_poc_ids: list[int] | None = None
     customer_pm_ids: list[int] | None = None
     resource_bp_ids: list[int] | None = None
-    start_date: date | None = None
-    started_on: date | None = None
-    ended_on: date | None = None
+    start_date: date | Literal[""] | None = None
+    started_on: date | Literal[""] | None = None
+    ended_on: date | Literal[""] | None = None
     pa_people: list[CliSnapshotPerson] | None = None
     qa_lead_people: list[CliSnapshotPerson] | None = None
     requirement: CliRequirementSnapshot | None = None
@@ -147,14 +149,14 @@ class CliApplicationSnapshot(CliSparseProjection):
     languages: str | None = None
     tool_capabilities: str | None = None
     rule_document_url: str | None = None
-    claim_deadline: date | None = None
-    expires_at: datetime | None = None
+    claim_deadline: date | Literal[""] | None = None
+    expires_at: datetime | Literal[""] | None = None
     personnel_profile: str | None = None
-    headcount: int | None = None
+    headcount: int | Literal[""] | None = None
     personnel_level: str | None = None
     expected_city: str | None = None
-    resource_start_date: date | None = None
-    resource_end_date: date | None = None
+    resource_start_date: date | Literal[""] | None = None
+    resource_end_date: date | Literal[""] | None = None
     target_efficiency: str | None = None
     target_accuracy: str | None = None
     accepts_part_time: bool | None = None
@@ -175,7 +177,7 @@ class CliApplicationReview(CliSparseProjection):
     reviewer_id: int | None = None
     reviewer_name: str | None = None
     round: int | None = None
-    decided_at: datetime | None = None
+    decided_at: datetime | Literal[""] | None = None
     project_id: int | None = None
 
 
@@ -200,6 +202,35 @@ class CliHistoricalImportMetadata(CliSparseProjection):
     source_url: str | None = None
     source_label: str | None = None
     original_project_code: str | None = None
+
+
+class CliProjectOutputActivityFact(CliSparseProjection):
+    id: int | None = None
+    source_record_key: str | None = None
+    job_id: int | None = None
+    output_quantity: str | None = None
+    effective_quantity: str | None = None
+
+
+class CliProjectEvidence(CliSparseProjection):
+    quote_id: int | None = None
+    acceptance_id: int | None = None
+    final_acceptance_id: int | None = None
+    acceptance_ids: list[int] | None = None
+    pending_acceptance_ids: list[int] | None = None
+    maintenance_action: str | None = None
+    maintenance_event_id: int | None = None
+    trigger: str | None = None
+    flow_revision: int | None = None
+    kind: str | None = None
+    submitted: bool | None = None
+    group_id: int | None = None
+    billing_application_id: int | None = None
+    business_date: date | Literal[""] | None = None
+    fact_ids: list[int] | None = None
+    facts: list[CliProjectOutputActivityFact] | None = None
+    logical_source_id: str | None = None
+    error_code: str | None = None
 
 
 class CliProjectChange(CliSparseProjection):
@@ -252,17 +283,21 @@ class CliProjectChange(CliSparseProjection):
     customer_poc_ids: list[int] | None = None
     customer_pm_ids: list[int] | None = None
     resource_bp_ids: list[int] | None = None
-    start_date: date | None = None
-    started_on: date | None = None
-    ended_on: date | None = None
+    start_date: date | Literal[""] | None = None
+    started_on: date | Literal[""] | None = None
+    ended_on: date | Literal[""] | None = None
     pa_people: list[CliSnapshotPerson] | None = None
     qa_lead_people: list[CliSnapshotPerson] | None = None
     requirement: CliRequirementSnapshot | None = None
     status: str | None = None
+    state: str | None = None
+    source_kind: str | None = None
+    error_code: str | None = None
+    missing_columns: list[str] | None = None
     commercial_workflow_version: int | None = None
     project_origin: str | None = None
     historical_import_metadata: CliHistoricalImportMetadata | None = None
-    evidence: str | None = None
+    evidence: CliProjectEvidence | str | None = None
     record_id: int | str | None = None
     record_type: str | None = None
 
@@ -639,20 +674,20 @@ class CliStatusEntry(Schema):
     history_id: int
     from_status: str
     to_status: str
-    changed_by_id: int | None
+    changed_by_id: int | None = None
     changed_at: datetime
-    reason: str
+    reason: str = ""
     effective_actions: list[str] = Field(default_factory=list)
 
 
 class CliOperationEntry(Schema):
     actor_name: str = "姓名未维护"
     id: int
-    actor_id: int
+    actor_id: int | None = None
     action: str
     before: CliProjectChange
     after: CliProjectChange
-    reason: str
+    reason: str = ""
     created_at: datetime
     effective_actions: list[str] = Field(default_factory=list)
 
@@ -668,13 +703,13 @@ class CliHistoryApplicationOut(Schema):
     can_view_project: bool = False
     actor_name: str = "姓名未维护"
     id: int
-    actor_id: int
+    actor_id: int | None = None
     created_at: datetime
     source: str
     status: str
     version: int
     snapshot: CliApplicationSnapshot
-    reviews: list[CliApplicationReview]
+    reviews: list[CliApplicationReview] = Field(default_factory=list)
     effective_actions: list[str] = Field(default_factory=list)
 
 
@@ -1110,60 +1145,65 @@ class CliProjectSettlementSummary(Schema):
 
 
 class CliInvoiceWorkMemberOut(Schema):
+    company_id: int | None = None
+    company_current_status: str | None = None
+    field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     billing_request_id: int
-    batch_id: int
-    project_code: str
-    project_name: str
-    acceptance_no: str
-    amount: str
-    current_target_amount: str
-    customer_name: str
-    customer_full_name: str = ""
-    taxpayer_id: str = ""
-    invoice_project_name: str = ""
-    tax_classification_code: str = ""
+    batch_id: int | None = None
+    project_id: int | None = None
+    project_code: str | None = None
+    project_name: str | None = None
+    acceptance_no: str | None = None
+    amount: str | None = None
+    current_target_amount: str | None = None
+    customer_name: str | None = None
+    customer_full_name: str | None = None
+    taxpayer_id: str | None = None
+    invoice_project_name: str | None = None
+    tax_classification_code: str | None = None
     payment_terms_days: int | None = None
-    invoice_serial_number: str = ""
-    invoice_type: str = ""
+    invoice_serial_number: str | None = None
+    invoice_type: str | None = None
     is_tax_inclusive: bool | None = None
-    ocr_remark: str = ""
+    ocr_remark: str | None = None
     quantity: str | None = None
     unit_price: str | None = None
     tax_rate: str | None = None
-    pm_name: str
-    status: str
+    pm_name: str | None = None
+    status: str | None = None
     effective_actions: list[str] = Field(default_factory=list)
 
 
 class CliBillingRequestOut(Schema):
+    field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     invoice_facts: CliInvoiceWorkMemberOut | None = None
     current_target_amount: Decimal | None = None
     id: int
-    batch_id: int
-    project_id: int
-    customer_id: int
-    customer_name: str
-    customer_full_name: str = ""
-    taxpayer_id: str = ""
-    invoice_project_name: str = ""
-    tax_classification_code: str = ""
+    batch_id: int | None = None
+    project_id: int | None = None
+    customer_id: int | None = None
+    customer_name: str | None = None
+    customer_full_name: str | None = None
+    taxpayer_id: str | None = None
+    invoice_project_name: str | None = None
+    tax_classification_code: str | None = None
     payment_terms_days: int | None = None
-    pm_name: str
-    project_code: str
-    project_name: str
-    acceptance_no: str
-    amount: Decimal
-    is_final: bool
-    period_start: date | None
-    period_end: date | None
-    approved_at: datetime
-    evidence_file_id: int | None
-    status: str
-    invoice_status: str
-    receipt_status: str
+    pm_name: str | None = None
+    project_code: str | None = None
+    project_name: str | None = None
+    acceptance_no: str | None = None
+    amount: Decimal | None = None
+    is_final: bool | None = None
+    period_start: date | None = None
+    period_end: date | None = None
+    approved_at: datetime | None = None
+    evidence_file_id: int | None = None
+    status: str | None = None
+    invoice_status: str | None = None
+    receipt_status: str | None = None
     can_complete_zero: bool
     created_at: datetime
-    completed_at: datetime | None
+    completed_at: datetime | None = None
     effective_actions: list[str] = Field(default_factory=list)
 
 

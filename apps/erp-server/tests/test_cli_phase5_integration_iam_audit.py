@@ -127,11 +127,13 @@ def test_phase5_global_zero_uncovered_business_endpoint_coverage_and_invariants(
         "paths": {
             "/api/v1/health": {"get": {}},
             "/api/v1/assistant/commands": {"get": {}},
+            "/api/v1/iam/avatar/{version}": {"get": {}, "post": {}},
             "/api/v1/annotation-projects/unregistered-probe/{item_id}": {"post": {}},
         }
     }
     assert find_uncovered_business_endpoints(synthetic) == [
-        "POST /api/v1/annotation-projects/unregistered-probe/{item_id}"
+        "POST /api/v1/annotation-projects/unregistered-probe/{item_id}",
+        "POST /api/v1/iam/avatar/{version}",
     ]
 
 
@@ -189,6 +191,9 @@ def test_phase5_integration_iam_audit_reads_and_domain_filtering(client, employe
     # Domain filter returns exact counts for integration, iam, audit
     _, tokens = pair(client, browser)
     read_headers = {"HTTP_AUTHORIZATION": "Bearer " + tokens["access_token"]}
+    avatar = "/api/v1/iam/avatar/" + "a" * 64
+    assert client.get(avatar, **read_headers).status_code == 401
+    assert client.get(avatar, {"person_id": 1}, **read_headers).status_code == 401
     for domain, expected in (("integration", 95), ("iam", 15), ("audit", 1)):
         resp = client.get(f"{ASSISTANT}?domain={domain}", **read_headers)
         assert resp.status_code == 200

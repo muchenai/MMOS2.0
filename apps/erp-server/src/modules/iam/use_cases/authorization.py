@@ -269,6 +269,23 @@ def _actor_has_permission(actor, permission_code):
     return actor.has_perm(permission_code)
 
 
+def _attach_people_avatars(actor, people):
+    from modules.hr.services import visible_directory_people
+    from modules.integration.services import person_avatar_urls
+
+    if not people:
+        return
+    try:
+        visible = visible_directory_people(actor)
+    except PermissionDenied:
+        return
+    ids = [row["id"] for row in people]
+    urls = person_avatar_urls(visible.filter(pk__in=ids).values_list("pk", flat=True))
+    for row in people:
+        if row["id"] in urls:
+            row["avatar_url"] = urls[row["id"]]
+
+
 def authorization_state(actor, *, include_legacy=True, include_events=True):
     user = require(actor)
     is_full_admin = bool(user.is_superuser)
@@ -306,6 +323,7 @@ def authorization_state(actor, *, include_legacy=True, include_events=True):
         people.extend(
             person_option(p) for p in Person.objects.filter(pk__in=referenced).order_by("pk")
         )
+    _attach_people_avatars(actor, people)
     events = (
         list(BusinessOperation.objects.filter(object_type="authorization").order_by("-id")[:200])
         if include_events and can_view_audit
@@ -1422,7 +1440,7 @@ def authorization_people_options(actor, search="", offset=0, limit=50):
     from django.db.models import Q
 
     require(actor)
-    return [
+    people = [
         dict(
             id=p.pk,
             name=p.name,
@@ -1434,6 +1452,8 @@ def authorization_people_options(actor, search="", offset=0, limit=50):
             Q(name__icontains=search) | Q(employee_no__icontains=search)
         ).order_by("pk")[offset : offset + min(limit, 100)]
     ]
+    _attach_people_avatars(actor, people)
+    return people
 
 
 def candidate_active(data, now):

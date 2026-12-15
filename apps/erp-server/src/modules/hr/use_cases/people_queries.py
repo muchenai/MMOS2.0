@@ -114,6 +114,16 @@ def _personnel_stage(person):
     return None
 
 
+def visible_directory_people(actor):
+    """Read-only scope shared by the personnel list, pickers and image delivery."""
+    from modules.iam.services import business_permissions_enabled, business_read_scope
+
+    if business_permissions_enabled():
+        return Person.objects.filter(business_read_scope(actor, "hr.view_people").people_filter())
+    require_people_admin(actor)
+    return Person.objects.all()
+
+
 def people_page(
     actor,
     *,
@@ -134,17 +144,8 @@ def people_page(
     hire_from=None,
     hire_to=None,
 ):
-    from modules.iam.services import (
-        business_permissions_enabled,
-        business_read_scope,
-    )
-
     # 必须先检查权限，再读取任何人员或任职数据；授权上下文不复用为写准入。
-    rows = Person.objects.all()
-    if business_permissions_enabled():
-        rows = rows.filter(business_read_scope(actor, "hr.view_people").people_filter())
-    else:
-        require_people_admin(actor)
+    rows = visible_directory_people(actor)
     if hire_from and hire_to and hire_from > hire_to:
         raise HttpError(422, "入职日期起点不能晚于终点")
     # 先按权限限定可见人员，再筛选和计数，分页总数才与列表一致。
@@ -260,7 +261,6 @@ def historical_person_check(actor, employee_no):
 
 def people_projection(actor, person_ids):
     """Bounded directory projection for scoped cross-module read consumers."""
-    from modules.iam.services import business_permissions_enabled, business_read_scope
 
     if (
         not isinstance(person_ids, (list, tuple))
@@ -269,11 +269,7 @@ def people_projection(actor, person_ids):
         or len(set(person_ids)) != len(person_ids)
     ):
         raise HttpError(422, "人员投影范围不合法")
-    rows = Person.objects.filter(pk__in=person_ids)
-    if business_permissions_enabled():
-        rows = rows.filter(business_read_scope(actor, "hr.view_people").people_filter())
-    else:
-        require_people_admin(actor)
+    rows = visible_directory_people(actor).filter(pk__in=person_ids)
     return directory_entries(
         list(
             rows.select_related(
@@ -285,8 +281,10 @@ def people_projection(actor, person_ids):
 
 def directory_entries(page, *, cost_month=None):
     from modules.iam.services import company_assignment_qualifications
+    from modules.integration.services import person_avatar_urls
 
     person_ids = [person.pk for person in page]
+    avatars = person_avatar_urls(person_ids)
     cost_month = cost_month or current_label_month()
     labels = monthly_cost_labels(person_ids, cost_month)
     empty_label = empty_monthly_cost_label(cost_month)
@@ -317,6 +315,7 @@ def directory_entries(page, *, cost_month=None):
         {
             "person_id": person.pk,
             "monthly_cost_label": labels.get(person.pk, empty_label),
+            "avatar_url": avatars.get(person.pk),
             "employee_no": person.employee_no,
             "name": person.name,
             "person_type": person.person_type,

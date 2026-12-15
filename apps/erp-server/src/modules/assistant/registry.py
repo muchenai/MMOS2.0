@@ -61,6 +61,8 @@ GLOBAL_EXCLUDED_ENDPOINTS = frozenset(
         "GET /api/v1/health",
         # Auth / OAuth / browser session login/logout (not CLI business commands)
         "GET /api/v1/iam/session",
+        # Session-bound inline thumbnail. CLI delegates cannot download a user's portrait.
+        "GET /api/v1/iam/avatar/{_}",
         "GET /api/v1/iam/feishu/login",
         "GET /api/v1/iam/feishu/callback",
         "POST /api/v1/iam/logout",

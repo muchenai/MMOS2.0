@@ -300,6 +300,8 @@ def lookup_historical_person_source(employee_no: str, *, transport=None) -> dict
 
 def link_verified_feishu_mapping(person, evidence: dict | None) -> None:
     """Link FeishuPersonMapping for a backfilled person when sync config & open_id match."""
+    from .avatars import queue_person_avatars
+
     if not evidence or not evidence.get("feishu_open_id") or not evidence.get("feishu_app_id"):
         return
     config = getattr(settings, "FEISHU_PERSONNEL_SOURCE", None)
@@ -345,3 +347,4 @@ def link_verified_feishu_mapping(person, evidence: dict | None) -> None:
         union_id=union_id,
         employee_no_snapshot=person.employee_no,
     )
+    queue_person_avatars([person.pk])

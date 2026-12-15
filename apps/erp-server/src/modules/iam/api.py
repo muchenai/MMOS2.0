@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from django.http import HttpResponseRedirect
+from django.http import FileResponse, HttpResponseRedirect
 from django.middleware.csrf import get_token
 from ninja import Router, Schema
 from ninja.errors import HttpError
@@ -16,7 +16,7 @@ from .authorization_schemas import (
     AuthorizationEventPage,
     AuthorizationExplanation,
     AuthorizationLegacyPage,
-    AuthorizationOption,
+    AuthorizationPersonOption,
     AuthorizationPreview,
     AuthorizationSave,
     AuthorizationSaved,
@@ -122,6 +122,8 @@ def get_user_options(
 
 class SessionUser(Schema):
     id: int
+    avatar_url: str | None = None
+    avatar_refresh_pending: bool = Field(default_factory=bool)
     display_name: str
     employee_no: str
     permissions: list[str]
@@ -132,6 +134,30 @@ class SessionInfo(Schema):
     sso_enabled: bool
     configured: bool
     user: SessionUser | None
+
+
+@router.get(
+    "avatar/{version}",
+    response={200: None, **ERRORS},
+    operation_id="readAvatar",
+    openapi_extra={
+        "responses": {
+            200: {"content": {"image/png": {"schema": {"type": "string", "format": "binary"}}}}
+        }
+    },
+)
+def read_avatar(
+    request,
+    version: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")],
+    person_id: PositiveId | None = None,
+):
+    image = services.avatar_file(
+        request.auth, request.session["iam_identity_id"], version=version, person_id=person_id
+    )
+    response = FileResponse(image, content_type="image/png")
+    response["Cache-Control"] = "private, no-cache"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 class LoggedOut(Schema):
@@ -256,7 +282,7 @@ def authorization_explain(request, person_id: int):
 
 @router.get(
     "authorization/people-options",
-    response={200: list[AuthorizationOption], **ERRORS},
+    response={200: list[AuthorizationPersonOption], **ERRORS},
     operation_id="authorization_people_options",
 )
 def authorization_people_options(

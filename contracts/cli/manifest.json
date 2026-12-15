@@ -1747,6 +1747,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -1871,6 +1875,10 @@
                 "anyOf": [
                   {
                     "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
                     "type": "string"
                   },
                   {
@@ -2072,6 +2080,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -2109,6 +2121,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -2119,6 +2135,10 @@
                 "anyOf": [
                   {
                     "type": "integer"
+                  },
+                  {
+                    "const": "",
+                    "type": "string"
                   },
                   {
                     "type": "null"
@@ -2640,6 +2660,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -2650,6 +2674,10 @@
                 "anyOf": [
                   {
                     "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
                     "type": "string"
                   },
                   {
@@ -2702,6 +2730,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -2712,6 +2744,10 @@
                 "anyOf": [
                   {
                     "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
                     "type": "string"
                   },
                   {
@@ -3195,6 +3231,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -3268,6 +3308,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -3290,6 +3334,10 @@
                 "anyOf": [
                   {
                     "type": "integer"
+                  },
+                  {
+                    "const": "",
+                    "type": "string"
                   },
                   {
                     "type": "null"
@@ -3389,6 +3437,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -3399,6 +3451,10 @@
                 "anyOf": [
                   {
                     "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
                     "type": "string"
                   },
                   {
@@ -4549,6 +4605,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -4673,6 +4733,10 @@
                 "anyOf": [
                   {
                     "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
                     "type": "string"
                   },
                   {
@@ -4874,6 +4938,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -4911,6 +4979,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -4921,6 +4993,10 @@
                 "anyOf": [
                   {
                     "type": "integer"
+                  },
+                  {
+                    "const": "",
+                    "type": "string"
                   },
                   {
                     "type": "null"
@@ -5442,6 +5518,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -5452,6 +5532,10 @@
                 "anyOf": [
                   {
                     "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
                     "type": "string"
                   },
                   {
@@ -5504,6 +5588,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -5514,6 +5602,10 @@
                 "anyOf": [
                   {
                     "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
                     "type": "string"
                   },
                   {
@@ -5997,6 +6089,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -6070,6 +6166,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -6092,6 +6192,10 @@
                 "anyOf": [
                   {
                     "type": "integer"
+                  },
+                  {
+                    "const": "",
+                    "type": "string"
                   },
                   {
                     "type": "null"
@@ -6191,6 +6295,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -6201,6 +6309,10 @@
                 "anyOf": [
                   {
                     "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
                     "type": "string"
                   },
                   {
@@ -7150,6 +7262,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -7274,6 +7390,10 @@
                 "anyOf": [
                   {
                     "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
                     "type": "string"
                   },
                   {
@@ -7475,6 +7595,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -7512,6 +7636,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -7522,6 +7650,10 @@
                 "anyOf": [
                   {
                     "type": "integer"
+                  },
+                  {
+                    "const": "",
+                    "type": "string"
                   },
                   {
                     "type": "null"
@@ -8043,6 +8175,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -8053,6 +8189,10 @@
                 "anyOf": [
                   {
                     "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
                     "type": "string"
                   },
                   {
@@ -8105,6 +8245,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -8115,6 +8259,10 @@
                 "anyOf": [
                   {
                     "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
                     "type": "string"
                   },
                   {
@@ -8598,6 +8746,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -8671,6 +8823,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -8693,6 +8849,10 @@
                 "anyOf": [
                   {
                     "type": "integer"
+                  },
+                  {
+                    "const": "",
+                    "type": "string"
                   },
                   {
                     "type": "null"
@@ -8792,6 +8952,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -8802,6 +8966,10 @@
                 "anyOf": [
                   {
                     "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
                     "type": "string"
                   },
                   {
@@ -9758,6 +9926,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -9882,6 +10054,10 @@
                 "anyOf": [
                   {
                     "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
                     "type": "string"
                   },
                   {
@@ -10083,6 +10259,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -10120,6 +10300,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -10130,6 +10314,10 @@
                 "anyOf": [
                   {
                     "type": "integer"
+                  },
+                  {
+                    "const": "",
+                    "type": "string"
                   },
                   {
                     "type": "null"
@@ -10651,6 +10839,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -10661,6 +10853,10 @@
                 "anyOf": [
                   {
                     "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
                     "type": "string"
                   },
                   {
@@ -10713,6 +10909,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -10723,6 +10923,10 @@
                 "anyOf": [
                   {
                     "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
                     "type": "string"
                   },
                   {
@@ -11206,6 +11410,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -11279,6 +11487,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -11301,6 +11513,10 @@
                 "anyOf": [
                   {
                     "type": "integer"
+                  },
+                  {
+                    "const": "",
+                    "type": "string"
                   },
                   {
                     "type": "null"
@@ -11400,6 +11616,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -11410,6 +11630,10 @@
                 "anyOf": [
                   {
                     "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
                     "type": "string"
                   },
                   {
@@ -23314,6 +23538,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -23438,6 +23666,10 @@
                 "anyOf": [
                   {
                     "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
                     "type": "string"
                   },
                   {
@@ -23639,6 +23871,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -23676,6 +23912,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -23686,6 +23926,10 @@
                 "anyOf": [
                   {
                     "type": "integer"
+                  },
+                  {
+                    "const": "",
+                    "type": "string"
                   },
                   {
                     "type": "null"
@@ -24207,6 +24451,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -24217,6 +24465,10 @@
                 "anyOf": [
                   {
                     "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
                     "type": "string"
                   },
                   {
@@ -24269,6 +24521,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -24279,6 +24535,10 @@
                 "anyOf": [
                   {
                     "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
                     "type": "string"
                   },
                   {
@@ -24762,6 +25022,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -24835,6 +25099,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -24857,6 +25125,10 @@
                 "anyOf": [
                   {
                     "type": "integer"
+                  },
+                  {
+                    "const": "",
+                    "type": "string"
                   },
                   {
                     "type": "null"
@@ -24956,6 +25228,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -24966,6 +25242,10 @@
                 "anyOf": [
                   {
                     "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
                     "type": "string"
                   },
                   {
@@ -26242,33 +26522,104 @@
           "CliInvoiceWorkMemberOut": {
             "properties": {
               "acceptance_no": {
-                "title": "Acceptance No",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Acceptance No"
               },
               "amount": {
-                "title": "Amount",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Amount"
               },
               "batch_id": {
-                "title": "Batch Id",
-                "type": "integer"
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Batch Id"
               },
               "billing_request_id": {
                 "title": "Billing Request Id",
                 "type": "integer"
               },
+              "company_current_status": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Company Current Status"
+              },
+              "company_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Company Id"
+              },
               "current_target_amount": {
-                "title": "Current Target Amount",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Current Target Amount"
               },
               "customer_full_name": {
-                "default": "",
-                "title": "Customer Full Name",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Customer Full Name"
               },
               "customer_name": {
-                "title": "Customer Name",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Customer Name"
               },
               "effective_actions": {
                 "items": {
@@ -26277,20 +26628,48 @@
                 "title": "Effective Actions",
                 "type": "array"
               },
+              "field_access": {
+                "additionalProperties": {
+                  "$ref": "#/$defs/FinanceFieldAccess"
+                },
+                "title": "Field Access",
+                "type": "object"
+              },
               "invoice_project_name": {
-                "default": "",
-                "title": "Invoice Project Name",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Invoice Project Name"
               },
               "invoice_serial_number": {
-                "default": "",
-                "title": "Invoice Serial Number",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Invoice Serial Number"
               },
               "invoice_type": {
-                "default": "",
-                "title": "Invoice Type",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Invoice Type"
               },
               "is_tax_inclusive": {
                 "anyOf": [
@@ -26305,9 +26684,16 @@
                 "title": "Is Tax Inclusive"
               },
               "ocr_remark": {
-                "default": "",
-                "title": "Ocr Remark",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Ocr Remark"
               },
               "payment_terms_days": {
                 "anyOf": [
@@ -26322,16 +26708,52 @@
                 "title": "Payment Terms Days"
               },
               "pm_name": {
-                "title": "Pm Name",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Pm Name"
               },
               "project_code": {
-                "title": "Project Code",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Project Code"
+              },
+              "project_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Project Id"
               },
               "project_name": {
-                "title": "Project Name",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Project Name"
               },
               "quantity": {
                 "anyOf": [
@@ -26346,13 +26768,28 @@
                 "title": "Quantity"
               },
               "status": {
-                "title": "Status",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Status"
               },
               "tax_classification_code": {
-                "default": "",
-                "title": "Tax Classification Code",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Tax Classification Code"
               },
               "tax_rate": {
                 "anyOf": [
@@ -26367,9 +26804,16 @@
                 "title": "Tax Rate"
               },
               "taxpayer_id": {
-                "default": "",
-                "title": "Taxpayer Id",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Taxpayer Id"
               },
               "unit_price": {
                 "anyOf": [
@@ -26385,25 +26829,52 @@
               }
             },
             "required": [
-              "billing_request_id",
-              "batch_id",
-              "project_code",
-              "project_name",
-              "acceptance_no",
-              "amount",
-              "current_target_amount",
-              "customer_name",
-              "pm_name",
-              "status"
+              "billing_request_id"
             ],
             "title": "CliInvoiceWorkMemberOut",
+            "type": "object"
+          },
+          "FinanceFieldAccess": {
+            "properties": {
+              "editable": {
+                "title": "Editable",
+                "type": "boolean"
+              },
+              "exportable": {
+                "title": "Exportable",
+                "type": "boolean"
+              },
+              "read": {
+                "enum": [
+                  "hidden",
+                  "masked",
+                  "full"
+                ],
+                "title": "Read",
+                "type": "string"
+              }
+            },
+            "required": [
+              "read",
+              "editable",
+              "exportable"
+            ],
+            "title": "FinanceFieldAccess",
             "type": "object"
           }
         },
         "properties": {
           "acceptance_no": {
-            "title": "Acceptance No",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Acceptance No"
           },
           "amount": {
             "anyOf": [
@@ -26413,18 +26884,38 @@
               {
                 "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
+              },
+              {
+                "type": "null"
               }
             ],
+            "default": null,
             "title": "Amount"
           },
           "approved_at": {
-            "format": "date-time",
-            "title": "Approved At",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Approved At"
           },
           "batch_id": {
-            "title": "Batch Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Batch Id"
           },
           "can_complete_zero": {
             "title": "Can Complete Zero",
@@ -26440,6 +26931,7 @@
                 "type": "null"
               }
             ],
+            "default": null,
             "title": "Completed At"
           },
           "created_at": {
@@ -26464,17 +26956,40 @@
             "title": "Current Target Amount"
           },
           "customer_full_name": {
-            "default": "",
-            "title": "Customer Full Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Customer Full Name"
           },
           "customer_id": {
-            "title": "Customer Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Customer Id"
           },
           "customer_name": {
-            "title": "Customer Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Customer Name"
           },
           "effective_actions": {
             "items": {
@@ -26492,7 +27007,15 @@
                 "type": "null"
               }
             ],
+            "default": null,
             "title": "Evidence File Id"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/$defs/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
           },
           "id": {
             "title": "Id",
@@ -26510,17 +27033,40 @@
             "default": null
           },
           "invoice_project_name": {
-            "default": "",
-            "title": "Invoice Project Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Invoice Project Name"
           },
           "invoice_status": {
-            "title": "Invoice Status",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Invoice Status"
           },
           "is_final": {
-            "title": "Is Final",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Is Final"
           },
           "payment_terms_days": {
             "anyOf": [
@@ -26544,6 +27090,7 @@
                 "type": "null"
               }
             ],
+            "default": null,
             "title": "Period End"
           },
           "period_start": {
@@ -26556,65 +27103,110 @@
                 "type": "null"
               }
             ],
+            "default": null,
             "title": "Period Start"
           },
           "pm_name": {
-            "title": "Pm Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Pm Name"
           },
           "project_code": {
-            "title": "Project Code",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Project Code"
           },
           "project_id": {
-            "title": "Project Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Project Id"
           },
           "project_name": {
-            "title": "Project Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Project Name"
           },
           "receipt_status": {
-            "title": "Receipt Status",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Receipt Status"
           },
           "status": {
-            "title": "Status",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Status"
           },
           "tax_classification_code": {
-            "default": "",
-            "title": "Tax Classification Code",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tax Classification Code"
           },
           "taxpayer_id": {
-            "default": "",
-            "title": "Taxpayer Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Taxpayer Id"
           }
         },
         "required": [
           "id",
-          "batch_id",
-          "project_id",
-          "customer_id",
-          "customer_name",
-          "pm_name",
-          "project_code",
-          "project_name",
-          "acceptance_no",
-          "amount",
-          "is_final",
-          "period_start",
-          "period_end",
-          "approved_at",
-          "evidence_file_id",
-          "status",
-          "invoice_status",
-          "receipt_status",
           "can_complete_zero",
-          "created_at",
-          "completed_at"
+          "created_at"
         ],
         "title": "CliBillingRequestOut",
         "type": "object"
@@ -33135,6 +33727,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -33259,6 +33855,10 @@
                 "anyOf": [
                   {
                     "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
                     "type": "string"
                   },
                   {
@@ -33460,6 +34060,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -33497,6 +34101,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -33507,6 +34115,10 @@
                 "anyOf": [
                   {
                     "type": "integer"
+                  },
+                  {
+                    "const": "",
+                    "type": "string"
                   },
                   {
                     "type": "null"
@@ -34028,6 +34640,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -34038,6 +34654,10 @@
                 "anyOf": [
                   {
                     "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
                     "type": "string"
                   },
                   {
@@ -34090,6 +34710,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -34100,6 +34724,10 @@
                 "anyOf": [
                   {
                     "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
                     "type": "string"
                   },
                   {
@@ -35027,6 +35655,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -35100,6 +35732,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -35122,6 +35758,10 @@
                 "anyOf": [
                   {
                     "type": "integer"
+                  },
+                  {
+                    "const": "",
+                    "type": "string"
                   },
                   {
                     "type": "null"
@@ -35221,6 +35861,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -35231,6 +35875,10 @@
                 "anyOf": [
                   {
                     "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
                     "type": "string"
                   },
                   {
@@ -35773,6 +36421,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -35897,6 +36549,10 @@
                 "anyOf": [
                   {
                     "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
                     "type": "string"
                   },
                   {
@@ -36098,6 +36754,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -36135,6 +36795,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -36145,6 +36809,10 @@
                 "anyOf": [
                   {
                     "type": "integer"
+                  },
+                  {
+                    "const": "",
+                    "type": "string"
                   },
                   {
                     "type": "null"
@@ -36666,6 +37334,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -36676,6 +37348,10 @@
                 "anyOf": [
                   {
                     "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
                     "type": "string"
                   },
                   {
@@ -36728,6 +37404,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -36738,6 +37418,10 @@
                 "anyOf": [
                   {
                     "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
                     "type": "string"
                   },
                   {
@@ -37221,6 +37905,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -37294,6 +37982,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -37316,6 +38008,10 @@
                 "anyOf": [
                   {
                     "type": "integer"
+                  },
+                  {
+                    "const": "",
+                    "type": "string"
                   },
                   {
                     "type": "null"
@@ -37415,6 +38111,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -37425,6 +38125,10 @@
                 "anyOf": [
                   {
                     "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
                     "type": "string"
                   },
                   {
@@ -38284,6 +38988,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -38408,6 +39116,10 @@
                 "anyOf": [
                   {
                     "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
                     "type": "string"
                   },
                   {
@@ -38609,6 +39321,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -38646,6 +39362,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -38656,6 +39376,10 @@
                 "anyOf": [
                   {
                     "type": "integer"
+                  },
+                  {
+                    "const": "",
+                    "type": "string"
                   },
                   {
                     "type": "null"
@@ -39177,6 +39901,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -39187,6 +39915,10 @@
                 "anyOf": [
                   {
                     "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
                     "type": "string"
                   },
                   {
@@ -39239,6 +39971,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -39249,6 +39985,10 @@
                 "anyOf": [
                   {
                     "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
                     "type": "string"
                   },
                   {
@@ -39505,8 +40245,16 @@
           "CliHistoryApplicationOut": {
             "properties": {
               "actor_id": {
-                "title": "Actor Id",
-                "type": "integer"
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Actor Id"
               },
               "actor_name": {
                 "default": "姓名未维护",
@@ -39610,13 +40358,11 @@
             },
             "required": [
               "id",
-              "actor_id",
               "created_at",
               "source",
               "status",
               "version",
-              "snapshot",
-              "reviews"
+              "snapshot"
             ],
             "title": "CliHistoryApplicationOut",
             "type": "object"
@@ -39628,8 +40374,16 @@
                 "type": "string"
               },
               "actor_id": {
-                "title": "Actor Id",
-                "type": "integer"
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Actor Id"
               },
               "actor_name": {
                 "default": "姓名未维护",
@@ -39659,17 +40413,16 @@
                 "type": "integer"
               },
               "reason": {
+                "default": "",
                 "title": "Reason",
                 "type": "string"
               }
             },
             "required": [
               "id",
-              "actor_id",
               "action",
               "before",
               "after",
-              "reason",
               "created_at"
             ],
             "title": "CliOperationEntry",
@@ -39846,14 +40599,33 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
                 "default": null,
                 "title": "Ended On"
               },
+              "error_code": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Error Code"
+              },
               "evidence": {
                 "anyOf": [
+                  {
+                    "$ref": "#/$defs/CliProjectEvidence"
+                  },
                   {
                     "type": "string"
                   },
@@ -39982,6 +40754,21 @@
                 ],
                 "default": null,
                 "title": "Mentor Pm Name"
+              },
+              "missing_columns": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Missing Columns"
               },
               "pa": {
                 "anyOf": [
@@ -40372,10 +41159,26 @@
                 "default": null,
                 "title": "Security Level"
               },
+              "source_kind": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Source Kind"
+              },
               "start_date": {
                 "anyOf": [
                   {
                     "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
                     "type": "string"
                   },
                   {
@@ -40392,11 +41195,27 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
                 "default": null,
                 "title": "Started On"
+              },
+              "state": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "State"
               },
               "status": {
                 "anyOf": [
@@ -40448,6 +41267,311 @@
               }
             },
             "title": "CliProjectChange",
+            "type": "object"
+          },
+          "CliProjectEvidence": {
+            "properties": {
+              "acceptance_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Acceptance Id"
+              },
+              "acceptance_ids": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Acceptance Ids"
+              },
+              "billing_application_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Billing Application Id"
+              },
+              "business_date": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Business Date"
+              },
+              "error_code": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Error Code"
+              },
+              "fact_ids": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Fact Ids"
+              },
+              "facts": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "$ref": "#/$defs/CliProjectOutputActivityFact"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Facts"
+              },
+              "final_acceptance_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Final Acceptance Id"
+              },
+              "flow_revision": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Flow Revision"
+              },
+              "group_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Group Id"
+              },
+              "kind": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Kind"
+              },
+              "logical_source_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Logical Source Id"
+              },
+              "maintenance_action": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Maintenance Action"
+              },
+              "maintenance_event_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Maintenance Event Id"
+              },
+              "pending_acceptance_ids": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Pending Acceptance Ids"
+              },
+              "quote_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Quote Id"
+              },
+              "submitted": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Submitted"
+              },
+              "trigger": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Trigger"
+              }
+            },
+            "title": "CliProjectEvidence",
+            "type": "object"
+          },
+          "CliProjectOutputActivityFact": {
+            "properties": {
+              "effective_quantity": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Effective Quantity"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Id"
+              },
+              "job_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Job Id"
+              },
+              "output_quantity": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Output Quantity"
+              },
+              "source_record_key": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Source Record Key"
+              }
+            },
+            "title": "CliProjectOutputActivityFact",
             "type": "object"
           },
           "CliRequirementClaimSummary": {
@@ -40602,6 +41726,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -40675,6 +41803,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -40697,6 +41829,10 @@
                 "anyOf": [
                   {
                     "type": "integer"
+                  },
+                  {
+                    "const": "",
+                    "type": "string"
                   },
                   {
                     "type": "null"
@@ -40796,6 +41932,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -40806,6 +41946,10 @@
                 "anyOf": [
                   {
                     "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
                     "type": "string"
                   },
                   {
@@ -41122,6 +42266,7 @@
                     "type": "null"
                   }
                 ],
+                "default": null,
                 "title": "Changed By Id"
               },
               "changed_by_name": {
@@ -41145,6 +42290,7 @@
                 "type": "integer"
               },
               "reason": {
+                "default": "",
                 "title": "Reason",
                 "type": "string"
               },
@@ -41157,9 +42303,7 @@
               "history_id",
               "from_status",
               "to_status",
-              "changed_by_id",
-              "changed_at",
-              "reason"
+              "changed_at"
             ],
             "title": "CliStatusEntry",
             "type": "object"
@@ -49711,8 +50855,16 @@
           "CliBillingRequestOut": {
             "properties": {
               "acceptance_no": {
-                "title": "Acceptance No",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Acceptance No"
               },
               "amount": {
                 "anyOf": [
@@ -49722,18 +50874,38 @@
                   {
                     "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                     "type": "string"
+                  },
+                  {
+                    "type": "null"
                   }
                 ],
+                "default": null,
                 "title": "Amount"
               },
               "approved_at": {
-                "format": "date-time",
-                "title": "Approved At",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Approved At"
               },
               "batch_id": {
-                "title": "Batch Id",
-                "type": "integer"
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Batch Id"
               },
               "can_complete_zero": {
                 "title": "Can Complete Zero",
@@ -49749,6 +50921,7 @@
                     "type": "null"
                   }
                 ],
+                "default": null,
                 "title": "Completed At"
               },
               "created_at": {
@@ -49773,17 +50946,40 @@
                 "title": "Current Target Amount"
               },
               "customer_full_name": {
-                "default": "",
-                "title": "Customer Full Name",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Customer Full Name"
               },
               "customer_id": {
-                "title": "Customer Id",
-                "type": "integer"
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Customer Id"
               },
               "customer_name": {
-                "title": "Customer Name",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Customer Name"
               },
               "effective_actions": {
                 "items": {
@@ -49801,7 +50997,15 @@
                     "type": "null"
                   }
                 ],
+                "default": null,
                 "title": "Evidence File Id"
+              },
+              "field_access": {
+                "additionalProperties": {
+                  "$ref": "#/$defs/FinanceFieldAccess"
+                },
+                "title": "Field Access",
+                "type": "object"
               },
               "id": {
                 "title": "Id",
@@ -49819,17 +51023,40 @@
                 "default": null
               },
               "invoice_project_name": {
-                "default": "",
-                "title": "Invoice Project Name",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Invoice Project Name"
               },
               "invoice_status": {
-                "title": "Invoice Status",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Invoice Status"
               },
               "is_final": {
-                "title": "Is Final",
-                "type": "boolean"
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Is Final"
               },
               "payment_terms_days": {
                 "anyOf": [
@@ -49853,6 +51080,7 @@
                     "type": "null"
                   }
                 ],
+                "default": null,
                 "title": "Period End"
               },
               "period_start": {
@@ -49865,65 +51093,110 @@
                     "type": "null"
                   }
                 ],
+                "default": null,
                 "title": "Period Start"
               },
               "pm_name": {
-                "title": "Pm Name",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Pm Name"
               },
               "project_code": {
-                "title": "Project Code",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Project Code"
               },
               "project_id": {
-                "title": "Project Id",
-                "type": "integer"
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Project Id"
               },
               "project_name": {
-                "title": "Project Name",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Project Name"
               },
               "receipt_status": {
-                "title": "Receipt Status",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Receipt Status"
               },
               "status": {
-                "title": "Status",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Status"
               },
               "tax_classification_code": {
-                "default": "",
-                "title": "Tax Classification Code",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Tax Classification Code"
               },
               "taxpayer_id": {
-                "default": "",
-                "title": "Taxpayer Id",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Taxpayer Id"
               }
             },
             "required": [
               "id",
-              "batch_id",
-              "project_id",
-              "customer_id",
-              "customer_name",
-              "pm_name",
-              "project_code",
-              "project_name",
-              "acceptance_no",
-              "amount",
-              "is_final",
-              "period_start",
-              "period_end",
-              "approved_at",
-              "evidence_file_id",
-              "status",
-              "invoice_status",
-              "receipt_status",
               "can_complete_zero",
-              "created_at",
-              "completed_at"
+              "created_at"
             ],
             "title": "CliBillingRequestOut",
             "type": "object"
@@ -49931,33 +51204,104 @@
           "CliInvoiceWorkMemberOut": {
             "properties": {
               "acceptance_no": {
-                "title": "Acceptance No",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Acceptance No"
               },
               "amount": {
-                "title": "Amount",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Amount"
               },
               "batch_id": {
-                "title": "Batch Id",
-                "type": "integer"
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Batch Id"
               },
               "billing_request_id": {
                 "title": "Billing Request Id",
                 "type": "integer"
               },
+              "company_current_status": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Company Current Status"
+              },
+              "company_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Company Id"
+              },
               "current_target_amount": {
-                "title": "Current Target Amount",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Current Target Amount"
               },
               "customer_full_name": {
-                "default": "",
-                "title": "Customer Full Name",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Customer Full Name"
               },
               "customer_name": {
-                "title": "Customer Name",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Customer Name"
               },
               "effective_actions": {
                 "items": {
@@ -49966,20 +51310,48 @@
                 "title": "Effective Actions",
                 "type": "array"
               },
+              "field_access": {
+                "additionalProperties": {
+                  "$ref": "#/$defs/FinanceFieldAccess"
+                },
+                "title": "Field Access",
+                "type": "object"
+              },
               "invoice_project_name": {
-                "default": "",
-                "title": "Invoice Project Name",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Invoice Project Name"
               },
               "invoice_serial_number": {
-                "default": "",
-                "title": "Invoice Serial Number",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Invoice Serial Number"
               },
               "invoice_type": {
-                "default": "",
-                "title": "Invoice Type",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Invoice Type"
               },
               "is_tax_inclusive": {
                 "anyOf": [
@@ -49994,9 +51366,16 @@
                 "title": "Is Tax Inclusive"
               },
               "ocr_remark": {
-                "default": "",
-                "title": "Ocr Remark",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Ocr Remark"
               },
               "payment_terms_days": {
                 "anyOf": [
@@ -50011,16 +51390,52 @@
                 "title": "Payment Terms Days"
               },
               "pm_name": {
-                "title": "Pm Name",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Pm Name"
               },
               "project_code": {
-                "title": "Project Code",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Project Code"
+              },
+              "project_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Project Id"
               },
               "project_name": {
-                "title": "Project Name",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Project Name"
               },
               "quantity": {
                 "anyOf": [
@@ -50035,13 +51450,28 @@
                 "title": "Quantity"
               },
               "status": {
-                "title": "Status",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Status"
               },
               "tax_classification_code": {
-                "default": "",
-                "title": "Tax Classification Code",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Tax Classification Code"
               },
               "tax_rate": {
                 "anyOf": [
@@ -50056,9 +51486,16 @@
                 "title": "Tax Rate"
               },
               "taxpayer_id": {
-                "default": "",
-                "title": "Taxpayer Id",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Taxpayer Id"
               },
               "unit_price": {
                 "anyOf": [
@@ -50074,18 +51511,37 @@
               }
             },
             "required": [
-              "billing_request_id",
-              "batch_id",
-              "project_code",
-              "project_name",
-              "acceptance_no",
-              "amount",
-              "current_target_amount",
-              "customer_name",
-              "pm_name",
-              "status"
+              "billing_request_id"
             ],
             "title": "CliInvoiceWorkMemberOut",
+            "type": "object"
+          },
+          "FinanceFieldAccess": {
+            "properties": {
+              "editable": {
+                "title": "Editable",
+                "type": "boolean"
+              },
+              "exportable": {
+                "title": "Exportable",
+                "type": "boolean"
+              },
+              "read": {
+                "enum": [
+                  "hidden",
+                  "masked",
+                  "full"
+                ],
+                "title": "Read",
+                "type": "string"
+              }
+            },
+            "required": [
+              "read",
+              "editable",
+              "exportable"
+            ],
+            "title": "FinanceFieldAccess",
             "type": "object"
           }
         },
@@ -50093,6 +51549,13 @@
           "count": {
             "title": "Count",
             "type": "integer"
+          },
+          "field_access": {
+            "additionalProperties": {
+              "$ref": "#/$defs/FinanceFieldAccess"
+            },
+            "title": "Field Access",
+            "type": "object"
           },
           "has_more": {
             "title": "Has More",
@@ -172113,6 +173576,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -172237,6 +173704,10 @@
                 "anyOf": [
                   {
                     "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
                     "type": "string"
                   },
                   {
@@ -172438,6 +173909,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -172475,6 +173950,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -172485,6 +173964,10 @@
                 "anyOf": [
                   {
                     "type": "integer"
+                  },
+                  {
+                    "const": "",
+                    "type": "string"
                   },
                   {
                     "type": "null"
@@ -173006,6 +174489,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -173016,6 +174503,10 @@
                 "anyOf": [
                   {
                     "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
                     "type": "string"
                   },
                   {
@@ -173068,6 +174559,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -173078,6 +174573,10 @@
                 "anyOf": [
                   {
                     "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
                     "type": "string"
                   },
                   {
@@ -175509,6 +177008,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -175582,6 +177085,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -175604,6 +177111,10 @@
                 "anyOf": [
                   {
                     "type": "integer"
+                  },
+                  {
+                    "const": "",
+                    "type": "string"
                   },
                   {
                     "type": "null"
@@ -175703,6 +177214,10 @@
                     "type": "string"
                   },
                   {
+                    "const": "",
+                    "type": "string"
+                  },
+                  {
                     "type": "null"
                   }
                 ],
@@ -175713,6 +177228,10 @@
                 "anyOf": [
                   {
                     "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "const": "",
                     "type": "string"
                   },
                   {
@@ -233114,6 +234633,18 @@
                 "title": "Assignment Version",
                 "type": "integer"
               },
+              "avatar_url": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Avatar Url"
+              },
               "conversion_date": {
                 "anyOf": [
                   {
@@ -234605,6 +236136,18 @@
           "assignment_version": {
             "title": "Assignment Version",
             "type": "integer"
+          },
+          "avatar_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Avatar Url"
           },
           "benefits": {
             "anyOf": [
@@ -252718,6 +254261,18 @@
                 "title": "Assignment Version",
                 "type": "integer"
               },
+              "avatar_url": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Avatar Url"
+              },
               "conversion_date": {
                 "anyOf": [
                   {
@@ -253346,6 +254901,18 @@
               "assignment_version": {
                 "title": "Assignment Version",
                 "type": "integer"
+              },
+              "avatar_url": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Avatar Url"
               },
               "conversion_date": {
                 "anyOf": [
@@ -263430,6 +264997,89 @@
             "title": "AuthorizationOption",
             "type": "object"
           },
+          "AuthorizationPersonOption": {
+            "properties": {
+              "avatar_url": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Avatar Url"
+              },
+              "department_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Department Id"
+              },
+              "employee_no": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Employee No"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "organization_type": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Organization Type"
+              },
+              "parent_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Parent Id"
+              },
+              "status": {
+                "title": "Status",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "status"
+            ],
+            "title": "AuthorizationPersonOption",
+            "type": "object"
+          },
           "AuthorizationRecord": {
             "additionalProperties": false,
             "properties": {
@@ -263769,7 +265419,7 @@
           },
           "people": {
             "items": {
-              "$ref": "#/$defs/AuthorizationOption"
+              "$ref": "#/$defs/AuthorizationPersonOption"
             },
             "title": "People",
             "type": "array"

@@ -7,7 +7,7 @@ import json
 
 from pydantic import ValidationError
 
-from erp_server.cli import CliError, bound_stream_response
+from erp_server.cli import CliError, bound_stream_response, format_validation_errors
 from erp_server.middleware import NUL_ERROR_DETAIL, contains_nul
 from modules.audit.services import cli_audit_context, record_security_event
 from modules.integration import services as integration
@@ -97,8 +97,12 @@ def invoke(request, command_id, params, operation_revision, idempotency_key=None
     try:
         validated = spec.input_schema.model_validate(params)
         arguments = validated.model_dump(exclude_unset=True)
-    except ValidationError:
-        raise CliError("INVALID_PARAMS", 422) from None
+    except ValidationError as exc:
+        raise CliError(
+            "INVALID_PARAMS",
+            422,
+            hint=format_validation_errors(exc.errors(include_url=False, include_input=False)),
+        ) from None
     if spec.transport == "multipart":
         raise CliError("MULTIPART_REQUIRED", 422)
     if spec.transport in {"download", "export"}:
@@ -162,8 +166,12 @@ def download_command(request, command_id, params, operation_revision=None):
         raise CliError("INVALID_PARAMS", 422, hint=NUL_ERROR_DETAIL)
     try:
         validated = spec.input_schema.model_validate(params)
-    except ValidationError:
-        raise CliError("INVALID_PARAMS", 422) from None
+    except ValidationError as exc:
+        raise CliError(
+            "INVALID_PARAMS",
+            422,
+            hint=format_validation_errors(exc.errors(include_url=False, include_input=False)),
+        ) from None
     arguments = validated.model_dump()
     adapter = domain_adapter_for_spec(spec, required_method="cli_download_command")
     with cli_audit_context(
@@ -304,9 +312,9 @@ def upload_command(
     try:
         parsed = json.loads(params_json) if params_json else {}
     except ValueError:
-        raise CliError("INVALID_PARAMS", 422) from None
+        raise CliError("INVALID_PARAMS", 422, hint="params_json 必须为合法 JSON 对象") from None
     if not isinstance(parsed, dict):
-        raise CliError("INVALID_PARAMS", 422)
+        raise CliError("INVALID_PARAMS", 422, hint="params_json 必须为 JSON 对象")
     if contains_nul(parsed):
         raise CliError("INVALID_PARAMS", 422, hint=NUL_ERROR_DETAIL)
     file_field = binary_spec.get("file_field", "file")
@@ -318,8 +326,12 @@ def upload_command(
         parsed[file_field] = getattr(upload, "name", "") or "upload"
     try:
         validated = spec.input_schema.model_validate(parsed)
-    except ValidationError:
-        raise CliError("INVALID_PARAMS", 422) from None
+    except ValidationError as exc:
+        raise CliError(
+            "INVALID_PARAMS",
+            422,
+            hint=format_validation_errors(exc.errors(include_url=False, include_input=False)),
+        ) from None
     arguments = validated.model_dump(exclude_unset=True)
     check_domain_idempotency_match(spec, arguments, key)
     adapter = domain_adapter_for_spec(spec)

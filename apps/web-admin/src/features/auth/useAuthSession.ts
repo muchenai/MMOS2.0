@@ -96,6 +96,14 @@ export function useAuthSession() {
     };
   }, [readSession]);
 
+  // A login can finish before the avatar is saved. Only re-read the local session.
+  const pendingAvatar = session?.user?.avatar_refresh_pending ? session.user.id : null;
+  useEffect(() => {
+    if (!pendingAvatar || loggingOut) return;
+    const timers = [3000, 20000].map(delay => window.setTimeout(() => void readSession(), delay));
+    return () => timers.forEach(timer => window.clearTimeout(timer));
+  }, [pendingAvatar, loggingOut, readSession]);
+
   const login = () => {
     const destination =
       window.location.pathname === "/login"
