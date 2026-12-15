@@ -257,7 +257,7 @@ test('sensitive plan Session confirmation, stale rejection and lost response rec
   cli(['requirement', 'update', '--data', `@${updatePath}`, '--idempotency-key', 'browser-plan-stale-change']);
   expect(operation(['operation', 'execute', '--id', stale.id, '--idempotency-key', 'browser-plan-stale-execute'], 5).error.code).toBe('PLAN_STALE');
   await page.goto(stale.confirmation_url);
-  await expect(page.getByText(/PLAN_STALE/)).toBeVisible();
+  await expect(page.getByText('业务数据已变化，请返回 CLI 重新生成计划')).toBeVisible();
   await expect(page.getByRole('button', { name: '确认此计划' })).toHaveCount(0);
 });
 

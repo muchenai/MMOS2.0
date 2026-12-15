@@ -8,6 +8,7 @@ import json
 from pydantic import ValidationError
 
 from erp_server.cli import CliError, bound_stream_response
+from erp_server.middleware import NUL_ERROR_DETAIL, contains_nul
 from modules.audit.services import cli_audit_context, record_security_event
 from modules.integration import services as integration
 
@@ -91,6 +92,8 @@ def invoke(request, command_id, params, operation_revision, idempotency_key=None
         operation_revision = spec.operation_revision
     if operation_revision != spec.operation_revision:
         raise CliError("CONTRACT_MISMATCH", 409)
+    if contains_nul(params):
+        raise CliError("INVALID_PARAMS", 422, hint=NUL_ERROR_DETAIL)
     try:
         validated = spec.input_schema.model_validate(params)
         arguments = validated.model_dump(exclude_unset=True)
@@ -155,6 +158,8 @@ def download_command(request, command_id, params, operation_revision=None):
         operation_revision = spec.operation_revision
     if operation_revision != spec.operation_revision:
         raise CliError("CONTRACT_MISMATCH", 409)
+    if contains_nul(params):
+        raise CliError("INVALID_PARAMS", 422, hint=NUL_ERROR_DETAIL)
     try:
         validated = spec.input_schema.model_validate(params)
     except ValidationError:
@@ -255,6 +260,9 @@ def _upload_spec(request, revision=None):
 
 def upload_file(request, **data):
     _upload_spec(request, data["operation_revision"])
+    for key in ("purpose", "idempotency_key", "operation_revision"):
+        if contains_nul(data.get(key)):
+            raise CliError("INVALID_PARAMS", 422, hint=NUL_ERROR_DETAIL)
     with cli_audit_context(
         request_id=request.request_id,
         command_id="file.upload",
@@ -299,6 +307,8 @@ def upload_command(
         raise CliError("INVALID_PARAMS", 422) from None
     if not isinstance(parsed, dict):
         raise CliError("INVALID_PARAMS", 422)
+    if contains_nul(parsed):
+        raise CliError("INVALID_PARAMS", 422, hint=NUL_ERROR_DETAIL)
     file_field = binary_spec.get("file_field", "file")
     if (
         upload is not None

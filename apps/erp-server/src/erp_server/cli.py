@@ -1,5 +1,8 @@
 """Transport contract for the bounded CLI protocol."""
 
+from urllib.parse import urlsplit
+
+from django.conf import settings
 from ninja import Schema
 
 
@@ -89,3 +92,42 @@ def is_cli_request(request):
             "/api/v1/assistant/executions/",
         )
     )
+
+
+def _request_scheme(request) -> str:
+    if request.is_secure():
+        return "https"
+    forwarded_proto = (
+        request.META.get("HTTP_X_FORWARDED_PROTO", "").split(",", 1)[0].strip().lower()
+    )
+    if forwarded_proto == "https":
+        return "https"
+    forwarded_scheme = (
+        request.META.get("HTTP_X_FORWARDED_SCHEME", "").split(",", 1)[0].strip().lower()
+    )
+    if forwarded_scheme == "https":
+        return "https"
+    forwarded = request.META.get("HTTP_FORWARDED", "")
+    if forwarded:
+        first_hop = forwarded.split(",", 1)[0]
+        for directive in first_hop.split(";"):
+            key, _, val = directive.strip().partition("=")
+            if key.lower() == "proto" and val.strip().strip('"').lower() == "https":
+                return "https"
+    return request.scheme
+
+
+def build_cli_web_url(request, path: str) -> str:
+    """Build a full origin URL for CLI web confirmation pages, honoring public/proxy config."""
+    normalized_path = path if path.startswith("/") else f"/{path}"
+    public_base = (getattr(settings, "MMOS_PUBLIC_BASE_URL", "") or "").strip().rstrip("/")
+    if public_base:
+        parsed = urlsplit(public_base)
+        if parsed.scheme in {"http", "https"} and parsed.netloc:
+            base_path = parsed.path.rstrip("/")
+            return f"{parsed.scheme}://{parsed.netloc}{base_path}{normalized_path}"
+    if request is None:
+        return normalized_path
+    host = request.get_host()
+    scheme = _request_scheme(request)
+    return f"{scheme}://{host}{normalized_path}"

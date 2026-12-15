@@ -155,6 +155,53 @@ describe('CLI device management', () => {
     expect(screen.queryByText(/REQUEST_FAILED/)).not.toBeInTheDocument();
     expect(screen.getByText('有效')).toBeInTheDocument();
   });
+
+  it('collapses 60 scopes by default with expand toggle and prevents right-column wrapping', async () => {
+    const scopeDetails = Array.from({ length: 60 }, (_, index) => ({
+      scope: `domain${index}:read`,
+      domain: 'annotation',
+      domain_label: '测试域',
+      group: 'test',
+      group_label: '测试组',
+      label: `权限项_${String(index + 1).padStart(2, '0')}`,
+      risk: 'read',
+      confirmation_mode: 'none',
+    }));
+    api.GET.mockResolvedValue(result({
+      items: [{
+        id: device.id,
+        device_name: 'all-read 终端',
+        scopes: scopeDetails.map(item => item.scope),
+        scope_details: scopeDetails,
+        expires_at: device.expires_at,
+        revoked_at: null,
+      }],
+    }));
+    render(<CliDevicesPage />);
+    await screen.findByText(/等共 60 项/);
+    expect(screen.getByText(/权限项_01/)).toBeInTheDocument();
+    expect(screen.getByText(/权限项_05/)).toBeInTheDocument();
+    expect(screen.queryByText(/权限项_60/)).not.toBeInTheDocument();
+
+    // Right three column headers and cells must disable single-character wrapping and keep min widths.
+    for (const [header, minWidth] of [['到期时间', '168px'], ['状态', '88px'], ['操作', '88px']] as const) {
+      const th = screen.getByRole('columnheader', { name: header });
+      expect(th).toHaveStyle({ whiteSpace: 'nowrap', minWidth });
+    }
+    const statusCell = screen.getByText('有效').closest('td')!;
+    expect(statusCell).toHaveStyle({ whiteSpace: 'nowrap', minWidth: '88px' });
+    const actionCell = screen.getByRole('button', { name: '撤销 all-read 终端' }).closest('td')!;
+    expect(actionCell).toHaveStyle({ whiteSpace: 'nowrap', minWidth: '88px' });
+
+    const expandBtn = screen.getByRole('button', { name: '展开全部（+55 项）' });
+    expect(expandBtn).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(expandBtn);
+    expect(await screen.findByText(/权限项_60/)).toBeInTheDocument();
+    const collapseBtn = screen.getByRole('button', { name: /^收\s*起$/ });
+    expect(collapseBtn).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(collapseBtn);
+    expect(screen.queryByText(/权限项_60/)).not.toBeInTheDocument();
+  });
 });
 
 it('describes requested write and submit capabilities before allowing consent', async () => {

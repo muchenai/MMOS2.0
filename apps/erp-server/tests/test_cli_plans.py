@@ -61,7 +61,7 @@ def test_plan_confirm_execute_replay(client, planned):
 
     _, browser, row, headers, _ = planned
     plan = make_plan(client, planned)
-    assert plan["confirmation_url"] == f"/cli/plans/{plan['id']}"
+    assert plan["confirmation_url"] == f"http://testserver/cli/plans/{plan['id']}"
     assert execute(client, headers, plan).json()["error"]["code"] == "PLAN_NOT_CONFIRMED"
     assert confirm(browser, plan).status_code == 200
     saved = CommandPlan.objects.get(pk=plan["id"])

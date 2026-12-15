@@ -117,6 +117,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "erp_server.middleware.RequestIdMiddleware",
+    "erp_server.middleware.NullByteRejectionMiddleware",
     "erp_server.query_observation.QueryObservationMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
