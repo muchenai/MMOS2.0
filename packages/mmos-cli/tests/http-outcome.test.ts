@@ -46,12 +46,13 @@ it('fails local serialization before sending a write', async () => {
 
 it.each([
   [401, 'AUTHENTICATION_REQUIRED', 3], [403, 'SCOPE_DENIED', 4],
-  [409, 'VERSION_CONFLICT', 5], [429, 'RATE_LIMITED', 6],
+  [409, 'VERSION_CONFLICT', 5], [422, 'INVALID_PARAMS', 2], [429, 'RATE_LIMITED', 6],
 ] as const)('preserves trusted business rejection %s', async (status, code, exitCode) => {
-  const envelope = { ...result(null), ok: false, error: { type: 'business', code, retryable: false, hint: 'business rejection' } };
+  const hint = status === 422 ? '客户层仅维护统一名称和签单策略，停用请在公司主体中办理' : 'business rejection';
+  const envelope = { ...result(null), ok: false, error: { type: 'request_error', code, retryable: false, hint } };
   const fetcher = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json(envelope, { status }));
   try {
-    await expect(new HttpClient('http://localhost').request(path, body)).rejects.toMatchObject({ code, exitCode, envelope });
+    await expect(new HttpClient('http://localhost').request(path, body)).rejects.toMatchObject({ code, exitCode, message: hint, envelope });
   } finally { fetcher.mockRestore(); }
 });
 

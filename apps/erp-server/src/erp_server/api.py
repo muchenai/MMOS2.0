@@ -19,7 +19,13 @@ from modules.integration.cli_file_api import router as cli_file_router
 from modules.organization.api import router as organization_router
 from modules.payroll.api import router as payroll_router
 
-from .cli import CliError, envelope, is_cli_request
+from .cli import (
+    CliError,
+    envelope,
+    format_validation_errors,
+    is_cli_request,
+    sanitize_validation_hint,
+)
 
 
 class ApiRootSchema(Schema):
@@ -54,7 +60,12 @@ def permission_denied(request, exc):
 def dto_validation_failed(request, exc):
     if is_cli_request(request):
         return api.create_response(
-            request, envelope(request, error=CliError("INVALID_PARAMS", 422)), status=422
+            request,
+            envelope(
+                request,
+                error=CliError("INVALID_PARAMS", 422, hint=format_validation_errors(exc.errors)),
+            ),
+            status=422,
         )
     match = re.fullmatch(
         r"/api/v1/annotation-projects/operations/reports(?:/(\d+)(/comment)?)?", request.path
@@ -101,11 +112,20 @@ def http_error(request, exc):
             409: "STATE_CONFLICT",
             422: "INVALID_PARAMS",
         }
+        hint = (
+            sanitize_validation_hint(getattr(exc, "message", None) or str(exc))
+            if exc.status_code == 422
+            else "Request rejected"
+        )
         return api.create_response(
             request,
             envelope(
                 request,
-                error=CliError(codes.get(exc.status_code, "REQUEST_FAILED"), exc.status_code),
+                error=CliError(
+                    codes.get(exc.status_code, "REQUEST_FAILED"),
+                    exc.status_code,
+                    hint=hint,
+                ),
             ),
             status=exc.status_code,
         )

@@ -529,9 +529,6 @@ export function parseCommand(argv: string[]): Parsed {
   const params: Record<string, unknown> = {};
   if (id && key !== 'operation plan') {
     const active = commandSpec(id);
-    if (active.transport === 'multipart' && flags.data !== undefined) {
-      throw new CliError('MULTIPART_REQUIRED', 2, 'Use multipart upload flags with --file PATH --idempotency-key KEY');
-    }
     const properties = active.input_schema.properties;
     allowed = ['data', 'dry-run', ...Object.keys(properties).map(prop => prop.replaceAll('_', '-'))];
     if (active.pagination_mode === 'offset') allowed.push('page-all', 'max-pages');
@@ -678,9 +675,12 @@ export function mergePayload(command: Parsed, payload: unknown): Record<string, 
   if (!command.id) throw new CliError('UNKNOWN_COMMAND');
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new CliError('INVALID_PARAMS');
   if (containsNullByte(payload)) throw new CliError('INVALID_PARAMETER', 2, 'Parameters must not contain NUL bytes');
+  const allowFlagOverride = commandSpec(command.id).transport === 'multipart';
   const merged: Record<string, unknown> = { ...payload };
   for (const [key, value] of Object.entries(command.params)) {
-    if (Object.hasOwn(merged, key) && !isDeepStrictEqual(merged[key], value)) throw new CliError('PARAMETER_CONFLICT', 2, `Conflicting parameter ${key}`);
+    if (!allowFlagOverride && Object.hasOwn(merged, key) && !isDeepStrictEqual(merged[key], value)) {
+      throw new CliError('PARAMETER_CONFLICT', 2, `Conflicting parameter ${key}`);
+    }
     merged[key] = value;
   }
   validateParams(command.id, merged);

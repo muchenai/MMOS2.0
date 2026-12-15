@@ -3,21 +3,123 @@ import { createServer, type Server } from 'node:http';
 import { mkdtemp, open, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parseCommand, invocationPayload } from '../src/commands.js';
+import { parseCommand, invocationPayload, mergePayload } from '../src/commands.js';
 import { Session } from '../src/auth/session.js';
 import { HttpClient } from '../src/runtime/http.js';
 import type { CredentialStore } from '../src/auth/credentials.js';
 import { uploadFile } from '../src/runtime/upload.js';
 
 const args = ['--project-id', '1', '--purpose', 'EVIDENCE', '--file', '中文.pdf', '--idempotency-key', 'upload-1'];
-it('guides friendly and call upload away from JSON and validates required multipart fields', () => {
+it('supports multipart flags and --data merging while validating required multipart fields', () => {
   for (const path of [['file', 'upload'], ['call', 'file.upload']]) {
     const command = parseCommand([...path, ...args]);
     expect(invocationPayload(command, command.params)).toMatchObject({ operation_revision: '1', idempotency_key: 'upload-1' });
-    expect(() => parseCommand([...path, '--data', '-'])).toThrow(/multipart.*--file/);
+    const withData = parseCommand([...path, '--data', '-', '--file', '中文.pdf', '--idempotency-key', 'upload-1']);
+    expect(mergePayload(withData, { project_id: 1, purpose: 'EVIDENCE', file: 'old.pdf' })).toEqual({
+      project_id: 1, purpose: 'EVIDENCE', file: '中文.pdf',
+    });
+    expect(() => mergePayload(parseCommand([...path, '--data', '-']), { project_id: 1, purpose: 'EVIDENCE' })).toThrow(/Required parameter file/);
     expect(() => parseCommand([...path, ...args.filter((_, index) => index !== 4 && index !== 5)])).toThrow();
     expect(() => parseCommand([...path, ...args.map(value => value === 'EVIDENCE' ? 'OUTPUT' : value)])).toThrow();
   }
+});
+
+it('supports --data with optional --file and explicit --flag priority on historical contract multipart commands', async () => {
+  const createCmd = parseCommand([
+    'hr', 'historical-contract', 'create',
+    '--data', '@contract.json', '--file', 'scanned.pdf', '--idempotency-key', 'hc-1',
+  ]);
+  expect(createCmd.id).toBe('hr.historical-contract.create');
+  const createMerged = mergePayload(createCmd, {
+    person_id: 42,
+    request_key: '11111111-1111-4111-8111-111111111111',
+    reason: '补录历史合同',
+    contract_number: 'HT-2026-001',
+    file: 'ignored.pdf',
+  });
+  expect(createMerged).toMatchObject({
+    person_id: 42,
+    reason: '补录历史合同',
+    contract_number: 'HT-2026-001',
+    file: 'scanned.pdf',
+  });
+  expect(invocationPayload(createCmd, createMerged)).toMatchObject({
+    operation_revision: '1', idempotency_key: 'hc-1',
+  });
+
+  const createNoFile = parseCommand([
+    'call', 'hr.historical-contract.create', '--data', '-', '--idempotency-key', 'hc-2',
+  ]);
+  expect(mergePayload(createNoFile, {
+    person_id: 42,
+    request_key: '11111111-1111-4111-8111-111111111112',
+    reason: '无原件补录',
+  })).toMatchObject({ person_id: 42, reason: '无原件补录' });
+
+  const updateCmd = parseCommand([
+    'hr', 'historical-contract', 'update',
+    '--contract-id', '99', '--data', '@update.json', '--file', 'new.pdf', '--idempotency-key', 'hc-upd-1',
+  ]);
+  const updateMerged = mergePayload(updateCmd, {
+    contract_id: 1,
+    expected_revision: 1,
+    contract_type: 'LABOR',
+    contract_number: 'HT-2026-001',
+    contract_form: 'NEW',
+    affiliation: 'COMPANY',
+    reason: '更正扫描件',
+  });
+  expect(updateMerged.contract_id).toBe(99);
+  expect(updateMerged.file).toBe('new.pdf');
+
+  let body = '';
+  const { session, file } = await setup(async (request, response) => {
+    expect(request.url).toBe('/api/v1/assistant/commands/hr.historical-contract.create/upload');
+    expect(request.headers['content-type']).toMatch(/^multipart\/form-data; boundary=/);
+    for await (const chunk of request) body += chunk.toString('utf8');
+    response.setHeader('Content-Type', 'application/json');
+    response.end(JSON.stringify({ ok: true, command: 'hr.historical-contract.create', data: { id: 88 }, meta }));
+  });
+  const response = await session.uploadCommand(
+    'hr.historical-contract.create',
+    { ...createMerged, file },
+    'hc-1',
+  );
+  expect(response.data).toEqual({ id: 88 });
+  expect(body).toContain('name="params_json"');
+  expect(body).toContain('"contract_number":"HT-2026-001"');
+  expect(body).not.toContain('"file":');
+  expect(body).toContain('filename="中文.pdf"');
+});
+
+it('preserves backend 422 INVALID_PARAMS Chinese validation hint on multipart upload rejection', async () => {
+  const hint = '请上传有效的合同 PDF，文件大小上限为 10 MB';
+  const { session, file } = await setup((request, response) => {
+    request.resume();
+    response.writeHead(422, { 'Content-Type': 'application/json' });
+    response.end(JSON.stringify({
+      ok: false,
+      error: { type: 'request_error', code: 'INVALID_PARAMS', retryable: false, hint },
+      meta,
+    }));
+  });
+  await expect(
+    session.uploadCommand(
+      'hr.historical-contract.create',
+      {
+        person_id: 42,
+        request_key: '11111111-1111-4111-8111-111111111111',
+        reason: '补录合同',
+        file,
+      },
+      'hc-bad-pdf',
+    ),
+  ).rejects.toMatchObject({
+    code: 'INVALID_PARAMS',
+    exitCode: 2,
+    message: hint,
+    envelope: { ok: false, error: { code: 'INVALID_PARAMS', hint } },
+  });
 });
 
 let server: Server | undefined;
