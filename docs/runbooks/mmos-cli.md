@@ -1,6 +1,6 @@
 # MMOS CLI 安装与联调
 
-本文的安装与登录步骤适用于 0.2.1，文末保留各版本联调记录。CLI 位于同仓库独立包 `packages/mmos-cli`，可单独打包安装，IAM 和 Assistant 后端仍属于 MMOS。
+[MMOS CLI](https://github.com/muchenai/mmos-cli) 已独立维护。MMOS2.0 继续提供 IAM、Assistant、设备授权和审批页面。下文历史联调记录中的同仓路径仅适用于当时的版本。
 
 ## 服务端准备
 
@@ -11,14 +11,12 @@
 
 ## 构建与安装
 
-使用仓库规定的 Node 22.22.2 和 pnpm 10.27.0：
+安装包和沐晨市场发布步骤见[独立仓库说明](https://github.com/muchenai/mmos-cli#readme)。在独立客户端仓库使用 Node 22.22.2、pnpm 10.27.0 构建联调入口。
 
 ```powershell
 pnpm install --frozen-lockfile
-pnpm --filter @mmos/cli build
-pnpm --dir packages/mmos-cli pack --pack-destination ../../scratch/cli-package
-npm install --global ./scratch/cli-package/mmos-cli-0.2.1.tgz
-mmos-cli --help
+pnpm build
+$env:MMOS_CLI_ENTRY = (Resolve-Path -LiteralPath .\dist\main.js).Path
 ```
 
 Windows PowerShell 限制脚本执行时，使用 `mmos-cli.cmd` 运行下列命令。系统凭据存储见下方 Phase 6。配置默认保存在当前用户 `.mmos-cli`，隔离测试可指定 `MMOS_CLI_HOME`。配置目录不应在多个 Windows 用户间共享。
@@ -31,12 +29,13 @@ Windows PowerShell 限制脚本执行时，使用 `mmos-cli.cmd` 运行下列命
 - 仅需查询项目时运行 `mmos-cli auth login --scopes project:read`。显式列表是本次申请的完整范围。
 - 升级不会扩大已有委托。要切换范围，先运行 `mmos-cli auth logout`，再重新登录。用 `mmos-cli whoami` 查看实际委托范围，`capabilities` 列出的是服务器命令目录。
 
-以下示例用 `--no-wait` 分两步登录。省略此参数时，终端会等待网页确认，无需另行执行 `auth wait`。
+MC Work 0.2.3 起，未配置环境时默认连接正式站。升级保留当前选择。独立安装包首次使用时先用 `mmos-cli profile add work --url https://mmos.muchenai.com` 添加环境，按需替换地址并执行 `mmos-cli profile use work`。测试环境使用独立名称，在登录前核对 `profile list` 返回的当前地址。
+
+以下示例用 `--no-wait` 分两步申请普通只读权限。省略此参数时，终端会等待网页确认，无需另行执行 `auth wait`。
 
 ```powershell
-mmos-cli profile add production --url https://mmos.example.com
-mmos-cli profile use production
-mmos-cli auth login --no-wait
+mmos-cli profile list
+mmos-cli auth login --scopes all:read --no-wait
 # 打开输出的 verification_uri，核对终端和页面确认码，选择操作权限并确认。
 mmos-cli auth wait --request-id <登录输出的request_id>
 mmos-cli whoami
@@ -47,7 +46,7 @@ mmos-cli quotation context --project-id <项目ID>
 mmos-cli auth logout
 ```
 
-示例域名和 ID 必须替换。仅本机 loopback 开发地址允许 HTTP；不会接受任意 URL/raw API，不向重定向目标转发凭据。JSON 是默认输出，诊断走 stderr。`--dry-run` 只验证本地参数，不代表线上鉴权成功。
+示例中的 ID 必须替换。仅本机回环地址允许 HTTP。请求不会向重定向目标转发凭据。JSON 是默认输出，诊断走 stderr。`--dry-run` 只验证本地参数，线上仍需鉴权。
 
 grant 限定操作类型，覆盖员工当前可见全部对象；员工权限变更实时生效。配对5分钟、access15分钟、委托/refresh最长8小时且不滑动续期。已有可用委托时先退出再登录。领取/刷新响应丢失可能要求重新配对；若提示旧委托状态未知，使用 `/cli/devices` 核实并撤销，不能把重新登录理解成旧委托已撤销。
 
@@ -55,9 +54,10 @@ grant 限定操作类型，覆盖员工当前可见全部对象；员工权限�
 
 ## 验证
 
+本仓库的契约检查和服务端测试无需下载客户端。仅 CLI 端到端测试需要显式提供可信的独立构建入口，避免误用系统全局安装。验证市场版时，在独立仓库运行 `pnpm build:market`，将 `MMOS_CLI_ENTRY` 设为 `build/mc-work/dist/main.js` 的绝对路径。服务端命令变化时继续执行 `pnpm api-client:generate` 并校验契约。客户端维护者使用独立仓库的 `pnpm contracts:sync` 从同一个已确认提交同步契约及认证类型。
+
 ```powershell
-pnpm --filter @mmos/cli test
-pnpm --filter @mmos/cli typecheck
+# 在同一个终端切回 MMOS2.0 根目录，保留上面设置的 MMOS_CLI_ENTRY
 pnpm verify:static
 pnpm contracts:check
 # 先向当前终端注入独立本地 PostgreSQL/Redis 连接变量，再运行：

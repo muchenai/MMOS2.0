@@ -3,7 +3,8 @@ import { resolve } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { test, expect } from '@playwright/test';
 
-const executable = resolve('../../packages/mmos-cli/dist/main.js');
+const executable = process.env.MMOS_CLI_ENTRY ?? '';
+if (!executable) throw new Error('Use the CLI browser runner with MMOS_CLI_ENTRY set.');
 function cli(args: string[]) {
   const output = execFileSync(process.execPath, [executable, ...args], {
     env: process.env, encoding: 'utf8', timeout: 35_000,
@@ -13,10 +14,19 @@ function cli(args: string[]) {
   return envelope.data;
 }
 
+test.beforeEach(({}, testInfo) => {
+  const origin = process.env.MMOS_CLI_E2E_ORIGIN!;
+  expect(origin).toMatch(/^http:\/\/127\.0\.0\.1:\d{4,5}$/);
+  const name = `browser-${testInfo.testId}`;
+  cli(['profile', 'add', name, '--url', origin]);
+  const selected = cli(['profile', 'use', name]);
+  expect(selected.active).toBe(name);
+  expect(selected.profiles[name].origin).toBe(origin);
+  mkdirSync('../../scratch/cli', { recursive: true });
+});
+
 test('terminal pairing, employee consent, real queries and immediate revoke', async ({ page, context }) => {
   const fixture = JSON.parse(readFileSync(process.env.MMOS_CLI_E2E_FIXTURES!, 'utf8'));
-  cli(['profile', 'add', 'browser-test', '--url', process.env.MMOS_CLI_E2E_ORIGIN!]);
-  cli(['profile', 'use', 'browser-test']);
   const login = cli(['auth', 'login', '--no-wait']);
   await page.route('**/api/v1/iam/session', route => route.fulfill({
     json: { authenticated: false, configured: true, sso_enabled: true, user: null },
@@ -39,7 +49,6 @@ test('terminal pairing, employee consent, real queries and immediate revoke', as
   await expect(page.getByLabel('创建和修改需求、承接需求')).toBeChecked();
   await expect(page.getByText('项目经营', { exact: true })).toBeVisible();
   await expect(page.getByText('审批待办', { exact: true })).toBeVisible();
-  mkdirSync('../../scratch/cli', { recursive: true });
   for (const width of [1440, 768, 390]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -279,8 +288,6 @@ test('sensitive plan Session confirmation, stale rejection and lost response rec
 test('finance CLI plan, GET, Session confirmation, execute and result', async ({ page, context }) => {
   const fixture = JSON.parse(readFileSync(process.env.MMOS_CLI_E2E_FIXTURES!, 'utf8'));
   await context.addCookies(fixture.storage.cookies);
-  cli(['profile', 'add', 'finance-test', '--url', process.env.MMOS_CLI_E2E_ORIGIN!]);
-  cli(['profile', 'use', 'finance-test']);
   const command = 'settlement.income.create';
   const login = cli(['auth', 'login', '--no-wait', '--scopes', command.replaceAll('.', ':')]);
   await page.goto(login.verification_uri);

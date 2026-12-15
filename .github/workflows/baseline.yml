@@ -131,10 +131,6 @@ jobs:
         if: needs.changes.outputs.frontend == 'true'
         run: pnpm test:web
 
-      - name: Test portable CLI suite
-        if: needs.changes.outputs.frontend == 'true'
-        run: pnpm --filter @mmos/cli test:portable
-
       - name: Build frontend
         if: needs.changes.outputs.frontend == 'true'
         # pnpm typecheck 已执行 web-admin 的 tsc -b；此处执行同一生产构建的 Vite 步骤。
