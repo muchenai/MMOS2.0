@@ -10,7 +10,8 @@ from django.utils import timezone
 from ninja.errors import HttpError
 from pydantic import ValidationError
 
-from erp_server.cli import CliError
+from erp_server.cli import CliError, build_cli_web_url
+from erp_server.middleware import NUL_ERROR_DETAIL, contains_nul
 from modules.audit.services import record_security_event
 from modules.iam.services import cli_validate_grant
 
@@ -103,7 +104,7 @@ def _redact_params(value):
     return value
 
 
-def projection(plan):
+def projection(plan, *, request=None):
     status = "PENDING"
     if plan.consumed_at:
         status = "CONSUMED"
@@ -124,7 +125,7 @@ def projection(plan):
         "confirmed_at": plan.confirmed_at.isoformat() if plan.confirmed_at else None,
         "consumed_at": plan.consumed_at.isoformat() if plan.consumed_at else None,
         "status": status,
-        "confirmation_url": f"/cli/plans/{plan.pk}",
+        "confirmation_url": build_cli_web_url(request, f"/cli/plans/{plan.pk}"),
     }
 
 
@@ -134,6 +135,8 @@ def create_plan(request, command_id, params, operation_revision):
     available(spec)
     if operation_revision != spec.operation_revision:
         raise CliError("CONTRACT_MISMATCH", 409)
+    if contains_nul(params):
+        raise CliError("INVALID_PARAMS", 422, hint=NUL_ERROR_DETAIL)
     try:
         params = spec.input_schema.model_validate(params).model_dump(
             mode="json", exclude_unset=True
@@ -170,7 +173,7 @@ def create_plan(request, command_id, params, operation_revision):
         grant_id=request.auth.pk,
         client_source="cli",
     )
-    return projection(plan)
+    return projection(plan, request=request)
 
 
 def get_plan(request, plan_id):
@@ -188,7 +191,7 @@ def get_plan(request, plan_id):
         adapter.cli_sensitive_result(
             request.auth.actor, plan.command_id, plan.bindings["result_reference"]
         )
-    return projection(plan)
+    return projection(plan, request=request)
 
 
 def confirmation_plan(request, plan_id, *, lock=False):
@@ -214,7 +217,7 @@ def confirmation_plan(request, plan_id, *, lock=False):
 
 
 def get_plan_confirmation(request, plan_id):
-    return projection(confirmation_plan(request, plan_id))
+    return projection(confirmation_plan(request, plan_id), request=request)
 
 
 @transaction.atomic
@@ -234,7 +237,7 @@ def confirm_plan(request, plan_id):
             grant_id=plan.grant_id,
             client_source="web",
         )
-    return projection(plan)
+    return projection(plan, request=request)
 
 
 def revalidate(actor, plan, *, lock):

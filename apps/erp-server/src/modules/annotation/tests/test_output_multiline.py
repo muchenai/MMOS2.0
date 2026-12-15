@@ -65,6 +65,16 @@ def test_distinct_remarks_allow_equal_numeric_rows(sync_fixture):
     assert job.status == "SUCCEEDED" and models.ProjectOutputFact.objects.count() == 2
 
 
+def test_distinct_blank_and_explicit_zero_rows_keep_source_identity(sync_fixture):
+    f = sync_fixture
+    rows = [f.row(出勤工时="4", 产出量=value, 有效产出量=value) for value in ("", "0")]
+    assert f.sync(rows).status == "SUCCEEDED"
+    assert totals() == {"hours": Decimal(8), "output": Decimal(0)}
+    assert models.ProjectOutputFact.objects.filter(output_quantity=0).count() == 2
+    replay = f.sync(rows[::-1])
+    assert replay.status == "SUCCEEDED" and replay.updated_count == replay.deleted_count == 0
+
+
 def test_identical_multiline_content_remains_blocked(sync_fixture):
     f = sync_fixture
     job = f.sync([f.row(产出量="12.00"), f.row(产出量=12)])

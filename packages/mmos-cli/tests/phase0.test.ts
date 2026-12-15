@@ -67,14 +67,14 @@ describe('Phase 0 scalable command parser and scope presets', () => {
     expect(() => expandRequestedScopes(['nonexistent:read-all'])).toThrow();
   });
 
-  it('在缺少默认预设时要求显式授权', () => {
-    const presets = manifest.scope_presets;
+  it('在可用权限目录为空时拒绝默认登录，显式范围仍按命令校验', () => {
+    const scopes = manifest.scopes;
     try {
-      manifest.scope_presets = [];
-      expect(() => expandRequestedScopes()).toThrow();
+      manifest.scopes = [];
+      expect(() => expandRequestedScopes()).toThrowError(expect.objectContaining({ code: 'INVALID_SCOPE' }));
       expect(expandRequestedScopes(['project:read'])).toEqual(['project:read']);
     } finally {
-      manifest.scope_presets = presets;
+      manifest.scopes = scopes;
     }
   });
 

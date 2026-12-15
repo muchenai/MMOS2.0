@@ -434,6 +434,23 @@ def _sample_snapshot() -> dict:
     }
 
 
+def test_blank_internal_and_external_quantities_default_to_zero_after_mapping(output_env):
+    snapshot = _sample_snapshot()
+    internal = snapshot["internal_records"][0]["fields"]
+    internal["产出量（实际）"] = " "
+    internal.pop("有效产出量")
+    external = snapshot["external_records"][2]["fields"]
+    external["产出量"] = None
+    facts = {fact.source_record_key: fact for fact in build_historical_output_plan(snapshot).facts}
+    for key in ("internal:rec_int_1", "external:rec_ext_3"):
+        fact = facts[key]
+        assert fact.output_quantity == fact.effective_quantity == Decimal(0)
+        assert fact.normalized_fields["产出量"] == fact.normalized_fields["有效产出量"] == "0"
+    assert facts["internal:rec_int_1"].raw_fields == internal
+    assert facts["external:rec_ext_3"].raw_fields == external
+    assert not facts["external:rec_ext_3"].qc_backfilled_output
+
+
 def test_dry_run_and_apply_historical_outputs_end_to_end(output_env, tmp_path):
     admin = output_env["admin"]
     mixed = output_env["mixed_project"]

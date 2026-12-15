@@ -133,12 +133,11 @@ export function isDownloadSpec(spec: CommandSpec): boolean {
   return spec.transport === 'download' || spec.transport === 'export' || spec.command_id === 'file.download';
 }
 export function expandRequestedScopes(requested?: string[]): string[] {
-  if (!requested) {
-    const defaultPreset = (manifest.scope_presets ?? []).find(preset => preset.name === 'all:read');
-    if (defaultPreset && defaultPreset.scopes.length > 0) {
-      return [...new Set(defaultPreset.scopes)];
-    }
-    throw new CliError('INVALID_SCOPE', 2, '当前契约未提供默认只读预设，请显式指定 scopes');
+  if (requested === undefined) {
+    // Consent can narrow these scopes. The server checks the employee's current permissions on every call.
+    const enabled = (manifest.scopes ?? []).filter(item => item.availability === 'available');
+    if (!enabled.length) throw new CliError('INVALID_SCOPE', 2, '当前契约没有可用的 CLI 权限');
+    return enabled.map(item => item.scope);
   }
   const presets = new Map((manifest.scope_presets ?? []).map(preset => [preset.name, preset.scopes]));
   const known = new Set(manifest.commands.map(command => command.scope));
@@ -290,11 +289,28 @@ function matchesField(field: Field, value: unknown, schema: CommandSpec['input_s
         return true;
       });
     }
-    case 'string': return typeof value === 'string' && (resolved.maxLength === undefined || value.length <= resolved.maxLength) &&
+    case 'string': return typeof value === 'string' && !value.includes('\0') && (resolved.maxLength === undefined || value.length <= resolved.maxLength) &&
       (resolved.minLength === undefined || value.length >= resolved.minLength) && (!resolved.pattern || new RegExp(resolved.pattern).test(value)) &&
       matchesFormat(resolved.format, value);
     default: throw new CliError('UNSUPPORTED_SCHEMA', 6);
   }
+}
+export function containsNullByte(value: unknown): boolean {
+  const stack: unknown[] = [value];
+  while (stack.length > 0) {
+    const current = stack.pop();
+    if (typeof current === 'string') {
+      if (current.includes('\0')) return true;
+    } else if (Array.isArray(current)) {
+      for (const item of current) stack.push(item);
+    } else if (current && typeof current === 'object') {
+      for (const [key, item] of Object.entries(current as Record<string, unknown>)) {
+        if (key.includes('\0')) return true;
+        stack.push(item);
+      }
+    }
+  }
+  return false;
 }
 export function validateParams(id: string, params: unknown): asserts params is Record<string, unknown> {
   const schema = commandSpec(id).input_schema;
@@ -304,7 +320,9 @@ export function validateParams(id: string, params: unknown): asserts params is R
     if (!Object.hasOwn(object, required)) throw new CliError('MISSING_PARAMETER', 2, `Required parameter ${required}`);
   }
   for (const [key, value] of Object.entries(object)) {
+    if (key.includes('\0')) throw new CliError('INVALID_PARAMETER', 2, 'Parameters must not contain NUL bytes');
     if (!Object.hasOwn(schema.properties, key)) throw new CliError('UNKNOWN_PARAMETER', 2, `Unknown parameter ${key}`);
+    if (containsNullByte(value)) throw new CliError('INVALID_PARAMETER', 2, `Parameter ${key} must not contain NUL bytes`);
     const field = schema.properties[key];
     if (!matchesField(field, value, schema)) throw new CliError('INVALID_PARAMETER', 2, `Invalid parameter ${key}`);
   }
@@ -440,6 +458,9 @@ function buildFlagKinds(path: string[], spec?: CommandSpec): Map<string, FlagKin
 }
 
 export function parseCommand(argv: string[]): Parsed {
+  if (argv.some(argument => argument.includes('\0'))) {
+    throw new CliError('INVALID_PARAMETER', 2, 'Parameters must not contain NUL bytes');
+  }
   const { path: initialPath, hasHelp, hasTopLevelVersion } = extractLeadingPath(argv);
   if (hasHelp || hasTopLevelVersion) {
     const flags: Parsed['flags'] = {};
@@ -656,6 +677,7 @@ export function parseCommand(argv: string[]): Parsed {
 export function mergePayload(command: Parsed, payload: unknown): Record<string, unknown> {
   if (!command.id) throw new CliError('UNKNOWN_COMMAND');
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new CliError('INVALID_PARAMS');
+  if (containsNullByte(payload)) throw new CliError('INVALID_PARAMETER', 2, 'Parameters must not contain NUL bytes');
   const merged: Record<string, unknown> = { ...payload };
   for (const [key, value] of Object.entries(command.params)) {
     if (Object.hasOwn(merged, key) && !isDeepStrictEqual(merged[key], value)) throw new CliError('PARAMETER_CONFLICT', 2, `Conflicting parameter ${key}`);

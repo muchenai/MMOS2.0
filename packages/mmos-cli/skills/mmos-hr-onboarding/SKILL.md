@@ -10,7 +10,7 @@
 
 1. **候选人与项目培训**
    - 只读：`hr candidate list/get/arrivals`、`hr project candidates`、`hr candidate project-training get`、`hr training-policy list/get`、`hr training-checkout list`、`hr candidate training list/scope-options`
-   - 受限附件下载（必须显式申请 `hr:candidate:attachment:read`）：`hr candidate attachment download --candidate-id ID --field resume_attachment --key SHA256 --output PATH`
+   - 受限附件下载（需授权 `hr:candidate:attachment:read`）：`hr candidate attachment download --candidate-id ID --field resume_attachment --key SHA256 --output PATH`
    - 普通写：`hr training-policy save`、`hr candidate project-assessment submit`、`hr candidate training-calendar retry`、`hr candidate training-writeback retry`、`hr training-checkout resolve`、`hr candidate training action/scope assign/materials-link`
    - 高危 Session 确认：`hr.candidate.training.history-correction`
 2. **入职个案与准备**
@@ -20,6 +20,6 @@
    - 高危 Session 确认：`hr.onboarding.register`、`hr.onboarding.exit`、`hr.onboarding.registration.retry`、`hr.onboarding.work-location.apply`
 3. **入职材料与更正**
    - 公开 Offer 源列表：`hr onboarding-material offer-sources list`（`hr:onboarding-material:read`）
-   - 敏感材料与更正历史（**必须显式申请受限 scope** `hr:onboarding-material:sensitive:read`）：`hr onboarding-material submissions list`、`hr onboarding-material get`、`contact/education/profile/attachment-corrections list`
+   - 敏感材料与更正历史（**需授权受限 scope** `hr:onboarding-material:sensitive:read`）：`hr onboarding-material submissions list`、`hr onboarding-material get`、`contact/education/profile/attachment-corrections list`
    - 附件更正上传（multipart）：`hr onboarding-material attachment-corrections create --intake-id ID --field identity_file --expected-version N --reason "..." --request-id UUID --file PATH --idempotency-key KEY`
    - 注意：系统已刻意排除 6 个免登录公开签退入口及 3 个本地模拟端点（`simulate`、`contract-launch`、`contract-receipt`）。

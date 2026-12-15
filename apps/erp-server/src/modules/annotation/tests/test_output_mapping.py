@@ -132,3 +132,33 @@ def test_special_person_note_is_retained_as_optional_output_field():
 
     assert normalized["raw_fields"]["特殊人员备注"] == "特殊安排"
     assert normalized["normalized_fields"]["特殊人员备注"] == "特殊安排"
+
+
+@pytest.mark.parametrize("previous, retained", [(None, None), ("", None), ("  ", None), ("7", 7)])
+def test_removed_output_column_does_not_count_retained_base_value(previous, retained):
+    from modules.annotation.use_cases.output_effective_quantity import OutputAcceptanceScope
+    from modules.annotation.use_cases.output_queries import summarize_output_rows
+
+    project = SimpleNamespace(pk=1, project_name="Project A", project_code="P1")
+    row = ProjectTableRow(
+        "record1",
+        {
+            "项目名称": project.project_name,
+            "日期": "2026-10-10",
+            "人员类型": "外部",
+            "姓名": "外部甲",
+            "工作类型": "标注",
+            "出勤工时": "8",
+            "有效产出量": "4",
+        },
+    )
+    old = SimpleNamespace(raw_fields={"产出量": previous})
+    fields = normalize(project, row, source_kind="BASE", old=old)
+    assert fields["raw_fields"]["产出量"] == previous
+    assert fields["output_quantity"] == retained
+    fact = SimpleNamespace(**fields, project_id=project.pk, missing_columns=["产出量"])
+    summary = summarize_output_rows(
+        project.pk, [fact], include_completeness=True, acceptance_scope=OutputAcceptanceScope([])
+    )
+    assert summary["totals"] == {"attendance_hours": "8"}
+    assert summary["incomplete_metrics"] == ["output_quantity", "effective_quantity"]

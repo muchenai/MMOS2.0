@@ -736,6 +736,8 @@ def build_historical_output_plan(snapshot: dict[str, Any]) -> HistoricalOutputIm
             if not ok:
                 bad_num_col = src_col
                 break
+            if parsed is None and attr in {"output_quantity", "effective_quantity"}:
+                parsed = Decimal(0)
             numeric_results[attr] = parsed
 
         if bad_num_col:
@@ -1008,8 +1010,8 @@ def build_historical_output_plan(snapshot: dict[str, Any]) -> HistoricalOutputIm
         raw_output_qty = numeric_results["raw_output_quantity"]
         qc_passed_qty = numeric_results["qc_passed_quantity"]
         qc_backfilled = raw_output_qty is None and qc_passed_qty is not None
-        output_qty = qc_passed_qty if qc_backfilled else raw_output_qty
-        effective_qty = qc_passed_qty
+        effective_qty = qc_passed_qty if qc_passed_qty is not None else Decimal(0)
+        output_qty = raw_output_qty if raw_output_qty is not None else effective_qty
 
         work_type = extract_text(fields.get("工作类型")).strip()[:128]
         raw_sub = extract_text(fields.get("子项目（如有填写）")).strip()

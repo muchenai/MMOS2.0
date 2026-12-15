@@ -9,14 +9,34 @@ from modules.annotation.use_cases.output_queries import fact_result, summarize_o
 pytestmark = pytest.mark.django_db
 
 
-def test_blank_effective_is_output_and_raw_value_is_preserved(sync_fixture):
+def test_blank_effective_is_zero_at_source_but_keeps_pre_acceptance_basis(sync_fixture):
     f = sync_fixture
     job = f.sync([f.row(产出量="1500", 有效产出量="")])
     assert job.status == "SUCCEEDED"
     fact = models.ProjectOutputFact.objects.get()
     assert fact.effective_quantity == Decimal("1500")
-    assert fact.normalized_fields["有效产出量"] is None
+    assert fact.normalized_fields["有效产出量"] == "0"
     assert fact.raw_fields["有效产出量"] == ""
+    detail = fact_result(fact, {})
+    assert detail["source_effective_quantity"] == "0"
+    assert detail["effective_quantity_basis"] == "AWAITING_ACCEPTANCE"
+
+
+@pytest.mark.parametrize("blank", [None, "", "  \t "])
+def test_cleared_quantities_sync_as_zero_and_replay_without_changes(sync_fixture, blank):
+    f = sync_fixture
+    f.sync([f.row(产出量="8", 有效产出量="6")])
+    rows = [f.row(产出量=blank, 有效产出量=blank, 项目结算工时=None)]
+    job = f.sync(rows)
+    assert job.status == "SUCCEEDED" and job.updated_count == 1
+    fact = models.ProjectOutputFact.objects.get()
+    assert fact.output_quantity == fact.effective_quantity == Decimal(0)
+    for column in ("产出量", "有效产出量"):
+        assert fact.normalized_fields[column] == "0"
+        assert fact.raw_fields[column] == blank
+    assert fact.settlement_hours is None
+    assert f.sync(rows).updated_count == 0
+    assert fact.revisions.count() == 2
 
 
 def test_unaccepted_source_effective_does_not_override_business_output(sync_fixture):
@@ -29,6 +49,25 @@ def test_unaccepted_source_effective_does_not_override_business_output(sync_fixt
     result = fact_result(fact, {})
     assert Decimal(result["effective_quantity"]) == Decimal("200")
     assert Decimal(result["source_effective_quantity"]) == Decimal("60")
+
+
+def test_previously_synced_blank_fields_read_as_zero_without_rewriting_evidence(sync_fixture):
+    f = sync_fixture
+    f.sync([f.row(产出量=None, 有效产出量="")])
+    fact = models.ProjectOutputFact.objects.get()
+    fact.normalized_fields.update(产出量=None, 有效产出量=None)
+    fact.output_quantity = fact.effective_quantity = None
+    fact.save(update_fields=["normalized_fields", "output_quantity", "effective_quantity"])
+    accepted(f)
+    detail = fact_result(fact, {})
+    assert detail["normalized_fields"]["产出量"] == "0"
+    assert detail["source_effective_quantity"] == detail["effective_quantity"] == "0"
+    summary = summarize_output_rows(f.project.pk, [fact], include_completeness=True)
+    assert summary["incomplete_metrics"] == []
+    assert Decimal(summary["totals"]["output_quantity"]) == 0
+    fact.refresh_from_db()
+    assert fact.normalized_fields["有效产出量"] is None
+    assert fact.raw_fields["有效产出量"] == ""
 
 
 def accepted(f, *, start=date(2026, 10, 1), end=date(2026, 10, 10), status="ACCEPTED"):
@@ -58,8 +97,8 @@ def test_acceptance_changes_read_values_without_changing_original_evidence(sync_
     ) == Decimal("60")
 
 
-@pytest.mark.parametrize("source,expected", [("0", "0"), ("60", "60"), ("", "200")])
-def test_accepted_period_preserves_explicit_zero_and_blank_fallback(sync_fixture, source, expected):
+@pytest.mark.parametrize("source,expected", [("0", "0"), ("60", "60"), ("", "0")])
+def test_accepted_period_uses_source_including_blank_as_zero(sync_fixture, source, expected):
     f = sync_fixture
     accepted(f)
     result = f.sync([f.row(产出量="200", 有效产出量=source)])
@@ -130,7 +169,9 @@ def test_final_acceptance_covers_only_output_through_confirmed_date(sync_fixture
     assert Decimal(fact_result(fact, {})["effective_quantity"]) == Decimal("200")
 
 
-@pytest.mark.parametrize("source, expected", [("60", Decimal("60")), ("0", Decimal(0)), ("", None)])
+@pytest.mark.parametrize(
+    "source, expected", [("60", Decimal("60")), ("0", Decimal(0)), ("", Decimal(0))]
+)
 def test_operating_reads_source_quantity_even_when_project_metrics_use_acceptance(
     sync_fixture, source, expected
 ):

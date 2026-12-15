@@ -35,6 +35,8 @@ const help = `mmos-cli — employee-delegated MMOS client
 
 profile add NAME --url URL | profile list | profile use NAME
 auth login [--no-wait] [--scopes SCOPE_OR_PRESET,...] | auth wait [--request-id ID] | auth status | auth logout
+默认申请全部已开放的 CLI 操作（含写入和敏感读取），实际访问受账号实时权限和网页授权限制。
+仅申请普通只读权限可用 auth login --scopes all:read，限定项目查询可用 auth login --scopes project:read。
 whoami | doctor | capabilities [--domain DOMAIN] | scopes list [--domain DOMAIN]
 schema [ID] [--domain DOMAIN] [--search TEXT] [--list] [--replacements] | skills list | skills read NAME
 --replacements 离线列出旧命令的正式入口和新参数，不转换或执行旧请求。
@@ -226,8 +228,10 @@ async function run(command: Parsed): Promise<Envelope> {
 try {
   const command = parseCommand(process.argv.length === 2 ? ['--help'] : process.argv.slice(2));
   if (command.flags.help) process.stdout.write(help + '\n停用命令\n' + manifest.commands.filter(spec => spec.availability === 'not_enabled').map(spec => `${spec.command_id} — ${disabledHint(spec)}`).join('\n') + '\n');
-  else if (command.flags.version === true) process.stdout.write('0.2.0\n');
-  else process.stdout.write(render(await run(command), command.format) + '\n');
+  else if (command.flags.version === true) {
+    const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+    process.stdout.write(`${version}\n`);
+  } else process.stdout.write(render(await run(command), command.format) + '\n');
 } catch (error) {
   const failed = failure(error);
   process.exitCode = failed.exitCode;

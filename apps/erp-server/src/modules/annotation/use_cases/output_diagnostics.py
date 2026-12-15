@@ -143,7 +143,7 @@ def row_diagnostics(row, code, kind):
         if column not in raw:
             continue
         try:
-            numeric_value(raw[column])
+            numeric_value(raw[column], column=column)
         except RowError:
             issues.append(issue("invalid_number", raw, field=column))
     lengths = {

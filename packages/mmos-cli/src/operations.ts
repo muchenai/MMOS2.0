@@ -12,6 +12,28 @@ export function requireConfirmation(commandId: string): void {
   if (commandSpec(commandId).confirmation_mode === 'session') throw new CliError('CONFIRMATION_REQUIRED', 10,
     `请先运行 operation plan --command-id ${commandId} --data @payload.json，再 operation get --id UUID，在返回的 confirmation_url 完成 Session 确认，然后 operation execute --id UUID --idempotency-key KEY。Session 确认不证明真人在场。禁止 --yes 跳过。`);
 }
+function normalizePlanConfirmationUrl<T>(response: Envelope<T>, origin?: string): Envelope<T> {
+  if (!origin) return response;
+  const data = response.data;
+  if (!data || typeof data !== 'object' || !('confirmation_url' in data)) return response;
+  const raw = (data as { confirmation_url?: unknown }).confirmation_url;
+  if (typeof raw !== 'string' || !raw.trim()) return response;
+  let resolved: URL;
+  try {
+    resolved = new URL(raw, origin);
+  } catch {
+    throw new CliError('PROTOCOL_MISMATCH', 6);
+  }
+  const expected = new URL(origin);
+  if (expected.protocol === 'https:' && resolved.protocol === 'http:' && resolved.host === expected.host) {
+    resolved.protocol = 'https:';
+  }
+  if (resolved.origin !== expected.origin) throw new CliError('ORIGIN_MISMATCH', 6);
+  return {
+    ...response,
+    data: { ...(data as Record<string, unknown>), confirmation_url: resolved.href } as T,
+  };
+}
 export async function operation(command: Parsed, session: Session): Promise<Envelope> {
   const action = command.path[1];
   if (action === 'result') {
@@ -23,11 +45,12 @@ export async function operation(command: Parsed, session: Session): Promise<Enve
     requireEnabled(spec.command_id);
     if (spec.confirmation_mode !== 'session') throw new CliError('PLAN_NOT_SUPPORTED');
     const response = await session.request(`${base}/plans`, { command_id: spec.command_id, operation_revision: spec.operation_revision, params: command.params });
+    const normalized = normalizePlanConfirmationUrl(response, session.http?.origin);
     process.exitCode = 10;
-    return response;
+    return normalized;
   }
   const path = `${base}/plans/${command.flags.id}`;
-  if (action === 'get') return session.request(path);
+  if (action === 'get') return normalizePlanConfirmationUrl(await session.request(path), session.http?.origin);
   // Reading the plan has no business side effect. A read failure remains a read failure.
   const plan = await session.request<{command_id: string}>(path);
   if (!plan.data || typeof plan.data.command_id !== 'string') throw new CliError('PROTOCOL_MISMATCH', 6);
