@@ -1855,6 +1855,21 @@ BUSINESS_FIELDS["payroll_sensitive_access"] = {
     "export_sha256",
     "audit_log_id",
 }
+BUSINESS_FIELDS["payroll_attendance_cycle"] = {
+    "month",
+    "status",
+    "version",
+    "blocking_issue_count",
+    "warning_issue_count",
+    "fusion_row_count",
+    "push_log_id",
+    "import_id",
+    "row_count",
+    "matched_count",
+    "error_count",
+    "export_sha256",
+    "audit_log_id",
+}
 BUSINESS_ACTIONS.update(
     {
         "payroll_entity.created",
@@ -1875,5 +1890,15 @@ BUSINESS_ACTIONS.update(
         "payroll_cost_grade.recalculated",
         "payroll_sensitive.revealed",
         "payroll_sensitive.exported",
+        "payroll_attendance_cycle.prechecked",
+        "payroll_attendance_cycle.issue_resolved",
+        "payroll_attendance_cycle.issues_pushed",
+        "payroll_attendance_cycle.baseline_frozen",
+        "payroll_attendance_cycle.functional_reread",
+        "payroll_attendance_cycle.resigned_imported",
+        "payroll_attendance_cycle.fused",
+        "payroll_attendance_cycle.sealed",
+        "payroll_attendance_cycle.verification_exported",
+        "payroll_attendance_cycle.fusion_exported",
     }
 )

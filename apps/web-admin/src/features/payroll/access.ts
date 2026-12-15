@@ -31,3 +31,11 @@ export function canManageSpecialCostPlans(capabilities: Capabilities | null | un
 export function canExportSensitivePayroll(capabilities: Capabilities | null | undefined): boolean {
   return hasOp(capabilities, 'payroll.export_sensitive_payroll');
 }
+
+export function canViewAttendanceFusion(capabilities: Capabilities | null | undefined): boolean {
+  return hasOp(capabilities, 'payroll.view_attendance_fusion');
+}
+
+export function canManageAttendanceFusion(capabilities: Capabilities | null | undefined): boolean {
+  return hasOp(capabilities, 'payroll.manage_attendance_fusion');
+}

@@ -818,3 +818,33 @@ def refresh_personal_attendance(actor, person_id, month, *, transport=None):
         actor=actor,
     )
     return {**_projection(person.pk, month), "can_refresh": True}
+
+
+def refresh_personal_attendance_for_payroll(actor, person_id, month, *, transport=None):
+    """供薪资双线考勤融合模块授权调用的职能线飞书考勤按月重读入口。"""
+    from modules.hr.models import Person
+    from modules.payroll.services import can_manage_attendance_fusion
+
+    if not can_refresh_personal_attendance(actor) and not can_manage_attendance_fusion(actor):
+        raise PermissionDenied
+    person = get_object_or_404(Person, pk=person_id, person_type="INTERNAL")
+    month = month.replace(day=1)
+    current_month = timezone.localdate(timezone=BEIJING).replace(day=1)
+    if month > current_month:
+        raise HttpError(422, "只能同步本月或重读历史月份")
+    if not enabled():
+        raise HttpError(503, "飞书个人考勤来源尚未启用")
+    attempted_at = timezone.now()
+    result, error = fetch_attendance_result(person, month, transport=transport)
+    if not can_refresh_personal_attendance(actor) and not can_manage_attendance_fusion(actor):
+        raise PermissionDenied
+    save_attendance_result(
+        person,
+        month,
+        result=result,
+        failure_reason=error,
+        read_mode="REREAD" if month < current_month else "MANUAL",
+        attempted_at=attempted_at,
+        actor=actor,
+    )
+    return {**_projection(person.pk, month), "can_refresh": True}

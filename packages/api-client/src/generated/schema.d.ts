@@ -10940,6 +10940,278 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/attendance-fusion/baseline/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Attendance Baseline Diff */
+        get: operations["modules_payroll_api_payroll_attendance_baseline_diff"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/attendance-fusion/baseline/freeze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Attendance Baseline Freeze */
+        post: operations["modules_payroll_api_payroll_attendance_baseline_freeze"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/attendance-fusion/build": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Attendance Fusion Build */
+        post: operations["modules_payroll_api_payroll_attendance_fusion_build"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/attendance-fusion/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Attendance Fusion Export */
+        post: operations["modules_payroll_api_payroll_attendance_fusion_export"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/attendance-fusion/functional/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Attendance Functional Imports */
+        get: operations["modules_payroll_api_payroll_attendance_functional_imports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/attendance-fusion/functional/reread": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Attendance Functional Reread */
+        post: operations["modules_payroll_api_payroll_attendance_functional_reread"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/attendance-fusion/functional/resigned-import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Attendance Resigned Import */
+        post: operations["modules_payroll_api_payroll_attendance_resigned_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/attendance-fusion/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Attendance Fusion Overview */
+        get: operations["modules_payroll_api_payroll_attendance_fusion_overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/attendance-fusion/precheck/issues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Attendance Precheck Issues */
+        get: operations["modules_payroll_api_payroll_attendance_precheck_issues"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/attendance-fusion/precheck/issues/{issue_id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Attendance Precheck Issue Resolve */
+        post: operations["modules_payroll_api_payroll_attendance_precheck_issue_resolve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/attendance-fusion/precheck/push": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Attendance Precheck Push */
+        post: operations["modules_payroll_api_payroll_attendance_precheck_push"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/attendance-fusion/precheck/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Attendance Precheck Run */
+        post: operations["modules_payroll_api_payroll_attendance_precheck_run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/attendance-fusion/rows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Attendance Fusion Rows */
+        get: operations["modules_payroll_api_payroll_attendance_fusion_rows"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/attendance-fusion/rows/{person_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Attendance Fusion Row Detail */
+        get: operations["modules_payroll_api_payroll_attendance_fusion_row_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/attendance-fusion/seal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Attendance Fusion Seal */
+        post: operations["modules_payroll_api_payroll_attendance_fusion_seal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/attendance-fusion/verification/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Attendance Verification Export */
+        post: operations["modules_payroll_api_payroll_attendance_verification_export"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/cost-grade-catalog": {
         parameters: {
             query?: never;
@@ -13193,6 +13465,118 @@ export interface components {
              */
             through_date: string;
         };
+        /** AttendanceBaselineDiffOut */
+        AttendanceBaselineDiffOut: {
+            /** Added Count */
+            added_count: number;
+            /** Baseline Frozen */
+            baseline_frozen: boolean;
+            /** Baseline Frozen At */
+            baseline_frozen_at?: string | null;
+            /** Items */
+            items: components["schemas"]["BaselineDiffRow"][];
+            /** Modified Count */
+            modified_count: number;
+            /** Month */
+            month: string;
+            /** Pending Late Changes */
+            pending_late_changes: components["schemas"]["PendingLateChangeRow"][];
+            /** Removed Count */
+            removed_count: number;
+            /** Total Count */
+            total_count: number;
+            /** Unchanged Count */
+            unchanged_count: number;
+        };
+        /** AttendanceBaselineDiffQuery */
+        AttendanceBaselineDiffQuery: {
+            /** Month */
+            month: string;
+            /**
+             * Only Changed
+             * @default false
+             */
+            only_changed: boolean;
+        };
+        /** AttendanceBaselineFreezeIn */
+        AttendanceBaselineFreezeIn: {
+            /**
+             * Mode
+             * @default MANUAL
+             */
+            mode: string;
+            /** Month */
+            month: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
+        /** AttendanceCsvExportOut */
+        AttendanceCsvExportOut: {
+            /** Audit Log Id */
+            audit_log_id: number;
+            /** Content Csv */
+            content_csv: string;
+            /** Export Sha256 */
+            export_sha256: string;
+            /** Filename */
+            filename: string;
+            /** Row Count */
+            row_count: number;
+        };
+        /** AttendanceCycleOverviewOut */
+        AttendanceCycleOverviewOut: {
+            /** Baseline Frozen At */
+            baseline_frozen_at?: string | null;
+            /** Baseline Mode */
+            baseline_mode: string;
+            /** Blocking Issue Count */
+            blocking_issue_count: number;
+            /** Calendar Missing Days */
+            calendar_missing_days: string[];
+            /** Calendar Ready */
+            calendar_ready: boolean;
+            /** Can Manage */
+            can_manage: boolean;
+            /** Cycle Id */
+            cycle_id?: number | null;
+            /** Fusion Generated At */
+            fusion_generated_at?: string | null;
+            /** Fusion Row Count */
+            fusion_row_count: number;
+            /** Last Precheck At */
+            last_precheck_at?: string | null;
+            latest_functional_import?: components["schemas"]["FunctionalImportSummaryRow"] | null;
+            latest_push?: components["schemas"]["AttendancePushSummaryRow"] | null;
+            /** Month */
+            month: string;
+            /** Pending Late Review Count */
+            pending_late_review_count: number;
+            /** Required Work Days */
+            required_work_days?: string | null;
+            /** Sealed At */
+            sealed_at?: string | null;
+            /** Status */
+            status: string;
+            /** Version */
+            version: number;
+            /** Warning Issue Count */
+            warning_issue_count: number;
+        };
+        /** AttendanceCycleSealIn */
+        AttendanceCycleSealIn: {
+            /** Expected Version */
+            expected_version?: number | null;
+            /** Month */
+            month: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
         /** AttendanceDuplicateInput */
         AttendanceDuplicateInput: {
             /** Fingerprint */
@@ -13303,6 +13687,164 @@ export interface components {
             };
             /** Version */
             version: number;
+        };
+        /** AttendanceExportIn */
+        AttendanceExportIn: {
+            /** Month */
+            month: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+        };
+        /** AttendanceFusionBuildIn */
+        AttendanceFusionBuildIn: {
+            /** Month */
+            month: string;
+        };
+        /** AttendanceFusionMonthQuery */
+        AttendanceFusionMonthQuery: {
+            /** Month */
+            month: string;
+        };
+        /** AttendanceFusionPageOut */
+        AttendanceFusionPageOut: {
+            /** Cycle Status */
+            cycle_status: string;
+            /** Items */
+            items: components["schemas"]["AttendanceFusionRowOut"][];
+            /** Limit */
+            limit: number;
+            /** Month */
+            month: string;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** AttendanceFusionRowOut */
+        AttendanceFusionRowOut: {
+            /** Anomaly Flags */
+            anomaly_flags: string[];
+            /** Converted Overtime Days */
+            converted_overtime_days: string;
+            /** Cross Line Reward Retained */
+            cross_line_reward_retained: boolean;
+            /** Department Name */
+            department_name: string;
+            /** Diff Status */
+            diff_status: string;
+            /** Discarded Project Attendance Days */
+            discarded_project_attendance_days: string;
+            /** Effective Overtime Days */
+            effective_overtime_days: string;
+            /** Employee No */
+            employee_no: string;
+            /** Employment Status */
+            employment_status: string;
+            /** Feishu Details */
+            feishu_details: {
+                [key: string]: unknown;
+            };
+            /** Feishu Overtime Hours */
+            feishu_overtime_hours: string;
+            /** Feishu Workday Days */
+            feishu_workday_days: string;
+            /** Functional Source */
+            functional_source: string;
+            /** Id */
+            id: number;
+            /** Leave Annual Days */
+            leave_annual_days: string;
+            /** Leave Comp Off Days */
+            leave_comp_off_days: string;
+            /** Leave Other Days */
+            leave_other_days: string;
+            /** Leave Personal Days */
+            leave_personal_days: string;
+            /** Leave Sick Days */
+            leave_sick_days: string;
+            /** Leave Statutory Days */
+            leave_statutory_days: string;
+            /** Line Segments */
+            line_segments: {
+                [key: string]: unknown;
+            }[];
+            /** Person Id */
+            person_id: number;
+            /** Person Name */
+            person_name: string;
+            /** Position Name */
+            position_name: string;
+            /** Project Attendance Days */
+            project_attendance_days: string;
+            /** Project Details */
+            project_details: {
+                [key: string]: unknown;
+            }[];
+            /** Project Extra Amount */
+            project_extra_amount: string;
+            /** Project Performance Amount */
+            project_performance_amount: string;
+            /** Required Work Days */
+            required_work_days: string;
+            /** Salary Line */
+            salary_line: string;
+            /** Total Attendance Days */
+            total_attendance_days: string;
+            /** Updated At */
+            updated_at: string;
+        };
+        /** AttendanceFusionRowsQuery */
+        AttendanceFusionRowsQuery: {
+            /**
+             * Cross Line Only
+             * @default false
+             */
+            cross_line_only: boolean;
+            /**
+             * Limit
+             * @default 20
+             */
+            limit: number;
+            /** Month */
+            month: string;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /**
+             * Salary Line
+             * @default
+             */
+            salary_line: string;
+            /**
+             * Search
+             * @default
+             */
+            search: string;
+        };
+        /** AttendanceIssuesPushIn */
+        AttendanceIssuesPushIn: {
+            /** Month */
+            month: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /**
+             * Push Kind
+             * @default PRECHECK_ISSUES
+             */
+            push_kind: string;
+            /**
+             * Target Role Name
+             * @default 人事运营与薪酬部负责人
+             */
+            target_role_name: string;
         };
         /** AttendanceMonthCancelOut */
         AttendanceMonthCancelOut: {
@@ -13897,6 +14439,195 @@ export interface components {
         AttendanceMonthVersionInput: {
             /** Version */
             version: number;
+        };
+        /** AttendancePrecheckGroupRow */
+        AttendancePrecheckGroupRow: {
+            /** Blocking Count */
+            blocking_count: number;
+            /** Items */
+            items: components["schemas"]["AttendancePrecheckIssueRow"][];
+            /** Normal Count */
+            normal_count: number;
+            /** Rule Code */
+            rule_code: string;
+            /** Rule Label */
+            rule_label: string;
+            /** Total Count */
+            total_count: number;
+            /** Warning Count */
+            warning_count: number;
+        };
+        /** AttendancePrecheckIssueResolveIn */
+        AttendancePrecheckIssueResolveIn: {
+            /** Resolution Note */
+            resolution_note: string;
+        };
+        /** AttendancePrecheckIssueResolveOut */
+        AttendancePrecheckIssueResolveOut: {
+            /** Blocking Issue Count */
+            blocking_issue_count: number;
+            /** Cycle Status */
+            cycle_status: string;
+            /** Id */
+            id: number;
+            /** Is Resolved */
+            is_resolved: boolean;
+            /** Month */
+            month: string;
+            /** Resolved At */
+            resolved_at?: string | null;
+            /** Resolved Note */
+            resolved_note: string;
+            /** Rule Code */
+            rule_code: string;
+        };
+        /** AttendancePrecheckIssueRow */
+        AttendancePrecheckIssueRow: {
+            /** Created At */
+            created_at: string;
+            /** Details */
+            details: {
+                [key: string]: unknown;
+            };
+            /** Employee Name */
+            employee_name: string;
+            /** Employee No */
+            employee_no: string;
+            /** Id */
+            id: number;
+            /** Is Resolved */
+            is_resolved: boolean;
+            /** Issue Type */
+            issue_type: string;
+            /** Owner Pm Id */
+            owner_pm_id?: number | null;
+            /** Owner Pm Name */
+            owner_pm_name: string;
+            /** Person Id */
+            person_id?: number | null;
+            /** Project Code */
+            project_code: string;
+            /** Project Id */
+            project_id?: number | null;
+            /** Project Name */
+            project_name: string;
+            /** Resolved Note */
+            resolved_note: string;
+            /** Row Location */
+            row_location: string;
+            /** Rule Code */
+            rule_code: string;
+            /** Rule Label */
+            rule_label: string;
+            /** Severity */
+            severity: string;
+            /** Summary */
+            summary: string;
+        };
+        /** AttendancePrecheckIssuesOut */
+        AttendancePrecheckIssuesOut: {
+            /** Blocking Count */
+            blocking_count: number;
+            /** Cycle Status */
+            cycle_status: string;
+            /** Groups */
+            groups: components["schemas"]["AttendancePrecheckGroupRow"][];
+            /** Items */
+            items: components["schemas"]["AttendancePrecheckIssueRow"][];
+            /** Last Precheck At */
+            last_precheck_at?: string | null;
+            /** Month */
+            month: string;
+            /** Normal Count */
+            normal_count: number;
+            /** Run Seq */
+            run_seq: number;
+            /** Warning Count */
+            warning_count: number;
+        };
+        /** AttendancePrecheckIssuesQuery */
+        AttendancePrecheckIssuesQuery: {
+            /** Month */
+            month: string;
+            /**
+             * Rule Code
+             * @default
+             */
+            rule_code: string;
+            /**
+             * Severity
+             * @default
+             */
+            severity: string;
+        };
+        /** AttendancePrecheckRunIn */
+        AttendancePrecheckRunIn: {
+            /** As Of */
+            as_of?: string | null;
+            /** Month */
+            month: string;
+            /**
+             * Scan Live Sheets
+             * @default false
+             */
+            scan_live_sheets: boolean;
+            /** Sheet Inspections */
+            sheet_inspections?: components["schemas"]["SheetInspectionIn"][] | null;
+        };
+        /** AttendancePushLogOut */
+        AttendancePushLogOut: {
+            /** Actor Name */
+            actor_name?: string | null;
+            /** Created At */
+            created_at: string;
+            /** Failure Reason */
+            failure_reason: string;
+            /** Id */
+            id: number;
+            /** Issue Count */
+            issue_count: number;
+            /** Month */
+            month: string;
+            /** Push Kind */
+            push_kind: string;
+            /** Recipient Count */
+            recipient_count: number;
+            /** Recipients */
+            recipients: components["schemas"]["AttendancePushRecipientRow"][];
+            /** Status */
+            status: string;
+            /** Target Role Name */
+            target_role_name: string;
+        };
+        /** AttendancePushRecipientRow */
+        AttendancePushRecipientRow: {
+            /** Display Name */
+            display_name: string;
+            /** Match Source */
+            match_source: string;
+            /** User Id */
+            user_id: number;
+            /** Username */
+            username: string;
+        };
+        /** AttendancePushSummaryRow */
+        AttendancePushSummaryRow: {
+            /** Created At */
+            created_at: string;
+            /** Failure Reason */
+            failure_reason: string;
+            /** Id */
+            id: number;
+            /** Issue Count */
+            issue_count: number;
+            /** Push Kind */
+            push_kind: string;
+            /** Recipient Count */
+            recipient_count: number;
+            /** Status */
+            status: string;
+            /** Target Role Name */
+            target_role_name: string;
         };
         /** AttendanceReadError */
         AttendanceReadError: {
@@ -15183,6 +15914,46 @@ export interface components {
             items: components["schemas"]["BankTransferCandidate"][];
             /** Transfers */
             transfers?: components["schemas"]["BankTransferOut"][];
+        };
+        /** BaselineDiffFieldRow */
+        BaselineDiffFieldRow: {
+            /** After */
+            after?: string | null;
+            /** Before */
+            before?: string | null;
+            /** Field */
+            field: string;
+            /** Label */
+            label: string;
+        };
+        /** BaselineDiffRow */
+        BaselineDiffRow: {
+            /** Baseline */
+            baseline?: {
+                [key: string]: unknown;
+            } | null;
+            /** Changed Fields */
+            changed_fields: components["schemas"]["BaselineDiffFieldRow"][];
+            /** Current */
+            current?: {
+                [key: string]: unknown;
+            } | null;
+            /** Diff Status */
+            diff_status: string;
+            /** Employee No */
+            employee_no: string;
+            /** Key */
+            key: string;
+            /** Owner Pm Name */
+            owner_pm_name: string;
+            /** Person Id */
+            person_id: number;
+            /** Person Name */
+            person_name: string;
+            /** Project Code */
+            project_code: string;
+            /** Project Name */
+            project_name: string;
         };
         /** BatchSettlementOut */
         BatchSettlementOut: {
@@ -21477,6 +22248,73 @@ export interface components {
              * Format: date-time
              */
             expected_version: string;
+        };
+        /** FunctionalAttendanceRereadIn */
+        FunctionalAttendanceRereadIn: {
+            /** Month */
+            month: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Person Ids */
+            person_ids?: number[] | null;
+        };
+        /** FunctionalImportRowOut */
+        FunctionalImportRowOut: {
+            /** Actor Name */
+            actor_name?: string | null;
+            /** Created At */
+            created_at: string;
+            /** Error Count */
+            error_count: number;
+            /** Errors */
+            errors: {
+                [key: string]: unknown;
+            }[];
+            /** File Sha256 */
+            file_sha256: string;
+            /** Filename */
+            filename: string;
+            /** Id */
+            id: number;
+            /** Matched Count */
+            matched_count: number;
+            /** Month */
+            month: string;
+            /** Note */
+            note: string;
+            /** Row Count */
+            row_count: number;
+            /** Source Kind */
+            source_kind: string;
+            /** Version */
+            version: number;
+        };
+        /** FunctionalImportSummaryRow */
+        FunctionalImportSummaryRow: {
+            /** Created At */
+            created_at: string;
+            /** Error Count */
+            error_count: number;
+            /** Filename */
+            filename: string;
+            /** Id */
+            id: number;
+            /** Matched Count */
+            matched_count: number;
+            /** Row Count */
+            row_count: number;
+            /** Source Kind */
+            source_kind: string;
+            /** Version */
+            version: number;
+        };
+        /** FunctionalImportsOut */
+        FunctionalImportsOut: {
+            /** Items */
+            items: components["schemas"]["FunctionalImportRowOut"][];
         };
         /** GrantInfo */
         GrantInfo: {
@@ -28035,6 +28873,25 @@ export interface components {
             count: number;
             /** Items */
             items: components["schemas"]["PendingInboxItem"][];
+        };
+        /** PendingLateChangeRow */
+        PendingLateChangeRow: {
+            /** Change Id */
+            change_id: number;
+            /** Error Count */
+            error_count: number;
+            /** Kind */
+            kind: string;
+            /** Owner Pm Id */
+            owner_pm_id: number;
+            /** Owner Pm Name */
+            owner_pm_name: string;
+            /** Status */
+            status: string;
+            /** Submitted At */
+            submitted_at: string;
+            /** Valid Count */
+            valid_count: number;
         };
         /** PeopleDashboardCard */
         PeopleDashboardCard: {
@@ -36387,6 +37244,32 @@ export interface components {
             id: number;
             /** Version */
             version: number;
+        };
+        /** SheetInspectionIn */
+        SheetInspectionIn: {
+            /** Header Row */
+            header_row?: (string | null)[] | null;
+            /** Hidden Columns */
+            hidden_columns?: (number | string)[];
+            /** Hidden Rows */
+            hidden_rows?: number[];
+            /** Owner Pm Id */
+            owner_pm_id?: number | null;
+            /**
+             * Owner Pm Name
+             * @default
+             */
+            owner_pm_name: string;
+            /**
+             * Sheet Title
+             * @default
+             */
+            sheet_title: string;
+            /**
+             * Spreadsheet Title
+             * @default
+             */
+            spreadsheet_title: string;
         };
         /** StartupDocumentsInput */
         StartupDocumentsInput: {
@@ -88301,6 +89184,1119 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkLocationDeleted"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_attendance_baseline_diff: {
+        parameters: {
+            query: {
+                month: string;
+                only_changed?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceBaselineDiffOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_attendance_baseline_freeze: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceBaselineFreezeIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceBaselineDiffOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_attendance_fusion_build: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceFusionBuildIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceCycleOverviewOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_attendance_fusion_export: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceExportIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceCsvExportOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_attendance_functional_imports: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FunctionalImportsOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_attendance_functional_reread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FunctionalAttendanceRereadIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FunctionalImportRowOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_attendance_resigned_import: {
+        parameters: {
+            query: {
+                month: string;
+                note?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * File
+                     * Format: binary
+                     */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FunctionalImportRowOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_attendance_fusion_overview: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceCycleOverviewOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_attendance_precheck_issues: {
+        parameters: {
+            query: {
+                month: string;
+                rule_code?: string;
+                severity?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendancePrecheckIssuesOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_attendance_precheck_issue_resolve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                issue_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendancePrecheckIssueResolveIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendancePrecheckIssueResolveOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_attendance_precheck_push: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceIssuesPushIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendancePushLogOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_attendance_precheck_run: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendancePrecheckRunIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendancePrecheckIssuesOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_attendance_fusion_rows: {
+        parameters: {
+            query: {
+                month: string;
+                search?: string;
+                salary_line?: string;
+                cross_line_only?: boolean;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceFusionPageOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_attendance_fusion_row_detail: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceFusionRowOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_attendance_fusion_seal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceCycleSealIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceCycleOverviewOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_attendance_verification_export: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceExportIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceCsvExportOut"];
                 };
             };
             /** @description Unauthorized */

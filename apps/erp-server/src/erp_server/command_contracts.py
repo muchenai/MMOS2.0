@@ -212,6 +212,11 @@ SCOPE_LABELS: dict[str, str] = {
     "payroll:special-cost:write": "维护员工特殊成本方案与停用回退",
     "payroll:sensitive:export": "受控查看与导出员工薪资/银行卡/身份证明文并记录专属审计",
     "payroll:audit:read": "读取薪资模块专属敏感审计日志（受限）",
+    "payroll:attendance-fusion:read": "读取双线考勤预检异常、核对差异、补导记录与融合底表（受限）",
+    "payroll:attendance-fusion:write": (
+        "执行双线考勤新版8条预检、推送异常、冻结基线、离职补导与融合封口"
+    ),
+    "payroll:attendance-fusion:export": "导出双线融合标准考勤底表并写入审计日志",
     # Phase 4: HR Full Lifecycle
     "hr:recruitment:read": "读取招聘需求与配置选项",
     "hr:recruitment:write": "发起、重提、分配、改派与重试招聘需求",

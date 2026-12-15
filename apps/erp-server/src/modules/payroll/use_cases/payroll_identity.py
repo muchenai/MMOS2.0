@@ -100,6 +100,19 @@ def decrypt_id_number(identity: PayrollPersonIdentity) -> str:
 
 
 @sensitive_variables()
+def id_number_digest_for_lookup(value: str) -> str | None:
+    """计算证件号的查重摘要（仅用于零明文核验比对，未配置密钥时返回 None）。"""
+    canonical = canonical_id_number(value)
+    if not canonical:
+        return None
+    try:
+        _, _, lookup = _identity_keys()
+    except ValueError:
+        return None
+    return hmac.new(lookup, canonical.encode(), hashlib.sha256).hexdigest()
+
+
+@sensitive_variables()
 def save_person_identity(*, person_id: int, id_number: str, actor) -> PayrollPersonIdentity:
     ciphertext, key_version, digest, masked = encrypt_id_number(id_number)
     identity, _ = PayrollPersonIdentity.objects.update_or_create(

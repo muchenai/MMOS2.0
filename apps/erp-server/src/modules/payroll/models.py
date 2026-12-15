@@ -862,3 +862,384 @@ class PayrollSensitiveAuditLog(models.Model):
 
     def __str__(self):
         return f"PayrollSensitiveAuditLog:{self.action}:{self.pk}"
+
+
+# ---------------------------------------------------------------------------
+# MMOS 2.16.0 薪资体系一期 · 闭环三（双线考勤采集、新版 8 条预检与融合）
+# ---------------------------------------------------------------------------
+
+
+class PayrollAttendanceCycle(models.Model):
+    """月度双线考勤预检、4 日初检基线与 8 日封口周期主档。"""
+
+    class Status(models.TextChoices):
+        COLLECTING = "COLLECTING", "采集中"
+        EXCEPTIONS_PENDING = "EXCEPTIONS_PENDING", "异常待处理"
+        CONFIRMING = "CONFIRMING", "确认复核中"
+        SEALED = "SEALED", "已封口"
+
+    id = models.BigAutoField(primary_key=True)
+    month = models.DateField(unique=True)
+    status = models.CharField(
+        max_length=24, choices=Status.choices, default=Status.COLLECTING, db_index=True
+    )
+    required_work_days = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
+    calendar_missing_days = models.JSONField(default=list, blank=True)
+    last_precheck_run_seq = models.PositiveIntegerField(default=0)
+    last_precheck_at = models.DateTimeField(null=True, blank=True)
+    last_precheck_by = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    blocking_issue_count = models.PositiveIntegerField(default=0)
+    warning_issue_count = models.PositiveIntegerField(default=0)
+    baseline_frozen_at = models.DateTimeField(null=True, blank=True)
+    baseline_frozen_by = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    baseline_mode = models.CharField(max_length=16, blank=True, default="")
+    baseline_snapshot = models.JSONField(default=dict, blank=True)
+    sealed_at = models.DateTimeField(null=True, blank=True)
+    sealed_by = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    fusion_generated_at = models.DateTimeField(null=True, blank=True)
+    fusion_row_count = models.PositiveIntegerField(default=0)
+    version = models.PositiveIntegerField(default=1)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "payroll_attendance_cycle"
+        default_permissions = ()
+        permissions = [
+            ("view_attendance_fusion", "查看双线考勤预检与融合"),
+            ("manage_attendance_fusion", "执行双线考勤预检、补导与封口"),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(month__day=1),
+                name="payroll_att_cycle_month_first",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(version__gte=1),
+                name="payroll_att_cycle_version_pos",
+            ),
+        ]
+
+    def __str__(self):
+        return f"PayrollAttendanceCycle:{self.month.strftime('%Y-%m')}:{self.status}"
+
+
+class PayrollAttendancePrecheckIssue(models.Model):
+    """新版 8 条出勤校验、培训补贴错报拦截与到期转正卡滞预警明细。"""
+
+    class RuleCode(models.TextChoices):
+        RULE_1 = "RULE_1", "规则1：模板表头"
+        RULE_2 = "RULE_2", "规则2：工号姓名一致"
+        RULE_3 = "RULE_3", "规则3：项目编号必填"
+        RULE_4 = "RULE_4", "规则4：出勤与培训备注"
+        RULE_5 = "RULE_5", "规则5：提成激励审批"
+        RULE_6 = "RULE_6", "规则6：隐藏行列扫描"
+        RULE_7 = "RULE_7", "规则7：空/符号工号反查"
+        RULE_8 = "RULE_8", "规则8：同名多工号核验"
+        TRAINING_SUBSIDY_CONFLICT = "TRAINING_SUBSIDY_CONFLICT", "培训补贴防重发拦截"
+        PROBATION_STALLED = "PROBATION_STALLED", "到期转正审批卡滞预警"
+
+    class Severity(models.TextChoices):
+        BLOCKING = "BLOCKING", "阻断异常"
+        WARNING = "WARNING", "人工复核提醒"
+        NORMAL = "NORMAL", "正常留痕"
+
+    id = models.BigAutoField(primary_key=True)
+    cycle = models.ForeignKey(
+        PayrollAttendanceCycle, on_delete=models.CASCADE, related_name="precheck_issues"
+    )
+    run_seq = models.PositiveIntegerField(default=1)
+    rule_code = models.CharField(max_length=32, choices=RuleCode.choices, db_index=True)
+    severity = models.CharField(max_length=16, choices=Severity.choices, db_index=True)
+    issue_type = models.CharField(max_length=64)
+    owner_pm = models.ForeignKey(
+        "hr.Person", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    owner_pm_name = models.CharField(max_length=128, blank=True, default="")
+    person = models.ForeignKey(
+        "hr.Person", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    project = models.ForeignKey(
+        "annotation.Project", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    row_location = models.CharField(max_length=128, blank=True, default="")
+    employee_no = models.CharField(max_length=64, blank=True, default="")
+    employee_name = models.CharField(max_length=128, blank=True, default="")
+    project_code = models.CharField(max_length=64, blank=True, default="")
+    project_name = models.CharField(max_length=200, blank=True, default="")
+    summary = models.CharField(max_length=500)
+    details = models.JSONField(default=dict, blank=True)
+    is_resolved = models.BooleanField(default=False)
+    resolved_note = models.CharField(max_length=500, blank=True, default="")
+    resolved_by = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "payroll_attendance_precheck_issue"
+        default_permissions = ()
+        indexes = [
+            models.Index(
+                fields=["cycle", "run_seq", "rule_code"],
+                name="payroll_att_issue_cycle_idx",
+            ),
+            models.Index(
+                fields=["cycle", "severity", "is_resolved"],
+                name="payroll_att_issue_sev_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return f"PayrollAttendancePrecheckIssue:{self.rule_code}:{self.issue_type}:{self.pk}"
+
+
+class PayrollAttendancePushLog(models.Model):
+    """异常分组与转正预警推送记录（保留收件人、状态与失败原因以支持补发）。"""
+
+    class PushKind(models.TextChoices):
+        PRECHECK_ISSUES = "PRECHECK_ISSUES", "预检异常汇总推送"
+        PROBATION_WARNINGS = "PROBATION_WARNINGS", "到期转正卡滞预警推送"
+
+    class Status(models.TextChoices):
+        SENT = "SENT", "已推送"
+        PARTIAL = "PARTIAL", "部分失败"
+        FAILED = "FAILED", "推送失败"
+        NO_RECIPIENTS = "NO_RECIPIENTS", "未找到目标角色人员"
+
+    id = models.BigAutoField(primary_key=True)
+    cycle = models.ForeignKey(
+        PayrollAttendanceCycle, on_delete=models.CASCADE, related_name="push_logs"
+    )
+    push_kind = models.CharField(max_length=32, choices=PushKind.choices)
+    target_role_name = models.CharField(max_length=128, default="人事运营与薪酬部负责人")
+    recipient_count = models.PositiveIntegerField(default=0)
+    issue_count = models.PositiveIntegerField(default=0)
+    status = models.CharField(max_length=24, choices=Status.choices)
+    recipients_snapshot = models.JSONField(default=list, blank=True)
+    failure_reason = models.CharField(max_length=500, blank=True, default="")
+    actor = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "payroll_attendance_push_log"
+        default_permissions = ()
+        indexes = [
+            models.Index(fields=["cycle", "-created_at"], name="payroll_att_push_cycle_idx"),
+        ]
+
+    def __str__(self):
+        return f"PayrollAttendancePushLog:{self.push_kind}:{self.status}:{self.pk}"
+
+
+class PayrollAttendanceNotice(models.Model):
+    """站内通知中心可查可已读的考勤预检与转正卡滞推送明细。"""
+
+    id = models.BigAutoField(primary_key=True)
+    push_log = models.ForeignKey(
+        PayrollAttendancePushLog, on_delete=models.CASCADE, related_name="notices"
+    )
+    recipient = models.ForeignKey(
+        "iam.User", on_delete=models.PROTECT, related_name="payroll_attendance_notices"
+    )
+    title = models.CharField(max_length=200)
+    reason = models.CharField(max_length=500, blank=True, default="")
+    severity = models.CharField(max_length=16, default="warning")
+    target_url = models.CharField(max_length=255, blank=True, default="")
+    read_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "payroll_attendance_notice"
+        default_permissions = ()
+        indexes = [
+            models.Index(
+                fields=["recipient", "read_at", "-created_at"],
+                name="payroll_att_notice_recip_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return f"PayrollAttendanceNotice:{self.recipient_id}:{self.pk}"
+
+
+class PayrollFunctionalAttendanceImport(models.Model):
+    """职能线考勤按月重读版本与历史离职人员 Excel 补导批次记录。"""
+
+    class SourceKind(models.TextChoices):
+        RESIGNED_EXCEL_IMPORT = "RESIGNED_EXCEL_IMPORT", "历史离职考勤补导"
+        FEISHU_MANUAL_REREAD = "FEISHU_MANUAL_REREAD", "飞书考勤手动重读"
+
+    id = models.BigAutoField(primary_key=True)
+    cycle = models.ForeignKey(
+        PayrollAttendanceCycle, on_delete=models.CASCADE, related_name="functional_imports"
+    )
+    source_kind = models.CharField(max_length=32, choices=SourceKind.choices)
+    filename = models.CharField(max_length=255, blank=True, default="")
+    file_sha256 = models.CharField(max_length=64, blank=True, default="")
+    row_count = models.PositiveIntegerField(default=0)
+    matched_count = models.PositiveIntegerField(default=0)
+    error_count = models.PositiveIntegerField(default=0)
+    errors_json = models.JSONField(default=list, blank=True)
+    version = models.PositiveIntegerField(default=1)
+    note = models.CharField(max_length=500, blank=True, default="")
+    actor = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "payroll_functional_attendance_import"
+        default_permissions = ()
+        indexes = [
+            models.Index(fields=["cycle", "-created_at"], name="payroll_func_imp_cycle_idx"),
+        ]
+
+    def __str__(self):
+        return f"PayrollFunctionalAttendanceImport:{self.source_kind}:v{self.version}"
+
+
+class PayrollFunctionalAttendanceOverride(models.Model):
+    """历史离职人员飞书考勤补导明细（解决上线前移出通讯录后 API 无法拉取问题）。"""
+
+    id = models.BigAutoField(primary_key=True)
+    cycle = models.ForeignKey(
+        PayrollAttendanceCycle, on_delete=models.CASCADE, related_name="functional_overrides"
+    )
+    import_batch = models.ForeignKey(
+        PayrollFunctionalAttendanceImport,
+        on_delete=models.PROTECT,
+        related_name="override_rows",
+    )
+    person = models.ForeignKey("hr.Person", on_delete=models.PROTECT, related_name="+")
+    employee_no = models.CharField(max_length=64, blank=True, default="")
+    person_name = models.CharField(max_length=128, blank=True, default="")
+    workday_attendance_days = models.DecimalField(max_digits=8, decimal_places=3)
+    overtime_hours = models.DecimalField(max_digits=10, decimal_places=3, default=Decimal("0.000"))
+    leave_breakdown = models.JSONField(default=dict, blank=True)
+    raw_snapshot = models.JSONField(default=dict, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "payroll_functional_attendance_override"
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(
+                fields=["cycle", "person"],
+                name="payroll_func_override_cycle_person_uq",
+            ),
+        ]
+
+    def __str__(self):
+        return f"PayrollFunctionalAttendanceOverride:{self.cycle_id}:{self.person_id}"
+
+
+class PayrollAttendanceFusionRow(models.Model):
+    """双线自动融合标准考勤与项目奖励底表（按月每人一行，供只读导出及下游单向消费）。"""
+
+    class SalaryLineMode(models.TextChoices):
+        PROJECT = "PROJECT", "项目线"
+        FUNCTIONAL = "FUNCTIONAL", "职能线"
+        MIXED_MID_MONTH = "MIXED_MID_MONTH", "月中跨线分段"
+
+    class FunctionalSource(models.TextChoices):
+        FEISHU_API = "FEISHU_API", "飞书考勤快照"
+        RESIGNED_EXCEL_IMPORT = "RESIGNED_EXCEL_IMPORT", "历史离职补导"
+        NONE = "NONE", "无职能考勤"
+
+    id = models.BigAutoField(primary_key=True)
+    cycle = models.ForeignKey(
+        PayrollAttendanceCycle, on_delete=models.CASCADE, related_name="fusion_rows"
+    )
+    person = models.ForeignKey("hr.Person", on_delete=models.PROTECT, related_name="+")
+    employee_no = models.CharField(max_length=64, blank=True, default="")
+    person_name = models.CharField(max_length=128, blank=True, default="")
+    employment_status = models.CharField(max_length=32, blank=True, default="")
+    department_name = models.CharField(max_length=128, blank=True, default="")
+    position_name = models.CharField(max_length=128, blank=True, default="")
+    salary_line = models.CharField(
+        max_length=24, choices=SalaryLineMode.choices, default=SalaryLineMode.PROJECT
+    )
+    line_segments_json = models.JSONField(default=list, blank=True)
+    required_work_days = models.DecimalField(
+        max_digits=8, decimal_places=3, default=Decimal("0.000")
+    )
+    project_attendance_days = models.DecimalField(
+        max_digits=8, decimal_places=3, default=Decimal("0.000")
+    )
+    discarded_project_attendance_days = models.DecimalField(
+        max_digits=8, decimal_places=3, default=Decimal("0.000")
+    )
+    feishu_workday_days = models.DecimalField(
+        max_digits=8, decimal_places=3, default=Decimal("0.000")
+    )
+    feishu_overtime_hours = models.DecimalField(
+        max_digits=10, decimal_places=3, default=Decimal("0.000")
+    )
+    converted_overtime_days = models.DecimalField(
+        max_digits=10, decimal_places=4, default=Decimal("0.0000")
+    )
+    total_attendance_days = models.DecimalField(
+        max_digits=10, decimal_places=4, default=Decimal("0.0000")
+    )
+    effective_overtime_days = models.DecimalField(
+        max_digits=10, decimal_places=4, default=Decimal("0.0000")
+    )
+    leave_annual_days = models.DecimalField(
+        max_digits=8, decimal_places=3, default=Decimal("0.000")
+    )
+    leave_comp_off_days = models.DecimalField(
+        max_digits=8, decimal_places=3, default=Decimal("0.000")
+    )
+    leave_sick_days = models.DecimalField(max_digits=8, decimal_places=3, default=Decimal("0.000"))
+    leave_personal_days = models.DecimalField(
+        max_digits=8, decimal_places=3, default=Decimal("0.000")
+    )
+    leave_statutory_days = models.DecimalField(
+        max_digits=8, decimal_places=3, default=Decimal("0.000")
+    )
+    leave_other_days = models.DecimalField(max_digits=8, decimal_places=3, default=Decimal("0.000"))
+    project_performance_amount = models.DecimalField(
+        max_digits=12, decimal_places=2, default=Decimal("0.00")
+    )
+    project_extra_amount = models.DecimalField(
+        max_digits=12, decimal_places=2, default=Decimal("0.00")
+    )
+    cross_line_reward_retained = models.BooleanField(default=False)
+    functional_source = models.CharField(
+        max_length=32, choices=FunctionalSource.choices, default=FunctionalSource.NONE
+    )
+    project_details_json = models.JSONField(default=list, blank=True)
+    feishu_details_json = models.JSONField(default=dict, blank=True)
+    anomaly_flags_json = models.JSONField(default=list, blank=True)
+    diff_status = models.CharField(max_length=16, default="UNCHANGED")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "payroll_attendance_fusion_row"
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(
+                fields=["cycle", "person"],
+                name="payroll_att_fusion_cycle_person_uq",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["cycle", "salary_line"], name="payroll_att_fusion_line_idx"),
+            models.Index(
+                fields=["cycle", "cross_line_reward_retained"],
+                name="payroll_att_fusion_xline_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return f"PayrollAttendanceFusionRow:{self.cycle_id}:{self.person_id}:{self.salary_line}"

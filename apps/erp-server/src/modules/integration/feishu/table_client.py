@@ -70,10 +70,18 @@ def _endpoint_label(url):
         return "bitable_tables"
     if re.fullmatch(r"sheets/v3/spreadsheets/[^/]+/sheets/query", path):
         return "sheets_query"
+    if re.fullmatch(r"sheets/v2/spreadsheets/[^/]+/metainfo", path):
+        return "sheets_metainfo"
     if re.fullmatch(r"sheets/v2/spreadsheets/[^/]+/values/.+", path):
         return "sheets_values"
     if re.fullmatch(r"sheet_ai/v2/spreadsheets/[^/]+/tools/invoke_read", path):
         return "sheets_calculated_read"
+    if path == "drive/v1/export_tasks":
+        return "drive_export_create"
+    if re.fullmatch(r"drive/v1/export_tasks/file/[^/]+/download", path):
+        return "drive_export_download"
+    if re.fullmatch(r"drive/v1/export_tasks/[^/]+", path):
+        return "drive_export_poll"
     if path == "wiki/v2/spaces/get_node":
         return "wiki_get_node"
     return "other"
@@ -445,6 +453,85 @@ class FeishuTableClient:
             seen.add(token)
             params["page_token"] = token
         raise ProjectTableSourceError("source_too_large")
+
+    @sensitive_variables()
+    def _download_bytes(self, path):
+        from .oauth_client import FeishuError
+
+        try:
+            app = business_app("project").require_credentials()
+            with self._request_client() as client:
+                if self._token_app != app or monotonic() >= self._token_until:
+                    body = self._json(
+                        client,
+                        "POST",
+                        TENANT_TOKEN_URL,
+                        attempt=1,
+                        can_retry=False,
+                        timeout=self._token_timeout(),
+                        json={"app_id": app.app_id, "app_secret": app.app_secret},
+                    )
+                    self._tenant_token = identifier(body, "tenant_access_token", 4096)
+                    expires = body.get("expire", 0)
+                    ttl = min(max(expires - 60, 0), 3600) if type(expires) is int else 0
+                    self._token_until = monotonic() + ttl
+                    self._token_app = app
+                token = self._tenant_token
+                url = OPEN_APIS_PREFIX + path
+                try:
+                    response = client.request(
+                        "GET",
+                        url,
+                        headers={"Authorization": f"Bearer {token}"},
+                    )
+                except httpx.HTTPError:
+                    raise FeishuError("feishu_unavailable") from None
+                if response.status_code in (401, 403):
+                    raise FeishuError("source_permission_denied")
+                if response.status_code == 429:
+                    raise FeishuError("feishu_rate_limited")
+                if response.status_code >= 500:
+                    raise FeishuError("feishu_unavailable")
+                if response.is_error:
+                    raise FeishuError("feishu_rejected")
+                return response.content
+        except FeishuError as exc:
+            code = str(exc)
+            raise ProjectTableSourceError(code) from None
+
+    @sensitive_variables()
+    def export_spreadsheet_xlsx(self, document_id, *, max_polls=12, poll_interval=0.5):
+        """通过飞书云文档导出任务获取 .xlsx 原始字节，用于精确读取隐藏行与隐藏列。"""
+        created = self._request(
+            "POST",
+            "drive/v1/export_tasks",
+            json={"file_extension": "xlsx", "token": document_id, "type": "sheet"},
+        )
+        ticket = created.get("ticket") if isinstance(created, dict) else None
+        if not isinstance(ticket, str) or not ticket.strip():
+            raise ProjectTableSourceError("upstream_invalid")
+        file_token = ""
+        for poll in range(max_polls):
+            polled = self._request(
+                "GET",
+                f"drive/v1/export_tasks/{segment(ticket)}",
+                params={"token": document_id},
+            )
+            result = polled.get("result") if isinstance(polled, dict) else None
+            if not isinstance(result, dict):
+                raise ProjectTableSourceError("upstream_invalid")
+            job_status = result.get("job_status")
+            if job_status == 0:
+                file_token = str(result.get("file_token") or "")
+                break
+            if job_status in (1, 2):
+                if poll + 1 < max_polls and poll_interval > 0:
+                    sleep(poll_interval)
+                continue
+            raise ProjectTableSourceError("export_task_failed")
+        if not file_token:
+            raise ProjectTableSourceError("export_task_timeout")
+        return self._download_bytes(f"drive/v1/export_tasks/file/{segment(file_token)}/download")
 
 
 def segment(value):

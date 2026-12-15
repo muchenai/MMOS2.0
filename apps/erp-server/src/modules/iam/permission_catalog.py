@@ -733,6 +733,8 @@ def business_permission_dependencies(permission_code: str) -> tuple[str, ...]:
         return ("payroll.view_position_costs",)
     if permission_code == "payroll.manage_payroll_entities":
         return ("payroll.view_payroll_entities",)
+    if permission_code == "payroll.manage_attendance_fusion":
+        return ("payroll.view_attendance_fusion",)
     if permission_code in {
         "payroll.manage_salary_profiles",
         "payroll.manage_special_cost_plans",
@@ -961,6 +963,8 @@ PAYROLL_FOUNDATION_DEFINITIONS = (
     ("change_payroll_bank_card", "变更员工发薪卡", "payroll_bank_card", "change"),
     ("manage_special_cost_plans", "维护特殊成本方案", "special_cost_plan", "manage"),
     ("export_sensitive_payroll", "查看与导出薪资敏感明文", "salary_profile", "export_sensitive"),
+    ("view_attendance_fusion", "查看双线考勤预检与融合", "attendance_fusion", "view"),
+    ("manage_attendance_fusion", "执行双线考勤预检、补导与封口", "attendance_fusion", "manage"),
 )
 BUSINESS_CATALOG.update(
     {

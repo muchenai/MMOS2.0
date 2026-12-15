@@ -198170,6 +198170,3617 @@
       "audit_action": "cli_command",
       "availability": "available",
       "cli_path": [
+        "payroll",
+        "attendance-fusion",
+        "overview"
+      ],
+      "command_id": "payroll.attendance-fusion.overview",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "GET /api/v1/payroll/attendance-fusion/overview",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "properties": {
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "AttendanceFusionMonthQuery",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "AttendancePushSummaryRow": {
+            "properties": {
+              "created_at": {
+                "title": "Created At",
+                "type": "string"
+              },
+              "failure_reason": {
+                "title": "Failure Reason",
+                "type": "string"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "issue_count": {
+                "title": "Issue Count",
+                "type": "integer"
+              },
+              "push_kind": {
+                "title": "Push Kind",
+                "type": "string"
+              },
+              "recipient_count": {
+                "title": "Recipient Count",
+                "type": "integer"
+              },
+              "status": {
+                "title": "Status",
+                "type": "string"
+              },
+              "target_role_name": {
+                "title": "Target Role Name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "push_kind",
+              "target_role_name",
+              "recipient_count",
+              "issue_count",
+              "status",
+              "failure_reason",
+              "created_at"
+            ],
+            "title": "AttendancePushSummaryRow",
+            "type": "object"
+          },
+          "FunctionalImportSummaryRow": {
+            "properties": {
+              "created_at": {
+                "title": "Created At",
+                "type": "string"
+              },
+              "error_count": {
+                "title": "Error Count",
+                "type": "integer"
+              },
+              "filename": {
+                "title": "Filename",
+                "type": "string"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "matched_count": {
+                "title": "Matched Count",
+                "type": "integer"
+              },
+              "row_count": {
+                "title": "Row Count",
+                "type": "integer"
+              },
+              "source_kind": {
+                "title": "Source Kind",
+                "type": "string"
+              },
+              "version": {
+                "title": "Version",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "source_kind",
+              "filename",
+              "row_count",
+              "matched_count",
+              "error_count",
+              "version",
+              "created_at"
+            ],
+            "title": "FunctionalImportSummaryRow",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "baseline_frozen_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Baseline Frozen At"
+          },
+          "baseline_mode": {
+            "title": "Baseline Mode",
+            "type": "string"
+          },
+          "blocking_issue_count": {
+            "title": "Blocking Issue Count",
+            "type": "integer"
+          },
+          "calendar_missing_days": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Calendar Missing Days",
+            "type": "array"
+          },
+          "calendar_ready": {
+            "title": "Calendar Ready",
+            "type": "boolean"
+          },
+          "can_manage": {
+            "title": "Can Manage",
+            "type": "boolean"
+          },
+          "cycle_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Cycle Id"
+          },
+          "fusion_generated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Fusion Generated At"
+          },
+          "fusion_row_count": {
+            "title": "Fusion Row Count",
+            "type": "integer"
+          },
+          "last_precheck_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Last Precheck At"
+          },
+          "latest_functional_import": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/FunctionalImportSummaryRow"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "latest_push": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/AttendancePushSummaryRow"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "pending_late_review_count": {
+            "title": "Pending Late Review Count",
+            "type": "integer"
+          },
+          "required_work_days": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Required Work Days"
+          },
+          "sealed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sealed At"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "warning_issue_count": {
+            "title": "Warning Issue Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "status",
+          "version",
+          "calendar_ready",
+          "calendar_missing_days",
+          "blocking_issue_count",
+          "warning_issue_count",
+          "baseline_mode",
+          "pending_late_review_count",
+          "fusion_row_count",
+          "can_manage"
+        ],
+        "title": "AttendanceCycleOverviewOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "payroll:attendance-fusion:read",
+      "title_zh": "双线考勤预检与融合总览"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "attendance-fusion",
+        "precheck",
+        "issues"
+      ],
+      "command_id": "payroll.attendance-fusion.precheck.issues",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "GET /api/v1/payroll/attendance-fusion/precheck/issues",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "properties": {
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          },
+          "rule_code": {
+            "default": "",
+            "maxLength": 32,
+            "title": "Rule Code",
+            "type": "string"
+          },
+          "severity": {
+            "default": "",
+            "maxLength": 16,
+            "title": "Severity",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "AttendancePrecheckIssuesQuery",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "AttendancePrecheckGroupRow": {
+            "properties": {
+              "blocking_count": {
+                "title": "Blocking Count",
+                "type": "integer"
+              },
+              "items": {
+                "items": {
+                  "$ref": "#/$defs/AttendancePrecheckIssueRow"
+                },
+                "title": "Items",
+                "type": "array"
+              },
+              "normal_count": {
+                "title": "Normal Count",
+                "type": "integer"
+              },
+              "rule_code": {
+                "title": "Rule Code",
+                "type": "string"
+              },
+              "rule_label": {
+                "title": "Rule Label",
+                "type": "string"
+              },
+              "total_count": {
+                "title": "Total Count",
+                "type": "integer"
+              },
+              "warning_count": {
+                "title": "Warning Count",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "rule_code",
+              "rule_label",
+              "blocking_count",
+              "warning_count",
+              "normal_count",
+              "total_count",
+              "items"
+            ],
+            "title": "AttendancePrecheckGroupRow",
+            "type": "object"
+          },
+          "AttendancePrecheckIssueRow": {
+            "properties": {
+              "created_at": {
+                "title": "Created At",
+                "type": "string"
+              },
+              "details": {
+                "additionalProperties": true,
+                "title": "Details",
+                "type": "object"
+              },
+              "employee_name": {
+                "title": "Employee Name",
+                "type": "string"
+              },
+              "employee_no": {
+                "title": "Employee No",
+                "type": "string"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "is_resolved": {
+                "title": "Is Resolved",
+                "type": "boolean"
+              },
+              "issue_type": {
+                "title": "Issue Type",
+                "type": "string"
+              },
+              "owner_pm_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Owner Pm Id"
+              },
+              "owner_pm_name": {
+                "title": "Owner Pm Name",
+                "type": "string"
+              },
+              "person_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Person Id"
+              },
+              "project_code": {
+                "title": "Project Code",
+                "type": "string"
+              },
+              "project_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Project Id"
+              },
+              "project_name": {
+                "title": "Project Name",
+                "type": "string"
+              },
+              "resolved_note": {
+                "title": "Resolved Note",
+                "type": "string"
+              },
+              "row_location": {
+                "title": "Row Location",
+                "type": "string"
+              },
+              "rule_code": {
+                "title": "Rule Code",
+                "type": "string"
+              },
+              "rule_label": {
+                "title": "Rule Label",
+                "type": "string"
+              },
+              "severity": {
+                "title": "Severity",
+                "type": "string"
+              },
+              "summary": {
+                "title": "Summary",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "rule_code",
+              "rule_label",
+              "severity",
+              "issue_type",
+              "owner_pm_name",
+              "row_location",
+              "employee_no",
+              "employee_name",
+              "project_code",
+              "project_name",
+              "summary",
+              "details",
+              "is_resolved",
+              "resolved_note",
+              "created_at"
+            ],
+            "title": "AttendancePrecheckIssueRow",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "blocking_count": {
+            "title": "Blocking Count",
+            "type": "integer"
+          },
+          "cycle_status": {
+            "title": "Cycle Status",
+            "type": "string"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/$defs/AttendancePrecheckGroupRow"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/$defs/AttendancePrecheckIssueRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "last_precheck_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Last Precheck At"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "normal_count": {
+            "title": "Normal Count",
+            "type": "integer"
+          },
+          "run_seq": {
+            "title": "Run Seq",
+            "type": "integer"
+          },
+          "warning_count": {
+            "title": "Warning Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "cycle_status",
+          "run_seq",
+          "blocking_count",
+          "warning_count",
+          "normal_count",
+          "groups",
+          "items"
+        ],
+        "title": "AttendancePrecheckIssuesOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "payroll:attendance-fusion:read",
+      "title_zh": "双线考勤新版8条预检异常清单"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "attendance-fusion",
+        "baseline",
+        "diff"
+      ],
+      "command_id": "payroll.attendance-fusion.baseline.diff",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "GET /api/v1/payroll/attendance-fusion/baseline/diff",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "properties": {
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          },
+          "only_changed": {
+            "default": false,
+            "title": "Only Changed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "AttendanceBaselineDiffQuery",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "BaselineDiffFieldRow": {
+            "properties": {
+              "after": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "After"
+              },
+              "before": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Before"
+              },
+              "field": {
+                "title": "Field",
+                "type": "string"
+              },
+              "label": {
+                "title": "Label",
+                "type": "string"
+              }
+            },
+            "required": [
+              "field",
+              "label"
+            ],
+            "title": "BaselineDiffFieldRow",
+            "type": "object"
+          },
+          "BaselineDiffRow": {
+            "properties": {
+              "baseline": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Baseline"
+              },
+              "changed_fields": {
+                "items": {
+                  "$ref": "#/$defs/BaselineDiffFieldRow"
+                },
+                "title": "Changed Fields",
+                "type": "array"
+              },
+              "current": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Current"
+              },
+              "diff_status": {
+                "title": "Diff Status",
+                "type": "string"
+              },
+              "employee_no": {
+                "title": "Employee No",
+                "type": "string"
+              },
+              "key": {
+                "title": "Key",
+                "type": "string"
+              },
+              "owner_pm_name": {
+                "title": "Owner Pm Name",
+                "type": "string"
+              },
+              "person_id": {
+                "title": "Person Id",
+                "type": "integer"
+              },
+              "person_name": {
+                "title": "Person Name",
+                "type": "string"
+              },
+              "project_code": {
+                "title": "Project Code",
+                "type": "string"
+              },
+              "project_name": {
+                "title": "Project Name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "key",
+              "diff_status",
+              "owner_pm_name",
+              "project_code",
+              "project_name",
+              "person_id",
+              "employee_no",
+              "person_name",
+              "changed_fields"
+            ],
+            "title": "BaselineDiffRow",
+            "type": "object"
+          },
+          "PendingLateChangeRow": {
+            "properties": {
+              "change_id": {
+                "title": "Change Id",
+                "type": "integer"
+              },
+              "error_count": {
+                "title": "Error Count",
+                "type": "integer"
+              },
+              "kind": {
+                "title": "Kind",
+                "type": "string"
+              },
+              "owner_pm_id": {
+                "title": "Owner Pm Id",
+                "type": "integer"
+              },
+              "owner_pm_name": {
+                "title": "Owner Pm Name",
+                "type": "string"
+              },
+              "status": {
+                "title": "Status",
+                "type": "string"
+              },
+              "submitted_at": {
+                "title": "Submitted At",
+                "type": "string"
+              },
+              "valid_count": {
+                "title": "Valid Count",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "change_id",
+              "owner_pm_id",
+              "owner_pm_name",
+              "kind",
+              "status",
+              "submitted_at",
+              "valid_count",
+              "error_count"
+            ],
+            "title": "PendingLateChangeRow",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "added_count": {
+            "title": "Added Count",
+            "type": "integer"
+          },
+          "baseline_frozen": {
+            "title": "Baseline Frozen",
+            "type": "boolean"
+          },
+          "baseline_frozen_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Baseline Frozen At"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/$defs/BaselineDiffRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "modified_count": {
+            "title": "Modified Count",
+            "type": "integer"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "pending_late_changes": {
+            "items": {
+              "$ref": "#/$defs/PendingLateChangeRow"
+            },
+            "title": "Pending Late Changes",
+            "type": "array"
+          },
+          "removed_count": {
+            "title": "Removed Count",
+            "type": "integer"
+          },
+          "total_count": {
+            "title": "Total Count",
+            "type": "integer"
+          },
+          "unchanged_count": {
+            "title": "Unchanged Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "baseline_frozen",
+          "added_count",
+          "removed_count",
+          "modified_count",
+          "unchanged_count",
+          "total_count",
+          "pending_late_changes",
+          "items"
+        ],
+        "title": "AttendanceBaselineDiffOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "payroll:attendance-fusion:read",
+      "title_zh": "4-8日考勤初检基线差异对比"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "attendance-fusion",
+        "functional",
+        "imports"
+      ],
+      "command_id": "payroll.attendance-fusion.functional.imports",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "GET /api/v1/payroll/attendance-fusion/functional/imports",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "properties": {
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "AttendanceFusionMonthQuery",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "FunctionalImportRowOut": {
+            "properties": {
+              "actor_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Actor Name"
+              },
+              "created_at": {
+                "title": "Created At",
+                "type": "string"
+              },
+              "error_count": {
+                "title": "Error Count",
+                "type": "integer"
+              },
+              "errors": {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "title": "Errors",
+                "type": "array"
+              },
+              "file_sha256": {
+                "title": "File Sha256",
+                "type": "string"
+              },
+              "filename": {
+                "title": "Filename",
+                "type": "string"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "matched_count": {
+                "title": "Matched Count",
+                "type": "integer"
+              },
+              "month": {
+                "title": "Month",
+                "type": "string"
+              },
+              "note": {
+                "title": "Note",
+                "type": "string"
+              },
+              "row_count": {
+                "title": "Row Count",
+                "type": "integer"
+              },
+              "source_kind": {
+                "title": "Source Kind",
+                "type": "string"
+              },
+              "version": {
+                "title": "Version",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "month",
+              "source_kind",
+              "filename",
+              "file_sha256",
+              "row_count",
+              "matched_count",
+              "error_count",
+              "errors",
+              "version",
+              "note",
+              "created_at"
+            ],
+            "title": "FunctionalImportRowOut",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/FunctionalImportRowOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "FunctionalImportsOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "payroll:attendance-fusion:read",
+      "title_zh": "职能线考勤重读与离职补导历史"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "attendance-fusion",
+        "rows",
+        "list"
+      ],
+      "command_id": "payroll.attendance-fusion.rows.list",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "GET /api/v1/payroll/attendance-fusion/rows",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "properties": {
+          "cross_line_only": {
+            "default": false,
+            "title": "Cross Line Only",
+            "type": "boolean"
+          },
+          "limit": {
+            "default": 20,
+            "maximum": 200,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          },
+          "offset": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "salary_line": {
+            "default": "",
+            "maxLength": 24,
+            "title": "Salary Line",
+            "type": "string"
+          },
+          "search": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Search",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "AttendanceFusionRowsQuery",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "AttendanceFusionRowOut": {
+            "properties": {
+              "anomaly_flags": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Anomaly Flags",
+                "type": "array"
+              },
+              "converted_overtime_days": {
+                "title": "Converted Overtime Days",
+                "type": "string"
+              },
+              "cross_line_reward_retained": {
+                "title": "Cross Line Reward Retained",
+                "type": "boolean"
+              },
+              "department_name": {
+                "title": "Department Name",
+                "type": "string"
+              },
+              "diff_status": {
+                "title": "Diff Status",
+                "type": "string"
+              },
+              "discarded_project_attendance_days": {
+                "title": "Discarded Project Attendance Days",
+                "type": "string"
+              },
+              "effective_overtime_days": {
+                "title": "Effective Overtime Days",
+                "type": "string"
+              },
+              "employee_no": {
+                "title": "Employee No",
+                "type": "string"
+              },
+              "employment_status": {
+                "title": "Employment Status",
+                "type": "string"
+              },
+              "feishu_details": {
+                "additionalProperties": true,
+                "title": "Feishu Details",
+                "type": "object"
+              },
+              "feishu_overtime_hours": {
+                "title": "Feishu Overtime Hours",
+                "type": "string"
+              },
+              "feishu_workday_days": {
+                "title": "Feishu Workday Days",
+                "type": "string"
+              },
+              "functional_source": {
+                "title": "Functional Source",
+                "type": "string"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "leave_annual_days": {
+                "title": "Leave Annual Days",
+                "type": "string"
+              },
+              "leave_comp_off_days": {
+                "title": "Leave Comp Off Days",
+                "type": "string"
+              },
+              "leave_other_days": {
+                "title": "Leave Other Days",
+                "type": "string"
+              },
+              "leave_personal_days": {
+                "title": "Leave Personal Days",
+                "type": "string"
+              },
+              "leave_sick_days": {
+                "title": "Leave Sick Days",
+                "type": "string"
+              },
+              "leave_statutory_days": {
+                "title": "Leave Statutory Days",
+                "type": "string"
+              },
+              "line_segments": {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "title": "Line Segments",
+                "type": "array"
+              },
+              "person_id": {
+                "title": "Person Id",
+                "type": "integer"
+              },
+              "person_name": {
+                "title": "Person Name",
+                "type": "string"
+              },
+              "position_name": {
+                "title": "Position Name",
+                "type": "string"
+              },
+              "project_attendance_days": {
+                "title": "Project Attendance Days",
+                "type": "string"
+              },
+              "project_details": {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "title": "Project Details",
+                "type": "array"
+              },
+              "project_extra_amount": {
+                "title": "Project Extra Amount",
+                "type": "string"
+              },
+              "project_performance_amount": {
+                "title": "Project Performance Amount",
+                "type": "string"
+              },
+              "required_work_days": {
+                "title": "Required Work Days",
+                "type": "string"
+              },
+              "salary_line": {
+                "title": "Salary Line",
+                "type": "string"
+              },
+              "total_attendance_days": {
+                "title": "Total Attendance Days",
+                "type": "string"
+              },
+              "updated_at": {
+                "title": "Updated At",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "person_id",
+              "employee_no",
+              "person_name",
+              "employment_status",
+              "department_name",
+              "position_name",
+              "salary_line",
+              "line_segments",
+              "required_work_days",
+              "project_attendance_days",
+              "discarded_project_attendance_days",
+              "feishu_workday_days",
+              "feishu_overtime_hours",
+              "converted_overtime_days",
+              "total_attendance_days",
+              "effective_overtime_days",
+              "leave_annual_days",
+              "leave_comp_off_days",
+              "leave_sick_days",
+              "leave_personal_days",
+              "leave_statutory_days",
+              "leave_other_days",
+              "project_performance_amount",
+              "project_extra_amount",
+              "cross_line_reward_retained",
+              "functional_source",
+              "project_details",
+              "feishu_details",
+              "anomaly_flags",
+              "diff_status",
+              "updated_at"
+            ],
+            "title": "AttendanceFusionRowOut",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "cycle_status": {
+            "title": "Cycle Status",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/$defs/AttendanceFusionRowOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "cycle_status",
+          "items",
+          "total",
+          "offset",
+          "limit"
+        ],
+        "title": "AttendanceFusionPageOut",
+        "type": "object"
+      },
+      "pagination_mode": "offset",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "payroll:attendance-fusion:read",
+      "title_zh": "双线考勤融合标准底表列表"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "attendance-fusion",
+        "rows",
+        "detail"
+      ],
+      "command_id": "payroll.attendance-fusion.rows.detail",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "GET /api/v1/payroll/attendance-fusion/rows/{person_id}",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          },
+          "person_id": {
+            "exclusiveMinimum": 0,
+            "title": "Person Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "person_id"
+        ],
+        "title": "AttendanceFusionRowDetailInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "anomaly_flags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Anomaly Flags",
+            "type": "array"
+          },
+          "converted_overtime_days": {
+            "title": "Converted Overtime Days",
+            "type": "string"
+          },
+          "cross_line_reward_retained": {
+            "title": "Cross Line Reward Retained",
+            "type": "boolean"
+          },
+          "department_name": {
+            "title": "Department Name",
+            "type": "string"
+          },
+          "diff_status": {
+            "title": "Diff Status",
+            "type": "string"
+          },
+          "discarded_project_attendance_days": {
+            "title": "Discarded Project Attendance Days",
+            "type": "string"
+          },
+          "effective_overtime_days": {
+            "title": "Effective Overtime Days",
+            "type": "string"
+          },
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "employment_status": {
+            "title": "Employment Status",
+            "type": "string"
+          },
+          "feishu_details": {
+            "additionalProperties": true,
+            "title": "Feishu Details",
+            "type": "object"
+          },
+          "feishu_overtime_hours": {
+            "title": "Feishu Overtime Hours",
+            "type": "string"
+          },
+          "feishu_workday_days": {
+            "title": "Feishu Workday Days",
+            "type": "string"
+          },
+          "functional_source": {
+            "title": "Functional Source",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "leave_annual_days": {
+            "title": "Leave Annual Days",
+            "type": "string"
+          },
+          "leave_comp_off_days": {
+            "title": "Leave Comp Off Days",
+            "type": "string"
+          },
+          "leave_other_days": {
+            "title": "Leave Other Days",
+            "type": "string"
+          },
+          "leave_personal_days": {
+            "title": "Leave Personal Days",
+            "type": "string"
+          },
+          "leave_sick_days": {
+            "title": "Leave Sick Days",
+            "type": "string"
+          },
+          "leave_statutory_days": {
+            "title": "Leave Statutory Days",
+            "type": "string"
+          },
+          "line_segments": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Line Segments",
+            "type": "array"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          },
+          "position_name": {
+            "title": "Position Name",
+            "type": "string"
+          },
+          "project_attendance_days": {
+            "title": "Project Attendance Days",
+            "type": "string"
+          },
+          "project_details": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Project Details",
+            "type": "array"
+          },
+          "project_extra_amount": {
+            "title": "Project Extra Amount",
+            "type": "string"
+          },
+          "project_performance_amount": {
+            "title": "Project Performance Amount",
+            "type": "string"
+          },
+          "required_work_days": {
+            "title": "Required Work Days",
+            "type": "string"
+          },
+          "salary_line": {
+            "title": "Salary Line",
+            "type": "string"
+          },
+          "total_attendance_days": {
+            "title": "Total Attendance Days",
+            "type": "string"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "person_id",
+          "employee_no",
+          "person_name",
+          "employment_status",
+          "department_name",
+          "position_name",
+          "salary_line",
+          "line_segments",
+          "required_work_days",
+          "project_attendance_days",
+          "discarded_project_attendance_days",
+          "feishu_workday_days",
+          "feishu_overtime_hours",
+          "converted_overtime_days",
+          "total_attendance_days",
+          "effective_overtime_days",
+          "leave_annual_days",
+          "leave_comp_off_days",
+          "leave_sick_days",
+          "leave_personal_days",
+          "leave_statutory_days",
+          "leave_other_days",
+          "project_performance_amount",
+          "project_extra_amount",
+          "cross_line_reward_retained",
+          "functional_source",
+          "project_details",
+          "feishu_details",
+          "anomaly_flags",
+          "diff_status",
+          "updated_at"
+        ],
+        "title": "AttendanceFusionRowOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "payroll:attendance-fusion:read",
+      "title_zh": "员工双线考勤融合下钻明细"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "attendance-fusion",
+        "precheck",
+        "run"
+      ],
+      "command_id": "payroll.attendance-fusion.precheck.run",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/attendance-fusion/precheck/run",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "$defs": {
+          "SheetInspectionIn": {
+            "additionalProperties": false,
+            "properties": {
+              "header_row": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Header Row"
+              },
+              "hidden_columns": {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ]
+                },
+                "title": "Hidden Columns",
+                "type": "array"
+              },
+              "hidden_rows": {
+                "items": {
+                  "type": "integer"
+                },
+                "title": "Hidden Rows",
+                "type": "array"
+              },
+              "owner_pm_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Owner Pm Id"
+              },
+              "owner_pm_name": {
+                "default": "",
+                "maxLength": 128,
+                "title": "Owner Pm Name",
+                "type": "string"
+              },
+              "sheet_title": {
+                "default": "",
+                "maxLength": 255,
+                "title": "Sheet Title",
+                "type": "string"
+              },
+              "spreadsheet_title": {
+                "default": "",
+                "maxLength": 255,
+                "title": "Spreadsheet Title",
+                "type": "string"
+              }
+            },
+            "title": "SheetInspectionIn",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "As Of"
+          },
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          },
+          "scan_live_sheets": {
+            "default": false,
+            "title": "Scan Live Sheets",
+            "type": "boolean"
+          },
+          "sheet_inspections": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/$defs/SheetInspectionIn"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sheet Inspections"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "AttendancePrecheckRunIn",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "AttendancePrecheckGroupRow": {
+            "properties": {
+              "blocking_count": {
+                "title": "Blocking Count",
+                "type": "integer"
+              },
+              "items": {
+                "items": {
+                  "$ref": "#/$defs/AttendancePrecheckIssueRow"
+                },
+                "title": "Items",
+                "type": "array"
+              },
+              "normal_count": {
+                "title": "Normal Count",
+                "type": "integer"
+              },
+              "rule_code": {
+                "title": "Rule Code",
+                "type": "string"
+              },
+              "rule_label": {
+                "title": "Rule Label",
+                "type": "string"
+              },
+              "total_count": {
+                "title": "Total Count",
+                "type": "integer"
+              },
+              "warning_count": {
+                "title": "Warning Count",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "rule_code",
+              "rule_label",
+              "blocking_count",
+              "warning_count",
+              "normal_count",
+              "total_count",
+              "items"
+            ],
+            "title": "AttendancePrecheckGroupRow",
+            "type": "object"
+          },
+          "AttendancePrecheckIssueRow": {
+            "properties": {
+              "created_at": {
+                "title": "Created At",
+                "type": "string"
+              },
+              "details": {
+                "additionalProperties": true,
+                "title": "Details",
+                "type": "object"
+              },
+              "employee_name": {
+                "title": "Employee Name",
+                "type": "string"
+              },
+              "employee_no": {
+                "title": "Employee No",
+                "type": "string"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "is_resolved": {
+                "title": "Is Resolved",
+                "type": "boolean"
+              },
+              "issue_type": {
+                "title": "Issue Type",
+                "type": "string"
+              },
+              "owner_pm_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Owner Pm Id"
+              },
+              "owner_pm_name": {
+                "title": "Owner Pm Name",
+                "type": "string"
+              },
+              "person_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Person Id"
+              },
+              "project_code": {
+                "title": "Project Code",
+                "type": "string"
+              },
+              "project_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Project Id"
+              },
+              "project_name": {
+                "title": "Project Name",
+                "type": "string"
+              },
+              "resolved_note": {
+                "title": "Resolved Note",
+                "type": "string"
+              },
+              "row_location": {
+                "title": "Row Location",
+                "type": "string"
+              },
+              "rule_code": {
+                "title": "Rule Code",
+                "type": "string"
+              },
+              "rule_label": {
+                "title": "Rule Label",
+                "type": "string"
+              },
+              "severity": {
+                "title": "Severity",
+                "type": "string"
+              },
+              "summary": {
+                "title": "Summary",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "rule_code",
+              "rule_label",
+              "severity",
+              "issue_type",
+              "owner_pm_name",
+              "row_location",
+              "employee_no",
+              "employee_name",
+              "project_code",
+              "project_name",
+              "summary",
+              "details",
+              "is_resolved",
+              "resolved_note",
+              "created_at"
+            ],
+            "title": "AttendancePrecheckIssueRow",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "blocking_count": {
+            "title": "Blocking Count",
+            "type": "integer"
+          },
+          "cycle_status": {
+            "title": "Cycle Status",
+            "type": "string"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/$defs/AttendancePrecheckGroupRow"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/$defs/AttendancePrecheckIssueRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "last_precheck_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Last Precheck At"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "normal_count": {
+            "title": "Normal Count",
+            "type": "integer"
+          },
+          "run_seq": {
+            "title": "Run Seq",
+            "type": "integer"
+          },
+          "warning_count": {
+            "title": "Warning Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "cycle_status",
+          "run_seq",
+          "blocking_count",
+          "warning_count",
+          "normal_count",
+          "groups",
+          "items"
+        ],
+        "title": "AttendancePrecheckIssuesOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:attendance-fusion:write",
+      "title_zh": "执行双线考勤新版8条预检与预警巡检"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "attendance-fusion",
+        "precheck",
+        "resolve"
+      ],
+      "command_id": "payroll.attendance-fusion.precheck.resolve",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/attendance-fusion/precheck/issues/{issue_id}/resolve",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "issue_id": {
+            "exclusiveMinimum": 0,
+            "title": "Issue Id",
+            "type": "integer"
+          },
+          "resolution_note": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Resolution Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "issue_id",
+          "resolution_note"
+        ],
+        "title": "AttendancePrecheckIssueResolveCommandInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "blocking_issue_count": {
+            "title": "Blocking Issue Count",
+            "type": "integer"
+          },
+          "cycle_status": {
+            "title": "Cycle Status",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_resolved": {
+            "title": "Is Resolved",
+            "type": "boolean"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "resolved_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Resolved At"
+          },
+          "resolved_note": {
+            "title": "Resolved Note",
+            "type": "string"
+          },
+          "rule_code": {
+            "title": "Rule Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "month",
+          "rule_code",
+          "is_resolved",
+          "resolved_note",
+          "blocking_issue_count",
+          "cycle_status"
+        ],
+        "title": "AttendancePrecheckIssueResolveOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:attendance-fusion:write",
+      "title_zh": "人工核验确认双线考勤预检异常"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "attendance-fusion",
+        "precheck",
+        "push"
+      ],
+      "command_id": "payroll.attendance-fusion.precheck.push",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/attendance-fusion/precheck/push",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          },
+          "push_kind": {
+            "default": "PRECHECK_ISSUES",
+            "maxLength": 32,
+            "title": "Push Kind",
+            "type": "string"
+          },
+          "target_role_name": {
+            "default": "人事运营与薪酬部负责人",
+            "maxLength": 128,
+            "title": "Target Role Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "AttendanceIssuesPushIn",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "AttendancePushRecipientRow": {
+            "properties": {
+              "display_name": {
+                "title": "Display Name",
+                "type": "string"
+              },
+              "match_source": {
+                "title": "Match Source",
+                "type": "string"
+              },
+              "user_id": {
+                "title": "User Id",
+                "type": "integer"
+              },
+              "username": {
+                "title": "Username",
+                "type": "string"
+              }
+            },
+            "required": [
+              "user_id",
+              "username",
+              "display_name",
+              "match_source"
+            ],
+            "title": "AttendancePushRecipientRow",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Actor Name"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "failure_reason": {
+            "title": "Failure Reason",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "issue_count": {
+            "title": "Issue Count",
+            "type": "integer"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "push_kind": {
+            "title": "Push Kind",
+            "type": "string"
+          },
+          "recipient_count": {
+            "title": "Recipient Count",
+            "type": "integer"
+          },
+          "recipients": {
+            "items": {
+              "$ref": "#/$defs/AttendancePushRecipientRow"
+            },
+            "title": "Recipients",
+            "type": "array"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "target_role_name": {
+            "title": "Target Role Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "month",
+          "push_kind",
+          "target_role_name",
+          "recipient_count",
+          "issue_count",
+          "status",
+          "recipients",
+          "failure_reason",
+          "created_at"
+        ],
+        "title": "AttendancePushLogOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:attendance-fusion:write",
+      "title_zh": "推送预检异常或转正预警至人事薪酬负责人"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "attendance-fusion",
+        "baseline",
+        "freeze"
+      ],
+      "command_id": "payroll.attendance-fusion.baseline.freeze",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/attendance-fusion/baseline/freeze",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "default": "MANUAL",
+            "maxLength": 16,
+            "title": "Mode",
+            "type": "string"
+          },
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "AttendanceBaselineFreezeIn",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "BaselineDiffFieldRow": {
+            "properties": {
+              "after": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "After"
+              },
+              "before": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Before"
+              },
+              "field": {
+                "title": "Field",
+                "type": "string"
+              },
+              "label": {
+                "title": "Label",
+                "type": "string"
+              }
+            },
+            "required": [
+              "field",
+              "label"
+            ],
+            "title": "BaselineDiffFieldRow",
+            "type": "object"
+          },
+          "BaselineDiffRow": {
+            "properties": {
+              "baseline": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Baseline"
+              },
+              "changed_fields": {
+                "items": {
+                  "$ref": "#/$defs/BaselineDiffFieldRow"
+                },
+                "title": "Changed Fields",
+                "type": "array"
+              },
+              "current": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Current"
+              },
+              "diff_status": {
+                "title": "Diff Status",
+                "type": "string"
+              },
+              "employee_no": {
+                "title": "Employee No",
+                "type": "string"
+              },
+              "key": {
+                "title": "Key",
+                "type": "string"
+              },
+              "owner_pm_name": {
+                "title": "Owner Pm Name",
+                "type": "string"
+              },
+              "person_id": {
+                "title": "Person Id",
+                "type": "integer"
+              },
+              "person_name": {
+                "title": "Person Name",
+                "type": "string"
+              },
+              "project_code": {
+                "title": "Project Code",
+                "type": "string"
+              },
+              "project_name": {
+                "title": "Project Name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "key",
+              "diff_status",
+              "owner_pm_name",
+              "project_code",
+              "project_name",
+              "person_id",
+              "employee_no",
+              "person_name",
+              "changed_fields"
+            ],
+            "title": "BaselineDiffRow",
+            "type": "object"
+          },
+          "PendingLateChangeRow": {
+            "properties": {
+              "change_id": {
+                "title": "Change Id",
+                "type": "integer"
+              },
+              "error_count": {
+                "title": "Error Count",
+                "type": "integer"
+              },
+              "kind": {
+                "title": "Kind",
+                "type": "string"
+              },
+              "owner_pm_id": {
+                "title": "Owner Pm Id",
+                "type": "integer"
+              },
+              "owner_pm_name": {
+                "title": "Owner Pm Name",
+                "type": "string"
+              },
+              "status": {
+                "title": "Status",
+                "type": "string"
+              },
+              "submitted_at": {
+                "title": "Submitted At",
+                "type": "string"
+              },
+              "valid_count": {
+                "title": "Valid Count",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "change_id",
+              "owner_pm_id",
+              "owner_pm_name",
+              "kind",
+              "status",
+              "submitted_at",
+              "valid_count",
+              "error_count"
+            ],
+            "title": "PendingLateChangeRow",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "added_count": {
+            "title": "Added Count",
+            "type": "integer"
+          },
+          "baseline_frozen": {
+            "title": "Baseline Frozen",
+            "type": "boolean"
+          },
+          "baseline_frozen_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Baseline Frozen At"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/$defs/BaselineDiffRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "modified_count": {
+            "title": "Modified Count",
+            "type": "integer"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "pending_late_changes": {
+            "items": {
+              "$ref": "#/$defs/PendingLateChangeRow"
+            },
+            "title": "Pending Late Changes",
+            "type": "array"
+          },
+          "removed_count": {
+            "title": "Removed Count",
+            "type": "integer"
+          },
+          "total_count": {
+            "title": "Total Count",
+            "type": "integer"
+          },
+          "unchanged_count": {
+            "title": "Unchanged Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "baseline_frozen",
+          "added_count",
+          "removed_count",
+          "modified_count",
+          "unchanged_count",
+          "total_count",
+          "pending_late_changes",
+          "items"
+        ],
+        "title": "AttendanceBaselineDiffOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:attendance-fusion:write",
+      "title_zh": "冻结4日考勤初检基线快照"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "attendance-fusion",
+        "verification",
+        "export"
+      ],
+      "command_id": "payroll.attendance-fusion.verification.export",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/attendance-fusion/verification/export",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "AttendanceExportIn",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "audit_log_id": {
+            "title": "Audit Log Id",
+            "type": "integer"
+          },
+          "content_csv": {
+            "title": "Content Csv",
+            "type": "string"
+          },
+          "export_sha256": {
+            "title": "Export Sha256",
+            "type": "string"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "filename",
+          "content_csv",
+          "row_count",
+          "export_sha256",
+          "audit_log_id"
+        ],
+        "title": "AttendanceCsvExportOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:attendance-fusion:write",
+      "title_zh": "导出月度考勤线下核对表"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "attendance-fusion",
+        "functional",
+        "reread"
+      ],
+      "command_id": "payroll.attendance-fusion.functional.reread",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/attendance-fusion/functional/reread",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          },
+          "person_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Person Ids"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "FunctionalAttendanceRereadIn",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Actor Name"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "error_count": {
+            "title": "Error Count",
+            "type": "integer"
+          },
+          "errors": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "file_sha256": {
+            "title": "File Sha256",
+            "type": "string"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "matched_count": {
+            "title": "Matched Count",
+            "type": "integer"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "source_kind": {
+            "title": "Source Kind",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "month",
+          "source_kind",
+          "filename",
+          "file_sha256",
+          "row_count",
+          "matched_count",
+          "error_count",
+          "errors",
+          "version",
+          "note",
+          "created_at"
+        ],
+        "title": "FunctionalImportRowOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:attendance-fusion:write",
+      "title_zh": "按月手动重读职能线飞书考勤"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "attendance-fusion",
+        "build"
+      ],
+      "command_id": "payroll.attendance-fusion.build",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/attendance-fusion/build",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "AttendanceFusionBuildIn",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "AttendancePushSummaryRow": {
+            "properties": {
+              "created_at": {
+                "title": "Created At",
+                "type": "string"
+              },
+              "failure_reason": {
+                "title": "Failure Reason",
+                "type": "string"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "issue_count": {
+                "title": "Issue Count",
+                "type": "integer"
+              },
+              "push_kind": {
+                "title": "Push Kind",
+                "type": "string"
+              },
+              "recipient_count": {
+                "title": "Recipient Count",
+                "type": "integer"
+              },
+              "status": {
+                "title": "Status",
+                "type": "string"
+              },
+              "target_role_name": {
+                "title": "Target Role Name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "push_kind",
+              "target_role_name",
+              "recipient_count",
+              "issue_count",
+              "status",
+              "failure_reason",
+              "created_at"
+            ],
+            "title": "AttendancePushSummaryRow",
+            "type": "object"
+          },
+          "FunctionalImportSummaryRow": {
+            "properties": {
+              "created_at": {
+                "title": "Created At",
+                "type": "string"
+              },
+              "error_count": {
+                "title": "Error Count",
+                "type": "integer"
+              },
+              "filename": {
+                "title": "Filename",
+                "type": "string"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "matched_count": {
+                "title": "Matched Count",
+                "type": "integer"
+              },
+              "row_count": {
+                "title": "Row Count",
+                "type": "integer"
+              },
+              "source_kind": {
+                "title": "Source Kind",
+                "type": "string"
+              },
+              "version": {
+                "title": "Version",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "source_kind",
+              "filename",
+              "row_count",
+              "matched_count",
+              "error_count",
+              "version",
+              "created_at"
+            ],
+            "title": "FunctionalImportSummaryRow",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "baseline_frozen_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Baseline Frozen At"
+          },
+          "baseline_mode": {
+            "title": "Baseline Mode",
+            "type": "string"
+          },
+          "blocking_issue_count": {
+            "title": "Blocking Issue Count",
+            "type": "integer"
+          },
+          "calendar_missing_days": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Calendar Missing Days",
+            "type": "array"
+          },
+          "calendar_ready": {
+            "title": "Calendar Ready",
+            "type": "boolean"
+          },
+          "can_manage": {
+            "title": "Can Manage",
+            "type": "boolean"
+          },
+          "cycle_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Cycle Id"
+          },
+          "fusion_generated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Fusion Generated At"
+          },
+          "fusion_row_count": {
+            "title": "Fusion Row Count",
+            "type": "integer"
+          },
+          "last_precheck_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Last Precheck At"
+          },
+          "latest_functional_import": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/FunctionalImportSummaryRow"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "latest_push": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/AttendancePushSummaryRow"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "pending_late_review_count": {
+            "title": "Pending Late Review Count",
+            "type": "integer"
+          },
+          "required_work_days": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Required Work Days"
+          },
+          "sealed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sealed At"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "warning_issue_count": {
+            "title": "Warning Issue Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "status",
+          "version",
+          "calendar_ready",
+          "calendar_missing_days",
+          "blocking_issue_count",
+          "warning_issue_count",
+          "baseline_mode",
+          "pending_late_review_count",
+          "fusion_row_count",
+          "can_manage"
+        ],
+        "title": "AttendanceCycleOverviewOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:attendance-fusion:write",
+      "title_zh": "生成当月双线考勤融合底表"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "attendance-fusion",
+        "seal"
+      ],
+      "command_id": "payroll.attendance-fusion.seal",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/attendance-fusion/seal",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_version": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Expected Version"
+          },
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "AttendanceCycleSealIn",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "AttendancePushSummaryRow": {
+            "properties": {
+              "created_at": {
+                "title": "Created At",
+                "type": "string"
+              },
+              "failure_reason": {
+                "title": "Failure Reason",
+                "type": "string"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "issue_count": {
+                "title": "Issue Count",
+                "type": "integer"
+              },
+              "push_kind": {
+                "title": "Push Kind",
+                "type": "string"
+              },
+              "recipient_count": {
+                "title": "Recipient Count",
+                "type": "integer"
+              },
+              "status": {
+                "title": "Status",
+                "type": "string"
+              },
+              "target_role_name": {
+                "title": "Target Role Name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "push_kind",
+              "target_role_name",
+              "recipient_count",
+              "issue_count",
+              "status",
+              "failure_reason",
+              "created_at"
+            ],
+            "title": "AttendancePushSummaryRow",
+            "type": "object"
+          },
+          "FunctionalImportSummaryRow": {
+            "properties": {
+              "created_at": {
+                "title": "Created At",
+                "type": "string"
+              },
+              "error_count": {
+                "title": "Error Count",
+                "type": "integer"
+              },
+              "filename": {
+                "title": "Filename",
+                "type": "string"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "matched_count": {
+                "title": "Matched Count",
+                "type": "integer"
+              },
+              "row_count": {
+                "title": "Row Count",
+                "type": "integer"
+              },
+              "source_kind": {
+                "title": "Source Kind",
+                "type": "string"
+              },
+              "version": {
+                "title": "Version",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "source_kind",
+              "filename",
+              "row_count",
+              "matched_count",
+              "error_count",
+              "version",
+              "created_at"
+            ],
+            "title": "FunctionalImportSummaryRow",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "baseline_frozen_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Baseline Frozen At"
+          },
+          "baseline_mode": {
+            "title": "Baseline Mode",
+            "type": "string"
+          },
+          "blocking_issue_count": {
+            "title": "Blocking Issue Count",
+            "type": "integer"
+          },
+          "calendar_missing_days": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Calendar Missing Days",
+            "type": "array"
+          },
+          "calendar_ready": {
+            "title": "Calendar Ready",
+            "type": "boolean"
+          },
+          "can_manage": {
+            "title": "Can Manage",
+            "type": "boolean"
+          },
+          "cycle_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Cycle Id"
+          },
+          "fusion_generated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Fusion Generated At"
+          },
+          "fusion_row_count": {
+            "title": "Fusion Row Count",
+            "type": "integer"
+          },
+          "last_precheck_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Last Precheck At"
+          },
+          "latest_functional_import": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/FunctionalImportSummaryRow"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "latest_push": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/AttendancePushSummaryRow"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "pending_late_review_count": {
+            "title": "Pending Late Review Count",
+            "type": "integer"
+          },
+          "required_work_days": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Required Work Days"
+          },
+          "sealed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sealed At"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "warning_issue_count": {
+            "title": "Warning Issue Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "status",
+          "version",
+          "calendar_ready",
+          "calendar_missing_days",
+          "blocking_issue_count",
+          "warning_issue_count",
+          "baseline_mode",
+          "pending_late_review_count",
+          "fusion_row_count",
+          "can_manage"
+        ],
+        "title": "AttendanceCycleOverviewOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:attendance-fusion:write",
+      "title_zh": "8日封口确认当月双线考勤"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "attendance-fusion",
+        "export"
+      ],
+      "command_id": "payroll.attendance-fusion.export",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/attendance-fusion/export",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "AttendanceExportIn",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "audit_log_id": {
+            "title": "Audit Log Id",
+            "type": "integer"
+          },
+          "content_csv": {
+            "title": "Content Csv",
+            "type": "string"
+          },
+          "export_sha256": {
+            "title": "Export Sha256",
+            "type": "string"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "filename",
+          "content_csv",
+          "row_count",
+          "export_sha256",
+          "audit_log_id"
+        ],
+        "title": "AttendanceCsvExportOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:attendance-fusion:export",
+      "title_zh": "导出双线融合标准考勤底表"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "binary_spec": {
+        "file_field": "file",
+        "max_bytes": 10485760
+      },
+      "cli_path": [
+        "payroll",
+        "attendance-fusion",
+        "functional",
+        "resigned-import"
+      ],
+      "command_id": "payroll.attendance-fusion.functional.resigned-import",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/attendance-fusion/functional/resigned-import",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "File",
+            "type": "string"
+          },
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "file"
+        ],
+        "title": "FunctionalResignedImportUploadInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Actor Name"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "error_count": {
+            "title": "Error Count",
+            "type": "integer"
+          },
+          "errors": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "file_sha256": {
+            "title": "File Sha256",
+            "type": "string"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "matched_count": {
+            "title": "Matched Count",
+            "type": "integer"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "source_kind": {
+            "title": "Source Kind",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "month",
+          "source_kind",
+          "filename",
+          "file_sha256",
+          "row_count",
+          "matched_count",
+          "error_count",
+          "errors",
+          "version",
+          "note",
+          "created_at"
+        ],
+        "title": "FunctionalImportRowOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:attendance-fusion:write",
+      "title_zh": "上传补导历史离职人员飞书考勤表",
+      "transport": "multipart"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
         "hr",
         "recruitment-request",
         "options"
@@ -263209,8 +266820,8 @@
       "order": 30
     },
     {
-      "available_count": 38,
-      "command_count": 38,
+      "available_count": 54,
+      "command_count": 54,
       "domain": "payroll",
       "label": "职位成本与薪资",
       "not_enabled_count": 0,
@@ -265911,6 +269522,25 @@
     {
       "availability": "available",
       "commands": [
+        "payroll.attendance-fusion.baseline.diff",
+        "payroll.attendance-fusion.functional.imports",
+        "payroll.attendance-fusion.overview",
+        "payroll.attendance-fusion.precheck.issues",
+        "payroll.attendance-fusion.rows.detail",
+        "payroll.attendance-fusion.rows.list"
+      ],
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_label": "职位成本与薪资",
+      "group": "payroll",
+      "group_label": "职位成本与薪资",
+      "label": "读取双线考勤预检异常、核对差异、补导记录与融合底表（受限）",
+      "risk": "read",
+      "scope": "payroll:attendance-fusion:read"
+    },
+    {
+      "availability": "available",
+      "commands": [
         "payroll.sensitive-audit.list"
       ],
       "confirmation_mode": "none",
@@ -266003,6 +269633,42 @@
       "label": "读取个人薪资档案、版本历史、成本定级与特殊方案（受限）",
       "risk": "read",
       "scope": "payroll:profile:read"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "payroll.attendance-fusion.export"
+      ],
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_label": "职位成本与薪资",
+      "group": "payroll",
+      "group_label": "职位成本与薪资",
+      "label": "导出双线融合标准考勤底表并写入审计日志",
+      "risk": "write",
+      "scope": "payroll:attendance-fusion:export"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "payroll.attendance-fusion.baseline.freeze",
+        "payroll.attendance-fusion.build",
+        "payroll.attendance-fusion.functional.reread",
+        "payroll.attendance-fusion.functional.resigned-import",
+        "payroll.attendance-fusion.precheck.push",
+        "payroll.attendance-fusion.precheck.resolve",
+        "payroll.attendance-fusion.precheck.run",
+        "payroll.attendance-fusion.seal",
+        "payroll.attendance-fusion.verification.export"
+      ],
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_label": "职位成本与薪资",
+      "group": "payroll",
+      "group_label": "职位成本与薪资",
+      "label": "执行双线考勤新版8条预检、推送异常、冻结基线、离职补导与融合封口",
+      "risk": "write",
+      "scope": "payroll:attendance-fusion:write"
     },
     {
       "availability": "available",

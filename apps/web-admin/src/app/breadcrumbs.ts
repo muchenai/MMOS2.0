@@ -37,7 +37,12 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
   const currentLabel = labels.get(currentPath) ?? labels.get(rawPath);
   if (currentPath === '/company-calendar' && currentLabel) return [root, { label: '组织管理' }, { label: currentLabel }];
   if (currentPath === '/position-costs' && currentLabel) return [root, { label: '财务' }, { label: currentLabel }];
-  if ((currentPath === '/payroll/entities' || currentPath === '/payroll/profiles') && currentLabel) {
+  if (
+    (currentPath === '/payroll/entities' ||
+      currentPath === '/payroll/profiles' ||
+      currentPath === '/payroll/attendance-fusion') &&
+    currentLabel
+  ) {
     return [root, { label: '薪资管理' }, { label: currentLabel }];
   }
   const canonicalApproval = canonicalApprovalPath(currentPath);

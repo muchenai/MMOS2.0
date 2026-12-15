@@ -301,6 +301,12 @@ MENU_PAGES = (
         entry=(("payroll.view_salary_profiles",),),
     ),
     MenuPage(
+        "payroll_attendance_fusion",
+        ("薪资管理", "双线考勤预检与融合"),
+        "/payroll/attendance-fusion",
+        entry=(("payroll.view_attendance_fusion",),),
+    ),
+    MenuPage(
         "finance_module",
         ("财务", "财务模块入口"),
         None,
@@ -407,6 +413,7 @@ OBJECT_PLACEMENTS = {
     "salary_profile": Placement("payroll_profiles", also=("people",)),
     "payroll_bank_card": Placement("payroll_profiles", "发薪卡变更", ("people",)),
     "special_cost_plan": Placement("payroll_profiles", "特殊成本方案"),
+    "attendance_fusion": Placement("payroll_attendance_fusion"),
     "project": Placement("projects"),
     "project_approval": Placement("project_settings", "项目审批"),
     "project_company": Placement("projects", f"{PROJECT_DETAIL} · 基础资料"),
