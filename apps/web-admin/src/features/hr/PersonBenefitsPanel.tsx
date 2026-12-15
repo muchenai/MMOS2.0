@@ -1,8 +1,16 @@
+import { useEffect, useState, type ReactNode } from 'react';
 import { PersonnelAttachmentLink } from './PersonnelAttachmentLink';
-import { Button, Descriptions, Space, Tag, Typography } from 'antd';
-import type { ReactNode } from 'react';
+import { Alert, Button, Descriptions, Space, Tag, Typography } from 'antd';
 import type { Schema } from '../projects/api';
 import { personnelSourceValue } from './personnelSourceValues';
+import { payrollApi, type PayrollPersonProfileSummaryOut } from '../payroll/api';
+import { PayrollCardSwitchModal } from '../payroll/PayrollCardSwitchModal';
+import {
+  COST_SOURCE_LABELS,
+  SALARY_LINE_LABELS,
+  TAX_TYPE_LABELS,
+  formatPayItem,
+} from '../payroll/presentation';
 
 const bankFields = [
   ['bank_name', '银行名称'], ['account_number', '银行卡号'], ['branch_name', '开户行信息'], ['attachment', '银行卡附件'],
@@ -28,6 +36,7 @@ type BankAccountView = {
   attachment_url?: string | null;
   source?: string | null;
   state?: string | null;
+  is_payroll_card?: boolean;
   reason?: string | null;
   source_records?: string[];
   source_details?: Schema['PersonBankAccountView']['source_details'];
@@ -94,32 +103,237 @@ function bankDescriptions(account: BankAccountView) {
   </>;
 }
 
-export function PersonBankPanel({ data }: { data?: Schema['PersonBenefits'] | null }) {
-  const accounts: BankAccountView[] = data?.bank_accounts?.length ? data.bank_accounts : [data?.bank ?? {}];
-  return <Space orientation="vertical" size={16} style={{ width: '100%' }}>
-    {accounts.map((account, index) => <section className="person-benefits__bank-account" key={account.account_id ?? index}>
-      <Typography.Text type="secondary">资料来源：{account.source ?? '待接入'}</Typography.Text>
-      {bankDescriptions(account)}
-      {account.reason && <Typography.Text type="warning">{account.reason}</Typography.Text>}
-    </section>)}
-  </Space>;
+export function PersonBankPanel({
+  data,
+  personId,
+  personName,
+  canChangePayrollCard = false,
+  onCardSwitched,
+}: {
+  data?: Schema['PersonBenefits'] | null;
+  personId?: number;
+  personName?: string;
+  canChangePayrollCard?: boolean;
+  onCardSwitched?: () => void;
+}) {
+  const [switchOpen, setSwitchOpen] = useState(false);
+  const [payrollCardsState, setPayrollCardsState] = useState<{ personId: number; cards: BankAccountView[] } | null>(null);
+  const [refreshTick, setRefreshTick] = useState(0);
+
+  const hasHrAccounts = Boolean(data?.bank_accounts?.length);
+  const shouldFetchPayrollCards = canChangePayrollCard && personId != null && !hasHrAccounts;
+
+  useEffect(() => {
+    if (!shouldFetchPayrollCards || personId == null) return;
+    const controller = new AbortController();
+    payrollApi.bankCards(personId, controller.signal)
+      .then(res => {
+        setPayrollCardsState({
+          personId,
+          cards: res.cards.map(card => ({
+            account_id: card.account_id,
+            bank_name: card.bank_name,
+            account_number: card.account_number_masked,
+            branch_name: card.branch_name,
+            attachment: '待接入',
+            attachment_url: null,
+            source: '结构化银行资料',
+            state: card.state,
+            is_payroll_card: card.is_payroll_card,
+            reason: null,
+            source_records: [],
+            source_details: [],
+          })),
+        });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setPayrollCardsState({ personId, cards: [] });
+      });
+    return () => controller.abort();
+  }, [shouldFetchPayrollCards, personId, refreshTick]);
+
+  const fetchedCards = shouldFetchPayrollCards && payrollCardsState?.personId === personId
+    ? payrollCardsState.cards
+    : [];
+  const accounts: BankAccountView[] = hasHrAccounts
+    ? (data?.bank_accounts ?? [])
+    : fetchedCards.length > 0
+      ? fetchedCards
+      : [data?.bank ?? {}];
+  const sortedAccounts = [...accounts].sort((a, b) => Number(Boolean(b.is_payroll_card)) - Number(Boolean(a.is_payroll_card)));
+  return <>
+    <Space orientation="vertical" size={16} style={{ width: '100%' }}>
+      {canChangePayrollCard && personId != null && (
+        <Space style={{ width: '100%', justifyContent: 'space-between' }}>
+          <Typography.Text type="secondary">
+            员工最多仅有一张唯一当前发薪卡（自动初始化按招商银行优先）。
+          </Typography.Text>
+          <Button type="primary" size="small" onClick={() => setSwitchOpen(true)}>
+            变更发薪卡
+          </Button>
+        </Space>
+      )}
+      {sortedAccounts.map((account, index) => <section className="person-benefits__bank-account" key={account.account_id ?? index}>
+        <Space size={8} style={{ marginBottom: 6 }}>
+          <Typography.Text type="secondary">资料来源：{account.source ?? '待接入'}</Typography.Text>
+          {account.is_payroll_card && <Tag color="blue">当前发薪卡</Tag>}
+        </Space>
+        {bankDescriptions(account)}
+        {account.reason && <Typography.Text type="warning">{account.reason}</Typography.Text>}
+      </section>)}
+    </Space>
+    {canChangePayrollCard && personId != null && (
+      <PayrollCardSwitchModal
+        open={switchOpen}
+        personId={personId}
+        personName={personName}
+        cards={sortedAccounts}
+        entrypoint="PERSON_BANK_TAB"
+        onClose={() => setSwitchOpen(false)}
+        onSwitched={() => {
+          setRefreshTick(value => value + 1);
+          onCardSwitched?.();
+        }}
+      />
+    )}
+  </>;
 }
 
-export function PersonBenefitsPanel({ data, source }: {
+export function PersonBenefitsPanel({
+  data,
+  source,
+  personId,
+  canViewPayrollProfile = false,
+  navigate,
+}: {
   data?: Schema['PersonBenefits'] | null;
   source?: Schema['PersonFeishuSource'] | null;
+  personId?: number;
+  canViewPayrollProfile?: boolean;
+  navigate?: (path: string) => void;
 }) {
+  const [payrollSummary, setPayrollSummary] = useState<PayrollPersonProfileSummaryOut | null>(null);
+
+  useEffect(() => {
+    if (!canViewPayrollProfile || personId == null) return;
+    const controller = new AbortController();
+    payrollApi.profileSummary(personId, controller.signal)
+      .then(res => setPayrollSummary(res))
+      .catch(() => setPayrollSummary(null));
+    return () => controller.abort();
+  }, [canViewPayrollProfile, personId]);
+
   const hasSource = source?.state === 'AVAILABLE' || source?.state === 'STALE';
-  const empty = hasSource ? '暂无资料' : '待接入或待核对';
+  const empty = '暂无资料';
+  const activeSummary = canViewPayrollProfile && payrollSummary?.person_id === personId ? payrollSummary : null;
+  const authoritative = activeSummary?.authorized && activeSummary.has_profile ? activeSummary.summary : null;
+
   return <Space orientation="vertical" size={16} style={{ width: '100%' }}>
-    <Typography.Text type="secondary">资料来源：{hasSource ? '飞书人员主库' : data?.benefits?.source ?? empty}</Typography.Text>
-    {source?.state === 'STALE' && <Tag color="orange">沿用最近成功的飞书资料</Tag>}
-    {benefitSections.map(({ title, fields }) => <Descriptions key={title} title={title} bordered column={{ xs: 1, sm: 2, lg: 3 }}
-      styles={{ label: { whiteSpace: 'nowrap' } }}
-      items={fields.map(([key, label, sourceLabel]) => {
-        const localValue = data?.benefits?.[key];
-        const value = (localValue === '待接入或待核对' ? undefined : localValue) ?? personnelSourceValue(source, sourceLabel);
-        return { key, label, children: valueWithState(value, Boolean(value), empty) };
-      })} />)}
+    {canViewPayrollProfile ? (
+      authoritative ? (
+        <Descriptions
+          title={
+            <Space>
+              <span>权威个人薪资档案</span>
+              <Tag color="green">闭环一权威底座</Tag>
+              {navigate && (
+                <Button type="link" size="small" onClick={() => navigate('/payroll/profiles')}>
+                  前往个人薪资档案
+                </Button>
+              )}
+            </Space>
+          }
+          bordered
+          column={{ xs: 1, sm: 2, lg: 3 }}
+          styles={{ label: { whiteSpace: 'nowrap' } }}
+          items={[
+            {
+              key: 'entity',
+              label: '发薪/报税主体',
+              children: (
+                <Space size={4}>
+                  <span>{authoritative.payroll_entity_name}</span>
+                  {!authoritative.payroll_entity_enabled && <Tag>历史主体已停用</Tag>}
+                </Space>
+              ),
+            },
+            {
+              key: 'line',
+              label: '薪资线路',
+              children: <Tag color="blue">{SALARY_LINE_LABELS[authoritative.salary_line] ?? authoritative.salary_line}</Tag>,
+            },
+            {
+              key: 'tax',
+              label: '报税类型',
+              children: TAX_TYPE_LABELS[authoritative.tax_type] ?? authoritative.tax_type,
+            },
+            { key: 'p', label: '基础底薪（P）', children: formatPayItem(authoritative.p_amount, authoritative.p_unit) },
+            { key: 'a', label: '能力补贴（A）', children: formatPayItem(authoritative.a_amount, authoritative.a_unit) },
+            { key: 'm', label: '管理补贴（M）', children: formatPayItem(authoritative.m_amount, authoritative.m_unit) },
+            {
+              key: 'probation',
+              label: '试用期与预计转正',
+              children: authoritative.is_probation
+                ? `试用中（${(Number(authoritative.probation_ratio) * 100).toFixed(0)}%，预计转正 ${authoritative.probation_end_date ?? '未设'}）`
+                : '非试用 / 已转正',
+            },
+            {
+              key: 'retention',
+              label: '稳岗补贴',
+              children: authoritative.retention_subsidy_active
+                ? <Tag color="green">生效中（{authoritative.retention_subsidy_amount} 元/月）</Tag>
+                : '未生效',
+            },
+            {
+              key: 'cost',
+              label: '生效成本标签',
+              children: (
+                <Space size={4}>
+                  <Tag color={authoritative.cost_source_mode === 'SPECIAL_PLAN' ? 'purple' : 'cyan'}>
+                    {authoritative.effective_cost_label || '未定级'}
+                  </Tag>
+                  <Typography.Text type="secondary">
+                    {COST_SOURCE_LABELS[authoritative.cost_source_mode] ?? ''}
+                  </Typography.Text>
+                </Space>
+              ),
+            },
+          ]}
+        />
+      ) : (
+        <Alert
+          type="info"
+          showIcon
+          title="尚未建立权威个人薪资档案"
+          description="请前往「薪资管理 → 个人薪资档案」完成建档后在此同步展示。"
+          action={navigate && <Button size="small" onClick={() => navigate('/payroll/profiles')}>前往建档</Button>}
+        />
+      )
+    ) : (
+      <Alert
+        type="info"
+        showIcon
+        title="未授予独立薪资档案权限，权威薪资标准与敏感金额已隐藏。"
+      />
+    )}
+
+    {data?.benefits && (
+      <>
+        <Typography.Text type="secondary">资料来源：{hasSource ? '飞书人员主库' : '历史保障参考'}</Typography.Text>
+        {source?.state === 'STALE' && <Tag color="orange">沿用最近成功的飞书资料</Tag>}
+        {benefitSections.map(({ title, fields }) => {
+          if (title === '薪资档案' && authoritative) return null;
+          return (
+            <Descriptions key={title} title={title} bordered column={{ xs: 1, sm: 2, lg: 3 }}
+              styles={{ label: { whiteSpace: 'nowrap' } }}
+              items={fields.map(([key, label, sourceLabel]) => {
+                const localValue = data?.benefits?.[key];
+                const value = (localValue === '待接入或待核对' ? undefined : localValue) ?? personnelSourceValue(source, sourceLabel);
+                return { key, label, children: valueWithState(value, Boolean(value), empty) };
+              })} />
+          );
+        })}
+      </>
+    )}
   </Space>;
 }

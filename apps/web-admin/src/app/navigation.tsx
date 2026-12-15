@@ -14,6 +14,7 @@ import { financeApprovalSections, financeApprovalSectionPath } from "../features
 import { HR_APPROVAL_ROOT, type ApprovalDefinition } from '../features/hr/approvalSections';
 import { canViewOutputPersonTypes } from '../features/output-person-types/access';
 import { canOpenIncentiveSettings } from '../features/project-incentives/access';
+import { canViewPayrollEntities, canViewSalaryProfiles } from '../features/payroll/access';
 
 export interface NavigationContext {
   capabilities: Capabilities;
@@ -31,6 +32,7 @@ export function buildNavigation({
   const fundItems: NavigationItem[] = [];
   const billingItems: NavigationItem[] = [];
   const hrItems: NavigationItem[] = [];
+  const payrollItems: NavigationItem[] = [];
   const organizationItems: NavigationItem[] = [];
   const systemItems: NavigationItem[] = [
     { key: "/account", label: "我的账号" },
@@ -102,6 +104,8 @@ export function buildNavigation({
     label: '人事审批',
     children: approvalDefinitions?.length ? approvalDefinitions.map(item => ({ key: item.route, label: item.name })) : undefined,
   });
+  if (canViewPayrollEntities(capabilities)) payrollItems.push({ key: '/payroll/entities', label: '公司发薪主体' });
+  if (canViewSalaryProfiles(capabilities)) payrollItems.push({ key: '/payroll/profiles', label: '个人薪资档案' });
   if (can("organization.view_departments") || can("organization.view_positions") || can("organization.view_work_locations")) organizationItems.push({ key: "/organization", label: "组织与职位维护" });
   if (can("organization.manage_operating_calendar")) organizationItems.push({ key: "/company-calendar", label: "公司工作日历" });
   if (can('integration.view_sync') || can('integration.configure_hr_approvals')) hrItems.push({ key: "/directory-sync", label: "飞书同步中心" });
@@ -126,6 +130,9 @@ export function buildNavigation({
     ...(hrItems.length
       ? [{ key: "hr-management", label: "人事管理", children: hrItems }]
       : []),
+    ...(payrollItems.length
+      ? [{ key: "payroll-management", label: "薪资管理", children: payrollItems }]
+      : []),
     ...(financeItems.length
       ? [{ key: "finance-management", label: "财务", children: financeItems }]
       : []),
@@ -142,8 +149,11 @@ const navigationIcons = {
   "project-management": FolderOpenOutlined,
   "finance-management": WalletOutlined,
   "hr-management": TeamOutlined,
+  "payroll-management": WalletOutlined,
   "organization-management": ApartmentOutlined,
   "system-management": SettingOutlined,
+  "/payroll/entities": BankOutlined,
+  "/payroll/profiles": WalletOutlined,
   "/projects": FolderOpenOutlined,
   "/applications": FileDoneOutlined,
   "/trials": CheckSquareOutlined,

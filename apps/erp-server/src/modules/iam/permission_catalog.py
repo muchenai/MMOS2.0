@@ -731,6 +731,14 @@ def business_permission_dependencies(permission_code: str) -> tuple[str, ...]:
         return ("hr.view_people",)
     if permission_code == "payroll.maintain_cost_grade_rates":
         return ("payroll.view_position_costs",)
+    if permission_code == "payroll.manage_payroll_entities":
+        return ("payroll.view_payroll_entities",)
+    if permission_code in {
+        "payroll.manage_salary_profiles",
+        "payroll.manage_special_cost_plans",
+        "payroll.export_sensitive_payroll",
+    }:
+        return ("payroll.view_salary_profiles",)
     if permission_code == "annotation.view_project_cost_details":
         return ("annotation.view_operating_cost",)
     if permission_code in REFINED_DEPENDENCIES:
@@ -941,6 +949,29 @@ BUSINESS_CATALOG.update(
             "integrated",
         )
         for code, name, action in POSITION_COST_DEFINITIONS
+    }
+)
+
+# 薪资体系一期独立权限：与普通人事、项目经理、PA、PMO 权限彻底隔离，严禁自动扩展。
+PAYROLL_FOUNDATION_DEFINITIONS = (
+    ("view_payroll_entities", "查看公司发薪主体", "payroll_entity", "view"),
+    ("manage_payroll_entities", "维护公司发薪主体", "payroll_entity", "manage"),
+    ("view_salary_profiles", "查看个人薪资档案", "salary_profile", "view"),
+    ("manage_salary_profiles", "维护个人薪资档案", "salary_profile", "manage"),
+    ("change_payroll_bank_card", "变更员工发薪卡", "payroll_bank_card", "change"),
+    ("manage_special_cost_plans", "维护特殊成本方案", "special_cost_plan", "manage"),
+    ("export_sensitive_payroll", "查看与导出薪资敏感明文", "salary_profile", "export_sensitive"),
+)
+BUSINESS_CATALOG.update(
+    {
+        "payroll." + code: PermissionDefinition(
+            name,
+            obj,
+            action,
+            ("all",),
+            "integrated",
+        )
+        for code, name, obj, action in PAYROLL_FOUNDATION_DEFINITIONS
     }
 )
 

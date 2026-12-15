@@ -1816,3 +1816,64 @@ BUSINESS_FIELDS["part_time_identity"] = {"version", "subject_id", "result"}
 BUSINESS_ACTIONS.update(
     {"part_time_identity.revealed", "part_time_identity.linked", "part_time_identity.matched"}
 )
+
+# 薪资体系一期非敏元数据登记：金额/银行卡号/身份证号严禁写入公共 BusinessOperation，
+# 仅允许记录对象标识、版本、状态、审计记录 ID 与导出指纹。
+BUSINESS_FIELDS["payroll_entity"] = {"code", "name", "is_enabled", "version", "change_id"}
+BUSINESS_FIELDS["payroll_profile"] = {
+    "person_id",
+    "version",
+    "version_id",
+    "change_type",
+    "status",
+    "salary_line",
+    "payroll_entity_id",
+    "cost_label",
+    "audit_log_id",
+}
+BUSINESS_FIELDS["payroll_bank_card"] = {
+    "person_id",
+    "from_account_id",
+    "to_account_id",
+    "entrypoint",
+    "change_log_id",
+    "audit_log_id",
+}
+BUSINESS_FIELDS["payroll_special_cost_plan"] = {
+    "person_id",
+    "plan_id",
+    "label",
+    "effective_from",
+    "effective_to",
+    "is_active",
+    "version",
+}
+BUSINESS_FIELDS["payroll_sensitive_access"] = {
+    "person_id",
+    "action",
+    "row_count",
+    "export_sha256",
+    "audit_log_id",
+}
+BUSINESS_ACTIONS.update(
+    {
+        "payroll_entity.created",
+        "payroll_entity.updated",
+        "payroll_entity.enabled",
+        "payroll_entity.disabled",
+        "payroll_profile.created",
+        "payroll_profile.version_created",
+        "payroll_profile.conflict_resolved",
+        "payroll_profile.line_segment_added",
+        "payroll_profile.retention_subsidy_updated",
+        "payroll_profile.identity_updated",
+        "payroll_bank_card.auto_initialized",
+        "payroll_bank_card.switched",
+        "payroll_special_cost_plan.created",
+        "payroll_special_cost_plan.updated",
+        "payroll_special_cost_plan.deactivated",
+        "payroll_cost_grade.recalculated",
+        "payroll_sensitive.revealed",
+        "payroll_sensitive.exported",
+    }
+)

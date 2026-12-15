@@ -108,6 +108,7 @@ from .use_cases.manager_sync import (
     validate_person_manager_for_project_transfer,
 )
 from .use_cases.monthly_cost_labels import (
+    apply_payroll_monthly_cost_label,
     current_monthly_cost_labels,
     import_monthly_cost_label,
     monthly_cost_label_import_batch,
@@ -120,7 +121,12 @@ from .use_cases.people import import_directory_people, require_people_admin, sav
 from .use_cases.people_dashboard import people_dashboard, people_dashboard_details
 from .use_cases.people_queries import historical_person_check, people_page, people_projection
 from .use_cases.person_bank_accounts import (
+    auto_initialize_person_payroll_bank_card,
+    is_cmb_bank_name,
     person_bank_accounts,
+    person_payroll_bank_cards,
+    reveal_person_payroll_bank_card_number,
+    switch_person_payroll_bank_card,
     sync_person_bank_account_from_intake,
 )
 from .use_cases.personnel_queries import (
@@ -1721,6 +1727,12 @@ __all__ += [
     "normalize_onboarding_employment_type",
     "require_people_admin",
     "resolve_contract_type",
+    "apply_payroll_monthly_cost_label",
+    "auto_initialize_person_payroll_bank_card",
+    "is_cmb_bank_name",
+    "person_payroll_bank_cards",
+    "reveal_person_payroll_bank_card_number",
+    "switch_person_payroll_bank_card",
     "sync_person_fields_from_verified_facts",
     "update_person_manager_for_project_transfer",
     "validate_person_manager_for_project_transfer",

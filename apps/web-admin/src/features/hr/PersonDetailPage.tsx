@@ -22,6 +22,7 @@ import { PersonIdentityPanel } from '../person-links/PersonIdentityPanel';
 import { PersonContractsPanel } from './PersonContractsPanel';
 import { PersonDossierPanel } from './PersonDossierPanel';
 import { PersonBankPanel, PersonBenefitsPanel } from './PersonBenefitsPanel';
+import { canChangePayrollBankCard, canViewSalaryProfiles } from '../payroll/access';
 import { PersonProjectsPanel } from './PersonProjectsPanel';
 import { PersonAttendancePanel, PersonFeishuSourcePanel, PersonRecruitmentPanel } from './PersonSourcePanels';
 import { HistoricalAssignments } from './HistoricalAssignments';
@@ -97,6 +98,8 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
   const readSensitiveDossier = hasBusinessAccess(capabilities, 'hr.view_person_sensitive_profile');
   const readDossierAttachments = hasBusinessAccess(capabilities, 'hr.view_person_material_attachments');
   const readApprovalRecords = canReadApprovals(capabilities);
+  const canChangePayrollCard = canChangePayrollBankCard(capabilities);
+  const canViewPayrollProfile = canViewSalaryProfiles(capabilities);
   const [viewState, setViewState] = usePersistedEntityState<PersonDetailViewState>(
     'detail.person',
     id,
@@ -120,8 +123,28 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
     { key: 'dossier', label: '人员档案', children: row && <PersonDossierPanel dossier={dossier} source={source}
       canViewSensitive={readSensitiveDossier} canViewAttachments={readDossierAttachments} navigate={navigate} /> },
     ...(row && hasBusinessAccess(capabilities, 'annotation.view_project') ? [{ key: 'projects', label: '项目关联', children: <PersonProjectsPanel projects={row.projects ?? []} /> }] : []),
-    ...(row?.benefits?.bank_accounts != null ? [{ key: 'bank', label: '银行资料', children: <PersonBankPanel data={row.benefits} /> }] : []),
-    ...(row?.benefits?.benefits != null ? [{ key: 'benefits', label: '薪资与保障', children: <PersonBenefitsPanel data={row.benefits} source={source} /> }] : []),
+    ...(row && (row.benefits?.bank_accounts != null || canChangePayrollCard) ? [{
+      key: 'bank',
+      label: '银行资料',
+      children: <PersonBankPanel
+        data={row.benefits}
+        personId={id}
+        personName={row.name}
+        canChangePayrollCard={canChangePayrollCard}
+        onCardSwitched={state.reload}
+      />,
+    }] : []),
+    ...(row && (row.benefits?.benefits != null || canViewPayrollProfile) ? [{
+      key: 'benefits',
+      label: '薪资与保障',
+      children: <PersonBenefitsPanel
+        data={row.benefits}
+        source={source}
+        personId={id}
+        canViewPayrollProfile={canViewPayrollProfile}
+        navigate={navigate}
+      />,
+    }] : []),
     ...(hasBusinessAccess(capabilities, 'hr.edit_person') && hasBusinessAccess(capabilities, 'organization.view_work_locations') ? [{ key: 'onboarding-location', label: '入职地点', children: <OnboardingLocationPanel key={id} personId={id} onApplied={state.reload} navigate={navigate} /> }] : []),
     ...(history ? [{ key: 'assignments', label: '任职记录', children: <>
       <AssignmentHistory key={row?.assignment_version} personId={id} navigate={navigate} />

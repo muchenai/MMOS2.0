@@ -45,6 +45,10 @@ RESTRICTED_READ_SCOPES = frozenset(
         "integration:finance-approval:attachment:read",
         "integration:project-incentive:attachment:read",
         "iam:authorization:preview",
+        "payroll:entity:read",
+        "payroll:profile:read",
+        "payroll:bank-card:read",
+        "payroll:audit:read",
     }
 )
 

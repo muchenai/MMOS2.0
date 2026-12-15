@@ -151,7 +151,7 @@ const bankFile = '/api/v1/hr/onboarding-materials/12/attachments/bank_file/';
 const personWithBenefits = {
   ...person,
   benefits: {
-    bank_accounts: [{ account_id: 5, bank_name: '招商银行', account_number: '******1234', branch_name: '测试支行', attachment: '已提交', attachment_url: bankFile, source: '入职资料', state: 'VERIFIED', reason: null, source_records: ['intake:12'], source_details: [] }],
+    bank_accounts: [{ account_id: 5, bank_name: '招商银行', account_number: '******1234', branch_name: '测试支行', attachment: '已提交', attachment_url: bankFile, source: '入职资料', state: 'VERIFIED', is_payroll_card: true, reason: null, source_records: ['intake:12'], source_details: [] }],
     benefits: { source: '待接入或待核对', salary: '待接入或待核对' },
   },
   feishu_source: { state: 'AVAILABLE', source: 'FEISHU_PERSONNEL_MASTER', mapped_field_count: 4, fields: [

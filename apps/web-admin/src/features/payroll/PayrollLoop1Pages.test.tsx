@@ -1,0 +1,327 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AppRoutes } from '../../app/AppRoutes';
+import { buildNavigation } from '../../app/navigation';
+import type { Capabilities } from '../projects/api';
+import { PersonBankPanel, PersonBenefitsPanel } from '../hr/PersonBenefitsPanel';
+import { PayrollEntitiesPage } from './PayrollEntitiesPage';
+import { PayrollProfilesPage } from './PayrollProfilesPage';
+
+const get = vi.fn();
+const post = vi.fn();
+const put = vi.fn();
+
+vi.mock('../../shared/api/client', () => ({
+  erpApi: {
+    GET: (...args: unknown[]) => get(...args),
+    POST: (...args: unknown[]) => post(...args),
+    PUT: (...args: unknown[]) => put(...args),
+  },
+}));
+
+function ok<T>(data: T) {
+  return { data, error: undefined, response: new Response(null, { status: 200 }) };
+}
+
+const baseCapabilities: Capabilities = {
+  permissions_mode: 'GRANULAR',
+  can_view_projects: true,
+  can_manage_project_signing: false,
+  view_permission_management: false,
+  manage_permission_management: false,
+  operations: {
+    'hr.view_people': true,
+    'annotation.view_project': true,
+  },
+} as unknown as Capabilities;
+
+const payrollCapabilities: Capabilities = {
+  ...baseCapabilities,
+  operations: {
+    ...baseCapabilities.operations,
+    'payroll.view_payroll_entities': true,
+    'payroll.manage_payroll_entities': true,
+    'payroll.view_salary_profiles': true,
+    'payroll.manage_salary_profiles': true,
+    'payroll.change_payroll_bank_card': true,
+    'payroll.manage_special_cost_plans': true,
+    'payroll.export_sensitive_payroll': true,
+  },
+};
+
+const sessionUser = { id: 1, username: 'test-user', display_name: '测试员' } as never;
+
+describe('Payroll Phase 1 Loop 1 Frontend', () => {
+  beforeEach(() => {
+    get.mockReset();
+    post.mockReset();
+    put.mockReset();
+  });
+
+  it('hides payroll menu and blocks routes before mount for ordinary HR/PM without payroll permissions', () => {
+    const nav = buildNavigation({ capabilities: baseCapabilities, canReadAudit: false });
+    expect(nav.some(item => item.key === 'payroll-management')).toBe(false);
+
+    render(
+      <AppRoutes
+        path="/payroll/profiles"
+        user={sessionUser}
+        capabilities={baseCapabilities}
+        capabilitiesFailed={false}
+        canReadAudit={false}
+        navigate={vi.fn()}
+      />,
+    );
+    expect(get).not.toHaveBeenCalled();
+    expect(screen.getByText(/无权|没有权限|禁止/)).toBeInTheDocument();
+  });
+
+  it('exposes 薪资管理 menu items when independent payroll permissions are granted', () => {
+    const nav = buildNavigation({ capabilities: payrollCapabilities, canReadAudit: false });
+    const group = nav.find(item => item.key === 'payroll-management');
+    expect(group?.label).toBe('薪资管理');
+    expect(group?.children?.map(c => c.key)).toEqual(['/payroll/entities', '/payroll/profiles']);
+  });
+
+  it('renders dynamic company payroll entities including disabled historical entities', async () => {
+    get.mockResolvedValueOnce(
+      ok({
+        can_manage: true,
+        total: 3,
+        items: [
+          { id: 1, code: 'MUCHEN', name: '沐晨', taxpayer_id: '915101000001', region_note: '成都主发', is_enabled: true, version: 1, profile_count: 12, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z', updated_by_name: '财务甲' },
+          { id: 2, code: 'CHENGCHEN', name: '橙晨', taxpayer_id: '915101000002', region_note: '重庆发薪', is_enabled: true, version: 1, profile_count: 5, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z', updated_by_name: '财务甲' },
+          { id: 3, code: 'OLD_CO', name: '历史停用主体', taxpayer_id: '', region_note: '', is_enabled: false, version: 2, profile_count: 1, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-02T00:00:00Z', updated_by_name: '财务甲' },
+        ],
+      }),
+    );
+
+    render(<PayrollEntitiesPage />);
+    expect(await screen.findByText('沐晨')).toBeInTheDocument();
+    expect(screen.getByText('橙晨')).toBeInTheDocument();
+    expect(screen.getByText('历史停用主体')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '新增发薪主体' })).toBeInTheDocument();
+  });
+
+  it('renders mixed-unit salary profiles with masked bank card and ID number', async () => {
+    get.mockImplementation((path: string) => {
+      if (path === '/api/v1/payroll/entities/options') {
+        return Promise.resolve(ok({ items: [{ id: 1, code: 'MUCHEN', name: '沐晨', taxpayer_id: '', region_note: '', is_enabled: true }] }));
+      }
+      if (path === '/api/v1/payroll/cost-grade-catalog') {
+        return Promise.resolve(ok({ items: [{ label: '线下实习生', daily_rate: '150.00', reference_salary_lower: null, reference_salary_upper: null, description: '线下实习生', is_grade_band: false }] }));
+      }
+      return Promise.resolve(
+        ok({
+          can_manage: true,
+          can_change_bank_card: true,
+          can_manage_special_cost: true,
+          can_export_sensitive: true,
+          total: 1,
+          offset: 0,
+          limit: 20,
+          items: [
+            {
+              id: 10,
+              person_id: 101,
+              employee_no: 'MCE00901',
+              person_name: '陈实',
+              employment_status: 'EMPLOYED',
+              employment_type: 'INTERN',
+              department_name: '交付部',
+              position_name: '标注实习生',
+              payroll_entity_id: 1,
+              payroll_entity_name: '沐晨',
+              payroll_entity_enabled: true,
+              tax_type: 'INTERN_STIPEND',
+              salary_line: 'PROJECT',
+              position_grade: '实习生',
+              is_probation: false,
+              probation_ratio: '0.8000',
+              probation_end_date: null,
+              p_amount: '100.00',
+              p_unit: 'DAILY',
+              a_amount: '0.00',
+              a_unit: 'MONTHLY',
+              m_amount: '500.00',
+              m_unit: 'MONTHLY',
+              retention_subsidy_active: false,
+              retention_subsidy_amount: '500.00',
+              current_cost_label: '线下实习生',
+              effective_cost_label: '魔鬼训练营第1月',
+              cost_source_mode: 'SPECIAL_PLAN',
+              payroll_card_summary: '招商银行 尾号5678',
+              id_number_masked: '510104********1234',
+              has_conflict: true,
+              version: 2,
+              updated_at: '2026-12-10T02:00:00Z',
+            },
+          ],
+        }),
+      );
+    });
+
+    render(<PayrollProfilesPage />);
+    expect(await screen.findByText('陈实')).toBeInTheDocument();
+    expect(screen.getByText('底薪 100.00 元/天 + 管理 500.00 元/月')).toBeInTheDocument();
+    expect(screen.getByText('魔鬼训练营第1月')).toBeInTheDocument();
+    expect(screen.getByText('招商银行 尾号5678')).toBeInTheDocument();
+    expect(screen.getByText('510104********1234')).toBeInTheDocument();
+    expect(screen.getByText('冲突')).toBeInTheDocument();
+  });
+
+  it('highlights current payroll card and exposes switch action in PersonBankPanel, and loads Loop 1 authoritative summary in PersonBenefitsPanel', async () => {
+    get.mockResolvedValueOnce(
+      ok({
+        authorized: true,
+        has_profile: true,
+        person_id: 7,
+        summary: {
+          profile_id: 22,
+          payroll_entity_name: '橙晨',
+          payroll_entity_enabled: true,
+          tax_type: 'WAGES_SALARIES',
+          salary_line: 'FUNCTIONAL',
+          position_grade: 'PM',
+          default_performance_plan: 'PM绩效',
+          is_probation: false,
+          probation_ratio: '1.0000',
+          probation_end_date: null,
+          p_amount: '12000.00',
+          p_unit: 'MONTHLY',
+          a_amount: '1000.00',
+          a_unit: 'MONTHLY',
+          m_amount: '500.00',
+          m_unit: 'MONTHLY',
+          pm_guaranteed_performance: '2000.00',
+          pm_guaranteed_until: '2027-06-30',
+          retention_subsidy_active: true,
+          retention_subsidy_amount: '500.00',
+          effective_cost_label: 'PM',
+          standard_cost_label: 'PM',
+          cost_source_mode: 'AUTO_STANDARD',
+          effective_from: '2026-12-01',
+        },
+      }),
+    );
+
+    const { rerender } = render(
+      <PersonBankPanel
+        personId={7}
+        personName="孙定"
+        canChangePayrollCard
+        data={{
+          bank_accounts: [
+            {
+              account_id: 11,
+              bank_name: '招商银行',
+              account_number: '************5678',
+              branch_name: '高新支行',
+              source: '结构化银行资料',
+              state: 'VERIFIED',
+              is_payroll_card: true,
+              source_records: [],
+              source_details: [],
+            },
+          ],
+        }}
+      />,
+    );
+    expect(screen.getByText('当前发薪卡')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '变更发薪卡' }));
+    expect(await screen.findByText('变更唯一当前发薪卡 · 孙定')).toBeInTheDocument();
+
+    rerender(
+      <PersonBenefitsPanel
+        personId={7}
+        canViewPayrollProfile
+        navigate={vi.fn()}
+      />,
+    );
+    await waitFor(() => expect(screen.getByText('权威个人薪资档案')).toBeInTheDocument());
+    expect(screen.getByText('橙晨')).toBeInTheDocument();
+    expect(screen.getByText('12,000.00 元/月')).toBeInTheDocument();
+  });
+
+  it('loads structured payroll bank cards via payroll API when finance user lacks HR bank summary permission', async () => {
+    get.mockResolvedValueOnce(
+      ok({
+        person_id: 9,
+        can_change: true,
+        current_card: {
+          account_id: 31,
+          bank_name: '招商银行',
+          branch_name: '天府支行',
+          account_number_masked: '************8888',
+          last4: '8888',
+          state: 'VERIFIED',
+          is_payroll_card: true,
+        },
+        cards: [
+          {
+            account_id: 31,
+            bank_name: '招商银行',
+            branch_name: '天府支行',
+            account_number_masked: '************8888',
+            last4: '8888',
+            state: 'VERIFIED',
+            is_payroll_card: true,
+          },
+        ],
+        change_logs: [],
+      }),
+    );
+
+    render(
+      <PersonBankPanel
+        personId={9}
+        personName="财务可见员工"
+        canChangePayrollCard
+        data={null}
+      />,
+    );
+
+    expect(await screen.findByText('当前发薪卡')).toBeInTheDocument();
+    expect(screen.getByText('************8888')).toBeInTheDocument();
+    expect(get).toHaveBeenCalledWith(
+      '/api/v1/payroll/profiles/{person_id}/bank-cards',
+      expect.objectContaining({ params: { path: { person_id: 9 } } }),
+    );
+  });
+
+  it('shows an explicit error alert in create modal when loading person options fails', async () => {
+    get.mockImplementation((path: string) => {
+      if (path === '/api/v1/payroll/entities/options') {
+        return Promise.resolve(ok({ items: [{ id: 1, code: 'MUCHEN', name: '沐晨', taxpayer_id: '915101000001', region_note: '', is_enabled: true }] }));
+      }
+      if (path === '/api/v1/payroll/cost-grade-catalog') {
+        return Promise.resolve(ok({ items: [] }));
+      }
+      if (path === '/api/v1/payroll/profiles/person-options') {
+        return Promise.resolve({
+          data: undefined,
+          error: { detail: '服务端校验失败' },
+          response: new Response(null, { status: 500 }),
+        });
+      }
+      return Promise.resolve(
+        ok({
+          can_manage: true,
+          can_change_bank_card: true,
+          can_manage_special_cost: true,
+          can_export_sensitive: true,
+          total: 0,
+          offset: 0,
+          limit: 20,
+          items: [],
+        }),
+      );
+    });
+
+    render(<PayrollProfilesPage />);
+    const createBtn = await screen.findByRole('button', { name: '新建薪资档案' });
+    fireEvent.click(createBtn);
+
+    expect(await screen.findByText(/加载可选员工失败/)).toBeInTheDocument();
+  });
+});

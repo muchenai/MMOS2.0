@@ -1,0 +1,33 @@
+import type { Capabilities } from '../projects/api';
+
+function hasOp(capabilities: Capabilities | null | undefined, code: string): boolean {
+  return capabilities?.operations?.[code] === true;
+}
+
+export function canViewPayrollEntities(capabilities: Capabilities | null | undefined): boolean {
+  return hasOp(capabilities, 'payroll.view_payroll_entities');
+}
+
+export function canManagePayrollEntities(capabilities: Capabilities | null | undefined): boolean {
+  return hasOp(capabilities, 'payroll.manage_payroll_entities');
+}
+
+export function canViewSalaryProfiles(capabilities: Capabilities | null | undefined): boolean {
+  return hasOp(capabilities, 'payroll.view_salary_profiles');
+}
+
+export function canManageSalaryProfiles(capabilities: Capabilities | null | undefined): boolean {
+  return hasOp(capabilities, 'payroll.manage_salary_profiles');
+}
+
+export function canChangePayrollBankCard(capabilities: Capabilities | null | undefined): boolean {
+  return hasOp(capabilities, 'payroll.change_payroll_bank_card');
+}
+
+export function canManageSpecialCostPlans(capabilities: Capabilities | null | undefined): boolean {
+  return hasOp(capabilities, 'payroll.manage_special_cost_plans');
+}
+
+export function canExportSensitivePayroll(capabilities: Capabilities | null | undefined): boolean {
+  return hasOp(capabilities, 'payroll.export_sensitive_payroll');
+}

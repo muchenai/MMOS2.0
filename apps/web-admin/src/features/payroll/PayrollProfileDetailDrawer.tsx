@@ -1,0 +1,1122 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ClampedCellText } from '@mmos/ui';
+import {
+  Alert,
+  Button,
+  DatePicker,
+  Descriptions,
+  Drawer,
+  Form,
+  Input,
+  InputNumber,
+  Modal,
+  Select,
+  Space,
+  Switch,
+  Table,
+  Tabs,
+  Tag,
+  Typography,
+  message,
+} from 'antd';
+import dayjs from 'dayjs';
+import { formatDateTime } from '../../shared/presentation/dateTime';
+import {
+  payrollApi,
+  type PayrollEntityOptionRow,
+  type PayrollProfileDetailOut,
+  type PayrollSensitiveAuditLogPageOut,
+  type PayrollSensitiveRevealOut,
+} from './api';
+import { PayrollCardSwitchModal } from './PayrollCardSwitchModal';
+import {
+  CARD_ENTRYPOINT_LABELS,
+  CHANGE_TYPE_LABELS,
+  COST_SOURCE_LABELS,
+  SALARY_LINE_LABELS,
+  SENSITIVE_AUDIT_ACTION_LABELS,
+  SPECIAL_PLAN_STATUS_META,
+  TAX_TYPE_LABELS,
+  VERSION_STATUS_META,
+  formatPamSummary,
+} from './presentation';
+
+interface PayrollProfileDetailDrawerProps {
+  personId: number | null;
+  entities: PayrollEntityOptionRow[];
+  onClose: () => void;
+  onChanged: () => void;
+}
+
+export function PayrollProfileDetailDrawer({
+  personId,
+  entities,
+  onClose,
+  onChanged,
+}: PayrollProfileDetailDrawerProps) {
+  const [rawDetail, setDetail] = useState<PayrollProfileDetailOut | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [asOf, setAsOf] = useState<string | undefined>(undefined);
+  const [activeTab, setActiveTab] = useState('versions');
+  const detail = personId !== null && rawDetail?.person_id === personId ? rawDetail : null;
+
+  // Version modal
+  const [versionModalOpen, setVersionModalOpen] = useState(false);
+  const [versionForm] = Form.useForm();
+  const [versionSubmitting, setVersionSubmitting] = useState(false);
+
+  // Conflict modal
+  const [conflictDate, setConflictDate] = useState<string | null>(null);
+  const [orderedVersionIds, setOrderedVersionIds] = useState<number[]>([]);
+  const [conflictReason, setConflictReason] = useState('');
+  const [conflictSubmitting, setConflictSubmitting] = useState(false);
+
+  // Line segment modal
+  const [segmentModalOpen, setSegmentModalOpen] = useState(false);
+  const [segmentForm] = Form.useForm();
+  const [segmentSubmitting, setSegmentSubmitting] = useState(false);
+
+  // Card switch modal
+  const [cardModalOpen, setCardModalOpen] = useState(false);
+
+  // Identity modal
+  const [identityModalOpen, setIdentityModalOpen] = useState(false);
+  const [identityForm] = Form.useForm();
+  const [identitySubmitting, setIdentitySubmitting] = useState(false);
+
+  // Special cost plan modal
+  const [specialModalOpen, setSpecialModalOpen] = useState(false);
+  const [specialForm] = Form.useForm();
+  const [specialSubmitting, setSpecialSubmitting] = useState(false);
+
+  // Plaintext reveal modal
+  const [revealModalOpen, setRevealModalOpen] = useState(false);
+  const [revealReason, setRevealReason] = useState('');
+  const [revealSubmitting, setRevealSubmitting] = useState(false);
+  const [revealed, setRevealed] = useState<PayrollSensitiveRevealOut | null>(null);
+
+  // Sensitive audit logs
+  const [auditLogs, setAuditLogs] = useState<PayrollSensitiveAuditLogPageOut['items']>([]);
+  const [auditLoading, setAuditLoading] = useState(false);
+
+  const loadDetail = useCallback(async (pid: number, queryAsOf?: string, signal?: AbortSignal) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await payrollApi.profileDetail(pid, queryAsOf, signal);
+      setDetail(data);
+    } catch (err) {
+      if (signal?.aborted) return;
+      setError(err instanceof Error ? err.message : '加载个人薪资档案失败');
+    } finally {
+      if (!signal?.aborted) setLoading(false);
+    }
+  }, []);
+
+  const loadAuditLogs = useCallback(async (pid: number, signal?: AbortSignal) => {
+    setAuditLoading(true);
+    try {
+      const res = await payrollApi.sensitiveAuditLogs({ person_id: pid, offset: 0, limit: 30 }, signal);
+      setAuditLogs(res.items);
+    } catch {
+      if (!signal?.aborted) setAuditLogs([]);
+    } finally {
+      if (!signal?.aborted) setAuditLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (personId === null) return;
+    const controller = new AbortController();
+    Promise.resolve().then(() => {
+      if (controller.signal.aborted) return;
+      setRevealed(null);
+      loadDetail(personId, asOf, controller.signal);
+      loadAuditLogs(personId, controller.signal);
+    });
+    return () => controller.abort();
+  }, [personId, asOf, loadDetail, loadAuditLogs]);
+
+  const conflictCandidates = useMemo(() => {
+    if (!detail || !conflictDate) return [];
+    return detail.versions.filter(
+      v => v.status === 'CONFLICT_PENDING' && v.conflict_group_date === conflictDate,
+    );
+  }, [detail, conflictDate]);
+
+  const entitySelectOptions = useMemo(() => {
+    const base = entities.map(e => ({ value: e.id, label: e.name }));
+    if (detail && !base.some(item => item.value === detail.payroll_entity_id)) {
+      base.unshift({
+        value: detail.payroll_entity_id,
+        label: `${detail.payroll_entity_name}${detail.payroll_entity_enabled ? '' : '（已停用）'}`,
+      });
+    }
+    return base;
+  }, [entities, detail]);
+
+  function openVersionModal() {
+    if (!detail) return;
+    const latest = detail.as_of_version ?? detail.versions[0];
+    versionForm.setFieldsValue({
+      effective_from: dayjs(),
+      change_type: 'PROMOTION',
+      payroll_entity_id: detail.payroll_entity_id,
+      tax_type: detail.tax_type,
+      salary_line: detail.salary_line,
+      p_amount: latest ? Number(latest.p_amount) : 0,
+      p_unit: latest?.p_unit ?? 'MONTHLY',
+      a_amount: latest ? Number(latest.a_amount) : 0,
+      a_unit: latest?.a_unit ?? 'MONTHLY',
+      m_amount: latest ? Number(latest.m_amount) : 0,
+      m_unit: latest?.m_unit ?? 'MONTHLY',
+      is_probation: detail.is_probation,
+      probation_ratio: Number(detail.probation_ratio || '0.8'),
+      probation_months: detail.probation_months ?? undefined,
+      probation_end_date: detail.probation_end_date ? dayjs(detail.probation_end_date) : null,
+      intern_probation_offset_days: 0,
+      position_grade: detail.position_grade,
+      default_performance_plan: detail.default_performance_plan,
+      pm_guaranteed_performance: detail.pm_guaranteed_performance != null ? Number(detail.pm_guaranteed_performance) : undefined,
+      pm_guaranteed_until: detail.pm_guaranteed_until ? dayjs(detail.pm_guaranteed_until) : null,
+      approval_ref: '',
+      reason: '',
+    });
+    setVersionModalOpen(true);
+  }
+
+  async function handleCreateVersion() {
+    if (!detail) return;
+    try {
+      const v = await versionForm.validateFields();
+      setVersionSubmitting(true);
+      const updated = await payrollApi.createProfileVersion(detail.person_id, {
+        effective_from: v.effective_from.format('YYYY-MM-DD'),
+        change_type: v.change_type,
+        expected_version: detail.version,
+        payroll_entity_id: v.payroll_entity_id,
+        tax_type: v.tax_type,
+        salary_line: v.salary_line,
+        p_amount: Number(v.p_amount ?? 0).toFixed(2),
+        p_unit: v.p_unit,
+        a_amount: Number(v.a_amount ?? 0).toFixed(2),
+        a_unit: v.a_unit,
+        m_amount: Number(v.m_amount ?? 0).toFixed(2),
+        m_unit: v.m_unit,
+        is_probation: Boolean(v.is_probation),
+        probation_ratio: Number(v.probation_ratio ?? 0.8).toFixed(4),
+        probation_months: v.probation_months != null ? Number(v.probation_months) : null,
+        probation_end_date: v.probation_end_date ? v.probation_end_date.format('YYYY-MM-DD') : null,
+        intern_probation_offset_days: Number(v.intern_probation_offset_days ?? 0),
+        position_grade: (v.position_grade ?? '').trim(),
+        default_performance_plan: (v.default_performance_plan ?? '').trim(),
+        pm_guaranteed_performance: v.pm_guaranteed_performance != null ? Number(v.pm_guaranteed_performance).toFixed(2) : null,
+        pm_guaranteed_until: v.pm_guaranteed_until ? v.pm_guaranteed_until.format('YYYY-MM-DD') : null,
+        approval_ref: (v.approval_ref ?? '').trim(),
+        reason: (v.reason ?? '').trim(),
+      });
+      setDetail(updated);
+      setVersionModalOpen(false);
+      if (updated.conflict_dates.length > 0) {
+        message.warning('检测到同日多条薪资变动，系统已阻断自动覆盖并标记为「同日冲突待核」，请人工确认排序');
+      } else {
+        message.success('新薪资标准版本已生效并自动重算成本标签');
+      }
+      onChanged();
+      loadAuditLogs(detail.person_id);
+    } catch (err) {
+      if (err && typeof err === 'object' && 'errorFields' in err) return;
+      message.error(err instanceof Error ? err.message : '录入薪资版本失败');
+    } finally {
+      setVersionSubmitting(false);
+    }
+  }
+
+  function openConflictModal(targetDate: string) {
+    if (!detail) return;
+    const rows = detail.versions
+      .filter(v => v.status === 'CONFLICT_PENDING' && v.conflict_group_date === targetDate)
+      .sort((a, b) => a.version_no - b.version_no);
+    setConflictDate(targetDate);
+    setOrderedVersionIds(rows.map(r => r.id));
+    setConflictReason('');
+  }
+
+  function moveConflictItem(index: number, delta: -1 | 1) {
+    const next = [...orderedVersionIds];
+    const swap = index + delta;
+    if (swap < 0 || swap >= next.length) return;
+    [next[index], next[swap]] = [next[swap], next[index]];
+    setOrderedVersionIds(next);
+  }
+
+  async function handleResolveConflict() {
+    if (!detail || !conflictDate) return;
+    if (!conflictReason.trim()) {
+      message.error('请填写同日冲突核对说明');
+      return;
+    }
+    setConflictSubmitting(true);
+    try {
+      const updated = await payrollApi.resolveConflict(detail.person_id, {
+        conflict_date: conflictDate,
+        ordered_version_ids: orderedVersionIds,
+        reason: conflictReason.trim(),
+        expected_version: detail.version,
+      });
+      setDetail(updated);
+      setConflictDate(null);
+      message.success('同日冲突已按人工排序确认生效');
+      onChanged();
+      loadAuditLogs(detail.person_id);
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : '确认同日冲突排序失败');
+    } finally {
+      setConflictSubmitting(false);
+    }
+  }
+
+  async function handleAddSegment() {
+    if (!detail) return;
+    try {
+      const v = await segmentForm.validateFields();
+      setSegmentSubmitting(true);
+      const updated = await payrollApi.addLineSegment(detail.person_id, {
+        salary_line: v.salary_line,
+        effective_from: v.effective_from.format('YYYY-MM-DD'),
+        reason: (v.reason ?? '').trim(),
+        expected_version: detail.version,
+      });
+      setDetail(updated);
+      setSegmentModalOpen(false);
+      message.success('薪资线路分段已添加');
+      onChanged();
+    } catch (err) {
+      if (err && typeof err === 'object' && 'errorFields' in err) return;
+      message.error(err instanceof Error ? err.message : '添加线路分段失败');
+    } finally {
+      setSegmentSubmitting(false);
+    }
+  }
+
+  async function handleSaveIdentity() {
+    if (!detail) return;
+    try {
+      const v = await identityForm.validateFields();
+      setIdentitySubmitting(true);
+      await payrollApi.updateIdentity(detail.person_id, {
+        id_number: v.id_number.trim(),
+        reason: (v.reason ?? '').trim(),
+      });
+      message.success('员工身份证号已加密落库并脱敏展示');
+      setIdentityModalOpen(false);
+      setRevealed(null);
+      loadDetail(detail.person_id, asOf);
+      onChanged();
+      loadAuditLogs(detail.person_id);
+    } catch (err) {
+      if (err && typeof err === 'object' && 'errorFields' in err) return;
+      message.error(err instanceof Error ? err.message : '保存证件号失败');
+    } finally {
+      setIdentitySubmitting(false);
+    }
+  }
+
+  async function handleCreateSpecialPlan() {
+    if (!detail) return;
+    try {
+      const v = await specialForm.validateFields();
+      setSpecialSubmitting(true);
+      await payrollApi.createSpecialCostPlan(detail.person_id, {
+        plan_name: v.plan_name.trim(),
+        label: v.label.trim(),
+        effective_from: v.date_range[0].format('YYYY-MM-DD'),
+        effective_to: v.date_range[1].format('YYYY-MM-DD'),
+        daily_rate: v.daily_rate != null ? Number(v.daily_rate).toFixed(2) : null,
+        note: (v.note ?? '').trim(),
+      });
+      message.success('特殊成本方案已保存，有效期内优先于常规自动定级');
+      setSpecialModalOpen(false);
+      loadDetail(detail.person_id, asOf);
+      onChanged();
+    } catch (err) {
+      if (err && typeof err === 'object' && 'errorFields' in err) return;
+      message.error(err instanceof Error ? err.message : '保存特殊成本方案失败');
+    } finally {
+      setSpecialSubmitting(false);
+    }
+  }
+
+  async function handleDeactivateSpecialPlan(planId: number, version: number) {
+    if (!detail) return;
+    try {
+      await payrollApi.deactivateSpecialCostPlan(detail.person_id, planId, {
+        reason: '人工停用并回退常规标准定级',
+        expected_version: version,
+      });
+      message.success('特殊成本方案已停用并回退常规自动定级');
+      loadDetail(detail.person_id, asOf);
+      onChanged();
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : '停用特殊成本方案失败');
+    }
+  }
+
+  async function handleRevealPlaintext() {
+    if (!detail) return;
+    if (!revealReason.trim()) {
+      message.error('查看明文必须填写查看原因');
+      return;
+    }
+    setRevealSubmitting(true);
+    try {
+      const res = await payrollApi.revealSensitive(detail.person_id, {
+        fields: ['bank_card', 'id_number'],
+        reason: revealReason.trim(),
+      });
+      setRevealed(res);
+      setRevealModalOpen(false);
+      setRevealReason('');
+      message.success(`敏感明文已受控展示（审计单号 #${res.audit_log_id}）`);
+      loadAuditLogs(detail.person_id);
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : '查看明文失败');
+    } finally {
+      setRevealSubmitting(false);
+    }
+  }
+
+  return (
+    <>
+      <Drawer
+        open={personId !== null}
+        title={detail ? `个人薪资档案 · ${detail.person_name}（${detail.employee_no || '无工号'}）` : '个人薪资档案详情'}
+        size="large"
+        styles={{ wrapper: { width: 960, maxWidth: '95vw' } }}
+        onClose={() => {
+          setAsOf(undefined);
+          setRevealed(null);
+          onClose();
+        }}
+        extra={
+          detail && (
+            <Space>
+              {detail.can_manage && (
+                <Button type="primary" onClick={openVersionModal}>
+                  新增薪资变动
+                </Button>
+              )}
+              <Button onClick={() => loadDetail(detail.person_id, asOf)} loading={loading}>
+                刷新
+              </Button>
+            </Space>
+          )
+        }
+      >
+        {error && <Alert type="error" showIcon style={{ marginBottom: 16 }} title={error} />}
+        {detail && (
+          <Space orientation="vertical" size={16} style={{ width: '100%' }}>
+            {detail.conflict_dates.length > 0 && (
+              <Alert
+                type="error"
+                showIcon
+                title={`存在同日冲突待核版本（${detail.conflict_dates.join('、')}）`}
+                description="同一生效日期出现多条薪资变动，系统已阻断自动覆盖，请人工确认先后排序后生效。"
+                action={
+                  detail.can_manage && (
+                    <Button danger size="small" onClick={() => openConflictModal(detail.conflict_dates[0])}>
+                      人工排序确认
+                    </Button>
+                  )
+                }
+              />
+            )}
+
+            <Descriptions bordered size="small" column={{ xs: 1, sm: 3 }}>
+              <Descriptions.Item label="发薪/报税主体">
+                <Space size={4}>
+                  <span>{detail.payroll_entity_name}</span>
+                  {!detail.payroll_entity_enabled && <Tag>历史主体已停用</Tag>}
+                </Space>
+              </Descriptions.Item>
+              <Descriptions.Item label="薪资线路">
+                <Tag color={detail.salary_line === 'PROJECT' ? 'blue' : 'geekblue'}>
+                  {SALARY_LINE_LABELS[detail.salary_line] ?? detail.salary_line}
+                </Tag>
+              </Descriptions.Item>
+              <Descriptions.Item label="报税类型">
+                {TAX_TYPE_LABELS[detail.tax_type] ?? detail.tax_type}
+              </Descriptions.Item>
+              <Descriptions.Item label="岗位职级 / 绩效方案">
+                {[detail.position_grade || '未设职级', detail.default_performance_plan || '默认方案'].join(' · ')}
+              </Descriptions.Item>
+              <Descriptions.Item label="试用期与预计转正">
+                {detail.is_probation
+                  ? `试用中（折算 ${(Number(detail.probation_ratio) * 100).toFixed(0)}%，预计转正 ${detail.probation_end_date ?? '未设'}）`
+                  : '已过试用期 / 非试用'}
+              </Descriptions.Item>
+              <Descriptions.Item label="稳岗补贴">
+                {detail.retention_subsidy_active
+                  ? <Tag color="green">生效中（{detail.retention_subsidy_amount} 元/月）</Tag>
+                  : <Typography.Text type="secondary">未生效</Typography.Text>}
+              </Descriptions.Item>
+              <Descriptions.Item label="生效成本标签">
+                <Space size={6}>
+                  <Tag color={detail.cost_grade.source_mode === 'SPECIAL_PLAN' ? 'purple' : 'cyan'}>
+                    {detail.cost_grade.effective_label || '未定级'}
+                  </Tag>
+                  <Typography.Text type="secondary">
+                    {COST_SOURCE_LABELS[detail.cost_grade.source_mode] ?? detail.cost_grade.source_mode}
+                  </Typography.Text>
+                </Space>
+              </Descriptions.Item>
+              <Descriptions.Item label="PM 保底绩效">
+                {detail.pm_guaranteed_performance
+                  ? `${detail.pm_guaranteed_performance} 元/月（截至 ${detail.pm_guaranteed_until ?? '不限'}）`
+                  : '—'}
+              </Descriptions.Item>
+              <Descriptions.Item label="唯一当前发薪卡">
+                {detail.current_card
+                  ? `${detail.current_card.bank_name}（尾号 ${detail.current_card.last4}）`
+                  : <Typography.Text type="secondary">待绑定</Typography.Text>}
+              </Descriptions.Item>
+            </Descriptions>
+
+            <Tabs
+              activeKey={activeTab}
+              onChange={setActiveTab}
+              items={[
+                {
+                  key: 'versions',
+                  label: `生效期版本（${detail.versions.length}）`,
+                  children: (
+                    <Space orientation="vertical" size={14} style={{ width: '100%' }}>
+                      <Space wrap>
+                        <Typography.Text>按历史/指定日期反查有效薪资标准：</Typography.Text>
+                        <DatePicker
+                          value={asOf ? dayjs(asOf) : dayjs(detail.as_of)}
+                          onChange={val => setAsOf(val ? val.format('YYYY-MM-DD') : undefined)}
+                          allowClear
+                        />
+                        {detail.as_of_version ? (
+                          <Tag color="green">
+                            {detail.as_of} 生效版本 v{detail.as_of_version.version_no}：{formatPamSummary(detail.as_of_version)}
+                          </Tag>
+                        ) : (
+                          <Tag>所选日期尚无生效版本</Tag>
+                        )}
+                      </Space>
+
+                      <Table
+                        rowKey="id"
+                        bordered
+                        size="small"
+                        pagination={false}
+                        dataSource={detail.versions}
+                        scroll={{ x: 860 }}
+                        columns={[
+                          { title: '版本', dataIndex: 'version_no', width: 64, render: (v: number) => `v${v}` },
+                          {
+                            title: '生效区间',
+                            key: 'range',
+                            width: 175,
+                            render: (_, row) => `${row.effective_from} ~ ${row.effective_to ?? '至今'}`,
+                          },
+                          {
+                            title: '变动类型',
+                            dataIndex: 'change_type',
+                            width: 130,
+                            render: (v: string) => CHANGE_TYPE_LABELS[v] ?? v,
+                          },
+                          {
+                            title: '状态',
+                            dataIndex: 'status',
+                            width: 115,
+                            render: (v: string) => {
+                              const meta = VERSION_STATUS_META[v] ?? { label: v, color: 'default' };
+                              return <Tag color={meta.color}>{meta.label}</Tag>;
+                            },
+                          },
+                          {
+                            title: 'P / A / M 薪资标准',
+                            key: 'pam',
+                            width: 220,
+                            render: (_, row) => formatPamSummary(row),
+                          },
+                          {
+                            title: '发薪主体 / 线路',
+                            key: 'entity',
+                            width: 140,
+                            render: (_, row) => `${row.payroll_entity_name} · ${SALARY_LINE_LABELS[row.salary_line] ?? row.salary_line}`,
+                          },
+                          {
+                            title: '审批单号 / 说明',
+                            key: 'reason',
+                            width: 180,
+                            render: (_, row) => (
+                              <ClampedCellText
+                                text={[row.approval_ref, row.reason].filter(Boolean).join(' · ')}
+                                emptyText="—"
+                              />
+                            ),
+                          },
+                        ]}
+                      />
+
+                      <div>
+                        <Space style={{ marginBottom: 8, width: '100%', justifyContent: 'space-between' }}>
+                          <Typography.Text strong>薪资线路生效分段（支持月中跨线）</Typography.Text>
+                          {detail.can_manage && (
+                            <Button
+                              size="small"
+                              onClick={() => {
+                                segmentForm.setFieldsValue({
+                                  salary_line: detail.salary_line === 'PROJECT' ? 'FUNCTIONAL' : 'PROJECT',
+                                  effective_from: dayjs(),
+                                  reason: '',
+                                });
+                                setSegmentModalOpen(true);
+                              }}
+                            >
+                              新增线路分段
+                            </Button>
+                          )}
+                        </Space>
+                        <Table
+                          rowKey="id"
+                          bordered
+                          size="small"
+                          pagination={false}
+                          dataSource={detail.line_segments}
+                          columns={[
+                            {
+                              title: '薪资线路',
+                              dataIndex: 'salary_line',
+                              width: 110,
+                              render: (v: string) => SALARY_LINE_LABELS[v] ?? v,
+                            },
+                            {
+                              title: '生效区间',
+                              key: 'range',
+                              width: 190,
+                              render: (_, row) => `${row.effective_from} ~ ${row.effective_to ?? '至今'}`,
+                            },
+                            { title: '说明', dataIndex: 'reason', render: (v: string) => v || '—' },
+                            { title: '操作人', dataIndex: 'created_by_name', width: 100, render: (v: string | null) => v || '系统' },
+                          ]}
+                        />
+                      </div>
+                    </Space>
+                  ),
+                },
+                {
+                  key: 'card-identity',
+                  label: '发薪卡与证件脱敏',
+                  children: (
+                    <Space orientation="vertical" size={16} style={{ width: '100%' }}>
+                      <Space wrap>
+                        {detail.can_change_bank_card && (
+                          <Button type="primary" onClick={() => setCardModalOpen(true)}>
+                            变更发薪卡
+                          </Button>
+                        )}
+                        {detail.can_manage && (
+                          <Button
+                            onClick={() => {
+                              identityForm.resetFields();
+                              setIdentityModalOpen(true);
+                            }}
+                          >
+                            {detail.has_id_number ? '更新身份证号（密文）' : '录入身份证号（密文）'}
+                          </Button>
+                        )}
+                        {detail.can_export_sensitive && (
+                          <Button onClick={() => setRevealModalOpen(true)}>
+                            受控查看明文（记审计）
+                          </Button>
+                        )}
+                      </Space>
+
+                      {revealed && (
+                        <Alert
+                          type="warning"
+                          showIcon
+                          title={`已记录敏感明文查看审计（审计单号 #${revealed.audit_log_id}）`}
+                          description={
+                            <Space orientation="vertical" size={4}>
+                              <span>发薪卡明文：{revealed.bank_card_plain ? `${revealed.bank_name ?? ''} ${revealed.bank_card_plain}` : '未登记'}</span>
+                              <span>身份证号明文：{revealed.id_number_plain ?? '未登记'}</span>
+                            </Space>
+                          }
+                          closable
+                          onClose={() => setRevealed(null)}
+                        />
+                      )}
+
+                      <Descriptions bordered size="small" column={2}>
+                        <Descriptions.Item label="身份证号（默认脱敏隐藏出生日）">
+                          {detail.id_number_masked ?? '未录入'}
+                        </Descriptions.Item>
+                        <Descriptions.Item label="唯一当前发薪卡">
+                          {detail.current_card ? (
+                            <Space size={6}>
+                              <Tag color="blue">当前发薪卡</Tag>
+                              <span>{detail.current_card.bank_name} {detail.current_card.account_number_masked}</span>
+                            </Space>
+                          ) : '尚未初始化'}
+                        </Descriptions.Item>
+                      </Descriptions>
+
+                      <Table
+                        rowKey="id"
+                        bordered
+                        size="small"
+                        pagination={false}
+                        dataSource={detail.card_change_logs}
+                        locale={{ emptyText: '暂无发薪卡变更日志' }}
+                        columns={[
+                          {
+                            title: '入口',
+                            dataIndex: 'entrypoint',
+                            width: 140,
+                            render: (v: string) => CARD_ENTRYPOINT_LABELS[v] ?? v,
+                          },
+                          {
+                            title: '变更前发薪卡',
+                            key: 'from',
+                            render: (_, row) => (row.from_last4 ? `${row.from_bank_name} 尾号${row.from_last4}` : '首次初始化'),
+                          },
+                          {
+                            title: '变更后发薪卡',
+                            key: 'to',
+                            render: (_, row) => `${row.to_bank_name} 尾号${row.to_last4}`,
+                          },
+                          { title: '原因 / 审批单号', key: 'reason', render: (_, row) => [row.reason, row.approval_ref].filter(Boolean).join(' · ') },
+                          { title: '操作人', dataIndex: 'actor_name', width: 90, render: (v: string | null) => v || '系统' },
+                          { title: '生效时间', dataIndex: 'effective_at', width: 150, render: formatDateTime },
+                        ]}
+                      />
+                    </Space>
+                  ),
+                },
+                {
+                  key: 'cost-grade',
+                  label: '16项成本定级与特殊方案',
+                  children: (
+                    <Space orientation="vertical" size={16} style={{ width: '100%' }}>
+                      <Alert
+                        type="info"
+                        showIcon
+                        title="按公司薪资标准自动定级（2026-12-11 纠偏口径）"
+                        description={`常规标准定级为「${detail.cost_grade.standard_label || '未定级'}」，绝不随上月实发工资滚动变化；特殊成本方案在有效期内优先对外输出，到期自动回退常规标准。`}
+                      />
+                      <Space style={{ width: '100%', justifyContent: 'space-between' }}>
+                        <Typography.Text strong>特殊成本方案（如魔鬼训练营第 1/2/3 月阶梯成本）</Typography.Text>
+                        {detail.can_manage_special_cost && (
+                          <Button
+                            type="primary"
+                            size="small"
+                            onClick={() => {
+                              specialForm.resetFields();
+                              setSpecialModalOpen(true);
+                            }}
+                          >
+                            新增特殊成本方案
+                          </Button>
+                        )}
+                      </Space>
+                      <Table
+                        rowKey="id"
+                        bordered
+                        size="small"
+                        pagination={false}
+                        dataSource={detail.special_cost_plans}
+                        locale={{ emptyText: '暂无特殊成本方案，当前使用常规标准定级' }}
+                        columns={[
+                          { title: '方案名称', dataIndex: 'plan_name', width: 150 },
+                          { title: '输出标签', dataIndex: 'label', width: 140, render: (v: string) => <Tag color="purple">{v}</Tag> },
+                          { title: '日成本参考', dataIndex: 'daily_rate', width: 100, render: (v: string | null) => (v ? `${v} 元` : '沿用标准') },
+                          { title: '有效期', key: 'range', width: 185, render: (_, row) => `${row.effective_from} ~ ${row.effective_to}` },
+                          {
+                            title: '状态',
+                            dataIndex: 'status',
+                            width: 110,
+                            render: (v: string) => {
+                              const meta = SPECIAL_PLAN_STATUS_META[v] ?? { label: v, color: 'default' };
+                              return <Tag color={meta.color}>{meta.label}</Tag>;
+                            },
+                          },
+                          {
+                            title: '操作',
+                            key: 'actions',
+                            width: 85,
+                            render: (_, row) =>
+                              detail.can_manage_special_cost && row.is_active ? (
+                                <Button
+                                  type="link"
+                                  size="small"
+                                  danger
+                                  onClick={() => handleDeactivateSpecialPlan(row.id, row.version)}
+                                >
+                                  停用
+                                </Button>
+                              ) : (
+                                '—'
+                              ),
+                          },
+                        ]}
+                      />
+
+                      <Typography.Text strong>成本定级变更记录</Typography.Text>
+                      <Table
+                        rowKey="id"
+                        bordered
+                        size="small"
+                        pagination={false}
+                        dataSource={detail.cost_grade_logs}
+                        columns={[
+                          { title: '生效月', dataIndex: 'effective_month', width: 90 },
+                          { title: '变更前', dataIndex: 'before_label', width: 110, render: (v: string) => v || '—' },
+                          { title: '变更后', dataIndex: 'after_label', width: 120, render: (v: string) => <Tag color="cyan">{v}</Tag> },
+                          {
+                            title: '来源模式',
+                            dataIndex: 'source_mode',
+                            width: 160,
+                            render: (v: string) => COST_SOURCE_LABELS[v] ?? v,
+                          },
+                          { title: '原因', dataIndex: 'reason', render: (v: string) => <ClampedCellText text={v} emptyText="—" /> },
+                          { title: '时间', dataIndex: 'created_at', width: 150, render: formatDateTime },
+                        ]}
+                      />
+                    </Space>
+                  ),
+                },
+                {
+                  key: 'audit',
+                  label: '专属敏感审计',
+                  children: (
+                    <Table
+                      rowKey="id"
+                      bordered
+                      size="small"
+                      loading={auditLoading}
+                      pagination={false}
+                      dataSource={auditLogs}
+                      locale={{ emptyText: '暂无专属敏感审计记录' }}
+                      columns={[
+                        {
+                          title: '动作',
+                          dataIndex: 'action',
+                          width: 150,
+                          render: (v: string) => SENSITIVE_AUDIT_ACTION_LABELS[v] ?? v,
+                        },
+                        { title: '操作人', dataIndex: 'actor_name', width: 100, render: (v: string | null) => v || '系统' },
+                        { title: '原因说明', dataIndex: 'reason', render: (v: string) => <ClampedCellText text={v} emptyText="—" /> },
+                        {
+                          title: '导出 SHA256',
+                          dataIndex: 'export_sha256',
+                          width: 160,
+                          render: (v: string | null) => (v ? `${v.slice(0, 12)}…` : '—'),
+                        },
+                        { title: '时间', dataIndex: 'created_at', width: 150, render: formatDateTime },
+                      ]}
+                    />
+                  ),
+                },
+              ]}
+            />
+          </Space>
+        )}
+      </Drawer>
+
+      {/* 新增薪资变动版本弹窗 */}
+      <Modal
+        open={versionModalOpen}
+        title={`新增薪资变动版本 · ${detail?.person_name ?? ''}`}
+        okText="保存新版本"
+        cancelText="取消"
+        width={680}
+        confirmLoading={versionSubmitting}
+        onOk={handleCreateVersion}
+        onCancel={() => setVersionModalOpen(false)}
+        destroyOnHidden
+      >
+        <Form form={versionForm} layout="vertical">
+          <Space style={{ width: '100%' }} size={12} align="start" wrap>
+            <Form.Item name="effective_from" label="生效日期" rules={[{ required: true, message: '请选择生效日期' }]}>
+              <DatePicker />
+            </Form.Item>
+            <Form.Item name="change_type" label="变动类型" rules={[{ required: true }]}>
+              <Select
+                style={{ width: 200 }}
+                options={['CONVERSION', 'INTERN_LOCATION_CHANGE', 'TRANSFER', 'PROMOTION', 'INTERN_RETENTION', 'MANUAL_ADJUSTMENT'].map(
+                  code => ({ value: code, label: CHANGE_TYPE_LABELS[code] }),
+                )}
+              />
+            </Form.Item>
+            <Form.Item name="payroll_entity_id" label="发薪主体" rules={[{ required: true }]}>
+              <Select
+                style={{ width: 180 }}
+                options={entitySelectOptions}
+              />
+            </Form.Item>
+            <Form.Item name="tax_type" label="报税类型" rules={[{ required: true }]}>
+              <Select
+                style={{ width: 130 }}
+                options={[
+                  { value: 'WAGES_SALARIES', label: '工资薪金' },
+                  { value: 'LABOR_REMUNERATION', label: '劳务报酬' },
+                  { value: 'INTERN_STIPEND', label: '实习劳务' },
+                ]}
+              />
+            </Form.Item>
+            <Form.Item name="salary_line" label="薪资线路" rules={[{ required: true }]}>
+              <Select
+                style={{ width: 120 }}
+                options={[
+                  { value: 'PROJECT', label: '项目线' },
+                  { value: 'FUNCTIONAL', label: '职能线' },
+                ]}
+              />
+            </Form.Item>
+          </Space>
+          <Space size={12} wrap>
+            <Form.Item name="p_amount" label="基础底薪 P" rules={[{ required: true }]}>
+              <InputNumber min={0} precision={2} style={{ width: 130 }} />
+            </Form.Item>
+            <Form.Item name="p_unit" label="底薪单位" rules={[{ required: true }]}>
+              <Select style={{ width: 100 }} options={[{ value: 'MONTHLY', label: '月薪' }, { value: 'DAILY', label: '日薪' }]} />
+            </Form.Item>
+            <Form.Item name="a_amount" label="能力补贴 A" rules={[{ required: true }]}>
+              <InputNumber min={0} precision={2} style={{ width: 130 }} />
+            </Form.Item>
+            <Form.Item name="a_unit" label="能力单位" rules={[{ required: true }]}>
+              <Select style={{ width: 100 }} options={[{ value: 'MONTHLY', label: '月薪' }, { value: 'DAILY', label: '日薪' }]} />
+            </Form.Item>
+          </Space>
+          <Space size={12} wrap>
+            <Form.Item name="m_amount" label="管理补贴 M" rules={[{ required: true }]}>
+              <InputNumber min={0} precision={2} style={{ width: 130 }} />
+            </Form.Item>
+            <Form.Item name="m_unit" label="管理单位" rules={[{ required: true }]}>
+              <Select style={{ width: 100 }} options={[{ value: 'MONTHLY', label: '月薪' }, { value: 'DAILY', label: '日薪' }]} />
+            </Form.Item>
+            <Form.Item name="is_probation" label="是否试用期" valuePropName="checked">
+              <Switch />
+            </Form.Item>
+            <Form.Item name="probation_ratio" label="试用折算比例">
+              <InputNumber min={0.1} max={1} step={0.05} precision={2} style={{ width: 100 }} />
+            </Form.Item>
+            <Form.Item name="probation_months" label="试用期月数">
+              <InputNumber min={1} max={24} precision={0} style={{ width: 95 }} />
+            </Form.Item>
+            <Form.Item name="probation_end_date" label="预计转正日期">
+              <DatePicker />
+            </Form.Item>
+            <Form.Item name="intern_probation_offset_days" label="实习抵扣试用天数">
+              <InputNumber min={0} max={366} style={{ width: 110 }} />
+            </Form.Item>
+          </Space>
+          <Space size={12} wrap>
+            <Form.Item name="position_grade" label="岗位职级">
+              <Input style={{ width: 150 }} placeholder="如 L3 / PM / PA" maxLength={64} />
+            </Form.Item>
+            <Form.Item name="default_performance_plan" label="默认绩效方案">
+              <Input style={{ width: 160 }} placeholder="如 交付绩效A / PM绩效" maxLength={128} />
+            </Form.Item>
+            <Form.Item name="pm_guaranteed_performance" label="PM 保底绩效">
+              <InputNumber min={0} precision={2} style={{ width: 120 }} />
+            </Form.Item>
+            <Form.Item name="pm_guaranteed_until" label="保底截止日">
+              <DatePicker />
+            </Form.Item>
+            <Form.Item name="approval_ref" label="关联飞书审批单号">
+              <Input style={{ width: 180 }} placeholder="选填" maxLength={128} />
+            </Form.Item>
+          </Space>
+          <Form.Item name="reason" label="变动说明">
+            <Input.TextArea rows={2} maxLength={500} placeholder="说明本次调薪/转正/晋升/调岗/实习留任依据" />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      {/* 同日冲突人工排序确认弹窗 */}
+      <Modal
+        open={Boolean(conflictDate)}
+        title={`同日冲突人工排序确认（${conflictDate ?? ''}）`}
+        okText="确认排序并生效"
+        cancelText="取消"
+        confirmLoading={conflictSubmitting}
+        onOk={handleResolveConflict}
+        onCancel={() => setConflictDate(null)}
+        destroyOnHidden
+      >
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 12 }}
+          title="请按业务发生先后顺序排列当日版本；排在最末位的版本将作为当日最终生效薪资标准，其余版本保留为「已替代」历史记录。"
+        />
+        <Space orientation="vertical" size={8} style={{ width: '100%', marginBottom: 12 }}>
+          {orderedVersionIds.map((vid, idx) => {
+            const ver = conflictCandidates.find(c => c.id === vid);
+            if (!ver) return null;
+            return (
+              <div
+                key={vid}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: '8px 12px',
+                  border: '1px solid #d9e2ec',
+                  borderRadius: 8,
+                  background: idx === orderedVersionIds.length - 1 ? '#f0f7ff' : '#fafbfc',
+                }}
+              >
+                <div>
+                  <Tag color={idx === orderedVersionIds.length - 1 ? 'green' : 'default'}>
+                    第 {idx + 1} 顺位{idx === orderedVersionIds.length - 1 ? '（最终生效）' : ''}
+                  </Tag>
+                  <Typography.Text strong>v{ver.version_no} {CHANGE_TYPE_LABELS[ver.change_type] ?? ver.change_type}</Typography.Text>
+                  <div style={{ fontSize: 12, color: '#64748b' }}>
+                    {formatPamSummary(ver)} {ver.approval_ref ? `· ${ver.approval_ref}` : ''}
+                  </div>
+                </div>
+                <Space size={4}>
+                  <Button size="small" disabled={idx === 0} onClick={() => moveConflictItem(idx, -1)}>上移</Button>
+                  <Button size="small" disabled={idx === orderedVersionIds.length - 1} onClick={() => moveConflictItem(idx, 1)}>下移</Button>
+                </Space>
+              </div>
+            );
+          })}
+        </Space>
+        <Input.TextArea
+          rows={2}
+          placeholder="必填：核对说明（例如：按飞书审批通过时间确认先转正后晋升）"
+          value={conflictReason}
+          onChange={e => setConflictReason(e.target.value)}
+          maxLength={500}
+        />
+      </Modal>
+
+      {/* 新增线路分段弹窗 */}
+      <Modal
+        open={segmentModalOpen}
+        title="新增薪资线路分段"
+        okText="保存分段"
+        cancelText="取消"
+        confirmLoading={segmentSubmitting}
+        onOk={handleAddSegment}
+        onCancel={() => setSegmentModalOpen(false)}
+        destroyOnHidden
+      >
+        <Form form={segmentForm} layout="vertical">
+          <Form.Item name="salary_line" label="目标薪资线路" rules={[{ required: true }]}>
+            <Select options={[{ value: 'PROJECT', label: '项目线' }, { value: 'FUNCTIONAL', label: '职能线' }]} />
+          </Form.Item>
+          <Form.Item name="effective_from" label="分段生效日期" rules={[{ required: true }]}>
+            <DatePicker style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item name="reason" label="跨线说明">
+            <Input placeholder="例如：月中由 PA 调岗为 PM 转入职能线" maxLength={255} />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      {/* 加密证件号维护弹窗 */}
+      <Modal
+        open={identityModalOpen}
+        title="维护员工加密身份证号"
+        okText="加密保存"
+        cancelText="取消"
+        confirmLoading={identitySubmitting}
+        onOk={handleSaveIdentity}
+        onCancel={() => setIdentityModalOpen(false)}
+        destroyOnHidden
+      >
+        <Form form={identityForm} layout="vertical">
+          <Form.Item name="id_number" label="身份证件号" rules={[{ required: true, message: '请输入完整身份证件号' }]}>
+            <Input.Password autoComplete="off" maxLength={32} placeholder="服务端 Fernet 加密存储，列表默认隐藏出生日期" />
+          </Form.Item>
+          <Form.Item name="reason" label="维护原因">
+            <Input placeholder="例如：补录报税证件信息" maxLength={500} />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      {/* 特殊成本方案弹窗 */}
+      <Modal
+        open={specialModalOpen}
+        title="新增员工特殊成本方案"
+        okText="保存方案"
+        cancelText="取消"
+        confirmLoading={specialSubmitting}
+        onOk={handleCreateSpecialPlan}
+        onCancel={() => setSpecialModalOpen(false)}
+        destroyOnHidden
+      >
+        <Form form={specialForm} layout="vertical">
+          <Form.Item name="plan_name" label="方案名称" rules={[{ required: true, message: '请填写方案名称' }]}>
+            <Input placeholder="例如：魔鬼训练营第1月" maxLength={128} />
+          </Form.Item>
+          <Form.Item name="label" label="成本标签" rules={[{ required: true, message: '请填写成本标签' }]}>
+            <Input placeholder="例如：魔鬼训练营第1月 或 L2" maxLength={64} />
+          </Form.Item>
+          <Form.Item name="date_range" label="生效起止日期" rules={[{ required: true, message: '请选择生效起止日期' }]}>
+            <DatePicker.RangePicker style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item name="daily_rate" label="特殊日成本（元，选填）">
+            <InputNumber min={0.01} precision={2} style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item name="note" label="说明">
+            <Input.TextArea rows={2} maxLength={500} placeholder="有效期内优先于常规自动定级，到期自动回退" />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      {/* 受控查看明文弹窗 */}
+      <Modal
+        open={revealModalOpen}
+        title="受控查看敏感明文（强审计）"
+        okText="确认查看明文"
+        cancelText="取消"
+        confirmLoading={revealSubmitting}
+        onOk={handleRevealPlaintext}
+        onCancel={() => setRevealModalOpen(false)}
+        destroyOnHidden
+      >
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 12 }}
+          title="本次明文查看操作将立即写入不可篡改的薪资敏感审计日志（含操作人、北京时间、人员 ID 与查看原因）。"
+        />
+        <Input.TextArea
+          rows={2}
+          placeholder="必填：请输入查看明文的业务原因"
+          value={revealReason}
+          onChange={e => setRevealReason(e.target.value)}
+          maxLength={500}
+        />
+      </Modal>
+
+      {detail && (
+        <PayrollCardSwitchModal
+          open={cardModalOpen}
+          personId={detail.person_id}
+          personName={detail.person_name}
+          cards={detail.bank_cards}
+          entrypoint="PAYROLL_PROFILE"
+          onClose={() => setCardModalOpen(false)}
+          onSwitched={() => {
+            loadDetail(detail.person_id, asOf);
+            onChanged();
+            loadAuditLogs(detail.person_id);
+          }}
+        />
+      )}
+    </>
+  );
+}
