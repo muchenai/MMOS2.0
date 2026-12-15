@@ -27,5 +27,5 @@
 
 ## 敏感 PII 隔离原则
 
-- `hr:bank-account:read`（`hr.person.bank-accounts`）与 `hr:person:attachment:read`（`hr.person.feishu-source.attachment.download`）属于**受限只读 scope**，不会包含在 `all:read` 或 `hr:read-all` 预设中，必须显式申请。
+- `hr:bank-account:read`（`hr.person.bank-accounts`）与 `hr:person:attachment:read`（`hr.person.feishu-source.attachment.download`）属于**受限只读 scope**，默认登录会申请，`all:read` 和 `hr:read-all` 预设均不包含。使用 `--scopes` 限制授权时按需单独列出。
 - 下载人员飞书源附件必须通过 `--output PATH` 写入本地受控文件，不在终端日志输出证件号、银行卡号或完整简历。

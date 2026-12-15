@@ -1,6 +1,6 @@
-# MMOS CLI 首版安装与联调
+# MMOS CLI 安装与联调
 
-以下首版记录为 2026-11-11 的 M0 + M1a，后续 M1b、M2 实现范围见本文末尾追加记录。CLI 位于同仓库独立包 `packages/mmos-cli`，可单独打包安装，IAM 和 Assistant 后端仍属于 MMOS。
+本文的安装与登录步骤适用于 0.2.1，文末保留各版本联调记录。CLI 位于同仓库独立包 `packages/mmos-cli`，可单独打包安装，IAM 和 Assistant 后端仍属于 MMOS。
 
 ## 服务端准备
 
@@ -17,13 +17,21 @@
 pnpm install --frozen-lockfile
 pnpm --filter @mmos/cli build
 pnpm --dir packages/mmos-cli pack --pack-destination ../../scratch/cli-package
-npm install --global ./scratch/cli-package/mmos-cli-0.1.0.tgz
+npm install --global ./scratch/cli-package/mmos-cli-0.2.1.tgz
 mmos-cli --help
 ```
 
-首版持久凭据使用 Windows CurrentUser DPAPI。其他系统可以查看离线 schema/help，但未实现安全凭据适配时不得降级明文登录。配置默认保存在当前用户 `.mmos-cli`，隔离测试可指定 `MMOS_CLI_HOME`。配置目录不应在多个 Windows 用户间共享。
+Windows PowerShell 限制脚本执行时，使用 `mmos-cli.cmd` 运行下列命令。系统凭据存储见下方 Phase 6。配置默认保存在当前用户 `.mmos-cli`，隔离测试可指定 `MMOS_CLI_HOME`。配置目录不应在多个 Windows 用户间共享。
 
 ## 登录和查询
+
+从 0.2.1 起，`mmos-cli auth login` 默认申请本版本所有已开放的 CLI 操作，包括写入和受限读取。打开终端给出的授权页，核对账号与确认码，可以取消不需要的操作。保留默认选择后，账号在这些操作上的权限增减和数据范围变化实时生效。高风险操作仍需单独在网页确认计划。
+
+- 仅需普通只读时运行 `mmos-cli auth login --scopes all:read`。该预设不含敏感读取和写入。
+- 仅需查询项目时运行 `mmos-cli auth login --scopes project:read`。显式列表是本次申请的完整范围。
+- 升级不会扩大已有委托。要切换范围，先运行 `mmos-cli auth logout`，再重新登录。用 `mmos-cli whoami` 查看实际委托范围，`capabilities` 列出的是服务器命令目录。
+
+以下示例用 `--no-wait` 分两步登录。省略此参数时，终端会等待网页确认，无需另行执行 `auth wait`。
 
 ```powershell
 mmos-cli profile add production --url https://mmos.example.com
@@ -80,7 +88,7 @@ M1b 扩展需求、申请、项目历史和汇总、试标、报价、验收、�
 
 ## 2026-11-13 M2 文件上传与本人清理
 
-截至 M2 文件上传阶段，manifest 登记 44 项操作、19 个 scope。默认 login 仍申请 9 个只读 scope。上传需显式申请 `file:write`，授权页显示“上传项目受控文件”，每次执行仍校验实时项目和用途权限。
+上传需要 `file:write`，使用 `--scopes` 时需单独列出，授权页显示“上传项目受控文件”，每次执行仍校验实时项目和用途权限。
 
 ```powershell
 mmos-cli auth logout
@@ -138,10 +146,10 @@ mmos-cli schema settlement.invoice.register-receipt          # 查看选定入�
 | `audit` | 1（1 / 0） | 安全审计事件日志查询 |
 
 - **命令与权限发现**：支持 `mmos-cli schema --domain DOMAIN --list`、`--search TEXT`、`mmos-cli scopes list [--domain DOMAIN]`、`mmos-cli capabilities [--domain DOMAIN]`，以及 `auth login --scopes all:read` 或分域 preset；Web 授权页按领域与风险等级分组展示并支持搜索。
-- 项目成员学历证明原件须显式申请 `project:personnel:education-attachment:read`，下载时按当前项目、成员及学历附件字段鉴权。已有 `project:personnel:read` 委托继续用于名册和脱敏画像查询。学历原件与 `part-time-settlement:identity:read`、`hr:bank-account:read`、`hr:onboarding-material:sensitive:read`、`hr:candidate:attachment:read`、`hr:person:attachment:read` 等受限只读授权均排除在 `all:read` 和分域预设之外。
+- 下载项目成员学历证明原件需要授权 `project:personnel:education-attachment:read`，下载时按当前项目、成员及学历附件字段鉴权。已有 `project:personnel:read` 委托继续用于名册和脱敏画像查询。学历原件与 `part-time-settlement:identity:read`、`hr:bank-account:read`、`hr:onboarding-material:sensitive:read`、`hr:candidate:attachment:read`、`hr:person:attachment:read` 等受限只读授权均排除在 `all:read` 和分域预设之外。
 - `file:read` 可查看元信息、预览和下载项目的 `EVIDENCE`、`ACCEPTANCE`、`PROFIT`、`SIGNING`、`INVOICE` 文件，每次读取均校验 ERP 项目和用途权限。持有相应产出权限的项目 PM 可在 Web 下载项目的 `OUTPUT` 原件。
 - **通用文件流与异步任务**：支持通用 `/commands/{command_id}/download`（下载/ZIP 导出）与 `/commands/{command_id}/upload`（multipart 上传，兼容可选 PDF 附件）；异步后台任务统一标注 `async_mode="job"` 并返回退出码 `11`。
-- **打包安装**：`pnpm --dir packages/mmos-cli pack --pack-destination ../../scratch/cli-package` 生成 `mmos-cli-0.2.0.tgz`（零第三方运行时依赖）。
+- **打包安装**：`pnpm --dir packages/mmos-cli pack --pack-destination ../../scratch/cli-package` 生成 `mmos-cli-0.2.1.tgz`（零第三方运行时依赖）。
 
 ### Phase 6：跨平台系统安全凭据存储（Windows / macOS / Linux）
 

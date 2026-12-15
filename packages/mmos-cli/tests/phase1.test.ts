@@ -68,13 +68,13 @@ describe('Phase 1 Project Center CLI integration', () => {
     expect(scopes.scopes.some(s => s.scope === 'part-time-settlement:identity:read')).toBe(true);
   });
 
-  test('default read scopes exclude restricted PII identity reveal unless explicitly requested', () => {
-    const defaults = expandRequestedScopes(undefined);
-    expect(defaults).not.toContain('part-time-settlement:identity:read');
-    expect(defaults).toContain('output:read');
-    expect(defaults).toContain('attendance:read');
-    expect(defaults).toContain('operating:read');
-    expect(defaults).toContain('scheduling:read');
+  test('account login includes sensitive reads while read-only presets still exclude them', () => {
+    expect(expandRequestedScopes()).toContain('part-time-settlement:identity:read');
+    const reads = expandRequestedScopes(['all:read']);
+    expect(reads).not.toContain('part-time-settlement:identity:read');
+    expect(reads).not.toContain('iam:authorization:preview');
+    expect(reads).not.toContain('requirement:write');
+    expect(reads).toEqual(expect.arrayContaining(['output:read', 'attendance:read', 'operating:read', 'scheduling:read']));
 
     const preset = expandRequestedScopes(['attendance:read-all']);
     expect(preset).toContain('attendance:read');

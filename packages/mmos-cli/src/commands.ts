@@ -133,12 +133,11 @@ export function isDownloadSpec(spec: CommandSpec): boolean {
   return spec.transport === 'download' || spec.transport === 'export' || spec.command_id === 'file.download';
 }
 export function expandRequestedScopes(requested?: string[]): string[] {
-  if (!requested) {
-    const defaultPreset = (manifest.scope_presets ?? []).find(preset => preset.name === 'all:read');
-    if (defaultPreset && defaultPreset.scopes.length > 0) {
-      return [...new Set(defaultPreset.scopes)];
-    }
-    throw new CliError('INVALID_SCOPE', 2, '当前契约未提供默认只读预设，请显式指定 scopes');
+  if (requested === undefined) {
+    // Consent can narrow these scopes. The server checks the employee's current permissions on every call.
+    const enabled = (manifest.scopes ?? []).filter(item => item.availability === 'available');
+    if (!enabled.length) throw new CliError('INVALID_SCOPE', 2, '当前契约没有可用的 CLI 权限');
+    return enabled.map(item => item.scope);
   }
   const presets = new Map((manifest.scope_presets ?? []).map(preset => [preset.name, preset.scopes]));
   const known = new Set(manifest.commands.map(command => command.scope));

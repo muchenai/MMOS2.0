@@ -34,7 +34,9 @@ test('terminal pairing, employee consent, real queries and immediate revoke', as
   await expect(page.getByText(login.verification_code, { exact: true })).toBeVisible();
   await expect(page.getByText('cli-browser-test', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '允许授权' })).toBeDisabled();
-  await expect(page.getByText('写入授权可创建、修改或提交业务数据，请逐项核对所选能力。')).toHaveCount(0);
+  await expect(page.getByText('写入授权可创建、修改或提交业务数据，请逐项核对所选能力。')).toBeVisible();
+  await expect(page.getByText('包含高危敏感操作权限')).toBeVisible();
+  await expect(page.getByLabel('创建和修改需求、承接需求')).toBeChecked();
   await expect(page.getByText('项目经营', { exact: true })).toBeVisible();
   await expect(page.getByText('审批待办', { exact: true })).toBeVisible();
   mkdirSync('../../scratch/cli', { recursive: true });
@@ -47,7 +49,17 @@ test('terminal pairing, employee consent, real queries and immediate revoke', as
   await page.getByRole('button', { name: '允许授权' }).click();
   await expect(page.getByText('已授权，请返回终端继续。')).toBeVisible();
   expect(cli(['auth', 'wait', '--request-id', login.request_id]).authenticated).toBe(true);
-  expect(cli(['whoami']).instance_id).toBe('cli-browser-test');
+  const session = cli(['whoami']);
+  expect(session.instance_id).toBe('cli-browser-test');
+  expect(session.grant.scopes).toEqual(expect.arrayContaining([
+    'project:read', 'requirement:write', 'iam:authorization:read', 'iam:authorization:write',
+  ]));
+  // The employee has project access but no permission to view IAM settings.
+  const forbidden = spawnSync(process.execPath, [executable, 'iam', 'authorization', 'state'], {
+    env: process.env, encoding: 'utf8', timeout: 35_000,
+  });
+  expect(forbidden.status).toBe(4);
+  expect(JSON.parse(forbidden.stdout).error.code).toBe('FORBIDDEN');
   const projects = cli(['project', 'list']);
   expect(projects.items.some((item: {project_id: number}) => item.project_id === fixture.project_id)).toBe(true);
   expect(cli(['project', 'get', '--id', String(fixture.project_id)]).project_id).toBe(fixture.project_id);
@@ -64,9 +76,11 @@ test('terminal pairing, employee consent, real queries and immediate revoke', as
   expect(rejected.status).toBe(3);
   expect(JSON.parse(rejected.stdout).ok).toBe(false);
   await page.screenshot({ path: '../../scratch/cli/devices-390.png', fullPage: true });
-  const repaired = cli(['auth', 'login', '--no-wait']);
+  const repaired = cli(['auth', 'login', '--no-wait', '--scopes', 'all:read']);
   await page.goto(repaired.verification_uri);
   await expect(page.getByText(repaired.verification_code, { exact: true })).toBeVisible();
+  await expect(page.getByText('写入授权可创建、修改或提交业务数据，请逐项核对所选能力。')).toHaveCount(0);
+  await expect(page.getByLabel('创建和修改需求、承接需求')).toHaveCount(0);
   await page.getByText('读取审批待办', { exact: true }).click();
   await expect(page.getByLabel('读取审批待办', { exact: true })).not.toBeChecked();
   await page.getByLabel('我已核对终端中的确认码一致').check();

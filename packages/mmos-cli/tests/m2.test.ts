@@ -38,16 +38,26 @@ it('validates arrays and nested references and rejects unknown nested fields', (
     expect(() => validateParams('test.nested',{rows:[{amount:'1',extra:true}]})).toThrow();
   } finally {manifest.commands.pop();}
 });
-it('requests only read scopes by default and allows explicit registered write scopes', async () => {
+it('requests every enabled CLI scope by default and keeps explicit grants narrow', async () => {
   const store = {lock: async (action: () => Promise<unknown>) => action(), load:async () => null, save:vi.fn()} as unknown as CredentialStore;
   const request = vi.fn().mockResolvedValue({ok:true,data:{id:'request',device_secret:'secret',instance_id:'instance',verification_code:'code',verification_uri:'/cli/authorize',expires_at:'2099-01-01',interval:2}});
   const session = new Session({origin:'http://localhost',request} as unknown as HttpClient,store);
   await session.login();
-  const defaultReadPreset = manifest.scope_presets?.find(preset => preset.name === 'all:read')?.scopes;
-  expect(request.mock.calls[0][1].scopes).toEqual(defaultReadPreset);
+  const enabled = new Set(manifest.commands.filter(item => item.availability === 'available').map(item => item.scope));
+  const requested: string[] = request.mock.calls[0][1].scopes;
+  expect(requested).toEqual(expect.arrayContaining([
+    'project:read', 'requirement:write', 'iam:authorization:preview', 'iam:authorization:write',
+  ]));
+  expect(requested).toHaveLength(enabled.size);
+  expect(new Set(requested)).toEqual(enabled);
   await session.login(['requirement:read','requirement:write']);
   expect(request.mock.calls[1][1].scopes).toEqual(['requirement:read','requirement:write']);
+  await session.login(['project:read']);
+  expect(request.mock.calls[2][1].scopes).toEqual(['project:read']);
+  await expect(session.login([])).rejects.toMatchObject({code:'INVALID_SCOPE'});
+  await expect(session.login([' '])).rejects.toMatchObject({code:'INVALID_SCOPE'});
   await expect(session.login(['unknown:write'])).rejects.toMatchObject({code:'INVALID_SCOPE'});
+  expect(request).toHaveBeenCalledTimes(3);
 });
 it('returns unknown outcome after a write transport loss and never retries', async () => {
   const fetcher = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('connection lost'));
