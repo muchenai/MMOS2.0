@@ -20,6 +20,7 @@ class PersonBankAccount(models.Model):
     account_number_last4 = models.CharField(max_length=4, blank=True)
     bank_name = models.CharField(max_length=200, blank=True)
     branch_name = models.CharField(max_length=300, blank=True)
+    is_payroll_card = models.BooleanField(default=False)
     state = models.CharField(max_length=16, choices=State.choices, default=State.VERIFIED)
     conflict_reason = models.CharField(max_length=500, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -32,7 +33,12 @@ class PersonBankAccount(models.Model):
             models.UniqueConstraint(
                 fields=["person", "account_number_digest"],
                 name="hr_person_bank_account_identity_uq",
-            )
+            ),
+            models.UniqueConstraint(
+                fields=["person"],
+                condition=models.Q(is_payroll_card=True),
+                name="hr_person_unique_payroll_card_uq",
+            ),
         ]
         indexes = [models.Index(fields=["person", "state"], name="hr_person_bank_acct_person_idx")]
 

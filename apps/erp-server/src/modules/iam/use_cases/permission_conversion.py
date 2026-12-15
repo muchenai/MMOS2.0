@@ -224,6 +224,14 @@ MANUAL_ONLY_OPERATIONS = (
             "hr.sync_person_attendance",
             "hr.import_assignment_history",
             "hr.maintain_monthly_cost_label",
+            # 薪资体系一期独立权限：严禁由旧人事/财务/项目角色自动扩展。
+            "payroll.view_payroll_entities",
+            "payroll.manage_payroll_entities",
+            "payroll.view_salary_profiles",
+            "payroll.manage_salary_profiles",
+            "payroll.change_payroll_bank_card",
+            "payroll.manage_special_cost_plans",
+            "payroll.export_sensitive_payroll",
             # These newer bank, personnel scheduling, recruitment, candidate sync,
             # and outing operations have no legacy permission source.
             "annotation.cancel_bank_imports",

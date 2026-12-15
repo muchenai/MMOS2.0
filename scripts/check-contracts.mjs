@@ -103,6 +103,10 @@ try {
     'integration:finance-approval:attachment:read',
     'integration:project-incentive:attachment:read',
     'iam:authorization:preview',
+    'payroll:entity:read',
+    'payroll:profile:read',
+    'payroll:bank-card:read',
+    'payroll:audit:read',
   ]);
   for (const preset of parsedManifest.scope_presets) {
     for (const scope of preset.scopes ?? []) {

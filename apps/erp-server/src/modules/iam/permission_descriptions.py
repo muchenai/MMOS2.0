@@ -125,6 +125,28 @@ DESCRIPTIONS = {
     "hr.view_person_bank_details": (
         "查看授权员工已有的完整收款资料。查看银行卡原件还须具备该员工的资料附件权限。"
     ),
+    "payroll.view_payroll_entities": "独立查看公司发薪主体列表与变更快照；不授予新增、编辑或启停。",
+    "payroll.manage_payroll_entities": (
+        "独立维护公司发薪主体（新增、编辑名称/税号及启停）；与普通人事权限隔离。"
+    ),
+    "payroll.view_salary_profiles": (
+        "独立查看员工个人薪资档案、生效期版本、发薪卡摘要与成本定级；"
+        "不含卡号/身份证明文查看或导出。"
+    ),
+    "payroll.manage_salary_profiles": (
+        "独立建档与录入转正/调岗/晋升/实习留任等薪资标准版本及同日冲突排序；与普通人事权限隔离。"
+    ),
+    "payroll.change_payroll_bank_card": (
+        "独立在个人薪资档案与人员主库银行资料中原子切换员工唯一当前发薪卡并记录原因。"
+    ),
+    "payroll.manage_special_cost_plans": (
+        "独立维护员工特殊成本方案标签与起止有效期（如魔鬼训练营阶梯成本），"
+        "有效期内优先于常规自动定级。"
+    ),
+    "payroll.export_sensitive_payroll": (
+        "高敏感独立权限：查看员工发薪卡/身份证号明文或导出薪资明文报表，"
+        "每次操作强制写入专属不可变审计日志。"
+    ),
     "hr.manage_people": "人员基础资料维护配置，不包含工资、薪资明细或完整简历权限。",
     "hr.manage_assignment": (
         "主任职维护配置，涉及部门、职位、主管及任职历史；不等于人员离职处理。"

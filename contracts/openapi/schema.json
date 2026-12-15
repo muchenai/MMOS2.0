@@ -25269,6 +25269,78 @@
         "title": "ContractValues",
         "type": "object"
       },
+      "CostGradeCatalogItem": {
+        "properties": {
+          "daily_rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Rate"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "is_grade_band": {
+            "title": "Is Grade Band",
+            "type": "boolean"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "reference_salary_lower": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Salary Lower"
+          },
+          "reference_salary_upper": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Salary Upper"
+          }
+        },
+        "required": [
+          "label",
+          "description",
+          "is_grade_band"
+        ],
+        "title": "CostGradeCatalogItem",
+        "type": "object"
+      },
+      "CostGradeCatalogOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CostGradeCatalogItem"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CostGradeCatalogOut",
+        "type": "object"
+      },
       "CostGradeRate": {
         "properties": {
           "daily_rate": {
@@ -47903,6 +47975,3225 @@
         "title": "PartTimeSettlementPage",
         "type": "object"
       },
+      "PayrollBankCardRow": {
+        "properties": {
+          "account_id": {
+            "title": "Account Id",
+            "type": "integer"
+          },
+          "account_number_masked": {
+            "title": "Account Number Masked",
+            "type": "string"
+          },
+          "bank_name": {
+            "title": "Bank Name",
+            "type": "string"
+          },
+          "branch_name": {
+            "title": "Branch Name",
+            "type": "string"
+          },
+          "is_payroll_card": {
+            "title": "Is Payroll Card",
+            "type": "boolean"
+          },
+          "last4": {
+            "title": "Last4",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "bank_name",
+          "branch_name",
+          "account_number_masked",
+          "last4",
+          "state",
+          "is_payroll_card"
+        ],
+        "title": "PayrollBankCardRow",
+        "type": "object"
+      },
+      "PayrollCardChangeLogRow": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Name"
+          },
+          "approval_ref": {
+            "title": "Approval Ref",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "effective_at": {
+            "title": "Effective At",
+            "type": "string"
+          },
+          "entrypoint": {
+            "title": "Entrypoint",
+            "type": "string"
+          },
+          "from_account_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Account Id"
+          },
+          "from_bank_name": {
+            "title": "From Bank Name",
+            "type": "string"
+          },
+          "from_last4": {
+            "title": "From Last4",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "to_account_id": {
+            "title": "To Account Id",
+            "type": "integer"
+          },
+          "to_bank_name": {
+            "title": "To Bank Name",
+            "type": "string"
+          },
+          "to_last4": {
+            "title": "To Last4",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "person_id",
+          "action",
+          "from_bank_name",
+          "from_last4",
+          "to_account_id",
+          "to_bank_name",
+          "to_last4",
+          "effective_at",
+          "reason",
+          "approval_ref",
+          "entrypoint",
+          "created_at"
+        ],
+        "title": "PayrollCardChangeLogRow",
+        "type": "object"
+      },
+      "PayrollCardOverviewOut": {
+        "properties": {
+          "can_change": {
+            "title": "Can Change",
+            "type": "boolean"
+          },
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/PayrollBankCardRow"
+            },
+            "title": "Cards",
+            "type": "array"
+          },
+          "change_logs": {
+            "items": {
+              "$ref": "#/components/schemas/PayrollCardChangeLogRow"
+            },
+            "title": "Change Logs",
+            "type": "array"
+          },
+          "current_card": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PayrollBankCardRow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "person_id",
+          "can_change",
+          "cards",
+          "change_logs"
+        ],
+        "title": "PayrollCardOverviewOut",
+        "type": "object"
+      },
+      "PayrollCardSwitchIn": {
+        "additionalProperties": false,
+        "properties": {
+          "account_number": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Number"
+          },
+          "approval_ref": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Approval Ref",
+            "type": "string"
+          },
+          "bank_name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Name"
+          },
+          "branch_name": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Branch Name",
+            "type": "string"
+          },
+          "entrypoint": {
+            "default": "PAYROLL_PROFILE",
+            "enum": [
+              "PAYROLL_PROFILE",
+              "PERSON_BANK_TAB"
+            ],
+            "title": "Entrypoint",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "target_account_id": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 9223372036854775808,
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Account Id"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "PayrollCardSwitchIn",
+        "type": "object"
+      },
+      "PayrollCardSwitchOut": {
+        "properties": {
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/PayrollBankCardRow"
+            },
+            "title": "Cards",
+            "type": "array"
+          },
+          "change_log": {
+            "$ref": "#/components/schemas/PayrollCardChangeLogRow"
+          },
+          "current_card": {
+            "$ref": "#/components/schemas/PayrollBankCardRow"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "person_id",
+          "current_card",
+          "cards",
+          "change_log"
+        ],
+        "title": "PayrollCardSwitchOut",
+        "type": "object"
+      },
+      "PayrollConflictResolveIn": {
+        "additionalProperties": false,
+        "properties": {
+          "conflict_date": {
+            "format": "date",
+            "title": "Conflict Date",
+            "type": "string"
+          },
+          "expected_version": {
+            "exclusiveMaximum": 2147483648,
+            "minimum": 1,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "ordered_version_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 20,
+            "minItems": 2,
+            "title": "Ordered Version Ids",
+            "type": "array"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "conflict_date",
+          "ordered_version_ids",
+          "reason",
+          "expected_version"
+        ],
+        "title": "PayrollConflictResolveIn",
+        "type": "object"
+      },
+      "PayrollCostGradeInfo": {
+        "properties": {
+          "daily_rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Rate"
+          },
+          "effective_label": {
+            "title": "Effective Label",
+            "type": "string"
+          },
+          "source_mode": {
+            "title": "Source Mode",
+            "type": "string"
+          },
+          "special_effective_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Special Effective From"
+          },
+          "special_effective_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Special Effective To"
+          },
+          "special_plan_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Special Plan Id"
+          },
+          "special_plan_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Special Plan Name"
+          },
+          "standard_label": {
+            "title": "Standard Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "effective_label",
+          "standard_label",
+          "source_mode"
+        ],
+        "title": "PayrollCostGradeInfo",
+        "type": "object"
+      },
+      "PayrollCostGradeLogRow": {
+        "properties": {
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Name"
+          },
+          "after_label": {
+            "title": "After Label",
+            "type": "string"
+          },
+          "before_label": {
+            "title": "Before Label",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "effective_month": {
+            "title": "Effective Month",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "source_mode": {
+            "title": "Source Mode",
+            "type": "string"
+          },
+          "special_plan_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Special Plan Id"
+          },
+          "trigger_version_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trigger Version Id"
+          }
+        },
+        "required": [
+          "id",
+          "before_label",
+          "after_label",
+          "source_mode",
+          "effective_month",
+          "reason",
+          "created_at"
+        ],
+        "title": "PayrollCostGradeLogRow",
+        "type": "object"
+      },
+      "PayrollEntityChangeRow": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Name"
+          },
+          "after_snapshot": {
+            "additionalProperties": true,
+            "title": "After Snapshot",
+            "type": "object"
+          },
+          "before_snapshot": {
+            "additionalProperties": true,
+            "title": "Before Snapshot",
+            "type": "object"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "entity_id": {
+            "title": "Entity Id",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "entity_id",
+          "action",
+          "before_snapshot",
+          "after_snapshot",
+          "reason",
+          "created_at"
+        ],
+        "title": "PayrollEntityChangeRow",
+        "type": "object"
+      },
+      "PayrollEntityChangesOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PayrollEntityChangeRow"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "PayrollEntityChangesOut",
+        "type": "object"
+      },
+      "PayrollEntityCreateIn": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "region_note": {
+            "default": "",
+            "maxLength": 255,
+            "title": "Region Note",
+            "type": "string"
+          },
+          "taxpayer_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Taxpayer Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "taxpayer_id"
+        ],
+        "title": "PayrollEntityCreateIn",
+        "type": "object"
+      },
+      "PayrollEntityListOut": {
+        "properties": {
+          "can_manage": {
+            "title": "Can Manage",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PayrollEntityRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "can_manage",
+          "items",
+          "total"
+        ],
+        "title": "PayrollEntityListOut",
+        "type": "object"
+      },
+      "PayrollEntityOptionRow": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_enabled": {
+            "title": "Is Enabled",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "region_note": {
+            "title": "Region Note",
+            "type": "string"
+          },
+          "taxpayer_id": {
+            "title": "Taxpayer Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "taxpayer_id",
+          "region_note",
+          "is_enabled"
+        ],
+        "title": "PayrollEntityOptionRow",
+        "type": "object"
+      },
+      "PayrollEntityOptionsOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PayrollEntityOptionRow"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "PayrollEntityOptionsOut",
+        "type": "object"
+      },
+      "PayrollEntityOptionsQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled_only": {
+            "default": true,
+            "title": "Enabled Only",
+            "type": "boolean"
+          }
+        },
+        "title": "PayrollEntityOptionsQuery",
+        "type": "object"
+      },
+      "PayrollEntityQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled_only": {
+            "default": false,
+            "title": "Enabled Only",
+            "type": "boolean"
+          },
+          "search": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Search",
+            "type": "string"
+          }
+        },
+        "title": "PayrollEntityQuery",
+        "type": "object"
+      },
+      "PayrollEntityRow": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_enabled": {
+            "title": "Is Enabled",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "profile_count": {
+            "default": 0,
+            "title": "Profile Count",
+            "type": "integer"
+          },
+          "region_note": {
+            "title": "Region Note",
+            "type": "string"
+          },
+          "taxpayer_id": {
+            "title": "Taxpayer Id",
+            "type": "string"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          },
+          "updated_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated By Name"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "taxpayer_id",
+          "region_note",
+          "is_enabled",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "PayrollEntityRow",
+        "type": "object"
+      },
+      "PayrollEntityStatusIn": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_version": {
+            "exclusiveMaximum": 2147483648,
+            "minimum": 1,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "is_enabled": {
+            "title": "Is Enabled",
+            "type": "boolean"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "is_enabled",
+          "expected_version"
+        ],
+        "title": "PayrollEntityStatusIn",
+        "type": "object"
+      },
+      "PayrollEntityUpdateIn": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_version": {
+            "exclusiveMaximum": 2147483648,
+            "minimum": 1,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Reason",
+            "type": "string"
+          },
+          "region_note": {
+            "default": "",
+            "maxLength": 255,
+            "title": "Region Note",
+            "type": "string"
+          },
+          "taxpayer_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Taxpayer Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "taxpayer_id",
+          "expected_version"
+        ],
+        "title": "PayrollEntityUpdateIn",
+        "type": "object"
+      },
+      "PayrollIdentityOut": {
+        "properties": {
+          "id_number_masked": {
+            "title": "Id Number Masked",
+            "type": "string"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "person_id",
+          "id_number_masked",
+          "updated_at"
+        ],
+        "title": "PayrollIdentityOut",
+        "type": "object"
+      },
+      "PayrollIdentityUpdateIn": {
+        "additionalProperties": false,
+        "properties": {
+          "id_number": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Id Number",
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id_number"
+        ],
+        "title": "PayrollIdentityUpdateIn",
+        "type": "object"
+      },
+      "PayrollLineSegmentCreateIn": {
+        "additionalProperties": false,
+        "properties": {
+          "effective_from": {
+            "format": "date",
+            "title": "Effective From",
+            "type": "string"
+          },
+          "expected_version": {
+            "exclusiveMaximum": 2147483648,
+            "minimum": 1,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 255,
+            "title": "Reason",
+            "type": "string"
+          },
+          "salary_line": {
+            "enum": [
+              "PROJECT",
+              "FUNCTIONAL"
+            ],
+            "title": "Salary Line",
+            "type": "string"
+          }
+        },
+        "required": [
+          "salary_line",
+          "effective_from",
+          "expected_version"
+        ],
+        "title": "PayrollLineSegmentCreateIn",
+        "type": "object"
+      },
+      "PayrollLineSegmentRow": {
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By Name"
+          },
+          "effective_from": {
+            "title": "Effective From",
+            "type": "string"
+          },
+          "effective_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective To"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "salary_line": {
+            "title": "Salary Line",
+            "type": "string"
+          },
+          "source_version_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Version Id"
+          }
+        },
+        "required": [
+          "id",
+          "salary_line",
+          "effective_from",
+          "reason",
+          "created_at"
+        ],
+        "title": "PayrollLineSegmentRow",
+        "type": "object"
+      },
+      "PayrollPersonProfileSummaryDetail": {
+        "properties": {
+          "a_amount": {
+            "title": "A Amount",
+            "type": "string"
+          },
+          "a_unit": {
+            "title": "A Unit",
+            "type": "string"
+          },
+          "cost_source_mode": {
+            "title": "Cost Source Mode",
+            "type": "string"
+          },
+          "default_performance_plan": {
+            "title": "Default Performance Plan",
+            "type": "string"
+          },
+          "effective_cost_label": {
+            "title": "Effective Cost Label",
+            "type": "string"
+          },
+          "effective_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective From"
+          },
+          "is_probation": {
+            "title": "Is Probation",
+            "type": "boolean"
+          },
+          "m_amount": {
+            "title": "M Amount",
+            "type": "string"
+          },
+          "m_unit": {
+            "title": "M Unit",
+            "type": "string"
+          },
+          "p_amount": {
+            "title": "P Amount",
+            "type": "string"
+          },
+          "p_unit": {
+            "title": "P Unit",
+            "type": "string"
+          },
+          "payroll_entity_enabled": {
+            "title": "Payroll Entity Enabled",
+            "type": "boolean"
+          },
+          "payroll_entity_name": {
+            "title": "Payroll Entity Name",
+            "type": "string"
+          },
+          "pm_guaranteed_performance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pm Guaranteed Performance"
+          },
+          "pm_guaranteed_until": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pm Guaranteed Until"
+          },
+          "position_grade": {
+            "title": "Position Grade",
+            "type": "string"
+          },
+          "probation_end_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Probation End Date"
+          },
+          "probation_ratio": {
+            "title": "Probation Ratio",
+            "type": "string"
+          },
+          "profile_id": {
+            "title": "Profile Id",
+            "type": "integer"
+          },
+          "retention_subsidy_active": {
+            "title": "Retention Subsidy Active",
+            "type": "boolean"
+          },
+          "retention_subsidy_amount": {
+            "title": "Retention Subsidy Amount",
+            "type": "string"
+          },
+          "salary_line": {
+            "title": "Salary Line",
+            "type": "string"
+          },
+          "standard_cost_label": {
+            "title": "Standard Cost Label",
+            "type": "string"
+          },
+          "tax_type": {
+            "title": "Tax Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "profile_id",
+          "payroll_entity_name",
+          "payroll_entity_enabled",
+          "tax_type",
+          "salary_line",
+          "position_grade",
+          "default_performance_plan",
+          "is_probation",
+          "probation_ratio",
+          "p_amount",
+          "p_unit",
+          "a_amount",
+          "a_unit",
+          "m_amount",
+          "m_unit",
+          "retention_subsidy_active",
+          "retention_subsidy_amount",
+          "effective_cost_label",
+          "standard_cost_label",
+          "cost_source_mode"
+        ],
+        "title": "PayrollPersonProfileSummaryDetail",
+        "type": "object"
+      },
+      "PayrollPersonProfileSummaryOut": {
+        "properties": {
+          "authorized": {
+            "title": "Authorized",
+            "type": "boolean"
+          },
+          "has_profile": {
+            "title": "Has Profile",
+            "type": "boolean"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PayrollPersonProfileSummaryDetail"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "authorized",
+          "has_profile",
+          "person_id"
+        ],
+        "title": "PayrollPersonProfileSummaryOut",
+        "type": "object"
+      },
+      "PayrollProfileCreateIn": {
+        "additionalProperties": false,
+        "properties": {
+          "a_amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "default": "0.00",
+            "title": "A Amount"
+          },
+          "a_unit": {
+            "anyOf": [
+              {
+                "enum": [
+                  "DAILY",
+                  "MONTHLY"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "A Unit"
+          },
+          "approval_ref": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Approval Ref",
+            "type": "string"
+          },
+          "default_performance_plan": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Default Performance Plan",
+            "type": "string"
+          },
+          "effective_from": {
+            "format": "date",
+            "title": "Effective From",
+            "type": "string"
+          },
+          "id_number": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id Number"
+          },
+          "is_probation": {
+            "default": false,
+            "title": "Is Probation",
+            "type": "boolean"
+          },
+          "m_amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "default": "0.00",
+            "title": "M Amount"
+          },
+          "m_unit": {
+            "anyOf": [
+              {
+                "enum": [
+                  "DAILY",
+                  "MONTHLY"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "M Unit"
+          },
+          "p_amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "default": "0.00",
+            "title": "P Amount"
+          },
+          "p_unit": {
+            "anyOf": [
+              {
+                "enum": [
+                  "DAILY",
+                  "MONTHLY"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P Unit"
+          },
+          "payroll_entity_id": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 9223372036854775808,
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payroll Entity Id"
+          },
+          "person_id": {
+            "exclusiveMaximum": 9223372036854775808,
+            "exclusiveMinimum": 0,
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "pm_guaranteed_performance": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pm Guaranteed Performance"
+          },
+          "pm_guaranteed_until": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pm Guaranteed Until"
+          },
+          "position_grade": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Position Grade",
+            "type": "string"
+          },
+          "probation_end_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Probation End Date"
+          },
+          "probation_months": {
+            "anyOf": [
+              {
+                "maximum": 24,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Probation Months"
+          },
+          "probation_ratio": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "default": "0.8000",
+            "title": "Probation Ratio"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Reason",
+            "type": "string"
+          },
+          "salary_line": {
+            "anyOf": [
+              {
+                "enum": [
+                  "PROJECT",
+                  "FUNCTIONAL"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Line"
+          },
+          "tax_type": {
+            "default": "WAGES_SALARIES",
+            "enum": [
+              "WAGES_SALARIES",
+              "LABOR_REMUNERATION",
+              "INTERN_STIPEND"
+            ],
+            "title": "Tax Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "person_id",
+          "effective_from"
+        ],
+        "title": "PayrollProfileCreateIn",
+        "type": "object"
+      },
+      "PayrollProfileDetailOut": {
+        "properties": {
+          "as_of": {
+            "title": "As Of",
+            "type": "string"
+          },
+          "as_of_version": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PayrollProfileVersionRow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bank_cards": {
+            "items": {
+              "$ref": "#/components/schemas/PayrollBankCardRow"
+            },
+            "title": "Bank Cards",
+            "type": "array"
+          },
+          "can_change_bank_card": {
+            "title": "Can Change Bank Card",
+            "type": "boolean"
+          },
+          "can_export_sensitive": {
+            "title": "Can Export Sensitive",
+            "type": "boolean"
+          },
+          "can_manage": {
+            "title": "Can Manage",
+            "type": "boolean"
+          },
+          "can_manage_special_cost": {
+            "title": "Can Manage Special Cost",
+            "type": "boolean"
+          },
+          "card_change_logs": {
+            "items": {
+              "$ref": "#/components/schemas/PayrollCardChangeLogRow"
+            },
+            "title": "Card Change Logs",
+            "type": "array"
+          },
+          "conflict_dates": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Conflict Dates",
+            "type": "array"
+          },
+          "cost_grade": {
+            "$ref": "#/components/schemas/PayrollCostGradeInfo"
+          },
+          "cost_grade_logs": {
+            "items": {
+              "$ref": "#/components/schemas/PayrollCostGradeLogRow"
+            },
+            "title": "Cost Grade Logs",
+            "type": "array"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "current_card": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PayrollBankCardRow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "default_performance_plan": {
+            "title": "Default Performance Plan",
+            "type": "string"
+          },
+          "department_name": {
+            "title": "Department Name",
+            "type": "string"
+          },
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "employment_status": {
+            "title": "Employment Status",
+            "type": "string"
+          },
+          "employment_type": {
+            "title": "Employment Type",
+            "type": "string"
+          },
+          "has_id_number": {
+            "title": "Has Id Number",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "id_number_masked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id Number Masked"
+          },
+          "is_probation": {
+            "title": "Is Probation",
+            "type": "boolean"
+          },
+          "line_segments": {
+            "items": {
+              "$ref": "#/components/schemas/PayrollLineSegmentRow"
+            },
+            "title": "Line Segments",
+            "type": "array"
+          },
+          "payroll_entity_current_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payroll Entity Current Name"
+          },
+          "payroll_entity_enabled": {
+            "title": "Payroll Entity Enabled",
+            "type": "boolean"
+          },
+          "payroll_entity_id": {
+            "title": "Payroll Entity Id",
+            "type": "integer"
+          },
+          "payroll_entity_name": {
+            "title": "Payroll Entity Name",
+            "type": "string"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          },
+          "pm_guaranteed_performance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pm Guaranteed Performance"
+          },
+          "pm_guaranteed_until": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pm Guaranteed Until"
+          },
+          "position_grade": {
+            "title": "Position Grade",
+            "type": "string"
+          },
+          "position_name": {
+            "title": "Position Name",
+            "type": "string"
+          },
+          "probation_end_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Probation End Date"
+          },
+          "probation_months": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Probation Months"
+          },
+          "probation_ratio": {
+            "title": "Probation Ratio",
+            "type": "string"
+          },
+          "retention_subsidy_active": {
+            "title": "Retention Subsidy Active",
+            "type": "boolean"
+          },
+          "retention_subsidy_amount": {
+            "title": "Retention Subsidy Amount",
+            "type": "string"
+          },
+          "retention_subsidy_cancelled_month": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retention Subsidy Cancelled Month"
+          },
+          "retention_subsidy_effective_month": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retention Subsidy Effective Month"
+          },
+          "retention_subsidy_note": {
+            "title": "Retention Subsidy Note",
+            "type": "string"
+          },
+          "salary_line": {
+            "title": "Salary Line",
+            "type": "string"
+          },
+          "special_cost_plans": {
+            "items": {
+              "$ref": "#/components/schemas/PayrollSpecialCostPlanRow"
+            },
+            "title": "Special Cost Plans",
+            "type": "array"
+          },
+          "tax_type": {
+            "title": "Tax Type",
+            "type": "string"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/PayrollProfileVersionRow"
+            },
+            "title": "Versions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "person_id",
+          "employee_no",
+          "person_name",
+          "employment_status",
+          "employment_type",
+          "department_name",
+          "position_name",
+          "payroll_entity_id",
+          "payroll_entity_name",
+          "payroll_entity_enabled",
+          "tax_type",
+          "salary_line",
+          "position_grade",
+          "default_performance_plan",
+          "is_probation",
+          "probation_ratio",
+          "retention_subsidy_active",
+          "retention_subsidy_amount",
+          "retention_subsidy_note",
+          "has_id_number",
+          "version",
+          "as_of",
+          "conflict_dates",
+          "versions",
+          "line_segments",
+          "bank_cards",
+          "card_change_logs",
+          "cost_grade",
+          "special_cost_plans",
+          "cost_grade_logs",
+          "can_manage",
+          "can_change_bank_card",
+          "can_manage_special_cost",
+          "can_export_sensitive",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "PayrollProfileDetailOut",
+        "type": "object"
+      },
+      "PayrollProfileListQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "cost_label": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Cost Label",
+            "type": "string"
+          },
+          "employment_status": {
+            "default": "",
+            "maxLength": 32,
+            "title": "Employment Status",
+            "type": "string"
+          },
+          "has_conflict": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Has Conflict"
+          },
+          "limit": {
+            "default": 20,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "payroll_entity_id": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 9223372036854775808,
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payroll Entity Id"
+          },
+          "salary_line": {
+            "default": "",
+            "enum": [
+              "",
+              "PROJECT",
+              "FUNCTIONAL"
+            ],
+            "title": "Salary Line",
+            "type": "string"
+          },
+          "search": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Search",
+            "type": "string"
+          }
+        },
+        "title": "PayrollProfileListQuery",
+        "type": "object"
+      },
+      "PayrollProfileListRow": {
+        "properties": {
+          "a_amount": {
+            "title": "A Amount",
+            "type": "string"
+          },
+          "a_unit": {
+            "title": "A Unit",
+            "type": "string"
+          },
+          "cost_source_mode": {
+            "title": "Cost Source Mode",
+            "type": "string"
+          },
+          "current_cost_label": {
+            "title": "Current Cost Label",
+            "type": "string"
+          },
+          "department_name": {
+            "title": "Department Name",
+            "type": "string"
+          },
+          "effective_cost_label": {
+            "title": "Effective Cost Label",
+            "type": "string"
+          },
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "employment_status": {
+            "title": "Employment Status",
+            "type": "string"
+          },
+          "employment_type": {
+            "title": "Employment Type",
+            "type": "string"
+          },
+          "has_conflict": {
+            "title": "Has Conflict",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "id_number_masked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id Number Masked"
+          },
+          "is_probation": {
+            "title": "Is Probation",
+            "type": "boolean"
+          },
+          "m_amount": {
+            "title": "M Amount",
+            "type": "string"
+          },
+          "m_unit": {
+            "title": "M Unit",
+            "type": "string"
+          },
+          "p_amount": {
+            "title": "P Amount",
+            "type": "string"
+          },
+          "p_unit": {
+            "title": "P Unit",
+            "type": "string"
+          },
+          "payroll_card_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payroll Card Summary"
+          },
+          "payroll_entity_current_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payroll Entity Current Name"
+          },
+          "payroll_entity_enabled": {
+            "title": "Payroll Entity Enabled",
+            "type": "boolean"
+          },
+          "payroll_entity_id": {
+            "title": "Payroll Entity Id",
+            "type": "integer"
+          },
+          "payroll_entity_name": {
+            "title": "Payroll Entity Name",
+            "type": "string"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          },
+          "position_grade": {
+            "title": "Position Grade",
+            "type": "string"
+          },
+          "position_name": {
+            "title": "Position Name",
+            "type": "string"
+          },
+          "probation_end_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Probation End Date"
+          },
+          "probation_ratio": {
+            "title": "Probation Ratio",
+            "type": "string"
+          },
+          "retention_subsidy_active": {
+            "title": "Retention Subsidy Active",
+            "type": "boolean"
+          },
+          "retention_subsidy_amount": {
+            "title": "Retention Subsidy Amount",
+            "type": "string"
+          },
+          "salary_line": {
+            "title": "Salary Line",
+            "type": "string"
+          },
+          "tax_type": {
+            "title": "Tax Type",
+            "type": "string"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "person_id",
+          "employee_no",
+          "person_name",
+          "employment_status",
+          "employment_type",
+          "department_name",
+          "position_name",
+          "payroll_entity_id",
+          "payroll_entity_name",
+          "payroll_entity_enabled",
+          "tax_type",
+          "salary_line",
+          "position_grade",
+          "is_probation",
+          "probation_ratio",
+          "p_amount",
+          "p_unit",
+          "a_amount",
+          "a_unit",
+          "m_amount",
+          "m_unit",
+          "retention_subsidy_active",
+          "retention_subsidy_amount",
+          "current_cost_label",
+          "effective_cost_label",
+          "cost_source_mode",
+          "has_conflict",
+          "version",
+          "updated_at"
+        ],
+        "title": "PayrollProfileListRow",
+        "type": "object"
+      },
+      "PayrollProfilePageOut": {
+        "properties": {
+          "can_change_bank_card": {
+            "title": "Can Change Bank Card",
+            "type": "boolean"
+          },
+          "can_export_sensitive": {
+            "title": "Can Export Sensitive",
+            "type": "boolean"
+          },
+          "can_manage": {
+            "title": "Can Manage",
+            "type": "boolean"
+          },
+          "can_manage_special_cost": {
+            "title": "Can Manage Special Cost",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PayrollProfileListRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "can_manage",
+          "can_change_bank_card",
+          "can_manage_special_cost",
+          "can_export_sensitive",
+          "items",
+          "total",
+          "offset",
+          "limit"
+        ],
+        "title": "PayrollProfilePageOut",
+        "type": "object"
+      },
+      "PayrollProfilePersonOptionRow": {
+        "properties": {
+          "default_a_unit": {
+            "title": "Default A Unit",
+            "type": "string"
+          },
+          "default_m_unit": {
+            "title": "Default M Unit",
+            "type": "string"
+          },
+          "default_p_unit": {
+            "title": "Default P Unit",
+            "type": "string"
+          },
+          "default_payroll_entity_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Payroll Entity Id"
+          },
+          "default_salary_line": {
+            "title": "Default Salary Line",
+            "type": "string"
+          },
+          "department_name": {
+            "title": "Department Name",
+            "type": "string"
+          },
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "employment_status": {
+            "title": "Employment Status",
+            "type": "string"
+          },
+          "employment_type": {
+            "title": "Employment Type",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "position_name": {
+            "title": "Position Name",
+            "type": "string"
+          },
+          "probation_start_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Probation Start Date"
+          }
+        },
+        "required": [
+          "person_id",
+          "employee_no",
+          "name",
+          "employment_status",
+          "employment_type",
+          "department_name",
+          "position_name",
+          "default_salary_line",
+          "default_p_unit",
+          "default_a_unit",
+          "default_m_unit"
+        ],
+        "title": "PayrollProfilePersonOptionRow",
+        "type": "object"
+      },
+      "PayrollProfilePersonOptionsOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PayrollProfilePersonOptionRow"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "PayrollProfilePersonOptionsOut",
+        "type": "object"
+      },
+      "PayrollProfilePersonOptionsQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "default": 20,
+            "maximum": 50,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "search": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Search",
+            "type": "string"
+          }
+        },
+        "title": "PayrollProfilePersonOptionsQuery",
+        "type": "object"
+      },
+      "PayrollProfileVersionCreateIn": {
+        "additionalProperties": false,
+        "properties": {
+          "a_amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "default": "0.00",
+            "title": "A Amount"
+          },
+          "a_unit": {
+            "default": "MONTHLY",
+            "enum": [
+              "DAILY",
+              "MONTHLY"
+            ],
+            "title": "A Unit",
+            "type": "string"
+          },
+          "approval_ref": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Approval Ref",
+            "type": "string"
+          },
+          "change_type": {
+            "enum": [
+              "CONVERSION",
+              "INTERN_LOCATION_CHANGE",
+              "TRANSFER",
+              "PROMOTION",
+              "INTERN_RETENTION",
+              "MANUAL_ADJUSTMENT"
+            ],
+            "title": "Change Type",
+            "type": "string"
+          },
+          "default_performance_plan": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Performance Plan"
+          },
+          "effective_from": {
+            "format": "date",
+            "title": "Effective From",
+            "type": "string"
+          },
+          "expected_version": {
+            "exclusiveMaximum": 2147483648,
+            "minimum": 1,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "intern_probation_offset_days": {
+            "default": 0,
+            "maximum": 366,
+            "minimum": 0,
+            "title": "Intern Probation Offset Days",
+            "type": "integer"
+          },
+          "is_probation": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Probation"
+          },
+          "m_amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "default": "0.00",
+            "title": "M Amount"
+          },
+          "m_unit": {
+            "default": "MONTHLY",
+            "enum": [
+              "DAILY",
+              "MONTHLY"
+            ],
+            "title": "M Unit",
+            "type": "string"
+          },
+          "p_amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "default": "0.00",
+            "title": "P Amount"
+          },
+          "p_unit": {
+            "default": "MONTHLY",
+            "enum": [
+              "DAILY",
+              "MONTHLY"
+            ],
+            "title": "P Unit",
+            "type": "string"
+          },
+          "payroll_entity_id": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 9223372036854775808,
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payroll Entity Id"
+          },
+          "pm_guaranteed_performance": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pm Guaranteed Performance"
+          },
+          "pm_guaranteed_until": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pm Guaranteed Until"
+          },
+          "position_grade": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Grade"
+          },
+          "probation_end_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Probation End Date"
+          },
+          "probation_months": {
+            "anyOf": [
+              {
+                "maximum": 24,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Probation Months"
+          },
+          "probation_ratio": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Probation Ratio"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Reason",
+            "type": "string"
+          },
+          "salary_line": {
+            "anyOf": [
+              {
+                "enum": [
+                  "PROJECT",
+                  "FUNCTIONAL"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Line"
+          },
+          "tax_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "WAGES_SALARIES",
+                  "LABOR_REMUNERATION",
+                  "INTERN_STIPEND"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Type"
+          }
+        },
+        "required": [
+          "effective_from",
+          "change_type",
+          "expected_version"
+        ],
+        "title": "PayrollProfileVersionCreateIn",
+        "type": "object"
+      },
+      "PayrollProfileVersionRow": {
+        "properties": {
+          "a_amount": {
+            "title": "A Amount",
+            "type": "string"
+          },
+          "a_unit": {
+            "title": "A Unit",
+            "type": "string"
+          },
+          "approval_ref": {
+            "title": "Approval Ref",
+            "type": "string"
+          },
+          "change_type": {
+            "title": "Change Type",
+            "type": "string"
+          },
+          "conflict_group_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conflict Group Date"
+          },
+          "cost_label_snapshot": {
+            "title": "Cost Label Snapshot",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By Name"
+          },
+          "default_performance_plan": {
+            "title": "Default Performance Plan",
+            "type": "string"
+          },
+          "effective_from": {
+            "title": "Effective From",
+            "type": "string"
+          },
+          "effective_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective To"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "intern_probation_offset_days": {
+            "title": "Intern Probation Offset Days",
+            "type": "integer"
+          },
+          "is_probation": {
+            "title": "Is Probation",
+            "type": "boolean"
+          },
+          "m_amount": {
+            "title": "M Amount",
+            "type": "string"
+          },
+          "m_unit": {
+            "title": "M Unit",
+            "type": "string"
+          },
+          "p_amount": {
+            "title": "P Amount",
+            "type": "string"
+          },
+          "p_unit": {
+            "title": "P Unit",
+            "type": "string"
+          },
+          "payroll_entity_current_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payroll Entity Current Name"
+          },
+          "payroll_entity_enabled": {
+            "title": "Payroll Entity Enabled",
+            "type": "boolean"
+          },
+          "payroll_entity_id": {
+            "title": "Payroll Entity Id",
+            "type": "integer"
+          },
+          "payroll_entity_name": {
+            "title": "Payroll Entity Name",
+            "type": "string"
+          },
+          "pm_guaranteed_performance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pm Guaranteed Performance"
+          },
+          "pm_guaranteed_until": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pm Guaranteed Until"
+          },
+          "position_grade": {
+            "title": "Position Grade",
+            "type": "string"
+          },
+          "probation_end_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Probation End Date"
+          },
+          "probation_ratio": {
+            "title": "Probation Ratio",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "salary_line": {
+            "title": "Salary Line",
+            "type": "string"
+          },
+          "sort_order": {
+            "title": "Sort Order",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "tax_type": {
+            "title": "Tax Type",
+            "type": "string"
+          },
+          "version_no": {
+            "title": "Version No",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "version_no",
+          "effective_from",
+          "change_type",
+          "status",
+          "sort_order",
+          "payroll_entity_id",
+          "payroll_entity_name",
+          "payroll_entity_enabled",
+          "tax_type",
+          "salary_line",
+          "p_amount",
+          "p_unit",
+          "a_amount",
+          "a_unit",
+          "m_amount",
+          "m_unit",
+          "is_probation",
+          "probation_ratio",
+          "intern_probation_offset_days",
+          "position_grade",
+          "default_performance_plan",
+          "approval_ref",
+          "reason",
+          "cost_label_snapshot",
+          "created_at"
+        ],
+        "title": "PayrollProfileVersionRow",
+        "type": "object"
+      },
+      "PayrollRetentionSubsidyIn": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "default": "500.00",
+            "title": "Amount"
+          },
+          "cancelled_month": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelled Month"
+          },
+          "effective_month": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Month"
+          },
+          "expected_version": {
+            "exclusiveMaximum": 2147483648,
+            "minimum": 1,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 255,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "active",
+          "expected_version"
+        ],
+        "title": "PayrollRetentionSubsidyIn",
+        "type": "object"
+      },
+      "PayrollSensitiveAuditLogPageOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PayrollSensitiveAuditLogRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "offset",
+          "limit"
+        ],
+        "title": "PayrollSensitiveAuditLogPageOut",
+        "type": "object"
+      },
+      "PayrollSensitiveAuditLogQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Action",
+            "type": "string"
+          },
+          "limit": {
+            "default": 20,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "person_id": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 9223372036854775808,
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Id"
+          }
+        },
+        "title": "PayrollSensitiveAuditLogQuery",
+        "type": "object"
+      },
+      "PayrollSensitiveAuditLogRow": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Name"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "export_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Export Sha256"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "object_id": {
+            "title": "Object Id",
+            "type": "string"
+          },
+          "object_type": {
+            "title": "Object Type",
+            "type": "string"
+          },
+          "person_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Id"
+          },
+          "person_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Name"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "object_type",
+          "object_id",
+          "reason",
+          "created_at"
+        ],
+        "title": "PayrollSensitiveAuditLogRow",
+        "type": "object"
+      },
+      "PayrollSensitiveExportIn": {
+        "additionalProperties": false,
+        "properties": {
+          "include_plaintext": {
+            "default": true,
+            "title": "Include Plaintext",
+            "type": "boolean"
+          },
+          "person_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "maxItems": 500,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Ids"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "PayrollSensitiveExportIn",
+        "type": "object"
+      },
+      "PayrollSensitiveExportOut": {
+        "properties": {
+          "audit_log_id": {
+            "title": "Audit Log Id",
+            "type": "integer"
+          },
+          "content_csv": {
+            "title": "Content Csv",
+            "type": "string"
+          },
+          "export_sha256": {
+            "title": "Export Sha256",
+            "type": "string"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "filename",
+          "content_csv",
+          "row_count",
+          "export_sha256",
+          "audit_log_id"
+        ],
+        "title": "PayrollSensitiveExportOut",
+        "type": "object"
+      },
+      "PayrollSensitiveRevealIn": {
+        "additionalProperties": false,
+        "properties": {
+          "fields": {
+            "items": {
+              "enum": [
+                "bank_card",
+                "id_number"
+              ],
+              "type": "string"
+            },
+            "maxItems": 2,
+            "minItems": 1,
+            "title": "Fields",
+            "type": "array"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fields",
+          "reason"
+        ],
+        "title": "PayrollSensitiveRevealIn",
+        "type": "object"
+      },
+      "PayrollSensitiveRevealOut": {
+        "properties": {
+          "audit_log_id": {
+            "title": "Audit Log Id",
+            "type": "integer"
+          },
+          "bank_card_plain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Card Plain"
+          },
+          "bank_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Name"
+          },
+          "id_number_plain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id Number Plain"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "person_id",
+          "audit_log_id"
+        ],
+        "title": "PayrollSensitiveRevealOut",
+        "type": "object"
+      },
+      "PayrollSpecialCostPlanCreateIn": {
+        "additionalProperties": false,
+        "properties": {
+          "daily_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Rate"
+          },
+          "effective_from": {
+            "format": "date",
+            "title": "Effective From",
+            "type": "string"
+          },
+          "effective_to": {
+            "format": "date",
+            "title": "Effective To",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          },
+          "plan_name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Plan Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan_name",
+          "label",
+          "effective_from",
+          "effective_to"
+        ],
+        "title": "PayrollSpecialCostPlanCreateIn",
+        "type": "object"
+      },
+      "PayrollSpecialCostPlanDeactivateIn": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_version": {
+            "exclusiveMaximum": 2147483648,
+            "minimum": 1,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_version"
+        ],
+        "title": "PayrollSpecialCostPlanDeactivateIn",
+        "type": "object"
+      },
+      "PayrollSpecialCostPlanListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PayrollSpecialCostPlanRow"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "PayrollSpecialCostPlanListOut",
+        "type": "object"
+      },
+      "PayrollSpecialCostPlanRow": {
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "daily_rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Rate"
+          },
+          "effective_from": {
+            "title": "Effective From",
+            "type": "string"
+          },
+          "effective_to": {
+            "title": "Effective To",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "plan_name": {
+            "title": "Plan Name",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          },
+          "updated_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated By Name"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "person_id",
+          "plan_name",
+          "label",
+          "effective_from",
+          "effective_to",
+          "note",
+          "is_active",
+          "status",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "PayrollSpecialCostPlanRow",
+        "type": "object"
+      },
       "PendingInboxItem": {
         "properties": {
           "approval": {
@@ -49647,6 +52938,11 @@
               }
             ],
             "title": "Branch Name"
+          },
+          "is_payroll_card": {
+            "default": false,
+            "title": "Is Payroll Card",
+            "type": "boolean"
           },
           "reason": {
             "anyOf": [
@@ -154210,6 +157506,83 @@
         ]
       }
     },
+    "/api/v1/payroll/cost-grade-catalog": {
+      "get": {
+        "operationId": "modules_payroll_api_payroll_cost_grade_catalog",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostGradeCatalogOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Cost Grade Catalog",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
     "/api/v1/payroll/cost-grade-rates": {
       "get": {
         "operationId": "modules_payroll_api_cost_grade_rates",
@@ -154396,6 +157769,562 @@
           }
         ],
         "summary": "Update Cost Grade Rate",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/entities": {
+      "get": {
+        "operationId": "modules_payroll_api_payroll_entities",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "enabled_only",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Enabled Only",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 128,
+              "title": "Search",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollEntityListOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Entities",
+        "tags": [
+          "payroll"
+        ]
+      },
+      "post": {
+        "operationId": "modules_payroll_api_payroll_entity_create",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayrollEntityCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollEntityRow"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Entity Create",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/entities/options": {
+      "get": {
+        "operationId": "modules_payroll_api_payroll_entity_options",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "enabled_only",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Enabled Only",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollEntityOptionsOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Entity Options",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/entities/{entity_id}": {
+      "put": {
+        "operationId": "modules_payroll_api_payroll_entity_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entity_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Entity Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayrollEntityUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollEntityRow"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Entity Update",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/entities/{entity_id}/changes": {
+      "get": {
+        "operationId": "modules_payroll_api_payroll_entity_changes",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entity_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Entity Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollEntityChangesOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Entity Changes",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/entities/{entity_id}/status": {
+      "post": {
+        "operationId": "modules_payroll_api_payroll_entity_set_status",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entity_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Entity Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayrollEntityStatusIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollEntityRow"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Entity Set Status",
         "tags": [
           "payroll"
         ]
@@ -155580,6 +159509,1901 @@
           }
         ],
         "summary": "Position Cost Create",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/profiles": {
+      "get": {
+        "operationId": "modules_payroll_api_payroll_profiles",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 128,
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "payroll_entity_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMaximum": 9223372036854775808,
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Payroll Entity Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "salary_line",
+            "required": false,
+            "schema": {
+              "default": "",
+              "enum": [
+                "",
+                "PROJECT",
+                "FUNCTIONAL"
+              ],
+              "title": "Salary Line",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cost_label",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 64,
+              "title": "Cost Label",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "has_conflict",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Has Conflict"
+            }
+          },
+          {
+            "in": "query",
+            "name": "employment_status",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 32,
+              "title": "Employment Status",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollProfilePageOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Profiles",
+        "tags": [
+          "payroll"
+        ]
+      },
+      "post": {
+        "operationId": "modules_payroll_api_payroll_profile_create",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayrollProfileCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollProfileDetailOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Profile Create",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/profiles/person-options": {
+      "get": {
+        "operationId": "modules_payroll_api_payroll_profile_person_options",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 128,
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollProfilePersonOptionsOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Profile Person Options",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/profiles/sensitive/export": {
+      "post": {
+        "operationId": "modules_payroll_api_payroll_sensitive_export",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayrollSensitiveExportIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollSensitiveExportOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Sensitive Export",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/profiles/{person_id}": {
+      "get": {
+        "operationId": "modules_payroll_api_payroll_profile_detail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Person Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "As Of"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollProfileDetailOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Profile Detail",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/profiles/{person_id}/bank-cards": {
+      "get": {
+        "operationId": "modules_payroll_api_payroll_profile_bank_cards",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Person Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollCardOverviewOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Profile Bank Cards",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/profiles/{person_id}/bank-cards/switch": {
+      "post": {
+        "operationId": "modules_payroll_api_payroll_profile_bank_card_switch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Person Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayrollCardSwitchIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollCardSwitchOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Profile Bank Card Switch",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/profiles/{person_id}/conflicts/resolve": {
+      "post": {
+        "operationId": "modules_payroll_api_payroll_profile_conflict_resolve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Person Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayrollConflictResolveIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollProfileDetailOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Profile Conflict Resolve",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/profiles/{person_id}/identity": {
+      "put": {
+        "operationId": "modules_payroll_api_payroll_profile_identity_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Person Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayrollIdentityUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollIdentityOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Profile Identity Update",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/profiles/{person_id}/line-segments": {
+      "post": {
+        "operationId": "modules_payroll_api_payroll_profile_line_segment_create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Person Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayrollLineSegmentCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollProfileDetailOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Profile Line Segment Create",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/profiles/{person_id}/retention-subsidy": {
+      "put": {
+        "operationId": "modules_payroll_api_payroll_profile_retention_subsidy_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Person Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayrollRetentionSubsidyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollProfileDetailOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Profile Retention Subsidy Update",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/profiles/{person_id}/sensitive/reveal": {
+      "post": {
+        "operationId": "modules_payroll_api_payroll_sensitive_reveal",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Person Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayrollSensitiveRevealIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollSensitiveRevealOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Sensitive Reveal",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/profiles/{person_id}/special-cost-plans": {
+      "get": {
+        "operationId": "modules_payroll_api_payroll_special_cost_plans",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Person Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollSpecialCostPlanListOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Special Cost Plans",
+        "tags": [
+          "payroll"
+        ]
+      },
+      "post": {
+        "operationId": "modules_payroll_api_payroll_special_cost_plan_create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Person Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayrollSpecialCostPlanCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollSpecialCostPlanRow"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Special Cost Plan Create",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/profiles/{person_id}/special-cost-plans/{plan_id}/deactivate": {
+      "post": {
+        "operationId": "modules_payroll_api_payroll_special_cost_plan_deactivate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Person Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Plan Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayrollSpecialCostPlanDeactivateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollSpecialCostPlanRow"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Special Cost Plan Deactivate",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/profiles/{person_id}/summary": {
+      "get": {
+        "operationId": "modules_payroll_api_payroll_profile_summary",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Person Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollPersonProfileSummaryOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Profile Summary",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/profiles/{person_id}/versions": {
+      "post": {
+        "operationId": "modules_payroll_api_payroll_profile_version_create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Person Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayrollProfileVersionCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollProfileDetailOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Profile Version Create",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/sensitive-audit-logs": {
+      "get": {
+        "operationId": "modules_payroll_api_payroll_sensitive_audit_logs",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "person_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMaximum": 9223372036854775808,
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Person Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "action",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 64,
+              "title": "Action",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollSensitiveAuditLogPageOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Sensitive Audit Logs",
         "tags": [
           "payroll"
         ]

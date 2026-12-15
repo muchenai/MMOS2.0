@@ -247,6 +247,7 @@ class PersonBankAccountView(StrictSchema):
     attachment_url: str | None = None
     source: str
     state: Literal["VERIFIED", "NEEDS_REVIEW"]
+    is_payroll_card: bool = False
     reason: str | None = None
     source_records: list[str] = []
     source_details: list[PersonBankAccountSourceView] = []

@@ -10940,6 +10940,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/cost-grade-catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Cost Grade Catalog */
+        get: operations["modules_payroll_api_payroll_cost_grade_catalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/cost-grade-rates": {
         parameters: {
             query?: never;
@@ -10968,6 +10985,92 @@ export interface paths {
         /** Update Cost Grade Rate */
         put: operations["modules_payroll_api_update_cost_grade_rate"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/entities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Entities */
+        get: operations["modules_payroll_api_payroll_entities"];
+        put?: never;
+        /** Payroll Entity Create */
+        post: operations["modules_payroll_api_payroll_entity_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/entities/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Entity Options */
+        get: operations["modules_payroll_api_payroll_entity_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/entities/{entity_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Payroll Entity Update */
+        put: operations["modules_payroll_api_payroll_entity_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/entities/{entity_id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Entity Changes */
+        get: operations["modules_payroll_api_payroll_entity_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/entities/{entity_id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Entity Set Status */
+        post: operations["modules_payroll_api_payroll_entity_set_status"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11155,6 +11258,280 @@ export interface paths {
         put?: never;
         /** Position Cost Create */
         post: operations["modules_payroll_api_position_cost_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Profiles */
+        get: operations["modules_payroll_api_payroll_profiles"];
+        put?: never;
+        /** Payroll Profile Create */
+        post: operations["modules_payroll_api_payroll_profile_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/profiles/person-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Profile Person Options */
+        get: operations["modules_payroll_api_payroll_profile_person_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/profiles/sensitive/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Sensitive Export */
+        post: operations["modules_payroll_api_payroll_sensitive_export"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/profiles/{person_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Profile Detail */
+        get: operations["modules_payroll_api_payroll_profile_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/profiles/{person_id}/bank-cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Profile Bank Cards */
+        get: operations["modules_payroll_api_payroll_profile_bank_cards"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/profiles/{person_id}/bank-cards/switch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Profile Bank Card Switch */
+        post: operations["modules_payroll_api_payroll_profile_bank_card_switch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/profiles/{person_id}/conflicts/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Profile Conflict Resolve */
+        post: operations["modules_payroll_api_payroll_profile_conflict_resolve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/profiles/{person_id}/identity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Payroll Profile Identity Update */
+        put: operations["modules_payroll_api_payroll_profile_identity_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/profiles/{person_id}/line-segments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Profile Line Segment Create */
+        post: operations["modules_payroll_api_payroll_profile_line_segment_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/profiles/{person_id}/retention-subsidy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Payroll Profile Retention Subsidy Update */
+        put: operations["modules_payroll_api_payroll_profile_retention_subsidy_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/profiles/{person_id}/sensitive/reveal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Sensitive Reveal */
+        post: operations["modules_payroll_api_payroll_sensitive_reveal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/profiles/{person_id}/special-cost-plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Special Cost Plans */
+        get: operations["modules_payroll_api_payroll_special_cost_plans"];
+        put?: never;
+        /** Payroll Special Cost Plan Create */
+        post: operations["modules_payroll_api_payroll_special_cost_plan_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/profiles/{person_id}/special-cost-plans/{plan_id}/deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Special Cost Plan Deactivate */
+        post: operations["modules_payroll_api_payroll_special_cost_plan_deactivate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/profiles/{person_id}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Profile Summary */
+        get: operations["modules_payroll_api_payroll_profile_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/profiles/{person_id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Profile Version Create */
+        post: operations["modules_payroll_api_payroll_profile_version_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/sensitive-audit-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Sensitive Audit Logs */
+        get: operations["modules_payroll_api_payroll_sensitive_audit_logs"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -18878,6 +19255,26 @@ export interface components {
             /** 预算科目 */
             "\u9884\u7B97\u79D1\u76EE": string | boolean | (string | boolean | null)[] | null;
         };
+        /** CostGradeCatalogItem */
+        CostGradeCatalogItem: {
+            /** Daily Rate */
+            daily_rate?: string | null;
+            /** Description */
+            description: string;
+            /** Is Grade Band */
+            is_grade_band: boolean;
+            /** Label */
+            label: string;
+            /** Reference Salary Lower */
+            reference_salary_lower?: number | null;
+            /** Reference Salary Upper */
+            reference_salary_upper?: number | null;
+        };
+        /** CostGradeCatalogOut */
+        CostGradeCatalogOut: {
+            /** Items */
+            items: components["schemas"]["CostGradeCatalogItem"][];
+        };
         /** CostGradeRate */
         CostGradeRate: {
             /** Daily Rate */
@@ -26487,6 +26884,1124 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** PayrollBankCardRow */
+        PayrollBankCardRow: {
+            /** Account Id */
+            account_id: number;
+            /** Account Number Masked */
+            account_number_masked: string;
+            /** Bank Name */
+            bank_name: string;
+            /** Branch Name */
+            branch_name: string;
+            /** Is Payroll Card */
+            is_payroll_card: boolean;
+            /** Last4 */
+            last4: string;
+            /** State */
+            state: string;
+        };
+        /** PayrollCardChangeLogRow */
+        PayrollCardChangeLogRow: {
+            /** Action */
+            action: string;
+            /** Actor Name */
+            actor_name?: string | null;
+            /** Approval Ref */
+            approval_ref: string;
+            /** Created At */
+            created_at: string;
+            /** Effective At */
+            effective_at: string;
+            /** Entrypoint */
+            entrypoint: string;
+            /** From Account Id */
+            from_account_id?: number | null;
+            /** From Bank Name */
+            from_bank_name: string;
+            /** From Last4 */
+            from_last4: string;
+            /** Id */
+            id: number;
+            /** Person Id */
+            person_id: number;
+            /** Reason */
+            reason: string;
+            /** To Account Id */
+            to_account_id: number;
+            /** To Bank Name */
+            to_bank_name: string;
+            /** To Last4 */
+            to_last4: string;
+        };
+        /** PayrollCardOverviewOut */
+        PayrollCardOverviewOut: {
+            /** Can Change */
+            can_change: boolean;
+            /** Cards */
+            cards: components["schemas"]["PayrollBankCardRow"][];
+            /** Change Logs */
+            change_logs: components["schemas"]["PayrollCardChangeLogRow"][];
+            current_card?: components["schemas"]["PayrollBankCardRow"] | null;
+            /** Person Id */
+            person_id: number;
+        };
+        /** PayrollCardSwitchIn */
+        PayrollCardSwitchIn: {
+            /** Account Number */
+            account_number?: string | null;
+            /**
+             * Approval Ref
+             * @default
+             */
+            approval_ref: string;
+            /** Bank Name */
+            bank_name?: string | null;
+            /**
+             * Branch Name
+             * @default
+             */
+            branch_name: string;
+            /**
+             * Entrypoint
+             * @default PAYROLL_PROFILE
+             * @enum {string}
+             */
+            entrypoint: "PAYROLL_PROFILE" | "PERSON_BANK_TAB";
+            /** Reason */
+            reason: string;
+            /** Target Account Id */
+            target_account_id?: number | null;
+        };
+        /** PayrollCardSwitchOut */
+        PayrollCardSwitchOut: {
+            /** Cards */
+            cards: components["schemas"]["PayrollBankCardRow"][];
+            change_log: components["schemas"]["PayrollCardChangeLogRow"];
+            current_card: components["schemas"]["PayrollBankCardRow"];
+            /** Person Id */
+            person_id: number;
+        };
+        /** PayrollConflictResolveIn */
+        PayrollConflictResolveIn: {
+            /**
+             * Conflict Date
+             * Format: date
+             */
+            conflict_date: string;
+            /** Expected Version */
+            expected_version: number;
+            /** Ordered Version Ids */
+            ordered_version_ids: number[];
+            /** Reason */
+            reason: string;
+        };
+        /** PayrollCostGradeInfo */
+        PayrollCostGradeInfo: {
+            /** Daily Rate */
+            daily_rate?: string | null;
+            /** Effective Label */
+            effective_label: string;
+            /** Source Mode */
+            source_mode: string;
+            /** Special Effective From */
+            special_effective_from?: string | null;
+            /** Special Effective To */
+            special_effective_to?: string | null;
+            /** Special Plan Id */
+            special_plan_id?: number | null;
+            /** Special Plan Name */
+            special_plan_name?: string | null;
+            /** Standard Label */
+            standard_label: string;
+        };
+        /** PayrollCostGradeLogRow */
+        PayrollCostGradeLogRow: {
+            /** Actor Name */
+            actor_name?: string | null;
+            /** After Label */
+            after_label: string;
+            /** Before Label */
+            before_label: string;
+            /** Created At */
+            created_at: string;
+            /** Effective Month */
+            effective_month: string;
+            /** Id */
+            id: number;
+            /** Reason */
+            reason: string;
+            /** Source Mode */
+            source_mode: string;
+            /** Special Plan Id */
+            special_plan_id?: number | null;
+            /** Trigger Version Id */
+            trigger_version_id?: number | null;
+        };
+        /** PayrollEntityChangeRow */
+        PayrollEntityChangeRow: {
+            /** Action */
+            action: string;
+            /** Actor Name */
+            actor_name?: string | null;
+            /** After Snapshot */
+            after_snapshot: {
+                [key: string]: unknown;
+            };
+            /** Before Snapshot */
+            before_snapshot: {
+                [key: string]: unknown;
+            };
+            /** Created At */
+            created_at: string;
+            /** Entity Id */
+            entity_id: number;
+            /** Id */
+            id: number;
+            /** Reason */
+            reason: string;
+        };
+        /** PayrollEntityChangesOut */
+        PayrollEntityChangesOut: {
+            /** Items */
+            items: components["schemas"]["PayrollEntityChangeRow"][];
+        };
+        /** PayrollEntityCreateIn */
+        PayrollEntityCreateIn: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /**
+             * Region Note
+             * @default
+             */
+            region_note: string;
+            /** Taxpayer Id */
+            taxpayer_id: string;
+        };
+        /** PayrollEntityListOut */
+        PayrollEntityListOut: {
+            /** Can Manage */
+            can_manage: boolean;
+            /** Items */
+            items: components["schemas"]["PayrollEntityRow"][];
+            /** Total */
+            total: number;
+        };
+        /** PayrollEntityOptionRow */
+        PayrollEntityOptionRow: {
+            /** Code */
+            code: string;
+            /** Id */
+            id: number;
+            /** Is Enabled */
+            is_enabled: boolean;
+            /** Name */
+            name: string;
+            /** Region Note */
+            region_note: string;
+            /** Taxpayer Id */
+            taxpayer_id: string;
+        };
+        /** PayrollEntityOptionsOut */
+        PayrollEntityOptionsOut: {
+            /** Items */
+            items: components["schemas"]["PayrollEntityOptionRow"][];
+        };
+        /** PayrollEntityOptionsQuery */
+        PayrollEntityOptionsQuery: {
+            /**
+             * Enabled Only
+             * @default true
+             */
+            enabled_only: boolean;
+        };
+        /** PayrollEntityQuery */
+        PayrollEntityQuery: {
+            /**
+             * Enabled Only
+             * @default false
+             */
+            enabled_only: boolean;
+            /**
+             * Search
+             * @default
+             */
+            search: string;
+        };
+        /** PayrollEntityRow */
+        PayrollEntityRow: {
+            /** Code */
+            code: string;
+            /** Created At */
+            created_at: string;
+            /** Id */
+            id: number;
+            /** Is Enabled */
+            is_enabled: boolean;
+            /** Name */
+            name: string;
+            /**
+             * Profile Count
+             * @default 0
+             */
+            profile_count: number;
+            /** Region Note */
+            region_note: string;
+            /** Taxpayer Id */
+            taxpayer_id: string;
+            /** Updated At */
+            updated_at: string;
+            /** Updated By Name */
+            updated_by_name?: string | null;
+            /** Version */
+            version: number;
+        };
+        /** PayrollEntityStatusIn */
+        PayrollEntityStatusIn: {
+            /** Expected Version */
+            expected_version: number;
+            /** Is Enabled */
+            is_enabled: boolean;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+        };
+        /** PayrollEntityUpdateIn */
+        PayrollEntityUpdateIn: {
+            /** Expected Version */
+            expected_version: number;
+            /** Name */
+            name: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /**
+             * Region Note
+             * @default
+             */
+            region_note: string;
+            /** Taxpayer Id */
+            taxpayer_id: string;
+        };
+        /** PayrollIdentityOut */
+        PayrollIdentityOut: {
+            /** Id Number Masked */
+            id_number_masked: string;
+            /** Person Id */
+            person_id: number;
+            /** Updated At */
+            updated_at: string;
+        };
+        /** PayrollIdentityUpdateIn */
+        PayrollIdentityUpdateIn: {
+            /** Id Number */
+            id_number: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+        };
+        /** PayrollLineSegmentCreateIn */
+        PayrollLineSegmentCreateIn: {
+            /**
+             * Effective From
+             * Format: date
+             */
+            effective_from: string;
+            /** Expected Version */
+            expected_version: number;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /**
+             * Salary Line
+             * @enum {string}
+             */
+            salary_line: "PROJECT" | "FUNCTIONAL";
+        };
+        /** PayrollLineSegmentRow */
+        PayrollLineSegmentRow: {
+            /** Created At */
+            created_at: string;
+            /** Created By Name */
+            created_by_name?: string | null;
+            /** Effective From */
+            effective_from: string;
+            /** Effective To */
+            effective_to?: string | null;
+            /** Id */
+            id: number;
+            /** Reason */
+            reason: string;
+            /** Salary Line */
+            salary_line: string;
+            /** Source Version Id */
+            source_version_id?: number | null;
+        };
+        /** PayrollPersonProfileSummaryDetail */
+        PayrollPersonProfileSummaryDetail: {
+            /** A Amount */
+            a_amount: string;
+            /** A Unit */
+            a_unit: string;
+            /** Cost Source Mode */
+            cost_source_mode: string;
+            /** Default Performance Plan */
+            default_performance_plan: string;
+            /** Effective Cost Label */
+            effective_cost_label: string;
+            /** Effective From */
+            effective_from?: string | null;
+            /** Is Probation */
+            is_probation: boolean;
+            /** M Amount */
+            m_amount: string;
+            /** M Unit */
+            m_unit: string;
+            /** P Amount */
+            p_amount: string;
+            /** P Unit */
+            p_unit: string;
+            /** Payroll Entity Enabled */
+            payroll_entity_enabled: boolean;
+            /** Payroll Entity Name */
+            payroll_entity_name: string;
+            /** Pm Guaranteed Performance */
+            pm_guaranteed_performance?: string | null;
+            /** Pm Guaranteed Until */
+            pm_guaranteed_until?: string | null;
+            /** Position Grade */
+            position_grade: string;
+            /** Probation End Date */
+            probation_end_date?: string | null;
+            /** Probation Ratio */
+            probation_ratio: string;
+            /** Profile Id */
+            profile_id: number;
+            /** Retention Subsidy Active */
+            retention_subsidy_active: boolean;
+            /** Retention Subsidy Amount */
+            retention_subsidy_amount: string;
+            /** Salary Line */
+            salary_line: string;
+            /** Standard Cost Label */
+            standard_cost_label: string;
+            /** Tax Type */
+            tax_type: string;
+        };
+        /** PayrollPersonProfileSummaryOut */
+        PayrollPersonProfileSummaryOut: {
+            /** Authorized */
+            authorized: boolean;
+            /** Has Profile */
+            has_profile: boolean;
+            /** Person Id */
+            person_id: number;
+            summary?: components["schemas"]["PayrollPersonProfileSummaryDetail"] | null;
+        };
+        /** PayrollProfileCreateIn */
+        PayrollProfileCreateIn: {
+            /**
+             * A Amount
+             * @default 0.00
+             */
+            a_amount: number | string;
+            /** A Unit */
+            a_unit?: ("DAILY" | "MONTHLY") | null;
+            /**
+             * Approval Ref
+             * @default
+             */
+            approval_ref: string;
+            /**
+             * Default Performance Plan
+             * @default
+             */
+            default_performance_plan: string;
+            /**
+             * Effective From
+             * Format: date
+             */
+            effective_from: string;
+            /** Id Number */
+            id_number?: string | null;
+            /**
+             * Is Probation
+             * @default false
+             */
+            is_probation: boolean;
+            /**
+             * M Amount
+             * @default 0.00
+             */
+            m_amount: number | string;
+            /** M Unit */
+            m_unit?: ("DAILY" | "MONTHLY") | null;
+            /**
+             * P Amount
+             * @default 0.00
+             */
+            p_amount: number | string;
+            /** P Unit */
+            p_unit?: ("DAILY" | "MONTHLY") | null;
+            /** Payroll Entity Id */
+            payroll_entity_id?: number | null;
+            /** Person Id */
+            person_id: number;
+            /** Pm Guaranteed Performance */
+            pm_guaranteed_performance?: number | string | null;
+            /** Pm Guaranteed Until */
+            pm_guaranteed_until?: string | null;
+            /**
+             * Position Grade
+             * @default
+             */
+            position_grade: string;
+            /** Probation End Date */
+            probation_end_date?: string | null;
+            /** Probation Months */
+            probation_months?: number | null;
+            /**
+             * Probation Ratio
+             * @default 0.8000
+             */
+            probation_ratio: number | string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /** Salary Line */
+            salary_line?: ("PROJECT" | "FUNCTIONAL") | null;
+            /**
+             * Tax Type
+             * @default WAGES_SALARIES
+             * @enum {string}
+             */
+            tax_type: "WAGES_SALARIES" | "LABOR_REMUNERATION" | "INTERN_STIPEND";
+        };
+        /** PayrollProfileDetailOut */
+        PayrollProfileDetailOut: {
+            /** As Of */
+            as_of: string;
+            as_of_version?: components["schemas"]["PayrollProfileVersionRow"] | null;
+            /** Bank Cards */
+            bank_cards: components["schemas"]["PayrollBankCardRow"][];
+            /** Can Change Bank Card */
+            can_change_bank_card: boolean;
+            /** Can Export Sensitive */
+            can_export_sensitive: boolean;
+            /** Can Manage */
+            can_manage: boolean;
+            /** Can Manage Special Cost */
+            can_manage_special_cost: boolean;
+            /** Card Change Logs */
+            card_change_logs: components["schemas"]["PayrollCardChangeLogRow"][];
+            /** Conflict Dates */
+            conflict_dates: string[];
+            cost_grade: components["schemas"]["PayrollCostGradeInfo"];
+            /** Cost Grade Logs */
+            cost_grade_logs: components["schemas"]["PayrollCostGradeLogRow"][];
+            /** Created At */
+            created_at: string;
+            current_card?: components["schemas"]["PayrollBankCardRow"] | null;
+            /** Default Performance Plan */
+            default_performance_plan: string;
+            /** Department Name */
+            department_name: string;
+            /** Employee No */
+            employee_no: string;
+            /** Employment Status */
+            employment_status: string;
+            /** Employment Type */
+            employment_type: string;
+            /** Has Id Number */
+            has_id_number: boolean;
+            /** Id */
+            id: number;
+            /** Id Number Masked */
+            id_number_masked?: string | null;
+            /** Is Probation */
+            is_probation: boolean;
+            /** Line Segments */
+            line_segments: components["schemas"]["PayrollLineSegmentRow"][];
+            /** Payroll Entity Current Name */
+            payroll_entity_current_name?: string | null;
+            /** Payroll Entity Enabled */
+            payroll_entity_enabled: boolean;
+            /** Payroll Entity Id */
+            payroll_entity_id: number;
+            /** Payroll Entity Name */
+            payroll_entity_name: string;
+            /** Person Id */
+            person_id: number;
+            /** Person Name */
+            person_name: string;
+            /** Pm Guaranteed Performance */
+            pm_guaranteed_performance?: string | null;
+            /** Pm Guaranteed Until */
+            pm_guaranteed_until?: string | null;
+            /** Position Grade */
+            position_grade: string;
+            /** Position Name */
+            position_name: string;
+            /** Probation End Date */
+            probation_end_date?: string | null;
+            /** Probation Months */
+            probation_months?: number | null;
+            /** Probation Ratio */
+            probation_ratio: string;
+            /** Retention Subsidy Active */
+            retention_subsidy_active: boolean;
+            /** Retention Subsidy Amount */
+            retention_subsidy_amount: string;
+            /** Retention Subsidy Cancelled Month */
+            retention_subsidy_cancelled_month?: string | null;
+            /** Retention Subsidy Effective Month */
+            retention_subsidy_effective_month?: string | null;
+            /** Retention Subsidy Note */
+            retention_subsidy_note: string;
+            /** Salary Line */
+            salary_line: string;
+            /** Special Cost Plans */
+            special_cost_plans: components["schemas"]["PayrollSpecialCostPlanRow"][];
+            /** Tax Type */
+            tax_type: string;
+            /** Updated At */
+            updated_at: string;
+            /** Version */
+            version: number;
+            /** Versions */
+            versions: components["schemas"]["PayrollProfileVersionRow"][];
+        };
+        /** PayrollProfileListQuery */
+        PayrollProfileListQuery: {
+            /**
+             * Cost Label
+             * @default
+             */
+            cost_label: string;
+            /**
+             * Employment Status
+             * @default
+             */
+            employment_status: string;
+            /** Has Conflict */
+            has_conflict?: boolean | null;
+            /**
+             * Limit
+             * @default 20
+             */
+            limit: number;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /** Payroll Entity Id */
+            payroll_entity_id?: number | null;
+            /**
+             * Salary Line
+             * @default
+             * @enum {string}
+             */
+            salary_line: "" | "PROJECT" | "FUNCTIONAL";
+            /**
+             * Search
+             * @default
+             */
+            search: string;
+        };
+        /** PayrollProfileListRow */
+        PayrollProfileListRow: {
+            /** A Amount */
+            a_amount: string;
+            /** A Unit */
+            a_unit: string;
+            /** Cost Source Mode */
+            cost_source_mode: string;
+            /** Current Cost Label */
+            current_cost_label: string;
+            /** Department Name */
+            department_name: string;
+            /** Effective Cost Label */
+            effective_cost_label: string;
+            /** Employee No */
+            employee_no: string;
+            /** Employment Status */
+            employment_status: string;
+            /** Employment Type */
+            employment_type: string;
+            /** Has Conflict */
+            has_conflict: boolean;
+            /** Id */
+            id: number;
+            /** Id Number Masked */
+            id_number_masked?: string | null;
+            /** Is Probation */
+            is_probation: boolean;
+            /** M Amount */
+            m_amount: string;
+            /** M Unit */
+            m_unit: string;
+            /** P Amount */
+            p_amount: string;
+            /** P Unit */
+            p_unit: string;
+            /** Payroll Card Summary */
+            payroll_card_summary?: string | null;
+            /** Payroll Entity Current Name */
+            payroll_entity_current_name?: string | null;
+            /** Payroll Entity Enabled */
+            payroll_entity_enabled: boolean;
+            /** Payroll Entity Id */
+            payroll_entity_id: number;
+            /** Payroll Entity Name */
+            payroll_entity_name: string;
+            /** Person Id */
+            person_id: number;
+            /** Person Name */
+            person_name: string;
+            /** Position Grade */
+            position_grade: string;
+            /** Position Name */
+            position_name: string;
+            /** Probation End Date */
+            probation_end_date?: string | null;
+            /** Probation Ratio */
+            probation_ratio: string;
+            /** Retention Subsidy Active */
+            retention_subsidy_active: boolean;
+            /** Retention Subsidy Amount */
+            retention_subsidy_amount: string;
+            /** Salary Line */
+            salary_line: string;
+            /** Tax Type */
+            tax_type: string;
+            /** Updated At */
+            updated_at: string;
+            /** Version */
+            version: number;
+        };
+        /** PayrollProfilePageOut */
+        PayrollProfilePageOut: {
+            /** Can Change Bank Card */
+            can_change_bank_card: boolean;
+            /** Can Export Sensitive */
+            can_export_sensitive: boolean;
+            /** Can Manage */
+            can_manage: boolean;
+            /** Can Manage Special Cost */
+            can_manage_special_cost: boolean;
+            /** Items */
+            items: components["schemas"]["PayrollProfileListRow"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** PayrollProfilePersonOptionRow */
+        PayrollProfilePersonOptionRow: {
+            /** Default A Unit */
+            default_a_unit: string;
+            /** Default M Unit */
+            default_m_unit: string;
+            /** Default P Unit */
+            default_p_unit: string;
+            /** Default Payroll Entity Id */
+            default_payroll_entity_id?: number | null;
+            /** Default Salary Line */
+            default_salary_line: string;
+            /** Department Name */
+            department_name: string;
+            /** Employee No */
+            employee_no: string;
+            /** Employment Status */
+            employment_status: string;
+            /** Employment Type */
+            employment_type: string;
+            /** Name */
+            name: string;
+            /** Person Id */
+            person_id: number;
+            /** Position Name */
+            position_name: string;
+            /** Probation Start Date */
+            probation_start_date?: string | null;
+        };
+        /** PayrollProfilePersonOptionsOut */
+        PayrollProfilePersonOptionsOut: {
+            /** Items */
+            items: components["schemas"]["PayrollProfilePersonOptionRow"][];
+        };
+        /** PayrollProfilePersonOptionsQuery */
+        PayrollProfilePersonOptionsQuery: {
+            /**
+             * Limit
+             * @default 20
+             */
+            limit: number;
+            /**
+             * Search
+             * @default
+             */
+            search: string;
+        };
+        /** PayrollProfileVersionCreateIn */
+        PayrollProfileVersionCreateIn: {
+            /**
+             * A Amount
+             * @default 0.00
+             */
+            a_amount: number | string;
+            /**
+             * A Unit
+             * @default MONTHLY
+             * @enum {string}
+             */
+            a_unit: "DAILY" | "MONTHLY";
+            /**
+             * Approval Ref
+             * @default
+             */
+            approval_ref: string;
+            /**
+             * Change Type
+             * @enum {string}
+             */
+            change_type: "CONVERSION" | "INTERN_LOCATION_CHANGE" | "TRANSFER" | "PROMOTION" | "INTERN_RETENTION" | "MANUAL_ADJUSTMENT";
+            /** Default Performance Plan */
+            default_performance_plan?: string | null;
+            /**
+             * Effective From
+             * Format: date
+             */
+            effective_from: string;
+            /** Expected Version */
+            expected_version: number;
+            /**
+             * Intern Probation Offset Days
+             * @default 0
+             */
+            intern_probation_offset_days: number;
+            /** Is Probation */
+            is_probation?: boolean | null;
+            /**
+             * M Amount
+             * @default 0.00
+             */
+            m_amount: number | string;
+            /**
+             * M Unit
+             * @default MONTHLY
+             * @enum {string}
+             */
+            m_unit: "DAILY" | "MONTHLY";
+            /**
+             * P Amount
+             * @default 0.00
+             */
+            p_amount: number | string;
+            /**
+             * P Unit
+             * @default MONTHLY
+             * @enum {string}
+             */
+            p_unit: "DAILY" | "MONTHLY";
+            /** Payroll Entity Id */
+            payroll_entity_id?: number | null;
+            /** Pm Guaranteed Performance */
+            pm_guaranteed_performance?: number | string | null;
+            /** Pm Guaranteed Until */
+            pm_guaranteed_until?: string | null;
+            /** Position Grade */
+            position_grade?: string | null;
+            /** Probation End Date */
+            probation_end_date?: string | null;
+            /** Probation Months */
+            probation_months?: number | null;
+            /** Probation Ratio */
+            probation_ratio?: number | string | null;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /** Salary Line */
+            salary_line?: ("PROJECT" | "FUNCTIONAL") | null;
+            /** Tax Type */
+            tax_type?: ("WAGES_SALARIES" | "LABOR_REMUNERATION" | "INTERN_STIPEND") | null;
+        };
+        /** PayrollProfileVersionRow */
+        PayrollProfileVersionRow: {
+            /** A Amount */
+            a_amount: string;
+            /** A Unit */
+            a_unit: string;
+            /** Approval Ref */
+            approval_ref: string;
+            /** Change Type */
+            change_type: string;
+            /** Conflict Group Date */
+            conflict_group_date?: string | null;
+            /** Cost Label Snapshot */
+            cost_label_snapshot: string;
+            /** Created At */
+            created_at: string;
+            /** Created By Name */
+            created_by_name?: string | null;
+            /** Default Performance Plan */
+            default_performance_plan: string;
+            /** Effective From */
+            effective_from: string;
+            /** Effective To */
+            effective_to?: string | null;
+            /** Id */
+            id: number;
+            /** Intern Probation Offset Days */
+            intern_probation_offset_days: number;
+            /** Is Probation */
+            is_probation: boolean;
+            /** M Amount */
+            m_amount: string;
+            /** M Unit */
+            m_unit: string;
+            /** P Amount */
+            p_amount: string;
+            /** P Unit */
+            p_unit: string;
+            /** Payroll Entity Current Name */
+            payroll_entity_current_name?: string | null;
+            /** Payroll Entity Enabled */
+            payroll_entity_enabled: boolean;
+            /** Payroll Entity Id */
+            payroll_entity_id: number;
+            /** Payroll Entity Name */
+            payroll_entity_name: string;
+            /** Pm Guaranteed Performance */
+            pm_guaranteed_performance?: string | null;
+            /** Pm Guaranteed Until */
+            pm_guaranteed_until?: string | null;
+            /** Position Grade */
+            position_grade: string;
+            /** Probation End Date */
+            probation_end_date?: string | null;
+            /** Probation Ratio */
+            probation_ratio: string;
+            /** Reason */
+            reason: string;
+            /** Salary Line */
+            salary_line: string;
+            /** Sort Order */
+            sort_order: number;
+            /** Status */
+            status: string;
+            /** Tax Type */
+            tax_type: string;
+            /** Version No */
+            version_no: number;
+        };
+        /** PayrollRetentionSubsidyIn */
+        PayrollRetentionSubsidyIn: {
+            /** Active */
+            active: boolean;
+            /**
+             * Amount
+             * @default 500.00
+             */
+            amount: number | string;
+            /** Cancelled Month */
+            cancelled_month?: string | null;
+            /** Effective Month */
+            effective_month?: string | null;
+            /** Expected Version */
+            expected_version: number;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
+        /** PayrollSensitiveAuditLogPageOut */
+        PayrollSensitiveAuditLogPageOut: {
+            /** Items */
+            items: components["schemas"]["PayrollSensitiveAuditLogRow"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** PayrollSensitiveAuditLogQuery */
+        PayrollSensitiveAuditLogQuery: {
+            /**
+             * Action
+             * @default
+             */
+            action: string;
+            /**
+             * Limit
+             * @default 20
+             */
+            limit: number;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /** Person Id */
+            person_id?: number | null;
+        };
+        /** PayrollSensitiveAuditLogRow */
+        PayrollSensitiveAuditLogRow: {
+            /** Action */
+            action: string;
+            /** Actor Name */
+            actor_name?: string | null;
+            /** Created At */
+            created_at: string;
+            /** Export Sha256 */
+            export_sha256?: string | null;
+            /** Id */
+            id: number;
+            /** Object Id */
+            object_id: string;
+            /** Object Type */
+            object_type: string;
+            /** Person Id */
+            person_id?: number | null;
+            /** Person Name */
+            person_name?: string | null;
+            /** Reason */
+            reason: string;
+        };
+        /** PayrollSensitiveExportIn */
+        PayrollSensitiveExportIn: {
+            /**
+             * Include Plaintext
+             * @default true
+             */
+            include_plaintext: boolean;
+            /** Person Ids */
+            person_ids?: number[] | null;
+            /** Reason */
+            reason: string;
+        };
+        /** PayrollSensitiveExportOut */
+        PayrollSensitiveExportOut: {
+            /** Audit Log Id */
+            audit_log_id: number;
+            /** Content Csv */
+            content_csv: string;
+            /** Export Sha256 */
+            export_sha256: string;
+            /** Filename */
+            filename: string;
+            /** Row Count */
+            row_count: number;
+        };
+        /** PayrollSensitiveRevealIn */
+        PayrollSensitiveRevealIn: {
+            /** Fields */
+            fields: ("bank_card" | "id_number")[];
+            /** Reason */
+            reason: string;
+        };
+        /** PayrollSensitiveRevealOut */
+        PayrollSensitiveRevealOut: {
+            /** Audit Log Id */
+            audit_log_id: number;
+            /** Bank Card Plain */
+            bank_card_plain?: string | null;
+            /** Bank Name */
+            bank_name?: string | null;
+            /** Id Number Plain */
+            id_number_plain?: string | null;
+            /** Person Id */
+            person_id: number;
+        };
+        /** PayrollSpecialCostPlanCreateIn */
+        PayrollSpecialCostPlanCreateIn: {
+            /** Daily Rate */
+            daily_rate?: number | string | null;
+            /**
+             * Effective From
+             * Format: date
+             */
+            effective_from: string;
+            /**
+             * Effective To
+             * Format: date
+             */
+            effective_to: string;
+            /** Label */
+            label: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Plan Name */
+            plan_name: string;
+        };
+        /** PayrollSpecialCostPlanDeactivateIn */
+        PayrollSpecialCostPlanDeactivateIn: {
+            /** Expected Version */
+            expected_version: number;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+        };
+        /** PayrollSpecialCostPlanListOut */
+        PayrollSpecialCostPlanListOut: {
+            /** Items */
+            items: components["schemas"]["PayrollSpecialCostPlanRow"][];
+        };
+        /** PayrollSpecialCostPlanRow */
+        PayrollSpecialCostPlanRow: {
+            /** Created At */
+            created_at: string;
+            /** Daily Rate */
+            daily_rate?: string | null;
+            /** Effective From */
+            effective_from: string;
+            /** Effective To */
+            effective_to: string;
+            /** Id */
+            id: number;
+            /** Is Active */
+            is_active: boolean;
+            /** Label */
+            label: string;
+            /** Note */
+            note: string;
+            /** Person Id */
+            person_id: number;
+            /** Plan Name */
+            plan_name: string;
+            /** Status */
+            status: string;
+            /** Updated At */
+            updated_at: string;
+            /** Updated By Name */
+            updated_by_name?: string | null;
+            /** Version */
+            version: number;
+        };
         /** PendingInboxItem */
         PendingInboxItem: {
             approval: components["schemas"]["TodoOut"] | null;
@@ -27032,6 +28547,11 @@ export interface components {
             bank_name?: string | null;
             /** Branch Name */
             branch_name?: string | null;
+            /**
+             * Is Payroll Card
+             * @default false
+             */
+            is_payroll_card: boolean;
             /** Reason */
             reason?: string | null;
             /** Source */
@@ -86830,6 +88350,71 @@ export interface operations {
             };
         };
     };
+    modules_payroll_api_payroll_cost_grade_catalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CostGradeCatalogOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_payroll_api_cost_grade_rates: {
         parameters: {
             query?: {
@@ -86919,6 +88504,419 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CostGradeRates"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_entities: {
+        parameters: {
+            query?: {
+                enabled_only?: boolean;
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollEntityListOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_entity_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollEntityCreateIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollEntityRow"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_entity_options: {
+        parameters: {
+            query?: {
+                enabled_only?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollEntityOptionsOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_entity_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entity_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollEntityUpdateIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollEntityRow"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_entity_changes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entity_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollEntityChangesOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_entity_set_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entity_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollEntityStatusIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollEntityRow"];
                 };
             };
             /** @description Unauthorized */
@@ -87703,6 +89701,1311 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PositionCostRow"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_profiles: {
+        parameters: {
+            query?: {
+                search?: string;
+                payroll_entity_id?: number | null;
+                salary_line?: "" | "PROJECT" | "FUNCTIONAL";
+                cost_label?: string;
+                has_conflict?: boolean | null;
+                employment_status?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollProfilePageOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_profile_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollProfileCreateIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollProfileDetailOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_profile_person_options: {
+        parameters: {
+            query?: {
+                search?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollProfilePersonOptionsOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_sensitive_export: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollSensitiveExportIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollSensitiveExportOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_profile_detail: {
+        parameters: {
+            query?: {
+                as_of?: string | null;
+            };
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollProfileDetailOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_profile_bank_cards: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollCardOverviewOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_profile_bank_card_switch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollCardSwitchIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollCardSwitchOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_profile_conflict_resolve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollConflictResolveIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollProfileDetailOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_profile_identity_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollIdentityUpdateIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollIdentityOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_profile_line_segment_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollLineSegmentCreateIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollProfileDetailOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_profile_retention_subsidy_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollRetentionSubsidyIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollProfileDetailOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_sensitive_reveal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollSensitiveRevealIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollSensitiveRevealOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_special_cost_plans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollSpecialCostPlanListOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_special_cost_plan_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollSpecialCostPlanCreateIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollSpecialCostPlanRow"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_special_cost_plan_deactivate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: number;
+                plan_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollSpecialCostPlanDeactivateIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollSpecialCostPlanRow"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_profile_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollPersonProfileSummaryOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_profile_version_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollProfileVersionCreateIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollProfileDetailOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_sensitive_audit_logs: {
+        parameters: {
+            query?: {
+                person_id?: number | null;
+                action?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollSensitiveAuditLogPageOut"];
                 };
             };
             /** @description Unauthorized */

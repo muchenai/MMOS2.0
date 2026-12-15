@@ -259,3 +259,44 @@ def save_person_monthly_cost_label(actor, person_id, *, month, label, expected_v
     result = _save(row, before, changes)
     _finish_changes(changes, month, actor=actor)
     return result
+
+
+@transaction.atomic
+def apply_payroll_monthly_cost_label(
+    *,
+    person_id: int,
+    month: date,
+    label: str,
+    actor=None,
+    allow_special: bool = False,
+) -> dict:
+    """由薪资档案标准变更或特殊成本方案受控写入员工月度成本标签，维持跨模块单向边界。"""
+    from modules.payroll.services import december_cost_labels
+
+    effective_month = max(DECEMBER, month.replace(day=1))
+    if not allow_special and label and label not in december_cost_labels():
+        raise HttpError(422, "成本标签不在 16 项标准标签范围内")
+    lock_structure_mutation()
+    get_object_or_404(Person.objects.select_for_update(), pk=person_id)
+    row = PersonMonthlyCostLabel.objects.filter(person_id=person_id, month=effective_month).first()
+    if row is None:
+        inherited = monthly_cost_labels([person_id], effective_month).get(
+            person_id
+        ) or empty_monthly_cost_label(effective_month)
+        row = PersonMonthlyCostLabel(
+            person_id=person_id,
+            month=effective_month,
+            delivery_line=inherited["delivery_line"],
+            version=0,
+        )
+        before = {**_snapshot(row), **inherited}
+    else:
+        if row.manual_label == label:
+            return _projection(row)
+        before = _snapshot(row)
+    row.manual_label = label
+    changes = []
+    result = _save(row, before, changes)
+    if label in december_cost_labels() or before.get("label") in december_cost_labels():
+        _finish_changes(changes, effective_month, actor=actor)
+    return result

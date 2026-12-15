@@ -22,6 +22,15 @@ from erp_server.cli_helpers import (
 from erp_server.command_contracts import OperationSpec, SensitivePreview
 from modules.organization.services import lock_structure_mutation
 
+from .cli_foundation import (
+    FOUNDATION_READ_IDS,
+    FOUNDATION_READ_SPECS,
+    FOUNDATION_WRITE_IDS,
+    FOUNDATION_WRITE_SPECS,
+    foundation_cli_read,
+    foundation_cli_write,
+    foundation_cli_write_result,
+)
 from .schemas import (
     CostGradeRates,
     CostGradeRateUpdate,
@@ -237,7 +246,14 @@ _SENSITIVE_SPECS: tuple[OperationSpec, ...] = (
     ),
 )
 
-ALL_SPECS: tuple[OperationSpec, ...] = _READ_SPECS + _UPLOAD_SPECS + _WRITE_SPECS + _SENSITIVE_SPECS
+ALL_SPECS: tuple[OperationSpec, ...] = (
+    _READ_SPECS
+    + _UPLOAD_SPECS
+    + _WRITE_SPECS
+    + _SENSITIVE_SPECS
+    + FOUNDATION_READ_SPECS
+    + FOUNDATION_WRITE_SPECS
+)
 SPECS_BY_ID = {spec.command_id: spec for spec in ALL_SPECS}
 
 
@@ -253,6 +269,8 @@ def cli_operations() -> tuple[OperationSpec, ...]:
 def cli_read(actor, command_id: str, params: dict):
     from . import services
 
+    if command_id in FOUNDATION_READ_IDS:
+        return foundation_cli_read(actor, command_id, params)
     if command_id == "payroll.cost-grade-rates.list":
         return services.cost_grade_rates(actor, params.get("month"))
     if command_id == "payroll.position-cost.list":
@@ -338,6 +356,8 @@ def cli_upload_command_result(actor, command_id: str, idempotency_key: str):
 def cli_write(actor, command_id: str, params: dict):
     from . import services
 
+    if command_id in FOUNDATION_WRITE_IDS:
+        return foundation_cli_write(actor, command_id, params)
     if command_id == "payroll.position-cost.changes.retry":
         out = services.retry_position_cost_change_recalculation(actor, params["change_id"])
         return {"change_id": str(params["change_id"]), "snapshot": out}, out
@@ -347,6 +367,8 @@ def cli_write(actor, command_id: str, params: dict):
 def cli_write_result(actor, command_id: str, reference: dict):
     from . import services
 
+    if command_id in FOUNDATION_WRITE_IDS:
+        return foundation_cli_write_result(actor, command_id, reference)
     if command_id == "payroll.position-cost.changes.retry":
         services.list_position_cost_changes(actor, offset=0, limit=1)
         return reference["snapshot"]

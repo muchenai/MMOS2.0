@@ -128,6 +128,7 @@ def _intake_summary(intake, *, attachment_visible):
         ),
         "source": "入职资料",
         "state": "VERIFIED" if account else "NEEDS_REVIEW",
+        "is_payroll_card": False,
         "reason": None if account else "银行卡号缺失，需核对原始资料",
         "source_records": [f"onboarding-material:{intake.pk}"],
     }
@@ -171,6 +172,7 @@ def _account_view(account, *, attachment_intake, approval_files=None):
         "attachment_url": primary_url,
         "source": "结构化银行资料",
         "state": account.state,
+        "is_payroll_card": bool(account.is_payroll_card),
         "reason": bank_summary_text(account.conflict_reason),
         "source_records": [row["reference"] for row in details],
         "source_details": details,
@@ -263,6 +265,7 @@ def _project_feishu_accounts(actor, person_id, result, by_key, *, attachment_vis
             "attachment_url": None,
             "source": "飞书人员主库",
             "state": "VERIFIED" if key and not stale else "NEEDS_REVIEW",
+            "is_payroll_card": False,
             "reason": "银行卡号缺失或不完整"
             if not key
             else "沿用最近成功的飞书资料"
@@ -437,6 +440,8 @@ def sync_person_bank_account_from_intake(actor, person_id, intake_id):
         account.state = PersonBankAccount.State.NEEDS_REVIEW
         account.conflict_reason = source.conflict_reason
         account.save(update_fields=["state", "conflict_reason", "updated_at"])
+    _pick_and_mark_payroll_card(person_id)
+    account.refresh_from_db(fields=["is_payroll_card"])
     attachment_intake = (
         intake
         if can_view_person_bank_attachment(actor, person_id)
@@ -499,7 +504,7 @@ def register_approved_bank_account(person, evidence, bank):
     ):
         account.state, account.conflict_reason = account.State.NEEDS_REVIEW, reason
         account.save(update_fields=["state", "conflict_reason", "updated_at"])
-    return PersonBankAccountSource.objects.create(
+    created_source = PersonBankAccountSource.objects.create(
         account=account,
         source_type="FEISHU_PERSONAL_APPROVAL",
         source_record_key=f"approval:{evidence.event_id}",
@@ -508,3 +513,223 @@ def register_approved_bank_account(person, evidence, bank):
         observed_at=evidence.effective_at,
         value_digest=_value_digest(name, branch, ""),
     )
+    _pick_and_mark_payroll_card(person.pk)
+    return created_source
+
+
+def is_cmb_bank_name(bank_name: str | None) -> bool:
+    """招商银行识别：按招行优先规则排序唯一发薪卡。"""
+    if not bank_name:
+        return False
+    normalized = bank_name.strip().lower()
+    return ("招商" in normalized) or ("招行" in normalized) or ("cmb" in normalized)
+
+
+@sensitive_variables()
+def _unprotect(ciphertext: str, key_version: str) -> str:
+    ring, _, _ = _keys()
+    cipher = ring.get(key_version)
+    if cipher is None:
+        raise ValueError("bank_account_key_version_unavailable")
+    return cipher.decrypt(ciphertext.encode()).decode()
+
+
+def _payroll_card_summary(account: PersonBankAccount) -> dict:
+    last4 = account.account_number_last4 or ""
+    return {
+        "account_id": account.pk,
+        "bank_name": bank_summary_text(account.bank_name) or "",
+        "branch_name": bank_summary_text(account.branch_name) or "",
+        "account_number_masked": ("*" * 12 + last4) if last4 else "",
+        "last4": last4,
+        "state": account.state,
+        "is_payroll_card": bool(account.is_payroll_card),
+    }
+
+
+def _pick_and_mark_payroll_card(person_id: int) -> tuple[PersonBankAccount | None, bool]:
+    """在当前事务内按招行优先规则初始化唯一发薪卡；若已存在则保持不变。"""
+    rows = list(
+        PersonBankAccount.objects.select_for_update().filter(person_id=person_id).order_by("pk")
+    )
+    if not rows:
+        return None, False
+    for row in rows:
+        if row.is_payroll_card:
+            return row, False
+    verified = [row for row in rows if row.state == PersonBankAccount.State.VERIFIED]
+    candidates = verified or rows
+    candidates.sort(key=lambda r: (0 if is_cmb_bank_name(r.bank_name) else 1, r.pk))
+    chosen = candidates[0]
+    chosen.is_payroll_card = True
+    chosen.save(update_fields=["is_payroll_card", "updated_at"])
+    return chosen, True
+
+
+@sensitive_variables()
+def _sync_verified_intake_for_payroll(person_id: int) -> PersonBankAccount | None:
+    """若目标卡仅存在于已核验入职资料（尚未结构化落库），先加密落库再参与发薪卡选择。"""
+    if not bank_account_storage_ready():
+        return None
+    state, intake = _verified_intake(person_id)
+    if state != "AVAILABLE" or intake is None:
+        return None
+    fields = effective_material_fields(intake)
+    account_value = _canonical(fields.get("bank_account"))
+    if not _full_card_number(account_value):
+        return None
+    ciphertext, key_version, digest, last4 = _protect(account_value)
+    bank_name = fields.get("bank") if isinstance(fields.get("bank"), str) else ""
+    branch_name = fields.get("bank_branch") if isinstance(fields.get("bank_branch"), str) else ""
+    attachment_reference = _attachment(intake)
+    account, _ = PersonBankAccount.objects.select_for_update().get_or_create(
+        person_id=person_id,
+        account_number_digest=digest,
+        defaults={
+            "account_number_ciphertext": ciphertext,
+            "account_number_key_version": key_version,
+            "account_number_last4": last4,
+            "bank_name": bank_name,
+            "branch_name": branch_name,
+        },
+    )
+    PersonBankAccountSource.objects.get_or_create(
+        account=account,
+        source_type="ONBOARDING_MATERIAL",
+        source_record_key=f"onboarding-material:{intake.pk}",
+        defaults={
+            "bank_name": bank_name,
+            "branch_name": branch_name,
+            "attachment_reference": attachment_reference,
+            "observed_at": intake.submitted_at or timezone.now(),
+            "value_digest": _value_digest(bank_name, branch_name, attachment_reference),
+        },
+    )
+    return account
+
+
+@transaction.atomic
+@sensitive_variables()
+def auto_initialize_person_payroll_bank_card(person_id: int) -> dict | None:
+    """按「招商银行优先，其次其他已核对银行卡」自动初始化员工唯一发薪卡。"""
+    from ..models import Person
+
+    Person.objects.select_for_update().filter(pk=person_id).first()
+    _sync_verified_intake_for_payroll(person_id)
+    chosen, auto_initialized = _pick_and_mark_payroll_card(person_id)
+    if chosen is None:
+        return None
+    return {**_payroll_card_summary(chosen), "auto_initialized": auto_initialized}
+
+
+@transaction.atomic
+@sensitive_variables()
+def switch_person_payroll_bank_card(
+    person_id: int,
+    *,
+    target_account_id: int | None = None,
+    bank_name: str | None = None,
+    branch_name: str = "",
+    account_number: str | None = None,
+    source_reference: str = "",
+) -> dict:
+    """原子切换员工唯一发薪卡：先取消旧卡再标记新卡，确保始终最多 1 张且不断链。"""
+    from django.shortcuts import get_object_or_404
+    from ninja.errors import HttpError
+
+    from ..models import Person
+
+    get_object_or_404(Person.objects.select_for_update(), pk=person_id)
+    rows = list(
+        PersonBankAccount.objects.select_for_update().filter(person_id=person_id).order_by("pk")
+    )
+    current = next((row for row in rows if row.is_payroll_card), None)
+    before = _payroll_card_summary(current) if current is not None else None
+
+    target: PersonBankAccount | None = None
+    if target_account_id is not None:
+        target = next((row for row in rows if row.pk == target_account_id), None)
+        if target is None:
+            raise HttpError(404, "目标银行卡不存在或不属于该员工")
+    elif account_number is not None:
+        canonical = _canonical(account_number)
+        if not _full_card_number(canonical):
+            raise HttpError(422, "请输入 12 至 32 位纯数字银行卡号")
+        try:
+            ciphertext, key_version, digest, last4 = _protect(canonical)
+        except ValueError:
+            raise HttpError(503, "银行卡加密密钥尚未配置，无法登记新银行卡") from None
+        clean_bank = (bank_name or "").strip()
+        if not clean_bank:
+            raise HttpError(422, "登记新发薪卡时必须填写银行名称")
+        clean_branch = (branch_name or "").strip()
+        target = next((row for row in rows if row.account_number_digest == digest), None)
+        if target is None:
+            target = PersonBankAccount.objects.create(
+                person_id=person_id,
+                account_number_ciphertext=ciphertext,
+                account_number_key_version=key_version,
+                account_number_digest=digest,
+                account_number_last4=last4,
+                bank_name=clean_bank,
+                branch_name=clean_branch,
+                state=PersonBankAccount.State.VERIFIED,
+            )
+            ts = timezone.now().strftime("%Y%m%d%H%M%S")
+            source_key = source_reference.strip() or f"payroll-switch:{person_id}:{target.pk}:{ts}"
+            PersonBankAccountSource.objects.get_or_create(
+                account=target,
+                source_type="PAYROLL_CARD_SWITCH",
+                source_record_key=source_key[:192],
+                defaults={
+                    "bank_name": clean_bank,
+                    "branch_name": clean_branch,
+                    "attachment_reference": "",
+                    "observed_at": timezone.now(),
+                    "value_digest": _value_digest(clean_bank, clean_branch, ""),
+                },
+            )
+    else:
+        raise HttpError(422, "请选择已有银行卡或提供新银行卡号")
+
+    if current is not None and current.pk != target.pk:
+        current.is_payroll_card = False
+        current.save(update_fields=["is_payroll_card", "updated_at"])
+    if not target.is_payroll_card:
+        target.is_payroll_card = True
+        target.save(update_fields=["is_payroll_card", "updated_at"])
+    return {"before": before, "after": _payroll_card_summary(target)}
+
+
+def person_payroll_bank_cards(person_id: int) -> list[dict]:
+    """只读返回员工结构化银行卡脱敏列表（当前发薪卡置顶）。"""
+    rows = list(
+        PersonBankAccount.objects.filter(person_id=person_id)
+        .defer("account_number_ciphertext", "account_number_key_version")
+        .order_by("-is_payroll_card", "pk")
+    )
+    return [_payroll_card_summary(row) for row in rows]
+
+
+@sensitive_variables()
+def reveal_person_payroll_bank_card_number(
+    person_id: int, *, account_id: int | None = None
+) -> dict | None:
+    """受控解密员工当前发薪卡（或指定卡）完整卡号；仅由已审计的薪资明文查看/导出入口调用。"""
+    from ninja.errors import HttpError
+
+    query = PersonBankAccount.objects.filter(person_id=person_id)
+    account = (
+        query.filter(pk=account_id).first()
+        if account_id is not None
+        else query.filter(is_payroll_card=True).first()
+    )
+    if account is None:
+        return None
+    try:
+        plaintext = _unprotect(
+            account.account_number_ciphertext, account.account_number_key_version
+        )
+    except Exception:
+        raise HttpError(503, "银行卡解密密钥不可用，请检查密钥配置") from None
+    return {**_payroll_card_summary(account), "account_number_plain": plaintext}

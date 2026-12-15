@@ -1,6 +1,7 @@
 """所属模块数据；历史 JSON 骨架仅保留存量结构，不代表业务实现完成。"""
 
 import uuid
+from decimal import Decimal
 
 from django.db import models
 
@@ -333,6 +334,7 @@ class MonthlyCostLabelRate(models.Model):
     daily_rate = models.DecimalField(max_digits=12, decimal_places=2)
     reference_salary_lower = models.PositiveIntegerField(null=True, blank=True)
     reference_salary_upper = models.PositiveIntegerField(null=True, blank=True)
+    description = models.CharField(max_length=255, blank=True)
     source_record_id = models.CharField(max_length=128, blank=True)
     manually_maintained = models.BooleanField(default=False)
     version = models.PositiveIntegerField(default=1)
@@ -367,3 +369,496 @@ class CostGradeRateChange(models.Model):
 
     def __str__(self):
         return f"CostGradeRateChange:{self.pk}"
+
+
+# ---------------------------------------------------------------------------
+# MMOS 2.16.0 Phase 1 Loop 1 — Payroll Foundation Models
+# ---------------------------------------------------------------------------
+
+
+class PayrollEntity(models.Model):
+    """独立公司发薪主体（严禁写入 organization.Organization 的单公司组织树）。"""
+
+    id = models.BigAutoField(primary_key=True)
+    code = models.CharField(max_length=32, unique=True)
+    name = models.CharField(max_length=128, unique=True)
+    taxpayer_id = models.CharField(max_length=64, blank=True)
+    region_note = models.CharField(max_length=255, blank=True)
+    is_enabled = models.BooleanField(default=True)
+    version = models.PositiveIntegerField(default=1)
+    created_by = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    updated_by = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "payroll_entity"
+        default_permissions = ()
+        permissions = [
+            ("view_payroll_entities", "查看公司发薪主体"),
+            ("manage_payroll_entities", "维护公司发薪主体"),
+        ]
+        indexes = [models.Index(fields=["is_enabled", "name"], name="payroll_entity_enabled_idx")]
+
+    def __str__(self):
+        return f"PayrollEntity:{self.code}:{self.name}"
+
+
+class PayrollEntityChange(models.Model):
+    """公司发薪主体不可变变更快照留痕。"""
+
+    class Action(models.TextChoices):
+        CREATE = "CREATE", "新增"
+        UPDATE = "UPDATE", "编辑"
+        ENABLE = "ENABLE", "启用"
+        DISABLE = "DISABLE", "停用"
+
+    id = models.BigAutoField(primary_key=True)
+    entity = models.ForeignKey(PayrollEntity, on_delete=models.PROTECT, related_name="changes")
+    action = models.CharField(max_length=16, choices=Action.choices)
+    before_snapshot = models.JSONField(default=dict, blank=True)
+    after_snapshot = models.JSONField(default=dict, blank=True)
+    reason = models.CharField(max_length=500, blank=True)
+    actor = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "payroll_entity_change"
+        default_permissions = ()
+        indexes = [
+            models.Index(fields=["entity", "-created_at"], name="payroll_entity_chg_ent_idx")
+        ]
+
+    def __str__(self):
+        return f"PayrollEntityChange:{self.pk}"
+
+
+class PayrollPersonProfile(models.Model):
+    """一人一主档的个人权威薪资档案；强制绑定 hr.Person，严禁按姓名匹配。"""
+
+    class SalaryLine(models.TextChoices):
+        PROJECT = "PROJECT", "项目线"
+        FUNCTIONAL = "FUNCTIONAL", "职能线"
+
+    class TaxType(models.TextChoices):
+        WAGES_SALARIES = "WAGES_SALARIES", "工资薪金"
+        LABOR_REMUNERATION = "LABOR_REMUNERATION", "劳务报酬"
+        INTERN_STIPEND = "INTERN_STIPEND", "实习劳务"
+
+    id = models.BigAutoField(primary_key=True)
+    person = models.OneToOneField(
+        "hr.Person", on_delete=models.PROTECT, related_name="payroll_profile"
+    )
+    payroll_entity = models.ForeignKey(
+        PayrollEntity, on_delete=models.PROTECT, related_name="profiles"
+    )
+    tax_type = models.CharField(
+        max_length=32, choices=TaxType.choices, default=TaxType.WAGES_SALARIES
+    )
+    salary_line = models.CharField(max_length=16, choices=SalaryLine.choices)
+    position_grade = models.CharField(max_length=64, blank=True)
+    default_performance_plan = models.CharField(max_length=128, blank=True)
+    is_probation = models.BooleanField(default=False)
+    probation_ratio = models.DecimalField(max_digits=5, decimal_places=4, default=Decimal("0.8000"))
+    probation_months = models.PositiveSmallIntegerField(null=True, blank=True)
+    probation_end_date = models.DateField(null=True, blank=True)
+    pm_guaranteed_performance = models.DecimalField(
+        max_digits=12, decimal_places=2, null=True, blank=True
+    )
+    pm_guaranteed_until = models.DateField(null=True, blank=True)
+    retention_subsidy_active = models.BooleanField(default=False)
+    retention_subsidy_amount = models.DecimalField(
+        max_digits=10, decimal_places=2, default=Decimal("500.00")
+    )
+    retention_subsidy_effective_month = models.DateField(null=True, blank=True)
+    retention_subsidy_cancelled_month = models.DateField(null=True, blank=True)
+    retention_subsidy_note = models.CharField(max_length=255, blank=True)
+    current_cost_label = models.CharField(max_length=64, blank=True)
+    version = models.PositiveIntegerField(default=1)
+    created_by = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    updated_by = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "payroll_person_profile"
+        default_permissions = ()
+        permissions = [
+            ("view_salary_profiles", "查看个人薪资档案"),
+            ("manage_salary_profiles", "维护个人薪资档案"),
+            ("change_payroll_bank_card", "变更员工发薪卡"),
+            ("manage_special_cost_plans", "维护特殊成本方案"),
+            ("export_sensitive_payroll", "查看/导出薪资敏感明文"),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(probation_ratio__gt=0, probation_ratio__lte=1),
+                name="payroll_profile_probation_ratio_range",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(retention_subsidy_amount__gte=0),
+                name="payroll_profile_retention_nonneg",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(pm_guaranteed_performance__isnull=True)
+                | models.Q(pm_guaranteed_performance__gte=0),
+                name="payroll_profile_pm_guarantee_nonneg",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["payroll_entity", "salary_line"], name="payroll_prof_ent_line_idx"
+            ),
+            models.Index(fields=["probation_end_date"], name="payroll_prof_prob_end_idx"),
+        ]
+
+    def __str__(self):
+        return f"PayrollPersonProfile:{self.person_id}"
+
+
+class PayrollProfileVersion(models.Model):
+    """个人薪资档案不可变生效期版本；支持单段混合计薪（日薪+月薪）及同日冲突标记。"""
+
+    class ChangeType(models.TextChoices):
+        INITIAL = "INITIAL", "建档初始化"
+        CONVERSION = "CONVERSION", "转正"
+        INTERN_LOCATION_CHANGE = "INTERN_LOCATION_CHANGE", "实习生工作地点变更"
+        TRANSFER = "TRANSFER", "调岗"
+        PROMOTION = "PROMOTION", "晋升"
+        INTERN_RETENTION = "INTERN_RETENTION", "实习留任"
+        MANUAL_ADJUSTMENT = "MANUAL_ADJUSTMENT", "人工调薪/标准变更"
+
+    class Status(models.TextChoices):
+        EFFECTIVE = "EFFECTIVE", "已生效"
+        CONFLICT_PENDING = "CONFLICT_PENDING", "同日冲突待核"
+        SUPERSEDED = "SUPERSEDED", "已替代"
+
+    class PayUnit(models.TextChoices):
+        DAILY = "DAILY", "日薪"
+        MONTHLY = "MONTHLY", "月薪"
+
+    id = models.BigAutoField(primary_key=True)
+    profile = models.ForeignKey(
+        PayrollPersonProfile, on_delete=models.PROTECT, related_name="versions"
+    )
+    version_no = models.PositiveIntegerField()
+    effective_from = models.DateField()
+    effective_to = models.DateField(null=True, blank=True)
+    change_type = models.CharField(max_length=32, choices=ChangeType.choices)
+    status = models.CharField(max_length=24, choices=Status.choices, default=Status.EFFECTIVE)
+    conflict_group_date = models.DateField(null=True, blank=True)
+    sort_order = models.PositiveIntegerField(default=1)
+    payroll_entity = models.ForeignKey(
+        PayrollEntity, on_delete=models.PROTECT, related_name="profile_versions"
+    )
+    payroll_entity_name_snapshot = models.CharField(max_length=128, blank=True)
+    tax_type = models.CharField(
+        max_length=32,
+        choices=PayrollPersonProfile.TaxType.choices,
+        default=PayrollPersonProfile.TaxType.WAGES_SALARIES,
+    )
+    salary_line = models.CharField(max_length=16, choices=PayrollPersonProfile.SalaryLine.choices)
+    p_amount = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    p_unit = models.CharField(max_length=16, choices=PayUnit.choices, default=PayUnit.MONTHLY)
+    a_amount = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    a_unit = models.CharField(max_length=16, choices=PayUnit.choices, default=PayUnit.MONTHLY)
+    m_amount = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    m_unit = models.CharField(max_length=16, choices=PayUnit.choices, default=PayUnit.MONTHLY)
+    is_probation = models.BooleanField(default=False)
+    probation_ratio = models.DecimalField(max_digits=5, decimal_places=4, default=Decimal("0.8000"))
+    probation_end_date = models.DateField(null=True, blank=True)
+    intern_probation_offset_days = models.PositiveSmallIntegerField(default=0)
+    position_grade = models.CharField(max_length=64, blank=True)
+    default_performance_plan = models.CharField(max_length=128, blank=True)
+    pm_guaranteed_performance = models.DecimalField(
+        max_digits=12, decimal_places=2, null=True, blank=True
+    )
+    pm_guaranteed_until = models.DateField(null=True, blank=True)
+    approval_ref = models.CharField(max_length=128, blank=True)
+    reason = models.CharField(max_length=500, blank=True)
+    cost_label_snapshot = models.CharField(max_length=64, blank=True)
+    created_by = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "payroll_profile_version"
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(
+                fields=["profile", "version_no"], name="payroll_prof_ver_no_uq"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(p_amount__gte=0, a_amount__gte=0, m_amount__gte=0),
+                name="payroll_prof_ver_pam_nonneg",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(probation_ratio__gt=0, probation_ratio__lte=1),
+                name="payroll_prof_ver_prob_ratio_range",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(effective_to__isnull=True)
+                | models.Q(effective_to__gte=models.F("effective_from")),
+                name="payroll_prof_ver_date_order",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["profile", "effective_from", "sort_order"],
+                name="payroll_prof_ver_eff_idx",
+            ),
+            models.Index(
+                fields=["profile", "status", "conflict_group_date"],
+                name="payroll_prof_ver_conflict_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return f"PayrollProfileVersion:{self.profile_id}:v{self.version_no}"
+
+
+class PayrollLineSegment(models.Model):
+    """薪资线路生效期分段（支持月中跨线切换）。"""
+
+    id = models.BigAutoField(primary_key=True)
+    profile = models.ForeignKey(
+        PayrollPersonProfile, on_delete=models.PROTECT, related_name="line_segments"
+    )
+    salary_line = models.CharField(max_length=16, choices=PayrollPersonProfile.SalaryLine.choices)
+    effective_from = models.DateField()
+    effective_to = models.DateField(null=True, blank=True)
+    source_version = models.ForeignKey(
+        PayrollProfileVersion,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="line_segments",
+    )
+    reason = models.CharField(max_length=255, blank=True)
+    created_by = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "payroll_line_segment"
+        default_permissions = ()
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(effective_to__isnull=True)
+                | models.Q(effective_to__gte=models.F("effective_from")),
+                name="payroll_line_seg_date_order",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["profile", "effective_from"], name="payroll_line_seg_eff_idx")
+        ]
+
+    def __str__(self):
+        return f"PayrollLineSegment:{self.profile_id}:{self.salary_line}:{self.effective_from}"
+
+
+class PayrollPersonIdentity(models.Model):
+    """员工身份证号密文存储（Fernet 密文 + HMAC 查重摘要 + 脱敏快照）。"""
+
+    id = models.BigAutoField(primary_key=True)
+    person = models.OneToOneField(
+        "hr.Person", on_delete=models.PROTECT, related_name="payroll_identity"
+    )
+    id_number_ciphertext = models.TextField()
+    id_number_key_version = models.CharField(max_length=64)
+    id_number_digest = models.CharField(max_length=64, db_index=True)
+    id_number_masked = models.CharField(max_length=32)
+    updated_by = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "payroll_person_identity"
+        default_permissions = ()
+
+    def __str__(self):
+        return f"PayrollPersonIdentity:{self.person_id}"
+
+
+class PayrollCardChangeLog(models.Model):
+    """员工唯一发薪卡初始化与原子切换不可变日志。"""
+
+    class Action(models.TextChoices):
+        AUTO_INIT = "AUTO_INIT", "自动初始化"
+        SWITCH = "SWITCH", "人工切换"
+
+    class Entrypoint(models.TextChoices):
+        AUTO_INIT = "AUTO_INIT", "自动初始化"
+        PAYROLL_PROFILE = "PAYROLL_PROFILE", "个人薪资档案"
+        PERSON_BANK_TAB = "PERSON_BANK_TAB", "人员主库银行资料"
+
+    id = models.BigAutoField(primary_key=True)
+    person = models.ForeignKey(
+        "hr.Person", on_delete=models.PROTECT, related_name="payroll_card_changes"
+    )
+    action = models.CharField(max_length=24, choices=Action.choices, default=Action.SWITCH)
+    from_account_id = models.BigIntegerField(null=True, blank=True)
+    from_bank_name = models.CharField(max_length=200, blank=True)
+    from_last4 = models.CharField(max_length=4, blank=True)
+    to_account_id = models.BigIntegerField()
+    to_bank_name = models.CharField(max_length=200, blank=True)
+    to_last4 = models.CharField(max_length=4, blank=True)
+    effective_at = models.DateTimeField()
+    reason = models.CharField(max_length=500)
+    approval_ref = models.CharField(max_length=128, blank=True)
+    entrypoint = models.CharField(
+        max_length=32, choices=Entrypoint.choices, default=Entrypoint.PAYROLL_PROFILE
+    )
+    actor = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "payroll_card_change_log"
+        default_permissions = ()
+        indexes = [
+            models.Index(fields=["person", "-effective_at"], name="payroll_card_chg_person_idx")
+        ]
+
+    def __str__(self):
+        return f"PayrollCardChangeLog:{self.person_id}:{self.pk}"
+
+
+class PayrollSpecialCostPlan(models.Model):
+    """特殊成本方案标签（如魔鬼训练营第1/2/3月阶梯成本），有效期内优先于常规自动定级。"""
+
+    id = models.BigAutoField(primary_key=True)
+    person = models.ForeignKey(
+        "hr.Person", on_delete=models.PROTECT, related_name="special_cost_plans"
+    )
+    plan_name = models.CharField(max_length=128)
+    label = models.CharField(max_length=64)
+    daily_rate = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    effective_from = models.DateField()
+    effective_to = models.DateField()
+    note = models.CharField(max_length=500, blank=True)
+    is_active = models.BooleanField(default=True)
+    version = models.PositiveIntegerField(default=1)
+    created_by = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    updated_by = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "payroll_special_cost_plan"
+        default_permissions = ()
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(effective_to__gte=models.F("effective_from")),
+                name="payroll_special_cost_date_order",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(daily_rate__isnull=True) | models.Q(daily_rate__gt=0),
+                name="payroll_special_cost_rate_pos",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["person", "is_active", "effective_from", "effective_to"],
+                name="payroll_special_cost_eff_idx",
+            )
+        ]
+
+    def __str__(self):
+        return f"PayrollSpecialCostPlan:{self.person_id}:{self.label}"
+
+
+class PayrollCostGradeLog(models.Model):
+    """成本标签自动定级与特殊方案切换不可变留痕。"""
+
+    class SourceMode(models.TextChoices):
+        AUTO_STANDARD = "AUTO_STANDARD", "按公司薪资标准自动定级"
+        SPECIAL_PLAN = "SPECIAL_PLAN", "特殊成本方案优先"
+        SPECIAL_PLAN_EXPIRED = "SPECIAL_PLAN_EXPIRED", "特殊方案到期回退常规标准"
+
+    id = models.BigAutoField(primary_key=True)
+    person = models.ForeignKey(
+        "hr.Person", on_delete=models.PROTECT, related_name="payroll_cost_grade_logs"
+    )
+    trigger_version = models.ForeignKey(
+        PayrollProfileVersion,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="cost_grade_logs",
+    )
+    special_plan = models.ForeignKey(
+        PayrollSpecialCostPlan,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="cost_grade_logs",
+    )
+    before_label = models.CharField(max_length=64, blank=True)
+    after_label = models.CharField(max_length=64, blank=True)
+    source_mode = models.CharField(max_length=32, choices=SourceMode.choices)
+    effective_month = models.DateField()
+    reason = models.CharField(max_length=500, blank=True)
+    actor = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "payroll_cost_grade_log"
+        default_permissions = ()
+        indexes = [
+            models.Index(fields=["person", "-created_at"], name="payroll_cost_grade_person_idx")
+        ]
+
+    def __str__(self):
+        return f"PayrollCostGradeLog:{self.person_id}:{self.before_label}->{self.after_label}"
+
+
+class PayrollSensitiveAuditLog(models.Model):
+    """薪资专属不可变敏感审计表（严禁向公共日志写入金额/卡号/证件号明文）。"""
+
+    id = models.BigAutoField(primary_key=True)
+    actor = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    person = models.ForeignKey(
+        "hr.Person", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    action = models.CharField(max_length=64, db_index=True)
+    object_type = models.CharField(max_length=64)
+    object_id = models.CharField(max_length=64)
+    reason = models.CharField(max_length=500, blank=True)
+    export_sha256 = models.CharField(max_length=64, blank=True)
+    detail_json = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "payroll_sensitive_audit_log"
+        default_permissions = ()
+        indexes = [
+            models.Index(fields=["action", "-created_at"], name="payroll_sens_audit_act_idx"),
+            models.Index(fields=["person", "-created_at"], name="payroll_sens_audit_per_idx"),
+        ]
+
+    def __str__(self):
+        return f"PayrollSensitiveAuditLog:{self.action}:{self.pk}"

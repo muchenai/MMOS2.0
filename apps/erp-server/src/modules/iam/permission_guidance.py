@@ -47,7 +47,12 @@ def permission_guidance(code, definition, catalog, dependencies):
         "contract_sync",
         "finance_approval",
     }:
-        scope = "普通人员的全部范围仍限定当前所属公司；超级管理员按系统规则查看跨公司范围。"
+        if obj in {"payroll_entity", "salary_profile", "payroll_bank_card", "special_cost_plan"}:
+            scope = (
+                "独立薪资授权，与普通人事及项目角色彻底隔离；未单独授予时所有页面与接口均拒绝访问。"
+            )
+        else:
+            scope = "普通人员的全部范围仍限定当前所属公司；超级管理员按系统规则查看跨公司范围。"
     if obj in {"person", "assignment", "department"}:
         scope = "本部门按接收授权人员的有效主任职部门确定；指定目标与授权对象分开计算。"
     if "assigned" in definition.supported_scopes:
