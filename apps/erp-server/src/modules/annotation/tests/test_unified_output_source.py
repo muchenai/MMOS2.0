@@ -289,16 +289,20 @@ def test_base_removed_optional_column_preserves_facts_and_present_blank_clears(
         f.sync([integration.ProjectTableRow("record1", f.row(有效产出量="8").values)]).status
         == "SUCCEEDED"
     )
-    assert f.sync([integration.ProjectTableRow("record1", f.row().values)]).status == "SUCCEEDED"
-    assert ProjectOutputFact.objects.get(project=f.project).effective_quantity == 8
+    removed = integration.ProjectTableRow("record1", f.row().values)
+    assert f.sync([removed], headers=tuple(removed.values)).status == "SUCCEEDED"
+    fact = ProjectOutputFact.objects.get(project=f.project)
+    assert fact.effective_quantity is None
+    assert "有效产出量" in fact.missing_columns
+    assert fact.normalized_fields["有效产出量"] == "8"
     assert (
         f.sync([integration.ProjectTableRow("record1", f.row(有效产出量="").values)]).status
         == "SUCCEEDED"
     )
     fact = ProjectOutputFact.objects.get(project=f.project)
-    # A present blank clears the source value; the business value falls back to 产出量.
-    assert fact.normalized_fields["有效产出量"] is None
-    assert fact.effective_quantity == fact.output_quantity
+    assert fact.normalized_fields["有效产出量"] == "0"
+    assert fact.effective_quantity == 0
+    assert fact.output_quantity == 10
 
 
 def test_mapped_column_rename_fails_without_guessing_or_replacing_facts(sync_fixture):

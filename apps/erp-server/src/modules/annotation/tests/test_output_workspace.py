@@ -466,7 +466,7 @@ def test_attendance_month_workspace_limits_owner_scope_and_query_count(output_fi
         services.attendance_months(f.actor, {})
 
 
-def test_workspace_marks_partial_missing_totals_without_changing_summary(sync_fixture):
+def test_workspace_counts_blank_output_as_zero_without_marking_totals_incomplete(sync_fixture):
     f = sync_fixture
     f.sync(
         [f.row(产出量="0", 有效产出量="2"), f.row(日期="2026-10-11", 产出量=None, 有效产出量="3")]
@@ -474,8 +474,29 @@ def test_workspace_marks_partial_missing_totals_without_changing_summary(sync_fi
     query = {"date_from": date(2026, 10, 10), "date_to": date(2026, 10, 11)}
     item = services.output_workspace(f.actor, query)["items"][0]
     assert item["summary"] == services.output_summary(f.actor, f.project.pk, query)
+    assert item["summary"]["totals"]["output_quantity"] == "0.000000"
+    assert item["incomplete_metrics"] == []
+
+
+def test_workspace_marks_removed_output_incomplete_until_effective_quantity_is_accepted(
+    sync_fixture,
+):
+    from modules.annotation.tests.test_output_effective_policy import accepted
+
+    f = sync_fixture
+    row = f.row(产出量="", 有效产出量="4")
+    assert f.sync([row]).status == "SUCCEEDED"
+    values = {k: v for k, v in row.values.items() if k != "产出量"}
+    assert f.sync([ProjectTableRow("", values)], headers=tuple(values)).status == "SUCCEEDED"
+    query = {"date_from": date(2026, 10, 10), "date_to": date(2026, 10, 10)}
+    item = services.output_workspace(f.actor, query)["items"][0]
+    assert item["summary"]["totals"] == {"attendance_hours": "8.000000"}
     assert "output_quantity" in item["incomplete_metrics"]
     assert "effective_quantity" in item["incomplete_metrics"]
+    accepted(f)
+    item = services.output_workspace(f.actor, query)["items"][0]
+    assert item["incomplete_metrics"] == ["output_quantity"]
+    assert item["summary"]["totals"]["effective_quantity"] == "4"
 
 
 def test_workspace_orders_newest_first_with_project_id_tiebreaker_across_pages_and_search(

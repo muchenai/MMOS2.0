@@ -186,7 +186,8 @@ def test_short_sheet_file_rows_clear_last_present_numeric(sync_fixture, scope):
     f.sync(snapshot.rows, headers=snapshot.headers)
     fact = models.ProjectOutputFact.objects.get()
     assert fact.effective_quantity == 10
-    assert fact.normalized_fields["有效产出量"] is None
+    assert fact.normalized_fields["有效产出量"] == "0"
+    assert fact.raw_fields["有效产出量"] is None
 
 
 def reviewer(settings, suffix="reviewer"):

@@ -6,6 +6,24 @@ from zoneinfo import ZoneInfo
 
 from ..models import AcceptanceBatch
 
+QUANTITY_COLUMNS = ("产出量", "有效产出量")
+
+
+def is_blank_quantity(column, value):
+    return column in QUANTITY_COLUMNS and (
+        value is None or isinstance(value, str) and not value.strip()
+    )
+
+
+def captured_blank_quantity(row, column):
+    """Older syncs stored blank cells as null. Absent columns have no such evidence."""
+    if column in getattr(row, "missing_columns", []):
+        return False
+    for mapping in (getattr(row, "normalized_fields", {}), getattr(row, "raw_fields", {})):
+        if column in mapping:
+            return is_blank_quantity(column, mapping[column])
+    return False
+
 
 class OutputAcceptanceScope:
     """One read/sync scope, batched by authorized project ids, never cached globally."""
@@ -73,13 +91,23 @@ def apply_effective_quantities(rows, *, scope=None):
     for row in rows:
         if not getattr(row, "project_id", None):
             continue
+        missing_columns = getattr(row, "missing_columns", [])
+        if "产出量" in missing_columns:
+            row.output_quantity = None
+        defaults = {
+            column: "0" for column in QUANTITY_COLUMNS if captured_blank_quantity(row, column)
+        }
+        if defaults:
+            row.normalized_fields = {**getattr(row, "normalized_fields", {}), **defaults}
+            if "产出量" in defaults:
+                row.output_quantity = Decimal(0)
         original = source_effective_quantity(row)
         row._source_effective_quantity = original
         value, basis = effective_value(
             row.output_quantity,
             original,
             accepted=scope.accepted(row.project_id, row.work_date),
-            column_missing="有效产出量" in getattr(row, "missing_columns", []),
+            column_missing="有效产出量" in missing_columns,
         )
         row.effective_quantity = value
         row._effective_quantity_basis = basis
