@@ -72503,6 +72503,19 @@
             "title": "Classification",
             "type": "string"
           },
+          "digest_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Digest Id"
+          },
           "limit": {
             "default": 50,
             "maximum": 100,
@@ -72675,6 +72688,68 @@
               "after"
             ],
             "title": "ScheduleAuditStep",
+            "type": "object"
+          },
+          "ScheduleCasePart": {
+            "properties": {
+              "case_id": {
+                "title": "Case Id",
+                "type": "integer"
+              },
+              "details": {
+                "items": {
+                  "$ref": "#/$defs/ScheduleEvidenceDetail"
+                },
+                "title": "Details",
+                "type": "array"
+              },
+              "manager_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Manager Id"
+              },
+              "manager_name": {
+                "title": "Manager Name",
+                "type": "string"
+              },
+              "project_code": {
+                "title": "Project Code",
+                "type": "string"
+              },
+              "project_id": {
+                "title": "Project Id",
+                "type": "integer"
+              },
+              "project_name": {
+                "title": "Project Name",
+                "type": "string"
+              },
+              "work_dates": {
+                "items": {
+                  "format": "date",
+                  "type": "string"
+                },
+                "title": "Work Dates",
+                "type": "array"
+              }
+            },
+            "required": [
+              "case_id",
+              "project_id",
+              "project_name",
+              "project_code",
+              "manager_id",
+              "manager_name",
+              "work_dates",
+              "details"
+            ],
+            "title": "ScheduleCasePart",
             "type": "object"
           },
           "ScheduleEvidenceDetail": {
@@ -72993,6 +73068,13 @@
                 ],
                 "default": null,
                 "title": "Case Id"
+              },
+              "case_parts": {
+                "items": {
+                  "$ref": "#/$defs/ScheduleCasePart"
+                },
+                "title": "Case Parts",
+                "type": "array"
               },
               "classification": {
                 "default": "",

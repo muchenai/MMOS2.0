@@ -30,6 +30,7 @@ from ..models import (
 from .personnel_loans import verified_project_pm_period
 from .personnel_reconciliation import (
     CROSS_PROJECT_HOURS,
+    NON_COVERAGE_CASE_REASONS,
     can_read_personnel_output_case,
     hours_case_has_current_manager,
 )
@@ -38,6 +39,7 @@ from .personnel_scheduling_access import active_schedule_actor, personnel_schedu
 from .personnel_todos import COORDINATION_PERMISSIONS, coordination_allowed, schedule_target
 
 CROSS_PROJECT_HOURS_ACTION = "cross_project_hours"
+DIGEST_ACTIONS = frozenset(reason.lower() for reason in NON_COVERAGE_CASE_REASONS)
 
 SYSTEM_ACTIONS = {
     "transfer_activated",
@@ -127,6 +129,12 @@ def _hours_recipient_allowed(user, person_id, case):
     else:
         eligible = coordination_allowed(user)
     return eligible and can_read_personnel_output_case(user, case)
+
+
+def hours_recipients(case, coordinators):
+    receiver = case.using_pm_id
+    user = _notice_users().filter(userpersonlink__person_id=receiver).first()
+    return {receiver} if _hours_recipient_allowed(user, receiver, case) else coordinators()
 
 
 def visible_personnel_schedule_notices(actor, *, unread_only=False):
@@ -330,10 +338,7 @@ def prepare_schedule_notices(event, *, system=False, coordinators=None):
             event.save(update_fields=["delivery_status"])
             return
         receiver = case.using_pm_id
-        user = _notice_users().filter(userpersonlink__person_id=receiver).first()
-        recipients = (
-            {receiver} if _hours_recipient_allowed(user, receiver, case) else resolve_coordinators()
-        )
+        recipients = hours_recipients(case, resolve_coordinators)
     elif action == "coordination":
         recipients = resolve_coordinators() | {original}
         if data.get("summary"):
@@ -420,12 +425,15 @@ def prepare_schedule_notices(event, *, system=False, coordinators=None):
             view="cases" if action == "coordination" and data.get("summary") else "",
         )
         message = (f"{proxy_name}已代办 · " if proxy and person_id == represented else "") + title
-        PersonnelScheduleNotice.objects.get_or_create(
+        notice, created = PersonnelScheduleNotice.objects.get_or_create(
             event=event,
             person_id=person_id,
             defaults={"title": message[:220], "target_url": target},
         )
-    if event.notices.exists():
+        if action == CROSS_PROJECT_HOURS_ACTION and not created and notice.status == "CANCELLED":
+            notice.status, notice.digest, notice.queued_at = "PENDING", None, None
+            notice.save(update_fields=["status", "digest", "queued_at"])
+    if event.notices.exclude(status="CANCELLED").exists():
         event.delivery_status = "READY"
     elif action == CROSS_PROJECT_HOURS_ACTION:
         # Keep the event pending so recovery can recheck recipient eligibility.
@@ -467,10 +475,12 @@ def _absolute_entry(path):
 
 
 @transaction.atomic
-def deliver_personnel_notice(notice_id, *, manual_retry=False):
+def deliver_personnel_notice(notice_id, *, manual_retry=False, attempt=None):
     event_id = PersonnelScheduleNotice.objects.values_list("event_id", flat=True).get(pk=notice_id)
     event = PersonnelScheduleEvent.objects.select_for_update().get(pk=event_id)
     notice = event.notices.select_for_update().get(pk=notice_id)
+    if attempt is not None and (not notice.queued_at or attempt != notice.attempts):
+        return notice.status
     if notice.status in {"SENT", "CANCELLED"} or (notice.attempts >= 4 and not manual_retry):
         return notice.status
     if (
@@ -487,9 +497,9 @@ def deliver_personnel_notice(notice_id, *, manual_retry=False):
             event.delivery_status = "COMPLETE"
             event.save(update_fields=["delivery_status"])
             return "CANCELLED"
-        user = _notice_users().filter(userpersonlink__person_id=notice.person_id).first()
-        if not _hours_recipient_allowed(user, notice.person_id, case):
-            return notice.status
+    # Tasks queued by older workers must not bypass the recipient's daily batch.
+    if event.action in DIGEST_ACTIONS:
+        return notice.status
     notice.attempts += 1
     try:
         integration.send_personnel_schedule_notice(
@@ -501,7 +511,8 @@ def deliver_personnel_notice(notice_id, *, manual_retry=False):
         notice.status, notice.error_code = "FAILED", type(exc).__name__[:64]
     else:
         notice.status, notice.error_code = "SENT", ""
-    notice.save(update_fields=["status", "error_code", "attempts"])
+    notice.queued_at = None
+    notice.save(update_fields=["status", "error_code", "attempts", "queued_at"])
     event.attempts += 1
     event.delivery_status = (
         "FAILED"
@@ -529,7 +540,12 @@ def retry_personnel_schedule_notice(actor, *, notice_id):
         raise PermissionDenied
     if notice.status != "FAILED":
         raise HttpError(409, "当前通知状态不支持补发")
-    deliver_personnel_notice(notice.pk, manual_retry=True)
+    if notice.event.action in DIGEST_ACTIONS:
+        from .personnel_digest import retry_digest_notice
+
+        retry_digest_notice(notice)
+    else:
+        deliver_personnel_notice(notice.pk, manual_retry=True)
     notice.refresh_from_db(fields=["status", "attempts", "error_code"])
     return {
         "notice_id": notice.pk,

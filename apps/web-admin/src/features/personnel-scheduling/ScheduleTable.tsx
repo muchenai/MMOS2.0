@@ -106,7 +106,7 @@ function ListResults({
   const [selectError, setSelectError] = useState(''),
     [selecting, setSelecting] = useState(false);
   const [retryingNoticeId, setRetryingNoticeId] = useState<number | null>(null);
-  const [noticeFeedback, setNoticeFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [noticeFeedback, setNoticeFeedback] = useState<{ type: 'success' | 'info' | 'error'; text: string } | null>(null);
   const [failedProjectsExpanded, setFailedProjectsExpanded] = useState(false);
   const selectController = useRef<AbortController | null>(null);
   useEffect(() => () => selectController.current?.abort(), []);
@@ -210,13 +210,20 @@ function ListResults({
     setNoticeFeedback(null);
     try {
       const res = await schedulingApi.retryNotice(noticeId);
-      setNoticeFeedback({
-        type: res.status === 'SENT' ? 'success' : 'error',
-        text:
-          res.status === 'SENT'
-            ? `通知已补发（累计投递 ${res.attempts} 次，未重复触发业务动作）。`
-            : `通知补发失败（累计投递 ${res.attempts} 次${res.error_code ? `，原因：${res.error_code}` : ''}），业务结果保持不变。`,
-      });
+      if (res.status === 'PENDING') {
+        setNoticeFeedback({ type: 'info', text: '已加入下一次异常日报' });
+      } else if (res.status === 'CANCELLED') {
+        setNoticeFeedback({ type: 'info', text: '异常已失效，无需补发' });
+      } else if (res.error_code === 'DELIVERY_UNCONFIRMED') {
+        setNoticeFeedback({ type: 'info', text: label(res.error_code) });
+      } else if (res.status === 'SENT') {
+        setNoticeFeedback({ type: 'success', text: `通知已补发（累计投递 ${res.attempts} 次，未重复触发业务动作）。` });
+      } else {
+        setNoticeFeedback({
+          type: 'error',
+          text: `通知补发失败（累计投递 ${res.attempts} 次${res.error_code ? `，原因：${res.error_code}` : ''}），业务结果保持不变。`,
+        });
+      }
       state.reload();
     } catch (e) {
       if (e instanceof Error) {
@@ -245,7 +252,7 @@ function ListResults({
       if (!controller.signal.aborted) setSelecting(false);
     }
   };
-  const direct = (query.case_id || query.arrangement_id) && items[0];
+  const direct = (query.case_id || query.arrangement_id || query.row_key) && items[0];
   const record = detail || direct || null;
   const countUnit = listView ? '人' : '条';
   const emptyText =
@@ -471,7 +478,8 @@ function ListResults({
       {record && (
         <Drawer
           open
-          title="安排详情"
+          title={record.case_parts?.length ? '核实详情' : '安排详情'}
+          size={record.case_parts?.length ? 'min(920px, 100vw)' : undefined}
           onClose={() => {
             setDetail(null);
             // 深链进入时关闭详情回到对应页签的列表。

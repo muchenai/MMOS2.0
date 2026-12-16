@@ -25,6 +25,8 @@ type SchedulePanelProps = {
   projectId?: number;
   arrangementId?: number;
   caseId?: number;
+  digestId?: number;
+  groupKey?: string;
   todo?: RequestTodo;
 };
 
@@ -49,6 +51,14 @@ export default function ProjectPeoplePage({ navigate, canReadSchedule, canViewDi
   const caseId = Number(params.get('case_id')) || undefined;
   const projectId = Number(params.get('project_id')) || undefined;
   const linked = params.get('view');
+  const digest = params.get('digest_id') ?? '';
+  const digestId = linked === 'cases' && !caseId && !arrangementId &&
+    /^[1-9]\d*$/.test(digest) && Number.isSafeInteger(Number(digest))
+    ? Number(digest)
+    : undefined;
+  const key = params.get('row_key') ?? '';
+  const groupKey = linked === 'cases' && !digestId && !caseId && !arrangementId &&
+    /^g:[1-9]\d*:[A-Z_]+$/.test(key) ? key : undefined;
   const todo = requestTodos.find((t) => t === params.get('todo'));
   const hasExplicitUrl = Boolean(linked || arrangementId || caseId || projectId || todo);
 
@@ -88,10 +98,10 @@ export default function ProjectPeoplePage({ navigate, canReadSchedule, canViewDi
       }
       return;
     }
-    if (!arrangementId && !caseId) {
+    if (!arrangementId && !caseId && !digestId && !groupKey) {
       store.write(PROJECT_PEOPLE_VIEW_SLOT, view);
     }
-  }, [store, permitted, effectiveRestored, view, arrangementId, caseId]);
+  }, [store, permitted, effectiveRestored, view, arrangementId, caseId, digestId, groupKey]);
 
   if (!permitted) return <PageState state="forbidden" />;
 
@@ -124,7 +134,7 @@ export default function ProjectPeoplePage({ navigate, canReadSchedule, canViewDi
   );
   return (
     <SchedulePanel
-      key={caseId || arrangementId ? search : undefined}
+      key={caseId || arrangementId || digestId || groupKey ? search : undefined}
       search={search}
       view={view}
       tabs={tabs}
@@ -134,13 +144,15 @@ export default function ProjectPeoplePage({ navigate, canReadSchedule, canViewDi
       projectId={projectId}
       arrangementId={arrangementId}
       caseId={caseId}
+      digestId={digestId}
+      groupKey={groupKey}
       todo={todo}
     />
   );
 }
 
 function SchedulePanel({
-  search, view, tabs, hasDirectory, navigate, canReadPerson, projectId, arrangementId, caseId, todo,
+  search, view, tabs, hasDirectory, navigate, canReadPerson, projectId, arrangementId, caseId, digestId, groupKey, todo,
 }: SchedulePanelProps) {
   const ws = useSchedulingWorkspace(navigate);
   const { setOperation } = ws;
@@ -200,6 +212,8 @@ function SchedulePanel({
         initialProject={projectId}
         arrangementId={arrangementId}
         caseId={caseId}
+        digestId={digestId}
+        groupKey={groupKey}
         initialTodo={todo}
         canReadPerson={canReadPerson}
       />

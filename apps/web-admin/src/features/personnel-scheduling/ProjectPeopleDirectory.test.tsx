@@ -36,6 +36,7 @@ it.each([
   [true, false, '?view=directory'],
   [false, true, '?arrangement_id=11&project_id=7'],
   [false, true, '?view=requests&todo=return'],
+  [false, true, '?view=cases&digest_id=123'],
   [false, false, ''],
 ] as const)('授权 %s/%s 时拒绝无权深链 %s，不查询业务数据', async (schedule, directory, search) => {
   window.history.replaceState(null, '', '/project-people' + search);

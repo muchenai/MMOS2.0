@@ -318,7 +318,7 @@ def test_feature_flag_suppresses_output_case_coordination_push_and_delivery(
     monkeypatch.setattr(tasks.run_personnel_job_task, "delay", lambda *a: None)
     enqueued_notices = []
     monkeypatch.setattr(
-        tasks.deliver_personnel_notice_task, "delay", lambda pk: enqueued_notices.append(pk)
+        tasks.deliver_personnel_notice_task, "delay", lambda pk, *_: enqueued_notices.append(pk)
     )
 
     settings.PERSONNEL_OUTPUT_CASE_FEISHU_PUSH_ENABLED = False

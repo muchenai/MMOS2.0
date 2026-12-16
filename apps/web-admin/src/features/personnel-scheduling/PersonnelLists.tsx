@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Card, Segmented } from 'antd';
+import { Button, Card, Segmented, Space, Tag } from 'antd';
 import { usePersistedState } from '../../shared/navigation/usePersistedState';
 import type { Project, Query, Row, View } from './api';
 import type { Operation } from './SchedulingActionModal';
@@ -24,6 +24,8 @@ type Props = {
   navigate: (url: string) => void;
   initialProject?: number;
   caseId?: number;
+  digestId?: number;
+  groupKey?: string;
   arrangementId?: number;
   /** 申请记录的待办筛选，与待办中心计数口径一致。 */
   initialTodo?: RequestTodo;
@@ -68,7 +70,7 @@ function normalizeSchedulingViewState(
 /** 单个视图的项目栏、筛选与列表；页签由所在页面负责。 */
 export function PersonnelLists(props: Props) {
   const { view, projects, initialProject, initialTodo } = props;
-  const isDeepLink = props.arrangementId !== undefined || props.caseId !== undefined;
+  const isDeepLink = Boolean(props.arrangementId || props.caseId || props.digestId || props.groupKey);
   const [viewState, setViewState] = usePersistedState<PersistedSchedulingViewState>(
     `scheduling.view.${view}`,
     () => ({
@@ -126,6 +128,8 @@ export function PersonnelLists(props: Props) {
     case_id: props.caseId,
     arrangement_id: props.arrangementId,
     ...filters,
+    digest_id: props.digestId,
+    row_key: props.groupKey,
     status: publishedShortcut ? 'PUBLISHED' : filters.status,
     todo: todoFilter ? todo : undefined,
   };
@@ -148,7 +152,12 @@ export function PersonnelLists(props: Props) {
         size="small"
         className="ps-list-card"
         extra={
-          todoFilter && (
+          props.digestId ? (
+            <Space size="small">
+              <Tag color="blue">本次日报</Tag>
+              <Button size="small" onClick={() => props.navigate('/project-people?view=cases')}>全部记录</Button>
+            </Space>
+          ) : todoFilter && (
             <Segmented<RequestTodo | 'all'>
               size="small"
               aria-label="申请记录范围"
