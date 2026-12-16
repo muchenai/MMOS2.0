@@ -70,14 +70,34 @@ def test_clockin_reviews_batch_days_preserve_link_scope_and_refresh(roster):
         with CaptureQueriesContext(connection) as queries:
             result = services.scheduling_workspace(actor)
         # Live coordination can precede the case link. Reviews require that link.
-        assert result["reviews"] == (1 if i == 0 else 5)
-        assert result["coordination"] == i + 1
+        assert result["reviews"] == 1
+        assert result["coordination"] == 1
         measured.append(len(queries))
         with CaptureQueriesContext(connection) as queries:
             page = services.scheduling_rows(actor, view="cases", limit=1)
         assert page["total"] == result["reviews"]
         assert len(page["items"]) == 1
+        assert {day for part in page["items"][0]["case_parts"] for day in part["work_dates"]} == {
+            d.isoformat() for d in days[: min(i + 1, 5)]
+        }
         list_queries.append(len(queries))
+    assert services.personnel_schedule_todo_counts(actor)["coordination"] == 1
+    (todo,) = services.personnel_schedule_todos(actor)
+    assert todo["target_url"] == f"/project-people?view=cases&row_key={page['items'][0]['key']}"
+    second = PersonnelOutputCase.objects.create(
+        project=roster.extra,
+        person_id=roster.worker.pk,
+        reason="CLOCKIN_WITHOUT_OUTPUT",
+        starts_on=days[0],
+        ends_on=days[0],
+    )
+    second.observations.add(observe(roster.extra, days[0], "clockin:another-project"))
+    from modules.annotation.use_cases.personnel_todos import schedule_work_items
+
+    (item,) = schedule_work_items(actor, roster.extra.project_code)
+    assert item["target_url"] == todo["target_url"]
+    assert item["project_id"] == roster.extra.pk
+    assert roster.target.project_name in item["project_name"]
     assert measured[1] <= measured[0] + 1, measured
     assert list_queries[1] <= list_queries[0] + 1, list_queries
     observe(roster.source, days[0], "fact:elsewhere", record_kind="DETAIL", attendance_hours="1")
@@ -89,7 +109,9 @@ def test_clockin_reviews_batch_days_preserve_link_scope_and_refresh(roster):
         attendance_hours="1",
         withdrawal_job_id=42,
     )
-    assert services.scheduling_workspace(actor)["reviews"] == 4
+    assert services.scheduling_workspace(actor)["reviews"] == 1
+    row = services.scheduling_rows(actor, view="cases")["items"][0]
+    assert len(row["case_parts"]) == 4
     snapshot([])
     assert services.scheduling_workspace(actor)["reviews"] == 0
 

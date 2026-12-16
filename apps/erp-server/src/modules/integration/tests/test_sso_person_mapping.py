@@ -407,11 +407,18 @@ def test_schedule_notice_uses_same_app_sso_fallback_and_isolates_distinct_app(
             sent.append((self.domain, user_id, text, message_key))
             return {"ok": True}
 
+        def send_card(self, user_id, card, *, message_key):
+            sent.append((self.domain, user_id, card, message_key))
+            return {"ok": True}
+
     monkeypatch.setattr("modules.integration.feishu.bot_client.FeishuBotClient", StubBot)
     assert services.send_personnel_schedule_notice(person.pk, "排班通知", message_key="k1") == {
         "ok": True
     }
     assert sent == [("project", "uid_sched_020", "排班通知", "k1")]
+    card = {"elements": [{"tag": "markdown", "content": "人员异常日报"}]}
+    services.send_personnel_schedule_digest(person.pk, card, message_key="daily")
+    assert sent[-1] == ("project", "uid_sched_020", card, "daily")
     assert FeishuPersonMapping.objects.filter(
         app_id="sso-app", tenant=env.tenant, person=person, user_id="uid_sched_020"
     ).exists()
@@ -420,6 +427,8 @@ def test_schedule_notice_uses_same_app_sso_fallback_and_isolates_distinct_app(
     settings.FEISHU_PROJECT_APP_ID = "other-project-app"
     with pytest.raises(FeishuError, match="bot_recipient_unverified"):
         services.send_personnel_schedule_notice(person.pk, "排班通知", message_key="k2")
+    with pytest.raises(FeishuError, match="bot_recipient_unverified"):
+        services.send_personnel_schedule_digest(person.pk, card, message_key="daily")
 
 
 def test_sync_person_mapping_rejects_inactive_left_or_mismatched_identity(settings):

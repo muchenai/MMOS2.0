@@ -258,6 +258,26 @@ class PersonnelScheduleEvent(models.Model):
         return f"PersonnelScheduleEvent:{self.pk}"
 
 
+class PersonnelScheduleDigest(models.Model):
+    person = models.ForeignKey("hr.Person", on_delete=models.PROTECT)
+    business_day = models.DateField()
+    status = models.CharField(max_length=16, default="PENDING")
+    queued_at = models.DateTimeField(null=True)
+    attempts = models.PositiveIntegerField(default=0)
+    error_code = models.CharField(max_length=64, blank=True)
+    sent_at = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["person", "business_day"], name="schedule_digest_person_day_uq"
+            )
+        ]
+
+    def __str__(self):
+        return f"PersonnelScheduleDigest:{self.pk}"
+
+
 class PersonnelScheduleNotice(models.Model):
     event = models.ForeignKey(
         PersonnelScheduleEvent, related_name="notices", on_delete=models.PROTECT
@@ -267,6 +287,10 @@ class PersonnelScheduleNotice(models.Model):
     target_url = models.CharField(max_length=200)
     created_at = models.DateTimeField(auto_now_add=True)
     read_at = models.DateTimeField(null=True)
+    digest = models.ForeignKey(
+        PersonnelScheduleDigest, related_name="notices", null=True, on_delete=models.PROTECT
+    )
+    queued_at = models.DateTimeField(null=True)
     status = models.CharField(max_length=16, default="PENDING")
     attempts = models.PositiveIntegerField(default=0)
     error_code = models.CharField(max_length=64, blank=True)

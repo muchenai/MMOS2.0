@@ -26,6 +26,7 @@ from .personnel_loans import _authorize_historical_project
 from .personnel_reconciliation import (
     DATA_QUALITY_CASE_REASONS,
     NON_COVERAGE_CASE_REASONS,
+    case_group_key,
     current_anomaly_case_rows,
     current_case_observations,
     has_unrequested_output,
@@ -332,6 +333,7 @@ def _arrangement_todos(
                 historical_rights[key] = True
         return historical_rights[key]
 
+    seen_anomalies = set()
     for case in cases:
         if case.using_pm_id and case.manager_id and case.reason == "UNCOVERED":
             days = {obs.work_date for obs in case._recheck_observations}
@@ -353,6 +355,11 @@ def _arrangement_todos(
         else:
             state = output_case_state(case, pending=not (counts_only or workspace))
         if state != "CLOSED":
+            if case.reason in NON_COVERAGE_CASE_REASONS and (counts_only or workspace):
+                key = case_group_key(case.person_id, case.reason, case.pk)
+                if key in seen_anomalies:
+                    continue
+                seen_anomalies.add(key)
             if counts_only:
                 yield kind
                 continue
@@ -370,12 +377,30 @@ def _arrangement_todos(
                 represented_pm_id=case.using_pm_id,
                 status=state,
                 created_at=case.first_observed_at,
+                reason=case.reason,
                 target_url=schedule_target(case_id=case.pk, project_id=case.project_id),
             )
 
 
 def personnel_schedule_todos(actor, *, category=None):
-    return list(_schedule_todos(actor, counts_only=False, category=category))
+    rows = list(_schedule_todos(actor, counts_only=False, category=category))
+    if category is not None:
+        return rows
+    groups = {}
+    result = []
+    for row in rows:
+        if row.get("reason") not in NON_COVERAGE_CASE_REASONS:
+            result.append(row)
+            continue
+        key = case_group_key(row["person_id"], row["reason"], row["case_id"])
+        if key not in groups:
+            groups[key] = row
+            result.append(row)
+        else:
+            group = groups[key]
+            group.setdefault("project_ids", {group["project_id"]}).add(row["project_id"])
+            group["target_url"] = f"/project-people?view=cases&row_key={key}"
+    return result
 
 
 def _format_period(starts_on, ends_on=None):
@@ -480,15 +505,21 @@ def personnel_schedule_todo_counts(actor, *, authorization=None):
 
 def schedule_work_items(actor, search):
     rows = personnel_schedule_todos(actor)
-    projects = Project.objects.in_bulk({row["project_id"] for row in rows})
+    projects = Project.objects.in_bulk(
+        {pk for row in rows for pk in row.get("project_ids", [row["project_id"]])}
+    )
     for row in rows:
+        members = [projects[pk] for pk in sorted(row.get("project_ids", [row["project_id"]]))]
         project = projects[row["project_id"]]
-        if (
-            search
-            and search.casefold()
-            not in " ".join([row["title"], project.project_name, project.project_code]).casefold()
-        ):
-            continue
+        if search and search.casefold() not in row["title"].casefold():
+            matches = [
+                p
+                for p in members
+                if search.casefold() in f"{p.project_name} {p.project_code}".casefold()
+            ]
+            if not matches:
+                continue
+            project = matches[0]
         case_id = row.get("case_id")
         pk = case_id or row["arrangement_id"]
         # Negative display IDs keep the two live projections disjoint from persisted project work.
@@ -496,7 +527,7 @@ def schedule_work_items(actor, search):
             id=-(2 * pk + bool(case_id)),
             project_id=project.pk,
             project_code=project.project_code,
-            project_name=project.project_name,
+            project_name="、".join(p.project_name for p in members),
             kind=row["kind"],
             title=row["title"],
             status="OPEN",

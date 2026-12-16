@@ -5,7 +5,7 @@ import { useResource } from '../projects/useResource';
 import { ResourceState } from '../projects/ResourceState';
 import { DATA_QUALITY_CASE_REASONS, ReconciliationEvidence } from './ReconciliationPanel';
 import { schedulingApi, type Query, type Row } from './api';
-import { inclusiveCalendarDays, label } from './labels';
+import { caseDateSummary, inclusiveCalendarDays, label } from './labels';
 import { displayActions } from './access';
 const outputStatus = {
   NEEDS_VERIFICATION: '待核实，当前可见范围内没有有效出勤证据',
@@ -34,7 +34,13 @@ export function SchedulingDetail({
   onRetryNotice?: (noticeId: number) => Promise<void>;
   retryingNoticeId?: number | null;
 }) {
-  const scope = useRef({ view: query.view, project_id: query.project_id, case_id: query.case_id, arrangement_id: query.arrangement_id });
+  const scope = useRef(rowKey.startsWith('g:') ? query : {
+    view: query.view,
+    project_id: query.project_id,
+    case_id: query.case_id,
+    arrangement_id: query.arrangement_id,
+    digest_id: query.digest_id,
+  });
   const state = useResource(
     useCallback((signal) => schedulingApi.rows({ ...scope.current, row_key: rowKey }, signal), [rowKey]),
     { refreshOnPermissionsChanged: true, preserveDataOnReload: true, preserveDataOnError: true },
@@ -57,6 +63,7 @@ export function SchedulingDetail({
         reload={state.reload}
       />
     );
+  const grouped = record.case_parts?.length ? record.case_parts : undefined;
   const showDays = record.kind === 'SECONDMENT' || record.relation === 'BORROWED';
   const days = showDays ? inclusiveCalendarDays(record.starts_on, record.ends_on) : null;
   const planRange = [record.confirmed_plan_starts_on, record.confirmed_plan_ends_on].filter(Boolean).join(' 至 ');
@@ -93,7 +100,7 @@ export function SchedulingDetail({
         items={[
           ['人员', record.name],
           ['员工编号', record.employee_no || '待核实'],
-          ['项目', record.project_name],
+          ...(grouped ? [] : [['项目', record.project_name]]),
           ...(record.origin_project_name ? [['原项目', record.origin_project_name]] : []),
           ...(record.confirmed_plan_project_name
             ? [
@@ -103,20 +110,22 @@ export function SchedulingDetail({
                 ],
               ]
             : []),
-          ['业务编号', record.case_id ?? record.arrangement_id ?? record.person_id],
-          [
-            query.view === 'cases'
-              ? '实际用人 PM'
-              : query.view === 'intern' || query.view === 'rests'
-                ? '前任 PM'
-                : '所属或办理 PM',
-            record.manager_name ||
-              (query.view === 'intern' || query.view === 'rests'
-                ? '未记录'
-                : query.view === 'cases' && DATA_QUALITY_CASE_REASONS.has(record.reason)
-                  ? '待产出有效后核实'
-                  : '待核实'),
-          ],
+          ...(grouped ? [] : [
+            ['业务编号', record.case_id ?? record.arrangement_id ?? record.person_id],
+            [
+              query.view === 'cases'
+                ? '实际用人 PM'
+                : query.view === 'intern' || query.view === 'rests'
+                  ? '前任 PM'
+                  : '所属或办理 PM',
+              record.manager_name ||
+                (query.view === 'intern' || query.view === 'rests'
+                  ? '未记录'
+                  : query.view === 'cases' && DATA_QUALITY_CASE_REASONS.has(record.reason)
+                    ? '待产出有效后核实'
+                    : '待核实'),
+            ],
+          ]),
           [query.view === 'roster' ? '预计释放' : '状态', statusLabel],
           ...(query.view === 'cases'
             ? [
@@ -136,11 +145,12 @@ export function SchedulingDetail({
                 ['接收对象', record.recipient_name || '—'],
                 ...(record.notice_title ? [['通知内容', record.notice_title]] : []),
                 ['本人投递次数', record.delivery_attempts ?? '—'],
-                ...(record.notice_error_code ? [['失败原因', record.notice_error_code]] : []),
+                ...(record.notice_error_code ? [['失败原因', label(record.notice_error_code)]] : []),
               ]
             : []),
-          ['开始 / 生效日期', record.starts_on],
-          ['截止日期', record.ends_on],
+          ...(grouped
+            ? [['待核实日期', caseDateSummary(grouped)]]
+            : [['开始 / 生效日期', record.starts_on], ['截止日期', record.ends_on]]),
           ...(days !== null ? [['预计日历天数', `共 ${days} 天（含首尾日历日，仅作计划展示，不折算出勤工时）`]] : []),
           ...(record.decided_at ? [['真实审批时间', formatDateTime(record.decided_at)]] : []),
         ].map(([k, v]) => ({ key: String(k), label: k, children: v ?? '—' }))}

@@ -59,7 +59,7 @@ const logs: TableColumnsType<Row> = [
     render: (_, r) => (
       <>
         {r.status === 'PENDING' ? '待投递' : label(r.status)}
-        {r.notice_error_code && <small>失败原因：{r.notice_error_code}</small>}
+        {r.notice_error_code && <small>失败原因：{label(r.notice_error_code)}</small>}
       </>
     ),
   },

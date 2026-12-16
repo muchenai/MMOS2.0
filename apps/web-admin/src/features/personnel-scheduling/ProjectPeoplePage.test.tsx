@@ -473,6 +473,154 @@ it('批量修改安排需要所有选中人员共用一个符合条件的目标�
   expect(action()).toBeEnabled();
 });
 
+function groupedClockIns() {
+  const [base] = publishedRows();
+  const reason = 'CLOCKIN_WITHOUT_OUTPUT';
+  const part = (caseId: number, projectId: number, date: string) => ({
+    case_id: caseId,
+    project_id: projectId,
+    project_name: projectId === 7 ? '项目七' : '项目八',
+    project_code: `P-${projectId}`,
+    manager_id: projectId + 2,
+    manager_name: projectId === 7 ? '经理甲' : '经理乙',
+    work_dates: [date],
+    details: [{
+      evidence_id: caseId + 100, current_reason: reason, resolved: false, pending: false,
+      work_date: date, attendance_hours: '8', source_version: '1', source_revision_id: null,
+      previous_evidence_id: null, previous_hours: null,
+    }],
+  });
+  return {
+    ...base, key: 'g:1:CLOCKIN_WITHOUT_OUTPUT', kind: 'CASE', status: 'OPEN', reason,
+    actions: [], arrangement_id: null, case_id: null, starts_on: '2026-11-30', ends_on: '2026-12-05',
+    unresolved_count: 4, unresolved_hours: '32',
+    case_parts: [
+      part(51, 7, '2026-12-01'), part(52, 8, '2026-11-30'), part(53, 7, '2026-11-30'),
+      part(54, 7, '2026-12-02'), part(55, 8, '2026-12-05'),
+    ],
+  } satisfies Row;
+}
+
+it('日报深链独立于普通筛选，搜索、分页和分组详情保留日报范围，退出后恢复普通列表', async () => {
+  const row = groupedClockIns();
+  vi.mocked(schedulingApi.rows).mockResolvedValue({ items: [row], total: 12 });
+  const lastQuery = () => vi.mocked(schedulingApi.rows).mock.lastCall?.[0];
+  const renderPage = () => render(
+    <PilotNavigationProvider path="/project-people" userId={7}>
+      <ProjectPeoplePage {...schedulingProps} />
+    </PilotNavigationProvider>,
+  );
+  window.history.replaceState(null, '', '/project-people?view=cases');
+  const normal = renderPage();
+  fireEvent.change(await screen.findByLabelText('搜索姓名或员工编号'), { target: { value: '旧筛选' } });
+  await waitFor(() => expect(lastQuery()?.search).toBe('旧筛选'));
+  normal.unmount();
+
+  window.history.replaceState(null, '', '/project-people?view=cases&digest_id=123');
+  renderPage();
+  const search = await screen.findByLabelText('搜索姓名或员工编号');
+  expect(lastQuery()).toMatchObject({ view: 'cases', digest_id: 123, offset: 0 });
+  expect(search).toHaveValue('');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  fireEvent.change(search, { target: { value: 'A0' } });
+  await waitFor(() => expect(lastQuery()).toMatchObject({ search: 'A0', digest_id: 123, offset: 0 }));
+  fireEvent.click(await screen.findByText('2', { selector: '.ant-pagination-item a' }));
+  await waitFor(() => expect(lastQuery()).toMatchObject({ search: 'A0', digest_id: 123, offset: 10 }));
+  fireEvent.click(await screen.findByRole('button', { name: '详情' }));
+  await screen.findByRole('dialog');
+  expect(lastQuery()).toMatchObject({ view: 'cases', row_key: 'g:1:CLOCKIN_WITHOUT_OUTPUT', digest_id: 123, search: 'A0' });
+  expect(lastQuery()?.case_id).toBeUndefined();
+  expect(lastQuery()?.project_id).toBeUndefined();
+  fireEvent.click(screen.getByRole('button', { name: /Close|关闭/ }));
+  expect(window.location.search).toBe('?view=cases&digest_id=123');
+  fireEvent.click(screen.getByRole('button', { name: '全部记录' }));
+  await waitFor(() => expect(lastQuery()).toMatchObject({ view: 'cases', search: '旧筛选' }));
+  expect(lastQuery()?.digest_id).toBeUndefined();
+  expect(window.location.search).toBe('?view=cases');
+});
+
+it.each(['0', '-1', '1.5', '1e2', '9007199254740993'])('忽略无效日报编号 %s', async (id) => {
+  window.history.replaceState(null, '', '/project-people?view=cases&digest_id=' + id);
+  render(<ProjectPeoplePage {...schedulingProps} />);
+  await screen.findByText('暂无符合条件的记录');
+  expect(vi.mocked(schedulingApi.rows).mock.lastCall?.[0].digest_id).toBeUndefined();
+});
+
+it('多项目打卡按实际日期去重，跨月连续日期可合并，断开的日期单列，工时沿用去重结果', async () => {
+  const row = groupedClockIns();
+  vi.mocked(schedulingApi.rows).mockResolvedValue({ items: [row], total: 1 });
+  window.history.replaceState(null, '', '/project-people?view=cases');
+  render(<ProjectPeoplePage {...schedulingProps} />);
+  const record = await screen.findByRole('row', { name: /甲.*A0/ });
+  expect(record).toHaveTextContent('项目七、项目八');
+  expect(record).toHaveTextContent('经理甲、经理乙');
+  expect(record).toHaveTextContent('4 天');
+  expect(record).toHaveTextContent('2026-11-30 至 2026-12-02、2026-12-05');
+  expect(record).toHaveTextContent('32 小时');
+  expect(record).not.toHaveTextContent(/40 小时|2026-11-30 至 2026-12-05/);
+  expect(within(record).queryByRole('button', { name: '办理历史补办' })).toBeNull();
+});
+
+it('筛选到一张核实单仍用分组键，保留已解决的证据但不计入待核实日期', async () => {
+  const row = groupedClockIns();
+  const part = row.case_parts[0];
+  const previous = { ...part.details[0], evidence_id: 91, work_date: '2026-11-28', resolved: true };
+  const single = {
+    ...row, case_id: part.case_id, unresolved_count: 1, unresolved_hours: '8',
+    case_parts: [{ ...part, details: [previous, ...part.details] }],
+  };
+  vi.mocked(schedulingApi.rows).mockResolvedValue({ items: [single], total: 1 });
+  window.history.replaceState(null, '', '/project-people?view=cases&digest_id=123&project_id=7');
+  render(<ProjectPeoplePage {...schedulingProps} />);
+  const record = await screen.findByRole('row', { name: /甲.*A0/ });
+  expect(record).toHaveTextContent('1 天 · 2026-12-01');
+  expect(record).not.toHaveTextContent('2026-11-28');
+  fireEvent.click(within(record).getByRole('button', { name: '详情' }));
+  const drawer = within(await screen.findByRole('dialog'));
+  expect(await drawer.findByRole('row', { name: /2026-11-28.*已解决/ })).toBeVisible();
+  expect(drawer.getByText('1 天 · 2026-12-01')).toBeVisible();
+  const query = vi.mocked(schedulingApi.rows).mock.lastCall?.[0];
+  expect(query).toMatchObject({ row_key: 'g:1:CLOCKIN_WITHOUT_OUTPUT', project_id: 7, digest_id: 123 });
+  expect(query?.case_id).toBeUndefined();
+});
+
+it('协调待办从分组入口直接查看多个项目', async () => {
+  const row = groupedClockIns();
+  vi.mocked(schedulingApi.rows).mockResolvedValue({ items: [row], total: 1 });
+  window.history.replaceState(null, '', '/project-people?view=cases&row_key=' + row.key);
+  render(<ProjectPeoplePage {...schedulingProps} />);
+  const drawer = within(await screen.findByRole('dialog'));
+  expect(await drawer.findByRole('region', { name: '项目八' })).toBeVisible();
+  expect(vi.mocked(schedulingApi.rows).mock.lastCall?.[0]).toMatchObject({ view: 'cases', row_key: row.key });
+});
+
+it('分组详情按项目列明日期、原始证据与核实单，可直达具体项目的原单', async () => {
+  const row = groupedClockIns();
+  vi.mocked(schedulingApi.rows).mockResolvedValue({ items: [row], total: 1 });
+  window.history.replaceState(null, '', '/project-people?view=cases');
+  render(<ProjectPeoplePage {...schedulingProps} />);
+  fireEvent.click(await screen.findByRole('button', { name: '详情' }));
+  const drawer = within(await screen.findByRole('dialog'));
+  const seven = within(await drawer.findByRole('region', { name: '项目七' }));
+  const eight = within(drawer.getByRole('region', { name: '项目八' }));
+  expect(seven.getByText('2026-12-01')).toBeVisible();
+  expect(seven.getByText('151')).toBeVisible();
+  expect(seven.queryByText('155')).toBeNull();
+  expect(eight.getByText('2026-12-05')).toBeVisible();
+  expect(eight.getByText('155')).toBeVisible();
+  expect(drawer.queryByText('截止日期')).toBeNull();
+  expect(drawer.getAllByRole('link', { name: /核实单/ })).toHaveLength(5);
+  const link = eight.getByRole('link', { name: '核实单 #55' });
+  expect(link).toHaveAttribute('href', '/project-people?case_id=55&project_id=8');
+  const single = { ...row, ...row.case_parts[4], key: 'c:55', case_parts: [] };
+  vi.mocked(schedulingApi.rows).mockResolvedValue({ items: [single], total: 1 });
+  fireEvent.click(link);
+  await waitFor(() => expect(vi.mocked(schedulingApi.rows).mock.lastCall?.[0]).toMatchObject({
+    view: 'cases', case_id: 55, project_id: 8, row_key: 'c:55',
+  }));
+  expect(await screen.findByText('业务编号')).toBeVisible();
+});
+
 it('历史补办在批量栏仅为单选核实记录提供既有入口', async () => {
   const rows = publishedRows().map((row) => ({
     ...row, key: `c:${row.person_id}`, case_id: row.person_id!, kind: 'CASE', status: 'OPEN', actions: ['backfill'],
