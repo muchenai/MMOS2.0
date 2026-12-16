@@ -1021,3 +1021,127 @@ def test_request_todo_filter_lists_overdue_loans_for_borrowing_side(loan_roster,
     ]
     assert request_rows(receiver, todo="confirm") == []
     assert request_rows(authenticated_client(f.original), todo="return") == []
+
+
+def test_roster_project_search_matches_name_and_code_within_scope(roster):
+    from modules.annotation.models import ProjectMember
+
+    roster.source.project_name = "方言采集-上海"
+    roster.source.project_code = "ZJ20260101"
+    roster.source.save(update_fields=["project_name", "project_code"])
+    roster.target.project_name = "方言采集-北京"
+    roster.target.project_code = "ZJ20269999"
+    roster.target.save(update_fields=["project_name", "project_code"])
+
+    second = Project.objects.create(
+        project_code="JY20260202",
+        project_name="3D标注-杭州",
+        customer=roster.source.customer,
+        pm=roster.original_person,
+        status="IN_PROGRESS",
+    )
+    ProjectMember.objects.create(
+        project=second,
+        person=roster.worker,
+        member_type="INTERNAL",
+        status="ACTIVE",
+        joined_at=timezone.now() - timedelta(days=5),
+    )
+
+    client = authenticated_client(roster.original)
+    # 同一人在两个授权项目任职，按第二个项目编号（小写）和名称搜索均可准确命中且不丢人。
+    for keyword in ("jy20260202", "3D标注"):
+        data = client.get(ROOT + "rows", {"view": "roster", "project_search": keyword}).json()
+        assert data["scope_total"] == 1
+        assert data["total"] == 1
+        (row,) = data["items"]
+        assert row["person_id"] == roster.worker.pk
+        assert row["project_id"] == second.pk
+        assert row["project_code"] == "JY20260202"
+
+    # 按第一个项目编号搜索命中原项目，不会越权命中他人的“方言采集-北京”。
+    hit = client.get(ROOT + "rows", {"view": "roster", "project_search": "zj20260101"}).json()
+    assert hit["total"] == 1
+    assert hit["items"][0]["project_id"] == roster.source.pk
+    assert hit["items"][0]["project_code"] == "ZJ20260101"
+
+    # 搜索权限范围外项目编号返回空，不泄露越权数据。
+    outside = client.get(ROOT + "rows", {"view": "roster", "project_search": "ZJ20269999"}).json()
+    assert outside["scope_total"] == 1
+    assert outside["total"] == 0
+    assert outside["items"] == []
+
+
+@pytest.mark.parametrize("view", ["intern", "fulltime"])
+def test_pool_project_search_filters_by_origin_project_and_enforces_access(view, request, settings):
+    from tests.granular_helpers import create_ready_actor
+
+    fixture = request.getfixturevalue("intern" if view == "intern" else "roster")
+    fixture.source.project_name = "来源语音标注"
+    fixture.source.project_code = "SRC2026001"
+    fixture.source.save(update_fields=["project_name", "project_code"])
+    fixture.target.project_name = "接收图像项目"
+    fixture.target.project_code = "TGT2026002"
+    fixture.target.save(update_fields=["project_name", "project_code"])
+
+    if view == "intern":
+        start(plan(fixture))
+    else:
+        release(fixture)
+
+    receiver = authenticated_client(fixture.receiver)
+    for keyword in ("src2026001", "来源语音"):
+        reply = receiver.get(ROOT + "rows", {"view": view, "project_search": keyword})
+        assert reply.status_code == 200
+        body = reply.json()
+        assert body["scope_total"] == 1
+        assert body["total"] == 1
+        assert body["items"][0]["person_id"] == fixture.worker.pk
+        assert body["items"][0]["project_code"] == "SRC2026001"
+
+    # 可用人员按来源项目过滤，而非接收方自身目标项目。
+    wrong = receiver.get(ROOT + "rows", {"view": view, "project_search": "TGT2026002"}).json()
+    assert wrong["scope_total"] == 1
+    assert wrong["total"] == 0
+    assert wrong["items"] == []
+
+    # 无授权项目成员搜索来源项目编号也不可见，避免信息泄露。
+    outside_actor, outside_person = create_ready_actor(settings, suffix=f"pool-proj-{view}")
+    grant_operation(outside_person, "annotation.read_personnel_schedule", scope="self")
+    hidden = authenticated_client(outside_actor).get(
+        ROOT + "rows", {"view": view, "project_search": "SRC2026001"}
+    )
+    assert hidden.status_code == 200
+    assert hidden.json()["items"] == []
+
+
+def test_record_views_support_project_search_and_return_project_code(roster):
+    roster.target.project_code = "REC2026888"
+    roster.target.project_name = "调入目标项目"
+    roster.target.save(update_fields=["project_code", "project_name"])
+    request(roster, release(roster))
+
+    receiver = authenticated_client(roster.receiver)
+    req_hit = receiver.get(
+        ROOT + "rows", {"view": "requests", "project_search": "rec2026888"}
+    ).json()
+    assert req_hit["total"] == 1
+    assert req_hit["items"][0]["project_code"] == "REC2026888"
+    assert (
+        receiver.get(ROOT + "rows", {"view": "requests", "project_search": "NO-MATCH"}).json()[
+            "total"
+        ]
+        == 0
+    )
+
+    hist_hit = receiver.get(
+        ROOT + "rows", {"view": "history", "project_search": "rec2026888"}
+    ).json()
+    assert hist_hit["total"] >= 1
+    assert all(row["project_code"] == "REC2026888" for row in hist_hit["items"])
+    assert (
+        receiver.get(ROOT + "rows", {"view": "history", "project_search": "NO-MATCH"}).json()[
+            "total"
+        ]
+        == 0
+    )

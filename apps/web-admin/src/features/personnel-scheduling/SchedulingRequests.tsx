@@ -48,6 +48,7 @@ export const periodColumn: TableColumnsType<Row>[number] = {
     return (
       <>
         {projectLine}
+        {r.project_code && <small>{r.project_code}</small>}
         <small>
           {range || '—'}
           {days !== null && `（预计 ${days} 天）`}

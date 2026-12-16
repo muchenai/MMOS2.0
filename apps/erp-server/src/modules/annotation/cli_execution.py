@@ -181,6 +181,7 @@ class SchedulingRowsInput(SearchPageInput):
     case_id: PositiveId | None = None
     digest_id: PositiveId | None = None
     row_key: Annotated[str, Field(max_length=200)] = ""
+    project_search: Annotated[str, Field(max_length=200)] = ""
     manager_id: PositiveId | None = None
     classification: Annotated[str, Field(max_length=64)] = ""
     relation: Annotated[str, Field(max_length=64)] = ""

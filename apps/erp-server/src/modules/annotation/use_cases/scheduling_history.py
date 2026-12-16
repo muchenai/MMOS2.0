@@ -44,6 +44,7 @@ def history_rows(
     arrangement_id,
     row_key,
     search,
+    project_search="",
     manager_id,
     status,
     offset,
@@ -85,6 +86,18 @@ def history_rows(
         for term in terms:
             term_filter |= Q(name__icontains=term) | Q(employee_no__icontains=term)
         events = events.filter(subject__in=Person.objects.filter(term_filter).values("pk"))
+    project_term = project_search.strip()
+    if project_term:
+        matched_project_ids = list(
+            Project.objects.filter(
+                Q(project_name__icontains=project_term) | Q(project_code__icontains=project_term)
+            ).values_list("pk", flat=True)
+        )
+        events = (
+            events.filter(related_projects(matched_project_ids))
+            if matched_project_ids
+            else events.none()
+        )
     if manager_id:
         events = events.filter(represented_pm_id=manager_id)
     own_notice = notices.filter(event_id=OuterRef("pk"))
@@ -128,7 +141,12 @@ def history_rows(
     )
     people = Person.objects.in_bulk({e.subject for e in page if e.subject})
     project_ids = {e.payload.get("project_id") for e in page} - {None}
-    names = dict(Project.objects.filter(pk__in=project_ids).values_list("pk", "project_name"))
+    project_meta = {
+        pk: (name, code or None)
+        for pk, name, code in Project.objects.filter(pk__in=project_ids).values_list(
+            "pk", "project_name", "project_code"
+        )
+    }
     self_name = actor_name(actor)
     formatted_titles = format_schedule_notice_titles([e.own_notice_title for e in page])
     rows = []
@@ -150,7 +168,12 @@ def history_rows(
                 name=person.name if person else "—",
                 employee_no=person.employee_no or "" if person else "",
                 project_id=pid,
-                project_name=projects[pid]["name"] if pid in projects else names.get(pid, ""),
+                project_name=projects[pid]["name"]
+                if pid in projects
+                else project_meta.get(pid, ("", None))[0],
+                project_code=(projects[pid]["project_code"] or None)
+                if pid in projects
+                else project_meta.get(pid, ("", None))[1],
                 manager_id=e.represented_pm_id,
                 manager_name=e.represented_pm.name if e.represented_pm else "",
                 actions=["retry_notice"] if can_retry else [],

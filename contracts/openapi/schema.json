@@ -74909,6 +74909,17 @@
             ],
             "title": "Person Id"
           },
+          "project_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Code"
+          },
           "project_id": {
             "title": "Project Id",
             "type": "integer"
@@ -119793,6 +119804,16 @@
             "schema": {
               "default": "",
               "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project_search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Project Search",
               "type": "string"
             }
           },

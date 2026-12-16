@@ -72556,6 +72556,12 @@
             "default": null,
             "title": "Project Id"
           },
+          "project_search": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Project Search",
+            "type": "string"
+          },
           "relation": {
             "default": "",
             "maxLength": 64,
@@ -73336,6 +73342,18 @@
                   }
                 ],
                 "title": "Person Id"
+              },
+              "project_code": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Project Code"
               },
               "project_id": {
                 "title": "Project Id",

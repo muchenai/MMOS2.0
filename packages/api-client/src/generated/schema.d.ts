@@ -36190,6 +36190,8 @@ export interface components {
             pending_request_ids?: number[] | null;
             /** Person Id */
             person_id: number | null;
+            /** Project Code */
+            project_code?: string | null;
             /** Project Id */
             project_id: number;
             /** Project Name */
@@ -62070,6 +62072,7 @@ export interface operations {
                 digest_id?: number | null;
                 row_key?: string;
                 search?: string;
+                project_search?: string;
                 manager_id?: number | null;
                 classification?: string;
                 relation?: string;

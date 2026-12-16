@@ -121,7 +121,7 @@ def _plans():
     return PersonnelArrangement.objects.select_related("person", "manager", "project")
 
 
-def _base(person, project_id, project_name, manager, kind, status, key, **extra):
+def _base(person, project_id, project_name, manager, kind, status, key, project_code=None, **extra):
     return dict(
         key=key,
         person_id=person.pk if person else None,
@@ -129,6 +129,7 @@ def _base(person, project_id, project_name, manager, kind, status, key, **extra)
         employee_no=(person.employee_no or "") if person else "",
         project_id=project_id,
         project_name=project_name,
+        project_code=project_code or None,
         manager_id=manager.pk if manager else None,
         manager_name=manager.name if manager else "",
         kind=kind,
@@ -148,6 +149,7 @@ def _plan_row(plan):
         plan.kind,
         plan.status,
         f"a:{plan.pk}",
+        project_code=plan.project.project_code,
         arrangement_id=plan.pk,
         version=plan.version,
         starts_on=plan.starts_on,
@@ -487,6 +489,7 @@ def _roster(projects, project_ids):
                 "PERSON",
                 status,
                 f"p:{pid}:{person.pk}",
+                project_code=project["project_code"],
                 relation="BORROWED" if loan else "OWN",
                 classification=classification,
                 classification_reason=reason,
@@ -696,6 +699,7 @@ def _case_rows(results, tasks):
             "CASE",
             result["status"],
             f"c:{result['case_id']}",
+            project_code=project.project_code,
             case_id=result["case_id"],
             starts_on=result["starts_on"],
             ends_on=result["ends_on"],
@@ -705,7 +709,6 @@ def _case_rows(results, tasks):
             unresolved_hours=unresolved_hours,
             pending_request_ids=result.get("pending_ids", []),
             _review=result,
-            _project_code=project.project_code or "",
         )
         if result["reason"] == "UNCOVERED" and result["case_id"] in tasks:
             if "_findings" in result:
@@ -805,7 +808,6 @@ def _complete_review_page(items):
             _complete_case_row(row)
             continue
         row.pop("_review")
-        row.pop("_project_code")
         parts = []
         active = {}
         for member in members:
@@ -823,7 +825,7 @@ def _complete_review_page(items):
                 dict(
                     case_id=member["case_id"],
                     project_id=member["project_id"],
-                    project_code=member["_project_code"],
+                    project_code=member["project_code"] or "",
                     project_name=member["project_name"],
                     manager_id=member["manager_id"],
                     manager_name=member["manager_name"],
@@ -844,7 +846,6 @@ def _complete_review_page(items):
 
 def _complete_case_row(row):
     result = row.pop("_review")
-    row.pop("_project_code")
     row["details"] = result["details"]
     if row["actions"]:
         uncovered = {
@@ -1114,6 +1115,7 @@ def scheduling_rows(
     digest_id=None,
     row_key="",
     search="",
+    project_search="",
     manager_id=None,
     classification="",
     relation="",
@@ -1152,6 +1154,7 @@ def scheduling_rows(
             arrangement_id=arrangement_id,
             row_key=row_key,
             search=search,
+            project_search=project_search,
             manager_id=manager_id,
             status=status,
             offset=offset,
@@ -1234,6 +1237,7 @@ def scheduling_rows(
         if not rows:
             raise HttpError(404, "安排已失效")
     terms = [v.casefold() for v in re.split(r"[\s,，;；、]+", search) if v]
+    project_term = project_search.strip().casefold()
     pool_search = bool(terms and view in {"fulltime", "intern"})
     if view in {"fulltime", "intern"}:
         for row in rows:
@@ -1255,6 +1259,11 @@ def scheduling_rows(
                     t in row["name"].casefold() or t in (row["employee_no"] or "").casefold()
                     for t in terms
                 )
+            )
+            and (
+                not project_term
+                or project_term in (row["project_name"] or "").casefold()
+                or project_term in (row.get("project_code") or "").casefold()
             )
             and (not manager_id or row["manager_id"] == manager_id)
             and (not classification or row.get("classification") == classification)
