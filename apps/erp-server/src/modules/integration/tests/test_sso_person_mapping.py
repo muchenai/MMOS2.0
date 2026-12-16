@@ -380,6 +380,40 @@ def test_distinct_project_app_never_auto_reuses_login_sso_open_id(review_fixture
     assert not FeishuPersonMapping.objects.filter(app_id="distinct-project-app").exists()
 
 
+@pytest.mark.parametrize(
+    "phase, response, error",
+    [
+        ("token", {}, FeishuError),
+        ("token", None, FeishuError),
+        ("message", {"code": 12345}, FeishuError),
+        ("message", {}, services.PersonnelDeliveryUnconfirmed),
+        ("message", {"code": "0"}, services.PersonnelDeliveryUnconfirmed),
+        ("message", {"code": 0, "data": {}}, services.PersonnelDeliveryUnconfirmed),
+        ("message", None, services.PersonnelDeliveryUnconfirmed),
+    ],
+)
+def test_digest_distinguishes_rejection_from_unknown_receipt(
+    settings, monkeypatch, phase, response, error
+):
+    from modules.integration.feishu import bot_client
+
+    settings.FEISHU_PROJECT_APP_ID = "test-project"
+    settings.FEISHU_PROJECT_APP_SECRET = "test-only"
+
+    def respond(request):
+        if phase == "message" and str(request.url) == bot_client.TENANT_TOKEN_URL:
+            return httpx.Response(200, json={"code": 0, "tenant_access_token": "test-token"})
+        if response is None:
+            raise httpx.ReadTimeout("timeout")
+        return httpx.Response(200, json=response)
+
+    client = bot_client.FeishuBotClient("project", transport=httpx.MockTransport(respond))
+    monkeypatch.setattr(services, "_personnel_schedule_recipient", lambda person_id: "uid_test")
+    monkeypatch.setattr(bot_client, "FeishuBotClient", lambda domain: client)
+    with pytest.raises(error):
+        services.send_personnel_schedule_digest(1, {"elements": []}, message_key="test-daily")
+
+
 def test_schedule_notice_uses_same_app_sso_fallback_and_isolates_distinct_app(
     settings, monkeypatch
 ):

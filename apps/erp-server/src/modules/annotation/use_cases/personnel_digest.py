@@ -380,8 +380,11 @@ def retry_digest_notice(notice):
         notice.digest_id
         and notice.digest.business_day == timezone.now().astimezone(BUSINESS_ZONE).date()
     ):
-        return deliver_personnel_digest(notice.digest_id, manual_retry=True)
-    # Legacy or expired failures join the next daily batch, never an individual push.
+        status = deliver_personnel_digest(notice.digest_id, manual_retry=True)
+        if status not in {"SENT", "CANCELLED"}:
+            return
+    # A newer member may have succeeded after this notice hit its retry limit.
+    # Only still-failed members can rejoin the next day, never a second card today.
     PersonnelScheduleNotice.objects.filter(
         pk=notice.pk, status="FAILED", digest_id=notice.digest_id
     ).update(digest=None, status="PENDING", queued_at=None, error_code="")

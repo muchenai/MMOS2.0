@@ -454,6 +454,37 @@ def test_uncertain_delivery_does_not_autoresend_after_worker_crash(punches, deli
     delivery.assert_called_once()
 
 
+def test_manual_retry_of_exhausted_member_after_partial_digest_success(
+    roster, punches, delivery, monkeypatch
+):
+    delivery.side_effect = RuntimeError()
+    publish = tasks.deliver_personnel_digest_task.delay
+    for minute in range(3):
+        set_time(monkeypatch, 9, minute)
+        assert scan() == 1
+        assert tasks.deliver_personnel_digest_task(*publish.call_args.args) == "FAILED"
+
+    late = warning(roster, roster.local, TODAY)
+    set_time(monkeypatch, 9, day=TOMORROW)
+    assert scan() == 1
+    assert tasks.deliver_personnel_digest_task(*publish.call_args.args) == "FAILED"
+    delivery.side_effect = None
+    assert scan() == 1
+    assert tasks.deliver_personnel_digest_task(*publish.call_args.args) == "SENT"
+    late.refresh_from_db()
+    assert late.status == "SENT"
+
+    result = services.retry_personnel_schedule_notice(roster.original, notice_id=punches[0].pk)
+    assert result["status"] == "PENDING" and result["attempts"] == 4
+    assert scan() == 0 and delivery.call_count == 5
+    set_time(monkeypatch, 9, day=TOMORROW + timedelta(days=1))
+    assert scan() == 1
+    assert tasks.deliver_personnel_digest_task(*publish.call_args.args) == "SENT"
+    punches[0].refresh_from_db()
+    assert punches[0].status == "SENT" and punches[0].attempts == 5
+    assert punches[0].digest_id != late.digest_id
+
+
 def test_rollover_obeys_member_limit_and_keeps_attempt_history(
     roster, punches, delivery, monkeypatch
 ):

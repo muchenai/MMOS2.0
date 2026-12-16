@@ -13,6 +13,10 @@ from .oauth_client import TENANT_TOKEN_URL, FeishuError
 MESSAGE_URL = "https://open.feishu.cn/open-apis/im/v1/messages"
 
 
+class MessageDeliveryUnconfirmed(FeishuError):
+    """The message request may have succeeded without a usable receipt."""
+
+
 class FeishuBotClient:
     def __init__(self, domain, transport=None):
         self.app = business_app(domain).require_credentials()
@@ -20,13 +24,16 @@ class FeishuBotClient:
 
     @sensitive_variables()
     def _json(self, client, url, **kwargs):
+        response_error = MessageDeliveryUnconfirmed if url == MESSAGE_URL else FeishuError
         try:
             response = client.post(url, **kwargs)
             response.raise_for_status()
             body = response.json()
         except (httpx.HTTPError, ValueError):
-            raise FeishuError("bot_send_unavailable") from None
-        if not isinstance(body, dict) or type(body.get("code")) is not int or body["code"] != 0:
+            raise response_error("bot_send_unavailable") from None
+        if not isinstance(body, dict) or type(body.get("code")) is not int:
+            raise response_error("bot_response_invalid")
+        if body["code"] != 0:
             raise FeishuError("bot_send_rejected")
         return body
 
@@ -84,5 +91,5 @@ class FeishuBotClient:
             ).get("data")
         message_id = data.get("message_id") if isinstance(data, dict) else None
         if not isinstance(message_id, str) or not message_id.startswith("om_"):
-            raise FeishuError("bot_response_invalid")
+            raise MessageDeliveryUnconfirmed("bot_response_invalid")
         return message_id

@@ -1686,16 +1686,13 @@ class PersonnelDeliveryUnconfirmed(Exception):
 
 
 def send_personnel_schedule_digest(person_id, card, *, message_key):
-    from .feishu.bot_client import FeishuBotClient
-    from .feishu.oauth_client import FeishuError
+    from .feishu.bot_client import FeishuBotClient, MessageDeliveryUnconfirmed
 
     user_id = _personnel_schedule_recipient(person_id)
     try:
         return FeishuBotClient("project").send_card(user_id, card, message_key=message_key)
-    except FeishuError as exc:
-        if str(exc) in {"bot_send_unavailable", "bot_response_invalid"}:
-            raise PersonnelDeliveryUnconfirmed from exc
-        raise
+    except MessageDeliveryUnconfirmed as exc:
+        raise PersonnelDeliveryUnconfirmed from exc
 
 
 def fetch_training_checkout_identity(code, verifier, redirect_uri, *, transport=None):
