@@ -1932,7 +1932,20 @@ def run_hr_background_sync(job_id: int):
     return execute(job_id)
 
 
+from .use_cases.special_subsidy_sync import (  # noqa: E402
+    SpecialSubsidyReadError as SpecialSubsidyReadError,
+)
+from .use_cases.special_subsidy_sync import (  # noqa: E402
+    configured_special_subsidy_approval_codes as configured_special_subsidy_approval_codes,
+)
+from .use_cases.special_subsidy_sync import (  # noqa: E402
+    fetch_special_subsidy_approvals as fetch_special_subsidy_approvals,
+)
+
 __all__ += [
+    "SpecialSubsidyReadError",
+    "configured_special_subsidy_approval_codes",
+    "fetch_special_subsidy_approvals",
     "request_personnel_source_sync",
     "get_personnel_source_sync_status",
     "request_onboarding_offer_sync",

@@ -11827,6 +11827,414 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/subsidies/anomalies/push": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Subsidies Anomalies Push */
+        post: operations["modules_payroll_api_payroll_subsidies_anomalies_push"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/subsidies/anomalies/scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Subsidies Anomalies Scan */
+        post: operations["modules_payroll_api_payroll_subsidies_anomalies_scan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/subsidies/anomalies/{anomaly_id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Subsidies Anomaly Resolve */
+        post: operations["modules_payroll_api_payroll_subsidies_anomaly_resolve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/subsidies/commute/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Subsidies Commute Export */
+        post: operations["modules_payroll_api_payroll_subsidies_commute_export"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/subsidies/eligibility": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Subsidies Eligibility */
+        get: operations["modules_payroll_api_payroll_subsidies_eligibility"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/subsidies/internship/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Subsidies Internship Export */
+        post: operations["modules_payroll_api_payroll_subsidies_internship_export"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/subsidies/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Subsidies Overview */
+        get: operations["modules_payroll_api_payroll_subsidies_overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/subsidies/policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Subsidies Policies */
+        get: operations["modules_payroll_api_payroll_subsidies_policies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/subsidies/policies/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Subsidies Policy Update */
+        post: operations["modules_payroll_api_payroll_subsidies_policy_update"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/subsidies/referrals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Subsidies Referrals List */
+        get: operations["modules_payroll_api_payroll_subsidies_referrals_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/subsidies/referrals/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Subsidies Referrals Export */
+        post: operations["modules_payroll_api_payroll_subsidies_referrals_export"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/subsidies/referrals/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Subsidies Referrals Import */
+        post: operations["modules_payroll_api_payroll_subsidies_referrals_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/subsidies/referrals/sync-master": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Subsidies Referrals Sync Master */
+        post: operations["modules_payroll_api_payroll_subsidies_referrals_sync_master"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/subsidies/retention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Subsidies Retention List */
+        get: operations["modules_payroll_api_payroll_subsidies_retention_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/subsidies/retention/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Subsidies Retention Export */
+        post: operations["modules_payroll_api_payroll_subsidies_retention_export"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/subsidies/retention/opening-import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Subsidies Retention Opening Import */
+        post: operations["modules_payroll_api_payroll_subsidies_retention_opening_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/subsidies/retention/sync-month": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Subsidies Retention Sync Month */
+        post: operations["modules_payroll_api_payroll_subsidies_retention_sync_month"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/subsidies/retention/{person_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Subsidies Retention Detail */
+        get: operations["modules_payroll_api_payroll_subsidies_retention_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/subsidies/special": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Subsidies Special List */
+        get: operations["modules_payroll_api_payroll_subsidies_special_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/subsidies/special/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Subsidies Special Export */
+        post: operations["modules_payroll_api_payroll_subsidies_special_export"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/subsidies/special/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Subsidies Special Sync */
+        post: operations["modules_payroll_api_payroll_subsidies_special_sync"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/subsidies/special/{record_id}/monthly-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Subsidies Special Monthly Check */
+        post: operations["modules_payroll_api_payroll_subsidies_special_monthly_check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/subsidies/training": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Subsidies Training List */
+        get: operations["modules_payroll_api_payroll_subsidies_training_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/subsidies/training/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Subsidies Training Export */
+        post: operations["modules_payroll_api_payroll_subsidies_training_export"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -21276,6 +21684,39 @@ export interface components {
              * Format: uuid
              */
             request_id: string;
+        };
+        /** EligibilityRowOut */
+        EligibilityRowOut: {
+            /** Department Name */
+            department_name: string;
+            /** Eligible */
+            eligible: boolean;
+            /** Employee No */
+            employee_no: string;
+            /** Employment Status */
+            employment_status: string;
+            /** Employment Status Label */
+            employment_status_label: string;
+            /** Employment Type */
+            employment_type: string;
+            /** Employment Type Label */
+            employment_type_label: string;
+            /** Monthly Standard */
+            monthly_standard: string;
+            /** Note */
+            note: string;
+            /** Person Id */
+            person_id: number;
+            /** Person Name */
+            person_name: string;
+            /** Position Name */
+            position_name: string;
+            /** Source Basis */
+            source_basis: string;
+            /** Status Label */
+            status_label: string;
+            /** Work Location Name */
+            work_location_name: string;
         };
         /** Error */
         Error: {
@@ -34980,6 +35421,113 @@ export interface components {
              */
             source: "RECRUITMENT" | "TRIAL" | "PROJECT";
         };
+        /** ReferralBonusImportBatchOut */
+        ReferralBonusImportBatchOut: {
+            /** Actor Name */
+            actor_name?: string | null;
+            /** Created At */
+            created_at: string;
+            /** Error Count */
+            error_count: number;
+            /** Errors */
+            errors: {
+                [key: string]: unknown;
+            }[];
+            /** File Sha256 */
+            file_sha256: string;
+            /** Filename */
+            filename: string;
+            /** Id */
+            id: number;
+            /** Imported Count */
+            imported_count: number;
+            /** Month */
+            month: string;
+            /** Note */
+            note: string;
+            /** Row Count */
+            row_count: number;
+            /** Skipped Duplicate Count */
+            skipped_duplicate_count: number;
+            /** Status */
+            status: string;
+            /** Status Label */
+            status_label: string;
+        };
+        /** ReferralBonusListOut */
+        ReferralBonusListOut: {
+            /** Batches */
+            batches: components["schemas"]["ReferralBonusImportBatchOut"][];
+            /** Items */
+            items: components["schemas"]["ReferralBonusRecordOut"][];
+            /** Month */
+            month?: string | null;
+            /** Total Amount */
+            total_amount: string;
+            /** Total Count */
+            total_count: number;
+        };
+        /** ReferralBonusQuery */
+        ReferralBonusQuery: {
+            /**
+             * Keyword
+             * @default
+             */
+            keyword: string;
+            /** Month */
+            month?: string | null;
+        };
+        /** ReferralBonusRecordOut */
+        ReferralBonusRecordOut: {
+            /** Amount */
+            amount: string;
+            /** Created At */
+            created_at: string;
+            /** Created By Name */
+            created_by_name?: string | null;
+            /** Employee No */
+            employee_no: string;
+            /** Employment Status */
+            employment_status: string;
+            /** Employment Status Label */
+            employment_status_label: string;
+            /** Id */
+            id: number;
+            /** Import Batch Id */
+            import_batch_id?: number | null;
+            /** Note */
+            note: string;
+            /** Payout Month */
+            payout_month: string;
+            /** Person Id */
+            person_id: number;
+            /** Person Name */
+            person_name: string;
+            /** Source Key */
+            source_key: string;
+            /** Source Kind */
+            source_kind: string;
+            /** Source Kind Label */
+            source_kind_label: string;
+        };
+        /** ReferralMasterSyncIn */
+        ReferralMasterSyncIn: {
+            /** Month */
+            month: string;
+        };
+        /** ReferralMasterSyncOut */
+        ReferralMasterSyncOut: {
+            /** Audit Log Id */
+            audit_log_id: number;
+            /** Created Count */
+            created_count: number;
+            /** Month */
+            month: string;
+            /** Scanned Snapshots */
+            scanned_snapshots: number;
+            /** Skipped Duplicate Count */
+            skipped_duplicate_count: number;
+        };
         /** RefreshInput */
         RefreshInput: {
             /** Refresh Token */
@@ -35546,6 +36094,246 @@ export interface components {
             tool_capabilities: string;
             /** Version */
             version: number;
+        };
+        /** RetentionListOut */
+        RetentionListOut: {
+            /** Accumulating Count */
+            accumulating_count: number;
+            /** Active For Month Count */
+            active_for_month_count: number;
+            /** Cancelled Or Reset Count */
+            cancelled_or_reset_count: number;
+            /** Items */
+            items: components["schemas"]["RetentionTenureRowOut"][];
+            /** Month */
+            month: string;
+            /** Opening Batches */
+            opening_batches: components["schemas"]["RetentionOpeningBatchOut"][];
+            policy: components["schemas"]["SubsidyPolicyOut"];
+            /** Qualified Pending Count */
+            qualified_pending_count: number;
+            /** Sealed Attendance Available */
+            sealed_attendance_available: boolean;
+        };
+        /** RetentionMonthlyLogOut */
+        RetentionMonthlyLogOut: {
+            /** Cumulative After */
+            cumulative_after: string;
+            /** Cumulative Before */
+            cumulative_before: string;
+            /** Id */
+            id: number;
+            /** Month */
+            month: string;
+            /** Monthly Days */
+            monthly_days: string;
+            /** Note */
+            note: string;
+            /** Salary Line */
+            salary_line: string;
+            /** Salary Line Label */
+            salary_line_label: string;
+            /** Source Kind */
+            source_kind: string;
+            /** Source Kind Label */
+            source_kind_label: string;
+            /** Triggered Qualified */
+            triggered_qualified: boolean;
+        };
+        /** RetentionOpeningBatchOut */
+        RetentionOpeningBatchOut: {
+            /** Actor Name */
+            actor_name?: string | null;
+            /** Created At */
+            created_at: string;
+            /** Cutoff Month */
+            cutoff_month: string;
+            /** Error Count */
+            error_count: number;
+            /** Errors */
+            errors: {
+                [key: string]: unknown;
+            }[];
+            /** File Sha256 */
+            file_sha256: string;
+            /** Filename */
+            filename: string;
+            /** Id */
+            id: number;
+            /** Imported Count */
+            imported_count: number;
+            /** Note */
+            note: string;
+            /** Row Count */
+            row_count: number;
+            /** Status */
+            status: string;
+            /** Status Label */
+            status_label: string;
+        };
+        /** RetentionPersonDetailOut */
+        RetentionPersonDetailOut: {
+            /** Department Name */
+            department_name: string;
+            /** Employee No */
+            employee_no: string;
+            /** Employment Status */
+            employment_status: string;
+            /** Employment Status Label */
+            employment_status_label: string;
+            /** Employment Type */
+            employment_type: string;
+            /** Person Id */
+            person_id: number;
+            /** Person Name */
+            person_name: string;
+            /** Position Name */
+            position_name: string;
+            /** Profile Retention Active */
+            profile_retention_active?: boolean | null;
+            /** Profile Retention Amount */
+            profile_retention_amount?: string | null;
+            /** Profile Retention Cancelled Month */
+            profile_retention_cancelled_month?: string | null;
+            /** Profile Retention Effective Month */
+            profile_retention_effective_month?: string | null;
+            /** Tenures */
+            tenures: components["schemas"]["RetentionTenureDetailItemOut"][];
+            /** Work Location Name */
+            work_location_name: string;
+        };
+        /** RetentionQuery */
+        RetentionQuery: {
+            /**
+             * Keyword
+             * @default
+             */
+            keyword: string;
+            /** Month */
+            month: string;
+            /**
+             * Status
+             * @default
+             */
+            status: string;
+        };
+        /** RetentionSyncMonthIn */
+        RetentionSyncMonthIn: {
+            /** Month */
+            month: string;
+        };
+        /** RetentionSyncMonthOut */
+        RetentionSyncMonthOut: {
+            /** Audit Log Id */
+            audit_log_id: number;
+            /** Cancelled Conversion Count */
+            cancelled_conversion_count: number;
+            /** Month */
+            month: string;
+            /** Newly Qualified Count */
+            newly_qualified_count: number;
+            /** Processed Count */
+            processed_count: number;
+            /** Rehire New Tenure Count */
+            rehire_new_tenure_count: number;
+            /** Resigned Reset Count */
+            resigned_reset_count: number;
+            /** Synced To Profile Count */
+            synced_to_profile_count: number;
+        };
+        /** RetentionTenureDetailItemOut */
+        RetentionTenureDetailItemOut: {
+            /** Cumulative Days */
+            cumulative_days: string;
+            /** Effective Month */
+            effective_month?: string | null;
+            /** Is Current */
+            is_current: boolean;
+            /** Logs */
+            logs: components["schemas"]["RetentionMonthlyLogOut"][];
+            /** Monthly Standard */
+            monthly_standard: string;
+            /** Opening Cutoff Month */
+            opening_cutoff_month?: string | null;
+            /** Opening Days */
+            opening_days: string;
+            /** Qualified Month */
+            qualified_month?: string | null;
+            /** Status */
+            status: string;
+            /** Status Label */
+            status_label: string;
+            /** Synced To Profile At */
+            synced_to_profile_at?: string | null;
+            /** Tenure Id */
+            tenure_id: number;
+            /** Tenure Seq */
+            tenure_seq: number;
+            /** Terminated Month */
+            terminated_month?: string | null;
+            /** Termination Reason */
+            termination_reason: string;
+            /** Threshold Days */
+            threshold_days: string;
+        };
+        /** RetentionTenureRowOut */
+        RetentionTenureRowOut: {
+            /** Cumulative Days */
+            cumulative_days: string;
+            /** Department Name */
+            department_name: string;
+            /** Effective Month */
+            effective_month?: string | null;
+            /** Employee No */
+            employee_no: string;
+            /** Employment Status */
+            employment_status: string;
+            /** Employment Status Label */
+            employment_status_label: string;
+            /** Employment Type */
+            employment_type: string;
+            /** Is Current */
+            is_current: boolean;
+            /** Month Status Label */
+            month_status_label: string;
+            /** Monthly Standard */
+            monthly_standard: string;
+            /** Opening Cutoff Month */
+            opening_cutoff_month?: string | null;
+            /** Opening Days */
+            opening_days: string;
+            /** Payout Eligible For Month */
+            payout_eligible_for_month: boolean;
+            /** Person Id */
+            person_id: number;
+            /** Person Name */
+            person_name: string;
+            /** Position Name */
+            position_name: string;
+            /** Profile Retention Active */
+            profile_retention_active?: boolean | null;
+            /** Profile Retention Effective Month */
+            profile_retention_effective_month?: string | null;
+            /** Qualified Month */
+            qualified_month?: string | null;
+            /** Status */
+            status: string;
+            /** Status Label */
+            status_label: string;
+            /** Synced To Profile At */
+            synced_to_profile_at?: string | null;
+            /** Tenure Id */
+            tenure_id: number;
+            /** Tenure Seq */
+            tenure_seq: number;
+            /** Terminated Month */
+            terminated_month?: string | null;
+            /** Termination Reason */
+            termination_reason: string;
+            /** Threshold Days */
+            threshold_days: string;
+            /** Work Location Name */
+            work_location_name: string;
         };
         /** Revoked */
         Revoked: {
@@ -37315,6 +38103,157 @@ export interface components {
              */
             spreadsheet_title: string;
         };
+        /** SpecialSubsidyListOut */
+        SpecialSubsidyListOut: {
+            /** Active Amount */
+            active_amount: string;
+            /** Active Count */
+            active_count: number;
+            /** Configured Approval Codes */
+            configured_approval_codes: string[];
+            /** Excluded Count */
+            excluded_count: number;
+            /** Items */
+            items: components["schemas"]["SpecialSubsidyRecordOut"][];
+            /** Month */
+            month?: string | null;
+            /** Total Count */
+            total_count: number;
+            /** Unmatched Count */
+            unmatched_count: number;
+        };
+        /** SpecialSubsidyMonthlyCheckIn */
+        SpecialSubsidyMonthlyCheckIn: {
+            /** Eligible To Receive */
+            eligible_to_receive: boolean;
+            /** Month */
+            month: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
+        /** SpecialSubsidyQuery */
+        SpecialSubsidyQuery: {
+            /**
+             * Keyword
+             * @default
+             */
+            keyword: string;
+            /** Month */
+            month?: string | null;
+            /**
+             * Status
+             * @default
+             */
+            status: string;
+            /**
+             * Subsidy Kind
+             * @default
+             */
+            subsidy_kind: string;
+        };
+        /** SpecialSubsidyRecordOut */
+        SpecialSubsidyRecordOut: {
+            /** Amount */
+            amount: string;
+            /** Application Type */
+            application_type: string;
+            /** Approval Code */
+            approval_code: string;
+            /** Approved At */
+            approved_at?: string | null;
+            /** Attachments */
+            attachments: {
+                [key: string]: unknown;
+            }[];
+            /** Beneficiary Index */
+            beneficiary_index: number;
+            /** Beneficiary Open Id */
+            beneficiary_open_id: string;
+            /** Detail Index */
+            detail_index: number;
+            /** Employee No */
+            employee_no: string;
+            /** Employment Status */
+            employment_status: string;
+            /** Employment Status Label */
+            employment_status_label: string;
+            /** Feishu Status */
+            feishu_status: string;
+            /** Feishu Status Label */
+            feishu_status_label: string;
+            /** First Payout Month */
+            first_payout_month?: string | null;
+            /** Id */
+            id: number;
+            /** Instance Code */
+            instance_code: string;
+            /** Last Payout Month */
+            last_payout_month?: string | null;
+            /**
+             * Month Check Note
+             * @default
+             */
+            month_check_note: string;
+            /** Month Checked By */
+            month_checked_by?: string | null;
+            /** Month Eligible To Receive */
+            month_eligible_to_receive?: boolean | null;
+            /** Person Id */
+            person_id?: number | null;
+            /** Person Name */
+            person_name: string;
+            /** Reason */
+            reason: string;
+            /** Remark */
+            remark: string;
+            /** Serial Number */
+            serial_number: string;
+            /** Status */
+            status: string;
+            /** Status Label */
+            status_label: string;
+            /** Status Note */
+            status_note: string;
+            /** Subsidy Kind */
+            subsidy_kind: string;
+            /** Subsidy Kind Label */
+            subsidy_kind_label: string;
+            /** Synced At */
+            synced_at: string;
+        };
+        /** SpecialSubsidySyncIn */
+        SpecialSubsidySyncIn: {
+            /** End Date */
+            end_date?: string | null;
+            /** Month */
+            month?: string | null;
+            /** Start Date */
+            start_date?: string | null;
+        };
+        /** SpecialSubsidySyncOut */
+        SpecialSubsidySyncOut: {
+            /** Approval Codes */
+            approval_codes: string[];
+            /** Audit Log Id */
+            audit_log_id: number;
+            /** End Date */
+            end_date: string;
+            /** Excluded Discontinued Rows */
+            excluded_discontinued_rows: number;
+            /** Fetched Instances */
+            fetched_instances: number;
+            /** Reverted Rows */
+            reverted_rows: number;
+            /** Start Date */
+            start_date: string;
+            /** Synced Rows */
+            synced_rows: number;
+            /** Unmatched Rows */
+            unmatched_rows: number;
+        };
         /** StartupDocumentsInput */
         StartupDocumentsInput: {
             /** Idempotency Key */
@@ -37610,6 +38549,260 @@ export interface components {
             reason: string;
             /** Version */
             version: number;
+        };
+        /** SubsidyAnomaliesPushIn */
+        SubsidyAnomaliesPushIn: {
+            /** Month */
+            month: string;
+            /**
+             * Target Role Name
+             * @default 人事运营与薪酬部负责人
+             */
+            target_role_name: string;
+        };
+        /** SubsidyAnomalyOut */
+        SubsidyAnomalyOut: {
+            /** Anomaly Kind */
+            anomaly_kind: string;
+            /** Anomaly Kind Label */
+            anomaly_kind_label: string;
+            /** Created At */
+            created_at: string;
+            /** Details */
+            details: {
+                [key: string]: unknown;
+            };
+            /** Employee No */
+            employee_no: string;
+            /** Id */
+            id: number;
+            /** Is Resolved */
+            is_resolved: boolean;
+            /** Month */
+            month: string;
+            /** Person Id */
+            person_id?: number | null;
+            /** Person Name */
+            person_name: string;
+            /** Position Name */
+            position_name: string;
+            /** Resolved At */
+            resolved_at?: string | null;
+            /** Resolved Note */
+            resolved_note: string;
+            /** Summary */
+            summary: string;
+            /** Work Location Name */
+            work_location_name: string;
+        };
+        /** SubsidyAnomalyResolveIn */
+        SubsidyAnomalyResolveIn: {
+            /** Resolution Note */
+            resolution_note: string;
+        };
+        /** SubsidyCsvExportIn */
+        SubsidyCsvExportIn: {
+            /** Month */
+            month?: string | null;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+        };
+        /** SubsidyCsvExportOut */
+        SubsidyCsvExportOut: {
+            /** Audit Log Id */
+            audit_log_id: number;
+            /** Content Csv */
+            content_csv: string;
+            /** Export Sha256 */
+            export_sha256: string;
+            /** Filename */
+            filename: string;
+            /** Row Count */
+            row_count: number;
+        };
+        /** SubsidyEligibilityOut */
+        SubsidyEligibilityOut: {
+            /** Anomalies */
+            anomalies: components["schemas"]["SubsidyAnomalyOut"][];
+            /** Commute Eligible Count */
+            commute_eligible_count: number;
+            /** Commute Items */
+            commute_items: components["schemas"]["EligibilityRowOut"][];
+            commute_policy: components["schemas"]["SubsidyPolicyOut"];
+            /** Internship Eligible Count */
+            internship_eligible_count: number;
+            /** Internship Excluded Count */
+            internship_excluded_count: number;
+            /** Internship Items */
+            internship_items: components["schemas"]["EligibilityRowOut"][];
+            internship_policy: components["schemas"]["SubsidyPolicyOut"];
+            /** Month */
+            month: string;
+            /** Open Anomaly Count */
+            open_anomaly_count: number;
+            /** Recent Pushes */
+            recent_pushes: components["schemas"]["SubsidyPushLogOut"][];
+        };
+        /** SubsidyMonthQuery */
+        SubsidyMonthQuery: {
+            /** Month */
+            month: string;
+        };
+        /** SubsidyOverviewOut */
+        SubsidyOverviewOut: {
+            /** Can Manage */
+            can_manage: boolean;
+            /** Commute Eligible Count */
+            commute_eligible_count: number;
+            /** Commute Monthly Standard */
+            commute_monthly_standard: string;
+            /** Configured Approval Codes */
+            configured_approval_codes: string[];
+            /** Internship Active Count */
+            internship_active_count: number;
+            /** Internship Monthly Standard */
+            internship_monthly_standard: string;
+            /** Internship Valid Until Month */
+            internship_valid_until_month?: string | null;
+            /** Month */
+            month: string;
+            /** Open Anomaly Count */
+            open_anomaly_count: number;
+            /** Referral Amount */
+            referral_amount: string;
+            /** Referral Count */
+            referral_count: number;
+            /** Retention Accumulating Count */
+            retention_accumulating_count: number;
+            /** Retention Active For Month Count */
+            retention_active_for_month_count: number;
+            /** Retention Monthly Standard */
+            retention_monthly_standard: string;
+            /** Retention Qualified Pending Count */
+            retention_qualified_pending_count: number;
+            /** Retention Threshold Days */
+            retention_threshold_days: string;
+            /** Special Active Amount */
+            special_active_amount: string;
+            /** Special Active Count */
+            special_active_count: number;
+            /** Special Excluded Count */
+            special_excluded_count: number;
+            /** Special Unmatched Count */
+            special_unmatched_count: number;
+            /** Training Payable Amount */
+            training_payable_amount: string;
+            /** Training Payable Count */
+            training_payable_count: number;
+        };
+        /** SubsidyPoliciesOut */
+        SubsidyPoliciesOut: {
+            /** Changes */
+            changes: components["schemas"]["SubsidyPolicyChangeOut"][];
+            /** Items */
+            items: components["schemas"]["SubsidyPolicyOut"][];
+        };
+        /** SubsidyPolicyChangeOut */
+        SubsidyPolicyChangeOut: {
+            /** Actor Name */
+            actor_name?: string | null;
+            /** After Snapshot */
+            after_snapshot: {
+                [key: string]: unknown;
+            };
+            /** Before Snapshot */
+            before_snapshot: {
+                [key: string]: unknown;
+            };
+            /** Created At */
+            created_at: string;
+            /** Id */
+            id: number;
+            /** Policy Key */
+            policy_key: string;
+            /** Policy Label */
+            policy_label: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+        };
+        /** SubsidyPolicyOut */
+        SubsidyPolicyOut: {
+            /** Effective From Month */
+            effective_from_month?: string | null;
+            /** Monthly Amount */
+            monthly_amount: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Policy Key */
+            policy_key: string;
+            /** Policy Label */
+            policy_label: string;
+            /** Threshold Days */
+            threshold_days?: string | null;
+            /** Updated At */
+            updated_at: string;
+            /** Updated By Name */
+            updated_by_name?: string | null;
+            /** Valid Until Month */
+            valid_until_month?: string | null;
+            /** Version */
+            version: number;
+        };
+        /** SubsidyPolicyUpdateIn */
+        SubsidyPolicyUpdateIn: {
+            /** Effective From Month */
+            effective_from_month?: string | null;
+            /** Expected Version */
+            expected_version: number;
+            /** Monthly Amount */
+            monthly_amount: string;
+            /**
+             * Policy Key
+             * @enum {string}
+             */
+            policy_key: "INTERNSHIP_SUBSIDY" | "COMMUTE_SUBSIDY" | "RETENTION_SUBSIDY";
+            /** Reason */
+            reason: string;
+            /** Threshold Days */
+            threshold_days?: string | null;
+            /** Valid Until Month */
+            valid_until_month?: string | null;
+        };
+        /** SubsidyPushLogOut */
+        SubsidyPushLogOut: {
+            /** Actor Name */
+            actor_name?: string | null;
+            /** Anomaly Count */
+            anomaly_count: number;
+            /** Created At */
+            created_at: string;
+            /** Failure Reason */
+            failure_reason: string;
+            /** Id */
+            id: number;
+            /** Month */
+            month: string;
+            /** Recipient Count */
+            recipient_count: number;
+            /** Recipients */
+            recipients: {
+                [key: string]: unknown;
+            }[];
+            /** Status */
+            status: string;
+            /** Status Label */
+            status_label: string;
+            /** Target Role Name */
+            target_role_name: string;
         };
         /** SyncBatchQuery */
         SyncBatchQuery: {
@@ -38301,6 +39494,19 @@ export interface components {
             /** Days */
             days: string;
         };
+        /** TrainingSubsidyListOut */
+        TrainingSubsidyListOut: {
+            /** Items */
+            items: components["schemas"]["TrainingSubsidyRowOut"][];
+            /** Month */
+            month?: string | null;
+            /** Readonly Notice */
+            readonly_notice: string;
+            /** Total Amount */
+            total_amount: string;
+            /** Total Count */
+            total_count: number;
+        };
         /** TrainingSubsidyMoney */
         TrainingSubsidyMoney: {
             /** Amount */
@@ -38311,6 +39517,21 @@ export interface components {
             history: components["schemas"]["TrainingSubsidyRevision"][];
             /** Unit Rate */
             unit_rate: number;
+        };
+        /** TrainingSubsidyQuery */
+        TrainingSubsidyQuery: {
+            /**
+             * Basis
+             * @default
+             */
+            basis: string;
+            /**
+             * Keyword
+             * @default
+             */
+            keyword: string;
+            /** Month */
+            month?: string | null;
         };
         /** TrainingSubsidyRevision */
         TrainingSubsidyRevision: {
@@ -38325,6 +39546,35 @@ export interface components {
              * Format: date-time
              */
             recorded_at: string;
+        };
+        /** TrainingSubsidyRowOut */
+        TrainingSubsidyRowOut: {
+            /** Amount */
+            amount: string;
+            /** Basis */
+            basis: string;
+            /** Basis Label */
+            basis_label: string;
+            /** Candidate Id */
+            candidate_id: number;
+            /** Candidate Name */
+            candidate_name: string;
+            /** Days */
+            days: string;
+            /** Department Name */
+            department_name: string;
+            /** Downstream Locked At */
+            downstream_locked_at?: string | null;
+            /** Employee No */
+            employee_no: string;
+            /** Payable Id */
+            payable_id: number;
+            /** Project Name */
+            project_name: string;
+            /** Revision Count */
+            revision_count: number;
+            /** Updated At */
+            updated_at: string;
         };
         /** TrainingSubsidyView */
         TrainingSubsidyView: {
@@ -93115,6 +94365,1674 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PayrollSensitiveAuditLogPageOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_subsidies_anomalies_push: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubsidyAnomaliesPushIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubsidyPushLogOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_subsidies_anomalies_scan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubsidyMonthQuery"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubsidyEligibilityOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_subsidies_anomaly_resolve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                anomaly_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubsidyAnomalyResolveIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubsidyAnomalyOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_subsidies_commute_export: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubsidyCsvExportIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubsidyCsvExportOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_subsidies_eligibility: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubsidyEligibilityOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_subsidies_internship_export: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubsidyCsvExportIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubsidyCsvExportOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_subsidies_overview: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubsidyOverviewOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_subsidies_policies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubsidyPoliciesOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_subsidies_policy_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubsidyPolicyUpdateIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubsidyPolicyOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_subsidies_referrals_list: {
+        parameters: {
+            query?: {
+                month?: string | null;
+                keyword?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReferralBonusListOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_subsidies_referrals_export: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubsidyCsvExportIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubsidyCsvExportOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_subsidies_referrals_import: {
+        parameters: {
+            query: {
+                month: string;
+                note?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * File
+                     * Format: binary
+                     */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReferralBonusImportBatchOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_subsidies_referrals_sync_master: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReferralMasterSyncIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReferralMasterSyncOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_subsidies_retention_list: {
+        parameters: {
+            query: {
+                month: string;
+                status?: string;
+                keyword?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetentionListOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_subsidies_retention_export: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubsidyCsvExportIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubsidyCsvExportOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_subsidies_retention_opening_import: {
+        parameters: {
+            query: {
+                cutoff_month: string;
+                note?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * File
+                     * Format: binary
+                     */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetentionOpeningBatchOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_subsidies_retention_sync_month: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetentionSyncMonthIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetentionSyncMonthOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_subsidies_retention_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetentionPersonDetailOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_subsidies_special_list: {
+        parameters: {
+            query?: {
+                month?: string | null;
+                status?: string;
+                subsidy_kind?: string;
+                keyword?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpecialSubsidyListOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_subsidies_special_export: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubsidyCsvExportIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubsidyCsvExportOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_subsidies_special_sync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpecialSubsidySyncIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpecialSubsidySyncOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_subsidies_special_monthly_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpecialSubsidyMonthlyCheckIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpecialSubsidyRecordOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_subsidies_training_list: {
+        parameters: {
+            query?: {
+                month?: string | null;
+                basis?: string;
+                keyword?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainingSubsidyListOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_subsidies_training_export: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubsidyCsvExportIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubsidyCsvExportOut"];
                 };
             };
             /** @description Unauthorized */

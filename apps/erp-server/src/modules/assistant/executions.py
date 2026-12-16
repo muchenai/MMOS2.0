@@ -139,9 +139,13 @@ def execute(request, spec, arguments, canonical_params, key):
     check_domain_idempotency_match(spec, arguments, key)
     adapter = domain_adapter_for_spec(spec, required_method="cli_write")
     output_save = spec.command_id == "output.config.save"
-    staged = output_save or (
-        spec.command_id == "project.startup.submit-documents"
-        and arguments.get("output") is not None
+    staged = (
+        output_save
+        or spec.command_id == "payroll.subsidies.special.sync"
+        or (
+            spec.command_id == "project.startup.submit-documents"
+            and arguments.get("output") is not None
+        )
     )
     with command_receipt(request, spec, key, _digest(spec, canonical_params), staged=staged) as row:
         if row.result_reference is not None:

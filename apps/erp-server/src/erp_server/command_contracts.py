@@ -217,6 +217,13 @@ SCOPE_LABELS: dict[str, str] = {
         "执行双线考勤新版8条预检、推送异常、冻结基线、离职补导与融合封口"
     ),
     "payroll:attendance-fusion:export": "导出双线融合标准考勤底表并写入审计日志",
+    "payroll:subsidies:read": (
+        "读取专项补贴、内推奖励、见习与小语种资格、稳岗累计及培训补贴只读视图（受限）"
+    ),
+    "payroll:subsidies:write": "同步专项补贴审批、导入内推与稳岗期初、维护标准配置与按月稳岗核算",
+    "payroll:subsidies:export": (
+        "受控导出专项补贴、内推奖励、见习/通勤、稳岗或培训补贴标准清单并写入审计日志"
+    ),
     # Phase 4: HR Full Lifecycle
     "hr:recruitment:read": "读取招聘需求与配置选项",
     "hr:recruitment:write": "发起、重提、分配、改派与重试招聘需求",
