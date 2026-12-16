@@ -1,6 +1,7 @@
 """Bounded recruitment Bitable protocol using the isolated HR application."""
 
 import json
+import logging
 import re
 from collections import Counter
 from decimal import Decimal, InvalidOperation
@@ -14,6 +15,11 @@ from django.views.decorators.debug import sensitive_variables
 from .apps import business_app
 from .oauth_client import TENANT_TOKEN_URL, FeishuError
 from .recruitment_fields import FIELDS, LEGACY_TEXT_FIELD_IDS
+
+logger = logging.getLogger(__name__)
+_SECRET_MSG_PATTERN = re.compile(
+    r"(?i)(bearer\s+\S+|(?:access_token|tenant_access_token|token|secret|password)\s*[=:]\s*\S+)"
+)
 
 BASE_ID = "UvQjbxGtSaTvf9sNUppcunlEnyg"
 TABLE_ID = "tblA0i6k1AJQ6YpX"
@@ -29,7 +35,7 @@ EMPTY_VALUES = (None, "", [])
 
 
 class RecruitmentDeliveryError(Exception):
-    def __init__(self, code, message="", *, unknown=False, record_id=""):
+    def __init__(self, code, message="", *, unknown=False, record_id="", upstream_code=None):
         self.code = code
         self.message = message or {
             "write_disabled": "招聘飞书回写开关未开启",
@@ -59,7 +65,59 @@ class RecruitmentDeliveryError(Exception):
         }.get(code, "招聘飞书回写异常")
         self.unknown = unknown
         self.record_id = record_id
+        self.upstream_code = upstream_code
         super().__init__(self.message)
+
+
+def _sanitize_upstream_msg(raw_msg):
+    """脱敏并截断飞书返回的 msg（最多 160 字符），避免日志/异常夹带控制字符或凭据片段。"""
+    if not isinstance(raw_msg, str):
+        return ""
+    cleaned = re.sub(r"[\r\n\t\x00-\x1f\x7f]+", " ", raw_msg)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    if not cleaned:
+        return ""
+    cleaned = _SECRET_MSG_PATTERN.sub("[REDACTED]", cleaned)
+    return cleaned[:160]
+
+
+def _clean_select_options(existing, missing_names):
+    """构造纯净的飞书单选/多选 options 载荷：仅保留合法键、剔除空名、按 strip().casefold() 去重。"""
+    cleaned_options = []
+    seen_folded = set()
+    for item in existing:
+        if not isinstance(item, dict):
+            continue
+        raw_name = item.get("name")
+        if not isinstance(raw_name, str) or not raw_name.strip():
+            continue
+        folded = raw_name.strip().casefold()
+        if folded in seen_folded:
+            continue
+        seen_folded.add(folded)
+        option = {"name": raw_name}
+        opt_id = item.get("id")
+        if isinstance(opt_id, str) and opt_id.strip():
+            option["id"] = opt_id.strip()
+        opt_color = item.get("color")
+        if type(opt_color) is int and opt_color >= 0:
+            option["color"] = opt_color
+        cleaned_options.append(option)
+
+    added = 0
+    for name in missing_names:
+        if not isinstance(name, str):
+            continue
+        clean_name = name.strip()
+        if not clean_name:
+            continue
+        folded = clean_name.casefold()
+        if folded in seen_folded:
+            continue
+        seen_folded.add(folded)
+        cleaned_options.append({"name": clean_name})
+        added += 1
+    return cleaned_options, added
 
 
 def identifier(value):
@@ -99,8 +157,21 @@ class FeishuRecruitmentClient:
                 if not isinstance(body, dict) or type(body.get("code")) is not int:
                     raise RecruitmentDeliveryError("response_invalid", unknown=writing)
                 if body["code"] != 0:
+                    detail = _sanitize_upstream_msg(body.get("msg"))
+                    logger.warning(
+                        "Feishu recruitment API rejected: method=%s path=%s code=%s msg=%s",
+                        method,
+                        url.split("?", 1)[0],
+                        body["code"],
+                        detail or "-",
+                    )
+                    error_msg = (
+                        f"飞书拒绝招聘回写，错误码 {body['code']}（{detail}）"
+                        if detail
+                        else f"飞书拒绝招聘回写，错误码 {body['code']}"
+                    )
                     raise RecruitmentDeliveryError(
-                        "upstream_rejected", f"飞书拒绝招聘回写，错误码 {body['code']}"
+                        "upstream_rejected", error_msg, upstream_code=body["code"]
                     )
                 if response.status_code != 200:
                     raise RecruitmentDeliveryError("response_invalid", unknown=writing)
@@ -224,12 +295,9 @@ class FeishuRecruitmentClient:
         existing = prop.get("options") if isinstance(prop.get("options"), list) else []
         if not identifier(field_id) or not isinstance(field_name, str) or field_type not in (3, 4):
             raise RecruitmentDeliveryError("metadata_invalid")
-        seen = {item.get("name") for item in existing if isinstance(item, dict)}
-        options = list(existing)
-        for name in missing_names:
-            if name and name not in seen:
-                options.append({"name": name})
-                seen.add(name)
+        cleaned_options, added = _clean_select_options(existing, missing_names)
+        if added == 0:
+            return {**field_meta, "property": {"options": cleaned_options}}
         with httpx.Client(
             timeout=HTTP_TIMEOUT_SECONDS, follow_redirects=False, transport=self.transport
         ) as client:
@@ -243,18 +311,19 @@ class FeishuRecruitmentClient:
                     json={
                         "field_name": field_name,
                         "type": field_type,
-                        "property": {**prop, "options": options},
+                        "property": {"options": cleaned_options},
                     },
                 ).get("data")
             except RecruitmentDeliveryError as exc:
                 raise RecruitmentDeliveryError(
                     "option_sync_failed",
                     f"字段 {field_id} 补齐选项 {'、'.join(missing_names)} 失败：{exc.message}",
+                    upstream_code=exc.upstream_code,
                 ) from None
         updated = data.get("field") if isinstance(data, dict) else None
         if isinstance(updated, dict) and isinstance(updated.get("property"), dict):
             return updated
-        return {**field_meta, "property": {**prop, "options": options}}
+        return {**field_meta, "property": {"options": cleaned_options}}
 
     def _list_comments(self, client, headers):
         items, seen, token = [], set(), ""

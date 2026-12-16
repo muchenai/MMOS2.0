@@ -532,6 +532,12 @@ def update_project(actor, project_id, data):
     check_url(data.get("management_document_url", ""))
     if "project_name" in data:
         data["project_name"] = validate_project_name(data["project_name"], exclude_id=project.pk)
+    from .feishu_project_master_sync import (
+        SYNCED_PROJECT_FIELDS,
+        schedule_project_feishu_master_sync,
+    )
+
+    before_synced = {field: getattr(project, field) for field in SYNCED_PROJECT_FIELDS}
     before = project_snapshot(project)
     write_assignments(project, data, actor)
     for key, value in data.items():
@@ -541,6 +547,9 @@ def update_project(actor, project_id, data):
     project.version += 1
     with project_name_write():
         project.save()
+    after_synced = {field: getattr(project, field) for field in SYNCED_PROJECT_FIELDS}
+    if after_synced != before_synced:
+        schedule_project_feishu_master_sync(project.pk)
     record_business_operation(
         actor=actor,
         action="project.updated",
@@ -599,4 +608,7 @@ def reassign_project(actor, project_id, data):
         after={"pm_id": pm.pk, "version": project.version},
         reason=data["reason"],
     )
+    from .feishu_project_master_sync import schedule_project_feishu_master_sync
+
+    schedule_project_feishu_master_sync(project.pk)
     return project_result(actor, project)

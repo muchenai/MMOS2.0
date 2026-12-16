@@ -404,3 +404,7 @@ __all__ += [
     "PersonnelOutputObservation",
     "PersonnelOutputCase",
 ]
+
+from .project_feishu_master_sync import ProjectFeishuMasterSync  # noqa: E402
+
+__all__ += ["ProjectFeishuMasterSync"]
