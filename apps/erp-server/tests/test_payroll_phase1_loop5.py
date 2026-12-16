@@ -1032,3 +1032,157 @@ def test_loop5_audit_p1_loss_alert_sync_cascade_audit_and_amount_bounds(settings
     msgs = [e["message"] for e in prev_edge["errors"]]
     assert any("不允许负数" in m for m in msgs)
     assert any("超出允许上限" in m for m in msgs)
+
+
+def test_loop5_audit_round2_multi_version_segments_and_ending_ceiling(settings):
+    """二轮复验回归：多版本分段累加（例A/B/C）与 PM 亏损期末余额超上限 422 防护。"""
+    company, entity, admin, _plain_hr, _view_only, manager = _setup_actors_and_company(settings)
+
+    # 例 A：月中转正继承保底 -> 全月 20/20 工作日应享完整 4000.00，不被腰斩
+    pm_a = _create_person("MCE50000801", "例A转正继承经理")
+    prof_a = _create_profile(
+        pm_a, entity, pm_guarantee=Decimal("4000.00"), pm_until=date(2026, 12, 31)
+    )
+    PayrollProfileVersion.objects.create(
+        profile=prof_a,
+        payroll_entity=entity,
+        version_no=1,
+        effective_from=date(2026, 10, 1),
+        effective_to=date(2026, 11, 15),
+        salary_line="PROJECT_MONTHLY",
+        pm_guaranteed_performance=Decimal("4000.00"),
+        pm_guaranteed_until=date(2026, 12, 31),
+    )
+    PayrollProfileVersion.objects.create(
+        profile=prof_a,
+        payroll_entity=entity,
+        version_no=2,
+        effective_from=date(2026, 11, 16),
+        effective_to=None,
+        salary_line="PROJECT_MONTHLY",
+        pm_guaranteed_performance=Decimal("4000.00"),
+        pm_guaranteed_until=date(2026, 12, 31),
+    )
+
+    # 例 B：保底 11/15 到期后，11/20 调薪产生新版本 -> 仍保留前半月 10/20 折算 2000.00
+    pm_b = _create_person("MCE50000802", "例B到期后调薪经理")
+    prof_b = _create_profile(
+        pm_b, entity, pm_guarantee=Decimal("4000.00"), pm_until=date(2026, 11, 15)
+    )
+    PayrollProfileVersion.objects.create(
+        profile=prof_b,
+        payroll_entity=entity,
+        version_no=1,
+        effective_from=date(2026, 10, 1),
+        effective_to=date(2026, 11, 19),
+        salary_line="PROJECT_MONTHLY",
+        pm_guaranteed_performance=Decimal("4000.00"),
+        pm_guaranteed_until=date(2026, 11, 15),
+    )
+    PayrollProfileVersion.objects.create(
+        profile=prof_b,
+        payroll_entity=entity,
+        version_no=2,
+        effective_from=date(2026, 11, 20),
+        effective_to=None,
+        salary_line="PROJECT_MONTHLY",
+        pm_guaranteed_performance=Decimal("4000.00"),
+        pm_guaranteed_until=date(2026, 11, 15),
+    )
+
+    # 例 C：月中保底调标（前半月 3000，后半月 5000）-> 10/20*3000 + 10/20*5000 = 4000.00
+    pm_c = _create_person("MCE50000803", "例C月中调标经理")
+    prof_c = _create_profile(pm_c, entity, pm_guarantee=Decimal("5000.00"), pm_until=None)
+    PayrollProfileVersion.objects.create(
+        profile=prof_c,
+        payroll_entity=entity,
+        version_no=1,
+        effective_from=date(2026, 11, 1),
+        effective_to=date(2026, 11, 15),
+        salary_line="PROJECT_MONTHLY",
+        pm_guaranteed_performance=Decimal("3000.00"),
+        pm_guaranteed_until=None,
+    )
+    PayrollProfileVersion.objects.create(
+        profile=prof_c,
+        payroll_entity=entity,
+        version_no=2,
+        effective_from=date(2026, 11, 16),
+        effective_to=None,
+        salary_line="PROJECT_MONTHLY",
+        pm_guaranteed_performance=Decimal("5000.00"),
+        pm_guaranteed_until=None,
+    )
+
+    # 11/03~11/12 共 10 工作日，11/16~11/25 共 10 工作日（总计 20 工作日）
+    workdays = {date(2026, 11, d) for d in range(3, 13)} | {
+        date(2026, 11, d) for d in range(16, 26)
+    }
+    _populate_calendar_month(company, admin, 2026, 11, working_dates=workdays)
+
+    payroll_services.calculate_commissions_for_month(manager, month="2026-11")
+    by_emp = {
+        r.employee_no_snapshot: r
+        for r in PayrollCommissionFinalResult.objects.filter(month=date(2026, 11, 1))
+    }
+    assert set(by_emp.keys()) == {"MCE50000801", "MCE50000802", "MCE50000803"}
+
+    assert by_emp["MCE50000801"].guarantee_working_days == 20
+    assert by_emp["MCE50000801"].prorated_guarantee == Decimal("4000.00")
+    assert by_emp["MCE50000801"].offer_guarantee_until == date(2026, 12, 31)
+
+    assert by_emp["MCE50000802"].guarantee_working_days == 10
+    assert by_emp["MCE50000802"].prorated_guarantee == Decimal("2000.00")
+    assert by_emp["MCE50000802"].offer_guarantee_until == date(2026, 11, 15)
+
+    assert by_emp["MCE50000803"].guarantee_working_days == 20
+    assert by_emp["MCE50000803"].prorated_guarantee == Decimal("4000.00")
+    assert by_emp["MCE50000803"].offer_monthly_guarantee == Decimal("5000.00")
+    assert by_emp["MCE50000803"].offer_guarantee_until is None
+
+    # 期末待抵扣亏损余额超 MAX_MONEY_AMOUNT -> 直接与级联均抛出 422（不触发数据库 500）
+    with pytest.raises(HttpError) as exc_direct_overflow:
+        payroll_services.save_pm_loss_entry(
+            manager,
+            person_id=pm_a.pk,
+            month="2026-10",
+            opening_balance=Decimal("9000000000.00"),
+            new_loss_amount=Decimal("2000000000.00"),
+            offset_amount=Decimal("0.00"),
+            basis_note="直接超限测试",
+        )
+    assert exc_direct_overflow.value.status_code == 422
+    assert "超出允许上限" in str(exc_direct_overflow.value.message)
+
+    # 级联超限：10月50亿 + 11月新增40亿（期末90亿），10月改70亿 -> 11月级联110亿超限422
+    oct_row = payroll_services.save_pm_loss_entry(
+        manager,
+        person_id=pm_a.pk,
+        month="2026-10",
+        opening_balance=Decimal("5000000000.00"),
+        new_loss_amount=Decimal("0.00"),
+        offset_amount=Decimal("0.00"),
+        basis_note="10月50亿",
+    )
+    payroll_services.save_pm_loss_entry(
+        manager,
+        person_id=pm_a.pk,
+        month="2026-11",
+        opening_balance=None,
+        new_loss_amount=Decimal("4000000000.00"),
+        offset_amount=Decimal("0.00"),
+        basis_note="11月新增40亿",
+    )
+    with pytest.raises(HttpError) as exc_cascade_overflow:
+        payroll_services.save_pm_loss_entry(
+            manager,
+            person_id=pm_a.pk,
+            month="2026-10",
+            opening_balance=Decimal("7000000000.00"),
+            new_loss_amount=Decimal("0.00"),
+            offset_amount=Decimal("0.00"),
+            basis_note="触发11月级联超限",
+            version=oct_row["version"],
+        )
+    assert exc_cascade_overflow.value.status_code == 422
+    assert "超出允许上限" in str(exc_cascade_overflow.value.message)

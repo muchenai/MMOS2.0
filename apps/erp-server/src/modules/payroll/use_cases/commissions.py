@@ -1447,6 +1447,8 @@ def _cascade_subsequent_loss_entries(
         new_ending = _quantize_money(
             max(running + later.new_loss_amount - later.offset_amount, Decimal("0.00"))
         )
+        if new_ending > MAX_MONEY_AMOUNT:
+            raise HttpError(422, f"期末待抵扣亏损余额超出允许上限（{MAX_MONEY_AMOUNT}）")
         if before_opening != running or before_ending != new_ending:
             later.opening_balance = running
             later.ending_balance = new_ending
@@ -1544,6 +1546,8 @@ def save_pm_loss_entry(
             else existing.opening_balance
         )
         ending = _quantize_money(max(resolved_opening + new_loss - offset, Decimal("0.00")))
+        if ending > MAX_MONEY_AMOUNT:
+            raise HttpError(422, f"期末待抵扣亏损余额超出允许上限（{MAX_MONEY_AMOUNT}）")
         existing.opening_balance = resolved_opening
         existing.new_loss_amount = new_loss
         existing.offset_amount = offset
@@ -1578,6 +1582,8 @@ def save_pm_loss_entry(
             )
         )
         ending = _quantize_money(max(resolved_opening + new_loss - offset, Decimal("0.00")))
+        if ending > MAX_MONEY_AMOUNT:
+            raise HttpError(422, f"期末待抵扣亏损余额超出允许上限（{MAX_MONEY_AMOUNT}）")
         entry = PayrollPmLossMonthlyEntry.objects.create(
             person=person,
             month=month_start,
@@ -1864,32 +1870,66 @@ def _collect_eligible_pm_guarantees(
 
         if profile.pk in profiles_with_versions:
             vers = overlapping_versions_by_profile.get(profile.pk, [])
-            # 取当月交集版本中最后一个正保底版本；早于首版或交集均无保底则当月无保底
-            guarantee_ver: PayrollProfileVersion | None = None
+            # 多版本分段累加：支持月中转正/调岗/调薪拆段并去重工作日，早于首版或均无保底则无保底
+            valid_segments: list[tuple[Decimal, date | None, set[date]]] = []
+            day_owner: dict[date, int] = {}
             for v in vers:
-                if (
-                    v.pm_guaranteed_performance is not None
-                    and v.pm_guaranteed_performance > Decimal("0.00")
+                if v.pm_guaranteed_performance is None or v.pm_guaranteed_performance <= Decimal(
+                    "0.00"
                 ):
-                    guarantee_ver = v
-            if guarantee_ver is None:
+                    continue
+                until = v.pm_guaranteed_until
+                if until is not None and until < month_start:
+                    continue
+                seg_start = max(month_start, v.effective_from)
+                seg_end = min(
+                    month_end,
+                    v.effective_to or month_end,
+                    until or month_end,
+                )
+                if seg_end < seg_start:
+                    continue
+                if until is not None and v.effective_to is not None:
+                    seg_effective_until: date | None = min(until, v.effective_to)
+                else:
+                    seg_effective_until = until or v.effective_to
+                seg_days_set = {d for d in working_days if seg_start <= d <= seg_end}
+                seg_idx = len(valid_segments)
+                valid_segments.append(
+                    (
+                        _quantize_money(v.pm_guaranteed_performance),
+                        seg_effective_until,
+                        seg_days_set,
+                    )
+                )
+                for d in seg_days_set:
+                    day_owner[d] = seg_idx
+
+            if not valid_segments:
                 continue
-            guarantee = guarantee_ver.pm_guaranteed_performance
-            until = guarantee_ver.pm_guaranteed_until
-            if until is not None and until < month_start:
-                continue
-            win_start = max(month_start, guarantee_ver.effective_from)
-            win_end = month_end
-            if until is not None:
-                win_end = min(win_end, until)
-            if guarantee_ver.effective_to is not None:
-                win_end = min(win_end, guarantee_ver.effective_to)
-            if win_end < win_start:
-                continue
-            if until is not None and guarantee_ver.effective_to is not None:
-                effective_until = min(until, guarantee_ver.effective_to)
+
+            g_days = len(day_owner)
+            last_guarantee, effective_until, _ = valid_segments[-1]
+            # 统计各段去重后的实际命中工作日天数
+            seg_day_counts: dict[int, int] = {}
+            for owner_idx in day_owner.values():
+                seg_day_counts[owner_idx] = seg_day_counts.get(owner_idx, 0) + 1
+            active_guarantees = {
+                valid_segments[idx][0] for idx, cnt in seg_day_counts.items() if cnt > 0
+            }
+            if g_days == month_working_days and len(active_guarantees) == 1:
+                prorated = _quantize_money(next(iter(active_guarantees)))
             else:
-                effective_until = until or guarantee_ver.effective_to
+                raw_prorated = sum(
+                    (
+                        valid_segments[idx][0] * Decimal(cnt) / Decimal(month_working_days)
+                        for idx, cnt in seg_day_counts.items()
+                        if cnt > 0
+                    ),
+                    Decimal("0.00"),
+                )
+                prorated = _quantize_money(raw_prorated)
+            guarantee = last_guarantee
         else:
             guarantee = profile.pm_guaranteed_performance
             until = profile.pm_guaranteed_until
@@ -1900,13 +1940,14 @@ def _collect_eligible_pm_guarantees(
             win_start = month_start
             win_end = min(month_end, until) if until is not None else month_end
             effective_until = until
-
-        if win_start == month_start and win_end == month_end:
-            g_days = month_working_days
-            prorated = _quantize_money(guarantee)
-        else:
-            g_days = sum(1 for d in working_days if win_start <= d <= win_end)
-            prorated = _quantize_money(guarantee * Decimal(g_days) / Decimal(month_working_days))
+            if win_start == month_start and win_end == month_end:
+                g_days = month_working_days
+                prorated = _quantize_money(guarantee)
+            else:
+                g_days = sum(1 for d in working_days if win_start <= d <= win_end)
+                prorated = _quantize_money(
+                    guarantee * Decimal(g_days) / Decimal(month_working_days)
+                )
 
         eligible[profile.person_id] = {
             "person": profile.person,

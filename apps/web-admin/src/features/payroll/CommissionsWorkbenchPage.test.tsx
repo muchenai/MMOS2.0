@@ -398,11 +398,38 @@ describe('CommissionsWorkbenchPage', () => {
     // Active batch shows edit/ack buttons
     expect(screen.getByText('备注')).toBeInTheDocument();
     expect(screen.getByText('确认复核')).toBeInTheDocument();
+
+    // Switch to historical SUPERSEDED batch (V1) -> edit/ack buttons must be hidden
+    const batchCombo = screen.getAllByRole('combobox')[0];
+    fireEvent.mouseDown(batchCombo);
+    const oldOption = await screen.findByText(/V1 \(已替代\)/);
+    fireEvent.click(oldOption);
+    await waitFor(() => {
+      expect(commissionsApi.results).toHaveBeenCalledWith(
+        expect.objectContaining({ batch_id: 11 }),
+        expect.any(AbortSignal),
+      );
+      expect(screen.queryByText('备注')).not.toBeInTheDocument();
+      expect(screen.queryByText('确认复核')).not.toBeInTheDocument();
+    });
   });
 
-  it('supports remote search and fallback opening preview when opening_balance is cleared in PM loss modal', async () => {
+  it('supports remote search, preserves selected remote option label, and falls back opening preview when cleared', async () => {
     mockHappyResponses(true);
-    vi.mocked(commissionsApi.pmLossPersonOptions).mockResolvedValue({
+    const defaultOptions = {
+      month: '2026-11',
+      items: [
+        {
+          person_id: 1,
+          employee_no: 'MCE00010001',
+          person_name: '张经理',
+          employment_status: 'EMPLOYED',
+          previous_ending_balance: '0.00',
+          previous_month: null,
+        },
+      ],
+    };
+    const remoteOption = {
       month: '2026-11',
       items: [
         {
@@ -414,6 +441,10 @@ describe('CommissionsWorkbenchPage', () => {
           previous_month: '2026-10',
         },
       ],
+    };
+    vi.mocked(commissionsApi.pmLossPersonOptions).mockImplementation(async (_m, searchText) => {
+      if (searchText === '孙远程') return remoteOption;
+      return defaultOptions;
     });
 
     render(<CommissionsWorkbenchPage search="?month=2026-11" />);
@@ -438,8 +469,8 @@ describe('CommissionsWorkbenchPage', () => {
       expect(screen.getByText(/预计期末待抵扣结余：¥1500.00/)).toBeInTheDocument();
     });
 
-    // Close edit modal & open create modal to verify remote search call
-    fireEvent.click(screen.getByText('Cancel').closest('button') ?? screen.getByLabelText('Close'));
+    // Close edit modal & open create modal to verify remote search + option label preservation
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     fireEvent.click(screen.getByText('新增/维护月度亏损'));
     await waitFor(() => {
       expect(commissionsApi.pmLossPersonOptions).toHaveBeenCalledWith(
@@ -448,5 +479,30 @@ describe('CommissionsWorkbenchPage', () => {
         expect.any(AbortSignal),
       );
     });
+
+    // Search for remote person #88 (not in default top-200 list) and select them
+    const personSelectInput = screen.getByLabelText('选择项目经理');
+    fireEvent.change(personSelectInput, { target: { value: '孙远程' } });
+    await waitFor(
+      () => {
+        expect(commissionsApi.pmLossPersonOptions).toHaveBeenCalledWith(
+          '2026-11',
+          '孙远程',
+          expect.any(AbortSignal),
+        );
+      },
+      { timeout: 1500 },
+    );
+    const remoteChoice = await screen.findByText(/MCE00088888 · 孙远程经理/);
+    fireEvent.click(remoteChoice);
+
+    // Wait >300ms for any post-select onSearch('') refresh back to defaultOptions; label must stay!
+    await new Promise((resolve) => window.setTimeout(resolve, 350));
+    const selectedDisplay = screen
+      .getAllByTitle(/MCE00088888 · 孙远程经理/)
+      .find((el) => el.classList.contains('ant-select-content-has-value'));
+    expect(selectedDisplay).toBeDefined();
+    expect(selectedDisplay?.textContent).toContain('孙远程经理');
+    expect(selectedDisplay?.textContent?.trim()).not.toBe('88');
   });
 });

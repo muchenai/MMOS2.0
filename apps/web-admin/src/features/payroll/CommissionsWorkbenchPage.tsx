@@ -201,6 +201,16 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
     selectedPersonOption,
   ]);
 
+  const mergedPersonOptions = useMemo(() => {
+    if (
+      selectedPersonOption &&
+      !personOptions.some((item) => item.person_id === selectedPersonOption.person_id)
+    ) {
+      return [selectedPersonOption, ...personOptions];
+    }
+    return personOptions;
+  }, [personOptions, selectedPersonOption]);
+
   const canManage = overview?.capabilities.can_manage ?? false;
 
   const abortRef = useRef<AbortController | null>(null);
@@ -211,6 +221,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
 
   useEffect(() => {
     return () => {
+      abortRef.current?.abort();
       resultsAbortRef.current?.abort();
       lossesAbortRef.current?.abort();
       personSearchAbortRef.current?.abort();
@@ -677,7 +688,8 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
   };
 
   const handleLossPersonChange = (personId: number) => {
-    const opt = personOptions.find((item) => item.person_id === personId) ?? null;
+    const opt =
+      mergedPersonOptions.find((item) => item.person_id === personId) ?? null;
     setSelectedPersonOption(opt);
     if (opt) {
       lossForm.setFieldValue('opening_balance', Number(opt.previous_ending_balance));
@@ -1764,7 +1776,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
                   placeholder="输入工号或姓名远程搜索"
                   onSearch={handlePersonOptionSearch}
                   onChange={handleLossPersonChange}
-                  options={personOptions.map((opt) => ({
+                  options={mergedPersonOptions.map((opt) => ({
                     value: opt.person_id,
                     label: `${opt.employee_no || '无工号'} · ${opt.person_name}${
                       Number(opt.previous_ending_balance) > 0
