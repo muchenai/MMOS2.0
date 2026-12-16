@@ -12,6 +12,7 @@ from erp_server.middleware import NUL_ERROR_DETAIL, contains_nul
 from modules.audit.services import cli_audit_context, record_security_event
 from modules.integration import services as integration
 
+from .catalog import command_manifest, command_schema
 from .registry import (
     GLOBAL_EXCLUDED_ENDPOINTS,
     all_command_specs,
@@ -56,26 +57,6 @@ __all__ = [
 
 def command_specs():
     return all_command_specs()
-
-
-def command_manifest(*, domain: str | None = None):
-    specs = list(command_specs().values())
-    if domain:
-        specs = [spec for spec in specs if spec.domain == domain or spec.resolved_group == domain]
-    return {
-        "contract_version": "1",
-        "domains": domains_summary(),
-        "scopes": scope_catalog(),
-        "scope_presets": scope_presets(),
-        "commands": [spec.manifest() for spec in specs],
-    }
-
-
-def command_schema(command_id):
-    spec = command_specs().get(command_id)
-    if not spec:
-        raise CliError("UNKNOWN_COMMAND", 404)
-    return spec.manifest()
 
 
 def invoke(request, command_id, params, operation_revision, idempotency_key=None):
