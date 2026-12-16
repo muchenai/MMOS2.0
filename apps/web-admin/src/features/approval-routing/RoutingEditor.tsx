@@ -225,10 +225,10 @@ export function RoutingEditor<T extends Draft>({
           <section className="routing-settings-section routing-settings-toggle" aria-label="审批设置">
             <div className="routing-settings-section-heading">
               <h3>审批设置</h3>
-              <Space><span className="routing-toggle-label">启用审批配置</span>{enabledControl}</Space>
+              {enabledControl && <Space><span className="routing-toggle-label">启用审批配置</span>{enabledControl}</Space>}
             </div>
             {modeSetting}
-            <p className="group-note">{enabledDescription}</p>
+            {enabledControl && <p className="group-note">{enabledDescription}</p>}
           </section>
           <section className="routing-settings-section" aria-label="审批人员">
             <div className="routing-settings-section-heading"><h3>审批人员</h3></div>

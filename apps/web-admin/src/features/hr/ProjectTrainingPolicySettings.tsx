@@ -77,15 +77,17 @@ export function ProjectTrainingPolicySettings() {
   }
 
   return (
-    <div className="settings-panel">
-      <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
+    <section className="settings-panel" aria-label="项目培训周期">
+      <header className="settings-panel-header">
         <div>
-          <h2 style={{ marginTop: 0 }}>项目培训周期</h2>
-          <p className="group-note" style={{ marginBottom: 0 }}>
+          <h2>项目培训周期</h2>
+          <p className="group-note">
             为各进行中项目配置岗前培训工作日天数（未配置时默认 3 天）。保存后，候选人库中归属于该项目的待签退候选人会同步展示对应天数，并在新人首次签退时锁定为本次培训周期。
           </p>
         </div>
+      </header>
 
+      <div className="settings-panel-toolbar">
         <Space wrap>
           <ControlledSearchInput
             placeholder="按项目名称或项目编码搜索"
@@ -99,7 +101,12 @@ export function ProjectTrainingPolicySettings() {
             刷新
           </Button>
         </Space>
+        <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+          共 {state.data.items.length} 个进行中项目
+        </Typography.Text>
+      </div>
 
+      <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
         {notice && <Alert type="success" showIcon title={notice} />}
         {error && (
           <Alert
@@ -124,6 +131,7 @@ export function ProjectTrainingPolicySettings() {
 
         <Table<PolicyItem>
           rowKey="project_id"
+          size="small"
           loading={state.loading}
           scroll={{ x: 960 }}
           dataSource={state.data.items}
@@ -229,6 +237,6 @@ export function ProjectTrainingPolicySettings() {
           ]}
         />
       </Space>
-    </div>
+    </section>
   );
 }
