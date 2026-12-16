@@ -32,13 +32,16 @@ from ..models.personnel_scheduling import EXECUTED_SECONDMENT_STATUSES
 from ..project_roles import is_project_operator, operator_filter
 from ..project_status import TERMINAL_PROJECT_STATUSES
 from .intern_rests import available_intern_rests
+from .personnel_digest import digest_reviews
 from .personnel_loans import (
     _historical_origin,
     authorize_historical_cancel,
 )
 from .personnel_reconciliation import (
+    CLOCKIN_WITHOUT_OUTPUT,
     _case_result,
-    complete_case_history,
+    case_group_key,
+    complete_case_histories,
     personnel_output_case,
     personnel_output_reviews,
     preload_clockin_rows,
@@ -118,7 +121,7 @@ def _plans():
     return PersonnelArrangement.objects.select_related("person", "manager", "project")
 
 
-def _base(person, project_id, project_name, manager, kind, status, key, **extra):
+def _base(person, project_id, project_name, manager, kind, status, key, project_code=None, **extra):
     return dict(
         key=key,
         person_id=person.pk if person else None,
@@ -126,6 +129,7 @@ def _base(person, project_id, project_name, manager, kind, status, key, **extra)
         employee_no=(person.employee_no or "") if person else "",
         project_id=project_id,
         project_name=project_name,
+        project_code=project_code or None,
         manager_id=manager.pk if manager else None,
         manager_name=manager.name if manager else "",
         kind=kind,
@@ -145,6 +149,7 @@ def _plan_row(plan):
         plan.kind,
         plan.status,
         f"a:{plan.pk}",
+        project_code=plan.project.project_code,
         arrangement_id=plan.pk,
         version=plan.version,
         starts_on=plan.starts_on,
@@ -484,6 +489,7 @@ def _roster(projects, project_ids):
                 "PERSON",
                 status,
                 f"p:{pid}:{person.pk}",
+                project_code=project["project_code"],
                 relation="BORROWED" if loan else "OWN",
                 classification=classification,
                 classification_reason=reason,
@@ -678,22 +684,22 @@ def _case_rows(results, tasks):
     people = Person.objects.only("name", "employee_no").in_bulk(
         {pk for result in results for pk in (result["person_id"], result["using_pm_id"]) if pk}
     )
-    names = dict(
-        Project.objects.filter(pk__in={r["project_id"] for r in results}).values_list(
-            "pk", "project_name"
-        )
+    projects = Project.objects.only("project_name", "project_code").in_bulk(
+        {r["project_id"] for r in results}
     )
     for result in results:
+        project = projects[result["project_id"]]
         person = people.get(result["person_id"])
         unresolved_count, unresolved_hours, reason_detail = _case_metrics(result, person)
         row = _base(
             person,
             result["project_id"],
-            names[result["project_id"]],
+            project.project_name,
             people.get(result["using_pm_id"]),
             "CASE",
             result["status"],
             f"c:{result['case_id']}",
+            project_code=project.project_code,
             case_id=result["case_id"],
             starts_on=result["starts_on"],
             ends_on=result["ends_on"],
@@ -764,10 +770,82 @@ def _source_sync_status(project_ids, projects):
     }
 
 
+def _group_reviews(rows, matches, managers, row_key):
+    groups = {}
+    scope = set()
+    for row in rows:
+        key = case_group_key(row["person_id"], row["reason"], row["case_id"])
+        if row_key and row_key != key:
+            continue
+        scope.add(key)
+        if row["manager_id"]:
+            managers.add((row["manager_id"], row["manager_name"]))
+        if not matches(row):
+            continue
+        if key == row["key"]:
+            groups[key] = row
+        else:
+            if key not in groups:
+                groups[key] = {**row, "key": key, "_members": []}
+            groups[key]["_members"].append(row)
+    if row_key and not scope:
+        raise HttpError(404, "核实记录已失效")
+    return list(groups.values()), len(scope)
+
+
+def _complete_review_page(items):
+    complete_case_histories(
+        [
+            member["_review"]
+            for row in items
+            for member in row.get("_members", [row])
+            if "_findings" in member["_review"]
+        ]
+    )
+    for row in items:
+        members = row.pop("_members", None)
+        if not members:
+            _complete_case_row(row)
+            continue
+        row.pop("_review")
+        parts = []
+        active = {}
+        for member in members:
+            details = member["_review"]["details"]
+            days = set()
+            for detail in details:
+                if detail["resolved"]:
+                    continue
+                day = detail["work_date"]
+                days.add(day)
+                # One Feishu punch generates an observation in each active project.
+                key = day if row["reason"] == CLOCKIN_WITHOUT_OUTPUT else detail["evidence_id"]
+                active[key] = detail
+            parts.append(
+                dict(
+                    case_id=member["case_id"],
+                    project_id=member["project_id"],
+                    project_code=member["project_code"] or "",
+                    project_name=member["project_name"],
+                    manager_id=member["manager_id"],
+                    manager_name=member["manager_name"],
+                    work_dates=sorted(days),
+                    details=details,
+                )
+            )
+        row["case_parts"] = parts
+        if len(parts) > 1:
+            row["case_id"] = None
+            row["starts_on"] = row["ends_on"] = None
+        else:
+            row["details"] = parts[0]["details"]
+        row["unresolved_count"], row["unresolved_hours"], _ = _case_metrics(
+            {"reason": row["reason"], "details": active.values()}, None
+        )
+
+
 def _complete_case_row(row):
     result = row.pop("_review")
-    if "_findings" in result:
-        complete_case_history(result)
     row["details"] = result["details"]
     if row["actions"]:
         uncovered = {
@@ -837,7 +915,13 @@ def _workspace_review_count(actor, projects, tasks):
     return (
         len(known_open)
         + assigned_elsewhere
-        + sum(output_case_state(case, pending=False) != "CLOSED" for case in cases)
+        + len(
+            {
+                case_group_key(case.person_id, case.reason, case.pk)
+                for case in cases
+                if output_case_state(case, pending=False) != "CLOSED"
+            }
+        )
     )
 
 
@@ -1028,8 +1112,10 @@ def scheduling_rows(
     project_id=None,
     arrangement_id=None,
     case_id=None,
+    digest_id=None,
     row_key="",
     search="",
+    project_search="",
     manager_id=None,
     classification="",
     relation="",
@@ -1044,10 +1130,14 @@ def scheduling_rows(
 ):
     if todo and view != "requests":
         raise HttpError(422, "待我处理筛选仅适用于申请记录")
+    if digest_id and (view != "cases" or case_id or arrangement_id):
+        raise HttpError(422, "日报仅支持待核实列表")
     projects = _projects(actor, project_id=project_id if view == "roster" else None)
     ids = [project_id] if project_id else list(projects)
     tasks = []
-    if view == "cases" and arrangement_id:
+    if digest_id:
+        results = digest_reviews(actor, digest_id, project_id)
+    elif view == "cases" and arrangement_id:
         tasks = personnel_schedule_todos(actor)
     elif view in {"requests", "cases"}:
         tasks = personnel_schedule_todos(actor, category=view)
@@ -1064,6 +1154,7 @@ def scheduling_rows(
             arrangement_id=arrangement_id,
             row_key=row_key,
             search=search,
+            project_search=project_search,
             manager_id=manager_id,
             status=status,
             offset=offset,
@@ -1077,7 +1168,9 @@ def scheduling_rows(
         return result
     if (case_id or arrangement_id) and not project_id:
         raise HttpError(422, "缺少项目编号")
-    if case_id and view == "cases":
+    if digest_id:
+        ids = {result["project_id"] for result in results}
+    elif case_id and view == "cases":
         try:
             results = [personnel_output_case(actor, project_id=project_id, case_id=case_id)]
         except ObjectDoesNotExist:
@@ -1133,7 +1226,8 @@ def scheduling_rows(
         rows = _roster(projects, ids)
     else:
         raise HttpError(422, "未知人员列表")
-    if arrangement_id or row_key:
+    group_cases = view == "cases" and not case_id and not row_key.startswith("c:")
+    if arrangement_id or (row_key and not group_cases):
         rows = [
             r
             for r in rows
@@ -1143,6 +1237,7 @@ def scheduling_rows(
         if not rows:
             raise HttpError(404, "安排已失效")
     terms = [v.casefold() for v in re.split(r"[\s,，;；、]+", search) if v]
+    project_term = project_search.strip().casefold()
     pool_search = bool(terms and view in {"fulltime", "intern"})
     if view in {"fulltime", "intern"}:
         for row in rows:
@@ -1165,6 +1260,11 @@ def scheduling_rows(
                     for t in terms
                 )
             )
+            and (
+                not project_term
+                or project_term in (row["project_name"] or "").casefold()
+                or project_term in (row.get("project_code") or "").casefold()
+            )
             and (not manager_id or row["manager_id"] == manager_id)
             and (not classification or row.get("classification") == classification)
             and (not relation or row.get("relation") == relation)
@@ -1185,6 +1285,8 @@ def scheduling_rows(
             if row.get("workExperienceMatch") and matches(row):
                 summary_hits.setdefault(row["person_id"], row)
     managers = set()
+    if group_cases:
+        rows, review_scope = _group_reviews(rows, matches, managers, row_key)
     unique = {}
     items = []
     total = 0
@@ -1197,7 +1299,7 @@ def scheduling_rows(
             scope_count += 1
         if row["manager_id"]:
             managers.add((row["manager_id"], row["manager_name"]))
-        if not matches(row):
+        if not group_cases and not matches(row):
             continue
         if summary_hits.get(row["person_id"], row) is not row:
             continue
@@ -1219,6 +1321,8 @@ def scheduling_rows(
             items.append(row)
         total += 1
     scope_total = len(scope_people) if (view == "roster" and not project_id) else scope_count
+    if group_cases:
+        scope_total = review_scope
     if unique:
         ordered = sorted(
             (row for _, row in unique.values() if not select_all or row["actions"]),
@@ -1249,9 +1353,8 @@ def scheduling_rows(
                 row["original_pm_name"] = names.get(row.pop("_original_pm_id"))
     source_sync = None
     if view == "cases":
-        for row in items:
-            _complete_case_row(row)
-        sync_project_ids = [project_id] if project_id else list(projects)
+        _complete_review_page(items)
+        sync_project_ids = ids if digest_id else [project_id] if project_id else list(projects)
         source_sync = _source_sync_status(sync_project_ids, projects)
     if view in {"intern", "rests"}:
         _add_rest_summaries([r for r in items if r["kind"] in {"LEAVE", "EXTRACT"}], projects)

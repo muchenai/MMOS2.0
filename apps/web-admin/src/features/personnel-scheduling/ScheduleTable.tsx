@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Button, Drawer, Space, Table, Typography } from 'antd';
-import { HolderOutlined } from '@ant-design/icons';
 import type { TableColumnsType } from 'antd';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { useClampPage } from '../../shared/navigation/usePersistedState';
@@ -14,7 +13,7 @@ import type { Operation } from './SchedulingActionModal';
 import { displayActions, eligibleTarget, targetActions } from './access';
 import { personnelColumn, renderPersonnelIdentity } from './SchedulingRequests';
 import { SchedulingDetail } from './SchedulingDetail';
-import { batchGrants, dragActions, isListView, viewColumns } from './viewConfig';
+import { batchGrants, isListView, viewColumns } from './viewConfig';
 
 function WorkExperienceMatch({ sentence, search }: { sentence: string; search: string }) {
   const terms = search.split(/[\s,，;；、]+/).filter(Boolean).sort((a, b) => b.length - a.length);
@@ -38,7 +37,6 @@ export type ScheduleTableProps = {
   navigate: (url: string) => void;
   canReadPerson: boolean;
   onDenied: (e: Error) => void;
-  setDrag: (r: Row[]) => void;
   setManagers: (managers: { id: number; name: string }[]) => void;
 };
 
@@ -67,7 +65,6 @@ export function ScheduleTable(props: ScheduleTableProps) {
 function ListResults({
   revision,
   query,
-  setDrag,
   open,
   navigate,
   canReadPerson,
@@ -106,7 +103,7 @@ function ListResults({
   const [selectError, setSelectError] = useState(''),
     [selecting, setSelecting] = useState(false);
   const [retryingNoticeId, setRetryingNoticeId] = useState<number | null>(null);
-  const [noticeFeedback, setNoticeFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [noticeFeedback, setNoticeFeedback] = useState<{ type: 'success' | 'info' | 'error'; text: string } | null>(null);
   const [failedProjectsExpanded, setFailedProjectsExpanded] = useState(false);
   const selectController = useRef<AbortController | null>(null);
   useEffect(() => () => selectController.current?.abort(), []);
@@ -143,22 +140,14 @@ function ListResults({
   const writable = projects.some((p) => p.actions.length) || items.some((r) => r.actions.length);
   const selectable =
     writable && view !== 'history' && (view !== 'cases' || items.some((r) => r.actions.length > 0));
-  const dragAction = dragActions[view];
-  const canDrag = (row: Row) =>
-    !!dragAction && actionsOf(row).includes(dragAction) && projects.some((p) => eligibleTarget(p, dragAction, [row]));
   const columns = viewColumns[view];
-  const personColumns: TableColumnsType<Row> = dragAction
+  const personColumns: TableColumnsType<Row> = listView
     ? [
         {
           ...personnelColumn,
           width: 165,
           render: (_, row) => (
             <div className="ps-person">
-              {canDrag(row) && (
-                <span className="ps-drag-handle" draggable role="img" aria-label={`拖动${row.name}`} title="拖到目标项目">
-                  <HolderOutlined aria-hidden="true" />
-                </span>
-              )}
               <div>
                 {renderPersonnelIdentity(row, false, row.workExperienceMatch && canReadPerson && row.person_id ? (
                   <Typography.Link href={`/people/${row.person_id}`} onClick={(event) => {
@@ -210,13 +199,20 @@ function ListResults({
     setNoticeFeedback(null);
     try {
       const res = await schedulingApi.retryNotice(noticeId);
-      setNoticeFeedback({
-        type: res.status === 'SENT' ? 'success' : 'error',
-        text:
-          res.status === 'SENT'
-            ? `通知已补发（累计投递 ${res.attempts} 次，未重复触发业务动作）。`
-            : `通知补发失败（累计投递 ${res.attempts} 次${res.error_code ? `，原因：${res.error_code}` : ''}），业务结果保持不变。`,
-      });
+      if (res.status === 'PENDING') {
+        setNoticeFeedback({ type: 'info', text: '已加入下一次异常日报' });
+      } else if (res.status === 'CANCELLED') {
+        setNoticeFeedback({ type: 'info', text: '异常已失效，无需补发' });
+      } else if (res.error_code === 'DELIVERY_UNCONFIRMED') {
+        setNoticeFeedback({ type: 'info', text: label(res.error_code) });
+      } else if (res.status === 'SENT') {
+        setNoticeFeedback({ type: 'success', text: `通知已补发（累计投递 ${res.attempts} 次，未重复触发业务动作）。` });
+      } else {
+        setNoticeFeedback({
+          type: 'error',
+          text: `通知补发失败（累计投递 ${res.attempts} 次${res.error_code ? `，原因：${res.error_code}` : ''}），业务结果保持不变。`,
+        });
+      }
       state.reload();
     } catch (e) {
       if (e instanceof Error) {
@@ -245,7 +241,7 @@ function ListResults({
       if (!controller.signal.aborted) setSelecting(false);
     }
   };
-  const direct = (query.case_id || query.arrangement_id) && items[0];
+  const direct = (query.case_id || query.arrangement_id || query.row_key) && items[0];
   const record = detail || direct || null;
   const countUnit = listView ? '人' : '条';
   const emptyText =
@@ -400,18 +396,6 @@ function ListResults({
               }
             : undefined
         }
-        onRow={(r) =>
-          canDrag(r)
-            ? {
-                draggable: true,
-                onDragStart: (e) => {
-                  e.dataTransfer.setData('text/plain', queryKey);
-                  setDrag(selected.some((s) => s.key === r.key) ? selected : [r]);
-                },
-                onDragEnd: () => setDrag([]),
-              }
-            : {}
-        }
         columns={[
           ...personColumns,
           {
@@ -471,7 +455,8 @@ function ListResults({
       {record && (
         <Drawer
           open
-          title="安排详情"
+          title={record.case_parts?.length ? '核实详情' : '安排详情'}
+          size={record.case_parts?.length ? 'min(920px, 100vw)' : undefined}
           onClose={() => {
             setDetail(null);
             // 深链进入时关闭详情回到对应页签的列表。

@@ -1,3 +1,5 @@
+import type { Row } from './api';
+
 export const labels: Record<string, string> = {
   backfill: '办理历史补办',
   version: '业务版本',
@@ -163,6 +165,7 @@ export const labels: Record<string, string> = {
   backfill_loan: '补办借调',
   decide_backfill_transfer: '确认补办换项',
   decide_backfill_loan: '确认补办借调',
+  DELIVERY_UNCONFIRMED: '发送结果待确认，请先核对飞书消息',
   retry_notice: '补发通知',
 };
 export const label = (key: string) => labels[key] ?? key;
@@ -174,4 +177,16 @@ export function inclusiveCalendarDays(startsOn?: string | null, endsOn?: string 
   const end = Date.parse(`${endsOn}T00:00:00Z`);
   if (Number.isNaN(start) || Number.isNaN(end) || end < start) return null;
   return Math.round((end - start) / 86_400_000) + 1;
+}
+
+export function caseDateSummary(parts: NonNullable<Row['case_parts']>) {
+  const dates = [...new Set(parts.flatMap((part) => part.work_dates))].sort();
+  const ranges: string[] = [];
+  let start = 0;
+  for (let i = 0; i < dates.length; i++) {
+    if (inclusiveCalendarDays(dates[i], dates[i + 1]) === 2) continue;
+    ranges.push(start === i ? dates[i] : `${dates[start]} 至 ${dates[i]}`);
+    start = i + 1;
+  }
+  return `${dates.length} 天 · ${ranges.join('、')}`;
 }

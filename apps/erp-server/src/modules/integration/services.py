@@ -1643,13 +1643,12 @@ def send_hr_user_notice(user_id, text, *, message_key):
     return True
 
 
-def send_personnel_schedule_notice(person_id, text, *, message_key):
+def _personnel_schedule_recipient(person_id):
     """Use only a unique, current employee mapping belonging to the project bot."""
     from django.conf import settings
     from django.db.models import F
 
     from .feishu.apps import business_app
-    from .feishu.bot_client import FeishuBotClient
     from .feishu.oauth_client import FeishuError
     from .models import FeishuPersonMapping
 
@@ -1673,7 +1672,28 @@ def send_personnel_schedule_notice(person_id, text, *, message_key):
             ids = list(query[:2])
     if len(ids) != 1 or not ids[0]:
         raise FeishuError("bot_recipient_unverified")
-    return FeishuBotClient("project").send_text(ids[0], text, message_key=message_key)
+    return ids[0]
+
+
+def send_personnel_schedule_notice(person_id, text, *, message_key):
+    from .feishu.bot_client import FeishuBotClient
+
+    user_id = _personnel_schedule_recipient(person_id)
+    return FeishuBotClient("project").send_text(user_id, text, message_key=message_key)
+
+
+class PersonnelDeliveryUnconfirmed(Exception):
+    """A timeout or invalid response may follow an accepted card."""
+
+
+def send_personnel_schedule_digest(person_id, card, *, message_key):
+    from .feishu.bot_client import FeishuBotClient, MessageDeliveryUnconfirmed
+
+    user_id = _personnel_schedule_recipient(person_id)
+    try:
+        return FeishuBotClient("project").send_card(user_id, card, message_key=message_key)
+    except MessageDeliveryUnconfirmed as exc:
+        raise PersonnelDeliveryUnconfirmed from exc
 
 
 def fetch_training_checkout_identity(code, verifier, redirect_uri, *, transport=None):

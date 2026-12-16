@@ -1,4 +1,4 @@
-import { Alert, Button, Table } from 'antd';
+import { Alert, Button, Space, Table, Typography } from 'antd';
 import type { Row } from './api';
 
 export const DATA_QUALITY_CASE_REASONS = new Set([
@@ -118,6 +118,13 @@ function caseGuidance(reason: string): CaseGuidance | null {
 
 export function ReconciliationEvidence({ row, navigate }: { row: Row; navigate?: (path: string) => void }) {
   const guidance = caseGuidance(row.reason);
+  const projects = new Map<number, NonNullable<Row['case_parts']>>();
+  for (const part of row.case_parts ?? []) {
+    const parts = projects.get(part.project_id);
+    if (parts) parts.push(part);
+    else projects.set(part.project_id, [part]);
+  }
+  const clockIn = row.reason === 'CLOCKIN_WITHOUT_OUTPUT';
   return (
     <>
       {guidance && (
@@ -126,7 +133,7 @@ export function ReconciliationEvidence({ row, navigate }: { row: Row; navigate?:
           showIcon
           title={guidance.title}
           action={
-            guidance.outputActionLabel && navigate && row.project_id ? (
+            !projects.size && guidance.outputActionLabel && navigate && row.project_id ? (
               <Button size="small" onClick={() => navigate(`/outputs/projects/${row.project_id}`)}>
                 {guidance.outputActionLabel}
               </Button>
@@ -134,23 +141,59 @@ export function ReconciliationEvidence({ row, navigate }: { row: Row; navigate?:
           }
         />
       )}
-      <Table
-        rowKey="evidence_id"
-        size="small"
-        pagination={false}
-        scroll={{ x: 560 }}
-        dataSource={row.details}
-        columns={[
-          { title: '业务日期', dataIndex: 'work_date' },
-          { title: '本项目工时', dataIndex: 'attendance_hours' },
-          { title: '来源工号', render: (_, r) => r.source_employee_no || '—' },
-          { title: '证据编号', dataIndex: 'evidence_id' },
-          { title: '证据版本', dataIndex: 'source_version' },
-          { title: '来源修订编号', render: (_, r) => r.source_revision_id ?? '—' },
-          { title: '上版证据 / 工时', render: (_, r) => r.previous_evidence_id ? `#${r.previous_evidence_id} / ${r.previous_hours ?? '—'}` : '—' },
-          { title: '复核状态', render: (_, r) => r.current_reason === 'SUPERSEDED' ? '已被更正替代' : r.resolved ? '已解决' : r.pending ? '已提交待原 PM 确认' : '待复核' },
-        ]}
-      />
+      {projects.size ? [...projects].map(([projectId, parts]) => {
+        const { project_name, project_code } = parts[0];
+        parts.sort((a, b) => a.work_dates[0].localeCompare(b.work_dates[0]));
+        return (
+          <section key={projectId} aria-label={project_name}>
+            <Space wrap>
+              <h3>{project_name}</h3>
+              <Typography.Text type="secondary">{project_code}</Typography.Text>
+              {navigate && (
+                <Button type="link" size="small" onClick={() => navigate(`/outputs/projects/${projectId}`)}>
+                  项目产出
+                </Button>
+              )}
+            </Space>
+            {parts.map((part) => {
+              const href = `/project-people?case_id=${part.case_id}&project_id=${projectId}`;
+              return (
+                <div key={part.case_id}>
+                  <Typography.Link href={href} onClick={(event) => {
+                    if (!navigate || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                    event.preventDefault();
+                    navigate(href);
+                  }}>核实单 #{part.case_id}</Typography.Link>
+                  {' · PM '}{part.manager_name || '待核实'} · {part.work_dates.join('、')}
+                </div>
+              );
+            })}
+            <EvidenceTable details={parts.flatMap((part) => part.details)} clockIn={clockIn} />
+          </section>
+        );
+      }) : <EvidenceTable details={row.details} clockIn={clockIn} />}
     </>
+  );
+}
+
+function EvidenceTable({ details, clockIn }: { details: Row['details']; clockIn: boolean }) {
+  return (
+    <Table
+      rowKey="evidence_id"
+      size="small"
+      pagination={false}
+      scroll={{ x: 560 }}
+      dataSource={details}
+      columns={[
+        { title: '业务日期', dataIndex: 'work_date' },
+        { title: clockIn ? '打卡时长' : '本项目工时', dataIndex: 'attendance_hours' },
+        { title: '来源工号', render: (_, r) => r.source_employee_no || '—' },
+        { title: '证据编号', dataIndex: 'evidence_id' },
+        { title: '证据版本', dataIndex: 'source_version' },
+        { title: '来源修订编号', render: (_, r) => r.source_revision_id ?? '—' },
+        { title: '上版证据 / 工时', render: (_, r) => r.previous_evidence_id ? `#${r.previous_evidence_id} / ${r.previous_hours ?? '—'}` : '—' },
+        { title: '复核状态', render: (_, r) => r.current_reason === 'SUPERSEDED' ? '已被更正替代' : r.resolved ? '已解决' : r.pending ? '已提交待原 PM 确认' : '待复核' },
+      ]}
+    />
   );
 }

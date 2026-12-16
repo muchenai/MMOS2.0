@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import type { TableColumnsType } from 'antd';
 import { Tag } from 'antd';
 import type { Row } from './api';
-import { inclusiveCalendarDays, label } from './labels';
+import { caseDateSummary, inclusiveCalendarDays, label } from './labels';
 import { DATA_QUALITY_CASE_REASONS } from './ReconciliationPanel';
 
 export function renderPersonnelIdentity(row: Row, showKind = false, name?: ReactNode, match?: ReactNode) {
@@ -24,6 +24,15 @@ export const periodColumn: TableColumnsType<Row>[number] = {
   title: '项目 / 时段',
   width: 220,
   render: (_, r) => {
+    if (r.case_parts?.length) {
+      const projects = new Map(r.case_parts.map((part) => [part.project_id, part.project_name]));
+      return (
+        <>
+          {[...projects.values()].join('、')}
+          <small>{caseDateSummary(r.case_parts)}</small>
+        </>
+      );
+    }
     const showDays = r.kind === 'SECONDMENT' || r.relation === 'BORROWED';
     const days = showDays ? inclusiveCalendarDays(r.starts_on, r.ends_on) : null;
     const range = [r.starts_on, r.ends_on].filter(Boolean).join(' 至 ');
@@ -39,6 +48,7 @@ export const periodColumn: TableColumnsType<Row>[number] = {
     return (
       <>
         {projectLine}
+        {r.project_code && <small>{r.project_code}</small>}
         <small>
           {range || '—'}
           {days !== null && `（预计 ${days} 天）`}
@@ -103,8 +113,13 @@ export const reviewColumns: TableColumnsType<Row> = [
   {
     title: '实际用人 PM',
     width: 120,
-    render: (_, r) =>
-      r.manager_name || (DATA_QUALITY_CASE_REASONS.has(r.reason) ? '待产出有效后核实' : '待核实'),
+    render: (_, r) => {
+      if (r.case_parts?.length) {
+        const managers = new Map(r.case_parts.map((part) => [part.manager_id, part.manager_name || '待核实']));
+        return [...managers.values()].join('、');
+      }
+      return r.manager_name || (DATA_QUALITY_CASE_REASONS.has(r.reason) ? '待产出有效后核实' : '待核实');
+    },
   },
   periodColumn,
   {

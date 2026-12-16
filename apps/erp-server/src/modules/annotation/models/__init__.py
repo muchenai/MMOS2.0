@@ -387,6 +387,7 @@ from .personnel_scheduling import (  # noqa: E402
     PersonnelManagementPeriod,
     PersonnelOutputCase,
     PersonnelOutputObservation,
+    PersonnelScheduleDigest,
     PersonnelScheduleEvent,
     PersonnelScheduleEvidence,
     PersonnelScheduleExecution,
@@ -396,6 +397,7 @@ from .personnel_scheduling import (  # noqa: E402
 
 __all__ += [
     "PersonnelManagementPeriod",
+    "PersonnelScheduleDigest",
     "PersonnelScheduleEvidence",
     "PersonnelScheduleExecution",
     "PersonnelScheduleNotice",

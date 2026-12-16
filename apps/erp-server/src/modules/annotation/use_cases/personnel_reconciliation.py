@@ -484,6 +484,12 @@ def current_hours_case_rows(case):
     return {row.pk for row in _hours_projects(rows).get(case.project_id, [])}
 
 
+def case_group_key(person_id, reason, case_id):
+    if person_id is not None and reason in NON_COVERAGE_CASE_REASONS:
+        return f"g:{person_id}:{reason}"
+    return f"c:{case_id}"
+
+
 def current_case_observations(cases):
     """Batch the current observations of an already authorized case queryset."""
     return cases.prefetch_related(
@@ -1150,29 +1156,42 @@ def _case_result(case, *, defer_history=False):
         "_findings": findings,
     }
     if not defer_history:
-        complete_case_history(result)
+        complete_case_histories([result])
     return result
 
 
-def complete_case_history(result):
-    findings = result.pop("_findings")
+def complete_case_histories(results):
+    rows = [row for result in results for row, *_ in result["_findings"]]
+    if not rows:
+        return
     # Predecessors belong to the same project, identity, source and business day.
     predecessors = {}
     last = {}
-    for pk, source, day, evidence_id, hours in (
+    for pk, project, person, source, day, evidence_id, hours in (
         PersonnelOutputObservation.objects.filter(
-            project_id=result["project_id"],
-            person_id=result["person_id"],
-            source_key__in={row.source_key for row, _, _, _ in findings},
+            project_id__in={row.project_id for row in rows},
+            source_key__in={row.source_key for row in rows},
         )
         .order_by("pk")
         .values_list(
-            "pk", "source_key", "work_date", "evidence_id", "evidence__snapshot__attendance_hours"
+            "pk",
+            "project_id",
+            "person_id",
+            "source_key",
+            "work_date",
+            "evidence_id",
+            "evidence__snapshot__attendance_hours",
         )
     ):
-        key = (source, day)
+        key = (project, person, source, day)
         predecessors[pk] = last.get(key)
         last[key] = (evidence_id, hours)
+    for result in results:
+        _attach_case_history(result, predecessors)
+
+
+def _attach_case_history(result, predecessors):
+    findings = result.pop("_findings")
     assessments = {}
     if result["reason"] not in NON_COVERAGE_CASE_REASONS:
         assessments = dict(

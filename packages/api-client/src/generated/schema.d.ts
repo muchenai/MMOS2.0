@@ -35895,6 +35895,25 @@ export interface components {
             /** Recorded At */
             recorded_at: string;
         };
+        /** ScheduleCasePart */
+        ScheduleCasePart: {
+            /** Case Id */
+            case_id: number;
+            /** Details */
+            details: components["schemas"]["ScheduleEvidenceDetail"][];
+            /** Manager Id */
+            manager_id: number | null;
+            /** Manager Name */
+            manager_name: string;
+            /** Project Code */
+            project_code: string;
+            /** Project Id */
+            project_id: number;
+            /** Project Name */
+            project_name: string;
+            /** Work Dates */
+            work_dates: string[];
+        };
         /** ScheduleCommand */
         ScheduleCommand: {
             /** Request Key */
@@ -36102,6 +36121,8 @@ export interface components {
             authorizer_name: string;
             /** Case Id */
             case_id?: number | null;
+            /** Case Parts */
+            case_parts?: components["schemas"]["ScheduleCasePart"][];
             /**
              * Classification
              * @default
@@ -36169,6 +36190,8 @@ export interface components {
             pending_request_ids?: number[] | null;
             /** Person Id */
             person_id: number | null;
+            /** Project Code */
+            project_code?: string | null;
             /** Project Id */
             project_id: number;
             /** Project Name */
@@ -62046,8 +62069,10 @@ export interface operations {
                 project_id?: number | null;
                 arrangement_id?: number | null;
                 case_id?: number | null;
+                digest_id?: number | null;
                 row_key?: string;
                 search?: string;
+                project_search?: string;
                 manager_id?: number | null;
                 classification?: string;
                 relation?: string;

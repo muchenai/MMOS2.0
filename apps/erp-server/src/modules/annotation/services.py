@@ -2612,6 +2612,9 @@ from .use_cases.personnel_backfills import (  # noqa: E402
 from .use_cases.personnel_backfills import (  # noqa: E402
     request_personnel_backfills as request_personnel_backfills,
 )
+from .use_cases.personnel_digest import (  # noqa: E402
+    deliver_personnel_digest as deliver_personnel_digest,
+)
 from .use_cases.personnel_jobs import (  # noqa: E402
     discover_personnel_jobs as discover_personnel_jobs,
 )
