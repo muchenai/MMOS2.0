@@ -58,7 +58,11 @@ class FakeFeishuBitable:
         tenant_key: str = "tenant_test_1",
         name_options: list[dict] | None = None,
         status_options: list[dict] | None = None,
+        code_field_type: int = 1,
         customer_field_type: int = 1,
+        customer_options: list[dict] | None = None,
+        parent_field_type: int = 1,
+        parent_options: list[dict] | None = None,
         records: dict[str, dict] | None = None,
         deleted_record_ids: set[str] | None = None,
     ):
@@ -85,7 +89,15 @@ class FakeFeishuBitable:
                 {"id": "st_10", "name": "废单"},
             ]
         )
+        self.code_field_type = code_field_type
         self.customer_field_type = customer_field_type
+        self.customer_options = (
+            list(customer_options) if customer_options is not None else [{"name": "已有客户"}]
+        )
+        self.parent_field_type = parent_field_type
+        self.parent_options = (
+            list(parent_options) if parent_options is not None else [{"name": "已有主项目"}]
+        )
         self.records: dict[str, dict] = {
             rid: dict(fields) for rid, fields in (records or {}).items()
         }
@@ -101,7 +113,14 @@ class FakeFeishuBitable:
             "type": self.customer_field_type,
         }
         if self.customer_field_type == 3:
-            customer_field["property"] = {"options": [{"name": "已有客户"}]}
+            customer_field["property"] = {"options": list(self.customer_options)}
+        parent_field: dict = {
+            "field_id": "fldParent",
+            "field_name": "主项目名称",
+            "type": self.parent_field_type,
+        }
+        if self.parent_field_type == 3:
+            parent_field["property"] = {"options": list(self.parent_options)}
         return [
             {
                 "field_id": "fldName",
@@ -109,7 +128,7 @@ class FakeFeishuBitable:
                 "type": 3,
                 "property": {"options": list(self.name_options), "extra_ro_key": "must_strip"},
             },
-            {"field_id": "fldCode", "field_name": "项目编号", "type": 1},
+            {"field_id": "fldCode", "field_name": "项目编号", "type": self.code_field_type},
             {"field_id": "fldPM", "field_name": "PM", "type": 11},
             {
                 "field_id": "fldStatus",
@@ -118,7 +137,7 @@ class FakeFeishuBitable:
                 "property": {"options": list(self.status_options)},
             },
             customer_field,
-            {"field_id": "fldParent", "field_name": "主项目名称", "type": 1},
+            parent_field,
             {"field_id": "fldManual", "field_name": "人工备注", "type": 1},
         ]
 
@@ -208,13 +227,29 @@ class FakeFeishuBitable:
                     },
                 )
 
-            if path == f"{master_prefix}/records" and request.method == "GET":
-                items = [{"record_id": rid, "fields": flds} for rid, flds in self.records.items()]
+            if path == f"{master_prefix}/records/search" and request.method == "POST":
+                field_names = (body or {}).get("field_names")
+                assert isinstance(field_names, list) and field_names, (
+                    f"/records/search must pass non-empty field_names, got {body}"
+                )
+                allowed_names = set(field_names)
+                items = [
+                    {
+                        "record_id": rid,
+                        "fields": {k: v for k, v in flds.items() if k in allowed_names},
+                    }
+                    for rid, flds in self.records.items()
+                ]
                 return httpx.Response(
                     200, json={"code": 0, "data": {"items": items, "has_more": False}}
                 )
 
             if path == f"{master_prefix}/records" and request.method == "POST":
+                incoming = dict((body or {}).get("fields") or {})
+                if self.code_field_type == 20 and "项目编号" in incoming:
+                    return httpx.Response(
+                        200, json={"code": 1254062, "msg": "FormulaFieldNotWritable"}
+                    )
                 token = (query.get("client_token") or [""])[0]
                 if token and token in self.token_to_record_id:
                     rid = self.token_to_record_id[token]
@@ -227,7 +262,7 @@ class FakeFeishuBitable:
                     )
                 rid = f"recNEW{self.next_record_seq:04d}"
                 self.next_record_seq += 1
-                self.records[rid] = dict((body or {}).get("fields") or {})
+                self.records[rid] = incoming
                 if token:
                     self.token_to_record_id[token] = rid
                 return httpx.Response(
@@ -246,6 +281,10 @@ class FakeFeishuBitable:
                         json={"code": 1254043, "msg": "RecordIdNotFound"},
                     )
                 incoming = dict((body or {}).get("fields") or {})
+                if self.code_field_type == 20 and "项目编号" in incoming:
+                    return httpx.Response(
+                        200, json={"code": 1254062, "msg": "FormulaFieldNotWritable"}
+                    )
                 self.records[rid].update(incoming)
                 return httpx.Response(
                     200,
@@ -994,8 +1033,16 @@ def test_management_command_dry_run_and_apply(master_sync_env, settings, monkeyp
     assert "DRY-RUN" in text
     assert "bind_existing=1" in text
     assert "to_create=1" in text
+    assert any(
+        r["method"] == "POST"
+        and r["path"].endswith("/records/search")
+        and (r["body"] or {}).get("field_names") == ["项目名称", "项目编号"]
+        for r in fake.requests
+    )
     assert not any(
-        r["method"] in ("POST", "PUT") and "/bitable/" in r["path"] for r in fake.requests
+        (r["method"] == "POST" and r["path"].endswith("/records"))
+        or (r["method"] == "PUT" and "/bitable/" in r["path"])
+        for r in fake.requests
     )
 
     # --apply while switch is off -> CommandError
@@ -1304,3 +1351,90 @@ def test_additional_status_mappings_and_invalid_historical_row_key_ignored(maste
     assert res_hist["status"] == ProjectFeishuMasterSync.Status.SUCCEEDED
     assert res_hist["action"] == "created"
     assert res_hist["external_record_id"] != "bad/row key with spaces!"
+
+
+# ---------------------------------------------------------------------------
+# 14. 真实 1.0 Schema：项目编号为只读公式列 type=20 时跳过写入且 /records/search 公式查重命中
+# ---------------------------------------------------------------------------
+def test_real_1_0_formula_project_code_skips_write_and_dedups_via_search_formula_payload(
+    master_sync_env,
+):
+    from modules.integration.feishu.project_master_client import (
+        MAX_RESPONSE_BYTES,
+        extract_cell_text,
+    )
+
+    assert MAX_RESPONSE_BYTES == 5_242_880
+    assert extract_cell_text(
+        [{"type": "text", "text": "Alpha "}, {"type": "text", "text": "1"}]
+    ) == ("Alpha 1")
+    assert (
+        extract_cell_text({"type": 1, "value": [{"type": "text", "text": " ZJ202612160090 "}]})
+        == "ZJ202612160090"
+    )
+
+    fake = FakeFeishuBitable(
+        name_options=[{"id": "opt_f1", "name": "真实公式表旧名"}],
+        code_field_type=20,
+        customer_field_type=3,
+        customer_options=[{"name": "字节测试客户"}],
+        parent_field_type=3,
+        parent_options=[{"name": "真实主项目"}],
+        records={
+            "recFORMULA1": {
+                "项目名称": [{"type": "text", "text": "真实公式表旧名"}],
+                "项目编号": {"type": 1, "value": [{"type": "text", "text": "ZJ202612160090"}]},
+                "人工备注": "不可丢失的人工列",
+            }
+        },
+    )
+
+    parent = _make_project(master_sync_env, name="真实主项目", code="ZJ202612160089")
+    p_existing = _make_project(
+        master_sync_env,
+        name="真实公式表新名",
+        code="ZJ202612160090",
+        status=ProjectStatus.OPERATING,
+        parent=parent,
+    )
+    p_new = _make_project(
+        master_sync_env,
+        name="真实公式表新建项目",
+        code="ZJ202612160091",
+        status=ProjectStatus.TRIAL,
+    )
+
+    # 1) Match existing record via formula 项目编号 returned by POST /records/search
+    res1 = sync_project_to_feishu_master(p_existing.pk, transport=fake.transport())
+    assert res1["status"] == ProjectFeishuMasterSync.Status.SUCCEEDED
+    assert res1["external_record_id"] == "recFORMULA1"
+    assert res1["matched_by"] == "project_code"
+    put_calls = [
+        r for r in fake.requests if r["method"] == "PUT" and "/records/recFORMULA1" in r["path"]
+    ]
+    assert len(put_calls) == 1
+    assert "项目编号" not in put_calls[0]["body"]["fields"]
+    assert put_calls[0]["body"]["fields"]["项目名称"] == "真实公式表新名"
+    assert put_calls[0]["body"]["fields"]["客户"] == "字节测试客户"
+    assert put_calls[0]["body"]["fields"]["主项目名称"] == "真实主项目"
+    assert fake.records["recFORMULA1"]["人工备注"] == "不可丢失的人工列"
+
+    # 2) Create new record when 项目编号 is formula (type=20) -> omits 项目编号 cleanly
+    res2 = sync_project_to_feishu_master(p_new.pk, transport=fake.transport())
+    assert res2["status"] == ProjectFeishuMasterSync.Status.SUCCEEDED
+    assert res2["action"] == "created"
+    post_create_calls = [
+        r for r in fake.requests if r["method"] == "POST" and r["path"].endswith("/records")
+    ]
+    assert len(post_create_calls) == 1
+    assert "项目编号" not in post_create_calls[0]["body"]["fields"]
+    assert post_create_calls[0]["body"]["fields"]["项目名称"] == "真实公式表新建项目"
+
+    # 3) Verify /records/search was called with explicit field_names subset
+    search_calls = [
+        r for r in fake.requests if r["method"] == "POST" and r["path"].endswith("/records/search")
+    ]
+    assert len(search_calls) >= 2
+    assert all(
+        (c["body"] or {}).get("field_names") == ["项目名称", "项目编号"] for c in search_calls
+    )

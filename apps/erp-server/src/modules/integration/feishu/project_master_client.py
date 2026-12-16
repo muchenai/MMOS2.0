@@ -24,7 +24,8 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_PROJECT_MASTER_BASE_ID = "UvQjbxGtSaTvf9sNUppcunlEnyg"
 DEFAULT_PROJECT_MASTER_TABLE_ID = "tbl4JSVcE1olorFI"
-MAX_RESPONSE_BYTES = 2_097_152
+DEFAULT_SEARCH_FIELD_NAMES = ("项目名称", "项目编号")
+MAX_RESPONSE_BYTES = 5_242_880
 MAX_FIELD_PAGES = 10
 MAX_RECORD_PAGES = 40
 RECORD_NOT_FOUND_CODES = {1254043, 1254040}
@@ -54,7 +55,7 @@ class ProjectMasterSyncError(Exception):
             "metadata_invalid": "飞书 1.0 项目主库字段配置读取异常",
             "metadata_limit": "飞书 1.0 项目主库字段配置超出读取上限",
             "records_limit": "飞书 1.0 项目主库记录分页超出读取上限",
-            "required_field_missing": "飞书 1.0 项目主库缺少必需字段（项目名称或项目编号）",
+            "required_field_missing": "飞书 1.0 项目主库缺少必需字段「项目名称」或类型不支持",
             "client_token_invalid": "项目主库同步请求标识必须为 UUIDv4",
             "record_id_invalid": "项目主库飞书记录标识无效",
             "record_not_found": "飞书 1.0 项目主库对应记录已不存在",
@@ -83,27 +84,30 @@ def clean_project_name(value: str | None) -> str:
     return (value or "").strip(NAME_WHITESPACE)
 
 
-def extract_cell_text(value: object) -> str:
+def _raw_cell_text(value: object) -> str:
     if value is None or isinstance(value, bool):
         return ""
     if isinstance(value, str):
-        return value.strip()
+        return value
     if isinstance(value, int):
         return str(value)
     if isinstance(value, float):
         return str(int(value)) if value.is_integer() else str(value)
     if isinstance(value, dict):
         if "text" in value and value["text"] is not None:
-            return str(value["text"]).strip()
+            return str(value["text"])
         if "value" in value:
-            return extract_cell_text(value["value"])
+            return _raw_cell_text(value["value"])
         if "name" in value and value["name"] is not None:
-            return str(value["name"]).strip()
+            return str(value["name"])
         return ""
     if isinstance(value, list):
-        parts = [extract_cell_text(item) for item in value]
-        return "".join(part for part in parts if part).strip()
-    return str(value).strip()
+        return "".join(_raw_cell_text(item) for item in value)
+    return str(value)
+
+
+def extract_cell_text(value: object) -> str:
+    return _raw_cell_text(value).strip()
 
 
 def match_existing_option(options: list, raw_value: str) -> str | None:
@@ -278,7 +282,14 @@ class FeishuProjectMasterClient:
                 seen.add(token)
         raise ProjectMasterSyncError("metadata_limit")
 
-    def list_records(self) -> list[dict]:
+    def list_records(self, *, field_names: list[str] | None = None) -> list[dict]:
+        """用 POST /records/search 仅拉指定列，避开 1.0 项目主库 60+ 公式列超时或超限。"""
+        selected_fields = [
+            name.strip()
+            for name in (field_names or DEFAULT_SEARCH_FIELD_NAMES)
+            if isinstance(name, str) and name.strip()
+        ]
+        selected_fields = list(dict.fromkeys(selected_fields)) or list(DEFAULT_SEARCH_FIELD_NAMES)
         table_url = _table_url()
         items, seen, token = [], set(), ""
         with httpx.Client(
@@ -290,11 +301,21 @@ class FeishuProjectMasterClient:
                 if token:
                     params["page_token"] = token
                 data = self._json(
-                    client, "GET", table_url + "/records", headers=headers, params=params
+                    client,
+                    "POST",
+                    table_url + "/records/search",
+                    headers=headers,
+                    params=params,
+                    json={"field_names": selected_fields},
                 ).get("data")
-                if not isinstance(data, dict) or not isinstance(data.get("items"), list):
+                if not isinstance(data, dict):
                     raise ProjectMasterSyncError("response_invalid")
-                items.extend(data["items"])
+                page_items = data.get("items")
+                if page_items is None:
+                    page_items = []
+                if not isinstance(page_items, list):
+                    raise ProjectMasterSyncError("response_invalid")
+                items.extend(page_items)
                 if data.get("has_more") is False:
                     return items
                 token = data.get("page_token")

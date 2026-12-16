@@ -118,6 +118,12 @@ def _resolve_optional_text_or_select(field: dict | None, raw_val: str) -> str | 
     return None
 
 
+def _search_field_names(by_name: dict[str, dict]) -> list[str]:
+    """仅向 /records/search 传入实际存在于 metadata 中的查重列名，避免缺列被拒单。"""
+    names = [name for name in ("项目名称", "项目编号") if name in by_name]
+    return names or ["项目名称"]
+
+
 def build_project_master_fields(
     project_data: dict,
     metadata: list[dict],
@@ -128,23 +134,21 @@ def build_project_master_fields(
     """仅构造精简管辖字段，绝不覆盖或清空 1.0 项目主库其他人工列。"""
     by_name = _field_map(metadata)
     name_field = by_name.get("项目名称")
-    code_field = by_name.get("项目编号")
-    if (
-        not name_field
-        or name_field.get("type") not in (1, 3)
-        or not code_field
-        or code_field.get("type") != 1
-    ):
+    if not name_field or name_field.get("type") not in (1, 3):
         raise ProjectMasterSyncError("required_field_missing")
 
-    project_code = (project_data.get("project_code") or "").strip()
-    if not resolved_project_name or not project_code:
-        raise ProjectMasterSyncError("payload_invalid", "项目名称与项目编号不能为空")
+    if not resolved_project_name:
+        raise ProjectMasterSyncError("payload_invalid", "项目名称不能为空")
 
     payload: dict[str, object] = {
         "项目名称": resolved_project_name,
-        "项目编号": project_code,
     }
+
+    # 仅「项目编号」为可写文本列（type==1）时才写入；公式列（20）/自动编号（1005）跳过写入
+    code_field = by_name.get("项目编号")
+    project_code = (project_data.get("project_code") or "").strip()
+    if code_field and code_field.get("type") == 1 and project_code:
+        payload["项目编号"] = project_code
 
     pm_field = by_name.get("PM")
     if pm_field and pm_field.get("type") == 11 and pm_user_id:
@@ -215,7 +219,10 @@ def fetch_project_master_metadata(*, transport=None) -> list[dict]:
 
 
 def fetch_project_master_remote_index(*, transport=None) -> dict[str, dict[str, dict]]:
-    records = FeishuProjectMasterClient(transport=transport).list_records()
+    client = FeishuProjectMasterClient(transport=transport)
+    metadata = client.fields()
+    search_fields = _search_field_names(_field_map(metadata))
+    records = client.list_records(field_names=search_fields)
     return index_remote_records(records)
 
 
@@ -247,19 +254,15 @@ def sync_project_master_record(
     metadata = client.fields()
     by_name = _field_map(metadata)
     name_field = by_name.get("项目名称")
-    code_field = by_name.get("项目编号")
-    if (
-        not name_field
-        or name_field.get("type") not in (1, 3)
-        or not code_field
-        or code_field.get("type") != 1
-    ):
+    if not name_field or name_field.get("type") not in (1, 3):
         raise ProjectMasterSyncError("required_field_missing")
 
     raw_name = clean_project_name(project_data.get("project_name"))
     raw_code = (project_data.get("project_code") or "").strip()
-    if not raw_name or not raw_code:
-        raise ProjectMasterSyncError("payload_invalid", "项目名称与项目编号不能为空")
+    if not raw_name:
+        raise ProjectMasterSyncError("payload_invalid", "项目名称不能为空")
+
+    search_fields = _search_field_names(by_name)
 
     # 1. 若项目名称为单选列，先确保该选项已存在（复用既有或只增不删），再构造载荷
     opt_res = client.ensure_name_option(raw_name, field_meta=name_field)
@@ -288,7 +291,7 @@ def sync_project_master_record(
     # 3. 本地无绑定 record_id 时，先做远端双向查重（项目编号优先、归一化名称次之）
     matched_by = "local_mapping" if target_record_id else ""
     if not target_record_id:
-        remote_index = index_remote_records(client.list_records())
+        remote_index = index_remote_records(client.list_records(field_names=search_fields))
         found = lookup_remote_match(remote_index, project_code=raw_code, project_name=resolved_name)
         if found is not None:
             target_record_id = found["record_id"]
@@ -315,7 +318,7 @@ def sync_project_master_record(
                 target_record_id,
                 raw_code,
             )
-            remote_index = index_remote_records(client.list_records())
+            remote_index = index_remote_records(client.list_records(field_names=search_fields))
             refound = lookup_remote_match(
                 remote_index, project_code=raw_code, project_name=resolved_name
             )
