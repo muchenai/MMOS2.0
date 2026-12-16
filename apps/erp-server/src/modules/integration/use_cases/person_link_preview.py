@@ -3,6 +3,7 @@
 import hashlib
 import json
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from datetime import datetime, timedelta
 from time import monotonic
@@ -365,6 +366,13 @@ def _evaluate(person, candidate, mapping, config):
     )
 
 
+def _read_directory(client):
+    try:
+        return client.directory()
+    except FeishuError as exc:
+        return exc
+
+
 def _read_results(batch, people, configs, *, transport=None):
     items = {item.person_id: item for item in batch.items.all()}
     sources = {p.pk: _source(p, configs) for p in people}
@@ -410,7 +418,8 @@ def _read_results(batch, people, configs, *, transport=None):
                 )
     # One complete directory per app, reused across every Person without a stable ID.
     directories = {}
-    directory_cache = {}
+    directory_clients = {}
+    directory_requests = {}
     clients = {}
     deadline = monotonic() + 90
     for profile, config in configs.items():
@@ -446,21 +455,30 @@ def _read_results(batch, people, configs, *, transport=None):
                 )
             continue
         if directory_people:
-            try:
-                key = (config.app_id, config.tenant_id)
-                if key not in directory_cache:
-                    try:
-                        directory_cache[key] = clients[profile].directory()
-                    except FeishuError as exc:
-                        directory_cache[key] = exc
-                if isinstance(directory_cache[key], FeishuError):
-                    raise directory_cache[key]
-                directories[profile] = directory_cache[key]
-            except FeishuError as exc:
-                for p in directory_people:
-                    results[p.pk][profile] = _attempt_result(
-                        _read_error(exc), previous[p.pk].get(profile, {})
-                    )
+            key = (config.app_id, config.tenant_id)
+            directory_clients.setdefault(key, clients[profile])
+            directory_requests[profile] = (key, directory_people)
+
+    # The two independent app directories share a deadline. Only their HTTP reads
+    # overlap; all identity checks and database work stay on the caller's thread.
+    if batch.actor_id is None and len(directory_clients) > 1:
+        with ThreadPoolExecutor(max_workers=2, thread_name_prefix="person-link") as pool:
+            reads = pool.map(_read_directory, directory_clients.values())
+            directory_cache = dict(zip(directory_clients, reads, strict=True))
+    else:
+        directory_cache = {
+            key: _read_directory(client) for key, client in directory_clients.items()
+        }
+    for profile, (key, directory_people) in directory_requests.items():
+        directory = directory_cache[key]
+        if isinstance(directory, FeishuError):
+            for p in directory_people:
+                results[p.pk][profile] = _attempt_result(
+                    _read_error(directory), previous[p.pk].get(profile, {})
+                )
+        else:
+            directories[profile] = directory
+
     for person in people:
         for profile, config in configs.items():
             if profile in results[person.pk]:

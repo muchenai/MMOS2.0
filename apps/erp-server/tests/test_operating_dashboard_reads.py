@@ -127,6 +127,23 @@ def portfolio(settings, monkeypatch):
     return actor, projects
 
 
+def test_source_batch_reads_only_requested_project_week_pairs(portfolio):
+    from modules.annotation.use_cases.operations.december_previews import unsubmitted_report
+    from modules.annotation.use_cases.operations.source_reads import ReportSourceReads
+
+    _, projects = portfolio
+    reports = [
+        unsubmitted_report(project, week) for project, week in zip(projects[:2], WEEKS, strict=True)
+    ]
+    reads = ReportSourceReads(reports)
+    assert {(row.project_id, row.work_date) for facts in reads.facts.values() for row in facts} == {
+        (projects[0].pk, WEEKS[0]),
+        (projects[1].pk, WEEKS[1]),
+    }
+    for report in reports:
+        assert calculate_report(report, source_reads=reads) == calculate_report(report)
+
+
 def test_summary_reuses_project_weeks_across_all_four_windows(portfolio, monkeypatch):
     # Repeated calculation across windows is the regression; instrument real work.
     actor, projects = portfolio
@@ -243,6 +260,10 @@ def test_dashboard_read_calculates_each_project_week_once_with_bounded_queries(
     assert result["comparison"] == result["margin_comparison"]
     assert calculated == Counter({(p.pk, week): 1 for p in projects for week in WEEKS})
     assert len(queries) <= 55
+    assert not any(
+        'FROM "project_output_error"' in q["sql"] and '"diagnostic_detail"' in q["sql"]
+        for q in queries
+    )
     assert not any(q["sql"].lstrip().startswith(("INSERT", "UPDATE", "DELETE")) for q in queries)
 
 

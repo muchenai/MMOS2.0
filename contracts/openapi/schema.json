@@ -74992,6 +74992,68 @@
         "title": "ScheduleAuditStep",
         "type": "object"
       },
+      "ScheduleCasePart": {
+        "properties": {
+          "case_id": {
+            "title": "Case Id",
+            "type": "integer"
+          },
+          "details": {
+            "items": {
+              "$ref": "#/components/schemas/ScheduleEvidenceDetail"
+            },
+            "title": "Details",
+            "type": "array"
+          },
+          "manager_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manager Id"
+          },
+          "manager_name": {
+            "title": "Manager Name",
+            "type": "string"
+          },
+          "project_code": {
+            "title": "Project Code",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "work_dates": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Work Dates",
+            "type": "array"
+          }
+        },
+        "required": [
+          "case_id",
+          "project_id",
+          "project_name",
+          "project_code",
+          "manager_id",
+          "manager_name",
+          "work_dates",
+          "details"
+        ],
+        "title": "ScheduleCasePart",
+        "type": "object"
+      },
       "ScheduleCommand": {
         "additionalProperties": false,
         "properties": {
@@ -75688,6 +75750,13 @@
             ],
             "title": "Case Id"
           },
+          "case_parts": {
+            "items": {
+              "$ref": "#/components/schemas/ScheduleCasePart"
+            },
+            "title": "Case Parts",
+            "type": "array"
+          },
           "classification": {
             "default": "",
             "title": "Classification",
@@ -75933,6 +76002,17 @@
               }
             ],
             "title": "Person Id"
+          },
+          "project_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Code"
           },
           "project_id": {
             "title": "Project Id",
@@ -122078,6 +122158,23 @@
           },
           {
             "in": "query",
+            "name": "digest_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Digest Id"
+            }
+          },
+          {
+            "in": "query",
             "name": "row_key",
             "required": false,
             "schema": {
@@ -122093,6 +122190,16 @@
             "schema": {
               "default": "",
               "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project_search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Project Search",
               "type": "string"
             }
           },

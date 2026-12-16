@@ -1,13 +1,17 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { Button, DatePicker, Input, Modal, Select } from 'antd';
+import { Button, DatePicker, Input, Modal, Select, Tag } from 'antd';
 import dayjs from 'dayjs';
 import type { Project, Query, View } from './api';
 import { choices, dateTitles, isListView, pmTitle, statusOptions, statusTitle } from './viewConfig';
 
+function formatProjectLabel(p: Project) {
+  return p.project_code ? `${p.name} · ${p.project_code}` : p.name;
+}
+
 /** 普通选项只列未结束项目；已结束项目单独成组，仅用于查历史记录。 */
 function projectOptions(projects: Project[]) {
-  const option = (p: Project) => ({ value: p.id, label: p.name });
+  const option = (p: Project) => ({ value: p.id, label: formatProjectLabel(p) });
   const current = projects.filter((p) => p.current).map(option);
   const ended = projects.filter((p) => !p.current).map(option);
   return ended.length ? [...current, { label: '已结束项目', options: ended }] : current;
@@ -33,11 +37,9 @@ export function ScheduleFilters({
   project,
   selectProject,
   showProject,
-  clearShortcut,
 }: {
   view: View;
   filters: Partial<Query>;
-  /** 生效中的状态筛选，含“已设预计释放”快捷入口带来的 PUBLISHED。 */
   status?: string;
   update: (patch: Partial<Query>) => void;
   reset: () => void;
@@ -46,7 +48,6 @@ export function ScheduleFilters({
   project?: number;
   selectProject: (project?: number) => void;
   showProject: boolean;
-  clearShortcut: () => void;
 }) {
   const [batch, setBatch] = useState<string | null>(null);
   const committedFrom = filters.starts_from ?? undefined;
@@ -74,6 +75,7 @@ export function ScheduleFilters({
   const list = isListView(view);
   const poolSearch = view === 'intern' || view === 'fulltime';
   const pm = pmTitle(view);
+  const scopedProject = list && project !== undefined ? projects.find((p) => p.id === project) : undefined;
   const applyDateDraft = (nextFrom?: string, nextTo?: string) => {
     if (!nextFrom && !nextTo) {
       setDateDraftState({ committedFrom: undefined, committedTo: undefined, from: undefined, to: undefined, error: '' });
@@ -110,6 +112,17 @@ export function ScheduleFilters({
             <Button onClick={() => setBatch(filters.search ?? '')}>批量搜索</Button>
           </div>
         </FilterField>
+        {list && (
+          <FilterField title="项目搜索">
+            <Input
+              allowClear
+              aria-label="搜索项目名称或项目编号"
+              placeholder="项目名称或项目编号"
+              value={filters.project_search ?? ''}
+              onChange={(e) => update({ project_search: e.target.value || undefined })}
+            />
+          </FilterField>
+        )}
         <FilterField title={statusTitle(view)}>
           <Select
             aria-label="状态筛选"
@@ -119,10 +132,7 @@ export function ScheduleFilters({
               view === 'history' && o.value === 'PENDING' ? { ...o, label: '待投递' } : o,
             )}
             value={status}
-            onChange={(next) => {
-              clearShortcut();
-              update({ status: next });
-            }}
+            onChange={(next) => update({ status: next })}
           />
         </FilterField>
         {view === 'roster' && (
@@ -181,7 +191,15 @@ export function ScheduleFilters({
           <FilterField title="项目">
             <Select
               allowClear
-              placeholder="全部项目"
+              showSearch={{
+                optionFilterProp: 'label',
+                filterOption: (input, option) => {
+                  const needle = input.trim().toLowerCase();
+                  if (!needle) return true;
+                  return String(option?.label ?? '').toLowerCase().includes(needle);
+                },
+              }}
+              placeholder="全部项目（可搜名称或编号）"
               aria-label="项目筛选"
               options={projectOptions(projects)}
               value={project}
@@ -215,6 +233,21 @@ export function ScheduleFilters({
           <Button type="link" onClick={resetAll}>
             重置筛选
           </Button>
+          {list && project !== undefined && (
+            <Tag
+              color="blue"
+              closable
+              onClose={(e) => {
+                e.preventDefault();
+                selectProject(undefined);
+              }}
+            >
+              限定项目：
+              {scopedProject
+                ? `${formatProjectLabel(scopedProject)}${scopedProject.current ? '' : '（已结束）'}`
+                : `#${project}`}
+            </Tag>
+          )}
           {list && <p className="ps-note">能力标签、学历及专业：来源待接入。</p>}
         </div>
       </div>

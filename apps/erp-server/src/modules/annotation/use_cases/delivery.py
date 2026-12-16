@@ -391,6 +391,9 @@ def _transition(actor, project, target, reason, evidence):
         after=project_snapshot(project) | {"evidence": evidence},
         reason=reason,
     )
+    from .feishu_project_master_sync import schedule_project_feishu_master_sync
+
+    schedule_project_feishu_master_sync(project.pk)
 
 
 def _delivery_result(actor, project):

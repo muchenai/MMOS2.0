@@ -36,7 +36,7 @@ from modules.annotation.use_cases.feishu_historical_output_import import (
 )
 from modules.audit.models import BusinessOperation
 from modules.hr.models import Person
-from modules.iam.models import BusinessPermissionCutover
+from modules.iam.models import BusinessPermissionCutover, FeishuIdentity
 
 pytestmark = pytest.mark.django_db
 
@@ -451,7 +451,7 @@ def test_blank_internal_and_external_quantities_default_to_zero_after_mapping(ou
     assert not facts["external:rec_ext_3"].qc_backfilled_output
 
 
-def test_dry_run_and_apply_historical_outputs_end_to_end(output_env, tmp_path):
+def test_dry_run_and_apply_historical_outputs_end_to_end(output_env, tmp_path, client):
     admin = output_env["admin"]
     mixed = output_env["mixed_project"]
     child = output_env["child_project"]
@@ -502,6 +502,26 @@ def test_dry_run_and_apply_historical_outputs_end_to_end(output_env, tmp_path):
 
     assert ProjectOutputFact.objects.count() == 8
     assert ProjectOutputSyncJob.objects.count() == 2
+    job = ProjectOutputSyncJob.objects.get(project=mixed)
+    assert job.diagnostics["evidence_status"] == "CAPTURED"
+    client.force_login(admin)
+    session = client.session
+    session["iam_identity_id"] = FeishuIdentity.objects.get(user=admin).pk
+    session["iam_auth_version"] = admin.auth_version
+    session.save()
+    url = f"/api/v1/annotation-projects/output-jobs/{job.pk}"
+    response = client.get(url)
+    assert response.status_code == 200
+    diagnostics = response.json()["diagnostics"]
+    assert diagnostics["source_row_count"] == diagnostics["accepted_row_count"] > 0
+    legacy = job.diagnostics.copy()
+    legacy["capture_state"] = legacy.pop("evidence_status")
+    ProjectOutputSyncJob.objects.filter(pk=job.pk).update(diagnostics=legacy)
+    response = client.get(url)
+    assert response.status_code == 200
+    assert response.json()["diagnostics"] == diagnostics
+    job.refresh_from_db()
+    assert job.diagnostics == legacy
     assert (
         ProjectOutputConfiguration.objects.filter(
             logical_source_id=HISTORICAL_LOGICAL_SOURCE_ID

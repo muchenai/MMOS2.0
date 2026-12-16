@@ -1402,7 +1402,7 @@ def apply_historical_output_plan(
                     }
                 ],
                 diagnostics={
-                    "capture_state": "CAPTURED",
+                    "evidence_status": "CAPTURED",
                     "historical_import_batch_id": batch.pk,
                     "source_row_count": len(proj_facts),
                     "accepted_row_count": len(proj_facts),

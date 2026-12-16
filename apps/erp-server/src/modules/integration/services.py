@@ -4,6 +4,7 @@ from .adapters import trial_resource_capabilities
 from .dto.finance_approval_source import FinanceApprovalSource, FinanceApprovalSourceError
 from .feishu.finance_approval_channel import check_finance_approval_observation_config
 from .feishu.oauth_client import AUTHORIZE_URL, FeishuError, FeishuOAuthClient
+from .feishu.project_master_client import ProjectMasterSyncError
 from .feishu.recruitment_client import RecruitmentDeliveryError
 from .use_cases.approval_display import (
     approval_display_detail,
@@ -138,6 +139,7 @@ from .use_cases.person_link_access import (
 )
 from .use_cases.personal_attendance import (
     can_refresh_personal_attendance,
+    clocked_person_days,
     person_all_clocked_days,
     person_month_clocked_days,
     personal_attendance,
@@ -223,6 +225,7 @@ __all__ = [
     "refresh_personnel_source",
     "sync_all_personnel_sources",
     "personal_attendance",
+    "clocked_person_days",
     "person_all_clocked_days",
     "person_month_clocked_days",
     "verified_hr_account_person_ids",
@@ -1640,13 +1643,12 @@ def send_hr_user_notice(user_id, text, *, message_key):
     return True
 
 
-def send_personnel_schedule_notice(person_id, text, *, message_key):
+def _personnel_schedule_recipient(person_id):
     """Use only a unique, current employee mapping belonging to the project bot."""
     from django.conf import settings
     from django.db.models import F
 
     from .feishu.apps import business_app
-    from .feishu.bot_client import FeishuBotClient
     from .feishu.oauth_client import FeishuError
     from .models import FeishuPersonMapping
 
@@ -1670,7 +1672,28 @@ def send_personnel_schedule_notice(person_id, text, *, message_key):
             ids = list(query[:2])
     if len(ids) != 1 or not ids[0]:
         raise FeishuError("bot_recipient_unverified")
-    return FeishuBotClient("project").send_text(ids[0], text, message_key=message_key)
+    return ids[0]
+
+
+def send_personnel_schedule_notice(person_id, text, *, message_key):
+    from .feishu.bot_client import FeishuBotClient
+
+    user_id = _personnel_schedule_recipient(person_id)
+    return FeishuBotClient("project").send_text(user_id, text, message_key=message_key)
+
+
+class PersonnelDeliveryUnconfirmed(Exception):
+    """A timeout or invalid response may follow an accepted card."""
+
+
+def send_personnel_schedule_digest(person_id, card, *, message_key):
+    from .feishu.bot_client import FeishuBotClient, MessageDeliveryUnconfirmed
+
+    user_id = _personnel_schedule_recipient(person_id)
+    try:
+        return FeishuBotClient("project").send_card(user_id, card, message_key=message_key)
+    except MessageDeliveryUnconfirmed as exc:
+        raise PersonnelDeliveryUnconfirmed from exc
 
 
 def fetch_training_checkout_identity(code, verifier, redirect_uri, *, transport=None):
@@ -1942,10 +1965,69 @@ from .use_cases.special_subsidy_sync import (  # noqa: E402
     fetch_special_subsidy_approvals as fetch_special_subsidy_approvals,
 )
 
+
+def is_valid_feishu_record_id(value: str) -> bool:
+    from .feishu.recruitment_client import identifier
+
+    return identifier(value)
+
+
+def ensure_project_master_name_option(name: str, *, transport=None):
+    from .use_cases.project_master_sync import ensure_project_master_name_option as execute
+
+    return execute(name, transport=transport)
+
+
+def fetch_project_master_metadata(*, transport=None):
+    from .use_cases.project_master_sync import fetch_project_master_metadata as execute
+
+    return execute(transport=transport)
+
+
+def fetch_project_master_remote_index(*, transport=None):
+    from .use_cases.project_master_sync import fetch_project_master_remote_index as execute
+
+    return execute(transport=transport)
+
+
+def lookup_project_master_remote_match(remote_index, *, project_code: str, project_name: str):
+    from .use_cases.project_master_sync import lookup_remote_match as execute
+
+    return execute(remote_index, project_code=project_code, project_name=project_name)
+
+
+def sync_project_master_record(
+    project_data,
+    *,
+    external_record_id: str = "",
+    client_token: str = "",
+    last_payload_hash: str = "",
+    force: bool = False,
+    transport=None,
+):
+    from .use_cases.project_master_sync import sync_project_master_record as execute
+
+    return execute(
+        project_data,
+        external_record_id=external_record_id,
+        client_token=client_token,
+        last_payload_hash=last_payload_hash,
+        force=force,
+        transport=transport,
+    )
+
+
 __all__ += [
     "SpecialSubsidyReadError",
     "configured_special_subsidy_approval_codes",
     "fetch_special_subsidy_approvals",
+    "ProjectMasterSyncError",
+    "is_valid_feishu_record_id",
+    "ensure_project_master_name_option",
+    "fetch_project_master_metadata",
+    "fetch_project_master_remote_index",
+    "lookup_project_master_remote_match",
+    "sync_project_master_record",
     "request_personnel_source_sync",
     "get_personnel_source_sync_status",
     "request_onboarding_offer_sync",

@@ -10,6 +10,7 @@ from ..feishu.bot_client import FeishuBotClient
 from ..feishu.oauth_client import FeishuError
 from ..feishu.recruitment_client import (
     NUMBER_FIELD_ID,
+    REFERENCE_OPTION_SOURCES,
     FeishuRecruitmentClient,
     RecruitmentDeliveryError,
     encode_recruitment_url,
@@ -73,6 +74,14 @@ def _milliseconds(value):
 
 
 SYNCABLE_OPTION_KEYS = {"position", "ownership", "hr", "work_locations", "department"}
+OWNERSHIP_FIELD_ID = "fldNKpXEOv"
+REFERENCE_OPTION_PROPERTY_KEYS = (
+    "source_field_id",
+    "ref_field_id",
+    "table_id",
+    "reference_table_id",
+    "options_type",
+)
 CLEARABLE_FORM_KEYS = {
     "project_overview",
     "written_test",
@@ -88,6 +97,111 @@ CLEARABLE_FORM_KEYS = {
 }
 
 
+def _index_metadata_by_id(metadata):
+    by_id = {}
+    for item in metadata:
+        if not isinstance(item, dict) or not identifier(item.get("field_id")):
+            raise RecruitmentDeliveryError("metadata_invalid")
+        if item["field_id"] in by_id:
+            raise RecruitmentDeliveryError("metadata_invalid")
+        by_id[item["field_id"]] = item
+    return by_id
+
+
+def _is_reference_option_field(field):
+    prop = field.get("property") if isinstance(field, dict) else None
+    if not isinstance(prop, dict):
+        return False
+    return any(prop.get(key) for key in REFERENCE_OPTION_PROPERTY_KEYS)
+
+
+def _match_select_options(options, selected):
+    allowed = set()
+    folded_matches = {}
+    for option in options:
+        if not isinstance(option, dict):
+            continue
+        opt_name = option.get("name")
+        if not isinstance(opt_name, str) or not opt_name.strip():
+            continue
+        allowed.add(opt_name)
+        folded_key = opt_name.strip().casefold()
+        bucket = folded_matches.setdefault(folded_key, [])
+        if opt_name not in bucket:
+            bucket.append(opt_name)
+
+    resolved = []
+    missing = []
+    for raw_item in selected:
+        if raw_item in allowed:
+            resolved.append(raw_item)
+            continue
+        clean_item = raw_item.strip()
+        if not clean_item:
+            raise RecruitmentDeliveryError("snapshot_invalid")
+        candidates = folded_matches.get(clean_item.casefold(), [])
+        if len(candidates) == 1:
+            # 仅首尾空格或大小写差异且唯一命中既有选项时，直接复用飞书既有选项名避免撞判重
+            resolved.append(candidates[0])
+            continue
+        resolved.append(clean_item)
+        missing.append(clean_item)
+    return list(dict.fromkeys(resolved)), list(dict.fromkeys(missing))
+
+
+def _refresh_and_verify_select_options(client, *, field_id, selected, source_label):
+    refreshed_by_id = _index_metadata_by_id(client.fields())
+    refreshed_field = refreshed_by_id.get(field_id)
+    if not refreshed_field:
+        raise RecruitmentDeliveryError(
+            "field_mapping_invalid", f"招聘字段 {field_id} 缺失或类型变化"
+        )
+    refreshed_prop = refreshed_field.get("property")
+    refreshed_options = refreshed_prop.get("options") if isinstance(refreshed_prop, dict) else None
+    if not isinstance(refreshed_options, list):
+        raise RecruitmentDeliveryError("metadata_invalid")
+    resolved_selected, still_missing = _match_select_options(refreshed_options, selected)
+    if still_missing:
+        raise RecruitmentDeliveryError(
+            "option_sync_failed",
+            f"已向{source_label}补齐选项，但招聘表字段 {field_id} 仍缺少选项 "
+            f"{'、'.join(still_missing)}，请核对 1.0 引用选项配置",
+        )
+    return refreshed_by_id, resolved_selected
+
+
+def _sync_ownership_via_project_master(
+    client,
+    *,
+    field_id,
+    selected,
+    missing,
+    ownership_info,
+    sync_ownership_source,
+):
+    if sync_ownership_source is not None:
+        sync_ownership_source(ownership_info or {}, list(missing))
+    else:
+        from ..feishu.project_master_client import ProjectMasterSyncError
+        from .project_master_sync import ensure_project_master_name_option
+
+        for option_name in missing:
+            try:
+                ensure_project_master_name_option(option_name)
+            except ProjectMasterSyncError as exc:
+                raise RecruitmentDeliveryError(
+                    "option_sync_failed",
+                    f"自动补齐 1.0 项目主库选项「{option_name}」失败：{exc.message}",
+                ) from None
+
+    return _refresh_and_verify_select_options(
+        client,
+        field_id=field_id,
+        selected=selected,
+        source_label="1.0 项目主库",
+    )
+
+
 def prepare_recruitment_delivery(
     snapshot,
     hr_person_id=None,
@@ -97,6 +211,7 @@ def prepare_recruitment_delivery(
     hr_snapshot=None,
     recruitment_request_id=None,
     sync_options=False,
+    sync_ownership_source=None,
 ):
     _configuration()
     if hr_snapshot and hr_person_id is not None and hr_snapshot.get("id") != hr_person_id:
@@ -152,13 +267,9 @@ def prepare_recruitment_delivery(
             raise RecruitmentDeliveryError("snapshot_invalid") from None
     client = FeishuRecruitmentClient()
     metadata = client.fields()
-    by_id = {}
-    for item in metadata:
-        if not isinstance(item, dict) or not identifier(item.get("field_id")):
-            raise RecruitmentDeliveryError("metadata_invalid")
-        if item["field_id"] in by_id:
-            raise RecruitmentDeliveryError("metadata_invalid")
-        by_id[item["field_id"]] = item
+    by_id = _index_metadata_by_id(metadata)
+    ownership_info = snapshot.get("ownership") if isinstance(snapshot, dict) else None
+    project_master_enabled = bool(getattr(settings, "FEISHU_PROJECT_MASTER_WRITE_ENABLED", False))
     result = {}
     allowed_keys = set(values)
     for key, field_id, expected_type in FIELDS:
@@ -190,12 +301,72 @@ def prepare_recruitment_delivery(
             options = prop.get("options") if isinstance(prop, dict) else None
             if not isinstance(options, list):
                 raise RecruitmentDeliveryError("metadata_invalid")
-            allowed = {option.get("name") for option in options if isinstance(option, dict)}
-            missing = [v for v in selected if v not in allowed]
+            selected, missing = _match_select_options(options, selected)
             if missing:
                 if sync_options and key in SYNCABLE_OPTION_KEYS:
-                    updated_field = client.ensure_field_options(field, missing)
-                    by_id[field_id] = updated_field
+                    if key == "ownership" and field_id == OWNERSHIP_FIELD_ID:
+                        can_sync_master = project_master_enabled and (
+                            sync_ownership_source is not None
+                            or (
+                                isinstance(ownership_info, dict)
+                                and ownership_info.get("type") == "DEPARTMENT"
+                            )
+                        )
+                        if can_sync_master:
+                            by_id, selected = _sync_ownership_via_project_master(
+                                client,
+                                field_id=field_id,
+                                selected=selected,
+                                missing=missing,
+                                ownership_info=ownership_info,
+                                sync_ownership_source=sync_ownership_source,
+                            )
+                            field = by_id[field_id]
+                        elif _is_reference_option_field(field):
+                            raise RecruitmentDeliveryError(
+                                "option_sync_failed",
+                                f"招聘表字段 {field_id} 引用 1.0 项目主库选项，"
+                                f"缺少 {'、'.join(missing)}，当前未开启 1.0 项目主库同步开关",
+                            )
+                        else:
+                            try:
+                                updated_field = client.ensure_field_options(field, missing)
+                                by_id[field_id] = updated_field
+                            except RecruitmentDeliveryError as exc:
+                                if exc.upstream_code == 1254082:
+                                    raise RecruitmentDeliveryError(
+                                        "option_sync_failed",
+                                        f"招聘表字段 {field_id} 为 1.0 项目主库引用选项列"
+                                        f"（错误码 1254082），缺少 {'、'.join(missing)}；"
+                                        "请开启 1.0 项目主库同步开关或在 1.0 项目主库中补齐选项",
+                                        upstream_code=1254082,
+                                    ) from None
+                                raise
+                    else:
+                        try:
+                            updated_field = client.ensure_field_options(field, missing)
+                            by_id[field_id] = updated_field
+                        except RecruitmentDeliveryError as exc:
+                            if (
+                                exc.upstream_code == 1254082
+                                and field_id in REFERENCE_OPTION_SOURCES
+                            ):
+                                source_info = client.ensure_reference_source_options(
+                                    field_id, missing
+                                )
+                                source_label = (
+                                    f"引用源表「{source_info['source_table_name']}」"
+                                    f"字段「{source_info['source_field_name']}」"
+                                )
+                                by_id, selected = _refresh_and_verify_select_options(
+                                    client,
+                                    field_id=field_id,
+                                    selected=selected,
+                                    source_label=source_label,
+                                )
+                                field = by_id[field_id]
+                            else:
+                                raise
                 else:
                     raise RecruitmentDeliveryError(
                         "option_mapping_missing",

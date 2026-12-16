@@ -1,10 +1,14 @@
 """Beat discovers durable business facts. Every worker rechecks the fact under its lock."""
 
+import logging
 from collections import defaultdict
+from datetime import UTC, timedelta
+from functools import partial
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import Exists, F, OuterRef, Q
+from django.utils import timezone
 
 from modules.hr.models import Person
 
@@ -19,8 +23,10 @@ from ..models import (
     SchedulingProjectManagerPeriod,
 )
 from .intern_rests import resume_intern_rest, start_intern_rest
+from .personnel_digest import digest_publish_failed, prepare_daily_digests
 from .personnel_loans import expire_personnel_loan, start_personnel_loan
 from .personnel_notices import (
+    DIGEST_ACTIONS,
     coordinator_ids,
     is_system_event,
     prepare_schedule_notices,
@@ -229,8 +235,52 @@ def refresh_pending_route(pk):
     )
 
 
+def _publish_delivery(model, task, pk, attempt, claimed_at):
+    try:
+        task.delay(pk, attempt)
+    except Exception as exc:
+        # A late broker failure must not release a newer worker's reservation.
+        error = type(exc).__name__[:64]
+        if model is PersonnelScheduleNotice:
+            with transaction.atomic():
+                event = PersonnelScheduleEvent.objects.select_for_update().get(notices__pk=pk)
+                if event.notices.filter(pk=pk, queued_at=claimed_at, attempts=attempt).update(
+                    queued_at=None, status="FAILED", attempts=F("attempts") + 1, error_code=error
+                ):
+                    event.delivery_status = "FAILED"
+                    event.attempts += 1
+                    event.save(update_fields=["delivery_status", "attempts"])
+        else:
+            digest_publish_failed(pk, attempt, claimed_at, error)
+        logging.getLogger(__name__).error(
+            "Personnel delivery publish failed: %s %s %s", model.__name__, pk, type(exc).__name__
+        )
+
+
+@transaction.atomic
+def _queue_deliveries(rows, task, now):
+    # Claim before publishing so every subsequent beat sees a durable lease,
+    # including when workers are backlogged or the broker loses a task.
+    claims = list(
+        rows.filter(status__in=["PENDING", "FAILED"], attempts__lt=4)
+        .filter(Q(queued_at__isnull=True) | Q(queued_at__lte=now - timedelta(minutes=30)))
+        .select_for_update(skip_locked=True, of=("self",))
+        .values_list("pk", "attempts")
+    )
+    rows.model.objects.filter(pk__in=[pk for pk, _ in claims]).update(queued_at=now)
+    # Lease renewal republishes the same attempt. The first worker to acquire
+    # the row lock wins even if the backlog is longer than the lease.
+    for pk, attempt in claims:
+        transaction.on_commit(partial(_publish_delivery, rows.model, task, pk, attempt, now))
+    return len(claims)
+
+
 def recover_personnel_schedules():
-    from ..tasks import deliver_personnel_notice_task, run_personnel_job_task
+    from ..tasks import (
+        deliver_personnel_digest_task,
+        deliver_personnel_notice_task,
+        run_personnel_job_task,
+    )
 
     for pk in PersonnelArrangement.objects.filter(
         status="PENDING",
@@ -362,9 +412,7 @@ def recover_personnel_schedules():
     jobs = discover_personnel_jobs()
     for key in jobs:
         transaction.on_commit(lambda key=key: run_personnel_job_task.delay(*key))
-    notice_qs = PersonnelScheduleNotice.objects.filter(status__in=["PENDING", "FAILED"]).filter(
-        attempts__lt=4
-    )
+    notice_qs = PersonnelScheduleNotice.objects.exclude(event__action__in=DIGEST_ACTIONS)
     if not push_enabled:
         notice_qs = notice_qs.exclude(
             Q(event__action="coordination")
@@ -373,7 +421,8 @@ def recover_personnel_schedules():
                 | Q(event__event_key__startswith="case_coordination:")
             )
         )
-    notices = list(notice_qs.values_list("pk", flat=True))
-    for pk in notices:
-        transaction.on_commit(lambda pk=pk: deliver_personnel_notice_task.delay(pk))
-    return {"jobs": len(jobs), "notices": len(notices)}
+    now = timezone.now().astimezone(UTC)
+    count = _queue_deliveries(notice_qs, deliver_personnel_notice_task, now)
+    if push_enabled:
+        count += _queue_deliveries(prepare_daily_digests(now), deliver_personnel_digest_task, now)
+    return {"jobs": len(jobs), "notices": count}

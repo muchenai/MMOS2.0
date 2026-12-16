@@ -33,6 +33,7 @@ from ..project_status import ProjectStatus
 from ..schemas import ProjectCreate, RequirementInput
 from .access import check_dates, check_url, project_result, project_snapshot, require_pmo
 from .application_people import role_snapshots
+from .feishu_project_master_sync import schedule_project_feishu_master_sync
 from .project_names import project_name_write, validate_project_name
 
 
@@ -172,6 +173,7 @@ def create_project_from_application(actor, application, *, trial_started_at, dir
         object_id=project.pk,
         after=project_snapshot(project),
     )
+    schedule_project_feishu_master_sync(project.pk)
     return project
 
 
@@ -311,4 +313,5 @@ def create_project(actor, data):
         object_id=project.pk,
         after=project_snapshot(project),
     )
+    schedule_project_feishu_master_sync(project.pk)
     return project_result(actor, project)

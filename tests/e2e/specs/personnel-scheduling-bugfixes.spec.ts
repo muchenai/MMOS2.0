@@ -138,6 +138,53 @@ async function setupSchedulingMocks(page: Page) {
   return { errors, rowsRequests, getRetryCalled: () => retryCalled };
 }
 
+test('异常日报打开合并记录，保留实际日期和原单入口', async ({ page }) => {
+  const { errors } = await setupSchedulingMocks(page);
+  const key = 'g:7:CLOCKIN_WITHOUT_OUTPUT';
+  const requests: URLSearchParams[] = [];
+  await page.route('**/api/v1/annotation-projects/scheduling/rows**', (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    requests.push(query);
+    const parts = [11, 12].flatMap((project, index) =>
+      ['2026-12-11', '2026-12-14'].map((date, day) => ({
+        case_id: 920 + index * 2 + day, project_id: project, project_code: `P${project}`,
+        project_name: index ? '语音项目' : '图像项目', manager_id: 2, manager_name: 'PM甲',
+        work_dates: [date], details: [{
+          work_date: date, evidence_id: 1000 + index * 2 + day, source_version: '1',
+          attendance_hours: '8', resolved: false, pending: false, current_reason: 'CLOCKIN_WITHOUT_OUTPUT',
+        }],
+      })),
+    );
+    return route.fulfill({ json: {
+      scope_total: 1, total: 1,
+      items: [{
+        key, person_id: 7, name: '林宁', employee_no: 'E007', project_id: 11, project_name: '图像项目',
+        manager_id: 2, manager_name: 'PM甲', kind: 'CASE', reason: 'CLOCKIN_WITHOUT_OUTPUT',
+        actions: [], status: 'OPEN', case_id: null, starts_on: null, ends_on: null,
+        unresolved_count: 2, unresolved_hours: '16', case_parts: parts,
+      }],
+    } });
+  });
+  await page.goto('/project-people?view=cases&digest_id=42');
+  await expect(page.getByText('本次日报')).toBeVisible();
+  const row = page.getByRole('row').filter({ hasText: '林宁' });
+  await expect(row).toContainText('2 天 · 2026-12-11、2026-12-14');
+  await expect(row).toContainText('16 小时');
+  await row.getByRole('button', { name: '详情' }).click();
+  const drawer = page.getByRole('dialog');
+  await expect(drawer.getByRole('link', { name: /核实单/ })).toHaveCount(4);
+  await expect(drawer.getByRole('link', { name: '核实单 #923' })).toHaveAttribute(
+    'href', '/project-people?case_id=923&project_id=12',
+  );
+  expect(requests.at(-1)?.get('row_key')).toBe(key);
+  expect(requests.every((query) => query.get('digest_id') === '42')).toBeTruthy();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '全部记录' }).click();
+  await expect(page).toHaveURL(/\/project-people\?view=cases$/);
+  await expect.poll(() => requests.at(-1)?.has('digest_id')).toBe(false);
+  expect(errors).toEqual([]);
+});
+
 test('HXFP-131/138: scheduling pages render without horizontal overflow on 390x844 and 805x900 viewports', async ({
   page,
 }) => {

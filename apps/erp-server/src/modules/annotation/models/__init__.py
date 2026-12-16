@@ -387,6 +387,7 @@ from .personnel_scheduling import (  # noqa: E402
     PersonnelManagementPeriod,
     PersonnelOutputCase,
     PersonnelOutputObservation,
+    PersonnelScheduleDigest,
     PersonnelScheduleEvent,
     PersonnelScheduleEvidence,
     PersonnelScheduleExecution,
@@ -396,6 +397,7 @@ from .personnel_scheduling import (  # noqa: E402
 
 __all__ += [
     "PersonnelManagementPeriod",
+    "PersonnelScheduleDigest",
     "PersonnelScheduleEvidence",
     "PersonnelScheduleExecution",
     "PersonnelScheduleNotice",
@@ -404,3 +406,7 @@ __all__ += [
     "PersonnelOutputObservation",
     "PersonnelOutputCase",
 ]
+
+from .project_feishu_master_sync import ProjectFeishuMasterSync  # noqa: E402
+
+__all__ += ["ProjectFeishuMasterSync"]

@@ -2579,6 +2579,15 @@ def request_part_time_attachment_import(record_id, attachment_id, *, generation)
     import_part_time_attachment_task.delay(record_id, attachment_id, generation=generation)
 
 
+from .use_cases.feishu_project_master_sync import (  # noqa: E402
+    recover_project_feishu_master_syncs as recover_project_feishu_master_syncs,
+)
+from .use_cases.feishu_project_master_sync import (  # noqa: E402
+    schedule_project_feishu_master_sync as schedule_project_feishu_master_sync,
+)
+from .use_cases.feishu_project_master_sync import (  # noqa: E402
+    sync_project_to_feishu_master as sync_project_to_feishu_master,
+)
 from .use_cases.part_time_settlement_import import (  # noqa: E402
     match_part_time_settlement_people as match_part_time_settlement_people,
 )
@@ -2602,6 +2611,9 @@ from .use_cases.personnel_backfills import (  # noqa: E402
 )
 from .use_cases.personnel_backfills import (  # noqa: E402
     request_personnel_backfills as request_personnel_backfills,
+)
+from .use_cases.personnel_digest import (  # noqa: E402
+    deliver_personnel_digest as deliver_personnel_digest,
 )
 from .use_cases.personnel_jobs import (  # noqa: E402
     discover_personnel_jobs as discover_personnel_jobs,
@@ -2712,6 +2724,12 @@ from .use_cases.scheduling_workspace import (  # noqa: E402
 from .use_cases.scheduling_workspace import (  # noqa: E402
     scheduling_workspace as scheduling_workspace,
 )
+
+__all__ += [
+    "sync_project_to_feishu_master",
+    "schedule_project_feishu_master_sync",
+    "recover_project_feishu_master_syncs",
+]
 
 project_for_actor = project_for_actor
 

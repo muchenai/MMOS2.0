@@ -2,6 +2,7 @@
 
 import re
 from calendar import monthrange
+from collections import defaultdict
 from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from zoneinfo import ZoneInfo
@@ -9,6 +10,7 @@ from zoneinfo import ZoneInfo
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db import connection, transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from ninja.errors import HttpError
@@ -668,6 +670,38 @@ def _is_clocked_in_entry(entry: dict) -> tuple[date | None, str | None, str]:
     return day, _text(hours_dec), status
 
 
+def _clocked_days(daily):
+    return {
+        day
+        for item in (daily if isinstance(daily, list) else [])
+        if isinstance(item, dict) and (day := _is_clocked_in_entry(item)[0]) is not None
+    }
+
+
+def clocked_person_days(person_days: set[tuple[int, date]]) -> set[tuple[int, date]]:
+    """Return only requested days present in each person's latest successful monthly read."""
+    people_by_month = defaultdict(set)
+    for person_id, day in person_days:
+        people_by_month[day.replace(day=1)].add(person_id)
+    scope = Q(pk__in=[])
+    for month, people in people_by_month.items():
+        scope |= Q(month=month, person_id__in=people)
+    rows = (
+        FeishuPersonalAttendanceRead.objects.filter(
+            scope, state=FeishuPersonalAttendanceRead.State.SUCCESS
+        )
+        .order_by("person_id", "month", "-attempted_at", "-pk")
+        .distinct("person_id", "month")
+        .values_list("person_id", "month", "daily")
+    )
+    return {
+        (person_id, day)
+        for person_id, month, daily in rows
+        for day in _clocked_days(daily)
+        if day.replace(day=1) == month and (person_id, day) in person_days
+    }
+
+
 def person_month_clocked_days(person_id: int, month: date) -> set[date] | None:
     """读取指定人员某月最新成功打卡快照的有效打卡日期集合；该月未成功读取时返回 None。"""
     month_start = month.replace(day=1)
@@ -682,12 +716,7 @@ def person_month_clocked_days(person_id: int, month: date) -> set[date] | None:
     )
     if row is None:
         return None
-    daily = row.daily if isinstance(row.daily, list) else []
-    return {
-        day
-        for item in daily
-        if isinstance(item, dict) and (day := _is_clocked_in_entry(item)[0]) is not None
-    }
+    return _clocked_days(row.daily)
 
 
 def person_all_clocked_days(person_id: int) -> dict[date, dict]:

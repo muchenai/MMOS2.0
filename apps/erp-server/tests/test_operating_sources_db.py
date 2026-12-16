@@ -1217,6 +1217,58 @@ def test_missed_friday_reminders_recover_once_in_current_week(data):
     assert OperatingWeeklyReport.objects.count() == 0
 
 
+def test_recovery_skips_covered_weeks_before_limiting_distinct_candidates(data):
+    from modules.annotation.models import ProjectWorkItem
+    from modules.annotation.use_cases.operations import work_items
+
+    actor, _, project, config = data
+    first = date(2025, 1, 3)  # Friday
+    job = ProjectOutputSyncJob.objects.create(
+        project=project,
+        actor=actor,
+        date_from=first,
+        date_to=first + timedelta(days=27),
+        source_version=config.version,
+        logical_source_id=config.logical_source_id,
+        status="SUCCEEDED",
+    )
+    ProjectOutputFact.objects.bulk_create(
+        [
+            ProjectOutputFact(
+                project=project,
+                last_job=job,
+                logical_source_id=config.logical_source_id,
+                source_version=config.version,
+                source_record_key=str(offset),
+                business_key=str(offset),
+                person_key="external",
+                work_date=first + timedelta(days=offset),
+            )
+            for offset in range(28)
+        ]
+    )
+    OperatingWeeklyReport.objects.create(
+        project=project, week_start=first, first_submitted_at=timezone.now(), created_by=actor
+    )
+    for week, source in [(1, "OUTPUT_FACT"), (2, "PROJECT_PAYMENT")]:
+        ProjectWorkItem.objects.create(
+            project=project,
+            kind="OPERATING_RECONCILE",
+            source_key=f"operating:{project.pk}:{first + timedelta(weeks=week)}",
+            evidence={"source": source},
+        )
+    assert work_items.ensure_operating_source_work_items(project.pk, limit=1) == 1
+    assert (
+        ProjectWorkItem.objects.get(
+            source_key=f"operating:{project.pk}:{first + timedelta(weeks=2)}"
+        ).evidence["source"]
+        == "OUTPUT_FACT"
+    )
+    assert work_items.ensure_operating_source_work_items(limit=1) == 1
+    assert work_items.ensure_operating_source_work_items(limit=1) == 0
+    assert ProjectWorkItem.objects.filter(project=project).count() == 3
+
+
 def test_missing_source_work_item_recovery_progresses_bounded_batches(data):
     from modules.annotation.models import ProjectWorkItem
     from modules.annotation.use_cases.operations import work_items

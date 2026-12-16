@@ -20,11 +20,13 @@ export function ApprovalRoutingSettings() {
 
   return (
     <section className="settings-panel routing-settings" aria-label="审批配置">
-      <header className="routing-settings-heading">
-        <h2>审批配置</h2>
-        <p className="group-note">设置立项申请的审批人员，预览确认后发布。PM 发起、需要审批的子项目使用“子项目”配置。</p>
+      <header className="settings-panel-header routing-settings-heading">
+        <div>
+          <h2>审批配置</h2>
+          <p className="group-note">设置立项申请的审批人员，预览确认后发布。PM 发起、需要审批的子项目使用“子项目”配置。</p>
+        </div>
       </header>
-      <div className="routing-settings-toolbar">
+      <div className="settings-panel-toolbar routing-settings-toolbar">
         <Segmented<"ORDINARY" | "SUBPROJECT">
           aria-label="项目类型"
           value={selected}
@@ -37,41 +39,59 @@ export function ApprovalRoutingSettings() {
       </div>
 
       {policy && (
-        <>
-          <RoutingEditor
-            layout="settings"
-            key={`${selected}:${policy.version}`}
-            initial={{
-              version: policy.version,
-              enabled: policy.enabled,
-              person_ids: policy.person_ids,
-              departments: policy.departments,
-              reason: "",
-            }}
-            candidates={policy.candidates}
-            selectedDepartmentLabels={policy.department_labels}
-            previewRequest={body => routingApi.preview(policy.project_type, body)}
-            saveRequest={(body, preview_token) => routingApi.save(policy.project_type, { ...body, preview_token })}
-            onSaved={state.reload}
-            onDenied={state.deny}
-          />
-          <Collapse key={selected} className="routing-reference" items={[
-            { key: "candidates", label: `已发布冻结候选（${policy.candidates.length}）`, children: <CandidateTable candidates={policy.candidates} /> },
-            { key: "history", label: `配置历史（${policy.history.length}）`, children: <Table
-            rowKey="version"
-            size="small"
-            dataSource={policy.history}
-            pagination={false}
-            scroll={{ x: 500 }}
-            columns={[
-              { title: "时间", dataIndex: "created_at", render: formatDateTime },
-              { title: "操作人 ID", dataIndex: "actor_id" },
-              { title: "状态", render: (_, row) => row.enabled ? "启用" : "停用" },
-              { title: "原因", dataIndex: "reason" },
-            ]}
-          /> },
-          ]} />
-        </>
+        <div className="routing-settings-workspace">
+          <div className="routing-settings-main">
+            <RoutingEditor
+              layout="settings"
+              key={`${selected}:${policy.version}`}
+              initial={{
+                version: policy.version,
+                enabled: policy.enabled,
+                person_ids: policy.person_ids,
+                departments: policy.departments,
+                reason: "",
+              }}
+              candidates={policy.candidates}
+              selectedDepartmentLabels={policy.department_labels}
+              previewRequest={body => routingApi.preview(policy.project_type, body)}
+              saveRequest={(body, preview_token) => routingApi.save(policy.project_type, { ...body, preview_token })}
+              onSaved={state.reload}
+              onDenied={state.deny}
+            />
+          </div>
+          <aside className="routing-settings-aside" aria-label="已发布配置参考">
+            <div className="routing-aside-header">
+              <h3>当前生效参考</h3>
+              <p className="group-note">点击下方条目按需展开查看当前冻结候选人及历史调整记录。</p>
+            </div>
+            <div className="routing-aside-metrics">
+              <div className="routing-aside-metric">
+                <span>冻结候选</span>
+                <strong>{policy.candidates.length}</strong>
+              </div>
+              <div className="routing-aside-metric">
+                <span>调整记录</span>
+                <strong>{policy.history.length}</strong>
+              </div>
+            </div>
+            <Collapse key={selected} className="routing-reference" items={[
+              { key: "candidates", label: `已发布冻结候选（${policy.candidates.length}）`, children: <CandidateTable candidates={policy.candidates} /> },
+              { key: "history", label: `配置历史（${policy.history.length}）`, children: <Table
+                rowKey="version"
+                size="small"
+                dataSource={policy.history}
+                pagination={false}
+                scroll={{ x: 460 }}
+                columns={[
+                  { title: "时间", dataIndex: "created_at", render: formatDateTime },
+                  { title: "操作人 ID", dataIndex: "actor_id" },
+                  { title: "状态", render: (_, row) => row.enabled ? "启用" : "停用" },
+                  { title: "原因", dataIndex: "reason" },
+                ]}
+              /> },
+            ]} />
+          </aside>
+        </div>
       )}
     </section>
   );

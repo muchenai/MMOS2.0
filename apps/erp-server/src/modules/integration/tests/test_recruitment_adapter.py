@@ -1076,3 +1076,221 @@ def test_bitable_comment_isolates_records_and_skips_prior_known_ids():
     )
     assert round_two_same_record == {"record_id": "recB", "comment_id": "cmt-3"}
     assert len(comments_store) == 3
+
+
+def test_ensure_field_options_sends_clean_property_options_only():
+    put_payloads = []
+
+    def handle(request):
+        if "tenant_access_token" in str(request.url):
+            return httpx.Response(200, json={"code": 0, "tenant_access_token": "token"})
+        if request.url.path.endswith("/tenant/query"):
+            return httpx.Response(
+                200, json={"code": 0, "data": {"tenant": {"tenant_key": "tenant"}}}
+            )
+        if request.url.path.endswith("/fields/fldNKpXEOv") and request.method == "PUT":
+            body = json.loads(request.content)
+            put_payloads.append(body)
+            return httpx.Response(
+                200,
+                json={
+                    "code": 0,
+                    "data": {
+                        "field": {
+                            "field_id": "fldNKpXEOv",
+                            "field_name": "归属项目/岗位",
+                            "type": 3,
+                            "property": body["property"],
+                        }
+                    },
+                },
+            )
+        raise AssertionError(f"Unexpected call {request.method} {request.url}")
+
+    field_meta = {
+        "field_id": "fldNKpXEOv",
+        "field_name": "归属项目/岗位",
+        "type": 3,
+        "property": {
+            "read_only_flag": True,
+            "options_type": 0,
+            "options": [
+                {"id": "opt1", "name": "AI项目", "color": 2, "extra_readonly": "drop_me"},
+                {"id": "opt_empty", "name": "   ", "color": 1},
+                {"id": "opt2", "name": "标注组", "color": True},
+                {"id": "opt3", "name": "研发部", "color": -1},
+                {"id": "opt_dup", "name": " ai项目 ", "color": 4},
+            ],
+        },
+    }
+    updated = FeishuRecruitmentClient(httpx.MockTransport(handle)).ensure_field_options(
+        field_meta, ["  ai项目 ", "  新项目Alpha  ", "新项目alpha", "   "]
+    )
+    assert len(put_payloads) == 1
+    sent = put_payloads[0]
+    assert sent["field_name"] == "归属项目/岗位"
+    assert sent["type"] == 3
+    assert list(sent["property"].keys()) == ["options"]
+    assert sent["property"]["options"] == [
+        {"id": "opt1", "name": "AI项目", "color": 2},
+        {"id": "opt2", "name": "标注组"},
+        {"id": "opt3", "name": "研发部"},
+        {"name": "新项目Alpha"},
+    ]
+    assert updated["property"]["options"] == sent["property"]["options"]
+
+
+def test_upstream_rejection_exposes_sanitized_feishu_msg_and_logs(caplog):
+    long_tail = "x" * 220
+
+    def handle(request):
+        if "tenant_access_token" in str(request.url):
+            return httpx.Response(200, json={"code": 0, "tenant_access_token": "token"})
+        if request.url.path.endswith("/tenant/query"):
+            return httpx.Response(
+                200, json={"code": 0, "data": {"tenant": {"tenant_key": "tenant"}}}
+            )
+        if request.url.path.endswith("/fields/fldNKpXEOv") and request.method == "PUT":
+            return httpx.Response(
+                400,
+                json={
+                    "code": 1254082,
+                    "msg": (
+                        f"SingleSelectFieldPropertyError\nBearer topsecret123 detail {long_tail}"
+                    ),
+                },
+            )
+        raise AssertionError(f"Unexpected call {request.method} {request.url}")
+
+    field_meta = {
+        "field_id": "fldNKpXEOv",
+        "field_name": "归属项目/岗位",
+        "type": 3,
+        "property": {"options": [{"id": "opt1", "name": "既有项", "color": 0}]},
+    }
+    with (
+        caplog.at_level("WARNING", logger="modules.integration.feishu.recruitment_client"),
+        pytest.raises(RecruitmentDeliveryError) as exc_info,
+    ):
+        FeishuRecruitmentClient(httpx.MockTransport(handle)).ensure_field_options(
+            field_meta, ["新增项"]
+        )
+    err = exc_info.value
+    assert err.code == "option_sync_failed"
+    assert "1254082" in err.message
+    assert "SingleSelectFieldPropertyError" in err.message
+    assert "topsecret123" not in err.message
+    assert "[REDACTED]" in err.message
+    assert "\n" not in err.message
+    # msg 截断在 160 字符以内
+    detail_part = err.message.split("（", 1)[1].rsplit("）", 1)[0]
+    assert len(detail_part) <= 160
+    assert any(
+        "1254082" in rec.message and "SingleSelectFieldPropertyError" in rec.message
+        for rec in caplog.records
+    )
+
+
+def test_prepare_reuses_unique_strip_casefold_option_without_syncing(monkeypatch):
+    from modules.integration.feishu.recruitment_fields import FIELDS as DEFINITIONS
+
+    monkeypatch.setattr(
+        delivery,
+        "_person",
+        lambda pid, frozen=None: SimpleNamespace(
+            user_id=f"u{pid}", person=SimpleNamespace(name="张三")
+        ),
+    )
+    ensure_called = []
+
+    def fail_if_called(self, field_meta, missing):
+        ensure_called.append((field_meta["field_id"], list(missing)))
+        raise AssertionError(
+            f"Should not call ensure_field_options: {field_meta['field_id']} {missing}"
+        )
+
+    monkeypatch.setattr(FeishuRecruitmentClient, "ensure_field_options", fail_if_called)
+
+    def _options_for(field_id):
+        if field_id == "fldNKpXEOv":
+            return [{"id": "opt_own", "name": "AI-Project Alpha", "color": 1}]
+        if field_id == "fld5jGsFex":
+            return [{"id": "opt_pos", "name": "QA Lead", "color": 2}]
+        return [
+            {"name": "否"},
+            {"name": "开发部"},
+            {"name": "线上"},
+            {"name": "AI"},
+            {"name": "常规招聘"},
+            {"name": "全职"},
+            {"name": "不限"},
+        ]
+
+    meta = [
+        {
+            "field_id": field_id,
+            "field_name": key,
+            "type": kind,
+            "property": {"options": _options_for(field_id)},
+        }
+        for key, field_id, kind in DEFINITIONS
+    ] + [{"field_id": "fldU4ZpYnR", "field_name": "编号", "type": 1005}]
+    monkeypatch.setattr(FeishuRecruitmentClient, "fields", lambda self: meta)
+    snapshot = {
+        "form": {
+            "capability_direction": "ai ",
+            "priority": "常规招聘",
+            "headcount": 1,
+            "earliest_entry_date": "2026-12-01",
+            "deadline": "2026-12-31",
+            "employment_types": ["全职"],
+            "age": "不限",
+            "currently_employed": "不限",
+            "majors": ["不限"],
+            "institution_levels": ["不限"],
+            "keywords": ["不限"],
+            "gender": "不限",
+            "job_hopping": "不限",
+            "education": ["不限"],
+            "experience": ["不限"],
+        },
+        "applicant": {"id": 1, "employee_no": "E1"},
+        "department": {"name": " 开发部 "},
+        "position": {"name": "  qa lead  "},
+        "ownership": {"type": "PROJECT", "name": "  ai-project alpha  "},
+        "work_locations": [{"name": " 线上 "}],
+        "test_reviewers": [],
+        "submitted_at": "2026-12-01T09:00:00+08:00",
+    }
+    prepared = delivery.prepare_recruitment_delivery(
+        snapshot, operation="CREATE", sync_options=True
+    )
+    assert ensure_called == []
+    assert prepared["ownership"] == "AI-Project Alpha"
+    assert prepared["position"] == ["QA Lead"]
+    assert prepared["department"] == "开发部"
+    assert prepared["capability_direction"] == "AI"
+    assert prepared["work_locations"] == ["线上"]
+
+    # 若飞书已有多个仅大小写不同的重名选项，按 strip().casefold() 非唯一命中，不盲目猜选
+    meta_ambiguous = [
+        (
+            {
+                **item,
+                "property": {"options": [{"name": "Beta"}, {"name": "beta"}]},
+            }
+            if item["field_id"] == "fldNKpXEOv"
+            else item
+        )
+        for item in meta
+    ]
+    monkeypatch.setattr(FeishuRecruitmentClient, "fields", lambda self: meta_ambiguous)
+    snapshot_ambiguous = {
+        **snapshot,
+        "ownership": {"type": "PROJECT", "name": "BETA"},
+    }
+    with pytest.raises(RecruitmentDeliveryError) as exc_ambig:
+        delivery.prepare_recruitment_delivery(
+            snapshot_ambiguous, operation="CREATE", sync_options=False
+        )
+    assert exc_ambig.value.code == "option_mapping_missing"

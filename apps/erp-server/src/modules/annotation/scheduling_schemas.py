@@ -47,6 +47,17 @@ class ScheduleEvidenceDetail(Schema):
     source_record_key: str | None = None
 
 
+class ScheduleCasePart(Schema):
+    case_id: int
+    project_id: int
+    project_name: str
+    project_code: str
+    manager_id: int | None
+    manager_name: str
+    work_dates: list[date]
+    details: list[ScheduleEvidenceDetail]
+
+
 class ScheduleOption(Schema):
     id: int
     name: str
@@ -85,6 +96,7 @@ class ScheduleRow(Schema):
     employee_no: str
     project_id: int
     project_name: str
+    project_code: str | None = None
     manager_id: int | None
     manager_name: str
     kind: str
@@ -121,6 +133,7 @@ class ScheduleRow(Schema):
     notice_title: str | None = None
     recipient_name: str | None = None
     details: list[ScheduleEvidenceDetail] = Field(default_factory=list)
+    case_parts: list[ScheduleCasePart] = Field(default_factory=list)
     actor_name: str = ""
     authorizer_name: str = ""
     delivery_attempts: int | None = None

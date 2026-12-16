@@ -270,6 +270,60 @@ def _dispatch_locked(job_id):
                 _schedule_next_pending(request.pk)
             return
 
+        def _sync_ownership_source(ownership_info, missing_names):
+            from modules.annotation.services import sync_project_to_feishu_master
+            from modules.integration.services import (
+                ProjectMasterSyncError,
+                ensure_project_master_name_option,
+            )
+
+            if not getattr(settings, "FEISHU_PROJECT_MASTER_WRITE_ENABLED", False):
+                raise RecruitmentDeliveryError(
+                    "option_sync_failed",
+                    f"招聘表项目名称列引用 1.0 项目主库选项，缺少 {'、'.join(missing_names)}，"
+                    "当前未开启 1.0 项目主库同步开关",
+                )
+            ownership_type = (ownership_info or {}).get("type") or request.ownership_type
+            if ownership_type == "PROJECT":
+                target_project_id = (
+                    (ownership_info or {}).get("id") or request.project_id or request.ownership_id
+                )
+                if not target_project_id:
+                    raise RecruitmentDeliveryError(
+                        "option_sync_failed",
+                        "招聘提报缺少关联项目标识，无法自动同步至 1.0 项目主库",
+                    )
+                sync_result = sync_project_to_feishu_master(
+                    int(target_project_id), force=True, wait_for_lock_seconds=5.0
+                )
+                if sync_result.get("status") != "SUCCEEDED":
+                    if sync_result.get("action") == "locked":
+                        detail = (
+                            sync_result.get("error_message")
+                            or "该项目正在同步至 1.0 项目主库，请稍后重试"
+                        )
+                    else:
+                        detail = sync_result.get("error_message") or "同步未完成，请稍后重试"
+                    raise RecruitmentDeliveryError(
+                        "option_sync_failed",
+                        f"自动同步项目至 1.0 项目主库失败：{detail}",
+                    )
+                return
+            if ownership_type == "DEPARTMENT":
+                for option_name in missing_names:
+                    try:
+                        ensure_project_master_name_option(option_name)
+                    except ProjectMasterSyncError as exc:
+                        raise RecruitmentDeliveryError(
+                            "option_sync_failed",
+                            f"自动补齐 1.0 项目主库选项「{option_name}」失败：{exc.message}",
+                        ) from None
+                return
+            raise RecruitmentDeliveryError(
+                "option_sync_failed",
+                f"不支持的招聘归属类型 {ownership_type}，无法同步 1.0 项目主库选项",
+            )
+
         # Read and validate current metadata before each attempt; persist exact outgoing fields.
         prepare_kwargs = {
             "hr_snapshot": job.hr_snapshot or None,
@@ -280,6 +334,7 @@ def _dispatch_locked(job_id):
         else:
             prepare_kwargs["operation"] = job.operation
             prepare_kwargs["sync_options"] = True
+            prepare_kwargs["sync_ownership_source"] = _sync_ownership_source
         fields = prepare_recruitment_delivery(
             snapshot,
             job.hr_snapshot.get("id"),

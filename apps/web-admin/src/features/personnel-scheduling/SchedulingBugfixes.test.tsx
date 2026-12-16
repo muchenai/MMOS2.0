@@ -370,6 +370,22 @@ it('HXFP-114/145/147: 详情展示真实审批时间与含首尾天数，通知�
   expect(await screen.findByText(/通知已补发（累计投递 2 次，未重复触发业务动作）/)).toBeVisible();
 });
 
+it('跨日补发加入日报队列时显示待发送状态', async () => {
+  vi.mocked(schedulingApi.rows).mockResolvedValue({
+    items: [baseRow({
+      key: 'e:99', kind: 'clockin_without_output', status: 'FAILED', notice_id: 55,
+      recipient_name: 'PM甲', actions: ['retry_notice'],
+    })], total: 1, scope_total: 1,
+  });
+  window.history.replaceState(null, '', '/project-people?view=history');
+  render(<ProjectPeoplePage {...pageProps} />);
+  vi.mocked(schedulingApi.retryNotice).mockResolvedValueOnce({
+    notice_id: 55, status: 'PENDING', attempts: 2, error_code: '',
+  });
+  fireEvent.click(await screen.findByRole('button', { name: '补发通知' }));
+  expect(await screen.findByText('已加入下一次异常日报')).toBeVisible();
+});
+
 it('HXFP-035: 取消预计释放弹窗提示保留原项目、原 PM 与已提交申请', () => {
   render(
     <ConfigProvider theme={{ token: { motion: false } }}>

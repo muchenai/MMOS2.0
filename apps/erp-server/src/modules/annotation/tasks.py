@@ -172,5 +172,20 @@ def run_personnel_job_task(operation, subject_id, version):
 
 
 @shared_task(autoretry_for=(OperationalError, InterfaceError), retry_backoff=True, max_retries=3)
-def deliver_personnel_notice_task(notice_id):
-    return services.deliver_personnel_notice(notice_id)
+def deliver_personnel_notice_task(notice_id, attempt=None):
+    return services.deliver_personnel_notice(notice_id, attempt=attempt)
+
+
+@shared_task(autoretry_for=(OperationalError, InterfaceError), retry_backoff=True, max_retries=3)
+def deliver_personnel_digest_task(digest_id, attempt):
+    return services.deliver_personnel_digest(digest_id, attempt=attempt)
+
+
+@shared_task(autoretry_for=(OperationalError, InterfaceError), retry_backoff=True, max_retries=3)
+def sync_project_to_feishu_master_task(project_id):
+    return services.sync_project_to_feishu_master(project_id)
+
+
+@shared_task(autoretry_for=(OperationalError, InterfaceError), retry_backoff=True, max_retries=3)
+def recover_project_feishu_master_syncs_task():
+    return services.recover_project_feishu_master_syncs()

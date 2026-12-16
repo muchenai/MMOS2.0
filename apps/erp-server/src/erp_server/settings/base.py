@@ -595,9 +595,20 @@ FEISHU_RECRUITMENT_WRITE_ENABLED = (
     os.getenv("FEISHU_RECRUITMENT_WRITE_ENABLED", "false").lower() == "true"
 )
 FEISHU_RECRUITMENT_TENANT_KEY = os.getenv("FEISHU_RECRUITMENT_TENANT_KEY", "")
+FEISHU_PROJECT_MASTER_WRITE_ENABLED = (
+    os.getenv("FEISHU_PROJECT_MASTER_WRITE_ENABLED", "false").lower() == "true"
+)
+FEISHU_PROJECT_MASTER_BASE_ID = os.getenv(
+    "FEISHU_PROJECT_MASTER_BASE_ID", "UvQjbxGtSaTvf9sNUppcunlEnyg"
+)
+FEISHU_PROJECT_MASTER_TABLE_ID = os.getenv("FEISHU_PROJECT_MASTER_TABLE_ID", "tbl4JSVcE1olorFI")
 CELERY_BEAT_SCHEDULE["recruitment-maintenance"] = {
     "task": "modules.hr.tasks.maintain_recruitment_requests_task",
     "schedule": 60.0,
+}
+CELERY_BEAT_SCHEDULE["recover-project-feishu-master-syncs"] = {
+    "task": "modules.annotation.tasks.recover_project_feishu_master_syncs_task",
+    "schedule": 300.0,
 }
 
 
