@@ -44,6 +44,19 @@ from .cli_foundation import (
     foundation_cli_write,
     foundation_cli_write_result,
 )
+from .cli_subsidies import (
+    SUBSIDY_READ_IDS,
+    SUBSIDY_READ_SPECS,
+    SUBSIDY_UPLOAD_IDS,
+    SUBSIDY_UPLOAD_SPECS,
+    SUBSIDY_WRITE_IDS,
+    SUBSIDY_WRITE_SPECS,
+    subsidies_cli_read,
+    subsidies_cli_upload,
+    subsidies_cli_upload_result,
+    subsidies_cli_write,
+    subsidies_cli_write_result,
+)
 from .schemas import (
     CostGradeRates,
     CostGradeRateUpdate,
@@ -269,6 +282,9 @@ ALL_SPECS: tuple[OperationSpec, ...] = (
     + ATTENDANCE_FUSION_READ_SPECS
     + ATTENDANCE_FUSION_WRITE_SPECS
     + ATTENDANCE_FUSION_UPLOAD_SPECS
+    + SUBSIDY_READ_SPECS
+    + SUBSIDY_WRITE_SPECS
+    + SUBSIDY_UPLOAD_SPECS
 )
 SPECS_BY_ID = {spec.command_id: spec for spec in ALL_SPECS}
 
@@ -289,6 +305,8 @@ def cli_read(actor, command_id: str, params: dict):
         return foundation_cli_read(actor, command_id, params)
     if command_id in ATTENDANCE_FUSION_READ_IDS:
         return attendance_fusion_cli_read(actor, command_id, params)
+    if command_id in SUBSIDY_READ_IDS:
+        return subsidies_cli_read(actor, command_id, params)
     if command_id == "payroll.cost-grade-rates.list":
         return services.cost_grade_rates(actor, params.get("month"))
     if command_id == "payroll.position-cost.list":
@@ -326,6 +344,8 @@ def cli_upload_command_with_reference(
         return {"archive_id": out["archive_id"]}, out
     if command_id in ATTENDANCE_FUSION_UPLOAD_IDS:
         return attendance_fusion_cli_upload(actor, command_id, params, upload=upload)
+    if command_id in SUBSIDY_UPLOAD_IDS:
+        return subsidies_cli_upload(actor, command_id, params, upload=upload)
     raise ValueError(f"Unknown payroll upload command: {command_id}")
 
 
@@ -337,6 +357,8 @@ def cli_upload_result_from_reference(actor, command_id: str, reference: dict):
         return services.position_cost_import_receipt(actor, archive_id, source=True)
     if command_id in ATTENDANCE_FUSION_UPLOAD_IDS:
         return attendance_fusion_cli_upload_result(actor, command_id, reference)
+    if command_id in SUBSIDY_UPLOAD_IDS:
+        return subsidies_cli_upload_result(actor, command_id, reference)
     raise ValueError(f"Unknown payroll upload lookup: {command_id}")
 
 
@@ -380,6 +402,14 @@ def cli_upload_command_result(actor, command_id: str, idempotency_key: str):
 
         require_payroll_permission(actor, PERM_MANAGE_ATTENDANCE_FUSION)
         return {"status": "NOT_OBSERVED"}
+    if command_id in SUBSIDY_UPLOAD_IDS:
+        from .use_cases.payroll_access import (
+            PERM_MANAGE_SUBSIDY_LEDGERS,
+            require_payroll_permission,
+        )
+
+        require_payroll_permission(actor, PERM_MANAGE_SUBSIDY_LEDGERS)
+        return {"status": "NOT_OBSERVED"}
     raise ValueError(f"Unknown payroll upload lookup: {command_id}")
 
 
@@ -390,6 +420,8 @@ def cli_write(actor, command_id: str, params: dict):
         return foundation_cli_write(actor, command_id, params)
     if command_id in ATTENDANCE_FUSION_WRITE_IDS:
         return attendance_fusion_cli_write(actor, command_id, params)
+    if command_id in SUBSIDY_WRITE_IDS:
+        return subsidies_cli_write(actor, command_id, params)
     if command_id == "payroll.position-cost.changes.retry":
         out = services.retry_position_cost_change_recalculation(actor, params["change_id"])
         return {"change_id": str(params["change_id"]), "snapshot": out}, out
@@ -403,6 +435,8 @@ def cli_write_result(actor, command_id: str, reference: dict):
         return foundation_cli_write_result(actor, command_id, reference)
     if command_id in ATTENDANCE_FUSION_WRITE_IDS:
         return attendance_fusion_cli_write_result(actor, command_id, reference)
+    if command_id in SUBSIDY_WRITE_IDS:
+        return subsidies_cli_write_result(actor, command_id, reference)
     if command_id == "payroll.position-cost.changes.retry":
         services.list_position_cost_changes(actor, offset=0, limit=1)
         return reference["snapshot"]

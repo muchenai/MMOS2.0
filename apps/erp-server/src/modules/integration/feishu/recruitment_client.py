@@ -1,6 +1,7 @@
 """Bounded recruitment Bitable protocol using the isolated HR application."""
 
 import json
+import logging
 import re
 from collections import Counter
 from decimal import Decimal, InvalidOperation
@@ -15,7 +16,13 @@ from .apps import business_app
 from .oauth_client import TENANT_TOKEN_URL, FeishuError
 from .recruitment_fields import FIELDS, LEGACY_TEXT_FIELD_IDS
 
-BASE_ID = "UvQjbxGtSaTvf9sNUppcunlEnyg"
+logger = logging.getLogger(__name__)
+_SECRET_MSG_PATTERN = re.compile(
+    r"(?i)(bearer\s+\S+|(?:access_token|tenant_access_token|token|secret|password)\s*[=:]\s*\S+)"
+)
+
+PRODUCTION_BASE_ID = "UvQjbxGtSaTvf9sNUppcunlEnyg"
+BASE_ID = PRODUCTION_BASE_ID
 TABLE_ID = "tblA0i6k1AJQ6YpX"
 VIEW_ID = "vewXrkjtFH"
 BASE_ID = getattr(settings, "FEISHU_RECRUITMENT_BASE_ID", BASE_ID)
@@ -27,9 +34,37 @@ NUMBER_FIELD_ID = "fldU4ZpYnR"
 HTTP_TIMEOUT_SECONDS = 30
 EMPTY_VALUES = (None, "", [])
 
+# 1.0 招聘表 4 个「引用选项」列的源表/源字段映射（仅向源列补下拉选项，绝不插入假数据行）
+REFERENCE_OPTION_SOURCES = {
+    "fldS5TeF5t": {
+        "source_table_id": "tblqW1ViWlbDVTCv",
+        "source_table_prefix": "岗位信息表",
+        "source_field_name": "部门",
+        "display_table_name": "岗位信息表（责任人：肖顺）",
+    },
+    "fld5jGsFex": {
+        "source_table_id": "tblqW1ViWlbDVTCv",
+        "source_table_prefix": "岗位信息表",
+        "source_field_name": "职位",
+        "display_table_name": "岗位信息表（责任人：肖顺）",
+    },
+    "fld74fnPMf": {
+        "source_table_id": "tblDvKJOstv91rYr",
+        "source_table_prefix": "工作地点主库",
+        "source_field_name": "工作地点",
+        "display_table_name": "工作地点主库",
+    },
+    "fldklnKdsO": {
+        "source_table_id": "tblbFkI1IlhzhrTt",
+        "source_table_prefix": "招聘HR人员账号对照",
+        "source_field_name": "招聘HR",
+        "display_table_name": "招聘HR人员账号对照",
+    },
+}
+
 
 class RecruitmentDeliveryError(Exception):
-    def __init__(self, code, message="", *, unknown=False, record_id=""):
+    def __init__(self, code, message="", *, unknown=False, record_id="", upstream_code=None):
         self.code = code
         self.message = message or {
             "write_disabled": "招聘飞书回写开关未开启",
@@ -59,7 +94,59 @@ class RecruitmentDeliveryError(Exception):
         }.get(code, "招聘飞书回写异常")
         self.unknown = unknown
         self.record_id = record_id
+        self.upstream_code = upstream_code
         super().__init__(self.message)
+
+
+def _sanitize_upstream_msg(raw_msg):
+    """脱敏并截断飞书返回的 msg（最多 160 字符），避免日志/异常夹带控制字符或凭据片段。"""
+    if not isinstance(raw_msg, str):
+        return ""
+    cleaned = re.sub(r"[\r\n\t\x00-\x1f\x7f]+", " ", raw_msg)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    if not cleaned:
+        return ""
+    cleaned = _SECRET_MSG_PATTERN.sub("[REDACTED]", cleaned)
+    return cleaned[:160]
+
+
+def _clean_select_options(existing, missing_names):
+    """构造纯净的飞书单选/多选 options 载荷：仅保留合法键、剔除空名、按 strip().casefold() 去重。"""
+    cleaned_options = []
+    seen_folded = set()
+    for item in existing:
+        if not isinstance(item, dict):
+            continue
+        raw_name = item.get("name")
+        if not isinstance(raw_name, str) or not raw_name.strip():
+            continue
+        folded = raw_name.strip().casefold()
+        if folded in seen_folded:
+            continue
+        seen_folded.add(folded)
+        option = {"name": raw_name}
+        opt_id = item.get("id")
+        if isinstance(opt_id, str) and opt_id.strip():
+            option["id"] = opt_id.strip()
+        opt_color = item.get("color")
+        if type(opt_color) is int and opt_color >= 0:
+            option["color"] = opt_color
+        cleaned_options.append(option)
+
+    added = 0
+    for name in missing_names:
+        if not isinstance(name, str):
+            continue
+        clean_name = name.strip()
+        if not clean_name:
+            continue
+        folded = clean_name.casefold()
+        if folded in seen_folded:
+            continue
+        seen_folded.add(folded)
+        cleaned_options.append({"name": clean_name})
+        added += 1
+    return cleaned_options, added
 
 
 def identifier(value):
@@ -99,8 +186,21 @@ class FeishuRecruitmentClient:
                 if not isinstance(body, dict) or type(body.get("code")) is not int:
                     raise RecruitmentDeliveryError("response_invalid", unknown=writing)
                 if body["code"] != 0:
+                    detail = _sanitize_upstream_msg(body.get("msg"))
+                    logger.warning(
+                        "Feishu recruitment API rejected: method=%s path=%s code=%s msg=%s",
+                        method,
+                        url.split("?", 1)[0],
+                        body["code"],
+                        detail or "-",
+                    )
+                    error_msg = (
+                        f"飞书拒绝招聘回写，错误码 {body['code']}（{detail}）"
+                        if detail
+                        else f"飞书拒绝招聘回写，错误码 {body['code']}"
+                    )
                     raise RecruitmentDeliveryError(
-                        "upstream_rejected", f"飞书拒绝招聘回写，错误码 {body['code']}"
+                        "upstream_rejected", error_msg, upstream_code=body["code"]
                     )
                 if response.status_code != 200:
                     raise RecruitmentDeliveryError("response_invalid", unknown=writing)
@@ -224,12 +324,9 @@ class FeishuRecruitmentClient:
         existing = prop.get("options") if isinstance(prop.get("options"), list) else []
         if not identifier(field_id) or not isinstance(field_name, str) or field_type not in (3, 4):
             raise RecruitmentDeliveryError("metadata_invalid")
-        seen = {item.get("name") for item in existing if isinstance(item, dict)}
-        options = list(existing)
-        for name in missing_names:
-            if name and name not in seen:
-                options.append({"name": name})
-                seen.add(name)
+        cleaned_options, added = _clean_select_options(existing, missing_names)
+        if added == 0:
+            return {**field_meta, "property": {"options": cleaned_options}}
         with httpx.Client(
             timeout=HTTP_TIMEOUT_SECONDS, follow_redirects=False, transport=self.transport
         ) as client:
@@ -243,18 +340,217 @@ class FeishuRecruitmentClient:
                     json={
                         "field_name": field_name,
                         "type": field_type,
-                        "property": {**prop, "options": options},
+                        "property": {"options": cleaned_options},
                     },
                 ).get("data")
             except RecruitmentDeliveryError as exc:
                 raise RecruitmentDeliveryError(
                     "option_sync_failed",
                     f"字段 {field_id} 补齐选项 {'、'.join(missing_names)} 失败：{exc.message}",
+                    upstream_code=exc.upstream_code,
                 ) from None
         updated = data.get("field") if isinstance(data, dict) else None
         if isinstance(updated, dict) and isinstance(updated.get("property"), dict):
             return updated
-        return {**field_meta, "property": {**prop, "options": options}}
+        return {**field_meta, "property": {"options": cleaned_options}}
+
+    def _list_base_tables(self, client, headers, base_id):
+        items, seen, token = [], set(), ""
+        tables_url = f"https://open.feishu.cn/open-apis/bitable/v1/apps/{base_id}/tables"
+        for _ in range(10):
+            params = {"page_size": 100}
+            if token:
+                params["page_token"] = token
+            data = self._json(client, "GET", tables_url, headers=headers, params=params).get("data")
+            if not isinstance(data, dict) or not isinstance(data.get("items"), list):
+                raise RecruitmentDeliveryError("metadata_invalid")
+            items.extend(data["items"])
+            if data.get("has_more") is False:
+                return items
+            token = data.get("page_token")
+            if (
+                data.get("has_more") is not True
+                or not isinstance(token, str)
+                or not token
+                or len(token) > 1024
+                or token in seen
+            ):
+                raise RecruitmentDeliveryError("metadata_invalid")
+            seen.add(token)
+        raise RecruitmentDeliveryError("metadata_limit")
+
+    def _list_table_fields(self, client, headers, base_id, table_id):
+        items, seen, token = [], set(), ""
+        fields_url = (
+            f"https://open.feishu.cn/open-apis/bitable/v1/apps/{base_id}"
+            f"/tables/{quote(table_id, safe='')}/fields"
+        )
+        for _ in range(10):
+            params = {"page_size": 100}
+            if token:
+                params["page_token"] = token
+            data = self._json(client, "GET", fields_url, headers=headers, params=params).get("data")
+            if not isinstance(data, dict) or not isinstance(data.get("items"), list):
+                raise RecruitmentDeliveryError("metadata_invalid")
+            items.extend(data["items"])
+            if data.get("has_more") is False:
+                return items
+            token = data.get("page_token")
+            if (
+                data.get("has_more") is not True
+                or not isinstance(token, str)
+                or not token
+                or len(token) > 1024
+                or token in seen
+            ):
+                raise RecruitmentDeliveryError("metadata_invalid")
+            seen.add(token)
+        raise RecruitmentDeliveryError("metadata_limit")
+
+    @sensitive_variables()
+    def ensure_reference_source_options(self, field_id, missing_names):
+        """对开启「引用选项」的招聘列，仅向同 Base 下源表源字段补齐下拉选项，绝不插入数据行。"""
+        if not getattr(settings, "FEISHU_RECRUITMENT_WRITE_ENABLED", False):
+            raise RecruitmentDeliveryError(
+                "option_mapping_missing",
+                f"字段 {field_id} 缺少既有选项 {'、'.join(missing_names)}",
+            )
+        source_cfg = REFERENCE_OPTION_SOURCES.get(field_id)
+        if not source_cfg:
+            raise RecruitmentDeliveryError(
+                "option_sync_failed",
+                f"字段 {field_id} 未配置引用源表映射，无法自动补齐选项 {'、'.join(missing_names)}",
+            )
+        active_base_id = (getattr(settings, "FEISHU_RECRUITMENT_BASE_ID", "") or BASE_ID).strip()
+        if not identifier(active_base_id):
+            raise RecruitmentDeliveryError("configuration_invalid", "招聘多维表格 Base 配置无效")
+
+        prefix = source_cfg["source_table_prefix"]
+        target_field_name = source_cfg["source_field_name"]
+        display_table_name = source_cfg["display_table_name"]
+
+        with httpx.Client(
+            timeout=HTTP_TIMEOUT_SECONDS, follow_redirects=False, transport=self.transport
+        ) as client:
+            headers = self._headers(client)
+            if active_base_id == PRODUCTION_BASE_ID:
+                source_table_id = source_cfg["source_table_id"]
+                resolved_table_name = display_table_name
+            else:
+                try:
+                    tables = self._list_base_tables(client, headers, active_base_id)
+                except RecruitmentDeliveryError as exc:
+                    raise RecruitmentDeliveryError(
+                        "option_sync_failed",
+                        f"读取引用源表「{display_table_name}」列表失败：{exc.message}",
+                        upstream_code=exc.upstream_code,
+                    ) from None
+                matched_table = next(
+                    (
+                        item
+                        for item in tables
+                        if isinstance(item, dict)
+                        and isinstance(item.get("name"), str)
+                        and item["name"].strip().startswith(prefix)
+                        and identifier(item.get("table_id"))
+                    ),
+                    None,
+                )
+                if not matched_table:
+                    raise RecruitmentDeliveryError(
+                        "option_sync_failed",
+                        f"在当前多维表格中未找到引用源表「{prefix}」"
+                        f"（源列「{target_field_name}」），"
+                        f"无法补齐选项 {'、'.join(missing_names)}",
+                    )
+                source_table_id = matched_table["table_id"]
+                resolved_table_name = matched_table["name"].strip()
+
+            try:
+                source_fields = self._list_table_fields(
+                    client, headers, active_base_id, source_table_id
+                )
+            except RecruitmentDeliveryError as exc:
+                raise RecruitmentDeliveryError(
+                    "option_sync_failed",
+                    f"读取引用源表「{resolved_table_name}」字段「{target_field_name}」失败："
+                    f"{exc.message}",
+                    upstream_code=exc.upstream_code,
+                ) from None
+
+            source_field = next(
+                (
+                    item
+                    for item in source_fields
+                    if isinstance(item, dict) and item.get("field_name") == target_field_name
+                ),
+                None,
+            )
+            source_field_id = source_field.get("field_id") if source_field else None
+            source_field_type = source_field.get("type") if source_field else None
+            if (
+                not source_field
+                or not identifier(source_field_id)
+                or source_field_type
+                not in (
+                    3,
+                    4,
+                )
+            ):
+                raise RecruitmentDeliveryError(
+                    "option_sync_failed",
+                    f"引用源表「{resolved_table_name}」缺少单选/多选列「{target_field_name}」，"
+                    f"无法补齐选项 {'、'.join(missing_names)}",
+                )
+
+            prop = (
+                source_field.get("property")
+                if isinstance(source_field.get("property"), dict)
+                else {}
+            )
+            existing = prop.get("options") if isinstance(prop.get("options"), list) else []
+            cleaned_options, added = _clean_select_options(existing, missing_names)
+            if added == 0:
+                return {
+                    "source_table_id": source_table_id,
+                    "source_table_name": resolved_table_name,
+                    "source_field_id": source_field_id,
+                    "source_field_name": target_field_name,
+                    "added": 0,
+                }
+
+            update_url = (
+                f"https://open.feishu.cn/open-apis/bitable/v1/apps/{active_base_id}"
+                f"/tables/{quote(source_table_id, safe='')}"
+                f"/fields/{quote(source_field_id, safe='')}"
+            )
+            try:
+                self._json(
+                    client,
+                    "PUT",
+                    update_url,
+                    headers=headers,
+                    json={
+                        "field_name": target_field_name,
+                        "type": source_field_type,
+                        "property": {"options": cleaned_options},
+                    },
+                )
+            except RecruitmentDeliveryError as exc:
+                raise RecruitmentDeliveryError(
+                    "option_sync_failed",
+                    f"向引用源表「{resolved_table_name}」字段「{target_field_name}」"
+                    f"补齐选项 {'、'.join(missing_names)} 失败：{exc.message}",
+                    upstream_code=exc.upstream_code,
+                ) from None
+
+        return {
+            "source_table_id": source_table_id,
+            "source_table_name": resolved_table_name,
+            "source_field_id": source_field_id,
+            "source_field_name": target_field_name,
+            "added": added,
+        }
 
     def _list_comments(self, client, headers):
         items, seen, token = [], set(), ""

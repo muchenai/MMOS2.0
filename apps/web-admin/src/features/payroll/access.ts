@@ -39,3 +39,11 @@ export function canViewAttendanceFusion(capabilities: Capabilities | null | unde
 export function canManageAttendanceFusion(capabilities: Capabilities | null | undefined): boolean {
   return hasOp(capabilities, 'payroll.manage_attendance_fusion');
 }
+
+export function canViewSubsidyLedgers(capabilities: Capabilities | null | undefined): boolean {
+  return hasOp(capabilities, 'payroll.view_subsidy_ledgers');
+}
+
+export function canManageSubsidyLedgers(capabilities: Capabilities | null | undefined): boolean {
+  return hasOp(capabilities, 'payroll.manage_subsidy_ledgers');
+}

@@ -652,6 +652,9 @@ def _create(actor, row, customer, at, *, direct=False):
             from .project_startup import mark_project_waiting_start
 
             mark_project_waiting_start(actor, project, quote, "子项目初始报价已确认")
+    from .feishu_project_master_sync import schedule_project_feishu_master_sync
+
+    schedule_project_feishu_master_sync(project.pk)
     event = SubprojectApprovalEvent.objects.create(
         application=row,
         project=project,

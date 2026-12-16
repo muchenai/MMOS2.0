@@ -514,6 +514,15 @@ PROJECT_INCENTIVE_APPROVAL_CODE = (
     os.getenv("PROJECT_INCENTIVE_APPROVAL_CODE", "3F3054C4-7F77-4C43-BA19-7D9C83726514").strip()
     or "3F3054C4-7F77-4C43-BA19-7D9C83726514"
 )
+# 闭环二专项补贴（AK）唯一来源：飞书「专项补贴/奖金申请通道」审批码（支持逗号分隔多审批码）。
+FEISHU_SPECIAL_SUBSIDY_APPROVAL_CODES = [
+    code.strip()
+    for code in os.getenv(
+        "FEISHU_SPECIAL_SUBSIDY_APPROVAL_CODES",
+        "21CE312F-EE90-4F32-9304-477E56D121E8",
+    ).split(",")
+    if code.strip()
+]
 PROJECT_INCENTIVE_SYNC_ENABLED = (
     os.getenv("PROJECT_INCENTIVE_SYNC_ENABLED", "false").lower() == "true"
 )
@@ -586,9 +595,20 @@ FEISHU_RECRUITMENT_WRITE_ENABLED = (
     os.getenv("FEISHU_RECRUITMENT_WRITE_ENABLED", "false").lower() == "true"
 )
 FEISHU_RECRUITMENT_TENANT_KEY = os.getenv("FEISHU_RECRUITMENT_TENANT_KEY", "")
+FEISHU_PROJECT_MASTER_WRITE_ENABLED = (
+    os.getenv("FEISHU_PROJECT_MASTER_WRITE_ENABLED", "false").lower() == "true"
+)
+FEISHU_PROJECT_MASTER_BASE_ID = os.getenv(
+    "FEISHU_PROJECT_MASTER_BASE_ID", "UvQjbxGtSaTvf9sNUppcunlEnyg"
+)
+FEISHU_PROJECT_MASTER_TABLE_ID = os.getenv("FEISHU_PROJECT_MASTER_TABLE_ID", "tbl4JSVcE1olorFI")
 CELERY_BEAT_SCHEDULE["recruitment-maintenance"] = {
     "task": "modules.hr.tasks.maintain_recruitment_requests_task",
     "schedule": 60.0,
+}
+CELERY_BEAT_SCHEDULE["recover-project-feishu-master-syncs"] = {
+    "task": "modules.annotation.tasks.recover_project_feishu_master_syncs_task",
+    "schedule": 300.0,
 }
 
 

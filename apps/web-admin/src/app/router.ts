@@ -33,6 +33,7 @@ export function activeNavigationKey(path: string, groupFinanceApprovals = true):
   if (/^\/finance\/banking(?:\/|$)/.test(path)) return "/finance/banking";
   if (/^\/payroll\/entities(?:\/|$)/.test(path)) return "/payroll/entities";
   if (/^\/payroll\/profiles(?:\/|$)/.test(path)) return "/payroll/profiles";
+  if (/^\/payroll\/subsidies(?:\/|$)/.test(path)) return "/payroll/subsidies";
   if (/^\/payroll\/attendance-fusion(?:\/|$)/.test(path)) return "/payroll/attendance-fusion";
   if (/^\/requirements(?:\/|$)/.test(path)) return "/requirements";
   if (/^\/applications(?:\/|$)/.test(path)) return "/applications";
