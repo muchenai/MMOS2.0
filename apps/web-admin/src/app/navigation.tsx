@@ -2,7 +2,7 @@ import { canViewSettlements } from "../features/part-time-settlements/access";
 import { projectPaymentPath } from "../features/part-time-settlements/paths";
 import { financeAllowed } from "../shared/finance/fieldAccess";
 import type { NavigationItem } from "@mmos/ui";
-import { ApartmentOutlined, AuditOutlined, BankOutlined, CalendarOutlined, CheckSquareOutlined, FileDoneOutlined, FileTextOutlined, FolderOpenOutlined, HomeOutlined, SafetyOutlined, SettingOutlined, SyncOutlined, TeamOutlined, UserOutlined, WalletOutlined } from "@ant-design/icons";
+import { ApartmentOutlined, AuditOutlined, BankOutlined, CalendarOutlined, CheckSquareOutlined, FileDoneOutlined, FileTextOutlined, FolderOpenOutlined, GiftOutlined, HomeOutlined, SafetyOutlined, SettingOutlined, SyncOutlined, TeamOutlined, UserOutlined, WalletOutlined } from "@ant-design/icons";
 import type { Capabilities } from "../features/projects/api";
 import { canViewCustomerSummary, canViewRequirements, hasBusinessAccess } from "../features/projects/permissions";
 import { activeNavigationKey } from "./router";
@@ -19,6 +19,7 @@ import {
   canViewMonthlyTrial,
   canViewPayrollEntities,
   canViewSalaryProfiles,
+  canViewSubsidyLedgers,
 } from '../features/payroll/access';
 
 export interface NavigationContext {
@@ -112,6 +113,7 @@ export function buildNavigation({
   if (canViewPayrollEntities(capabilities)) payrollItems.push({ key: '/payroll/entities', label: '公司发薪主体' });
   if (canViewSalaryProfiles(capabilities)) payrollItems.push({ key: '/payroll/profiles', label: '个人薪资档案' });
   if (canViewMonthlyTrial(capabilities)) payrollItems.push({ key: '/payroll/monthly-trial', label: '月薪试算' });
+  if (canViewSubsidyLedgers(capabilities)) payrollItems.push({ key: '/payroll/subsidies', label: '补贴与稳岗台账' });
   if (canViewAttendanceFusion(capabilities)) payrollItems.push({ key: '/payroll/attendance-fusion', label: '双线考勤预检与融合' });
   if (can("organization.view_departments") || can("organization.view_positions") || can("organization.view_work_locations")) organizationItems.push({ key: "/organization", label: "组织与职位维护" });
   if (can("organization.manage_operating_calendar")) organizationItems.push({ key: "/company-calendar", label: "公司工作日历" });
@@ -162,6 +164,7 @@ const navigationIcons = {
   "/payroll/entities": BankOutlined,
   "/payroll/profiles": WalletOutlined,
   "/payroll/monthly-trial": WalletOutlined,
+  "/payroll/subsidies": GiftOutlined,
   "/payroll/attendance-fusion": CalendarOutlined,
   "/projects": FolderOpenOutlined,
   "/applications": FileDoneOutlined,

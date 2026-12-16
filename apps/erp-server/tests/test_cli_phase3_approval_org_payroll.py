@@ -43,7 +43,7 @@ def test_phase3_registry_coverage_and_security_invariants():
     # 原有目录与单独受限的二期试算读命令均必须被注册。
     assert len(approval_services.cli_operations()) == 36
     assert len(org_services.cli_operations()) == 30
-    assert len(payroll_services.cli_operations()) == 63
+    assert len(payroll_services.cli_operations()) == 87
     assert by_id["payroll.statutory.confirm"]["confirmation_mode"] == "session"
     assert "payroll.monthly-trial.list" in by_id
     assert len(cmds) >= 445
@@ -174,7 +174,7 @@ def test_phase3_reads_and_domain_filtering(client, employee):
     # Domain filtering for approval, organization, payroll
     _, tokens = pair(client, browser)
     read_headers = {"HTTP_AUTHORIZATION": "Bearer " + tokens["access_token"]}
-    for domain, expected in (("approval", 36), ("organization", 30), ("payroll", 63)):
+    for domain, expected in (("approval", 36), ("organization", 30), ("payroll", 87)):
         resp = client.get(f"{ASSISTANT}?domain={domain}", **read_headers)
         assert resp.status_code == 200, (domain, resp.content)
         items = resp.json()["data"]["commands"]

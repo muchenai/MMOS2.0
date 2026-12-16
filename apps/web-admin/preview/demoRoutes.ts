@@ -670,6 +670,14 @@ export function filterPage(data: unknown, url: URL, parameters: Route['parameter
       if (view === 'requests' && !['TRANSFER', 'SECONDMENT'].includes(String(row.kind))) return false;
       if (view === 'cases' && row.kind !== 'CASE') return false;
       if (view === 'history' && !row.arrangement_id) return false;
+      const projectSearch = (q.get('project_search') ?? '').trim().toLowerCase();
+      if (
+        projectSearch &&
+        ![row.project_name, row.project_code].some(
+          value => typeof value === 'string' && value.toLowerCase().includes(projectSearch),
+        )
+      )
+        return false;
     }
     for (const { name } of parameters) {
       const v = q.get(name);

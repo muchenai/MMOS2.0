@@ -461,6 +461,158 @@ __all__ += [
     "sealed_attendance_fusion_for_month",
 ]
 
+# ---------------------------------------------------------------------------
+# MMOS 2.16.0 薪资体系一期 · 闭环二（补贴资格台账与稳岗累计出勤引擎）
+# ---------------------------------------------------------------------------
+
+from .use_cases.retention_engine import (  # noqa: E402
+    export_retention_qualified_csv as export_retention_qualified_csv,
+)
+from .use_cases.retention_engine import (  # noqa: E402
+    get_retention_opening_batch as get_retention_opening_batch,
+)
+from .use_cases.retention_engine import (  # noqa: E402
+    get_retention_sync_audit_replay as get_retention_sync_audit_replay,
+)
+from .use_cases.retention_engine import (  # noqa: E402
+    import_retention_opening_days as import_retention_opening_days,
+)
+from .use_cases.retention_engine import (  # noqa: E402
+    list_retention_tenures as list_retention_tenures,
+)
+from .use_cases.retention_engine import (  # noqa: E402
+    retention_person_detail as retention_person_detail,
+)
+from .use_cases.retention_engine import (  # noqa: E402
+    sync_retention_month as sync_retention_month,
+)
+from .use_cases.subsidy_ledgers import (  # noqa: E402
+    confirm_special_subsidy_monthly_check as confirm_special_subsidy_monthly_check,
+)
+from .use_cases.subsidy_ledgers import (  # noqa: E402
+    export_commute_subsidies_csv as export_commute_subsidies_csv,
+)
+from .use_cases.subsidy_ledgers import (  # noqa: E402
+    export_internship_subsidies_csv as export_internship_subsidies_csv,
+)
+from .use_cases.subsidy_ledgers import (  # noqa: E402
+    export_referral_bonuses_csv as export_referral_bonuses_csv,
+)
+from .use_cases.subsidy_ledgers import (  # noqa: E402
+    export_special_subsidies_csv as export_special_subsidies_csv,
+)
+from .use_cases.subsidy_ledgers import (  # noqa: E402
+    export_training_subsidies_csv as export_training_subsidies_csv,
+)
+from .use_cases.subsidy_ledgers import (  # noqa: E402
+    get_referral_import_batch as get_referral_import_batch,
+)
+from .use_cases.subsidy_ledgers import (  # noqa: E402
+    get_referral_sync_audit_replay as get_referral_sync_audit_replay,
+)
+from .use_cases.subsidy_ledgers import (  # noqa: E402
+    get_special_subsidy_record as get_special_subsidy_record,
+)
+from .use_cases.subsidy_ledgers import (  # noqa: E402
+    get_special_sync_audit_replay as get_special_sync_audit_replay,
+)
+from .use_cases.subsidy_ledgers import (  # noqa: E402
+    get_subsidy_anomaly as get_subsidy_anomaly,
+)
+from .use_cases.subsidy_ledgers import (  # noqa: E402
+    get_subsidy_export_audit_replay as get_subsidy_export_audit_replay,
+)
+from .use_cases.subsidy_ledgers import (  # noqa: E402
+    get_subsidy_policy as get_subsidy_policy,
+)
+from .use_cases.subsidy_ledgers import (  # noqa: E402
+    get_subsidy_push_log as get_subsidy_push_log,
+)
+from .use_cases.subsidy_ledgers import (  # noqa: E402
+    import_referral_bonuses_file as import_referral_bonuses_file,
+)
+from .use_cases.subsidy_ledgers import (  # noqa: E402
+    list_referral_bonuses as list_referral_bonuses,
+)
+from .use_cases.subsidy_ledgers import (  # noqa: E402
+    list_special_subsidies as list_special_subsidies,
+)
+from .use_cases.subsidy_ledgers import (  # noqa: E402
+    list_subsidy_eligibility as list_subsidy_eligibility,
+)
+from .use_cases.subsidy_ledgers import (  # noqa: E402
+    list_subsidy_policies as list_subsidy_policies,
+)
+from .use_cases.subsidy_ledgers import (  # noqa: E402
+    list_training_subsidies_readonly as list_training_subsidies_readonly,
+)
+from .use_cases.subsidy_ledgers import (  # noqa: E402
+    payroll_subsidy_notifications as payroll_subsidy_notifications,
+)
+from .use_cases.subsidy_ledgers import (  # noqa: E402
+    push_subsidy_anomalies as push_subsidy_anomalies,
+)
+from .use_cases.subsidy_ledgers import (  # noqa: E402
+    read_payroll_subsidy_notifications as read_payroll_subsidy_notifications,
+)
+from .use_cases.subsidy_ledgers import (  # noqa: E402
+    resolve_subsidy_anomaly as resolve_subsidy_anomaly,
+)
+from .use_cases.subsidy_ledgers import (  # noqa: E402
+    scan_subsidy_anomalies as scan_subsidy_anomalies,
+)
+from .use_cases.subsidy_ledgers import (  # noqa: E402
+    subsidy_ledgers_overview as subsidy_ledgers_overview,
+)
+from .use_cases.subsidy_ledgers import (  # noqa: E402
+    sync_referral_bonuses_from_hr_master as sync_referral_bonuses_from_hr_master,
+)
+from .use_cases.subsidy_ledgers import (  # noqa: E402
+    sync_special_subsidy_approvals as sync_special_subsidy_approvals,
+)
+from .use_cases.subsidy_ledgers import (  # noqa: E402
+    update_subsidy_policy as update_subsidy_policy,
+)
+
+__all__ += [
+    "subsidy_ledgers_overview",
+    "list_subsidy_policies",
+    "get_subsidy_policy",
+    "update_subsidy_policy",
+    "list_special_subsidies",
+    "get_special_subsidy_record",
+    "sync_special_subsidy_approvals",
+    "get_special_sync_audit_replay",
+    "confirm_special_subsidy_monthly_check",
+    "export_special_subsidies_csv",
+    "list_referral_bonuses",
+    "get_referral_import_batch",
+    "sync_referral_bonuses_from_hr_master",
+    "get_referral_sync_audit_replay",
+    "import_referral_bonuses_file",
+    "export_referral_bonuses_csv",
+    "list_subsidy_eligibility",
+    "export_internship_subsidies_csv",
+    "export_commute_subsidies_csv",
+    "scan_subsidy_anomalies",
+    "push_subsidy_anomalies",
+    "get_subsidy_push_log",
+    "resolve_subsidy_anomaly",
+    "get_subsidy_anomaly",
+    "payroll_subsidy_notifications",
+    "read_payroll_subsidy_notifications",
+    "list_retention_tenures",
+    "retention_person_detail",
+    "import_retention_opening_days",
+    "get_retention_opening_batch",
+    "sync_retention_month",
+    "get_retention_sync_audit_replay",
+    "export_retention_qualified_csv",
+    "list_training_subsidies_readonly",
+    "export_training_subsidies_csv",
+    "get_subsidy_export_audit_replay",
+]
+
 from .cli import (  # noqa: E402
     cli_operations as cli_operations,
 )

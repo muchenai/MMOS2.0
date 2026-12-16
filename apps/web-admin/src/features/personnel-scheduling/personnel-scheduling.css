@@ -128,13 +128,9 @@
   overflow: auto;
   overscroll-behavior: contain;
 }
-.ps-columns,
 .ps-panel {
   flex: 1;
   min-height: 0;
-}
-.ps-columns {
-  grid-template-rows: minmax(0, 1fr);
 }
 .ps-panel,
 .ps-list-card,
@@ -159,8 +155,7 @@
   color: #576d89;
   font-size: 13px;
 }
-.ps-list-card,
-.ps-projects {
+.ps-list-card {
   border: 1px solid #dfe9f6;
   border-radius: 14px;
   background: white;
@@ -170,56 +165,6 @@
 }
 .ps-workspace .ant-tabs-tab + .ant-tabs-tab {
   margin-inline-start: clamp(12px, 2vw, 26px);
-}
-.ps-columns {
-  display: grid;
-  grid-template-columns: minmax(136px, 20%) minmax(0, 1fr);
-  gap: 12px;
-}
-.ps-projects {
-  padding: 12px;
-  align-self: stretch;
-  align-content: start;
-  min-height: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-  display: grid;
-  /* Keep long project lists scrollable without shrinking each button's text. */
-  grid-auto-rows: max-content;
-  gap: 4px;
-}
-.ps-project-heading h3 {
-  font-size: 15px;
-  margin: 2px 0 4px;
-}
-.ps-project-heading p {
-  color: #576d89;
-  font-size: 12px;
-  margin: 0 0 6px;
-}
-.ps-projects .ant-btn {
-  display: block;
-  width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  text-align: left;
-}
-.ps-projects .ps-project-button {
-  height: auto;
-  padding-block: 6px;
-}
-.ps-project-name,
-.ps-project-meta {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.ps-project-name {
-  font-weight: 600;
-}
-.ps-project-meta {
-  font-size: 12px;
-  opacity: 0.85;
 }
 .ps-list-card,
 .ps-list-card .ant-card-body,
@@ -300,23 +245,6 @@
   overflow-wrap: anywhere;
   white-space: normal;
 }
-.ps-drag-handle {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  width: 26px;
-  height: 30px;
-  border-radius: 5px;
-  color: #415c7c;
-  background: #eff5fc;
-  cursor: grab;
-}
-.ps-drag-handle:active {
-  cursor: grabbing;
-}
-.ps-drag-handle > span {
-  pointer-events: none;
-}
 .ps-review-people {
   max-height: 128px;
   overflow: auto;
@@ -329,34 +257,6 @@
 @container (max-width:860px) {
   .ps-summary-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@container (max-width:760px) {
-  .ps-columns {
-    grid-template-columns: minmax(112px, 24%) minmax(0, 1fr);
-  }
-}
-@container (max-width:700px) {
-  .ps-columns {
-    display: flex;
-    flex-direction: column;
-  }
-  .ps-projects {
-    display: flex;
-    flex-wrap: wrap;
-    width: 100%;
-    max-height: 200px;
-    flex: none;
-  }
-  .ps-list-card {
-    flex: 1;
-  }
-  .ps-project-heading {
-    width: 100%;
-  }
-  .ps-projects .ant-btn {
-    width: auto;
-    max-width: 100%;
   }
 }
 @container (max-width:460px) {
@@ -400,8 +300,4 @@
   .ps-summary-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-}
-/* Keep project text inside the button's native drop target. */
-.ps-projects .ant-btn > span {
-  pointer-events: none;
 }

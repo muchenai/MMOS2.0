@@ -313,6 +313,12 @@ MENU_PAGES = (
         entry=(("payroll.view_attendance_fusion",),),
     ),
     MenuPage(
+        "payroll_subsidies",
+        ("薪资管理", "补贴与稳岗台账"),
+        "/payroll/subsidies",
+        entry=(("payroll.view_subsidy_ledgers",),),
+    ),
+    MenuPage(
         "finance_module",
         ("财务", "财务模块入口"),
         None,
@@ -421,6 +427,7 @@ OBJECT_PLACEMENTS = {
     "special_cost_plan": Placement("payroll_profiles", "特殊成本方案"),
     "monthly_salary_trial": Placement("monthly_salary_trial"),
     "attendance_fusion": Placement("payroll_attendance_fusion"),
+    "subsidy_ledger": Placement("payroll_subsidies"),
     "project": Placement("projects"),
     "project_approval": Placement("project_settings", "项目审批"),
     "project_company": Placement("projects", f"{PROJECT_DETAIL} · 基础资料"),

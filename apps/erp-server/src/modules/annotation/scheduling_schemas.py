@@ -96,6 +96,7 @@ class ScheduleRow(Schema):
     employee_no: str
     project_id: int
     project_name: str
+    project_code: str | None = None
     manager_id: int | None
     manager_name: str
     kind: str

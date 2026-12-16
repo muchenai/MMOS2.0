@@ -52,6 +52,7 @@ RESTRICTED_READ_SCOPES = frozenset(
         "payroll:monthly-trial:read",
         "payroll:statutory:read",
         "payroll:attendance-fusion:read",
+        "payroll:subsidies:read",
     }
 )
 

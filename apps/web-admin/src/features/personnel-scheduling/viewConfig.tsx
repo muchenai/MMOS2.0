@@ -98,8 +98,6 @@ export const dateTitles: Record<Exclude<View, 'history'>, string> = {
   rests: '调休 / 提取开始日期',
   cases: '核实期间起始日期',
 };
-/** 全职池拖到目标项目时打开“发起调配”，再选择长期或短期使用。 */
-export const dragActions: Partial<Record<View, string>> = { roster: 'transfer', fulltime: 'pick', intern: 'claim' };
 /** 批量按钮常驻显示所需的项目授权。 */
 export const batchGrants: Partial<Record<View, Record<string, string>>> = {
   roster: { publish: 'release', rest: 'leave', withdraw: 'release' },

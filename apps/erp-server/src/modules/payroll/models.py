@@ -1488,3 +1488,584 @@ class PayrollStatutoryRequest(models.Model):
 
     def __str__(self):
         return f"PayrollStatutoryRequest:{self.pk}:{self.action}"
+
+
+# ---------------------------------------------------------------------------
+# MMOS 2.16.0 薪资体系一期 · 闭环二（补贴资格台账与稳岗累计出勤引擎）
+# ---------------------------------------------------------------------------
+
+
+class PayrollSubsidyPolicyConfig(models.Model):
+    """补贴标准与稳岗门槛配置（见习补贴 AP / 小语种通勤 AL / 稳岗补贴）。"""
+
+    class PolicyKey(models.TextChoices):
+        INTERNSHIP_SUBSIDY = "INTERNSHIP_SUBSIDY", "见习补贴（AP）"
+        COMMUTE_SUBSIDY = "COMMUTE_SUBSIDY", "线下小语种通勤补贴（AL）"
+        RETENTION_SUBSIDY = "RETENTION_SUBSIDY", "稳岗补贴"
+
+    id = models.BigAutoField(primary_key=True)
+    policy_key = models.CharField(max_length=32, choices=PolicyKey.choices, unique=True)
+    monthly_amount = models.DecimalField(max_digits=12, decimal_places=2)
+    threshold_days = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
+    valid_until_month = models.DateField(null=True, blank=True)
+    effective_from_month = models.DateField(null=True, blank=True)
+    note = models.CharField(max_length=500, blank=True, default="")
+    version = models.PositiveIntegerField(default=1)
+    updated_by = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "payroll_subsidy_policy_config"
+        default_permissions = ()
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(monthly_amount__gte=0),
+                name="payroll_sub_pol_amt_nonneg",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(threshold_days__isnull=True) | models.Q(threshold_days__gt=0),
+                name="payroll_sub_pol_thr_pos",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(valid_until_month__isnull=True)
+                | models.Q(valid_until_month__day=1),
+                name="payroll_sub_pol_valid_first",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(effective_from_month__isnull=True)
+                | models.Q(effective_from_month__day=1),
+                name="payroll_sub_pol_eff_first",
+            ),
+        ]
+
+    def __str__(self):
+        return f"PayrollSubsidyPolicyConfig:{self.policy_key}:v{self.version}"
+
+
+class PayrollSubsidyPolicyChangeLog(models.Model):
+    """补贴标准与稳岗门槛调标不可变留痕。"""
+
+    id = models.BigAutoField(primary_key=True)
+    config = models.ForeignKey(
+        PayrollSubsidyPolicyConfig, on_delete=models.PROTECT, related_name="changes"
+    )
+    before_snapshot = models.JSONField(default=dict, blank=True)
+    after_snapshot = models.JSONField(default=dict, blank=True)
+    reason = models.CharField(max_length=500, blank=True, default="")
+    actor = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "payroll_subsidy_policy_change_log"
+        default_permissions = ()
+        indexes = [
+            models.Index(fields=["config", "-created_at"], name="payroll_sub_pol_chg_idx"),
+        ]
+
+    def __str__(self):
+        return f"PayrollSubsidyPolicyChangeLog:{self.config_id}:{self.pk}"
+
+
+class PayrollSpecialSubsidyRecord(models.Model):
+    """专项补贴台账（AK）：唯一来源为飞书「专项补贴/奖金申请通道」审批单据。"""
+
+    class SubsidyKind(models.TextChoices):
+        ONE_TIME = "ONE_TIME", "一次性奖金/补贴"
+        RECURRING = "RECURRING", "周期性（每月）"
+
+    class Status(models.TextChoices):
+        PENDING_EFFECTIVE = "PENDING_EFFECTIVE", "待生效"
+        ACTIVE = "ACTIVE", "发放中"
+        EXPIRED_STOPPED = "EXPIRED_STOPPED", "已到期止付"
+        RESIGNED_STOPPED = "RESIGNED_STOPPED", "离职自动止付"
+        EXCLUDED_DISCONTINUED = "EXCLUDED_DISCONTINUED", "已停发类型排除"
+        REVERTED_VOID = "REVERTED_VOID", "审批已撤销失效"
+        UNMATCHED_PERSON = "UNMATCHED_PERSON", "人员未匹配"
+
+    id = models.BigAutoField(primary_key=True)
+    approval_code = models.CharField(max_length=128)
+    instance_code = models.CharField(max_length=128, db_index=True)
+    serial_number = models.CharField(max_length=128, blank=True, default="")
+    detail_index = models.PositiveIntegerField(default=0)
+    beneficiary_index = models.PositiveIntegerField(default=0)
+    feishu_status = models.CharField(max_length=24, default="APPROVED")
+    application_type = models.CharField(max_length=64, blank=True, default="")
+    subsidy_kind = models.CharField(
+        max_length=24, choices=SubsidyKind.choices, default=SubsidyKind.ONE_TIME
+    )
+    person = models.ForeignKey(
+        "hr.Person",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="payroll_special_subsidies",
+    )
+    employee_no_snapshot = models.CharField(max_length=64, blank=True, default="")
+    person_name_snapshot = models.CharField(max_length=128, blank=True, default="")
+    beneficiary_open_id = models.CharField(max_length=128, blank=True, default="")
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    first_payout_month = models.DateField(null=True, blank=True)
+    last_payout_month = models.DateField(null=True, blank=True)
+    reason = models.TextField(blank=True, default="")
+    remark = models.CharField(max_length=500, blank=True, default="")
+    attachments_json = models.JSONField(default=list, blank=True)
+    status = models.CharField(
+        max_length=32, choices=Status.choices, default=Status.ACTIVE, db_index=True
+    )
+    status_note = models.CharField(max_length=500, blank=True, default="")
+    approved_at = models.DateTimeField(null=True, blank=True)
+    synced_at = models.DateTimeField(auto_now=True)
+    version = models.PositiveIntegerField(default=1)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "payroll_special_subsidy_record"
+        default_permissions = ()
+        permissions = [
+            ("view_subsidy_ledgers", "查看补贴资格台账与稳岗累计"),
+            ("manage_subsidy_ledgers", "维护补贴台账、导入与稳岗核算"),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["instance_code", "detail_index", "beneficiary_index"],
+                name="payroll_spec_sub_inst_row_uq",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(amount__gt=0),
+                name="payroll_spec_sub_amt_pos",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(first_payout_month__isnull=True)
+                | models.Q(first_payout_month__day=1),
+                name="payroll_spec_sub_first_m_day1",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(last_payout_month__isnull=True)
+                | models.Q(last_payout_month__day=1),
+                name="payroll_spec_sub_last_m_day1",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["status", "first_payout_month"], name="payroll_spec_sub_st_m_idx"),
+            models.Index(fields=["person", "status"], name="payroll_spec_sub_per_st_idx"),
+        ]
+
+    def __str__(self):
+        return (
+            f"PayrollSpecialSubsidyRecord:{self.instance_code}:"
+            f"{self.detail_index}:{self.beneficiary_index}"
+        )
+
+
+class PayrollSpecialSubsidyMonthlyCheck(models.Model):
+    """周期性专项补贴按月「本月是否领取」确认记录。"""
+
+    id = models.BigAutoField(primary_key=True)
+    record = models.ForeignKey(
+        PayrollSpecialSubsidyRecord, on_delete=models.CASCADE, related_name="monthly_checks"
+    )
+    month = models.DateField()
+    eligible_to_receive = models.BooleanField(default=True)
+    note = models.CharField(max_length=500, blank=True, default="")
+    confirmed_by = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "payroll_special_subsidy_monthly_check"
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(
+                fields=["record", "month"], name="payroll_spec_sub_chk_rec_m_uq"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(month__day=1), name="payroll_spec_sub_chk_m_day1"
+            ),
+        ]
+
+    def __str__(self):
+        return f"PayrollSpecialSubsidyMonthlyCheck:{self.record_id}:{self.month:%Y-%m}"
+
+
+class PayrollReferralBonusImportBatch(models.Model):
+    """内推奖励招聘底表批量导入批次记录（错误行整批阻断）。"""
+
+    class Status(models.TextChoices):
+        SUCCEEDED = "SUCCEEDED", "导入成功"
+        BLOCKED_ERRORS = "BLOCKED_ERRORS", "存在校验异常已整批阻断"
+
+    id = models.BigAutoField(primary_key=True)
+    month = models.DateField()
+    filename = models.CharField(max_length=255, blank=True, default="")
+    file_sha256 = models.CharField(max_length=64, blank=True, default="")
+    row_count = models.PositiveIntegerField(default=0)
+    imported_count = models.PositiveIntegerField(default=0)
+    skipped_duplicate_count = models.PositiveIntegerField(default=0)
+    error_count = models.PositiveIntegerField(default=0)
+    status = models.CharField(max_length=24, choices=Status.choices, default=Status.SUCCEEDED)
+    errors_json = models.JSONField(default=list, blank=True)
+    note = models.CharField(max_length=500, blank=True, default="")
+    actor = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "payroll_referral_bonus_import_batch"
+        default_permissions = ()
+        constraints = [
+            models.CheckConstraint(condition=models.Q(month__day=1), name="payroll_ref_imp_m_day1"),
+        ]
+        indexes = [
+            models.Index(fields=["month", "-created_at"], name="payroll_ref_imp_m_idx"),
+        ]
+
+    def __str__(self):
+        return f"PayrollReferralBonusImportBatch:{self.month:%Y-%m}:{self.pk}"
+
+
+class PayrollReferralBonusRecord(models.Model):
+    """内推奖励独立子台账（与专项补贴 AK 彻底隔离）。"""
+
+    class SourceKind(models.TextChoices):
+        HR_MASTER_SYNC = "HR_MASTER_SYNC", "人员主库同步"
+        EXCEL_IMPORT = "EXCEL_IMPORT", "招聘底表导入"
+        MANUAL = "MANUAL", "手工登记"
+
+    id = models.BigAutoField(primary_key=True)
+    source_kind = models.CharField(
+        max_length=24, choices=SourceKind.choices, default=SourceKind.EXCEL_IMPORT
+    )
+    import_batch = models.ForeignKey(
+        PayrollReferralBonusImportBatch,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="records",
+    )
+    person = models.ForeignKey(
+        "hr.Person", on_delete=models.PROTECT, related_name="payroll_referral_bonuses"
+    )
+    employee_no_snapshot = models.CharField(max_length=64, blank=True, default="")
+    person_name_snapshot = models.CharField(max_length=128, blank=True, default="")
+    payout_month = models.DateField()
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    source_key = models.CharField(max_length=128, blank=True, default="")
+    dedup_key = models.CharField(max_length=64, unique=True)
+    note = models.CharField(max_length=500, blank=True, default="")
+    created_by = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "payroll_referral_bonus_record"
+        default_permissions = ()
+        constraints = [
+            models.CheckConstraint(condition=models.Q(amount__gt=0), name="payroll_ref_amt_pos"),
+            models.CheckConstraint(
+                condition=models.Q(payout_month__day=1), name="payroll_ref_payout_m_day1"
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["payout_month", "person"], name="payroll_ref_m_per_idx"),
+        ]
+
+    def __str__(self):
+        return f"PayrollReferralBonusRecord:{self.person_id}:{self.payout_month:%Y-%m}:{self.pk}"
+
+
+class PayrollSubsidyAnomaly(models.Model):
+    """补贴资格校验异常（如岗位含线下/小语种线下但工作地点为线上矛盾）。"""
+
+    class AnomalyKind(models.TextChoices):
+        COMMUTE_LOCATION_CONFLICT = "COMMUTE_LOCATION_CONFLICT", "小语种线下岗位与工作地点矛盾"
+        OFFLINE_LOCATION_CONFLICT = "OFFLINE_LOCATION_CONFLICT", "线下岗位与工作地点矛盾"
+        ONLINE_LOCATION_CONFLICT = "ONLINE_LOCATION_CONFLICT", "线上岗位与线下工作地点矛盾"
+        SPECIAL_SUBSIDY_UNMATCHED = "SPECIAL_SUBSIDY_UNMATCHED", "专项补贴受益人未匹配主库"
+
+    id = models.BigAutoField(primary_key=True)
+    month = models.DateField()
+    anomaly_kind = models.CharField(max_length=32, choices=AnomalyKind.choices, db_index=True)
+    person = models.ForeignKey(
+        "hr.Person", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    employee_no = models.CharField(max_length=64, blank=True, default="")
+    person_name = models.CharField(max_length=128, blank=True, default="")
+    position_name = models.CharField(max_length=128, blank=True, default="")
+    work_location_name = models.CharField(max_length=128, blank=True, default="")
+    summary = models.CharField(max_length=500)
+    details = models.JSONField(default=dict, blank=True)
+    dedup_key = models.CharField(max_length=128)
+    is_resolved = models.BooleanField(default=False)
+    resolved_note = models.CharField(max_length=500, blank=True, default="")
+    resolved_by = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "payroll_subsidy_anomaly"
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(
+                fields=["month", "dedup_key"], name="payroll_sub_anom_m_key_uq"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(month__day=1), name="payroll_sub_anom_m_day1"
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["month", "is_resolved"], name="payroll_sub_anom_m_res_idx"),
+        ]
+
+    def __str__(self):
+        return f"PayrollSubsidyAnomaly:{self.anomaly_kind}:{self.pk}"
+
+
+class PayrollSubsidyPushLog(models.Model):
+    """补贴资格矛盾异常推送记录。"""
+
+    class Status(models.TextChoices):
+        SENT = "SENT", "已推送"
+        FAILED = "FAILED", "推送失败"
+        NO_RECIPIENTS = "NO_RECIPIENTS", "未找到目标角色人员"
+
+    id = models.BigAutoField(primary_key=True)
+    month = models.DateField()
+    target_role_name = models.CharField(max_length=128, default="人事运营与薪酬部负责人")
+    recipient_count = models.PositiveIntegerField(default=0)
+    anomaly_count = models.PositiveIntegerField(default=0)
+    status = models.CharField(max_length=24, choices=Status.choices)
+    recipients_snapshot = models.JSONField(default=list, blank=True)
+    failure_reason = models.CharField(max_length=500, blank=True, default="")
+    actor = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "payroll_subsidy_push_log"
+        default_permissions = ()
+        constraints = [
+            models.CheckConstraint(condition=models.Q(month__day=1), name="payroll_sub_push_m_d1"),
+        ]
+        indexes = [
+            models.Index(fields=["month", "-created_at"], name="payroll_sub_push_m_idx"),
+        ]
+
+    def __str__(self):
+        return f"PayrollSubsidyPushLog:{self.month:%Y-%m}:{self.status}:{self.pk}"
+
+
+class PayrollSubsidyNotice(models.Model):
+    """站内通知中心可查可已读的补贴资格矛盾预警明细。"""
+
+    id = models.BigAutoField(primary_key=True)
+    push_log = models.ForeignKey(
+        PayrollSubsidyPushLog, on_delete=models.CASCADE, related_name="notices"
+    )
+    recipient = models.ForeignKey(
+        "iam.User", on_delete=models.PROTECT, related_name="payroll_subsidy_notices"
+    )
+    title = models.CharField(max_length=200)
+    reason = models.CharField(max_length=500, blank=True, default="")
+    severity = models.CharField(max_length=16, default="warning")
+    target_url = models.CharField(max_length=255, blank=True, default="")
+    read_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "payroll_subsidy_notice"
+        default_permissions = ()
+        indexes = [
+            models.Index(
+                fields=["recipient", "read_at", "-created_at"],
+                name="payroll_sub_notice_recip_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return f"PayrollSubsidyNotice:{self.recipient_id}:{self.pk}"
+
+
+class PayrollRetentionOpeningImportBatch(models.Model):
+    """稳岗补贴期初历史累计出勤天数批量导入批次。"""
+
+    class Status(models.TextChoices):
+        SUCCEEDED = "SUCCEEDED", "导入成功"
+        BLOCKED_ERRORS = "BLOCKED_ERRORS", "存在校验异常已整批阻断"
+
+    id = models.BigAutoField(primary_key=True)
+    cutoff_month = models.DateField()
+    filename = models.CharField(max_length=255, blank=True, default="")
+    file_sha256 = models.CharField(max_length=64, blank=True, default="")
+    row_count = models.PositiveIntegerField(default=0)
+    imported_count = models.PositiveIntegerField(default=0)
+    error_count = models.PositiveIntegerField(default=0)
+    status = models.CharField(max_length=24, choices=Status.choices, default=Status.SUCCEEDED)
+    errors_json = models.JSONField(default=list, blank=True)
+    note = models.CharField(max_length=500, blank=True, default="")
+    actor = models.ForeignKey(
+        "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "payroll_retention_opening_import_batch"
+        default_permissions = ()
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(cutoff_month__day=1), name="payroll_ret_open_cut_day1"
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["-created_at"], name="payroll_ret_open_at_idx"),
+        ]
+
+    def __str__(self):
+        return f"PayrollRetentionOpeningImportBatch:{self.cutoff_month:%Y-%m}:{self.pk}"
+
+
+class PayrollRetentionTenure(models.Model):
+    """日薪制实习生稳岗 50 天累计出勤任职段（支持转全职当月取消与离职再入职清零重算）。"""
+
+    class Status(models.TextChoices):
+        ACCUMULATING = "ACCUMULATING", "累计中"
+        QUALIFIED_PENDING_NEXT_MONTH = "QUALIFIED_PENDING_NEXT_MONTH", "当月达标待次月入档"
+        ACTIVE_IN_PROFILE = "ACTIVE_IN_PROFILE", "档案生效中"
+        CANCELLED_CONVERSION = "CANCELLED_CONVERSION", "转全职当月取消"
+        RESIGNED_RESET = "RESIGNED_RESET", "离职清零归档"
+
+    id = models.BigAutoField(primary_key=True)
+    person = models.ForeignKey(
+        "hr.Person", on_delete=models.PROTECT, related_name="payroll_retention_tenures"
+    )
+    tenure_seq = models.PositiveIntegerField(default=1)
+    status = models.CharField(
+        max_length=32, choices=Status.choices, default=Status.ACCUMULATING, db_index=True
+    )
+    is_current = models.BooleanField(default=True)
+    opening_days = models.DecimalField(max_digits=10, decimal_places=4, default=Decimal("0.0000"))
+    opening_cutoff_month = models.DateField(null=True, blank=True)
+    opening_import_batch = models.ForeignKey(
+        PayrollRetentionOpeningImportBatch,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="tenures",
+    )
+    cumulative_days = models.DecimalField(
+        max_digits=10, decimal_places=4, default=Decimal("0.0000")
+    )
+    threshold_days_snapshot = models.DecimalField(
+        max_digits=8, decimal_places=2, default=Decimal("50.00")
+    )
+    monthly_standard_amount = models.DecimalField(
+        max_digits=10, decimal_places=2, default=Decimal("500.00")
+    )
+    qualified_month = models.DateField(null=True, blank=True)
+    effective_month = models.DateField(null=True, blank=True)
+    synced_to_profile_at = models.DateTimeField(null=True, blank=True)
+    terminated_month = models.DateField(null=True, blank=True)
+    termination_reason = models.CharField(max_length=500, blank=True, default="")
+    hire_date_snapshot = models.DateField(null=True, blank=True)
+    version = models.PositiveIntegerField(default=1)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "payroll_retention_tenure"
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(
+                fields=["person", "tenure_seq"], name="payroll_ret_tenure_seq_uq"
+            ),
+            models.UniqueConstraint(
+                fields=["person"],
+                condition=models.Q(is_current=True),
+                name="payroll_ret_one_current_uq",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(opening_days__gte=0, cumulative_days__gte=0),
+                name="payroll_ret_days_nonneg",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(qualified_month__isnull=True) | models.Q(qualified_month__day=1),
+                name="payroll_ret_qual_m_day1",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(effective_month__isnull=True) | models.Q(effective_month__day=1),
+                name="payroll_ret_eff_m_day1",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(terminated_month__isnull=True)
+                | models.Q(terminated_month__day=1),
+                name="payroll_ret_term_m_day1",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["is_current", "status"], name="payroll_ret_cur_st_idx"),
+            models.Index(fields=["effective_month", "status"], name="payroll_ret_eff_st_idx"),
+        ]
+
+    def __str__(self):
+        return f"PayrollRetentionTenure:{self.person_id}:#{self.tenure_seq}:{self.status}"
+
+
+class PayrollRetentionMonthlyLog(models.Model):
+    """稳岗补贴按月累计出勤来源明细（支持按月下钻追溯，幂等防重复累加）。"""
+
+    class SourceKind(models.TextChoices):
+        OPENING_IMPORT = "OPENING_IMPORT", "期初历史累计导入"
+        SEALED_FUSION = "SEALED_FUSION", "闭环三已封口融合底表"
+
+    id = models.BigAutoField(primary_key=True)
+    tenure = models.ForeignKey(
+        PayrollRetentionTenure, on_delete=models.CASCADE, related_name="monthly_logs"
+    )
+    month = models.DateField()
+    source_kind = models.CharField(
+        max_length=24, choices=SourceKind.choices, default=SourceKind.SEALED_FUSION
+    )
+    salary_line = models.CharField(max_length=24, blank=True, default="")
+    monthly_days = models.DecimalField(max_digits=10, decimal_places=4, default=Decimal("0.0000"))
+    cumulative_before = models.DecimalField(
+        max_digits=10, decimal_places=4, default=Decimal("0.0000")
+    )
+    cumulative_after = models.DecimalField(
+        max_digits=10, decimal_places=4, default=Decimal("0.0000")
+    )
+    triggered_qualified = models.BooleanField(default=False)
+    note = models.CharField(max_length=500, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "payroll_retention_monthly_log"
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenure", "month", "source_kind"], name="payroll_ret_log_t_m_s_uq"
+            ),
+            models.CheckConstraint(condition=models.Q(month__day=1), name="payroll_ret_log_m_day1"),
+            models.CheckConstraint(
+                condition=models.Q(monthly_days__gte=0), name="payroll_ret_log_days_nonneg"
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["tenure", "month"], name="payroll_ret_log_t_m_idx"),
+        ]
+
+    def __str__(self):
+        return f"PayrollRetentionMonthlyLog:{self.tenure_id}:{self.month:%Y-%m}"

@@ -72556,6 +72556,12 @@
             "default": null,
             "title": "Project Id"
           },
+          "project_search": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Project Search",
+            "type": "string"
+          },
           "relation": {
             "default": "",
             "maxLength": 64,
@@ -73336,6 +73342,18 @@
                   }
                 ],
                 "title": "Person Id"
+              },
+              "project_code": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Project Code"
               },
               "project_id": {
                 "title": "Project Id",
@@ -206141,6 +206159,4810 @@
       "audit_action": "cli_command",
       "availability": "available",
       "cli_path": [
+        "payroll",
+        "subsidies",
+        "overview"
+      ],
+      "command_id": "payroll.subsidies.overview",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "GET /api/v1/payroll/subsidies/overview",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "SubsidyMonthQuery",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "can_manage": {
+            "title": "Can Manage",
+            "type": "boolean"
+          },
+          "commute_eligible_count": {
+            "title": "Commute Eligible Count",
+            "type": "integer"
+          },
+          "commute_monthly_standard": {
+            "title": "Commute Monthly Standard",
+            "type": "string"
+          },
+          "configured_approval_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Configured Approval Codes",
+            "type": "array"
+          },
+          "internship_active_count": {
+            "title": "Internship Active Count",
+            "type": "integer"
+          },
+          "internship_monthly_standard": {
+            "title": "Internship Monthly Standard",
+            "type": "string"
+          },
+          "internship_valid_until_month": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Internship Valid Until Month"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "open_anomaly_count": {
+            "title": "Open Anomaly Count",
+            "type": "integer"
+          },
+          "referral_amount": {
+            "title": "Referral Amount",
+            "type": "string"
+          },
+          "referral_count": {
+            "title": "Referral Count",
+            "type": "integer"
+          },
+          "retention_accumulating_count": {
+            "title": "Retention Accumulating Count",
+            "type": "integer"
+          },
+          "retention_active_for_month_count": {
+            "title": "Retention Active For Month Count",
+            "type": "integer"
+          },
+          "retention_monthly_standard": {
+            "title": "Retention Monthly Standard",
+            "type": "string"
+          },
+          "retention_qualified_pending_count": {
+            "title": "Retention Qualified Pending Count",
+            "type": "integer"
+          },
+          "retention_threshold_days": {
+            "title": "Retention Threshold Days",
+            "type": "string"
+          },
+          "special_active_amount": {
+            "title": "Special Active Amount",
+            "type": "string"
+          },
+          "special_active_count": {
+            "title": "Special Active Count",
+            "type": "integer"
+          },
+          "special_excluded_count": {
+            "title": "Special Excluded Count",
+            "type": "integer"
+          },
+          "special_unmatched_count": {
+            "title": "Special Unmatched Count",
+            "type": "integer"
+          },
+          "training_payable_amount": {
+            "title": "Training Payable Amount",
+            "type": "string"
+          },
+          "training_payable_count": {
+            "title": "Training Payable Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "configured_approval_codes",
+          "special_active_count",
+          "special_active_amount",
+          "special_excluded_count",
+          "special_unmatched_count",
+          "referral_count",
+          "referral_amount",
+          "internship_active_count",
+          "internship_monthly_standard",
+          "commute_eligible_count",
+          "commute_monthly_standard",
+          "open_anomaly_count",
+          "retention_accumulating_count",
+          "retention_qualified_pending_count",
+          "retention_active_for_month_count",
+          "retention_threshold_days",
+          "retention_monthly_standard",
+          "training_payable_count",
+          "training_payable_amount",
+          "can_manage"
+        ],
+        "title": "SubsidyOverviewOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "payroll:subsidies:read",
+      "title_zh": "补贴资格台账与稳岗累计总览"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "subsidies",
+        "policies",
+        "list"
+      ],
+      "command_id": "payroll.subsidies.policies.list",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "GET /api/v1/payroll/subsidies/policies",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "title": "EmptyQueryInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "SubsidyPolicyChangeOut": {
+            "properties": {
+              "actor_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Actor Name"
+              },
+              "after_snapshot": {
+                "additionalProperties": true,
+                "title": "After Snapshot",
+                "type": "object"
+              },
+              "before_snapshot": {
+                "additionalProperties": true,
+                "title": "Before Snapshot",
+                "type": "object"
+              },
+              "created_at": {
+                "title": "Created At",
+                "type": "string"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "policy_key": {
+                "title": "Policy Key",
+                "type": "string"
+              },
+              "policy_label": {
+                "title": "Policy Label",
+                "type": "string"
+              },
+              "reason": {
+                "default": "",
+                "title": "Reason",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "policy_key",
+              "policy_label",
+              "before_snapshot",
+              "after_snapshot",
+              "created_at"
+            ],
+            "title": "SubsidyPolicyChangeOut",
+            "type": "object"
+          },
+          "SubsidyPolicyOut": {
+            "properties": {
+              "effective_from_month": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Effective From Month"
+              },
+              "monthly_amount": {
+                "title": "Monthly Amount",
+                "type": "string"
+              },
+              "note": {
+                "default": "",
+                "title": "Note",
+                "type": "string"
+              },
+              "policy_key": {
+                "title": "Policy Key",
+                "type": "string"
+              },
+              "policy_label": {
+                "title": "Policy Label",
+                "type": "string"
+              },
+              "threshold_days": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Threshold Days"
+              },
+              "updated_at": {
+                "title": "Updated At",
+                "type": "string"
+              },
+              "updated_by_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Updated By Name"
+              },
+              "valid_until_month": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Valid Until Month"
+              },
+              "version": {
+                "title": "Version",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "policy_key",
+              "policy_label",
+              "monthly_amount",
+              "version",
+              "updated_at"
+            ],
+            "title": "SubsidyPolicyOut",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/$defs/SubsidyPolicyChangeOut"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/$defs/SubsidyPolicyOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "changes"
+        ],
+        "title": "SubsidyPoliciesOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "payroll:subsidies:read",
+      "title_zh": "补贴标准与稳岗门槛配置查询"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "subsidies",
+        "special",
+        "list"
+      ],
+      "command_id": "payroll.subsidies.special.list",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "GET /api/v1/payroll/subsidies/special",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "keyword": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Keyword",
+            "type": "string"
+          },
+          "month": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{4}-[0-9]{2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Month"
+          },
+          "status": {
+            "default": "",
+            "maxLength": 32,
+            "title": "Status",
+            "type": "string"
+          },
+          "subsidy_kind": {
+            "default": "",
+            "maxLength": 24,
+            "title": "Subsidy Kind",
+            "type": "string"
+          }
+        },
+        "title": "SpecialSubsidyQuery",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "SpecialSubsidyRecordOut": {
+            "properties": {
+              "amount": {
+                "title": "Amount",
+                "type": "string"
+              },
+              "application_type": {
+                "title": "Application Type",
+                "type": "string"
+              },
+              "approval_code": {
+                "title": "Approval Code",
+                "type": "string"
+              },
+              "approved_at": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Approved At"
+              },
+              "attachments": {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "title": "Attachments",
+                "type": "array"
+              },
+              "beneficiary_index": {
+                "title": "Beneficiary Index",
+                "type": "integer"
+              },
+              "beneficiary_open_id": {
+                "title": "Beneficiary Open Id",
+                "type": "string"
+              },
+              "detail_index": {
+                "title": "Detail Index",
+                "type": "integer"
+              },
+              "employee_no": {
+                "title": "Employee No",
+                "type": "string"
+              },
+              "employment_status": {
+                "title": "Employment Status",
+                "type": "string"
+              },
+              "employment_status_label": {
+                "title": "Employment Status Label",
+                "type": "string"
+              },
+              "feishu_status": {
+                "title": "Feishu Status",
+                "type": "string"
+              },
+              "feishu_status_label": {
+                "title": "Feishu Status Label",
+                "type": "string"
+              },
+              "first_payout_month": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "First Payout Month"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "instance_code": {
+                "title": "Instance Code",
+                "type": "string"
+              },
+              "last_payout_month": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Last Payout Month"
+              },
+              "month_check_note": {
+                "default": "",
+                "title": "Month Check Note",
+                "type": "string"
+              },
+              "month_checked_by": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Month Checked By"
+              },
+              "month_eligible_to_receive": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Month Eligible To Receive"
+              },
+              "person_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Person Id"
+              },
+              "person_name": {
+                "title": "Person Name",
+                "type": "string"
+              },
+              "reason": {
+                "title": "Reason",
+                "type": "string"
+              },
+              "remark": {
+                "title": "Remark",
+                "type": "string"
+              },
+              "serial_number": {
+                "title": "Serial Number",
+                "type": "string"
+              },
+              "status": {
+                "title": "Status",
+                "type": "string"
+              },
+              "status_label": {
+                "title": "Status Label",
+                "type": "string"
+              },
+              "status_note": {
+                "title": "Status Note",
+                "type": "string"
+              },
+              "subsidy_kind": {
+                "title": "Subsidy Kind",
+                "type": "string"
+              },
+              "subsidy_kind_label": {
+                "title": "Subsidy Kind Label",
+                "type": "string"
+              },
+              "synced_at": {
+                "title": "Synced At",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "approval_code",
+              "instance_code",
+              "serial_number",
+              "detail_index",
+              "beneficiary_index",
+              "feishu_status",
+              "feishu_status_label",
+              "application_type",
+              "subsidy_kind",
+              "subsidy_kind_label",
+              "employee_no",
+              "person_name",
+              "employment_status",
+              "employment_status_label",
+              "beneficiary_open_id",
+              "amount",
+              "reason",
+              "remark",
+              "attachments",
+              "status",
+              "status_label",
+              "status_note",
+              "synced_at"
+            ],
+            "title": "SpecialSubsidyRecordOut",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "active_amount": {
+            "title": "Active Amount",
+            "type": "string"
+          },
+          "active_count": {
+            "title": "Active Count",
+            "type": "integer"
+          },
+          "configured_approval_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Configured Approval Codes",
+            "type": "array"
+          },
+          "excluded_count": {
+            "title": "Excluded Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/$defs/SpecialSubsidyRecordOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "month": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Month"
+          },
+          "total_count": {
+            "title": "Total Count",
+            "type": "integer"
+          },
+          "unmatched_count": {
+            "title": "Unmatched Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "configured_approval_codes",
+          "total_count",
+          "active_count",
+          "active_amount",
+          "excluded_count",
+          "unmatched_count",
+          "items"
+        ],
+        "title": "SpecialSubsidyListOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "payroll:subsidies:read",
+      "title_zh": "专项补贴台账（AK）查询"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "subsidies",
+        "referrals",
+        "list"
+      ],
+      "command_id": "payroll.subsidies.referrals.list",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "GET /api/v1/payroll/subsidies/referrals",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "keyword": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Keyword",
+            "type": "string"
+          },
+          "month": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{4}-[0-9]{2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Month"
+          }
+        },
+        "title": "ReferralBonusQuery",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "ReferralBonusImportBatchOut": {
+            "properties": {
+              "actor_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Actor Name"
+              },
+              "created_at": {
+                "title": "Created At",
+                "type": "string"
+              },
+              "error_count": {
+                "title": "Error Count",
+                "type": "integer"
+              },
+              "errors": {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "title": "Errors",
+                "type": "array"
+              },
+              "file_sha256": {
+                "title": "File Sha256",
+                "type": "string"
+              },
+              "filename": {
+                "title": "Filename",
+                "type": "string"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "imported_count": {
+                "title": "Imported Count",
+                "type": "integer"
+              },
+              "month": {
+                "title": "Month",
+                "type": "string"
+              },
+              "note": {
+                "title": "Note",
+                "type": "string"
+              },
+              "row_count": {
+                "title": "Row Count",
+                "type": "integer"
+              },
+              "skipped_duplicate_count": {
+                "title": "Skipped Duplicate Count",
+                "type": "integer"
+              },
+              "status": {
+                "title": "Status",
+                "type": "string"
+              },
+              "status_label": {
+                "title": "Status Label",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "month",
+              "filename",
+              "file_sha256",
+              "row_count",
+              "imported_count",
+              "skipped_duplicate_count",
+              "error_count",
+              "status",
+              "status_label",
+              "errors",
+              "note",
+              "created_at"
+            ],
+            "title": "ReferralBonusImportBatchOut",
+            "type": "object"
+          },
+          "ReferralBonusRecordOut": {
+            "properties": {
+              "amount": {
+                "title": "Amount",
+                "type": "string"
+              },
+              "created_at": {
+                "title": "Created At",
+                "type": "string"
+              },
+              "created_by_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Created By Name"
+              },
+              "employee_no": {
+                "title": "Employee No",
+                "type": "string"
+              },
+              "employment_status": {
+                "title": "Employment Status",
+                "type": "string"
+              },
+              "employment_status_label": {
+                "title": "Employment Status Label",
+                "type": "string"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "import_batch_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Import Batch Id"
+              },
+              "note": {
+                "title": "Note",
+                "type": "string"
+              },
+              "payout_month": {
+                "title": "Payout Month",
+                "type": "string"
+              },
+              "person_id": {
+                "title": "Person Id",
+                "type": "integer"
+              },
+              "person_name": {
+                "title": "Person Name",
+                "type": "string"
+              },
+              "source_key": {
+                "title": "Source Key",
+                "type": "string"
+              },
+              "source_kind": {
+                "title": "Source Kind",
+                "type": "string"
+              },
+              "source_kind_label": {
+                "title": "Source Kind Label",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "source_kind",
+              "source_kind_label",
+              "person_id",
+              "employee_no",
+              "person_name",
+              "employment_status",
+              "employment_status_label",
+              "payout_month",
+              "amount",
+              "source_key",
+              "note",
+              "created_at"
+            ],
+            "title": "ReferralBonusRecordOut",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "batches": {
+            "items": {
+              "$ref": "#/$defs/ReferralBonusImportBatchOut"
+            },
+            "title": "Batches",
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/$defs/ReferralBonusRecordOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "month": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Month"
+          },
+          "total_amount": {
+            "title": "Total Amount",
+            "type": "string"
+          },
+          "total_count": {
+            "title": "Total Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_count",
+          "total_amount",
+          "items",
+          "batches"
+        ],
+        "title": "ReferralBonusListOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "payroll:subsidies:read",
+      "title_zh": "内推奖励独立子台账查询"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "subsidies",
+        "eligibility",
+        "list"
+      ],
+      "command_id": "payroll.subsidies.eligibility.list",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "GET /api/v1/payroll/subsidies/eligibility",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "SubsidyMonthQuery",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "EligibilityRowOut": {
+            "properties": {
+              "department_name": {
+                "title": "Department Name",
+                "type": "string"
+              },
+              "eligible": {
+                "title": "Eligible",
+                "type": "boolean"
+              },
+              "employee_no": {
+                "title": "Employee No",
+                "type": "string"
+              },
+              "employment_status": {
+                "title": "Employment Status",
+                "type": "string"
+              },
+              "employment_status_label": {
+                "title": "Employment Status Label",
+                "type": "string"
+              },
+              "employment_type": {
+                "title": "Employment Type",
+                "type": "string"
+              },
+              "employment_type_label": {
+                "title": "Employment Type Label",
+                "type": "string"
+              },
+              "monthly_standard": {
+                "title": "Monthly Standard",
+                "type": "string"
+              },
+              "note": {
+                "title": "Note",
+                "type": "string"
+              },
+              "person_id": {
+                "title": "Person Id",
+                "type": "integer"
+              },
+              "person_name": {
+                "title": "Person Name",
+                "type": "string"
+              },
+              "position_name": {
+                "title": "Position Name",
+                "type": "string"
+              },
+              "source_basis": {
+                "title": "Source Basis",
+                "type": "string"
+              },
+              "status_label": {
+                "title": "Status Label",
+                "type": "string"
+              },
+              "work_location_name": {
+                "title": "Work Location Name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "person_id",
+              "employee_no",
+              "person_name",
+              "department_name",
+              "position_name",
+              "work_location_name",
+              "employment_type",
+              "employment_type_label",
+              "employment_status",
+              "employment_status_label",
+              "source_basis",
+              "monthly_standard",
+              "eligible",
+              "status_label",
+              "note"
+            ],
+            "title": "EligibilityRowOut",
+            "type": "object"
+          },
+          "SubsidyAnomalyOut": {
+            "properties": {
+              "anomaly_kind": {
+                "title": "Anomaly Kind",
+                "type": "string"
+              },
+              "anomaly_kind_label": {
+                "title": "Anomaly Kind Label",
+                "type": "string"
+              },
+              "created_at": {
+                "title": "Created At",
+                "type": "string"
+              },
+              "details": {
+                "additionalProperties": true,
+                "title": "Details",
+                "type": "object"
+              },
+              "employee_no": {
+                "title": "Employee No",
+                "type": "string"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "is_resolved": {
+                "title": "Is Resolved",
+                "type": "boolean"
+              },
+              "month": {
+                "title": "Month",
+                "type": "string"
+              },
+              "person_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Person Id"
+              },
+              "person_name": {
+                "title": "Person Name",
+                "type": "string"
+              },
+              "position_name": {
+                "title": "Position Name",
+                "type": "string"
+              },
+              "resolved_at": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Resolved At"
+              },
+              "resolved_note": {
+                "title": "Resolved Note",
+                "type": "string"
+              },
+              "summary": {
+                "title": "Summary",
+                "type": "string"
+              },
+              "work_location_name": {
+                "title": "Work Location Name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "month",
+              "anomaly_kind",
+              "anomaly_kind_label",
+              "employee_no",
+              "person_name",
+              "position_name",
+              "work_location_name",
+              "summary",
+              "details",
+              "is_resolved",
+              "resolved_note",
+              "created_at"
+            ],
+            "title": "SubsidyAnomalyOut",
+            "type": "object"
+          },
+          "SubsidyPolicyOut": {
+            "properties": {
+              "effective_from_month": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Effective From Month"
+              },
+              "monthly_amount": {
+                "title": "Monthly Amount",
+                "type": "string"
+              },
+              "note": {
+                "default": "",
+                "title": "Note",
+                "type": "string"
+              },
+              "policy_key": {
+                "title": "Policy Key",
+                "type": "string"
+              },
+              "policy_label": {
+                "title": "Policy Label",
+                "type": "string"
+              },
+              "threshold_days": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Threshold Days"
+              },
+              "updated_at": {
+                "title": "Updated At",
+                "type": "string"
+              },
+              "updated_by_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Updated By Name"
+              },
+              "valid_until_month": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Valid Until Month"
+              },
+              "version": {
+                "title": "Version",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "policy_key",
+              "policy_label",
+              "monthly_amount",
+              "version",
+              "updated_at"
+            ],
+            "title": "SubsidyPolicyOut",
+            "type": "object"
+          },
+          "SubsidyPushLogOut": {
+            "properties": {
+              "actor_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Actor Name"
+              },
+              "anomaly_count": {
+                "title": "Anomaly Count",
+                "type": "integer"
+              },
+              "created_at": {
+                "title": "Created At",
+                "type": "string"
+              },
+              "failure_reason": {
+                "title": "Failure Reason",
+                "type": "string"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "month": {
+                "title": "Month",
+                "type": "string"
+              },
+              "recipient_count": {
+                "title": "Recipient Count",
+                "type": "integer"
+              },
+              "recipients": {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "title": "Recipients",
+                "type": "array"
+              },
+              "status": {
+                "title": "Status",
+                "type": "string"
+              },
+              "status_label": {
+                "title": "Status Label",
+                "type": "string"
+              },
+              "target_role_name": {
+                "title": "Target Role Name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "month",
+              "target_role_name",
+              "recipient_count",
+              "anomaly_count",
+              "status",
+              "status_label",
+              "recipients",
+              "failure_reason",
+              "created_at"
+            ],
+            "title": "SubsidyPushLogOut",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "anomalies": {
+            "items": {
+              "$ref": "#/$defs/SubsidyAnomalyOut"
+            },
+            "title": "Anomalies",
+            "type": "array"
+          },
+          "commute_eligible_count": {
+            "title": "Commute Eligible Count",
+            "type": "integer"
+          },
+          "commute_items": {
+            "items": {
+              "$ref": "#/$defs/EligibilityRowOut"
+            },
+            "title": "Commute Items",
+            "type": "array"
+          },
+          "commute_policy": {
+            "$ref": "#/$defs/SubsidyPolicyOut"
+          },
+          "internship_eligible_count": {
+            "title": "Internship Eligible Count",
+            "type": "integer"
+          },
+          "internship_excluded_count": {
+            "title": "Internship Excluded Count",
+            "type": "integer"
+          },
+          "internship_items": {
+            "items": {
+              "$ref": "#/$defs/EligibilityRowOut"
+            },
+            "title": "Internship Items",
+            "type": "array"
+          },
+          "internship_policy": {
+            "$ref": "#/$defs/SubsidyPolicyOut"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "open_anomaly_count": {
+            "title": "Open Anomaly Count",
+            "type": "integer"
+          },
+          "recent_pushes": {
+            "items": {
+              "$ref": "#/$defs/SubsidyPushLogOut"
+            },
+            "title": "Recent Pushes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "month",
+          "internship_policy",
+          "commute_policy",
+          "internship_items",
+          "internship_eligible_count",
+          "internship_excluded_count",
+          "commute_items",
+          "commute_eligible_count",
+          "anomalies",
+          "open_anomaly_count",
+          "recent_pushes"
+        ],
+        "title": "SubsidyEligibilityOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "payroll:subsidies:read",
+      "title_zh": "见习补贴（AP）与线下小语种通勤资格（AL）及异常清单"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "subsidies",
+        "retention",
+        "list"
+      ],
+      "command_id": "payroll.subsidies.retention.list",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "GET /api/v1/payroll/subsidies/retention",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "keyword": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Keyword",
+            "type": "string"
+          },
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          },
+          "status": {
+            "default": "",
+            "maxLength": 32,
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "RetentionQuery",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "RetentionOpeningBatchOut": {
+            "properties": {
+              "actor_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Actor Name"
+              },
+              "created_at": {
+                "title": "Created At",
+                "type": "string"
+              },
+              "cutoff_month": {
+                "title": "Cutoff Month",
+                "type": "string"
+              },
+              "error_count": {
+                "title": "Error Count",
+                "type": "integer"
+              },
+              "errors": {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "title": "Errors",
+                "type": "array"
+              },
+              "file_sha256": {
+                "title": "File Sha256",
+                "type": "string"
+              },
+              "filename": {
+                "title": "Filename",
+                "type": "string"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "imported_count": {
+                "title": "Imported Count",
+                "type": "integer"
+              },
+              "note": {
+                "title": "Note",
+                "type": "string"
+              },
+              "row_count": {
+                "title": "Row Count",
+                "type": "integer"
+              },
+              "status": {
+                "title": "Status",
+                "type": "string"
+              },
+              "status_label": {
+                "title": "Status Label",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "cutoff_month",
+              "filename",
+              "file_sha256",
+              "row_count",
+              "imported_count",
+              "error_count",
+              "status",
+              "status_label",
+              "errors",
+              "note",
+              "created_at"
+            ],
+            "title": "RetentionOpeningBatchOut",
+            "type": "object"
+          },
+          "RetentionTenureRowOut": {
+            "properties": {
+              "cumulative_days": {
+                "title": "Cumulative Days",
+                "type": "string"
+              },
+              "department_name": {
+                "title": "Department Name",
+                "type": "string"
+              },
+              "effective_month": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Effective Month"
+              },
+              "employee_no": {
+                "title": "Employee No",
+                "type": "string"
+              },
+              "employment_status": {
+                "title": "Employment Status",
+                "type": "string"
+              },
+              "employment_status_label": {
+                "title": "Employment Status Label",
+                "type": "string"
+              },
+              "employment_type": {
+                "title": "Employment Type",
+                "type": "string"
+              },
+              "is_current": {
+                "title": "Is Current",
+                "type": "boolean"
+              },
+              "month_status_label": {
+                "title": "Month Status Label",
+                "type": "string"
+              },
+              "monthly_standard": {
+                "title": "Monthly Standard",
+                "type": "string"
+              },
+              "opening_cutoff_month": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Opening Cutoff Month"
+              },
+              "opening_days": {
+                "title": "Opening Days",
+                "type": "string"
+              },
+              "payout_eligible_for_month": {
+                "title": "Payout Eligible For Month",
+                "type": "boolean"
+              },
+              "person_id": {
+                "title": "Person Id",
+                "type": "integer"
+              },
+              "person_name": {
+                "title": "Person Name",
+                "type": "string"
+              },
+              "position_name": {
+                "title": "Position Name",
+                "type": "string"
+              },
+              "profile_retention_active": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Profile Retention Active"
+              },
+              "profile_retention_effective_month": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Profile Retention Effective Month"
+              },
+              "qualified_month": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Qualified Month"
+              },
+              "status": {
+                "title": "Status",
+                "type": "string"
+              },
+              "status_label": {
+                "title": "Status Label",
+                "type": "string"
+              },
+              "synced_to_profile_at": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Synced To Profile At"
+              },
+              "tenure_id": {
+                "title": "Tenure Id",
+                "type": "integer"
+              },
+              "tenure_seq": {
+                "title": "Tenure Seq",
+                "type": "integer"
+              },
+              "terminated_month": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Terminated Month"
+              },
+              "termination_reason": {
+                "title": "Termination Reason",
+                "type": "string"
+              },
+              "threshold_days": {
+                "title": "Threshold Days",
+                "type": "string"
+              },
+              "work_location_name": {
+                "title": "Work Location Name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "tenure_id",
+              "person_id",
+              "employee_no",
+              "person_name",
+              "department_name",
+              "position_name",
+              "work_location_name",
+              "employment_type",
+              "employment_status",
+              "employment_status_label",
+              "tenure_seq",
+              "is_current",
+              "status",
+              "status_label",
+              "month_status_label",
+              "payout_eligible_for_month",
+              "opening_days",
+              "cumulative_days",
+              "threshold_days",
+              "monthly_standard",
+              "termination_reason"
+            ],
+            "title": "RetentionTenureRowOut",
+            "type": "object"
+          },
+          "SubsidyPolicyOut": {
+            "properties": {
+              "effective_from_month": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Effective From Month"
+              },
+              "monthly_amount": {
+                "title": "Monthly Amount",
+                "type": "string"
+              },
+              "note": {
+                "default": "",
+                "title": "Note",
+                "type": "string"
+              },
+              "policy_key": {
+                "title": "Policy Key",
+                "type": "string"
+              },
+              "policy_label": {
+                "title": "Policy Label",
+                "type": "string"
+              },
+              "threshold_days": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Threshold Days"
+              },
+              "updated_at": {
+                "title": "Updated At",
+                "type": "string"
+              },
+              "updated_by_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Updated By Name"
+              },
+              "valid_until_month": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Valid Until Month"
+              },
+              "version": {
+                "title": "Version",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "policy_key",
+              "policy_label",
+              "monthly_amount",
+              "version",
+              "updated_at"
+            ],
+            "title": "SubsidyPolicyOut",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "accumulating_count": {
+            "title": "Accumulating Count",
+            "type": "integer"
+          },
+          "active_for_month_count": {
+            "title": "Active For Month Count",
+            "type": "integer"
+          },
+          "cancelled_or_reset_count": {
+            "title": "Cancelled Or Reset Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/$defs/RetentionTenureRowOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "opening_batches": {
+            "items": {
+              "$ref": "#/$defs/RetentionOpeningBatchOut"
+            },
+            "title": "Opening Batches",
+            "type": "array"
+          },
+          "policy": {
+            "$ref": "#/$defs/SubsidyPolicyOut"
+          },
+          "qualified_pending_count": {
+            "title": "Qualified Pending Count",
+            "type": "integer"
+          },
+          "sealed_attendance_available": {
+            "title": "Sealed Attendance Available",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "month",
+          "policy",
+          "sealed_attendance_available",
+          "accumulating_count",
+          "qualified_pending_count",
+          "active_for_month_count",
+          "cancelled_or_reset_count",
+          "items",
+          "opening_batches"
+        ],
+        "title": "RetentionListOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "payroll:subsidies:read",
+      "title_zh": "稳岗补贴50天累计出勤台账列表"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "subsidies",
+        "retention",
+        "detail"
+      ],
+      "command_id": "payroll.subsidies.retention.detail",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "GET /api/v1/payroll/subsidies/retention/{person_id}",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "person_id": {
+            "exclusiveMinimum": 0,
+            "title": "Person Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "person_id"
+        ],
+        "title": "RetentionDetailQuery",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "RetentionMonthlyLogOut": {
+            "properties": {
+              "cumulative_after": {
+                "title": "Cumulative After",
+                "type": "string"
+              },
+              "cumulative_before": {
+                "title": "Cumulative Before",
+                "type": "string"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "month": {
+                "title": "Month",
+                "type": "string"
+              },
+              "monthly_days": {
+                "title": "Monthly Days",
+                "type": "string"
+              },
+              "note": {
+                "title": "Note",
+                "type": "string"
+              },
+              "salary_line": {
+                "title": "Salary Line",
+                "type": "string"
+              },
+              "salary_line_label": {
+                "title": "Salary Line Label",
+                "type": "string"
+              },
+              "source_kind": {
+                "title": "Source Kind",
+                "type": "string"
+              },
+              "source_kind_label": {
+                "title": "Source Kind Label",
+                "type": "string"
+              },
+              "triggered_qualified": {
+                "title": "Triggered Qualified",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "month",
+              "source_kind",
+              "source_kind_label",
+              "salary_line",
+              "salary_line_label",
+              "monthly_days",
+              "cumulative_before",
+              "cumulative_after",
+              "triggered_qualified",
+              "note"
+            ],
+            "title": "RetentionMonthlyLogOut",
+            "type": "object"
+          },
+          "RetentionTenureDetailItemOut": {
+            "properties": {
+              "cumulative_days": {
+                "title": "Cumulative Days",
+                "type": "string"
+              },
+              "effective_month": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Effective Month"
+              },
+              "is_current": {
+                "title": "Is Current",
+                "type": "boolean"
+              },
+              "logs": {
+                "items": {
+                  "$ref": "#/$defs/RetentionMonthlyLogOut"
+                },
+                "title": "Logs",
+                "type": "array"
+              },
+              "monthly_standard": {
+                "title": "Monthly Standard",
+                "type": "string"
+              },
+              "opening_cutoff_month": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Opening Cutoff Month"
+              },
+              "opening_days": {
+                "title": "Opening Days",
+                "type": "string"
+              },
+              "qualified_month": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Qualified Month"
+              },
+              "status": {
+                "title": "Status",
+                "type": "string"
+              },
+              "status_label": {
+                "title": "Status Label",
+                "type": "string"
+              },
+              "synced_to_profile_at": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Synced To Profile At"
+              },
+              "tenure_id": {
+                "title": "Tenure Id",
+                "type": "integer"
+              },
+              "tenure_seq": {
+                "title": "Tenure Seq",
+                "type": "integer"
+              },
+              "terminated_month": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Terminated Month"
+              },
+              "termination_reason": {
+                "title": "Termination Reason",
+                "type": "string"
+              },
+              "threshold_days": {
+                "title": "Threshold Days",
+                "type": "string"
+              }
+            },
+            "required": [
+              "tenure_id",
+              "tenure_seq",
+              "is_current",
+              "status",
+              "status_label",
+              "opening_days",
+              "cumulative_days",
+              "threshold_days",
+              "monthly_standard",
+              "termination_reason",
+              "logs"
+            ],
+            "title": "RetentionTenureDetailItemOut",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "department_name": {
+            "title": "Department Name",
+            "type": "string"
+          },
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "employment_status": {
+            "title": "Employment Status",
+            "type": "string"
+          },
+          "employment_status_label": {
+            "title": "Employment Status Label",
+            "type": "string"
+          },
+          "employment_type": {
+            "title": "Employment Type",
+            "type": "string"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          },
+          "position_name": {
+            "title": "Position Name",
+            "type": "string"
+          },
+          "profile_retention_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Profile Retention Active"
+          },
+          "profile_retention_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Profile Retention Amount"
+          },
+          "profile_retention_cancelled_month": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Profile Retention Cancelled Month"
+          },
+          "profile_retention_effective_month": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Profile Retention Effective Month"
+          },
+          "tenures": {
+            "items": {
+              "$ref": "#/$defs/RetentionTenureDetailItemOut"
+            },
+            "title": "Tenures",
+            "type": "array"
+          },
+          "work_location_name": {
+            "title": "Work Location Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "person_id",
+          "employee_no",
+          "person_name",
+          "department_name",
+          "position_name",
+          "work_location_name",
+          "employment_type",
+          "employment_status",
+          "employment_status_label",
+          "tenures"
+        ],
+        "title": "RetentionPersonDetailOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "payroll:subsidies:read",
+      "title_zh": "员工稳岗累计出勤按月下钻明细"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "subsidies",
+        "training",
+        "list"
+      ],
+      "command_id": "payroll.subsidies.training.list",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "GET /api/v1/payroll/subsidies/training",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "basis": {
+            "default": "",
+            "maxLength": 32,
+            "title": "Basis",
+            "type": "string"
+          },
+          "keyword": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Keyword",
+            "type": "string"
+          },
+          "month": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{4}-[0-9]{2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Month"
+          }
+        },
+        "title": "TrainingSubsidyQuery",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "TrainingSubsidyRowOut": {
+            "properties": {
+              "amount": {
+                "title": "Amount",
+                "type": "string"
+              },
+              "basis": {
+                "title": "Basis",
+                "type": "string"
+              },
+              "basis_label": {
+                "title": "Basis Label",
+                "type": "string"
+              },
+              "candidate_id": {
+                "title": "Candidate Id",
+                "type": "integer"
+              },
+              "candidate_name": {
+                "title": "Candidate Name",
+                "type": "string"
+              },
+              "days": {
+                "title": "Days",
+                "type": "string"
+              },
+              "department_name": {
+                "title": "Department Name",
+                "type": "string"
+              },
+              "downstream_locked_at": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Downstream Locked At"
+              },
+              "employee_no": {
+                "title": "Employee No",
+                "type": "string"
+              },
+              "payable_id": {
+                "title": "Payable Id",
+                "type": "integer"
+              },
+              "project_name": {
+                "title": "Project Name",
+                "type": "string"
+              },
+              "revision_count": {
+                "title": "Revision Count",
+                "type": "integer"
+              },
+              "updated_at": {
+                "title": "Updated At",
+                "type": "string"
+              }
+            },
+            "required": [
+              "payable_id",
+              "candidate_id",
+              "candidate_name",
+              "employee_no",
+              "project_name",
+              "department_name",
+              "basis",
+              "basis_label",
+              "days",
+              "amount",
+              "revision_count",
+              "updated_at"
+            ],
+            "title": "TrainingSubsidyRowOut",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/TrainingSubsidyRowOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "month": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Month"
+          },
+          "readonly_notice": {
+            "title": "Readonly Notice",
+            "type": "string"
+          },
+          "total_amount": {
+            "title": "Total Amount",
+            "type": "string"
+          },
+          "total_count": {
+            "title": "Total Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_count",
+          "total_amount",
+          "readonly_notice",
+          "items"
+        ],
+        "title": "TrainingSubsidyListOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "payroll:subsidies:read",
+      "title_zh": "培训补贴只读展示视图"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "subsidies",
+        "policies",
+        "update"
+      ],
+      "command_id": "payroll.subsidies.policies.update",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/subsidies/policies/update",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "effective_from_month": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{4}-[0-9]{2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Effective From Month"
+          },
+          "expected_version": {
+            "minimum": 1,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "monthly_amount": {
+            "maxLength": 24,
+            "title": "Monthly Amount",
+            "type": "string"
+          },
+          "policy_key": {
+            "enum": [
+              "INTERNSHIP_SUBSIDY",
+              "COMMUTE_SUBSIDY",
+              "RETENTION_SUBSIDY"
+            ],
+            "title": "Policy Key",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "threshold_days": {
+            "anyOf": [
+              {
+                "maxLength": 16,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Threshold Days"
+          },
+          "valid_until_month": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{4}-[0-9]{2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Valid Until Month"
+          }
+        },
+        "required": [
+          "policy_key",
+          "monthly_amount",
+          "reason",
+          "expected_version"
+        ],
+        "title": "SubsidyPolicyUpdateIn",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "effective_from_month": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Effective From Month"
+          },
+          "monthly_amount": {
+            "title": "Monthly Amount",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "title": "Note",
+            "type": "string"
+          },
+          "policy_key": {
+            "title": "Policy Key",
+            "type": "string"
+          },
+          "policy_label": {
+            "title": "Policy Label",
+            "type": "string"
+          },
+          "threshold_days": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Threshold Days"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          },
+          "updated_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Updated By Name"
+          },
+          "valid_until_month": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Valid Until Month"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "policy_key",
+          "policy_label",
+          "monthly_amount",
+          "version",
+          "updated_at"
+        ],
+        "title": "SubsidyPolicyOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:subsidies:write",
+      "title_zh": "更新补贴标准或稳岗累计门槛配置"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "subsidies",
+        "special",
+        "sync"
+      ],
+      "command_id": "payroll.subsidies.special.sync",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/subsidies/special/sync",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "end_date": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "End Date"
+          },
+          "month": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{4}-[0-9]{2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Month"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Start Date"
+          }
+        },
+        "title": "SpecialSubsidySyncIn",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "approval_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Approval Codes",
+            "type": "array"
+          },
+          "audit_log_id": {
+            "title": "Audit Log Id",
+            "type": "integer"
+          },
+          "end_date": {
+            "title": "End Date",
+            "type": "string"
+          },
+          "excluded_discontinued_rows": {
+            "title": "Excluded Discontinued Rows",
+            "type": "integer"
+          },
+          "fetched_instances": {
+            "title": "Fetched Instances",
+            "type": "integer"
+          },
+          "reverted_rows": {
+            "title": "Reverted Rows",
+            "type": "integer"
+          },
+          "start_date": {
+            "title": "Start Date",
+            "type": "string"
+          },
+          "synced_rows": {
+            "title": "Synced Rows",
+            "type": "integer"
+          },
+          "unmatched_rows": {
+            "title": "Unmatched Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "start_date",
+          "end_date",
+          "approval_codes",
+          "fetched_instances",
+          "synced_rows",
+          "excluded_discontinued_rows",
+          "reverted_rows",
+          "unmatched_rows",
+          "audit_log_id"
+        ],
+        "title": "SpecialSubsidySyncOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:subsidies:write",
+      "title_zh": "同步飞书专项补贴奖金申请审批"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "subsidies",
+        "special",
+        "monthly-check"
+      ],
+      "command_id": "payroll.subsidies.special.monthly-check",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/subsidies/special/{record_id}/monthly-check",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "eligible_to_receive": {
+            "title": "Eligible To Receive",
+            "type": "boolean"
+          },
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          },
+          "record_id": {
+            "exclusiveMinimum": 0,
+            "title": "Record Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "record_id",
+          "month",
+          "eligible_to_receive"
+        ],
+        "title": "SpecialSubsidyMonthlyCheckCommandInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "application_type": {
+            "title": "Application Type",
+            "type": "string"
+          },
+          "approval_code": {
+            "title": "Approval Code",
+            "type": "string"
+          },
+          "approved_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Approved At"
+          },
+          "attachments": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Attachments",
+            "type": "array"
+          },
+          "beneficiary_index": {
+            "title": "Beneficiary Index",
+            "type": "integer"
+          },
+          "beneficiary_open_id": {
+            "title": "Beneficiary Open Id",
+            "type": "string"
+          },
+          "detail_index": {
+            "title": "Detail Index",
+            "type": "integer"
+          },
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "employment_status": {
+            "title": "Employment Status",
+            "type": "string"
+          },
+          "employment_status_label": {
+            "title": "Employment Status Label",
+            "type": "string"
+          },
+          "feishu_status": {
+            "title": "Feishu Status",
+            "type": "string"
+          },
+          "feishu_status_label": {
+            "title": "Feishu Status Label",
+            "type": "string"
+          },
+          "first_payout_month": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "First Payout Month"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "instance_code": {
+            "title": "Instance Code",
+            "type": "string"
+          },
+          "last_payout_month": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Last Payout Month"
+          },
+          "month_check_note": {
+            "default": "",
+            "title": "Month Check Note",
+            "type": "string"
+          },
+          "month_checked_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Month Checked By"
+          },
+          "month_eligible_to_receive": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Month Eligible To Receive"
+          },
+          "person_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Person Id"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "remark": {
+            "title": "Remark",
+            "type": "string"
+          },
+          "serial_number": {
+            "title": "Serial Number",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "status_label": {
+            "title": "Status Label",
+            "type": "string"
+          },
+          "status_note": {
+            "title": "Status Note",
+            "type": "string"
+          },
+          "subsidy_kind": {
+            "title": "Subsidy Kind",
+            "type": "string"
+          },
+          "subsidy_kind_label": {
+            "title": "Subsidy Kind Label",
+            "type": "string"
+          },
+          "synced_at": {
+            "title": "Synced At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "approval_code",
+          "instance_code",
+          "serial_number",
+          "detail_index",
+          "beneficiary_index",
+          "feishu_status",
+          "feishu_status_label",
+          "application_type",
+          "subsidy_kind",
+          "subsidy_kind_label",
+          "employee_no",
+          "person_name",
+          "employment_status",
+          "employment_status_label",
+          "beneficiary_open_id",
+          "amount",
+          "reason",
+          "remark",
+          "attachments",
+          "status",
+          "status_label",
+          "status_note",
+          "synced_at"
+        ],
+        "title": "SpecialSubsidyRecordOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:subsidies:write",
+      "title_zh": "确认周期性专项补贴本月是否领取"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "subsidies",
+        "special",
+        "export"
+      ],
+      "command_id": "payroll.subsidies.special.export",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/subsidies/special/export",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{4}-[0-9]{2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Month"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "title": "SubsidyCsvExportIn",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "audit_log_id": {
+            "title": "Audit Log Id",
+            "type": "integer"
+          },
+          "content_csv": {
+            "title": "Content Csv",
+            "type": "string"
+          },
+          "export_sha256": {
+            "title": "Export Sha256",
+            "type": "string"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "filename",
+          "content_csv",
+          "row_count",
+          "export_sha256",
+          "audit_log_id"
+        ],
+        "title": "SubsidyCsvExportOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:subsidies:export",
+      "title_zh": "受控导出专项补贴台账（AK）标准CSV"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "subsidies",
+        "referrals",
+        "sync-master"
+      ],
+      "command_id": "payroll.subsidies.referrals.sync-master",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/subsidies/referrals/sync-master",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "ReferralMasterSyncIn",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "audit_log_id": {
+            "title": "Audit Log Id",
+            "type": "integer"
+          },
+          "created_count": {
+            "title": "Created Count",
+            "type": "integer"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "scanned_snapshots": {
+            "title": "Scanned Snapshots",
+            "type": "integer"
+          },
+          "skipped_duplicate_count": {
+            "title": "Skipped Duplicate Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "scanned_snapshots",
+          "created_count",
+          "skipped_duplicate_count",
+          "audit_log_id"
+        ],
+        "title": "ReferralMasterSyncOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:subsidies:write",
+      "title_zh": "从人员主库同步内推奖励字段"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "subsidies",
+        "referrals",
+        "export"
+      ],
+      "command_id": "payroll.subsidies.referrals.export",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/subsidies/referrals/export",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{4}-[0-9]{2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Month"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "title": "SubsidyCsvExportIn",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "audit_log_id": {
+            "title": "Audit Log Id",
+            "type": "integer"
+          },
+          "content_csv": {
+            "title": "Content Csv",
+            "type": "string"
+          },
+          "export_sha256": {
+            "title": "Export Sha256",
+            "type": "string"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "filename",
+          "content_csv",
+          "row_count",
+          "export_sha256",
+          "audit_log_id"
+        ],
+        "title": "SubsidyCsvExportOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:subsidies:export",
+      "title_zh": "受控导出内推奖励独立子台账标准CSV"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "subsidies",
+        "internship",
+        "export"
+      ],
+      "command_id": "payroll.subsidies.internship.export",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/subsidies/internship/export",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{4}-[0-9]{2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Month"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "title": "SubsidyCsvExportIn",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "audit_log_id": {
+            "title": "Audit Log Id",
+            "type": "integer"
+          },
+          "content_csv": {
+            "title": "Content Csv",
+            "type": "string"
+          },
+          "export_sha256": {
+            "title": "Export Sha256",
+            "type": "string"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "filename",
+          "content_csv",
+          "row_count",
+          "export_sha256",
+          "audit_log_id"
+        ],
+        "title": "SubsidyCsvExportOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:subsidies:export",
+      "title_zh": "受控导出见习补贴（AP）名单标准CSV"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "subsidies",
+        "commute",
+        "export"
+      ],
+      "command_id": "payroll.subsidies.commute.export",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/subsidies/commute/export",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{4}-[0-9]{2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Month"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "title": "SubsidyCsvExportIn",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "audit_log_id": {
+            "title": "Audit Log Id",
+            "type": "integer"
+          },
+          "content_csv": {
+            "title": "Content Csv",
+            "type": "string"
+          },
+          "export_sha256": {
+            "title": "Export Sha256",
+            "type": "string"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "filename",
+          "content_csv",
+          "row_count",
+          "export_sha256",
+          "audit_log_id"
+        ],
+        "title": "SubsidyCsvExportOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:subsidies:export",
+      "title_zh": "受控导出线下小语种通勤补贴（AL）名单标准CSV"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "subsidies",
+        "anomalies",
+        "scan"
+      ],
+      "command_id": "payroll.subsidies.anomalies.scan",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/subsidies/anomalies/scan",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "SubsidyMonthQuery",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "EligibilityRowOut": {
+            "properties": {
+              "department_name": {
+                "title": "Department Name",
+                "type": "string"
+              },
+              "eligible": {
+                "title": "Eligible",
+                "type": "boolean"
+              },
+              "employee_no": {
+                "title": "Employee No",
+                "type": "string"
+              },
+              "employment_status": {
+                "title": "Employment Status",
+                "type": "string"
+              },
+              "employment_status_label": {
+                "title": "Employment Status Label",
+                "type": "string"
+              },
+              "employment_type": {
+                "title": "Employment Type",
+                "type": "string"
+              },
+              "employment_type_label": {
+                "title": "Employment Type Label",
+                "type": "string"
+              },
+              "monthly_standard": {
+                "title": "Monthly Standard",
+                "type": "string"
+              },
+              "note": {
+                "title": "Note",
+                "type": "string"
+              },
+              "person_id": {
+                "title": "Person Id",
+                "type": "integer"
+              },
+              "person_name": {
+                "title": "Person Name",
+                "type": "string"
+              },
+              "position_name": {
+                "title": "Position Name",
+                "type": "string"
+              },
+              "source_basis": {
+                "title": "Source Basis",
+                "type": "string"
+              },
+              "status_label": {
+                "title": "Status Label",
+                "type": "string"
+              },
+              "work_location_name": {
+                "title": "Work Location Name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "person_id",
+              "employee_no",
+              "person_name",
+              "department_name",
+              "position_name",
+              "work_location_name",
+              "employment_type",
+              "employment_type_label",
+              "employment_status",
+              "employment_status_label",
+              "source_basis",
+              "monthly_standard",
+              "eligible",
+              "status_label",
+              "note"
+            ],
+            "title": "EligibilityRowOut",
+            "type": "object"
+          },
+          "SubsidyAnomalyOut": {
+            "properties": {
+              "anomaly_kind": {
+                "title": "Anomaly Kind",
+                "type": "string"
+              },
+              "anomaly_kind_label": {
+                "title": "Anomaly Kind Label",
+                "type": "string"
+              },
+              "created_at": {
+                "title": "Created At",
+                "type": "string"
+              },
+              "details": {
+                "additionalProperties": true,
+                "title": "Details",
+                "type": "object"
+              },
+              "employee_no": {
+                "title": "Employee No",
+                "type": "string"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "is_resolved": {
+                "title": "Is Resolved",
+                "type": "boolean"
+              },
+              "month": {
+                "title": "Month",
+                "type": "string"
+              },
+              "person_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Person Id"
+              },
+              "person_name": {
+                "title": "Person Name",
+                "type": "string"
+              },
+              "position_name": {
+                "title": "Position Name",
+                "type": "string"
+              },
+              "resolved_at": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Resolved At"
+              },
+              "resolved_note": {
+                "title": "Resolved Note",
+                "type": "string"
+              },
+              "summary": {
+                "title": "Summary",
+                "type": "string"
+              },
+              "work_location_name": {
+                "title": "Work Location Name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "month",
+              "anomaly_kind",
+              "anomaly_kind_label",
+              "employee_no",
+              "person_name",
+              "position_name",
+              "work_location_name",
+              "summary",
+              "details",
+              "is_resolved",
+              "resolved_note",
+              "created_at"
+            ],
+            "title": "SubsidyAnomalyOut",
+            "type": "object"
+          },
+          "SubsidyPolicyOut": {
+            "properties": {
+              "effective_from_month": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Effective From Month"
+              },
+              "monthly_amount": {
+                "title": "Monthly Amount",
+                "type": "string"
+              },
+              "note": {
+                "default": "",
+                "title": "Note",
+                "type": "string"
+              },
+              "policy_key": {
+                "title": "Policy Key",
+                "type": "string"
+              },
+              "policy_label": {
+                "title": "Policy Label",
+                "type": "string"
+              },
+              "threshold_days": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Threshold Days"
+              },
+              "updated_at": {
+                "title": "Updated At",
+                "type": "string"
+              },
+              "updated_by_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Updated By Name"
+              },
+              "valid_until_month": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Valid Until Month"
+              },
+              "version": {
+                "title": "Version",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "policy_key",
+              "policy_label",
+              "monthly_amount",
+              "version",
+              "updated_at"
+            ],
+            "title": "SubsidyPolicyOut",
+            "type": "object"
+          },
+          "SubsidyPushLogOut": {
+            "properties": {
+              "actor_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Actor Name"
+              },
+              "anomaly_count": {
+                "title": "Anomaly Count",
+                "type": "integer"
+              },
+              "created_at": {
+                "title": "Created At",
+                "type": "string"
+              },
+              "failure_reason": {
+                "title": "Failure Reason",
+                "type": "string"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "month": {
+                "title": "Month",
+                "type": "string"
+              },
+              "recipient_count": {
+                "title": "Recipient Count",
+                "type": "integer"
+              },
+              "recipients": {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "title": "Recipients",
+                "type": "array"
+              },
+              "status": {
+                "title": "Status",
+                "type": "string"
+              },
+              "status_label": {
+                "title": "Status Label",
+                "type": "string"
+              },
+              "target_role_name": {
+                "title": "Target Role Name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "month",
+              "target_role_name",
+              "recipient_count",
+              "anomaly_count",
+              "status",
+              "status_label",
+              "recipients",
+              "failure_reason",
+              "created_at"
+            ],
+            "title": "SubsidyPushLogOut",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "anomalies": {
+            "items": {
+              "$ref": "#/$defs/SubsidyAnomalyOut"
+            },
+            "title": "Anomalies",
+            "type": "array"
+          },
+          "commute_eligible_count": {
+            "title": "Commute Eligible Count",
+            "type": "integer"
+          },
+          "commute_items": {
+            "items": {
+              "$ref": "#/$defs/EligibilityRowOut"
+            },
+            "title": "Commute Items",
+            "type": "array"
+          },
+          "commute_policy": {
+            "$ref": "#/$defs/SubsidyPolicyOut"
+          },
+          "internship_eligible_count": {
+            "title": "Internship Eligible Count",
+            "type": "integer"
+          },
+          "internship_excluded_count": {
+            "title": "Internship Excluded Count",
+            "type": "integer"
+          },
+          "internship_items": {
+            "items": {
+              "$ref": "#/$defs/EligibilityRowOut"
+            },
+            "title": "Internship Items",
+            "type": "array"
+          },
+          "internship_policy": {
+            "$ref": "#/$defs/SubsidyPolicyOut"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "open_anomaly_count": {
+            "title": "Open Anomaly Count",
+            "type": "integer"
+          },
+          "recent_pushes": {
+            "items": {
+              "$ref": "#/$defs/SubsidyPushLogOut"
+            },
+            "title": "Recent Pushes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "month",
+          "internship_policy",
+          "commute_policy",
+          "internship_items",
+          "internship_eligible_count",
+          "internship_excluded_count",
+          "commute_items",
+          "commute_eligible_count",
+          "anomalies",
+          "open_anomaly_count",
+          "recent_pushes"
+        ],
+        "title": "SubsidyEligibilityOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:subsidies:write",
+      "title_zh": "显式巡检并自动消警补贴资格岗位地点矛盾异常"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "subsidies",
+        "anomalies",
+        "push"
+      ],
+      "command_id": "payroll.subsidies.anomalies.push",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/subsidies/anomalies/push",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          },
+          "target_role_name": {
+            "default": "人事运营与薪酬部负责人",
+            "maxLength": 128,
+            "title": "Target Role Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "SubsidyAnomaliesPushIn",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Actor Name"
+          },
+          "anomaly_count": {
+            "title": "Anomaly Count",
+            "type": "integer"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "failure_reason": {
+            "title": "Failure Reason",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "recipient_count": {
+            "title": "Recipient Count",
+            "type": "integer"
+          },
+          "recipients": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Recipients",
+            "type": "array"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "status_label": {
+            "title": "Status Label",
+            "type": "string"
+          },
+          "target_role_name": {
+            "title": "Target Role Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "month",
+          "target_role_name",
+          "recipient_count",
+          "anomaly_count",
+          "status",
+          "status_label",
+          "recipients",
+          "failure_reason",
+          "created_at"
+        ],
+        "title": "SubsidyPushLogOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:subsidies:write",
+      "title_zh": "推送补贴资格岗位地点矛盾异常至站内通知中心"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "subsidies",
+        "anomalies",
+        "resolve"
+      ],
+      "command_id": "payroll.subsidies.anomalies.resolve",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/subsidies/anomalies/{anomaly_id}/resolve",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "anomaly_id": {
+            "exclusiveMinimum": 0,
+            "title": "Anomaly Id",
+            "type": "integer"
+          },
+          "resolution_note": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Resolution Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "anomaly_id",
+          "resolution_note"
+        ],
+        "title": "SubsidyAnomalyResolveCommandInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "anomaly_kind": {
+            "title": "Anomaly Kind",
+            "type": "string"
+          },
+          "anomaly_kind_label": {
+            "title": "Anomaly Kind Label",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "details": {
+            "additionalProperties": true,
+            "title": "Details",
+            "type": "object"
+          },
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_resolved": {
+            "title": "Is Resolved",
+            "type": "boolean"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "person_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Person Id"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          },
+          "position_name": {
+            "title": "Position Name",
+            "type": "string"
+          },
+          "resolved_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Resolved At"
+          },
+          "resolved_note": {
+            "title": "Resolved Note",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "work_location_name": {
+            "title": "Work Location Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "month",
+          "anomaly_kind",
+          "anomaly_kind_label",
+          "employee_no",
+          "person_name",
+          "position_name",
+          "work_location_name",
+          "summary",
+          "details",
+          "is_resolved",
+          "resolved_note",
+          "created_at"
+        ],
+        "title": "SubsidyAnomalyOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:subsidies:write",
+      "title_zh": "人工核正标记补贴资格异常"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "subsidies",
+        "retention",
+        "sync-month"
+      ],
+      "command_id": "payroll.subsidies.retention.sync-month",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/subsidies/retention/sync-month",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "RetentionSyncMonthIn",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "audit_log_id": {
+            "title": "Audit Log Id",
+            "type": "integer"
+          },
+          "cancelled_conversion_count": {
+            "title": "Cancelled Conversion Count",
+            "type": "integer"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "newly_qualified_count": {
+            "title": "Newly Qualified Count",
+            "type": "integer"
+          },
+          "processed_count": {
+            "title": "Processed Count",
+            "type": "integer"
+          },
+          "rehire_new_tenure_count": {
+            "title": "Rehire New Tenure Count",
+            "type": "integer"
+          },
+          "resigned_reset_count": {
+            "title": "Resigned Reset Count",
+            "type": "integer"
+          },
+          "synced_to_profile_count": {
+            "title": "Synced To Profile Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "processed_count",
+          "newly_qualified_count",
+          "synced_to_profile_count",
+          "cancelled_conversion_count",
+          "resigned_reset_count",
+          "rehire_new_tenure_count",
+          "audit_log_id"
+        ],
+        "title": "RetentionSyncMonthOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:subsidies:write",
+      "title_zh": "按月累加闭环三已封口出勤并执行稳岗达标次月入档"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "subsidies",
+        "retention",
+        "export"
+      ],
+      "command_id": "payroll.subsidies.retention.export",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/subsidies/retention/export",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{4}-[0-9]{2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Month"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "title": "SubsidyCsvExportIn",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "audit_log_id": {
+            "title": "Audit Log Id",
+            "type": "integer"
+          },
+          "content_csv": {
+            "title": "Content Csv",
+            "type": "string"
+          },
+          "export_sha256": {
+            "title": "Export Sha256",
+            "type": "string"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "filename",
+          "content_csv",
+          "row_count",
+          "export_sha256",
+          "audit_log_id"
+        ],
+        "title": "SubsidyCsvExportOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:subsidies:export",
+      "title_zh": "受控导出当月稳岗达标资格清单"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "subsidies",
+        "training",
+        "export"
+      ],
+      "command_id": "payroll.subsidies.training.export",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/subsidies/training/export",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{4}-[0-9]{2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Month"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "title": "SubsidyCsvExportIn",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "audit_log_id": {
+            "title": "Audit Log Id",
+            "type": "integer"
+          },
+          "content_csv": {
+            "title": "Content Csv",
+            "type": "string"
+          },
+          "export_sha256": {
+            "title": "Export Sha256",
+            "type": "string"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "filename",
+          "content_csv",
+          "row_count",
+          "export_sha256",
+          "audit_log_id"
+        ],
+        "title": "SubsidyCsvExportOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:subsidies:export",
+      "title_zh": "受控导出培训补贴只读核对表"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "binary_spec": {
+        "file_field": "file",
+        "max_bytes": 10485760
+      },
+      "cli_path": [
+        "payroll",
+        "subsidies",
+        "referrals",
+        "import"
+      ],
+      "command_id": "payroll.subsidies.referrals.import",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/subsidies/referrals/import",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "File",
+            "type": "string"
+          },
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "file"
+        ],
+        "title": "ReferralImportUploadInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Actor Name"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "error_count": {
+            "title": "Error Count",
+            "type": "integer"
+          },
+          "errors": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "file_sha256": {
+            "title": "File Sha256",
+            "type": "string"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "imported_count": {
+            "title": "Imported Count",
+            "type": "integer"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "skipped_duplicate_count": {
+            "title": "Skipped Duplicate Count",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "status_label": {
+            "title": "Status Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "month",
+          "filename",
+          "file_sha256",
+          "row_count",
+          "imported_count",
+          "skipped_duplicate_count",
+          "error_count",
+          "status",
+          "status_label",
+          "errors",
+          "note",
+          "created_at"
+        ],
+        "title": "ReferralBonusImportBatchOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:subsidies:write",
+      "title_zh": "批量导入招聘内推奖励底表",
+      "transport": "multipart"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "binary_spec": {
+        "file_field": "file",
+        "max_bytes": 10485760
+      },
+      "cli_path": [
+        "payroll",
+        "subsidies",
+        "retention",
+        "opening-import"
+      ],
+      "command_id": "payroll.subsidies.retention.opening-import",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/subsidies/retention/opening-import",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "cutoff_month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Cutoff Month",
+            "type": "string"
+          },
+          "file": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "File",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cutoff_month",
+          "file"
+        ],
+        "title": "RetentionOpeningImportUploadInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Actor Name"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "cutoff_month": {
+            "title": "Cutoff Month",
+            "type": "string"
+          },
+          "error_count": {
+            "title": "Error Count",
+            "type": "integer"
+          },
+          "errors": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "file_sha256": {
+            "title": "File Sha256",
+            "type": "string"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "imported_count": {
+            "title": "Imported Count",
+            "type": "integer"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "status_label": {
+            "title": "Status Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "cutoff_month",
+          "filename",
+          "file_sha256",
+          "row_count",
+          "imported_count",
+          "error_count",
+          "status",
+          "status_label",
+          "errors",
+          "note",
+          "created_at"
+        ],
+        "title": "RetentionOpeningBatchOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:subsidies:write",
+      "title_zh": "批量导入稳岗期初历史累计出勤天数",
+      "transport": "multipart"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
         "hr",
         "recruitment-request",
         "options"
@@ -271311,8 +276133,8 @@
       "order": 30
     },
     {
-      "available_count": 63,
-      "command_count": 63,
+      "available_count": 87,
+      "command_count": 87,
       "domain": "payroll",
       "label": "职位成本与薪资",
       "not_enabled_count": 0,
@@ -274159,6 +278981,27 @@
     {
       "availability": "available",
       "commands": [
+        "payroll.subsidies.eligibility.list",
+        "payroll.subsidies.overview",
+        "payroll.subsidies.policies.list",
+        "payroll.subsidies.referrals.list",
+        "payroll.subsidies.retention.detail",
+        "payroll.subsidies.retention.list",
+        "payroll.subsidies.special.list",
+        "payroll.subsidies.training.list"
+      ],
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_label": "职位成本与薪资",
+      "group": "payroll",
+      "group_label": "职位成本与薪资",
+      "label": "读取专项补贴、内推奖励、见习与小语种资格、稳岗累计及培训补贴只读视图（受限）",
+      "risk": "read",
+      "scope": "payroll:subsidies:read"
+    },
+    {
+      "availability": "available",
+      "commands": [
         "payroll.attendance-fusion.export"
       ],
       "confirmation_mode": "none",
@@ -274299,6 +279142,48 @@
       "label": "预检及复核财务导入草稿",
       "risk": "write",
       "scope": "payroll:statutory:review"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "payroll.subsidies.commute.export",
+        "payroll.subsidies.internship.export",
+        "payroll.subsidies.referrals.export",
+        "payroll.subsidies.retention.export",
+        "payroll.subsidies.special.export",
+        "payroll.subsidies.training.export"
+      ],
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_label": "职位成本与薪资",
+      "group": "payroll",
+      "group_label": "职位成本与薪资",
+      "label": "受控导出专项补贴、内推奖励、见习/通勤、稳岗或培训补贴标准清单并写入审计日志",
+      "risk": "write",
+      "scope": "payroll:subsidies:export"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "payroll.subsidies.anomalies.push",
+        "payroll.subsidies.anomalies.resolve",
+        "payroll.subsidies.anomalies.scan",
+        "payroll.subsidies.policies.update",
+        "payroll.subsidies.referrals.import",
+        "payroll.subsidies.referrals.sync-master",
+        "payroll.subsidies.retention.opening-import",
+        "payroll.subsidies.retention.sync-month",
+        "payroll.subsidies.special.monthly-check",
+        "payroll.subsidies.special.sync"
+      ],
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_label": "职位成本与薪资",
+      "group": "payroll",
+      "group_label": "职位成本与薪资",
+      "label": "同步专项补贴审批、导入内推与稳岗期初、维护标准配置与按月稳岗核算",
+      "risk": "write",
+      "scope": "payroll:subsidies:write"
     },
     {
       "availability": "available",

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Button, Drawer, Space, Table, Typography } from 'antd';
-import { HolderOutlined } from '@ant-design/icons';
 import type { TableColumnsType } from 'antd';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { useClampPage } from '../../shared/navigation/usePersistedState';
@@ -14,7 +13,7 @@ import type { Operation } from './SchedulingActionModal';
 import { displayActions, eligibleTarget, targetActions } from './access';
 import { personnelColumn, renderPersonnelIdentity } from './SchedulingRequests';
 import { SchedulingDetail } from './SchedulingDetail';
-import { batchGrants, dragActions, isListView, viewColumns } from './viewConfig';
+import { batchGrants, isListView, viewColumns } from './viewConfig';
 
 function WorkExperienceMatch({ sentence, search }: { sentence: string; search: string }) {
   const terms = search.split(/[\s,，;；、]+/).filter(Boolean).sort((a, b) => b.length - a.length);
@@ -38,7 +37,6 @@ export type ScheduleTableProps = {
   navigate: (url: string) => void;
   canReadPerson: boolean;
   onDenied: (e: Error) => void;
-  setDrag: (r: Row[]) => void;
   setManagers: (managers: { id: number; name: string }[]) => void;
 };
 
@@ -67,7 +65,6 @@ export function ScheduleTable(props: ScheduleTableProps) {
 function ListResults({
   revision,
   query,
-  setDrag,
   open,
   navigate,
   canReadPerson,
@@ -143,22 +140,14 @@ function ListResults({
   const writable = projects.some((p) => p.actions.length) || items.some((r) => r.actions.length);
   const selectable =
     writable && view !== 'history' && (view !== 'cases' || items.some((r) => r.actions.length > 0));
-  const dragAction = dragActions[view];
-  const canDrag = (row: Row) =>
-    !!dragAction && actionsOf(row).includes(dragAction) && projects.some((p) => eligibleTarget(p, dragAction, [row]));
   const columns = viewColumns[view];
-  const personColumns: TableColumnsType<Row> = dragAction
+  const personColumns: TableColumnsType<Row> = listView
     ? [
         {
           ...personnelColumn,
           width: 165,
           render: (_, row) => (
             <div className="ps-person">
-              {canDrag(row) && (
-                <span className="ps-drag-handle" draggable role="img" aria-label={`拖动${row.name}`} title="拖到目标项目">
-                  <HolderOutlined aria-hidden="true" />
-                </span>
-              )}
               <div>
                 {renderPersonnelIdentity(row, false, row.workExperienceMatch && canReadPerson && row.person_id ? (
                   <Typography.Link href={`/people/${row.person_id}`} onClick={(event) => {
@@ -406,18 +395,6 @@ function ListResults({
                 getCheckboxProps: (r) => ({ disabled: !r.actions.length }),
               }
             : undefined
-        }
-        onRow={(r) =>
-          canDrag(r)
-            ? {
-                draggable: true,
-                onDragStart: (e) => {
-                  e.dataTransfer.setData('text/plain', queryKey);
-                  setDrag(selected.some((s) => s.key === r.key) ? selected : [r]);
-                },
-                onDragEnd: () => setDrag([]),
-              }
-            : {}
         }
         columns={[
           ...personColumns,

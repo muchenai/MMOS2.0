@@ -73,7 +73,7 @@ it.each([
   expect(deny).not.toHaveBeenCalled();
 });
 
-it('拖已选组和未选人员仅预填目标项目，只开放所选人员可用的使用方式，取消后没有提交', async () => {
+it('通过批量与行内发起调配打开弹窗，表格无拖拽手柄，只开放所选人员可用的使用方式，取消后没有提交', async () => {
   window.history.replaceState(null, '', '/project-intern-pool');
   const rows: Row[] = ['甲', '乙', '丙'].map((name, i) => ({
     key: 'release:' + i, name, employee_no: 'D' + i, project_name: '原项目', project_id: 7,
@@ -92,31 +92,30 @@ it('拖已选组和未选人员仅预填目标项目，只开放所选人员可�
   const action = vi.spyOn(schedulingApi, 'action').mockResolvedValue([]);
   render(<PersonnelPoolPage navigate={vi.fn()} />);
   fireEvent.click(await screen.findByRole('tab', { name: '已释放全职' }));
-  const rowFor = (name: string) => screen.getByText(name, {exact: true}).closest('tr')!;
+  const rowFor = (name: string) => screen.getByText(name, { exact: true }).closest('tr')!;
   await screen.findByText('甲');
+  expect(screen.queryByRole('complementary')).toBeNull();
+  expect(screen.queryByLabelText(/拖动/)).toBeNull();
   // 全职池合并长期、短期为一个入口。
   expect(within(rowFor('甲')).getByRole('button', { name: '发起调配' })).toBeVisible();
   expect(within(rowFor('甲')).queryByRole('button', { name: /长期使用|短期使用|调整项目/ })).toBeNull();
-  for (const name of ['甲','乙']) fireEvent.click(within(rowFor(name)).getByRole('checkbox'));
-  for (const [name, n] of [['甲', 2],['丙', 1]] as const) {
-    const handle = within(rowFor(name)).getByLabelText(`拖动${name}`);
-    expect(handle).toBeVisible();
-    expect(handle).toHaveAttribute('draggable', 'true');
-    fireEvent.dragStart(handle, {dataTransfer: {setData: vi.fn()}});
-    expect(screen.getByText('拖入人员后填写办理日期')).toBeVisible();
-    const target = screen.getByRole('button', {name: /接收项目.*P-02/});
-    expect(fireEvent.dragOver(target)).toBe(false);
-    fireEvent.drop(target);
+  for (const name of ['甲', '乙']) fireEvent.click(within(rowFor(name)).getByRole('checkbox'));
+  const triggers: [string, number, () => void][] = [
+    ['甲', 2, () => fireEvent.click(screen.getByRole('button', { name: '批量发起调配' }))],
+    ['丙', 1, () => fireEvent.click(within(rowFor('丙')).getByRole('button', { name: '发起调配' }))],
+  ];
+  for (const [name, n, trigger] of triggers) {
+    trigger();
     const modal = await screen.findByRole('dialog');
-    expect(within(modal).getByText('本次办理 '+n+' 人')).toBeInTheDocument();
-    expect(within(modal).getByText('接收项目')).toBeInTheDocument();
+    expect(within(modal).getByText('本次办理 ' + n + ' 人')).toBeInTheDocument();
+    expect(within(modal).getByLabelText('目标项目')).toBeInTheDocument();
     expect(within(modal).getByLabelText('开始 / 生效日期')).toBeRequired();
     expect(within(modal).getByRole('radio', { name: '长期使用' })).toBeChecked();
     expect(within(modal).getByRole('radio', { name: '短期使用' })).toBeDisabled();
     expect(within(modal).getByText('跨 PM 需原 PM 或其项目 PA 审批；PA 办理后会通知原 PM。')).toBeInTheDocument();
-    expect(within(modal).getByText(new RegExp('^'+name+' ·'))).toBeInTheDocument();
+    expect(within(modal).getByText(new RegExp('^' + name + ' ·'))).toBeInTheDocument();
     if (n === 2) expect(within(modal).getByText(/^乙 ·/)).toBeInTheDocument();
-    fireEvent.click(within(modal).getByRole('button', {name: /取消|Cancel/}));
+    fireEvent.click(within(modal).getByRole('button', { name: /取消|Cancel/ }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   }
   expect(action).not.toHaveBeenCalled();

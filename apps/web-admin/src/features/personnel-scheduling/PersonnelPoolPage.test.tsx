@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ConfigProvider } from 'antd';
 import { PilotNavigationProvider } from '../../shared/navigation/PilotNavigationProvider';
@@ -49,13 +49,16 @@ const releaseRow: Row = {
   overdue: false,
 };
 
-it('可用人员只有调休实习生和已释放全职两个人员池', async () => {
+it('可用人员只有调休实习生和已释放全职两个人员池且不渲染左侧项目栏', async () => {
   render(<PersonnelPoolPage navigate={vi.fn()} />);
   expect(await screen.findByRole('tab', { name: '调休实习生' })).toHaveAttribute('aria-selected', 'true');
   expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['调休实习生', '已释放全职']);
+  expect(screen.queryByRole('complementary')).toBeNull();
+  expect(screen.getByRole('textbox', { name: '搜索项目名称或项目编号' })).toBeVisible();
   expect(schedulingApi.rows).toHaveBeenLastCalledWith(expect.objectContaining({ view: 'intern' }), expect.any(AbortSignal));
   fireEvent.click(screen.getByRole('tab', { name: '已释放全职' }));
-  expect(await screen.findByRole('complementary', { name: '目标项目' })).toBeVisible();
+  expect(screen.queryByRole('complementary')).toBeNull();
+  expect(screen.getByRole('textbox', { name: '搜索项目名称或项目编号' })).toBeVisible();
   expect(schedulingApi.rows).toHaveBeenLastCalledWith(expect.objectContaining({ view: 'fulltime' }), expect.any(AbortSignal));
 });
 
@@ -91,23 +94,30 @@ it('view=fulltime 直接打开已释放全职', async () => {
   expect(await screen.findByRole('tab', { name: '已释放全职' })).toHaveAttribute('aria-selected', 'true');
 });
 
-it('目标项目栏不列已结束项目', async () => {
-  vi.mocked(schedulingApi.workspace).mockResolvedValue({
-    projects: [
-      { id: 7, name: '项目七', pm_id: 9, pm_name: '经理甲', actions: ['release'], eligible_target: true, current: true },
-      { id: 8, name: '已结项目', pm_id: 9, pm_name: '经理甲', actions: ['release'], eligible_target: false, current: false },
-    ],
-    fulltime: 1,
-    can_handle_assigned: false,
-    interns: 0,
-    confirm: 0,
-    reviews: 0,
+it.each(['intern', 'fulltime'] as const)('%s 支持按项目名称和项目编号搜索并可重置', async (view) => {
+  vi.mocked(schedulingApi.rows).mockResolvedValue({
+    total: 1,
+    items: [{ ...releaseRow, project_code: 'PRJ-007' }],
   });
-  window.history.replaceState(null, '', '/project-intern-pool?view=fulltime');
+  window.history.replaceState(null, '', `/project-intern-pool?view=${view}`);
   render(<PersonnelPoolPage navigate={vi.fn()} />);
-  const sidebar = within(await screen.findByRole('complementary', { name: '目标项目' }));
-  expect(await sidebar.findByRole('button', { name: /项目七/ })).toBeVisible();
-  expect(sidebar.queryByRole('button', { name: /已结项目/ })).toBeNull();
+  const projectSearch = await screen.findByRole('textbox', { name: '搜索项目名称或项目编号' });
+  expect(screen.queryByRole('complementary')).toBeNull();
+  expect(await screen.findByText('PRJ-007')).toBeVisible();
+
+  fireEvent.change(projectSearch, { target: { value: '项目七' } });
+  expect(schedulingApi.rows).toHaveBeenLastCalledWith(
+    expect.objectContaining({ view, project_search: '项目七' }),
+    expect.any(AbortSignal),
+  );
+  fireEvent.change(projectSearch, { target: { value: 'PRJ-007' } });
+  expect(schedulingApi.rows).toHaveBeenLastCalledWith(
+    expect.objectContaining({ view, project_search: 'PRJ-007' }),
+    expect.any(AbortSignal),
+  );
+  fireEvent.click(screen.getByRole('button', { name: '重置筛选' }));
+  expect(projectSearch).toHaveValue('');
+  expect(vi.mocked(schedulingApi.rows).mock.lastCall?.[0]).toEqual({ view, offset: 0, limit: 10 });
 });
 
 it.each([
@@ -164,17 +174,20 @@ it('persists fulltime pool tab and search across returning from person detail', 
   fireEvent.click(await screen.findByRole('tab', { name: '已释放全职' }));
   const search = screen.getByRole('textbox', { name: '搜索姓名、员工编号或工作经历' });
   fireEvent.change(search, { target: { value: '语音转写' } });
+  const projectSearch = screen.getByRole('textbox', { name: '搜索项目名称或项目编号' });
+  fireEvent.change(projectSearch, { target: { value: 'PRJ-007' } });
   expect(await screen.findByRole('tab', { name: '已释放全职' })).toHaveAttribute('aria-selected', 'true');
   view.unmount();
 
-  // Bare URL return from /people/:id restores fulltime tab and its search query.
+  // Bare URL return from /people/:id restores fulltime tab and its search & project_search queries.
   window.history.replaceState(null, '', '/project-intern-pool');
   vi.mocked(schedulingApi.rows).mockClear();
   render(renderPool());
   expect(await screen.findByRole('tab', { name: '已释放全职' })).toHaveAttribute('aria-selected', 'true');
   expect(screen.getByRole('textbox', { name: '搜索姓名、员工编号或工作经历' })).toHaveValue('语音转写');
+  expect(screen.getByRole('textbox', { name: '搜索项目名称或项目编号' })).toHaveValue('PRJ-007');
   expect(schedulingApi.rows).toHaveBeenCalledWith(
-    expect.objectContaining({ view: 'fulltime', search: '语音转写' }),
+    expect.objectContaining({ view: 'fulltime', search: '语音转写', project_search: 'PRJ-007' }),
     expect.any(AbortSignal),
   );
 });

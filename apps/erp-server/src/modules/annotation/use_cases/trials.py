@@ -509,6 +509,9 @@ def _transition_project(actor, project, to_status, *, reason, action, ended_at=N
         after=project_snapshot(project),
         reason=reason,
     )
+    from .feishu_project_master_sync import schedule_project_feishu_master_sync
+
+    schedule_project_feishu_master_sync(project.pk)
 
 
 def _save_revision(actor, trial, *, occurred_at, material, reason, is_correction):
