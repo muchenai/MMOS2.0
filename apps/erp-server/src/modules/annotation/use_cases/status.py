@@ -61,4 +61,7 @@ def transition_project_status(
         after=project_snapshot(project),
         reason=reason,
     )
+    from .feishu_project_master_sync import schedule_project_feishu_master_sync
+
+    schedule_project_feishu_master_sync(project.pk)
     return project

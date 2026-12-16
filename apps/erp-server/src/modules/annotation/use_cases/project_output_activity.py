@@ -155,6 +155,9 @@ def restore_project_from_output(project_id, *, now=None):
             ],
         }
         item.save(update_fields=["status", "completed_at", "evidence"])
+    from .feishu_project_master_sync import schedule_project_feishu_master_sync
+
+    schedule_project_feishu_master_sync(project.pk)
     return True
 
 
