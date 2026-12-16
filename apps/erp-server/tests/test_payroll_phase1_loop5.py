@@ -725,3 +725,310 @@ def test_loop5_cli_commands_and_non_sensitive_replay(settings):
     assert ov["positive_manager_pool_count"] == 1
     pool = cli_read(manager, "payroll.commissions.positive-manager-pool.list", {"month": "2026-11"})
     assert pool["total"] == 1
+
+
+def test_loop5_audit_p0_reimport_clears_final_results_and_superseded_readonly(settings):
+    """P0-1 & P1-2: 重导提成表（V1→V2）清空旧最终核算结果并禁止编辑/复核已作废批次。"""
+    company, entity, admin, _plain_hr, _view_only, manager = _setup_actors_and_company(settings)
+    pm_a = _create_person("MCE50000501", "周经理")
+    _create_person("MCE50000502", "吴经理")
+    _create_profile(pm_a, entity, pm_guarantee=Decimal("2000.00"), pm_until=date(2026, 12, 31))
+    _populate_calendar_month(
+        company, admin, 2026, 11, working_dates={date(2026, 11, d) for d in range(1, 23)}
+    )
+    # 先录一笔未结亏损使 V1 产生提醒
+    payroll_services.save_pm_loss_entry(
+        manager,
+        person_id=pm_a.pk,
+        month="2026-10",
+        opening_balance=Decimal("800.00"),
+        new_loss_amount=Decimal("0.00"),
+        offset_amount=Decimal("0.00"),
+        basis_note="10月未结亏损",
+    )
+
+    v1_csv = (
+        "员工编号,姓名,人员类别,财务实得提成,备注\nMCE50000501,周经理,经理,3000.00,V1\n".encode(
+            "utf-8-sig"
+        )
+    )
+    c1 = payroll_services.confirm_commission_import(
+        manager, month="2026-11", filename="v1.csv", raw_bytes=v1_csv
+    )
+    v1_row = PayrollCommissionImportRow.objects.get(batch_id=c1["batch"]["id"], person=pm_a)
+    payroll_services.calculate_commissions_for_month(manager, month="2026-11")
+    assert PayrollCommissionFinalResult.objects.filter(month=date(2026, 11, 1)).count() == 1
+
+    # 重导 V2（换为吴经理 4500）-> 旧 V1 的最终核算结果必须清空
+    v2_csv = (
+        "员工编号,姓名,人员类别,财务实得提成,备注\nMCE50000502,吴经理,经理,4500.00,V2\n".encode(
+            "utf-8-sig"
+        )
+    )
+    c2 = payroll_services.confirm_commission_import(
+        manager, month="2026-11", filename="v2.csv", raw_bytes=v2_csv
+    )
+    assert PayrollCommissionFinalResult.objects.filter(month=date(2026, 11, 1)).count() == 0
+    audit = PayrollSensitiveAuditLog.objects.get(pk=c2["audit_log_id"])
+    assert audit.detail_json["cleared_final_result_count"] == 1
+
+    ov = payroll_services.commissions_overview(manager, month="2026-11")
+    assert ov["has_final_results"] is False
+    assert ov["total_finance_commission"] == "4500.00"
+    pool = payroll_services.read_positive_manager_commission_pool("2026-11")
+    assert [i["employee_no"] for i in pool["items"]] == ["MCE50000502"]
+    with pytest.raises(HttpError) as exc_exp:
+        payroll_services.export_final_commissions_csv(manager, month="2026-11")
+    assert exc_exp.value.status_code == 409
+    assert "执行保底就高核算" in str(exc_exp.value.message)
+
+    # 已作废 V1 批次严禁修改备注或复核亏损提醒 -> 409
+    with pytest.raises(HttpError) as exc_rem:
+        payroll_services.update_commission_row_remarks(
+            manager, row_id=v1_row.pk, remarks="篡改旧版"
+        )
+    assert exc_rem.value.status_code == 409
+    with pytest.raises(HttpError) as exc_ack:
+        payroll_services.acknowledge_commission_loss_alert(
+            manager, row_id=v1_row.pk, note="复核旧版"
+        )
+    assert exc_ack.value.status_code == 409
+
+
+def test_loop5_audit_p0_offer_guarantee_versions_eligibility_and_zero_holiday(settings):
+    """P0-2 & P2-1 & P2-2: 版本不倒灌、月中版本切换折算、入离职过滤与 0 元节假日不占位。"""
+    company, entity, admin, _plain_hr, _view_only, manager = _setup_actors_and_company(settings)
+
+    # 1. 有版本历史且首版从 12 月起生效 -> 11 月绝不能回退主档保底倒灌
+    pm_future_ver = _create_person("MCE50000601", "未来版本经理")
+    p_fv = _create_profile(
+        pm_future_ver, entity, pm_guarantee=Decimal("5000.00"), pm_until=date(2026, 12, 31)
+    )
+    PayrollProfileVersion.objects.create(
+        profile=p_fv,
+        payroll_entity=entity,
+        version_no=1,
+        effective_from=date(2026, 12, 1),
+        effective_to=None,
+        salary_line="PROJECT_MONTHLY",
+        pm_guaranteed_performance=Decimal("5000.00"),
+        pm_guaranteed_until=date(2026, 12, 31),
+    )
+
+    # 2. 有生效版本但 11 月版本保底为空 -> 绝不能回退主档保底
+    pm_null_ver = _create_person("MCE50000602", "空保底版本经理")
+    p_nv = _create_profile(
+        pm_null_ver, entity, pm_guarantee=Decimal("5000.00"), pm_until=date(2026, 12, 31)
+    )
+    PayrollProfileVersion.objects.create(
+        profile=p_nv,
+        payroll_entity=entity,
+        version_no=1,
+        effective_from=date(2026, 11, 1),
+        effective_to=None,
+        salary_line="PROJECT_MONTHLY",
+        pm_guaranteed_performance=None,
+        pm_guaranteed_until=None,
+    )
+
+    # 3. 月中版本切换：11/1~11/15 保底 4000，11/16 起取消保底（None）-> 按前半月工作日折算
+    pm_mid_switch = _create_person("MCE50000603", "月中切版经理")
+    p_ms = _create_profile(pm_mid_switch, entity, pm_guarantee=None, pm_until=None)
+    PayrollProfileVersion.objects.create(
+        profile=p_ms,
+        payroll_entity=entity,
+        version_no=1,
+        effective_from=date(2026, 11, 1),
+        effective_to=date(2026, 11, 15),
+        salary_line="PROJECT_MONTHLY",
+        pm_guaranteed_performance=Decimal("4000.00"),
+        pm_guaranteed_until=date(2026, 12, 31),
+    )
+    PayrollProfileVersion.objects.create(
+        profile=p_ms,
+        payroll_entity=entity,
+        version_no=2,
+        effective_from=date(2026, 11, 16),
+        effective_to=None,
+        salary_line="PROJECT_MONTHLY",
+        pm_guaranteed_performance=None,
+        pm_guaranteed_until=None,
+    )
+
+    # 4. 待入职、未来入职、离职中且上月最后工作日、已离职且无最后工作日 -> 全部排除
+    pm_pending = _create_person("MCE50000604", "待入职经理", employment_status="PENDING_ONBOARDING")
+    pm_future_hire = _create_person("MCE50000605", "下月入职经理", employment_status="EMPLOYED")
+    pm_future_hire.hire_date = date(2026, 12, 5)
+    pm_future_hire.save(update_fields=["hire_date"])
+    pm_leaving_old = _create_person("MCE50000606", "上月离职中经理", employment_status="LEAVING")
+    Resignation.objects.create(person=pm_leaving_old, last_working_date=date(2026, 10, 31))
+    pm_left_nodate = _create_person("MCE50000607", "无日期离职经理", employment_status="LEFT")
+    for p in (pm_pending, pm_future_hire, pm_leaving_old, pm_left_nodate):
+        _create_profile(p, entity, pm_guarantee=Decimal("3000.00"), pm_until=date(2026, 12, 31))
+
+    # 5. P2-1: 保底截止 11/02（但 11/01~11/02 全为休息日 -> 折算 0.00）且未导入 -> 不生成 0 元占位行
+    pm_zero_hol = _create_person("MCE50000608", "节假日零元保底经理")
+    _create_profile(
+        pm_zero_hol, entity, pm_guarantee=Decimal("3000.00"), pm_until=date(2026, 11, 2)
+    )
+
+    # 6. P2-2: 财务提成=0 但有未结亏损 900 -> has_unsettled_loss_alert=False 且保留真实余额 900.00
+    pm_zero_comm = _create_person("MCE50000609", "零提成有亏损经理")
+    payroll_services.save_pm_loss_entry(
+        manager,
+        person_id=pm_zero_comm.pk,
+        month="2026-10",
+        opening_balance=Decimal("900.00"),
+        new_loss_amount=Decimal("0.00"),
+        offset_amount=Decimal("0.00"),
+        basis_note="10月亏损",
+    )
+    comm_csv = (
+        "员工编号,姓名,人员类别,财务实得提成,备注\nMCE50000609,零提成有亏损经理,经理,0.00,\n"
+    ).encode("utf-8-sig")
+    payroll_services.confirm_commission_import(
+        manager, month="2026-11", filename="zero_comm.csv", raw_bytes=comm_csv
+    )
+
+    # 11/01~11/02 休息；11/03~11/12 共 10 个工作日；11/16~11/25 共 10 个工作日（总计 20 工作日）
+    workdays = {date(2026, 11, d) for d in range(3, 13)} | {
+        date(2026, 11, d) for d in range(16, 26)
+    }
+    _populate_calendar_month(company, admin, 2026, 11, working_dates=workdays)
+
+    payroll_services.calculate_commissions_for_month(manager, month="2026-11")
+    by_emp = {
+        r.employee_no_snapshot: r
+        for r in PayrollCommissionFinalResult.objects.filter(month=date(2026, 11, 1))
+    }
+    assert set(by_emp.keys()) == {"MCE50000603", "MCE50000609"}
+
+    # 月中切版经理：10/20 * 4000 = 2000.00
+    ms = by_emp["MCE50000603"]
+    assert ms.guarantee_working_days == 10
+    assert ms.month_working_days == 20
+    assert ms.prorated_guarantee == Decimal("2000.00")
+    assert ms.offer_guarantee_until == date(2026, 11, 15)
+    assert ms.hit_source == PayrollCommissionFinalResult.HitSource.GUARANTEE_NO_PROJECT
+
+    # 零提成有亏损经理：不报红灯，但保留真实未结亏损余额
+    zc = by_emp["MCE50000609"]
+    assert zc.has_unsettled_loss_alert is False
+    assert zc.unsettled_loss_balance == Decimal("900.00")
+
+
+def test_loop5_audit_p1_loss_alert_sync_cascade_audit_and_amount_bounds(settings):
+    """P1-1/P2-3/P2-4/P2-5: 后补亏损同步预警免409、清零消警、级联审计、金额边界与汇总跳过。"""
+    company, _entity, admin, _plain_hr, _view_only, manager = _setup_actors_and_company(settings)
+    pm_a = _create_person("MCE50000701", "郑经理")
+    _populate_calendar_month(
+        company, admin, 2026, 11, working_dates={date(2026, 11, d) for d in range(1, 21)}
+    )
+
+    # 先导入 11 月提成（此时无历史亏损 -> 无预警）
+    comm_csv = (
+        "员工编号,姓名,人员类别,财务实得提成,备注\nMCE50000701,郑经理,经理,3000.00,\n".encode(
+            "utf-8-sig"
+        )
+    )
+    c1 = payroll_services.confirm_commission_import(
+        manager, month="2026-11", filename="nov.csv", raw_bytes=comm_csv
+    )
+    assert c1["batch"]["loss_alert_count"] == 0
+    imp_row = PayrollCommissionImportRow.objects.get(batch_id=c1["batch"]["id"], person=pm_a)
+    assert imp_row.has_unsettled_loss_alert is False
+
+    # 后补 10 月期初亏损（同时验证跳过 合计 汇总行）-> 自动点亮 11 月 ACTIVE 导入行预警
+    opening_xlsx = _make_xlsx(
+        {
+            "Sheet1": [
+                ["员工编号", "姓名", "期初待抵扣亏损额", "依据说明"],
+                ["MCE50000701", "郑经理", "1500.00", "补录10月历史亏损"],
+                ["合计", "", "1500.00", "汇总行跳过"],
+            ]
+        }
+    )
+    op_out = payroll_services.import_pm_loss_opening(
+        manager, month="2026-10", filename="open_10.xlsx", raw_bytes=opening_xlsx
+    )
+    assert op_out["error_count"] == 0
+    assert op_out["imported_count"] == 1
+
+    imp_row.refresh_from_db()
+    batch = PayrollCommissionBatch.objects.get(pk=c1["batch"]["id"])
+    assert imp_row.has_unsettled_loss_alert is True
+    assert imp_row.unsettled_loss_snapshot == Decimal("1500.00")
+    assert batch.loss_alert_count == 1
+
+    # 立即确认复核不再 409！
+    ack = payroll_services.acknowledge_commission_loss_alert(
+        manager, row_id=imp_row.pk, note="后补亏损已线下核对"
+    )
+    assert ack["loss_alert_acknowledged"] is True
+
+    # 11 月录入抵扣 500（剩 1000）-> 仍预警且保留已有复核记录；12 月录入 0 抵扣
+    payroll_services.save_pm_loss_entry(
+        manager,
+        person_id=pm_a.pk,
+        month="2026-11",
+        opening_balance=None,
+        new_loss_amount=Decimal("0.00"),
+        offset_amount=Decimal("500.00"),
+        basis_note="11月抵扣500",
+    )
+    payroll_services.save_pm_loss_entry(
+        manager,
+        person_id=pm_a.pk,
+        month="2026-12",
+        opening_balance=None,
+        new_loss_amount=Decimal("0.00"),
+        offset_amount=Decimal("0.00"),
+        basis_note="12月结转",
+    )
+    imp_row.refresh_from_db()
+    assert imp_row.has_unsettled_loss_alert is True
+    assert imp_row.unsettled_loss_snapshot == Decimal("1000.00")
+    assert imp_row.loss_alert_acknowledged is True
+
+    # 11 月改全额抵扣 1500（期末 0.00）-> 11 月自动消警并清空复核，且审计记录 12 月级联差异
+    nov_entry = PayrollPmLossMonthlyEntry.objects.get(person=pm_a, month=date(2026, 11, 1))
+    payroll_services.save_pm_loss_entry(
+        manager,
+        person_id=pm_a.pk,
+        month="2026-11",
+        opening_balance=Decimal("1500.00"),
+        new_loss_amount=Decimal("0.00"),
+        offset_amount=Decimal("1500.00"),
+        basis_note="11月全额结清",
+        version=nov_entry.version,
+    )
+    imp_row.refresh_from_db()
+    batch.refresh_from_db()
+    assert imp_row.has_unsettled_loss_alert is False
+    assert imp_row.loss_alert_acknowledged is False
+    assert imp_row.loss_alert_ack_note == ""
+    assert batch.loss_alert_count == 0
+    latest_audit = (
+        PayrollSensitiveAuditLog.objects.filter(action="payroll_commission.pm_loss_entry_saved")
+        .order_by("-id")
+        .first()
+    )
+    assert latest_audit is not None
+    assert len(latest_audit.detail_json["cascaded_months"]) == 1
+    assert latest_audit.detail_json["cascaded_months"][0]["month"] == "2026-12"
+    assert latest_audit.detail_json["cascaded_months"][0]["after_ending_balance"] == "0.00"
+
+    # P2-4: -0.001 不可被舍入为 0.00 逃过负数校验；超出 9999999999.99 被拦截
+    edge_csv = (
+        "员工编号,姓名,人员类别,财务实得提成,备注\n"
+        "MCE50000701,郑经理,经理,-0.001,极小负数\n"
+        "MCE50000701,郑经理,助理,10000000000.00,超大溢出\n"
+    ).encode("utf-8-sig")
+    prev_edge = payroll_services.preview_commission_import(
+        manager, month="2026-12", filename="edge.csv", raw_bytes=edge_csv
+    )
+    assert prev_edge["can_confirm"] is False
+    assert prev_edge["error_count"] == 2
+    msgs = [e["message"] for e in prev_edge["errors"]]
+    assert any("不允许负数" in m for m in msgs)
+    assert any("超出允许上限" in m for m in msgs)

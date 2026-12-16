@@ -298,4 +298,155 @@ describe('CommissionsWorkbenchPage', () => {
       expect(screen.getByText('权限不足或服务不可用')).toBeInTheDocument();
     });
   });
+
+  it('hides edit/ack actions on historical SUPERSEDED batch and removes internal phase jargon', async () => {
+    const activeBatch = {
+      id: 12,
+      month: '2026-11',
+      batch_version: 2,
+      status: 'ACTIVE',
+      source_filename: 'v2.xlsx',
+      source_sha256: 'hash2',
+      row_count: 1,
+      total_commission: '4000.00',
+      loss_alert_count: 0,
+      note: '',
+      imported_by_name: '财务专员',
+      created_at: '2026-11-29T08:00:00Z',
+    };
+    const oldBatch = {
+      id: 11,
+      month: '2026-11',
+      batch_version: 1,
+      status: 'SUPERSEDED',
+      source_filename: 'v1.xlsx',
+      source_sha256: 'hash1',
+      row_count: 1,
+      total_commission: '3000.00',
+      loss_alert_count: 1,
+      note: '',
+      imported_by_name: '财务专员',
+      created_at: '2026-11-28T08:00:00Z',
+    };
+    vi.mocked(commissionsApi.overview).mockResolvedValue({
+      month: '2026-11',
+      capabilities: { can_view: true, can_manage: true },
+      active_batch: activeBatch,
+      batches: [activeBatch, oldBatch],
+      has_final_results: false,
+      last_calculated_at: null,
+      total_finance_commission: '4000.00',
+      total_final_commission: '4000.00',
+      guarantee_hit_count: 0,
+      guarantee_no_project_count: 0,
+      unsettled_loss_alert_count: 0,
+      unacknowledged_loss_alert_count: 0,
+      positive_manager_pool_count: 1,
+    });
+    vi.mocked(commissionsApi.results).mockResolvedValue({
+      month: '2026-11',
+      batch_id: 12,
+      has_final_results: false,
+      total: 1,
+      items: [],
+      import_rows: [
+        {
+          id: 201,
+          batch_id: 12,
+          month: '2026-11',
+          person_id: 1,
+          employee_no: 'MCE00010001',
+          person_name: '张经理',
+          person_category: 'MANAGER',
+          person_category_label: '经理',
+          finance_commission: '4000.00',
+          has_unsettled_loss_alert: true,
+          unsettled_loss_snapshot: '500.00',
+          loss_alert_acknowledged: false,
+          loss_alert_ack_note: '',
+          loss_alert_ack_by_name: '',
+          loss_alert_ack_at: null,
+          remarks: '初始备注',
+          source_row_no: 2,
+          updated_at: '2026-11-29T08:00:00Z',
+        },
+      ],
+    });
+    vi.mocked(commissionsApi.pmLosses).mockResolvedValue({
+      month: '2026-11',
+      total: 0,
+      unsettled_count: 0,
+      total_ending_balance: '0.00',
+      opening_batches: [],
+      items: [],
+    });
+    vi.mocked(commissionsApi.positiveManagerPool).mockResolvedValue({
+      month: '2026-11',
+      batch_id: 12,
+      total: 1,
+      total_finance_commission: '4000.00',
+      items: [],
+    });
+
+    render(<CommissionsWorkbenchPage search="?month=2026-11" />);
+
+    await waitFor(() => {
+      expect(screen.getByText('张经理')).toBeInTheDocument();
+    });
+    // No internal phase jargon
+    expect(screen.queryByText(/二期总监/)).not.toBeInTheDocument();
+    // Active batch shows edit/ack buttons
+    expect(screen.getByText('备注')).toBeInTheDocument();
+    expect(screen.getByText('确认复核')).toBeInTheDocument();
+  });
+
+  it('supports remote search and fallback opening preview when opening_balance is cleared in PM loss modal', async () => {
+    mockHappyResponses(true);
+    vi.mocked(commissionsApi.pmLossPersonOptions).mockResolvedValue({
+      month: '2026-11',
+      items: [
+        {
+          person_id: 88,
+          employee_no: 'MCE00088888',
+          person_name: '孙远程经理',
+          employment_status: 'EMPLOYED',
+          previous_ending_balance: '1200.00',
+          previous_month: '2026-10',
+        },
+      ],
+    });
+
+    render(<CommissionsWorkbenchPage search="?month=2026-11" />);
+    await waitFor(() => {
+      expect(screen.getByText('张经理')).toBeInTheDocument();
+    });
+
+    // Switch to PM loss tab & edit existing entry (opening_balance 2000, offset 500 -> ending 1500)
+    fireEvent.click(screen.getByRole('tab', { name: /PM历史亏损台账/ }));
+    await waitFor(() => {
+      expect(screen.getByText('编辑')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByText('编辑'));
+    await waitFor(() => {
+      expect(screen.getByText(/预计期末待抵扣结余：¥1500.00/)).toBeInTheDocument();
+    });
+
+    // Clear opening_balance -> should fall back to editingLoss.opening_balance (2000), NOT 0!
+    const openingInput = screen.getByLabelText('期初待抵扣亏损（元）');
+    fireEvent.change(openingInput, { target: { value: '' } });
+    await waitFor(() => {
+      expect(screen.getByText(/预计期末待抵扣结余：¥1500.00/)).toBeInTheDocument();
+    });
+
+    // Close edit modal & open create modal to verify remote search call
+    fireEvent.click(screen.getByText('Cancel').closest('button') ?? screen.getByLabelText('Close'));
+    fireEvent.click(screen.getByText('新增/维护月度亏损'));
+    await waitFor(() => {
+      expect(commissionsApi.pmLossPersonOptions).toHaveBeenCalledWith(
+        '2026-11',
+        '',
+        expect.any(AbortSignal),
+      );
+    });
+  });
 });

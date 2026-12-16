@@ -157,6 +157,9 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
   const [lossModalOpen, setLossModalOpen] = useState(false);
   const [editingLoss, setEditingLoss] = useState<PmLossEntryOut | null>(null);
   const [personOptions, setPersonOptions] = useState<PmLossPersonOptionOut[]>([]);
+  const [selectedPersonOption, setSelectedPersonOption] = useState<PmLossPersonOptionOut | null>(
+    null,
+  );
   const [personOptionsLoading, setPersonOptionsLoading] = useState(false);
   const [lossFormError, setLossFormError] = useState<string | null>(null);
   const [lossForm] = Form.useForm<{
@@ -167,21 +170,55 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
     basis_note: string;
   }>();
 
+  const watchedPersonId = Form.useWatch('person_id', lossForm);
   const watchedOpening = Form.useWatch('opening_balance', lossForm);
   const watchedNewLoss = Form.useWatch('new_loss_amount', lossForm);
   const watchedOffset = Form.useWatch('offset_amount', lossForm);
 
   const computedEndingPreview = useMemo(() => {
-    const opening = Number(watchedOpening ?? 0);
+    let opening: number;
+    if (watchedOpening !== undefined && watchedOpening !== null) {
+      opening = Number(watchedOpening);
+    } else if (editingLoss) {
+      opening = Number(editingLoss.opening_balance);
+    } else {
+      const matchedOpt =
+        personOptions.find((item) => item.person_id === watchedPersonId) ??
+        (selectedPersonOption?.person_id === watchedPersonId ? selectedPersonOption : null);
+      opening = Number(matchedOpt?.previous_ending_balance ?? 0);
+    }
     const added = Number(watchedNewLoss ?? 0);
     const offset = Number(watchedOffset ?? 0);
     if (Number.isNaN(opening) || Number.isNaN(added) || Number.isNaN(offset)) return '0.00';
     return Math.max(opening + added - offset, 0).toFixed(2);
-  }, [watchedOpening, watchedNewLoss, watchedOffset]);
+  }, [
+    watchedOpening,
+    watchedNewLoss,
+    watchedOffset,
+    watchedPersonId,
+    editingLoss,
+    personOptions,
+    selectedPersonOption,
+  ]);
 
   const canManage = overview?.capabilities.can_manage ?? false;
 
   const abortRef = useRef<AbortController | null>(null);
+  const resultsAbortRef = useRef<AbortController | null>(null);
+  const lossesAbortRef = useRef<AbortController | null>(null);
+  const personSearchAbortRef = useRef<AbortController | null>(null);
+  const personSearchTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      resultsAbortRef.current?.abort();
+      lossesAbortRef.current?.abort();
+      personSearchAbortRef.current?.abort();
+      if (personSearchTimerRef.current !== null) {
+        window.clearTimeout(personSearchTimerRef.current);
+      }
+    };
+  }, []);
 
   const loadAll = useCallback(
     async (
@@ -197,6 +234,8 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
       },
     ) => {
       abortRef.current?.abort();
+      resultsAbortRef.current?.abort();
+      lossesAbortRef.current?.abort();
       const ctrl = new AbortController();
       abortRef.current = ctrl;
       setLoading(true);
@@ -281,6 +320,8 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
   useEffect(() => {
     let active = true;
     abortRef.current?.abort();
+    resultsAbortRef.current?.abort();
+    lossesAbortRef.current?.abort();
     const ctrl = new AbortController();
     abortRef.current = ctrl;
     void Promise.resolve().then(async () => {
@@ -336,6 +377,9 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
     onlyAlerts?: boolean;
     searchText?: string;
   }) => {
+    resultsAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    resultsAbortRef.current = ctrl;
     setLoading(true);
     setPageError(null);
     const qBatchId = 'batchId' in next ? next.batchId : selectedBatchId;
@@ -344,38 +388,51 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
     const qOnlyAlerts = next.onlyAlerts ?? onlyLossAlerts;
     const qSearch = next.searchText ?? resultSearch;
     try {
-      const res = await commissionsApi.results({
-        month,
-        ...(qBatchId ? { batch_id: qBatchId } : {}),
-        ...(qCategory ? { person_category: qCategory } : {}),
-        ...(qHitSource ? { hit_source: qHitSource } : {}),
-        ...(qSearch ? { search: qSearch } : {}),
-        only_loss_alerts: qOnlyAlerts,
-      });
+      const res = await commissionsApi.results(
+        {
+          month,
+          ...(qBatchId ? { batch_id: qBatchId } : {}),
+          ...(qCategory ? { person_category: qCategory } : {}),
+          ...(qHitSource ? { hit_source: qHitSource } : {}),
+          ...(qSearch ? { search: qSearch } : {}),
+          only_loss_alerts: qOnlyAlerts,
+        },
+        ctrl.signal,
+      );
+      if (ctrl.signal.aborted) return;
       setResultsData(res);
     } catch (err) {
+      if (ctrl.signal.aborted) return;
       setPageError(errorMessage(err, '查询提成核算结果失败'));
     } finally {
-      setLoading(false);
+      if (!ctrl.signal.aborted) setLoading(false);
     }
   };
 
   const refreshLossesOnly = async (next: { searchText?: string; onlyUnsettledFlag?: boolean }) => {
+    lossesAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    lossesAbortRef.current = ctrl;
     setLoading(true);
     setPageError(null);
     const qSearch = next.searchText ?? lossSearch;
     const qUnsettled = next.onlyUnsettledFlag ?? onlyUnsettled;
     try {
-      const losses = await commissionsApi.pmLosses({
-        month,
-        ...(qSearch ? { search: qSearch } : {}),
-        only_unsettled: qUnsettled,
-      });
+      const losses = await commissionsApi.pmLosses(
+        {
+          month,
+          ...(qSearch ? { search: qSearch } : {}),
+          only_unsettled: qUnsettled,
+        },
+        ctrl.signal,
+      );
+      if (ctrl.signal.aborted) return;
       setPmLossesData(losses);
     } catch (err) {
+      if (ctrl.signal.aborted) return;
       setPageError(errorMessage(err, '查询 PM 历史亏损台账失败'));
     } finally {
-      setLoading(false);
+      if (!ctrl.signal.aborted) setLoading(false);
     }
   };
 
@@ -486,7 +543,12 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
 
   const handleSaveRemarks = async () => {
     if (!remarksTarget) return;
-    const values = await remarksForm.validateFields();
+    let values: { remarks: string };
+    try {
+      values = await remarksForm.validateFields();
+    } catch {
+      return;
+    }
     setBusyAction('save-remarks');
     try {
       await commissionsApi.updateRowRemarks(remarksTarget.rowId, values.remarks ?? '');
@@ -512,7 +574,12 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
 
   const handleConfirmAck = async () => {
     if (!ackTarget) return;
-    const values = await ackForm.validateFields();
+    let values: { note: string };
+    try {
+      values = await ackForm.validateFields();
+    } catch {
+      return;
+    }
     setBusyAction('ack-loss');
     try {
       await commissionsApi.acknowledgeLossAlert(ackTarget.rowId, values.note ?? '');
@@ -561,19 +628,34 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
   };
 
   const loadPersonOptions = async (searchText = '') => {
+    personSearchAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    personSearchAbortRef.current = ctrl;
     setPersonOptionsLoading(true);
     try {
-      const out = await commissionsApi.pmLossPersonOptions(month, searchText);
+      const out = await commissionsApi.pmLossPersonOptions(month, searchText, ctrl.signal);
+      if (ctrl.signal.aborted) return;
       setPersonOptions(out.items);
     } catch (err) {
+      if (ctrl.signal.aborted) return;
       setLossFormError(errorMessage(err, '加载员工列表失败'));
     } finally {
-      setPersonOptionsLoading(false);
+      if (!ctrl.signal.aborted) setPersonOptionsLoading(false);
     }
+  };
+
+  const handlePersonOptionSearch = (val: string) => {
+    if (personSearchTimerRef.current !== null) {
+      window.clearTimeout(personSearchTimerRef.current);
+    }
+    personSearchTimerRef.current = window.setTimeout(() => {
+      void loadPersonOptions(val.trim());
+    }, 250);
   };
 
   const openLossEntryModal = async (entry: PmLossEntryOut | null) => {
     setEditingLoss(entry);
+    setSelectedPersonOption(null);
     setLossFormError(null);
     setLossModalOpen(true);
     if (entry) {
@@ -595,7 +677,8 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
   };
 
   const handleLossPersonChange = (personId: number) => {
-    const opt = personOptions.find((item) => item.person_id === personId);
+    const opt = personOptions.find((item) => item.person_id === personId) ?? null;
+    setSelectedPersonOption(opt);
     if (opt) {
       lossForm.setFieldValue('opening_balance', Number(opt.previous_ending_balance));
     }
@@ -781,6 +864,11 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
       : []),
   ];
 
+  const selectedBatchMeta = overview?.batches.find((b) => b.id === selectedBatchId) ?? null;
+  const isViewingSupersededBatch = Boolean(
+    selectedBatchMeta && selectedBatchMeta.status !== 'ACTIVE',
+  );
+
   const importRowColumns: ColumnsType<CommissionImportRowOut> = [
     { title: '源行号', dataIndex: 'source_row_no', width: 80 },
     { title: '员工编号', dataIndex: 'employee_no', width: 130 },
@@ -820,7 +908,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
       width: 220,
       render: (v) => (v ? <ClampedCellText text={v} lines={2} /> : '—'),
     },
-    ...(canManage
+    ...(canManage && !isViewingSupersededBatch
       ? [
           {
             title: '操作',
@@ -1090,7 +1178,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
                 <Statistic
                   title="有正提成经理样本池"
                   value={overview?.positive_manager_pool_count ?? 0}
-                  suffix="人（供二期总监提成）"
+                  suffix="人（供人事核验及职能经理均值核算）"
                   styles={{ content: { fontSize: 18 } }}
                 />
               </Card>
@@ -1151,8 +1239,9 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
                   />
                   <Select
                     allowClear
+                    disabled={!showingFinalTable}
                     placeholder="命中来源"
-                    style={{ width: 145 }}
+                    style={{ width: 155 }}
                     value={hitSourceFilter || undefined}
                     onChange={(v) => {
                       const next = v ?? '';
@@ -1160,9 +1249,9 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
                       void refreshResultsOnly({ hitSource: next });
                     }}
                     options={[
-                      { value: 'FINANCE_COMMISSION', label: '财务实得提成' },
-                      { value: 'OFFER_GUARANTEE', label: 'Offer保底' },
-                      { value: 'GUARANTEE_NO_PROJECT', label: '未带项目保底' },
+                      { value: 'FINANCE_COMMISSION', label: '取财务提成' },
+                      { value: 'OFFER_GUARANTEE', label: '取Offer保底' },
+                      { value: 'GUARANTEE_NO_PROJECT', label: '未带项目直发保底' },
                     ]}
                   />
                   <Space size={6}>
@@ -1359,7 +1448,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
             <Alert
               type="info"
               showIcon
-              title="样本池严格口径：仅纳入人员类别为「经理（PM）」且当月财务实得提成 > 0 的记录，按财务提成降序排列；严格剔除助理（PA）、质检以及仅领 Offer 保底的 0 提成经理，供二期项目总监提成复用。"
+              title="样本池严格口径：仅纳入人员类别为「经理（PM）」且当月财务实得提成 > 0 的记录，按财务提成降序排列；严格剔除助理（PA）、质检以及仅领 Offer 保底的 0 提成经理，供人事核验及职能经理绩效均值核算使用。"
             />
             <Row gutter={[12, 12]} align="middle" justify="space-between">
               <Col>
@@ -1448,6 +1537,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
               onRemove={() => {
                 setImportFile(null);
                 setImportPreview(null);
+                setImportError(null);
               }}
             >
               <Button icon={<UploadOutlined />}>选择财务提成表文件</Button>
@@ -1599,6 +1689,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
               onRemove={() => {
                 setOpeningFile(null);
                 setOpeningResult(null);
+                setOpeningError(null);
               }}
             >
               <Button icon={<UploadOutlined />}>选择期初亏损底表</Button>
@@ -1639,7 +1730,13 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
         }
         open={lossModalOpen}
         width={580}
-        onCancel={() => setLossModalOpen(false)}
+        onCancel={() => {
+          personSearchAbortRef.current?.abort();
+          if (personSearchTimerRef.current !== null) {
+            window.clearTimeout(personSearchTimerRef.current);
+          }
+          setLossModalOpen(false);
+        }}
         confirmLoading={busyAction === 'save-loss'}
         okText="保存并同步结转"
         onOk={() => void handleSaveLossEntry()}
@@ -1662,9 +1759,10 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
               >
                 <Select
                   showSearch
+                  filterOption={false}
                   loading={personOptionsLoading}
-                  placeholder="搜索工号或姓名"
-                  optionFilterProp="label"
+                  placeholder="输入工号或姓名远程搜索"
+                  onSearch={handlePersonOptionSearch}
                   onChange={handleLossPersonChange}
                   options={personOptions.map((opt) => ({
                     value: opt.person_id,
@@ -1684,7 +1782,13 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
                   name="opening_balance"
                   tooltip="留空时自动沿用上月期末结余"
                 >
-                  <InputNumber min={0} precision={2} style={{ width: '100%' }} placeholder="自动带入上期" />
+                  <InputNumber
+                    min={0}
+                    max={9999999999.99}
+                    precision={2}
+                    style={{ width: '100%' }}
+                    placeholder="自动带入上期"
+                  />
                 </Form.Item>
               </Col>
               <Col span={8}>
@@ -1693,7 +1797,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
                   name="new_loss_amount"
                   rules={[{ required: true, message: '请填写新增亏损' }]}
                 >
-                  <InputNumber min={0} precision={2} style={{ width: '100%' }} />
+                  <InputNumber min={0} max={9999999999.99} precision={2} style={{ width: '100%' }} />
                 </Form.Item>
               </Col>
               <Col span={8}>
@@ -1702,7 +1806,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
                   name="offset_amount"
                   rules={[{ required: true, message: '请填写抵扣金额' }]}
                 >
-                  <InputNumber min={0} precision={2} style={{ width: '100%' }} />
+                  <InputNumber min={0} max={9999999999.99} precision={2} style={{ width: '100%' }} />
                 </Form.Item>
               </Col>
             </Row>

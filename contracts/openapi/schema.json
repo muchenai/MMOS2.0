@@ -59217,6 +59217,7 @@
           "new_loss_amount": {
             "anyOf": [
               {
+                "maximum": 9999999999.99,
                 "minimum": 0.0,
                 "type": "number"
               },
@@ -59231,6 +59232,7 @@
           "offset_amount": {
             "anyOf": [
               {
+                "maximum": 9999999999.99,
                 "minimum": 0.0,
                 "type": "number"
               },
@@ -59245,6 +59247,7 @@
           "opening_balance": {
             "anyOf": [
               {
+                "maximum": 9999999999.99,
                 "minimum": 0.0,
                 "type": "number"
               },

@@ -16,6 +16,7 @@ import contextlib
 import csv
 import hashlib
 import io
+import math
 import re
 import xml.etree.ElementTree as ET
 import zlib
@@ -56,6 +57,7 @@ from .payroll_audit import SHANGHAI, record_payroll_sensitive_audit
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 TWO_PLACES = Decimal("0.01")
+MAX_MONEY_AMOUNT = Decimal("9999999999.99")
 COMMISSION_CALC_LOCK_NAMESPACE = 88515
 
 CATEGORY_LABELS = {
@@ -147,32 +149,33 @@ def _cell_to_exact_text(value: object) -> str:
     if isinstance(value, int):
         return str(value)
     if isinstance(value, float):
-        if value != value:  # NaN
+        if not math.isfinite(value):
             return ""
         dec = Decimal(str(value))
         if dec == dec.to_integral_value():
             return format(dec.to_integral_value(), "f")
         return format(dec.normalize(), "f")
     if isinstance(value, Decimal):
+        if not value.is_finite():
+            return ""
         if value == value.to_integral_value():
             return format(value.to_integral_value(), "f")
         return format(value.normalize(), "f")
     return str(value).strip()
 
 
-def _parse_decimal_cell(value: object) -> Decimal | None:
+def _parse_raw_decimal_cell(value: object) -> Decimal | None:
+    """解析单元格原始 Decimal（不提前舍入，便于先判负再量化）。"""
     if value is None or isinstance(value, bool):
         return None
     if isinstance(value, Decimal):
-        if not value.is_finite():
-            return None
-        return _quantize_money(value)
+        return value if value.is_finite() else None
     if isinstance(value, int):
-        return _quantize_money(Decimal(value))
+        return Decimal(value)
     if isinstance(value, float):
-        if value != value or value in (float("inf"), float("-inf")):
+        if not math.isfinite(value):
             return None
-        return _quantize_money(Decimal(str(value)))
+        return Decimal(str(value))
     raw = str(value).strip()
     if not raw:
         return None
@@ -183,9 +186,12 @@ def _parse_decimal_cell(value: object) -> Decimal | None:
         dec = Decimal(cleaned)
     except InvalidOperation:
         return None
-    if not dec.is_finite():
-        return None
-    return _quantize_money(dec)
+    return dec if dec.is_finite() else None
+
+
+def _parse_decimal_cell(value: object) -> Decimal | None:
+    dec = _parse_raw_decimal_cell(value)
+    return _quantize_money(dec) if dec is not None else None
 
 
 def _normalize_header(text: str) -> str:
@@ -608,8 +614,9 @@ def _validate_commission_upload(month_start: date, filename: str, raw_bytes: byt
             )
             row_has_error = True
 
-        amount = _parse_decimal_cell(amt_raw)
-        if amount is None:
+        raw_amount = _parse_raw_decimal_cell(amt_raw)
+        amount: Decimal | None = None
+        if raw_amount is None:
             errors.append(
                 {
                     "row_no": row_no,
@@ -620,7 +627,7 @@ def _validate_commission_upload(month_start: date, filename: str, raw_bytes: byt
                 }
             )
             row_has_error = True
-        elif amount < Decimal("0.00"):
+        elif raw_amount < Decimal("0"):
             errors.append(
                 {
                     "row_no": row_no,
@@ -631,6 +638,21 @@ def _validate_commission_upload(month_start: date, filename: str, raw_bytes: byt
                 }
             )
             row_has_error = True
+        else:
+            quantized_amount = _quantize_money(raw_amount)
+            if quantized_amount > MAX_MONEY_AMOUNT:
+                errors.append(
+                    {
+                        "row_no": row_no,
+                        "employee_no": emp_no,
+                        "person_name": person_name,
+                        "field": "财务提成金额",
+                        "message": f"提成金额超出允许上限（{MAX_MONEY_AMOUNT}）",
+                    }
+                )
+                row_has_error = True
+            else:
+                amount = quantized_amount
 
         if not row_has_error and matched_person is not None and cat_key and amount is not None:
             dup_key = (matched_person.pk, cat_key)
@@ -773,6 +795,11 @@ def confirm_commission_import(
                     old.status = PayrollCommissionBatch.Status.SUPERSEDED
                     old.save(update_fields=["status", "updated_at"])
 
+        # 重导或新导财务提成表后清空当月旧的保底就高核算结果，避免继续展示/导出已作废批次数据
+        cleared_final_result_count, _ = PayrollCommissionFinalResult.objects.filter(
+            month=month_start
+        ).delete()
+
         batch = PayrollCommissionBatch.objects.create(
             month=month_start,
             batch_version=next_version,
@@ -814,6 +841,7 @@ def confirm_commission_import(
                 "batch_id": batch.pk,
                 "batch_version": batch.batch_version,
                 "superseded_batch_id": superseded_id,
+                "cleared_final_result_count": cleared_final_result_count,
                 "source_filename": batch.source_filename,
                 "row_count": batch.row_count,
                 "total_commission": _money_str(batch.total_commission),
@@ -848,6 +876,8 @@ def update_commission_row_remarks(actor, row_id: int, *, remarks: str) -> dict:
         ),
         pk=row_id,
     )
+    if row.batch.status != PayrollCommissionBatch.Status.ACTIVE:
+        raise HttpError(409, "历史已作废批次仅支持只读追溯，不可修改备注")
     clean_remarks = (remarks or "").strip()[:500]
     before = row.remarks or ""
     row.remarks = clean_remarks
@@ -898,6 +928,8 @@ def acknowledge_commission_loss_alert(actor, row_id: int, *, note: str = "") -> 
         ),
         pk=row_id,
     )
+    if row.batch.status != PayrollCommissionBatch.Status.ACTIVE:
+        raise HttpError(409, "历史已作废批次仅支持只读追溯，不可复核亏损提醒")
     if not row.has_unsettled_loss_alert:
         raise HttpError(409, "该提成记录当前不存在未清零亏损核对提醒")
     clean_note = (note or "").strip()[:500] or "已核对确认财务导入净提成已扣减历史亏损"
@@ -1023,9 +1055,12 @@ def import_pm_loss_opening(
         first_non_empty = next(
             (_cell_to_exact_text(c) for c in cells if _cell_to_exact_text(c)), ""
         )
-        if not emp_no and (
-            person_name.lower() in SUMMARY_ROW_MARKERS
-            or first_non_empty.lower() in SUMMARY_ROW_MARKERS
+        if (emp_no.lower() in SUMMARY_ROW_MARKERS and not person_name) or (
+            not emp_no
+            and (
+                person_name.lower() in SUMMARY_ROW_MARKERS
+                or first_non_empty.lower() in SUMMARY_ROW_MARKERS
+            )
         ):
             continue
 
@@ -1100,8 +1135,9 @@ def import_pm_loss_opening(
                 )
                 row_has_error = True
 
-        amount = _parse_decimal_cell(bal_raw)
-        if amount is None:
+        raw_amount = _parse_raw_decimal_cell(bal_raw)
+        amount: Decimal | None = None
+        if raw_amount is None:
             errors.append(
                 {
                     "row_no": row_no,
@@ -1114,7 +1150,7 @@ def import_pm_loss_opening(
                 }
             )
             row_has_error = True
-        elif amount < Decimal("0.00"):
+        elif raw_amount < Decimal("0"):
             errors.append(
                 {
                     "row_no": row_no,
@@ -1125,6 +1161,21 @@ def import_pm_loss_opening(
                 }
             )
             row_has_error = True
+        else:
+            quantized_amount = _quantize_money(raw_amount)
+            if quantized_amount > MAX_MONEY_AMOUNT:
+                errors.append(
+                    {
+                        "row_no": row_no,
+                        "employee_no": emp_no,
+                        "person_name": person_name,
+                        "field": "历史未抵扣亏损期初余额",
+                        "message": f"期初亏损余额超出允许上限（{MAX_MONEY_AMOUNT}）",
+                    }
+                )
+                row_has_error = True
+            else:
+                amount = quantized_amount
 
         if not row_has_error and matched_person is not None and amount is not None:
             if matched_person.pk in seen_people:
@@ -1175,7 +1226,25 @@ def import_pm_loss_opening(
         }
 
     total_opening = sum((item["opening_balance"] for item in parsed_valid), Decimal("0.00"))
+    sorted_person_ids = sorted({item["person"].pk for item in parsed_valid})
     with transaction.atomic():
+        # 按 person_id 升序锁 Person 行（与 save_pm_loss_entry 锁顺序一致），防并发撞唯一约束
+        list(
+            Person.objects.select_for_update()
+            .filter(pk__in=sorted_person_ids)
+            .order_by("person_id")
+        )
+        concurrent_existing = set(
+            PayrollPmLossMonthlyEntry.objects.filter(
+                month=month_start, person_id__in=sorted_person_ids
+            ).values_list("person_id", flat=True)
+        )
+        if concurrent_existing:
+            raise HttpError(
+                409,
+                f"并发冲突：部分 PM 在 {month_label} 已有亏损台账记录，请刷新页面后核对重试",
+            )
+
         batch = PayrollPmLossOpeningBatch.objects.create(
             month=month_start,
             source_filename=(filename or "")[:255],
@@ -1204,13 +1273,17 @@ def import_pm_loss_opening(
             ]
         )
         # 若后续月份已存在台账，级联重算后续月期初/期末余额防脱节
+        cascaded_months: list[dict] = []
         for item in parsed_valid:
-            _cascade_subsequent_loss_entries(
-                person_id=item["person"].pk,
-                from_month=month_start,
-                carry_ending_balance=item["opening_balance"],
-                actor=user,
+            cascaded_months.extend(
+                _cascade_subsequent_loss_entries(
+                    person_id=item["person"].pk,
+                    from_month=month_start,
+                    carry_ending_balance=item["opening_balance"],
+                    actor=user,
+                )
             )
+        _sync_active_commission_loss_alerts(month_start, person_ids=set(sorted_person_ids))
         audit = record_payroll_sensitive_audit(
             actor=user,
             action="payroll_commission.pm_loss_opening_imported",
@@ -1224,6 +1297,7 @@ def import_pm_loss_opening(
                 "source_filename": batch.source_filename,
                 "row_count": batch.row_count,
                 "total_opening_balance": _money_str(total_opening),
+                "cascaded_months": cascaded_months,
             },
             public_action="payroll_commission.pm_loss_opening_imported",
             public_object_type="payroll_commission_ledger",
@@ -1248,20 +1322,132 @@ def import_pm_loss_opening(
     }
 
 
+def _sync_active_commission_loss_alerts(
+    from_month: date, person_ids: set[int] | None = None
+) -> None:
+    """同步维护 month >= from_month 的 ACTIVE 批次导入行及最终结果行的亏损预警状态。
+
+    - 若某经理原有预警且仍应预警，保留既有复核记录；
+    - 若未结亏损清零不再预警，自动清空复核记录；
+    - 同步更新批次的 `loss_alert_count` 及已有最终结果行的预警/余额快照。
+    """
+    active_batches = list(
+        PayrollCommissionBatch.objects.select_for_update()
+        .filter(month__gte=from_month, status=PayrollCommissionBatch.Status.ACTIVE)
+        .order_by("month", "id")
+    )
+    for batch in active_batches:
+        rows = list(
+            PayrollCommissionImportRow.objects.select_for_update()
+            .filter(batch=batch)
+            .order_by("id")
+        )
+        target_rows = [r for r in rows if person_ids is None or r.person_id in person_ids]
+        if target_rows:
+            target_pids = {r.person_id for r in target_rows}
+            loss_map = _latest_pm_unsettled_loss_map(target_pids, batch.month)
+            for row in target_rows:
+                unsettled = loss_map.get(row.person_id, Decimal("0.00"))
+                should_alert = (
+                    row.person_category == PayrollCommissionImportRow.PersonCategory.MANAGER
+                    and row.finance_commission > Decimal("0.00")
+                    and unsettled > Decimal("0.00")
+                )
+                new_snapshot = unsettled if should_alert else Decimal("0.00")
+                if should_alert:
+                    if (
+                        not row.has_unsettled_loss_alert
+                        or row.unsettled_loss_snapshot != new_snapshot
+                    ):
+                        row.has_unsettled_loss_alert = True
+                        row.unsettled_loss_snapshot = new_snapshot
+                        row.save(
+                            update_fields=[
+                                "has_unsettled_loss_alert",
+                                "unsettled_loss_snapshot",
+                                "updated_at",
+                            ]
+                        )
+                else:
+                    needs_clear = (
+                        row.has_unsettled_loss_alert
+                        or row.unsettled_loss_snapshot != Decimal("0.00")
+                        or row.loss_alert_acknowledged
+                        or bool(row.loss_alert_ack_note)
+                        or row.loss_alert_ack_by_id is not None
+                        or row.loss_alert_ack_at is not None
+                    )
+                    if needs_clear:
+                        row.has_unsettled_loss_alert = False
+                        row.unsettled_loss_snapshot = Decimal("0.00")
+                        row.loss_alert_acknowledged = False
+                        row.loss_alert_ack_note = ""
+                        row.loss_alert_ack_by = None
+                        row.loss_alert_ack_at = None
+                        row.save(
+                            update_fields=[
+                                "has_unsettled_loss_alert",
+                                "unsettled_loss_snapshot",
+                                "loss_alert_acknowledged",
+                                "loss_alert_ack_note",
+                                "loss_alert_ack_by",
+                                "loss_alert_ack_at",
+                                "updated_at",
+                            ]
+                        )
+
+        new_alert_count = sum(1 for r in rows if r.has_unsettled_loss_alert)
+        if batch.loss_alert_count != new_alert_count:
+            batch.loss_alert_count = new_alert_count
+            batch.save(update_fields=["loss_alert_count", "updated_at"])
+
+    # 同步刷新已存在的最终核算结果（MANAGER 行）的亏损余额与提醒标示，避免总览与列表分叉
+    final_qs = PayrollCommissionFinalResult.objects.select_for_update().filter(
+        month__gte=from_month,
+        person_category=PayrollCommissionImportRow.PersonCategory.MANAGER,
+    )
+    if person_ids is not None:
+        final_qs = final_qs.filter(person_id__in=person_ids)
+    finals_by_month: dict[date, list[PayrollCommissionFinalResult]] = {}
+    for res in final_qs.order_by("month", "id"):
+        finals_by_month.setdefault(res.month, []).append(res)
+    for res_month, res_rows in finals_by_month.items():
+        res_loss_map = _latest_pm_unsettled_loss_map({r.person_id for r in res_rows}, res_month)
+        for res in res_rows:
+            loss_bal = res_loss_map.get(res.person_id, Decimal("0.00"))
+            should_alert = res.finance_commission > Decimal("0.00") and loss_bal > Decimal("0.00")
+            if (
+                res.has_unsettled_loss_alert != should_alert
+                or res.unsettled_loss_balance != loss_bal
+            ):
+                res.has_unsettled_loss_alert = should_alert
+                res.unsettled_loss_balance = loss_bal
+                res.save(
+                    update_fields=[
+                        "has_unsettled_loss_alert",
+                        "unsettled_loss_balance",
+                        "updated_at",
+                    ]
+                )
+
+
 def _cascade_subsequent_loss_entries(
     *, person_id: int, from_month: date, carry_ending_balance: Decimal, actor
-) -> None:
+) -> list[dict]:
     later_entries = list(
         PayrollPmLossMonthlyEntry.objects.select_for_update()
         .filter(person_id=person_id, month__gt=from_month)
         .order_by("month")
     )
     running = _quantize_money(carry_ending_balance)
+    cascaded_diffs: list[dict] = []
     for later in later_entries:
+        before_opening = later.opening_balance
+        before_ending = later.ending_balance
         new_ending = _quantize_money(
             max(running + later.new_loss_amount - later.offset_amount, Decimal("0.00"))
         )
-        if later.opening_balance != running or later.ending_balance != new_ending:
+        if before_opening != running or before_ending != new_ending:
             later.opening_balance = running
             later.ending_balance = new_ending
             later.version += 1
@@ -1275,7 +1461,20 @@ def _cascade_subsequent_loss_entries(
                     "updated_at",
                 ]
             )
+            cascaded_diffs.append(
+                {
+                    "person_id": person_id,
+                    "month": f"{later.month.year:04d}-{later.month.month:02d}",
+                    "entry_id": later.pk,
+                    "before_opening_balance": _money_str(before_opening),
+                    "after_opening_balance": _money_str(later.opening_balance),
+                    "before_ending_balance": _money_str(before_ending),
+                    "after_ending_balance": _money_str(later.ending_balance),
+                    "version": later.version,
+                }
+            )
         running = later.ending_balance
+    return cascaded_diffs
 
 
 @transaction.atomic
@@ -1296,12 +1495,25 @@ def save_pm_loss_entry(
     if not clean_note:
         raise HttpError(422, "请填写亏损或抵扣的依据说明")
 
-    new_loss = _quantize_money(Decimal(new_loss_amount))
-    offset = _quantize_money(Decimal(offset_amount))
-    if new_loss < Decimal("0.00") or offset < Decimal("0.00"):
+    raw_new_loss = Decimal(new_loss_amount)
+    raw_offset = Decimal(offset_amount)
+    if (
+        not raw_new_loss.is_finite()
+        or not raw_offset.is_finite()
+        or (opening_balance is not None and not Decimal(opening_balance).is_finite())
+    ):
+        raise HttpError(422, "金额格式不合法")
+    if raw_new_loss < Decimal("0") or raw_offset < Decimal("0"):
         raise HttpError(422, "新增亏损额与盈利抵扣额均不可为负数")
-    if opening_balance is not None and Decimal(opening_balance) < Decimal("0.00"):
+    if opening_balance is not None and Decimal(opening_balance) < Decimal("0"):
         raise HttpError(422, "期初待抵扣亏损余额不可为负数")
+
+    new_loss = _quantize_money(raw_new_loss)
+    offset = _quantize_money(raw_offset)
+    if new_loss > MAX_MONEY_AMOUNT or offset > MAX_MONEY_AMOUNT:
+        raise HttpError(422, f"新增亏损额与盈利抵扣额不可超过上限（{MAX_MONEY_AMOUNT}）")
+    if opening_balance is not None and _quantize_money(Decimal(opening_balance)) > MAX_MONEY_AMOUNT:
+        raise HttpError(422, f"期初待抵扣亏损余额不可超过上限（{MAX_MONEY_AMOUNT}）")
 
     person = get_object_or_404(Person.objects.select_for_update(), pk=person_id)
     prev_entry = (
@@ -1379,12 +1591,13 @@ def save_pm_loss_entry(
             updated_by=user,
         )
 
-    _cascade_subsequent_loss_entries(
+    cascaded_months = _cascade_subsequent_loss_entries(
         person_id=person.pk,
         from_month=month_start,
         carry_ending_balance=entry.ending_balance,
         actor=user,
     )
+    _sync_active_commission_loss_alerts(month_start, person_ids={person.pk})
 
     record_payroll_sensitive_audit(
         actor=user,
@@ -1404,6 +1617,7 @@ def save_pm_loss_entry(
                 "ending_balance": _money_str(entry.ending_balance),
                 "version": entry.version,
             },
+            "cascaded_months": cascaded_months,
         },
         public_action="payroll_commission.pm_loss_entry_saved",
         public_object_type="payroll_commission_ledger",
@@ -1512,8 +1726,17 @@ def list_pm_loss_person_options(actor, *, month: str | None = None, search: str 
 # ---------------------------------------------------------------------------
 
 
-def _departed_before_month_person_ids(person_ids: set[int], month_start: date) -> set[int]:
-    """筛选在 month_start 之前已离职的人员（当月 1 日前离职不享受当月 Offer 保底）。"""
+def _ineligible_guarantee_person_ids(
+    person_ids: set[int], month_start: date, month_end: date
+) -> set[int]:
+    """筛选无资格享受目标月 Offer 保底的人员。
+
+    排除范围：
+    - 待入职（PENDING_ONBOARDING）或正式入职日期晚于目标月末（hire_date > month_end）；
+    - 已离职（LEFT）且最后工作日为空或早于目标月初（last_working_date < month_start）；
+    - 离职中（LEAVING）且已确认最后工作日早于目标月初（last_working_date < month_start）；
+    - 其他非 ACTIVE 主库状态且无当月及之后在职记录者。
+    """
     if not person_ids:
         return set()
     resign_last_day: dict[int, date] = {}
@@ -1529,20 +1752,29 @@ def _departed_before_month_person_ids(person_ids: set[int], month_start: date) -
         if row.person_id is not None and row.person_id not in resign_last_day:
             resign_last_day[row.person_id] = row.last_working_date
 
-    departed: set[int] = set()
+    ineligible: set[int] = set()
     for person in Person.objects.filter(pk__in=person_ids).only(
-        "person_id", "employment_status", "status"
+        "person_id", "employment_status", "status", "hire_date"
     ):
         emp_status = (person.employment_status or "").strip()
         last_day = resign_last_day.get(person.pk)
+        if emp_status == "PENDING_ONBOARDING":
+            ineligible.add(person.pk)
+            continue
+        if person.hire_date is not None and person.hire_date > month_end:
+            ineligible.add(person.pk)
+            continue
         if emp_status == "LEFT":
             if last_day is None or last_day < month_start:
-                departed.add(person.pk)
+                ineligible.add(person.pk)
+        elif emp_status == "LEAVING":
+            if last_day is not None and last_day < month_start:
+                ineligible.add(person.pk)
         elif (person.status or "").strip() != "ACTIVE" and (
             last_day is None or last_day < month_start
         ):
-            departed.add(person.pk)
-    return departed
+            ineligible.add(person.pk)
+    return ineligible
 
 
 def _resolve_month_working_days(month_start: date, month_end: date, month_label: str) -> set[date]:
@@ -1585,6 +1817,7 @@ def _collect_eligible_pm_guarantees(
             "person__name",
             "person__employment_status",
             "person__status",
+            "person__hire_date",
         )
     )
     if not profiles:
@@ -1592,60 +1825,93 @@ def _collect_eligible_pm_guarantees(
 
     profile_ids = [p.pk for p in profiles]
     person_ids = {p.person_id for p in profiles}
-    departed_ids = _departed_before_month_person_ids(person_ids, month_start)
+    ineligible_ids = _ineligible_guarantee_person_ids(person_ids, month_start, month_end)
 
-    # 优先取目标月生效的 PayrollProfileVersion（同一人取最新生效且顺序最高者）
-    version_by_profile: dict[int, PayrollProfileVersion] = {}
-    for ver in (
+    # 先识别有 EFFECTIVE 版本的档案；有版本历史的档案严禁回退主档字段，防新保底倒灌历史月
+    profiles_with_versions = set(
         PayrollProfileVersion.objects.filter(
             profile_id__in=profile_ids,
             status=PayrollProfileVersion.Status.EFFECTIVE,
-            effective_from__lte=month_end,
-        )
-        .filter(Q(effective_to__isnull=True) | Q(effective_to__gte=month_start))
-        .order_by("profile_id", "-effective_from", "-sort_order", "-version_no")
-        .only(
-            "id",
-            "profile_id",
-            "pm_guaranteed_performance",
-            "pm_guaranteed_until",
-        )
-    ):
-        if ver.profile_id not in version_by_profile:
-            version_by_profile[ver.profile_id] = ver
+        ).values_list("profile_id", flat=True)
+    )
+
+    overlapping_versions_by_profile: dict[int, list[PayrollProfileVersion]] = {}
+    if profiles_with_versions:
+        for ver in (
+            PayrollProfileVersion.objects.filter(
+                profile_id__in=profiles_with_versions,
+                status=PayrollProfileVersion.Status.EFFECTIVE,
+                effective_from__lte=month_end,
+            )
+            .filter(Q(effective_to__isnull=True) | Q(effective_to__gte=month_start))
+            .order_by("profile_id", "effective_from", "sort_order", "version_no")
+            .only(
+                "id",
+                "profile_id",
+                "effective_from",
+                "effective_to",
+                "pm_guaranteed_performance",
+                "pm_guaranteed_until",
+            )
+        ):
+            overlapping_versions_by_profile.setdefault(ver.profile_id, []).append(ver)
 
     month_working_days = len(working_days)
     eligible: dict[int, dict] = {}
     for profile in profiles:
-        if profile.person_id in departed_ids:
-            continue
-        ver = version_by_profile.get(profile.pk)
-        guarantee = (
-            ver.pm_guaranteed_performance
-            if ver is not None and ver.pm_guaranteed_performance is not None
-            else profile.pm_guaranteed_performance
-        )
-        until = (
-            ver.pm_guaranteed_until
-            if ver is not None and ver.pm_guaranteed_performance is not None
-            else profile.pm_guaranteed_until
-        )
-        if guarantee is None or guarantee <= Decimal("0.00"):
-            continue
-        if until is not None and until < month_start:
+        if profile.person_id in ineligible_ids:
             continue
 
-        if until is None or until >= month_end:
+        if profile.pk in profiles_with_versions:
+            vers = overlapping_versions_by_profile.get(profile.pk, [])
+            # 取当月交集版本中最后一个正保底版本；早于首版或交集均无保底则当月无保底
+            guarantee_ver: PayrollProfileVersion | None = None
+            for v in vers:
+                if (
+                    v.pm_guaranteed_performance is not None
+                    and v.pm_guaranteed_performance > Decimal("0.00")
+                ):
+                    guarantee_ver = v
+            if guarantee_ver is None:
+                continue
+            guarantee = guarantee_ver.pm_guaranteed_performance
+            until = guarantee_ver.pm_guaranteed_until
+            if until is not None and until < month_start:
+                continue
+            win_start = max(month_start, guarantee_ver.effective_from)
+            win_end = month_end
+            if until is not None:
+                win_end = min(win_end, until)
+            if guarantee_ver.effective_to is not None:
+                win_end = min(win_end, guarantee_ver.effective_to)
+            if win_end < win_start:
+                continue
+            if until is not None and guarantee_ver.effective_to is not None:
+                effective_until = min(until, guarantee_ver.effective_to)
+            else:
+                effective_until = until or guarantee_ver.effective_to
+        else:
+            guarantee = profile.pm_guaranteed_performance
+            until = profile.pm_guaranteed_until
+            if guarantee is None or guarantee <= Decimal("0.00"):
+                continue
+            if until is not None and until < month_start:
+                continue
+            win_start = month_start
+            win_end = min(month_end, until) if until is not None else month_end
+            effective_until = until
+
+        if win_start == month_start and win_end == month_end:
             g_days = month_working_days
             prorated = _quantize_money(guarantee)
         else:
-            g_days = sum(1 for d in working_days if month_start <= d <= until)
+            g_days = sum(1 for d in working_days if win_start <= d <= win_end)
             prorated = _quantize_money(guarantee * Decimal(g_days) / Decimal(month_working_days))
 
         eligible[profile.person_id] = {
             "person": profile.person,
             "offer_monthly_guarantee": _quantize_money(guarantee),
-            "offer_guarantee_until": until,
+            "offer_guarantee_until": effective_until,
             "month_working_days": month_working_days,
             "guarantee_working_days": g_days,
             "prorated_guarantee": prorated,
@@ -1681,6 +1947,9 @@ def calculate_commissions_for_month(actor, *, month: str) -> dict:
             if active_batch is not None
             else []
         )
+
+        # 核算前同步维护当前及后续 ACTIVE 提成导入行的最新亏损预警状态，消除复核 409 与计数分叉
+        _sync_active_commission_loss_alerts(month_start)
 
         guarantees = _collect_eligible_pm_guarantees(month_start, month_end, working_days)
         all_person_ids = {r.person_id for r in import_rows} | set(guarantees.keys())
@@ -1725,7 +1994,7 @@ def calculate_commissions_for_month(actor, *, month: str) -> dict:
                             hit_source=hit_source,
                             final_commission=final_amt,
                             has_unsettled_loss_alert=has_alert,
-                            unsettled_loss_balance=loss_bal if has_alert else Decimal("0.00"),
+                            unsettled_loss_balance=loss_bal,
                             remarks=row.remarks or "",
                             calculated_by=user,
                             calculated_at=now,
@@ -1749,7 +2018,7 @@ def calculate_commissions_for_month(actor, *, month: str) -> dict:
                             hit_source=PayrollCommissionFinalResult.HitSource.FINANCE_COMMISSION,
                             final_commission=fin_amt,
                             has_unsettled_loss_alert=has_alert,
-                            unsettled_loss_balance=loss_bal if has_alert else Decimal("0.00"),
+                            unsettled_loss_balance=loss_bal,
                             remarks=row.remarks or "",
                             calculated_by=user,
                             calculated_at=now,
@@ -1782,11 +2051,11 @@ def calculate_commissions_for_month(actor, *, month: str) -> dict:
                 )
 
         # 补充未出现在财务提成表中的有效保底 PM（未带项目直发保底；
-        # 已作为助理/质检/经理导入的不重复生成）
+        # 已作为助理/质检/经理导入或折算保底 <= 0 的不生成占位行）
         for person_id, g in sorted(
             guarantees.items(), key=lambda kv: (kv[1]["person"].employee_no or "", kv[0])
         ):
-            if person_id in imported_person_ids:
+            if person_id in imported_person_ids or g["prorated_guarantee"] <= Decimal("0.00"):
                 continue
             person = g["person"]
             final_objects.append(
@@ -2197,7 +2466,9 @@ def export_final_commissions_csv(actor, *, month: str) -> dict:
         .order_by("-final_commission", "employee_no_snapshot", "person_id")
     )
     if not results:
-        raise HttpError(409, f"{month_label} 尚未生成保底就高核算结果，请先点击「核算保底就高」")
+        raise HttpError(
+            409, f"{month_label} 尚未生成保底就高核算结果，请先点击「执行保底就高核算」"
+        )
 
     headers = [
         "员工编号",

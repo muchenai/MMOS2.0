@@ -246,9 +246,15 @@ class PmLossPersonOptionsOut(StrictSchema):
 class PmLossEntrySaveIn(StrictSchema):
     person_id: int = Field(ge=1)
     month: str = Field(pattern=r"^[0-9]{4}-[0-9]{2}$")
-    opening_balance: Decimal | None = Field(default=None, ge=Decimal("0"))
-    new_loss_amount: Decimal = Field(default=Decimal("0.00"), ge=Decimal("0"))
-    offset_amount: Decimal = Field(default=Decimal("0.00"), ge=Decimal("0"))
+    opening_balance: Decimal | None = Field(
+        default=None, ge=Decimal("0"), le=Decimal("9999999999.99")
+    )
+    new_loss_amount: Decimal = Field(
+        default=Decimal("0.00"), ge=Decimal("0"), le=Decimal("9999999999.99")
+    )
+    offset_amount: Decimal = Field(
+        default=Decimal("0.00"), ge=Decimal("0"), le=Decimal("9999999999.99")
+    )
     basis_note: NonEmpty = Field(max_length=500)
     version: int | None = Field(default=None, ge=1)
 
