@@ -315,7 +315,7 @@ export function PayrollProfilesPage() {
             loading={state.loading}
             dataSource={state.data.items}
             pagination={false}
-            scroll={{ x: 1420 }}
+            scroll={{ x: 1600 }}
             locale={{ emptyText: '暂无个人薪资档案' }}
             columns={[
               { title: '工号', dataIndex: 'employee_no', width: 125, fixed: 'left' },
@@ -373,7 +373,7 @@ export function PayrollProfilesPage() {
               {
                 title: '生效成本标签',
                 dataIndex: 'effective_cost_label',
-                width: 145,
+                width: 155,
                 render: (value: string, row) => (
                   <Tag color={row.cost_source_mode === 'SPECIAL_PLAN' ? 'purple' : 'cyan'}>
                     {value || '未定级'}

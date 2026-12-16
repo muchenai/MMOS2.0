@@ -1,4 +1,5 @@
 import type { TableColumnsType } from 'antd';
+import { formatDateTime } from '../../shared/presentation/dateTime';
 import type { Row, View } from './api';
 import { label } from './labels';
 import { personnelColumn, periodColumn, requestColumns, reviewColumns, statusColumn } from './SchedulingRequests';
@@ -52,7 +53,7 @@ const logs: TableColumnsType<Row> = [
   { title: '授权人', dataIndex: 'authorizer_name', width: 105 },
   { title: '代表 PM', dataIndex: 'manager_name', width: 100 },
   { title: '接收对象', width: 100, render: (_, r) => r.recipient_name || '—' },
-  { title: '记录时间', dataIndex: 'recorded_at', width: 205 },
+  { title: '记录时间', dataIndex: 'recorded_at', width: 165, render: (value: string) => formatDateTime(value) },
   {
     title: '本人投递',
     width: 130,

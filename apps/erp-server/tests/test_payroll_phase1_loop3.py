@@ -1135,6 +1135,23 @@ def test_loop3_functional_overtime_resigned_import_fusion_anti_error_and_seal(se
             ).status_code
             == 409
         )
+        # 未生成融合底表前直接封口被 409 拦截
+        pre_build_seal = client.post(
+            "/api/v1/payroll/attendance-fusion/seal",
+            data={"month": "2026-11", "expected_version": cycle.version},
+            content_type="application/json",
+        )
+        assert pre_build_seal.status_code == 409
+        assert "尚未生成双线融合底表" in pre_build_seal.json()["detail"]
+
+        build_res = client.post(
+            "/api/v1/payroll/attendance-fusion/build",
+            data={"month": "2026-11"},
+            content_type="application/json",
+        )
+        assert build_res.status_code == 200, build_res.content
+        cycle.refresh_from_db()
+
         seal_res = client.post(
             "/api/v1/payroll/attendance-fusion/seal",
             data={"month": "2026-11", "expected_version": cycle.version, "note": "8日正式封口"},
@@ -1846,9 +1863,15 @@ def test_loop3_p0_reread_live_sheet_export_notifications_and_collector(settings)
             ).status_code
             == 409
         )
-        # 核对结论为 NORMAL_SEGMENT 且指纹匹配当前有效行时才放行封口
+        # 核对结论为 NORMAL_SEGMENT 且指纹匹配当前有效行时，生成融合底表后才放行封口
         rev.outcome = "NORMAL_SEGMENT"
         rev.save(update_fields=["outcome"])
+        build_ok = client.post(
+            "/api/v1/payroll/attendance-fusion/build",
+            data={"month": "2026-11"},
+            content_type="application/json",
+        )
+        assert build_ok.status_code == 200, build_ok.content
         seal_ok = client.post(
             "/api/v1/payroll/attendance-fusion/seal",
             data={"month": "2026-11"},
@@ -2064,3 +2087,80 @@ def test_loop3_p0_resigned_import_guards_and_feishu_read_fixes(settings):
         assert by_emp["MCE35010"]["feishu_workday_days"] == "18.000"  # 来自 mapping.summary
         assert by_emp["MCE35010"]["feishu_overtime_hours"] == "0.000"  # REVERTED 已排除
         assert by_emp["MCE35011"]["feishu_workday_days"] == "5.000"  # NoNeedCheck 未计入出勤
+
+
+def test_loop3_empty_export_returns_chinese_409_and_blocks_empty_seal(settings):
+    """P2 回归：未生成融合底表导出返回 409 中文提示；空表（0 人）禁止封口；只读权限可导出。"""
+    with override_settings(**_encryption_settings()):
+        admin_user, admin_person = _ready_actor(settings, "l3_p2_empty")
+        _grant_loop3_hr(admin_person)
+        viewer_user, viewer_person = _ready_actor(settings, "l3_p2_viewer")
+        grant_operation(viewer_person, "payroll.view_attendance_fusion", "all")
+
+        admin_client = _client_for(admin_user)
+        viewer_client = _client_for(viewer_user)
+        company = _ensure_company_and_calendar(admin_user, 2026, 8, workdays=21)
+
+        # 1. 周期记录尚未创建时直接导出：返回 409 中文提示，不再返回 404 英文 Not Found
+        empty_export = viewer_client.post(
+            "/api/v1/payroll/attendance-fusion/export",
+            data={"month": "2026-08"},
+            content_type="application/json",
+        )
+        assert empty_export.status_code == 409
+        assert "尚未生成双线融合底表" in empty_export.json()["detail"]
+
+        # 2. 未生成融合底表直接封口：返回 409 中文提示
+        seal_unbuilt = admin_client.post(
+            "/api/v1/payroll/attendance-fusion/seal",
+            data={"month": "2026-08"},
+            content_type="application/json",
+        )
+        assert seal_unbuilt.status_code == 409
+        assert "尚未生成双线融合底表" in seal_unbuilt.json()["detail"]
+
+        # 3. 即使已执行生成融合底表但人数为 0，仍禁止封口且状态保持未封口
+        build_empty = admin_client.post(
+            "/api/v1/payroll/attendance-fusion/build",
+            data={"month": "2026-08"},
+            content_type="application/json",
+        )
+        assert build_empty.status_code == 200
+        assert build_empty.json()["fusion_row_count"] == 0
+
+        seal_zero = admin_client.post(
+            "/api/v1/payroll/attendance-fusion/seal",
+            data={"month": "2026-08"},
+            content_type="application/json",
+        )
+        assert seal_zero.status_code == 409
+        assert "融合人数为 0" in seal_zero.json()["detail"]
+        cycle = PayrollAttendanceCycle.objects.get(month=date(2026, 8, 1))
+        assert cycle.status != PayrollAttendanceCycle.Status.SEALED
+
+        # 4. 生成有效融合底表后，仅持 payroll.view_attendance_fusion 的只读用户仍可按口径导出
+        emp = _make_person(company, "MCE36001", "只读导出测试员", employment_status="EMPLOYED")
+        muchen = PayrollEntity.objects.get(code="MUCHEN")
+        create_payroll_profile(
+            admin_user,
+            person_id=emp.pk,
+            effective_from=date(2026, 8, 1),
+            payroll_entity_id=muchen.pk,
+            salary_line="FUNCTIONAL",
+        )
+        build_ok = admin_client.post(
+            "/api/v1/payroll/attendance-fusion/build",
+            data={"month": "2026-08"},
+            content_type="application/json",
+        )
+        assert build_ok.status_code == 200
+        assert build_ok.json()["fusion_row_count"] >= 1
+
+        export_ok = viewer_client.post(
+            "/api/v1/payroll/attendance-fusion/export",
+            data={"month": "2026-08"},
+            content_type="application/json",
+        )
+        assert export_ok.status_code == 200
+        assert export_ok.json()["row_count"] >= 1
+        assert export_ok.json()["audit_log_id"] > 0

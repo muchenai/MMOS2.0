@@ -286,13 +286,16 @@ body {
    honest and stops narrow screens from scrolling the active tab out of view. */
 .erp-scroll-list-tabs-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  justify-content: space-between;
+  gap: 6px 12px;
   min-width: 0;
   padding-inline-end: 16px;
 }
 .erp-scroll-list-tabs-row > .erp-scroll-list-tabs {
-  flex: 1 1 auto;
+  flex: 1 0 max-content;
+  max-width: 100%;
   min-width: 0;
 }
 .erp-scroll-list-tabs {
@@ -315,6 +318,11 @@ body {
   align-items: center;
   flex: 0 0 auto;
   min-width: 0;
+}
+.erp-scroll-list-tabs-row > .erp-scroll-list-actions {
+  margin-inline-start: auto;
+  padding-inline-start: 16px;
+  padding-block: 4px;
 }
 .erp-scroll-list-summary {
   padding: 12px 16px 0;
@@ -514,6 +522,7 @@ body {
     flex: 1 1 100%;
   }
   .erp-scroll-list-tabs-row > .erp-scroll-list-actions {
+    margin-inline-start: 0;
     padding: 0 16px 8px;
     flex-wrap: wrap;
   }

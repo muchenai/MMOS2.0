@@ -171,7 +171,7 @@ export function SchedulingDetail({
             <section key={i}>
               <strong>{label(entry.action)}</strong>
               <p>
-                {entry.actor_name} · {entry.recorded_at}
+                {entry.actor_name} · {formatDateTime(entry.recorded_at)}
               </p>
               <Descriptions
                 column={1}
