@@ -1820,3 +1820,94 @@ def test_recruitment_reference_source_resolves_copy_base_by_table_prefix_and_rep
     assert "工作地点主库" in stale_exc.value.message
     assert "工作地点" in stale_exc.value.message
     assert "成-高新中心" in stale_exc.value.message
+
+
+# ---------------------------------------------------------------------------
+# 16. 实例级认证头缓存（仅鉴权 1 次）+ 读操作瞬时抖动重试 1 次（写操作不盲目重试）
+# ---------------------------------------------------------------------------
+def test_project_master_client_caches_verified_headers_per_sync_instance(master_sync_env):
+    fake = FakeFeishuBitable()
+    project = _make_project(master_sync_env, name="缓存鉴权测试项目", code="ZJ202612160095")
+
+    res = sync_project_to_feishu_master(project.pk, transport=fake.transport())
+    assert res["status"] == ProjectFeishuMasterSync.Status.SUCCEEDED
+    assert res["action"] == "created"
+
+    token_calls = [
+        r for r in fake.requests if r["path"].endswith("/auth/v3/tenant_access_token/internal")
+    ]
+    tenant_calls = [r for r in fake.requests if r["path"].endswith("/tenant/v2/tenant/query")]
+    # Single create: token + tenant + GET fields + PUT field + POST search + POST record = 6 calls
+    assert len(token_calls) == 1
+    assert len(tenant_calls) == 1
+    assert len(fake.requests) == 6
+
+
+def test_project_master_client_retries_transient_read_errors_once_and_never_retries_writes(
+    master_sync_env, monkeypatch
+):
+    from modules.integration.feishu import project_master_client as pm_client_mod
+    from modules.integration.feishu.project_master_client import (
+        FeishuProjectMasterClient,
+        ProjectMasterSyncError,
+    )
+
+    sleeps: list[float] = []
+    monkeypatch.setattr(pm_client_mod.time, "sleep", lambda sec: sleeps.append(sec))
+
+    state = {"fields_attempts": 0, "search_attempts": 0, "create_attempts": 0}
+
+    def flaky_handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path.endswith("/auth/v3/tenant_access_token/internal"):
+            return httpx.Response(200, json={"code": 0, "tenant_access_token": "tok_retry_1"})
+        if path.endswith("/tenant/v2/tenant/query"):
+            return httpx.Response(
+                200, json={"code": 0, "data": {"tenant": {"tenant_key": "tenant_test_1"}}}
+            )
+        if path.endswith("/fields") and request.method == "GET":
+            state["fields_attempts"] += 1
+            if state["fields_attempts"] == 1:
+                raise httpx.ConnectError("transient tcp reset", request=request)
+            return httpx.Response(
+                200,
+                json={
+                    "code": 0,
+                    "data": {
+                        "items": [{"field_id": "fldName", "field_name": "项目名称", "type": 3}],
+                        "has_more": False,
+                    },
+                },
+            )
+        if path.endswith("/records/search") and request.method == "POST":
+            state["search_attempts"] += 1
+            if state["search_attempts"] == 1:
+                return httpx.Response(502, text="bad gateway")
+            return httpx.Response(200, json={"code": 0, "data": {"items": [], "has_more": False}})
+        if path.endswith("/records") and request.method == "POST":
+            state["create_attempts"] += 1
+            raise httpx.ReadTimeout("timeout during write", request=request)
+        raise AssertionError(f"Unexpected call: {request.method} {request.url}")
+
+    client = FeishuProjectMasterClient(transport=httpx.MockTransport(flaky_handler))
+
+    # 1) Read GET /fields retries once on transient httpx.HTTPError and succeeds
+    fields = client.fields()
+    assert len(fields) == 1
+    assert state["fields_attempts"] == 2
+
+    # 2) Read POST /records/search retries once on HTTP 502 and succeeds
+    rows = client.list_records()
+    assert rows == []
+    assert state["search_attempts"] == 2
+    assert sleeps == [0.5, 0.5]
+
+    # 3) Write POST /records NEVER blindly retries on transient network timeout
+    with pytest.raises(ProjectMasterSyncError) as exc_info:
+        client.create_record(
+            {"项目名称": "写超时测试"},
+            client_token="11111111-1111-4111-8111-111111111111",
+        )
+    assert exc_info.value.code == "upstream_unavailable"
+    assert exc_info.value.unknown is True
+    assert state["create_attempts"] == 1

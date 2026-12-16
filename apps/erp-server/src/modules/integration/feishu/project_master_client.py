@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from urllib.parse import quote
 from uuid import UUID
 
@@ -28,6 +29,7 @@ DEFAULT_SEARCH_FIELD_NAMES = ("项目名称", "项目编号")
 MAX_RESPONSE_BYTES = 5_242_880
 MAX_FIELD_PAGES = 10
 MAX_RECORD_PAGES = 40
+READ_RETRY_BACKOFF_SECONDS = 0.5
 RECORD_NOT_FOUND_CODES = {1254043, 1254040}
 
 # Frozen Python str.strip whitespace matching annotation.project_names.NAME_WHITESPACE.
@@ -171,53 +173,65 @@ class FeishuProjectMasterClient:
 
     def __init__(self, transport=None):
         self.transport = transport
+        self._cached_headers: dict[str, str] | None = None
 
     @sensitive_variables()
     def _json(
         self, client: httpx.Client, method: str, url: str, *, writing: bool = False, **kwargs
     ):
-        try:
-            with client.stream(method, url, **kwargs) as response:
-                if response.status_code >= 500:
-                    raise ProjectMasterSyncError("upstream_unavailable", unknown=writing)
-                chunks, size = [], 0
-                for chunk in response.iter_bytes():
-                    size += len(chunk)
-                    if size > MAX_RESPONSE_BYTES:
-                        raise ProjectMasterSyncError("response_too_large", unknown=writing)
-                    chunks.append(chunk)
-                body = json.loads(b"".join(chunks))
-                if not isinstance(body, dict) or type(body.get("code")) is not int:
-                    raise ProjectMasterSyncError("response_invalid", unknown=writing)
-                if body["code"] != 0:
-                    detail = _sanitize_upstream_msg(body.get("msg"))
-                    logger.warning(
-                        "Feishu project master API rejected: method=%s path=%s code=%s msg=%s",
-                        method,
-                        url.split("?", 1)[0],
-                        body["code"],
-                        detail or "-",
-                    )
-                    error_msg = (
-                        f"飞书拒绝项目主库操作，错误码 {body['code']}（{detail}）"
-                        if detail
-                        else f"飞书拒绝项目主库操作，错误码 {body['code']}"
-                    )
-                    raise ProjectMasterSyncError(
-                        "upstream_rejected",
-                        error_msg,
-                        upstream_code=body["code"],
-                    )
-                if response.status_code != 200:
-                    raise ProjectMasterSyncError("response_invalid", unknown=writing)
-                return body
-        except httpx.HTTPError:
-            raise ProjectMasterSyncError("upstream_unavailable", unknown=writing) from None
-        except (ValueError, UnicodeError):
-            raise ProjectMasterSyncError("response_invalid", unknown=writing) from None
+        max_attempts = 1 if writing else 2
+        for attempt in range(max_attempts):
+            try:
+                with client.stream(method, url, **kwargs) as response:
+                    if response.status_code >= 500:
+                        if not writing and attempt + 1 < max_attempts:
+                            time.sleep(READ_RETRY_BACKOFF_SECONDS)
+                            continue
+                        raise ProjectMasterSyncError("upstream_unavailable", unknown=writing)
+                    chunks, size = [], 0
+                    for chunk in response.iter_bytes():
+                        size += len(chunk)
+                        if size > MAX_RESPONSE_BYTES:
+                            raise ProjectMasterSyncError("response_too_large", unknown=writing)
+                        chunks.append(chunk)
+                    body = json.loads(b"".join(chunks))
+                    if not isinstance(body, dict) or type(body.get("code")) is not int:
+                        raise ProjectMasterSyncError("response_invalid", unknown=writing)
+                    if body["code"] != 0:
+                        detail = _sanitize_upstream_msg(body.get("msg"))
+                        logger.warning(
+                            "Feishu project master API rejected: method=%s path=%s code=%s msg=%s",
+                            method,
+                            url.split("?", 1)[0],
+                            body["code"],
+                            detail or "-",
+                        )
+                        error_msg = (
+                            f"飞书拒绝项目主库操作，错误码 {body['code']}（{detail}）"
+                            if detail
+                            else f"飞书拒绝项目主库操作，错误码 {body['code']}"
+                        )
+                        raise ProjectMasterSyncError(
+                            "upstream_rejected",
+                            error_msg,
+                            upstream_code=body["code"],
+                        )
+                    if response.status_code != 200:
+                        raise ProjectMasterSyncError("response_invalid", unknown=writing)
+                    return body
+            except httpx.HTTPError:
+                if not writing and attempt + 1 < max_attempts:
+                    time.sleep(READ_RETRY_BACKOFF_SECONDS)
+                    continue
+                raise ProjectMasterSyncError("upstream_unavailable", unknown=writing) from None
+            except (ValueError, UnicodeError):
+                raise ProjectMasterSyncError("response_invalid", unknown=writing) from None
+        raise ProjectMasterSyncError("upstream_unavailable", unknown=writing)
 
     @sensitive_variables()
     def _headers(self, client: httpx.Client) -> dict[str, str]:
+        if self._cached_headers is not None:
+            return dict(self._cached_headers)
         tenant_key = getattr(settings, "FEISHU_RECRUITMENT_TENANT_KEY", "")
         if not tenant_key or tenant_key not in settings.FEISHU_ALLOWED_TENANT_KEYS:
             raise ProjectMasterSyncError("tenant_invalid")
@@ -249,6 +263,7 @@ class FeishuProjectMasterClient:
         tenant = data.get("tenant") if isinstance(data, dict) else None
         if not isinstance(tenant, dict) or tenant.get("tenant_key") != tenant_key:
             raise ProjectMasterSyncError("tenant_invalid")
+        self._cached_headers = dict(headers)
         return headers
 
     def fields(self) -> list[dict]:
@@ -386,6 +401,7 @@ class FeishuProjectMasterClient:
                     client,
                     "PUT",
                     table_url + "/fields/" + quote(field_id, safe=""),
+                    writing=True,
                     headers=headers,
                     json={
                         "field_name": field_name,
