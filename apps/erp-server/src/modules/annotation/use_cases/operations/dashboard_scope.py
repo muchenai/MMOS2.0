@@ -33,7 +33,24 @@ def dashboard_pool(actor, auth, periods, *, selection=None):
         query = current
     if selection is not None:
         query = query.filter(selection)
-    projects = list(query.select_related("parent", "pm", "requirement", "mentor_pm").order_by("pk"))
+    projects = list(
+        query.select_related(None)
+        .select_related("parent", "pm")
+        .only(
+            "project_name",
+            "project_code",
+            "project_origin",
+            "is_legacy",
+            "status",
+            "created_at",
+            "ended_on",
+            "version",
+            "mentor_pm_id",
+            "pm__name",
+            "parent__project_name",
+        )
+        .order_by("pk")
+    )
     # 只在请求窗口之间共享任期事实，不生成跨度内每一天的查询。
     extent = DateRange(min(p.start for p in periods), max(p.end for p in periods))
     segments = manager_segments(projects, extent)

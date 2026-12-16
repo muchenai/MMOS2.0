@@ -325,7 +325,7 @@ class FeishuContactClient:
                 ("open_department_id", department_id) for department_id in _unique(child_ids)
             )
             merged = {}
-            for department_id_type, department_id in queries:
+            for department_id_type, department_id in _unique(queries):
                 for items in self._paged_items(
                     client,
                     headers,

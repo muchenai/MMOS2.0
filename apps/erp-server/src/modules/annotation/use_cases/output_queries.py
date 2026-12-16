@@ -264,6 +264,9 @@ def output_job_detail(actor, job_id, query):
             condition |= Q(diagnostic_detail={}, code__in=legacy_codes)
         errors = errors.filter(condition)
     diagnostics = row.diagnostics or empty_diagnostics("LEGACY")
+    # Historical imports used capture_state before adopting the public field name.
+    if "evidence_status" not in diagnostics and diagnostics.get("capture_state") == "CAPTURED":
+        diagnostics = {**diagnostics, "evidence_status": "CAPTURED"}
     return dict(
         job=job_result(row, user_display_names([row.actor_id])),
         schema_attempts=row.schema_attempts,

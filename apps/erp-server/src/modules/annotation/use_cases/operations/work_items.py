@@ -171,9 +171,25 @@ def ensure_operating_source_work_items(project_id=None, *, limit=50):
         - Cast(Mod(ExtractIsoWeekDay("work_date") + Value(2), Value(7)), IntegerField()),
         output_field=DateField(),
     )
+    covered = (
+        ProjectWorkItem.objects.filter(status="OPEN", source_key__startswith="operating:")
+        .filter(Q(evidence__source__isnull=True) | ~Q(evidence__source="PROJECT_PAYMENT"))
+        .filter(
+            Q(evidence__source_absence_checked=False)
+            | Q(evidence__source_absence_checked__isnull=True)
+        )
+        .filter(
+            Q(evidence__reconciliation_only=False) | Q(evidence__reconciliation_only__isnull=True)
+        )
+    )
+    submitted = OperatingWeeklyReport.objects.all()
+    if project_id is not None:
+        submitted = submitted.filter(project_id=project_id)
+    # The same project/week can have thousands of facts. Build the open key set
+    # once and subtract submitted pairs before applying the ordered batch limit.
     rows = (
         rows.annotate(operating_week=week)
-        .annotate(
+        .alias(
             operating_key=Concat(
                 Value("operating:"),
                 Cast("project_id", CharField()),
@@ -181,28 +197,10 @@ def ensure_operating_source_work_items(project_id=None, *, limit=50):
                 Cast("operating_week", CharField()),
             )
         )
-        .filter(
-            ~Exists(
-                ProjectWorkItem.objects.filter(source_key=OuterRef("operating_key"), status="OPEN")
-                .filter(Q(evidence__source__isnull=True) | ~Q(evidence__source="PROJECT_PAYMENT"))
-                .filter(
-                    Q(evidence__source_absence_checked=False)
-                    | Q(evidence__source_absence_checked__isnull=True)
-                )
-                .filter(
-                    Q(evidence__reconciliation_only=False)
-                    | Q(evidence__reconciliation_only__isnull=True)
-                )
-            ),
-            ~Exists(
-                OperatingWeeklyReport.objects.filter(
-                    project_id=OuterRef("project_id"), week_start=OuterRef("operating_week")
-                )
-            ),
-        )
-        .order_by("project_id", "operating_week")
+        .exclude(operating_key__in=covered.values("source_key"))
         .values_list("project_id", "operating_week")
-        .distinct()
+        .difference(submitted.values_list("project_id", "week_start"))
+        .order_by("project_id", "operating_week")
     )
     return sum(_ensure_unsubmitted_week(pk, week) for pk, week in rows[:limit])
 

@@ -30,6 +30,7 @@ from .personnel_reconciliation import (
     current_case_observations,
     has_unrequested_output,
     output_case_state,
+    preload_clockin_rows,
 )
 from .personnel_routing import with_live_routes
 from .personnel_scheduling import SchedulingVerificationRequired
@@ -304,6 +305,7 @@ def _arrangement_todos(
             target_url=schedule_target(arrangement_id=plan.pk, project_id=project_id),
         )
     cases = list(cases.order_by("pk"))
+    preload_clockin_rows(cases)
     backfills = [
         case
         for case in cases

@@ -69,18 +69,15 @@ def _active_configs():
 
 
 def _latest_auto_items(person_ids):
-    latest = {}
     if not person_ids:
-        return latest
+        return {}
     rows = (
         PersonIdentityLinkItem.objects.filter(batch__actor__isnull=True, person_id__in=person_ids)
         .select_related("batch")
         .order_by("person_id", "-pk")
+        .distinct("person_id")
     )
-    for item in rows:
-        if item.person_id not in latest:
-            latest[item.person_id] = item
-    return latest
+    return {item.person_id: item for item in rows}
 
 
 def _should_skip(person, profiles, subset_configs, latest_item, *, now):
@@ -113,14 +110,8 @@ def _group_pending_people(active_configs, *, person_ids=None, limit=None):
     )
     if person_ids is not None:
         people = people.filter(pk__in=person_ids)
-    annotated = list(_annotate_states(people, active_configs))
-    if not annotated:
-        return {}
-    latest_items = _latest_auto_items([p.pk for p in annotated]) if person_ids is None else {}
-    now = timezone.now()
-    groups = {}
-    selected_count = 0
-    for person in annotated:
+    pending = []
+    for person in _annotate_states(people, active_configs):
         missing = tuple(
             sorted(
                 profile
@@ -128,8 +119,13 @@ def _group_pending_people(active_configs, *, person_ids=None, limit=None):
                 if getattr(person, f"{profile}_link_state") in {"UNLINKED", "REVIEW_REQUIRED"}
             )
         )
-        if not missing:
-            continue
+        if missing:
+            pending.append((person, missing))
+    latest_items = _latest_auto_items([p.pk for p, _ in pending]) if person_ids is None else {}
+    now = timezone.now()
+    groups = {}
+    selected_count = 0
+    for person, missing in pending:
         subset = {profile: active_configs[profile] for profile in missing}
         if person_ids is None and _should_skip(
             person, missing, subset, latest_items.get(person.pk), now=now

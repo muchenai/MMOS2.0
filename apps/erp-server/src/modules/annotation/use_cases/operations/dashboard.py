@@ -292,6 +292,10 @@ def _entry(report, period, *, retain_failed=False, last_success=False):
     if state != "success":
         entry["issues"].append("calculation:" + state)
     whole = start == report.week_start and end == week_end
+    if usable and not whole:
+        first, last = start.isoformat(), end.isoformat()
+        days = [row for row in result.get("daily", []) if first <= row["day"] <= last]
+        covered = len(days) == len({row["day"] for row in days}) == (end - start).days + 1
     for key, field in (("value", "output_value"), ("cost", "total_cost"), ("profit", "profit")):
         if not usable:
             entry[key], entry[key + "_complete"] = None, False
@@ -301,16 +305,8 @@ def _entry(report, period, *, retain_failed=False, last_success=False):
             value = _fraction(result.get(field), metric.get("exact"))
             complete = result.get(key + "_complete", False) and value is not None
         else:
-            days = [
-                row
-                for row in result.get("daily", [])
-                if start.isoformat() <= row["day"] <= end.isoformat()
-            ]
-            expected = (end - start).days + 1
             values = [_fraction(row.get(key), row.get(key + "_exact")) for row in days]
-            complete = len(days) == len({row["day"] for row in days}) == expected and all(
-                value is not None for value in values
-            )
+            complete = covered and all(value is not None for value in values)
             value = sum(values, Fraction(0)) if complete else None
             if not complete:
                 reasons = result.get("details", {}).get("allocation", {}).get("issues", [])
