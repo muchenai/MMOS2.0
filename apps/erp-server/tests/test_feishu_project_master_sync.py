@@ -1438,3 +1438,385 @@ def test_real_1_0_formula_project_code_skips_write_and_dedups_via_search_formula
     assert all(
         (c["body"] or {}).get("field_names") == ["项目名称", "项目编号"] for c in search_calls
     )
+
+
+# ---------------------------------------------------------------------------
+# 15. 招聘表其余 4 个引用选项列（部门/岗位/工作地点/对接HR）遇 1254082 自动向源表补选项
+# ---------------------------------------------------------------------------
+def test_recruitment_four_reference_fields_fallback_to_source_tables_without_fake_rows(
+    master_sync_env, settings, monkeypatch
+):
+    from modules.integration.feishu.recruitment_client import (
+        PRODUCTION_BASE_ID,
+        FeishuRecruitmentClient,
+    )
+    from modules.integration.use_cases import recruitment_delivery as int_recruitment_delivery
+
+    settings.FEISHU_RECRUITMENT_BASE_ID = PRODUCTION_BASE_ID
+    settings.FEISHU_RECRUITMENT_WRITE_ENABLED = True
+    monkeypatch.setattr(recruitment_client_mod, "BASE_ID", PRODUCTION_BASE_ID)
+    monkeypatch.setattr(
+        recruitment_client_mod,
+        "TABLE_URL",
+        f"https://open.feishu.cn/open-apis/bitable/v1/apps/{PRODUCTION_BASE_ID}/tables/{RECRUIT_TABLE_ID}",
+    )
+
+    source_options = {
+        ("tblqW1ViWlbDVTCv", "fldSrcDept"): {
+            "field_name": "部门",
+            "type": 3,
+            "options": [{"id": "opt_d1", "name": "既有部门", "color": 1}],
+        },
+        ("tblqW1ViWlbDVTCv", "fldSrcPos"): {
+            "field_name": "职位",
+            "type": 3,
+            "options": [{"id": "opt_p1", "name": "既有岗位", "color": 2}],
+        },
+        ("tblDvKJOstv91rYr", "fldSrcLoc"): {
+            "field_name": "工作地点",
+            "type": 3,
+            "options": [{"id": "opt_l1", "name": "线上", "color": 3}],
+        },
+        ("tblbFkI1IlhzhrTt", "fldSrcHr"): {
+            "field_name": "招聘HR",
+            "type": 3,
+            "options": [{"id": "opt_h1", "name": "既有HR", "color": 4}],
+        },
+    }
+    requests_log: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        body = json.loads(request.content.decode("utf-8")) if request.content else None
+        requests_log.append({"method": request.method, "path": path, "body": body})
+
+        if path.endswith("/auth/v3/tenant_access_token/internal"):
+            return httpx.Response(200, json={"code": 0, "tenant_access_token": "tok_ref_1"})
+        if path.endswith("/tenant/v2/tenant/query"):
+            return httpx.Response(
+                200, json={"code": 0, "data": {"tenant": {"tenant_key": "tenant_test_1"}}}
+            )
+
+        base_prefix = f"/open-apis/bitable/v1/apps/{PRODUCTION_BASE_ID}"
+        recruit_prefix = f"{base_prefix}/tables/{RECRUIT_TABLE_ID}"
+        if path == f"{recruit_prefix}/fields" and request.method == "GET":
+            base_opts = [
+                {"name": "否"},
+                {"name": "是"},
+                {"name": "AI"},
+                {"name": "常规招聘"},
+                {"name": "全职"},
+                {"name": "不限"},
+                {"name": "历史存量项目"},
+            ]
+            items = []
+            for key, fid, kind in RECRUITMENT_FIELDS:
+                if fid == "fldS5TeF5t":
+                    opts = list(source_options[("tblqW1ViWlbDVTCv", "fldSrcDept")]["options"])
+                elif fid == "fld5jGsFex":
+                    opts = list(source_options[("tblqW1ViWlbDVTCv", "fldSrcPos")]["options"])
+                elif fid == "fld74fnPMf":
+                    opts = list(source_options[("tblDvKJOstv91rYr", "fldSrcLoc")]["options"])
+                elif fid == "fldklnKdsO":
+                    opts = list(source_options[("tblbFkI1IlhzhrTt", "fldSrcHr")]["options"])
+                else:
+                    opts = list(base_opts)
+                entry = {"field_id": fid, "field_name": key, "type": kind}
+                if kind in (3, 4):
+                    entry["property"] = {"options": opts}
+                items.append(entry)
+            items.append({"field_id": "fldU4ZpYnR", "field_name": "编号", "type": 1})
+            return httpx.Response(
+                200, json={"code": 0, "data": {"items": items, "has_more": False}}
+            )
+
+        # Recruitment table rejects direct PUT on all 4 reference-option columns with 1254082
+        if request.method == "PUT" and path.startswith(f"{recruit_prefix}/fields/"):
+            return httpx.Response(
+                200, json={"code": 1254082, "msg": "SingleSelectFieldPropertyError"}
+            )
+
+        # Source table field reads & writes
+        for (tbl_id, fld_id), meta in source_options.items():
+            if path == f"{base_prefix}/tables/{tbl_id}/fields" and request.method == "GET":
+                tbl_fields = [
+                    {
+                        "field_id": fid,
+                        "field_name": m["field_name"],
+                        "type": m["type"],
+                        "property": {"options": list(m["options"]), "ro_extra": "strip_me"},
+                    }
+                    for (tid, fid), m in source_options.items()
+                    if tid == tbl_id
+                ]
+                return httpx.Response(
+                    200, json={"code": 0, "data": {"items": tbl_fields, "has_more": False}}
+                )
+            if path == f"{base_prefix}/tables/{tbl_id}/fields/{fld_id}" and request.method == "PUT":
+                prop = (body or {}).get("property") or {}
+                assert list(prop.keys()) == ["options"]
+                meta["options"] = list(prop["options"])
+                return httpx.Response(
+                    200,
+                    json={
+                        "code": 0,
+                        "data": {
+                            "field": {
+                                "field_id": fld_id,
+                                "field_name": meta["field_name"],
+                                "type": meta["type"],
+                                "property": {"options": list(meta["options"])},
+                            }
+                        },
+                    },
+                )
+
+        raise AssertionError(f"Unexpected HTTP call: {request.method} {request.url}")
+
+    transport = httpx.MockTransport(handler)
+    orig_init = FeishuRecruitmentClient.__init__
+    monkeypatch.setattr(
+        FeishuRecruitmentClient,
+        "__init__",
+        lambda self, transport=None, _t=transport: orig_init(self, transport=transport or _t),
+    )
+
+    snapshot = _make_recruitment_snapshot(
+        master_sync_env,
+        ownership={"type": "PROJECT", "id": 1, "name": "历史存量项目"},
+        position_name="新算法架构师",
+    )
+    snapshot["department"]["name"] = "新交付业务部"
+    snapshot["work_locations"] = [{"name": "渝-金山中心"}]
+
+    prepared = int_recruitment_delivery.prepare_recruitment_delivery(
+        snapshot,
+        hr_person_id=master_sync_env["pm"].pk,
+        operation="CREATE",
+        hr_snapshot={"id": master_sync_env["pm"].pk, "name": "新招聘HR小王"},
+        sync_options=True,
+    )
+
+    assert prepared["department"] == "新交付业务部"
+    assert prepared["position"] == ["新算法架构师"]
+    assert prepared["work_locations"] == ["渝-金山中心"]
+    assert prepared["hr"] == "新招聘HR小王"
+
+    # Old options preserved & new options appended on all 4 source fields
+    assert [o["name"] for o in source_options[("tblqW1ViWlbDVTCv", "fldSrcDept")]["options"]] == [
+        "既有部门",
+        "新交付业务部",
+    ]
+    assert [o["name"] for o in source_options[("tblqW1ViWlbDVTCv", "fldSrcPos")]["options"]] == [
+        "既有岗位",
+        "新算法架构师",
+    ]
+    assert [o["name"] for o in source_options[("tblDvKJOstv91rYr", "fldSrcLoc")]["options"]] == [
+        "线上",
+        "渝-金山中心",
+    ]
+    assert [o["name"] for o in source_options[("tblbFkI1IlhzhrTt", "fldSrcHr")]["options"]] == [
+        "既有HR",
+        "新招聘HR小王",
+    ]
+    # Zero /records writes and zero /tables lookups in production Base
+    assert not any(r["method"] == "POST" and "/records" in r["path"] for r in requests_log)
+    assert not any(r["method"] == "GET" and r["path"].endswith("/tables") for r in requests_log)
+
+
+def test_recruitment_reference_source_resolves_copy_base_by_table_prefix_and_reports_errors(
+    master_sync_env, settings, monkeypatch
+):
+    from modules.integration.feishu.recruitment_client import (
+        FeishuRecruitmentClient,
+        RecruitmentDeliveryError,
+    )
+    from modules.integration.use_cases import recruitment_delivery as int_recruitment_delivery
+
+    copy_base_id = "ZUxCbvAKgaUOaEsH5xycB21EnLe"
+    settings.FEISHU_RECRUITMENT_BASE_ID = copy_base_id
+    settings.FEISHU_RECRUITMENT_WRITE_ENABLED = True
+    monkeypatch.setattr(recruitment_client_mod, "BASE_ID", copy_base_id)
+    monkeypatch.setattr(
+        recruitment_client_mod,
+        "TABLE_URL",
+        f"https://open.feishu.cn/open-apis/bitable/v1/apps/{copy_base_id}/tables/{RECRUIT_TABLE_ID}",
+    )
+
+    copy_pos_options = [{"id": "cp_1", "name": "既有岗位", "color": 1}]
+    copy_loc_options = [{"id": "cl_1", "name": "线上", "color": 2}]
+    mode = {"fail_pos_put": False, "stale_loc_reread": False, "hide_hr_table": False}
+    requests_log: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        body = json.loads(request.content.decode("utf-8")) if request.content else None
+        requests_log.append({"method": request.method, "path": path, "body": body})
+
+        if path.endswith("/auth/v3/tenant_access_token/internal"):
+            return httpx.Response(200, json={"code": 0, "tenant_access_token": "tok_copy_1"})
+        if path.endswith("/tenant/v2/tenant/query"):
+            return httpx.Response(
+                200, json={"code": 0, "data": {"tenant": {"tenant_key": "tenant_test_1"}}}
+            )
+
+        base_prefix = f"/open-apis/bitable/v1/apps/{copy_base_id}"
+        recruit_prefix = f"{base_prefix}/tables/{RECRUIT_TABLE_ID}"
+
+        if path == f"{base_prefix}/tables" and request.method == "GET":
+            tables = [
+                {"table_id": "tblCOPY_POS", "name": "岗位信息表（责任人：肖顺）"},
+                {"table_id": "tblCOPY_LOC", "name": "工作地点主库"},
+            ]
+            if not mode["hide_hr_table"]:
+                tables.append({"table_id": "tblCOPY_HR", "name": "招聘HR人员账号对照"})
+            return httpx.Response(
+                200, json={"code": 0, "data": {"items": tables, "has_more": False}}
+            )
+
+        if path == f"{base_prefix}/tables/tblCOPY_POS/fields" and request.method == "GET":
+            return httpx.Response(
+                200,
+                json={
+                    "code": 0,
+                    "data": {
+                        "items": [
+                            {
+                                "field_id": "fldCopyPos",
+                                "field_name": "职位",
+                                "type": 3,
+                                "property": {"options": list(copy_pos_options)},
+                            }
+                        ],
+                        "has_more": False,
+                    },
+                },
+            )
+        if (
+            path == f"{base_prefix}/tables/tblCOPY_POS/fields/fldCopyPos"
+            and request.method == "PUT"
+        ):
+            if mode["fail_pos_put"]:
+                return httpx.Response(200, json={"code": 1254099, "msg": "OptionLimitExceeded"})
+            copy_pos_options[:] = list((body or {})["property"]["options"])
+            return httpx.Response(
+                200, json={"code": 0, "data": {"field": {"field_id": "fldCopyPos"}}}
+            )
+
+        if path == f"{base_prefix}/tables/tblCOPY_LOC/fields" and request.method == "GET":
+            return httpx.Response(
+                200,
+                json={
+                    "code": 0,
+                    "data": {
+                        "items": [
+                            {
+                                "field_id": "fldCopyLoc",
+                                "field_name": "工作地点",
+                                "type": 3,
+                                "property": {"options": list(copy_loc_options)},
+                            }
+                        ],
+                        "has_more": False,
+                    },
+                },
+            )
+        if (
+            path == f"{base_prefix}/tables/tblCOPY_LOC/fields/fldCopyLoc"
+            and request.method == "PUT"
+        ):
+            copy_loc_options[:] = list((body or {})["property"]["options"])
+            return httpx.Response(
+                200, json={"code": 0, "data": {"field": {"field_id": "fldCopyLoc"}}}
+            )
+
+        if path == f"{recruit_prefix}/fields" and request.method == "GET":
+            base_opts = [
+                {"name": "否"},
+                {"name": "是"},
+                {"name": "AI"},
+                {"name": "常规招聘"},
+                {"name": "全职"},
+                {"name": "不限"},
+                {"name": "开发部"},
+                {"name": "历史存量项目"},
+            ]
+            items = []
+            for key, fid, kind in RECRUITMENT_FIELDS:
+                if fid == "fld5jGsFex":
+                    opts = list(copy_pos_options)
+                elif fid == "fld74fnPMf":
+                    opts = (
+                        [{"name": "线上"}] if mode["stale_loc_reread"] else list(copy_loc_options)
+                    )
+                else:
+                    opts = list(base_opts)
+                entry = {"field_id": fid, "field_name": key, "type": kind}
+                if kind in (3, 4):
+                    entry["property"] = {"options": opts}
+                items.append(entry)
+            items.append({"field_id": "fldU4ZpYnR", "field_name": "编号", "type": 1})
+            return httpx.Response(
+                200, json={"code": 0, "data": {"items": items, "has_more": False}}
+            )
+
+        if request.method == "PUT" and path.startswith(f"{recruit_prefix}/fields/"):
+            return httpx.Response(
+                200, json={"code": 1254082, "msg": "SingleSelectFieldPropertyError"}
+            )
+
+        raise AssertionError(f"Unexpected HTTP call: {request.method} {request.url}")
+
+    transport = httpx.MockTransport(handler)
+    client = FeishuRecruitmentClient(transport=transport)
+
+    # 1) Copy Base resolves source table by prefix and appends option without inserting rows
+    info = client.ensure_reference_source_options("fld5jGsFex", ["副本新岗位"])
+    assert info["source_table_id"] == "tblCOPY_POS"
+    assert info["source_field_name"] == "职位"
+    assert info["added"] == 1
+    assert [o["name"] for o in copy_pos_options] == ["既有岗位", "副本新岗位"]
+    assert any(r["method"] == "GET" and r["path"].endswith("/tables") for r in requests_log)
+    assert not any(r["method"] == "POST" and "/records" in r["path"] for r in requests_log)
+
+    # 2) Source PUT failure surfaces clear Chinese message with source table & field names
+    mode["fail_pos_put"] = True
+    with pytest.raises(RecruitmentDeliveryError) as exc_info:
+        client.ensure_reference_source_options("fld5jGsFex", ["超限岗位"])
+    assert exc_info.value.code == "option_sync_failed"
+    assert "岗位信息表（责任人：肖顺）" in exc_info.value.message
+    assert "职位" in exc_info.value.message
+    assert "超限岗位" in exc_info.value.message
+    mode["fail_pos_put"] = False
+
+    # 3) Missing source table in copy Base surfaces clear Chinese error
+    mode["hide_hr_table"] = True
+    with pytest.raises(RecruitmentDeliveryError) as missing_tbl_exc:
+        client.ensure_reference_source_options("fldklnKdsO", ["新HR"])
+    assert missing_tbl_exc.value.code == "option_sync_failed"
+    assert "招聘HR人员账号对照" in missing_tbl_exc.value.message
+    assert "招聘HR" in missing_tbl_exc.value.message
+    mode["hide_hr_table"] = False
+
+    # 4) Source updated but re-read of recruitment table still missing option -> clear Chinese error
+    mode["stale_loc_reread"] = True
+    orig_init = FeishuRecruitmentClient.__init__
+    monkeypatch.setattr(
+        FeishuRecruitmentClient,
+        "__init__",
+        lambda self, transport=None, _t=transport: orig_init(self, transport=transport or _t),
+    )
+    snapshot = _make_recruitment_snapshot(
+        master_sync_env,
+        ownership={"type": "PROJECT", "id": 1, "name": "历史存量项目"},
+        position_name="既有岗位",
+    )
+    snapshot["work_locations"] = [{"name": "成-高新中心"}]
+    with pytest.raises(RecruitmentDeliveryError) as stale_exc:
+        int_recruitment_delivery.prepare_recruitment_delivery(
+            snapshot, operation="CREATE", sync_options=True
+        )
+    assert stale_exc.value.code == "option_sync_failed"
+    assert "工作地点主库" in stale_exc.value.message
+    assert "工作地点" in stale_exc.value.message
+    assert "成-高新中心" in stale_exc.value.message

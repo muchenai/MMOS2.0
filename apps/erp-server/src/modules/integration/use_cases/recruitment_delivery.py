@@ -10,6 +10,7 @@ from ..feishu.bot_client import FeishuBotClient
 from ..feishu.oauth_client import FeishuError
 from ..feishu.recruitment_client import (
     NUMBER_FIELD_ID,
+    REFERENCE_OPTION_SOURCES,
     FeishuRecruitmentClient,
     RecruitmentDeliveryError,
     encode_recruitment_url,
@@ -148,6 +149,27 @@ def _match_select_options(options, selected):
     return list(dict.fromkeys(resolved)), list(dict.fromkeys(missing))
 
 
+def _refresh_and_verify_select_options(client, *, field_id, selected, source_label):
+    refreshed_by_id = _index_metadata_by_id(client.fields())
+    refreshed_field = refreshed_by_id.get(field_id)
+    if not refreshed_field:
+        raise RecruitmentDeliveryError(
+            "field_mapping_invalid", f"招聘字段 {field_id} 缺失或类型变化"
+        )
+    refreshed_prop = refreshed_field.get("property")
+    refreshed_options = refreshed_prop.get("options") if isinstance(refreshed_prop, dict) else None
+    if not isinstance(refreshed_options, list):
+        raise RecruitmentDeliveryError("metadata_invalid")
+    resolved_selected, still_missing = _match_select_options(refreshed_options, selected)
+    if still_missing:
+        raise RecruitmentDeliveryError(
+            "option_sync_failed",
+            f"已向{source_label}补齐选项，但招聘表字段 {field_id} 仍缺少选项 "
+            f"{'、'.join(still_missing)}，请核对 1.0 引用选项配置",
+        )
+    return refreshed_by_id, resolved_selected
+
+
 def _sync_ownership_via_project_master(
     client,
     *,
@@ -172,24 +194,12 @@ def _sync_ownership_via_project_master(
                     f"自动补齐 1.0 项目主库选项「{option_name}」失败：{exc.message}",
                 ) from None
 
-    refreshed_by_id = _index_metadata_by_id(client.fields())
-    refreshed_field = refreshed_by_id.get(field_id)
-    if not refreshed_field:
-        raise RecruitmentDeliveryError(
-            "field_mapping_invalid", f"招聘字段 {field_id} 缺失或类型变化"
-        )
-    refreshed_prop = refreshed_field.get("property")
-    refreshed_options = refreshed_prop.get("options") if isinstance(refreshed_prop, dict) else None
-    if not isinstance(refreshed_options, list):
-        raise RecruitmentDeliveryError("metadata_invalid")
-    resolved_selected, still_missing = _match_select_options(refreshed_options, selected)
-    if still_missing:
-        raise RecruitmentDeliveryError(
-            "option_sync_failed",
-            f"已同步 1.0 项目主库，但招聘表字段 {field_id} 仍缺少选项 {'、'.join(still_missing)}，"
-            "请核对 1.0 引用选项配置",
-        )
-    return refreshed_by_id, resolved_selected
+    return _refresh_and_verify_select_options(
+        client,
+        field_id=field_id,
+        selected=selected,
+        source_label="1.0 项目主库",
+    )
 
 
 def prepare_recruitment_delivery(
@@ -333,8 +343,30 @@ def prepare_recruitment_delivery(
                                     ) from None
                                 raise
                     else:
-                        updated_field = client.ensure_field_options(field, missing)
-                        by_id[field_id] = updated_field
+                        try:
+                            updated_field = client.ensure_field_options(field, missing)
+                            by_id[field_id] = updated_field
+                        except RecruitmentDeliveryError as exc:
+                            if (
+                                exc.upstream_code == 1254082
+                                and field_id in REFERENCE_OPTION_SOURCES
+                            ):
+                                source_info = client.ensure_reference_source_options(
+                                    field_id, missing
+                                )
+                                source_label = (
+                                    f"引用源表「{source_info['source_table_name']}」"
+                                    f"字段「{source_info['source_field_name']}」"
+                                )
+                                by_id, selected = _refresh_and_verify_select_options(
+                                    client,
+                                    field_id=field_id,
+                                    selected=selected,
+                                    source_label=source_label,
+                                )
+                                field = by_id[field_id]
+                            else:
+                                raise
                 else:
                     raise RecruitmentDeliveryError(
                         "option_mapping_missing",
