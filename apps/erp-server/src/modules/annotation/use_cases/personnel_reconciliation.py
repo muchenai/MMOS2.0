@@ -1,5 +1,6 @@
 """Reconcile immutable output snapshots with business-date scheduling evidence."""
 
+from collections import defaultdict
 from datetime import date
 from decimal import Decimal
 from hashlib import sha256
@@ -543,22 +544,52 @@ def _is_settlement_exceeds_row(row, fact_settlement):
     return settle is not None and settle > att
 
 
-def _person_has_output_on(person_id, day):
-    if (
-        ProjectOutputFact.objects.filter(person_id=person_id, work_date=day, record_kind="DETAIL")
+def preload_clockin_rows(cases):
+    """A punch belongs to a project, but output anywhere clears that person's day."""
+    from modules.integration.services import clocked_person_days
+
+    candidates = [
+        case
+        for case in cases
+        if case.reason == CLOCKIN_WITHOUT_OUTPUT
+        and case.person_id is not None
+        and not case.closed_at
+    ]
+    if not candidates:
+        return
+    days = clocked_person_days({(case.person_id, case.starts_on) for case in candidates})
+    people_by_day = defaultdict(set)
+    for person_id, day in days:
+        people_by_day[day].add(person_id)
+    scope = Q(pk__in=[])
+    for day, people in people_by_day.items():
+        scope |= Q(work_date=day, person_id__in=people)
+    days.difference_update(
+        ProjectOutputFact.objects.filter(scope, record_kind="DETAIL")
         .filter(Q(attendance_hours__gt=0) | Q(output_quantity__gt=0))
-        .exists()
+        .values_list("person_id", "work_date")
+        .distinct()
+    )
+    observations = PersonnelOutputObservation.objects.filter(scope, current=True)
+    for person_id, day, snap in observations.exclude(source_key__startswith="clockin:").values_list(
+        "person_id", "work_date", "evidence__snapshot"
     ):
-        return True
-    for obs in PersonnelOutputObservation.objects.filter(
-        person_id=person_id, work_date=day, current=True
-    ).exclude(source_key__startswith="clockin:"):
-        snap = obs.evidence.snapshot
+        if (person_id, day) not in days:
+            continue
         if snap.get("record_kind") == "DETAIL" and snap.get("withdrawal_job_id") is None:
             raw_hours = snap.get("attendance_hours")
             if raw_hours is not None and Decimal(str(raw_hours)) > 0:
-                return True
-    return False
+                days.discard((person_id, day))
+    active = defaultdict(set)
+    if days:
+        punches = observations.filter(
+            source_key__startswith="clockin:", project_id__in={c.project_id for c in candidates}
+        ).values_list("person_id", "work_date", "project_id", "pk")
+        for person_id, day, project_id, pk in punches:
+            if (person_id, day) in days:
+                active[person_id, day, project_id].add(pk)
+    for case in candidates:
+        case._current_clockin_rows = active[case.person_id, case.starts_on, case.project_id]
 
 
 def _active_person_projects_on(person_id, day):
@@ -664,22 +695,9 @@ def current_anomaly_case_rows(case):
             return set()
         return {row.pk for row in rows}
     if case.reason == CLOCKIN_WITHOUT_OUTPUT:
-        clocked = integration_services.person_month_clocked_days(
-            case.person_id, case.starts_on.replace(day=1)
-        )
-        if clocked is None or case.starts_on not in clocked:
-            return set()
-        if _person_has_output_on(case.person_id, case.starts_on):
-            return set()
-        return set(
-            PersonnelOutputObservation.objects.filter(
-                person_id=case.person_id,
-                project_id=case.project_id,
-                work_date=case.starts_on,
-                source_key__startswith="clockin:",
-                current=True,
-            ).values_list("pk", flat=True)
-        )
+        if not hasattr(case, "_current_clockin_rows"):
+            preload_clockin_rows([case])
+        return case._current_clockin_rows
     return set()
 
 
@@ -1232,11 +1250,23 @@ def can_read_personnel_output_case(actor, case):
         return False
 
 
-def personnel_output_reviews(actor, *, project_id):
-    cases = _visible_output_cases(actor, project_id, closed_at__isnull=True).order_by(
-        "starts_on", "pk"
+def review_cases(cases):
+    rows = cases.order_by("starts_on", "pk").prefetch_related(
+        Prefetch("observations", queryset=case_observation_rows(), to_attr="_ordered_observations")
     )
-    return [result for case in cases if (result := _case_result(case))["status"] != "CLOSED"]
+    # An unlinked live warning may appear in coordination, but has no review evidence yet.
+    linked = [case for case in rows if case._ordered_observations]
+    preload_clockin_rows(linked)
+    return linked
+
+
+def personnel_output_reviews(actor, *, project_id):
+    cases = _visible_output_cases(actor, project_id, closed_at__isnull=True)
+    return [
+        result
+        for case in review_cases(cases)
+        if (result := _case_result(case))["status"] != "CLOSED"
+    ]
 
 
 def cleanup_historical_source_inactive_cases(*, project_id=None, apply=False):

@@ -2,9 +2,12 @@
 
 import json
 from datetime import timedelta
+from threading import Barrier
 
 import httpx
 import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from granular_helpers import grant_operation
@@ -127,6 +130,35 @@ def _mark_linked(case, person):
     )
 
 
+def test_auto_scan_overlaps_independent_app_directories_and_keeps_failures_separate(
+    case, settings, monkeypatch
+):
+    from modules.integration.feishu.person_link_client import (
+        FeishuPersonLinkClient,
+        PersonLinkBudgetExhausted,
+    )
+
+    settings.FEISHU_PERSON_AUTO_LINK_ENABLED = True
+    _mark_linked(case, case.owner)
+    started = Barrier(2, timeout=3)
+    read = FeishuPersonLinkClient.directory
+
+    def overlapping_read(client):
+        started.wait()
+        if client.app.app_id == "hr-tests":
+            raise PersonLinkBudgetExhausted("READ_FAILED")
+        return read(client)
+
+    monkeypatch.setattr(FeishuPersonLinkClient, "directory", overlapping_read)
+    calls = []
+    result = services.scan_auto_person_links(transport=_multi_directory_transport({}, calls))
+    assert result["blocked"] == 1
+    profiles = PersonIdentityLinkItem.objects.get(person=case.person).profiles
+    assert profiles["hr"]["error_code"] == "READ_FAILED"
+    assert profiles["login"]["error_code"] == "APP_NOT_VISIBLE"
+    assert not FeishuPersonMapping.objects.filter(person=case.person).exists()
+
+
 def test_auto_link_respects_disabled_flag(case, upstream, settings):
     settings.FEISHU_PERSON_AUTO_LINK_ENABLED = False
     assert services.scan_auto_person_links() == {"state": "disabled"}
@@ -163,9 +195,12 @@ def test_scan_auto_links_unlinked_employee_without_provisioning_login(case, upst
 
     # Subsequent scan sees both profiles LINKED and performs zero Feishu calls.
     calls_before = len(upstream.calls)
-    idle = services.scan_auto_person_links()
+    with CaptureQueriesContext(connection) as queries:
+        idle = services.scan_auto_person_links()
     assert idle["state"] == "idle"
     assert len(upstream.calls) == calls_before
+    table = PersonIdentityLinkItem._meta.db_table
+    assert not any(f'"{table}"."old_value_digest"' in q["sql"] for q in queries)
 
     # Auto batches remain isolated from human actor preview endpoints while audit is visible.
     auto_batch = PersonIdentityLinkBatch.objects.get(actor__isnull=True)

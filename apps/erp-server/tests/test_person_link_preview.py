@@ -108,10 +108,16 @@ def upstream(monkeypatch):
                         },
                     },
                 )
+            departments = ["0"] if mode == "root" else []
             return httpx.Response(
                 200,
-                json={"code": 0, "data": {"department_ids": [], "user_ids": [], "has_more": False}},
+                json={
+                    "code": 0,
+                    "data": {"department_ids": departments, "user_ids": [], "has_more": False},
+                },
             )
+        if request.url.path.endswith("/children"):
+            return httpx.Response(200, json={"code": 0, "data": {"items": [], "has_more": False}})
         user = {
             "open_id": "ou_" + app,
             "user_id": "stable-one",
@@ -174,6 +180,14 @@ def create(case, **kwargs):
 def read(case, batch):
     services.read_person_link_preview(batch["id"])
     return services.person_link_preview_items(case.actor, batch["id"])["items"][0]
+
+
+def test_explicit_root_department_read_once_per_app_with_scope_recheck(case, upstream):
+    upstream.mode = "root"
+    assert read(case, create(case))["classification"] == "READY"
+    paths = [req.url.path for req in upstream.calls]
+    assert sum(p.endswith("find_by_department") for p in paths) == 2
+    assert sum(p.endswith("/scopes") for p in paths) == 4
 
 
 def test_two_apps_distinct_ids_and_no_account_or_mapping_writes(case, upstream):

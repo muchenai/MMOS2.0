@@ -7,7 +7,7 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
-from django.db.models import Case, Exists, OuterRef, Prefetch, Q, When
+from django.db.models import Case, Exists, OuterRef, Q, When
 from ninja.errors import HttpError
 
 from modules.audit.services import business_operations_for_object
@@ -38,10 +38,11 @@ from .personnel_loans import (
 )
 from .personnel_reconciliation import (
     _case_result,
-    case_observation_rows,
     complete_case_history,
     personnel_output_case,
     personnel_output_reviews,
+    preload_clockin_rows,
+    review_cases,
 )
 from .personnel_releases import available_personnel_releases
 from .personnel_scheduling import SchedulingConflict, SchedulingVerificationRequired
@@ -794,16 +795,8 @@ def _complete_case_row(row):
 
 def _reviews(actor, project_ids, tasks):
     by_project = defaultdict(list)
-    cases = (
-        PersonnelOutputCase.objects.filter(project_id__in=project_ids, closed_at__isnull=True)
-        .prefetch_related(
-            Prefetch(
-                "observations", queryset=case_observation_rows(), to_attr="_ordered_observations"
-            )
-        )
-        .order_by("starts_on", "pk")
-    )
-    for case in cases:
+    cases = PersonnelOutputCase.objects.filter(project_id__in=project_ids, closed_at__isnull=True)
+    for case in review_cases(cases):
         result = _case_result(case, defer_history=True)
         if result["status"] != "CLOSED":
             by_project[case.project_id].append(result)
@@ -839,13 +832,12 @@ def _workspace_review_count(actor, projects, tasks):
     remaining = PersonnelOutputCase.objects.filter(
         project_id__in=projects, closed_at__isnull=True
     ).exclude(pk__in=known_open)
+    cases = list(current_case_observations(remaining))
+    preload_clockin_rows(cases)
     return (
         len(known_open)
         + assigned_elsewhere
-        + sum(
-            output_case_state(case, pending=False) != "CLOSED"
-            for case in current_case_observations(remaining)
-        )
+        + sum(output_case_state(case, pending=False) != "CLOSED" for case in cases)
     )
 
 

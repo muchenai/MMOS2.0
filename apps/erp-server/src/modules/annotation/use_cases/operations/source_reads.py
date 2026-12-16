@@ -5,7 +5,7 @@ from datetime import timedelta
 from functools import cached_property
 from zoneinfo import ZoneInfo
 
-from django.db.models import F, Q, Window
+from django.db.models import F, Prefetch, Q, Window
 from django.db.models.functions import RowNumber
 from django.utils import timezone
 
@@ -30,8 +30,10 @@ class ReportSourceReads:
     """Only projects/weeks selected by the caller's current authorization are loaded."""
 
     def __init__(self, reports):
+        projects_by_week = defaultdict(set)
+        for report in reports:
+            projects_by_week[report.week_start].add(report.project_id)
         ids = {report.project_id for report in reports}
-        weeks = {report.week_start for report in reports}
         self.business_date = timezone.localdate(timezone.now(), timezone=ZoneInfo("Asia/Shanghai"))
         self.configs = {
             row.project_id: row
@@ -61,9 +63,11 @@ class ReportSourceReads:
         ):
             self.rates[row.project_id].append(row)
         fact_dates, job_dates = Q(pk__in=[]), Q(pk__in=[])
-        for week in weeks:
+        # A submitted week for one project can still need a preview for another.
+        # Keep the job history for cross-date corrections, but load only needed facts.
+        for week, project_ids in projects_by_week.items():
             cutoff = min(week + timedelta(days=6), self.business_date)
-            fact_dates |= Q(work_date__range=(week, cutoff))
+            fact_dates |= Q(project_id__in=project_ids, work_date__range=(week, cutoff))
             job_dates |= Q(date_from__lte=cutoff, date_to__gte=week)
         self.facts, self.jobs = defaultdict(list), defaultdict(list)
         for fact in (
@@ -71,7 +75,6 @@ class ReportSourceReads:
                 trial_output_filter(),
                 fact_dates,
                 bindings,
-                project_id__in=ids,
                 record_kind="DETAIL",
             )
             .select_related("last_job", "external_subject")
@@ -108,7 +111,15 @@ class ReportSourceReads:
                 bindings,
                 project_id__in=ids,
             )
-            .prefetch_related("row_errors")
+            .defer("diagnostics", "schema_attempts", "request_intent", "deletion_evidence")
+            .prefetch_related(
+                Prefetch(
+                    "row_errors",
+                    queryset=ProjectOutputError.objects.only(
+                        "job_id", "code", "source_record_key", "raw_fields"
+                    ),
+                )
+            )
             .order_by("requested_at", "pk")
         ):
             self.jobs[job.project_id].append(job)

@@ -5,12 +5,13 @@ from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from django.db.models import F, Q
+from django.db.models import F, Prefetch, Q
 from django.utils import timezone
 
 from ...models import (
     OperatingWeeklyReport,
     ProjectOutputConfiguration,
+    ProjectOutputError,
     ProjectOutputFact,
     ProjectOutputSyncJob,
     ProjectStatusHistory,
@@ -71,10 +72,10 @@ def _source_issues(config, jobs, week, end, *, has_facts, current):
         lo, hi = max(week, job.date_from), min(end, job.date_to)
         for offset in range(max(0, (hi - lo).days + 1)):
             day = lo + timedelta(days=offset)
-            latest[day] = (job, list(job.row_errors.all()))
+            latest[day] = job
     if any(
-        not job_has_current_locator(job, config) or job_blocks_date(job, errors, day)
-        for day, (job, errors) in latest.items()
+        not job_has_current_locator(job, config) or job_blocks_date(job, job._scope_errors, day)
+        for day, job in latest.items()
     ):
         return ("incomplete:latest_output_sync",)
     # A successful empty read adds no weekly obligation. Unattempted dates need
@@ -109,7 +110,14 @@ def project_week_scopes(projects, weeks, *, now=None):
             date_from__lte=last,
             date_to__gte=first,
         )
-        .prefetch_related("row_errors")
+        .only("project_id", "date_from", "date_to", "status", "error_count", "frozen_source")
+        .prefetch_related(
+            Prefetch(
+                "row_errors",
+                queryset=ProjectOutputError.objects.only("job_id", "raw_fields"),
+                to_attr="_scope_errors",
+            )
+        )
         .order_by("requested_at", "pk")
     ):
         jobs[job.project_id].append(job)
@@ -117,11 +125,15 @@ def project_week_scopes(projects, weeks, *, now=None):
         "changed_at", "pk"
     ):
         histories[event.project_id].append(event)
-    for pk, day, work in ProjectOutputFact.objects.filter(
-        current_source_detail_filter(),
-        project_id__in=ids,
-        work_date__range=(first, last),
-    ).values_list("project_id", "work_date", "work_type"):
+    for pk, day, work in (
+        ProjectOutputFact.objects.filter(
+            current_source_detail_filter(),
+            project_id__in=ids,
+            work_date__range=(first, last),
+        )
+        .values_list("project_id", "work_date", "work_type")
+        .distinct()
+    ):
         facts[pk].append((day, work))
     submitted = set(
         OperatingWeeklyReport.objects.filter(
