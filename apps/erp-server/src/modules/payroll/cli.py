@@ -68,6 +68,7 @@ from .schemas import (
     PositionCostSummaryOut,
     PositionCostSummaryQuery,
 )
+from .schemas_monthly_trial import MonthlySalaryTrialOut, MonthlySalaryTrialQuery
 
 _PREFIX = "/api/v1/payroll/"
 
@@ -110,6 +111,16 @@ PositionCostBatchApplyCliInput = strict_input_from(
 # ---------------------------------------------------------------------------
 
 _READ_SPECS: tuple[OperationSpec, ...] = (
+    read_spec(
+        "payroll.monthly-trial.list",
+        "payroll:monthly-trial:read",
+        MonthlySalaryTrialQuery,
+        paged_output(MonthlySalaryTrialOut),
+        f"GET {_PREFIX}monthly-trial",
+        domain="payroll",
+        group="payroll",
+        title_zh="读取已封口月薪试算草稿",
+    ),
     read_spec(
         "payroll.cost-grade-rates.list",
         "payroll:cost-rate:read",
@@ -285,6 +296,8 @@ def cli_operations() -> tuple[OperationSpec, ...]:
 def cli_read(actor, command_id: str, params: dict):
     from . import services
 
+    if command_id == "payroll.monthly-trial.list":
+        return with_pagination(services.monthly_salary_trial(actor, **params), params)
     if command_id in FOUNDATION_READ_IDS:
         return foundation_cli_read(actor, command_id, params)
     if command_id in ATTENDANCE_FUSION_READ_IDS:

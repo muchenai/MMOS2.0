@@ -40,10 +40,11 @@ def test_phase3_registry_coverage_and_security_invariants():
     cmds = manifest["commands"]
     by_id = {cmd["command_id"]: cmd for cmd in cmds}
 
-    # Phase 3 + Phase 1 Loop 1 & Loop 3 counts: 36 approval + 30 organization + 54 payroll
+    # 原有目录与单独受限的二期试算读命令均必须被注册。
     assert len(approval_services.cli_operations()) == 36
     assert len(org_services.cli_operations()) == 30
-    assert len(payroll_services.cli_operations()) == 54
+    assert len(payroll_services.cli_operations()) == 55
+    assert "payroll.monthly-trial.list" in by_id
     assert len(cmds) >= 445
 
     # Every registered scope has an explicit Chinese label

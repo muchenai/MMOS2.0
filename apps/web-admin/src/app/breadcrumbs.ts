@@ -40,6 +40,7 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
   if (
     (currentPath === '/payroll/entities' ||
       currentPath === '/payroll/profiles' ||
+      currentPath === '/payroll/monthly-trial' ||
       currentPath === '/payroll/attendance-fusion') &&
     currentLabel
   ) {

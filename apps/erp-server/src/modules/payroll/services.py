@@ -246,6 +246,24 @@ __all__ += [
     "version_as_of_date",
 ]
 
+from .use_cases.monthly_salary_trial import monthly_salary_trial  # noqa: E402
+from .use_cases.statutory_import import (  # noqa: E402
+    MAX_BATCH_BYTES as STATUTORY_MAX_BATCH_BYTES,
+)
+from .use_cases.statutory_import import MAX_FILE_BYTES as STATUTORY_MAX_FILE_BYTES  # noqa: E402
+from .use_cases.statutory_import import MAX_FILES as STATUTORY_MAX_FILES  # noqa: E402
+from .use_cases.statutory_import import ImportProblem as StatutoryTemplateError  # noqa: E402
+from .use_cases.statutory_import import inspect_statutory_template  # noqa: E402
+
+__all__ += [
+    "monthly_salary_trial",
+    "inspect_statutory_template",
+    "StatutoryTemplateError",
+    "STATUTORY_MAX_FILES",
+    "STATUTORY_MAX_FILE_BYTES",
+    "STATUTORY_MAX_BATCH_BYTES",
+]
+
 # ---------------------------------------------------------------------------
 # MMOS 2.16.0 薪资体系一期 · 闭环三（双线考勤预检与融合）
 # ---------------------------------------------------------------------------

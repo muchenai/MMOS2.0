@@ -963,6 +963,7 @@ PAYROLL_FOUNDATION_DEFINITIONS = (
     ("change_payroll_bank_card", "变更员工发薪卡", "payroll_bank_card", "change"),
     ("manage_special_cost_plans", "维护特殊成本方案", "special_cost_plan", "manage"),
     ("export_sensitive_payroll", "查看与导出薪资敏感明文", "salary_profile", "export_sensitive"),
+    ("view_monthly_salary_trial", "查看月薪只读试算", "monthly_salary_trial", "view"),
     ("view_attendance_fusion", "查看双线考勤预检与融合", "attendance_fusion", "view"),
     ("manage_attendance_fusion", "执行双线考勤预检、补导与封口", "attendance_fusion", "manage"),
 )

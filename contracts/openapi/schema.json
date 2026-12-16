@@ -39769,6 +39769,174 @@
         "title": "MonthlyCostLabelInput",
         "type": "object"
       },
+      "MonthlySalaryTrialOut": {
+        "properties": {
+          "can_lock": {
+            "const": false,
+            "title": "Can Lock",
+            "type": "boolean"
+          },
+          "cycle_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cycle Version"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MonthlySalaryTrialRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "missing_sources": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Sources",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "sealed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sealed At"
+          },
+          "state": {
+            "enum": [
+              "NOT_SEALED",
+              "EMPTY",
+              "PREVIEW"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "state",
+          "cycle_version",
+          "sealed_at",
+          "total",
+          "items",
+          "missing_sources",
+          "can_lock"
+        ],
+        "title": "MonthlySalaryTrialOut",
+        "type": "object"
+      },
+      "MonthlySalaryTrialQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "employee_no": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Employee No",
+            "type": "string"
+          },
+          "limit": {
+            "default": 20,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "month": {
+            "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+            "title": "Month",
+            "type": "string"
+          },
+          "offset": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "MonthlySalaryTrialQuery",
+        "type": "object"
+      },
+      "MonthlySalaryTrialRow": {
+        "properties": {
+          "columns": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Columns",
+            "type": "object"
+          },
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "issues": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "profile_versions": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Profile Versions",
+            "type": "array"
+          },
+          "salary_line": {
+            "title": "Salary Line",
+            "type": "string"
+          }
+        },
+        "required": [
+          "person_id",
+          "employee_no",
+          "name",
+          "salary_line",
+          "profile_versions",
+          "columns",
+          "issues"
+        ],
+        "title": "MonthlySalaryTrialRow",
+        "type": "object"
+      },
       "NoticeReadOut": {
         "properties": {
           "ok": {
@@ -161801,6 +161969,128 @@
           }
         ],
         "summary": "Payroll Entity Set Status",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/monthly-trial": {
+      "get": {
+        "operationId": "modules_payroll_api_monthly_salary_trial",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+              "title": "Month",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "employee_no",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 64,
+              "title": "Employee No",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonthlySalaryTrialOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Monthly Salary Trial",
         "tags": [
           "payroll"
         ]

@@ -32,6 +32,10 @@ export function canExportSensitivePayroll(capabilities: Capabilities | null | un
   return hasOp(capabilities, 'payroll.export_sensitive_payroll');
 }
 
+export function canViewMonthlyTrial(capabilities: Capabilities | null | undefined): boolean {
+  return hasOp(capabilities, 'payroll.view_monthly_salary_trial');
+}
+
 export function canViewAttendanceFusion(capabilities: Capabilities | null | undefined): boolean {
   return hasOp(capabilities, 'payroll.view_attendance_fusion');
 }

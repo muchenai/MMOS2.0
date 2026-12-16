@@ -18,6 +18,7 @@ from modules.iam.services import (
     interactive_user,
 )
 
+PERM_MONTHLY_SALARY_TRIAL = "payroll.view_monthly_salary_trial"
 PERM_VIEW_ENTITIES = "payroll.view_payroll_entities"
 PERM_MANAGE_ENTITIES = "payroll.manage_payroll_entities"
 PERM_VIEW_PROFILES = "payroll.view_salary_profiles"
@@ -29,6 +30,7 @@ PERM_VIEW_ATTENDANCE_FUSION = "payroll.view_attendance_fusion"
 PERM_MANAGE_ATTENDANCE_FUSION = "payroll.manage_attendance_fusion"
 
 ALL_PAYROLL_FOUNDATION_PERMS = (
+    PERM_MONTHLY_SALARY_TRIAL,
     PERM_VIEW_ENTITIES,
     PERM_MANAGE_ENTITIES,
     PERM_VIEW_PROFILES,

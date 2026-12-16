@@ -76,6 +76,27 @@ def company_calendar_projection(company_id, date_from, date_to):
     }
 
 
+def payroll_calendar_evidence(date_from, date_to):
+    """二期试算的日历依据。连休安排不能推导出其中国家法定计薪日的个数。"""
+    company_id = sole_calendar_company_id()
+    if company_id is None:
+        return None, None
+    rows = list(
+        CompanyCalendarDay.objects.filter(
+            company_id=company_id, day__range=(date_from, date_to)
+        ).values_list("day", "is_working_day", "source", "category", "dataset_id")
+    )
+    if len(rows) != (date_to - date_from).days + 1:
+        return None, None
+    working = {day for day, is_work, *_ in rows if is_work}
+    # 同一份官方年度日历完整覆盖，且明确没有任何放假安排时，N 才能确认为零。
+    known_zero = len({dataset for *_, dataset in rows}) == 1 and all(
+        source == "HOLIDAY_CN" and dataset and category in {"WEEKDAY", "WEEKEND", "MAKEUP"}
+        for _, _, source, category, dataset in rows
+    )
+    return working, 0 if known_zero else None
+
+
 def list_calendar_days(actor, *, company_id, date_from, date_to):
     _require_manager(actor)
     require_calendar_company(company_id)

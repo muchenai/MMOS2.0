@@ -16,6 +16,7 @@ import { canViewOutputPersonTypes } from '../features/output-person-types/access
 import { canOpenIncentiveSettings } from '../features/project-incentives/access';
 import {
   canViewAttendanceFusion,
+  canViewMonthlyTrial,
   canViewPayrollEntities,
   canViewSalaryProfiles,
 } from '../features/payroll/access';
@@ -110,6 +111,7 @@ export function buildNavigation({
   });
   if (canViewPayrollEntities(capabilities)) payrollItems.push({ key: '/payroll/entities', label: '公司发薪主体' });
   if (canViewSalaryProfiles(capabilities)) payrollItems.push({ key: '/payroll/profiles', label: '个人薪资档案' });
+  if (canViewMonthlyTrial(capabilities)) payrollItems.push({ key: '/payroll/monthly-trial', label: '月薪试算' });
   if (canViewAttendanceFusion(capabilities)) payrollItems.push({ key: '/payroll/attendance-fusion', label: '双线考勤预检与融合' });
   if (can("organization.view_departments") || can("organization.view_positions") || can("organization.view_work_locations")) organizationItems.push({ key: "/organization", label: "组织与职位维护" });
   if (can("organization.manage_operating_calendar")) organizationItems.push({ key: "/company-calendar", label: "公司工作日历" });
@@ -159,6 +161,7 @@ const navigationIcons = {
   "system-management": SettingOutlined,
   "/payroll/entities": BankOutlined,
   "/payroll/profiles": WalletOutlined,
+  "/payroll/monthly-trial": WalletOutlined,
   "/payroll/attendance-fusion": CalendarOutlined,
   "/projects": FolderOpenOutlined,
   "/applications": FileDoneOutlined,

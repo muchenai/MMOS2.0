@@ -11366,6 +11366,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/monthly-trial": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Monthly Salary Trial */
+        get: operations["modules_payroll_api_monthly_salary_trial"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/position-costs": {
         parameters: {
             query?: never;
@@ -24327,6 +24344,70 @@ export interface components {
              * Format: date
              */
             month: string;
+        };
+        /** MonthlySalaryTrialOut */
+        MonthlySalaryTrialOut: {
+            /**
+             * Can Lock
+             * @constant
+             */
+            can_lock: false;
+            /** Cycle Version */
+            cycle_version: number | null;
+            /** Items */
+            items: components["schemas"]["MonthlySalaryTrialRow"][];
+            /** Missing Sources */
+            missing_sources: string[];
+            /** Month */
+            month: string;
+            /** Sealed At */
+            sealed_at: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "NOT_SEALED" | "EMPTY" | "PREVIEW";
+            /** Total */
+            total: number;
+        };
+        /** MonthlySalaryTrialQuery */
+        MonthlySalaryTrialQuery: {
+            /**
+             * Employee No
+             * @default
+             */
+            employee_no: string;
+            /**
+             * Limit
+             * @default 20
+             */
+            limit: number;
+            /** Month */
+            month: string;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+        };
+        /** MonthlySalaryTrialRow */
+        MonthlySalaryTrialRow: {
+            /** Columns */
+            columns: {
+                [key: string]: string | null;
+            };
+            /** Employee No */
+            employee_no: string;
+            /** Issues */
+            issues: string[];
+            /** Name */
+            name: string;
+            /** Person Id */
+            person_id: number;
+            /** Profile Versions */
+            profile_versions: number[];
+            /** Salary Line */
+            salary_line: string;
         };
         /** NoticeReadOut */
         NoticeReadOut: {
@@ -91048,6 +91129,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PayrollEntityRow"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_monthly_salary_trial: {
+        parameters: {
+            query: {
+                month: string;
+                employee_no?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonthlySalaryTrialOut"];
                 };
             };
             /** @description Unauthorized */

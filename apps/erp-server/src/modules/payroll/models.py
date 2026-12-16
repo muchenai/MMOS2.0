@@ -29,6 +29,7 @@ class PayrollBatch(models.Model):
 
     class Meta:
         db_table = "payroll_batch"
+        permissions = [("view_monthly_salary_trial", "查看月薪只读试算")]
 
     def __str__(self):
         return f"PayrollBatch:{self.pk}"

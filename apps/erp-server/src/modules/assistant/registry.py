@@ -49,6 +49,7 @@ RESTRICTED_READ_SCOPES = frozenset(
         "payroll:profile:read",
         "payroll:bank-card:read",
         "payroll:audit:read",
+        "payroll:monthly-trial:read",
         "payroll:attendance-fusion:read",
     }
 )

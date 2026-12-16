@@ -1,6 +1,7 @@
 from datetime import date
 from uuid import UUID
 
+from django.http import HttpResponse
 from ninja import File, Query, Router
 from ninja.errors import HttpError
 from ninja.files import UploadedFile
@@ -70,8 +71,15 @@ from .schemas_foundation import (
     PayrollSpecialCostPlanListOut,
     PayrollSpecialCostPlanRow,
 )
+from .schemas_monthly_trial import MonthlySalaryTrialOut, MonthlySalaryTrialQuery
 
 router = Router(tags=["payroll"])
+
+
+@router.get("monthly-trial", response={200: MonthlySalaryTrialOut, **ERRORS})
+def monthly_salary_trial(request, response: HttpResponse, query: Query[MonthlySalaryTrialQuery]):
+    response["Cache-Control"] = "private, no-store"
+    return services.monthly_salary_trial(request.auth, **query.model_dump())
 
 
 @router.get("cost-grade-rates", response={200: CostGradeRates, **ERRORS})

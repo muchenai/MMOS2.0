@@ -186269,6 +186269,233 @@
       "availability": "available",
       "cli_path": [
         "payroll",
+        "monthly-trial",
+        "list"
+      ],
+      "command_id": "payroll.monthly-trial.list",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "GET /api/v1/payroll/monthly-trial",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "employee_no": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Employee No",
+            "type": "string"
+          },
+          "limit": {
+            "default": 20,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "month": {
+            "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+            "title": "Month",
+            "type": "string"
+          },
+          "offset": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "MonthlySalaryTrialQuery",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "MonthlySalaryTrialRow": {
+            "properties": {
+              "columns": {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "title": "Columns",
+                "type": "object"
+              },
+              "employee_no": {
+                "title": "Employee No",
+                "type": "string"
+              },
+              "issues": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Issues",
+                "type": "array"
+              },
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "person_id": {
+                "title": "Person Id",
+                "type": "integer"
+              },
+              "profile_versions": {
+                "items": {
+                  "type": "integer"
+                },
+                "title": "Profile Versions",
+                "type": "array"
+              },
+              "salary_line": {
+                "title": "Salary Line",
+                "type": "string"
+              }
+            },
+            "required": [
+              "person_id",
+              "employee_no",
+              "name",
+              "salary_line",
+              "profile_versions",
+              "columns",
+              "issues"
+            ],
+            "title": "MonthlySalaryTrialRow",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "can_lock": {
+            "const": false,
+            "title": "Can Lock",
+            "type": "boolean"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "cycle_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cycle Version"
+          },
+          "has_more": {
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/$defs/MonthlySalaryTrialRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "missing_sources": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Sources",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Next Offset"
+          },
+          "pages_read": {
+            "default": 1,
+            "title": "Pages Read",
+            "type": "integer"
+          },
+          "sealed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sealed At"
+          },
+          "state": {
+            "enum": [
+              "NOT_SEALED",
+              "EMPTY",
+              "PREVIEW"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "truncated": {
+            "default": false,
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "has_more",
+          "month",
+          "state",
+          "cycle_version",
+          "sealed_at",
+          "total",
+          "items",
+          "missing_sources",
+          "can_lock",
+          "count"
+        ],
+        "title": "CliPagedMonthlySalaryTrialOut",
+        "type": "object"
+      },
+      "pagination_mode": "offset",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "payroll:monthly-trial:read",
+      "title_zh": "读取已封口月薪试算草稿"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
         "cost-grade-rates",
         "list"
       ],
@@ -268552,8 +268779,8 @@
       "order": 30
     },
     {
-      "available_count": 54,
-      "command_count": 54,
+      "available_count": 55,
+      "command_count": 55,
       "domain": "payroll",
       "label": "职位成本与薪资",
       "not_enabled_count": 0,
@@ -271327,6 +271554,20 @@
       "label": "读取公司发薪主体列表、下拉项与变更快照（受限）",
       "risk": "read",
       "scope": "payroll:entity:read"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "payroll.monthly-trial.list"
+      ],
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_label": "职位成本与薪资",
+      "group": "payroll",
+      "group_label": "职位成本与薪资",
+      "label": "读取月薪只读试算与缺数原因（受限）",
+      "risk": "read",
+      "scope": "payroll:monthly-trial:read"
     },
     {
       "availability": "available",

@@ -18,6 +18,7 @@ import { canAccessRecruitment } from "../features/recruitment/access";
 import { canViewFinanceHome } from "../features/finance-home/access";
 import {
   canViewAttendanceFusion,
+  canViewMonthlyTrial,
   canViewPayrollEntities,
   canViewSalaryProfiles,
 } from "../features/payroll/access";
@@ -48,6 +49,7 @@ const ContractsPage = lazy(() => import('../features/contracts/ContractsPage'));
 const OnboardingContracts = lazy(() => import('../features/contracts/ContractsPage').then(module => ({ default: module.OnboardingContracts })));
 const HistoricalContractsDrawer = lazy(() => import('../features/contracts/HistoricalContractsDrawer').then(module => ({ default: module.HistoricalContractsDrawer })));
 const ContractRenewalsPage = lazy(() => import('../features/hr/ContractRenewalsPage'));
+const MonthlySalaryTrialPage = lazy(() => import('../features/payroll/MonthlySalaryTrialPage'));
 const PayrollEntitiesPage = lazy(() => import('../features/payroll/PayrollEntitiesPage'));
 const PayrollProfilesPage = lazy(() => import('../features/payroll/PayrollProfilesPage'));
 const AttendanceFusionPage = lazy(() => import('../features/payroll/AttendanceFusionPage'));
@@ -192,6 +194,10 @@ export function AppRoutes({
   if (path === '/payroll/profiles') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
     return canViewSalaryProfiles(capabilities) ? <PayrollProfilesPage key={`payroll-profiles:${user.id}`} /> : <PageState state="forbidden" />;
+  }
+  if (path === '/payroll/monthly-trial') {
+    if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
+    return canViewMonthlyTrial(capabilities) ? <MonthlySalaryTrialPage key={user.id} /> : <PageState state="forbidden" />;
   }
   if (path === '/payroll/attendance-fusion') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;

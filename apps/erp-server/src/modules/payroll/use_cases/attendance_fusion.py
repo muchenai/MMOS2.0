@@ -1233,6 +1233,8 @@ def import_resigned_functional_attendance(
             )
             continue
 
+        # 仅补来源证明，不改变一期对原文件的接受口径。缺列、空值或无效值不能在工资里冒充零。
+        annual_known = _dec(item["leave_annual"], Decimal(-1)) >= 0
         leave_breakdown = {
             "annual": format(_q3(_dec(item["leave_annual"], ZERO)), "f"),
             "comp_off": format(_q3(_dec(item["leave_comp_off"], ZERO)), "f"),
@@ -1252,6 +1254,7 @@ def import_resigned_functional_attendance(
                         "row_number": rnum,
                         "employee_no": emp_no or (person.employee_no or ""),
                         "name": name or (person.name or ""),
+                        "annual_leave_observed": annual_known,
                         "has_id_column": bool(item["id_number_text"]),
                         "id_masked": stored_ident[1] if stored_ident else "",
                     },
@@ -1509,6 +1512,8 @@ def _materialize_fusion_rows(
             feishu_details = {
                 "source": "RESIGNED_EXCEL_IMPORT",
                 "import_batch_id": override.import_batch_id,
+                "annual_leave_observed": (override.raw_snapshot or {}).get("annual_leave_observed")
+                is True,
                 "daily": [],
                 "overtimes": ot_records,
                 "leaves": leave_records,
@@ -2251,6 +2256,22 @@ def get_attendance_push_log(actor, push_log_id: int) -> dict:
 # ---------------------------------------------------------------------------
 
 
+def sealed_pay_inputs(row, sealed_at):
+    """已封口行的共同供数契约；调用方先验证周期状态，不重复融合或折算加班。"""
+    return {
+        "person_id": row.person_id,
+        "employee_no": row.employee_no or "",
+        "salary_line": row.salary_line,
+        "required_work_days": row.required_work_days,
+        "total_attendance_days": row.total_attendance_days,
+        "effective_overtime_days": row.effective_overtime_days,
+        "project_performance_amount": row.project_performance_amount,
+        "project_extra_amount": row.project_extra_amount,
+        "cross_line_reward_retained": row.cross_line_reward_retained,
+        "sealed_at": sealed_at,
+    }
+
+
 def sealed_attendance_fusion_for_month(month: str | date) -> dict[int, dict]:
     """供闭环二稳岗 50 天累计与第二批算薪单向只读读取已封口月份的每人总出勤（含加班）与奖励底表。"""
     month_start = parse_month_start(month)
@@ -2260,17 +2281,5 @@ def sealed_attendance_fusion_for_month(month: str | date) -> dict[int, dict]:
     if cycle is None:
         return {}
     return {
-        row.person_id: {
-            "person_id": row.person_id,
-            "employee_no": row.employee_no or "",
-            "salary_line": row.salary_line,
-            "required_work_days": row.required_work_days,
-            "total_attendance_days": row.total_attendance_days,
-            "effective_overtime_days": row.effective_overtime_days,
-            "project_performance_amount": row.project_performance_amount,
-            "project_extra_amount": row.project_extra_amount,
-            "cross_line_reward_retained": row.cross_line_reward_retained,
-            "sealed_at": cycle.sealed_at,
-        }
-        for row in cycle.fusion_rows.all()
+        row.person_id: sealed_pay_inputs(row, cycle.sealed_at) for row in cycle.fusion_rows.all()
     }
