@@ -18,6 +18,7 @@ import { canAccessRecruitment } from "../features/recruitment/access";
 import { canViewFinanceHome } from "../features/finance-home/access";
 import {
   canViewAttendanceFusion,
+  canViewCommissionLedgers,
   canViewPayrollEntities,
   canViewSalaryProfiles,
   canViewSubsidyLedgers,
@@ -53,6 +54,7 @@ const PayrollEntitiesPage = lazy(() => import('../features/payroll/PayrollEntiti
 const PayrollProfilesPage = lazy(() => import('../features/payroll/PayrollProfilesPage'));
 const SubsidiesWorkbenchPage = lazy(() => import('../features/payroll/SubsidiesWorkbenchPage'));
 const AttendanceFusionPage = lazy(() => import('../features/payroll/AttendanceFusionPage'));
+const CommissionsWorkbenchPage = lazy(() => import('../features/payroll/CommissionsWorkbenchPage'));
 const PositionCostsPage = lazy(() => import('../features/position-costs/PositionCostsPage'));
 const ProjectGroupSettings = lazy(() => import('../features/project-groups/ProjectGroupSettings'));
 const TodoPage = lazy(() => import("../features/todos/TodoPage"));
@@ -207,6 +209,14 @@ export function AppRoutes({
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
     return canViewAttendanceFusion(capabilities) ? (
       <AttendanceFusionPage key={`payroll-attendance-fusion:${user.id}`} navigate={navigate} />
+    ) : (
+      <PageState state="forbidden" />
+    );
+  }
+  if (path === '/payroll/commissions') {
+    if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
+    return canViewCommissionLedgers(capabilities) ? (
+      <CommissionsWorkbenchPage key={`payroll-commissions:${user.id}`} search={window.location.search} />
     ) : (
       <PageState state="forbidden" />
     );

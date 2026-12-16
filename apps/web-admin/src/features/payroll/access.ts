@@ -47,3 +47,11 @@ export function canViewSubsidyLedgers(capabilities: Capabilities | null | undefi
 export function canManageSubsidyLedgers(capabilities: Capabilities | null | undefined): boolean {
   return hasOp(capabilities, 'payroll.manage_subsidy_ledgers');
 }
+
+export function canViewCommissionLedgers(capabilities: Capabilities | null | undefined): boolean {
+  return hasOp(capabilities, 'payroll.view_commission_ledgers');
+}
+
+export function canManageCommissionLedgers(capabilities: Capabilities | null | undefined): boolean {
+  return hasOp(capabilities, 'payroll.manage_commission_ledgers');
+}

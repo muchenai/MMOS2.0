@@ -737,6 +737,8 @@ def business_permission_dependencies(permission_code: str) -> tuple[str, ...]:
         return ("payroll.view_attendance_fusion",)
     if permission_code == "payroll.manage_subsidy_ledgers":
         return ("payroll.view_subsidy_ledgers",)
+    if permission_code == "payroll.manage_commission_ledgers":
+        return ("payroll.view_commission_ledgers",)
     if permission_code in {
         "payroll.manage_salary_profiles",
         "payroll.manage_special_cost_plans",
@@ -969,6 +971,8 @@ PAYROLL_FOUNDATION_DEFINITIONS = (
     ("manage_attendance_fusion", "执行双线考勤预检、补导与封口", "attendance_fusion", "manage"),
     ("view_subsidy_ledgers", "查看补贴资格台账与稳岗累计", "subsidy_ledger", "view"),
     ("manage_subsidy_ledgers", "维护补贴台账、导入与稳岗核算", "subsidy_ledger", "manage"),
+    ("view_commission_ledgers", "查看提成与PM保底台账", "commission_ledger", "view"),
+    ("manage_commission_ledgers", "维护提成导入与PM亏损台账", "commission_ledger", "manage"),
 )
 BUSINESS_CATALOG.update(
     {

@@ -224,6 +224,13 @@ SCOPE_LABELS: dict[str, str] = {
     "payroll:subsidies:export": (
         "受控导出专项补贴、内推奖励、见习/通勤、稳岗或培训补贴标准清单并写入审计日志"
     ),
+    "payroll:commissions:read": (
+        "读取财务提成导入明细、PM历史亏损台账、Offer保底就高结果及有正提成经理样本池（受限）"
+    ),
+    "payroll:commissions:write": "导入财务提成汇总表、维护PM历史亏损台账并执行Offer保底就高核算",
+    "payroll:commissions:export": (
+        "受控导出PM保底就高最终提成表或有正提成经理样本池CSV并写入审计日志"
+    ),
     # Phase 4: HR Full Lifecycle
     "hr:recruitment:read": "读取招聘需求与配置选项",
     "hr:recruitment:write": "发起、重提、分配、改派与重试招聘需求",

@@ -21471,6 +21471,959 @@
         "title": "CliSession",
         "type": "object"
       },
+      "CommissionBatchSummaryOut": {
+        "additionalProperties": false,
+        "properties": {
+          "batch_version": {
+            "title": "Batch Version",
+            "type": "integer"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "imported_by_name": {
+            "title": "Imported By Name",
+            "type": "string"
+          },
+          "loss_alert_count": {
+            "title": "Loss Alert Count",
+            "type": "integer"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "source_filename": {
+            "title": "Source Filename",
+            "type": "string"
+          },
+          "source_sha256": {
+            "title": "Source Sha256",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "total_commission": {
+            "title": "Total Commission",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "month",
+          "batch_version",
+          "status",
+          "source_filename",
+          "source_sha256",
+          "row_count",
+          "total_commission",
+          "loss_alert_count",
+          "note",
+          "imported_by_name",
+          "created_at"
+        ],
+        "title": "CommissionBatchSummaryOut",
+        "type": "object"
+      },
+      "CommissionBatchesListOut": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CommissionBatchSummaryOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "total",
+          "items"
+        ],
+        "title": "CommissionBatchesListOut",
+        "type": "object"
+      },
+      "CommissionCalculateIn": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "CommissionCalculateIn",
+        "type": "object"
+      },
+      "CommissionCalculateOut": {
+        "additionalProperties": false,
+        "properties": {
+          "audit_log_id": {
+            "title": "Audit Log Id",
+            "type": "integer"
+          },
+          "batch_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Id"
+          },
+          "guarantee_hit_count": {
+            "title": "Guarantee Hit Count",
+            "type": "integer"
+          },
+          "guarantee_no_project_count": {
+            "title": "Guarantee No Project Count",
+            "type": "integer"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "month_working_days": {
+            "title": "Month Working Days",
+            "type": "integer"
+          },
+          "positive_manager_pool_count": {
+            "title": "Positive Manager Pool Count",
+            "type": "integer"
+          },
+          "result_count": {
+            "title": "Result Count",
+            "type": "integer"
+          },
+          "total_final_commission": {
+            "title": "Total Final Commission",
+            "type": "string"
+          },
+          "total_finance_commission": {
+            "title": "Total Finance Commission",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "month_working_days",
+          "result_count",
+          "guarantee_hit_count",
+          "guarantee_no_project_count",
+          "total_finance_commission",
+          "total_final_commission",
+          "positive_manager_pool_count",
+          "audit_log_id"
+        ],
+        "title": "CommissionCalculateOut",
+        "type": "object"
+      },
+      "CommissionCapabilitiesOut": {
+        "additionalProperties": false,
+        "properties": {
+          "can_manage": {
+            "title": "Can Manage",
+            "type": "boolean"
+          },
+          "can_view": {
+            "title": "Can View",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "can_view",
+          "can_manage"
+        ],
+        "title": "CommissionCapabilitiesOut",
+        "type": "object"
+      },
+      "CommissionCsvExportOut": {
+        "additionalProperties": false,
+        "properties": {
+          "audit_log_id": {
+            "title": "Audit Log Id",
+            "type": "integer"
+          },
+          "content_csv": {
+            "title": "Content Csv",
+            "type": "string"
+          },
+          "export_sha256": {
+            "title": "Export Sha256",
+            "type": "string"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "filename",
+          "content_csv",
+          "row_count",
+          "export_sha256",
+          "audit_log_id"
+        ],
+        "title": "CommissionCsvExportOut",
+        "type": "object"
+      },
+      "CommissionExportIn": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "CommissionExportIn",
+        "type": "object"
+      },
+      "CommissionFinalResultOut": {
+        "additionalProperties": false,
+        "properties": {
+          "batch_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Id"
+          },
+          "calculated_at": {
+            "title": "Calculated At",
+            "type": "string"
+          },
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "final_commission": {
+            "title": "Final Commission",
+            "type": "string"
+          },
+          "finance_commission": {
+            "title": "Finance Commission",
+            "type": "string"
+          },
+          "guarantee_working_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guarantee Working Days"
+          },
+          "has_unsettled_loss_alert": {
+            "title": "Has Unsettled Loss Alert",
+            "type": "boolean"
+          },
+          "hit_source": {
+            "title": "Hit Source",
+            "type": "string"
+          },
+          "hit_source_label": {
+            "title": "Hit Source Label",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "import_row_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Import Row Id"
+          },
+          "loss_alert_ack_note": {
+            "title": "Loss Alert Ack Note",
+            "type": "string"
+          },
+          "loss_alert_acknowledged": {
+            "title": "Loss Alert Acknowledged",
+            "type": "boolean"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "month_working_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month Working Days"
+          },
+          "offer_guarantee_until": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offer Guarantee Until"
+          },
+          "offer_monthly_guarantee": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offer Monthly Guarantee"
+          },
+          "person_category": {
+            "title": "Person Category",
+            "type": "string"
+          },
+          "person_category_label": {
+            "title": "Person Category Label",
+            "type": "string"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          },
+          "prorated_guarantee": {
+            "title": "Prorated Guarantee",
+            "type": "string"
+          },
+          "remarks": {
+            "title": "Remarks",
+            "type": "string"
+          },
+          "unsettled_loss_balance": {
+            "title": "Unsettled Loss Balance",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "month",
+          "person_id",
+          "employee_no",
+          "person_name",
+          "person_category",
+          "person_category_label",
+          "finance_commission",
+          "prorated_guarantee",
+          "hit_source",
+          "hit_source_label",
+          "final_commission",
+          "has_unsettled_loss_alert",
+          "unsettled_loss_balance",
+          "loss_alert_acknowledged",
+          "loss_alert_ack_note",
+          "remarks",
+          "calculated_at"
+        ],
+        "title": "CommissionFinalResultOut",
+        "type": "object"
+      },
+      "CommissionImportConfirmOut": {
+        "additionalProperties": false,
+        "properties": {
+          "audit_log_id": {
+            "title": "Audit Log Id",
+            "type": "integer"
+          },
+          "batch": {
+            "$ref": "#/components/schemas/CommissionBatchSummaryOut"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "superseded_batch_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Superseded Batch Id"
+          }
+        },
+        "required": [
+          "month",
+          "batch",
+          "audit_log_id"
+        ],
+        "title": "CommissionImportConfirmOut",
+        "type": "object"
+      },
+      "CommissionImportPreviewOut": {
+        "additionalProperties": false,
+        "properties": {
+          "can_confirm": {
+            "title": "Can Confirm",
+            "type": "boolean"
+          },
+          "error_count": {
+            "title": "Error Count",
+            "type": "integer"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/CommissionPreviewErrorOut"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "loss_alert_count": {
+            "title": "Loss Alert Count",
+            "type": "integer"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "preview_rows": {
+            "items": {
+              "$ref": "#/components/schemas/CommissionPreviewRowOut"
+            },
+            "title": "Preview Rows",
+            "type": "array"
+          },
+          "sheet_name": {
+            "title": "Sheet Name",
+            "type": "string"
+          },
+          "source_filename": {
+            "title": "Source Filename",
+            "type": "string"
+          },
+          "source_sha256": {
+            "title": "Source Sha256",
+            "type": "string"
+          },
+          "total_commission": {
+            "title": "Total Commission",
+            "type": "string"
+          },
+          "total_rows": {
+            "title": "Total Rows",
+            "type": "integer"
+          },
+          "valid_rows": {
+            "title": "Valid Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "sheet_name",
+          "source_filename",
+          "source_sha256",
+          "total_rows",
+          "valid_rows",
+          "error_count",
+          "total_commission",
+          "loss_alert_count",
+          "can_confirm",
+          "errors",
+          "preview_rows"
+        ],
+        "title": "CommissionImportPreviewOut",
+        "type": "object"
+      },
+      "CommissionImportRowOut": {
+        "additionalProperties": false,
+        "properties": {
+          "batch_id": {
+            "title": "Batch Id",
+            "type": "integer"
+          },
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "finance_commission": {
+            "title": "Finance Commission",
+            "type": "string"
+          },
+          "has_unsettled_loss_alert": {
+            "title": "Has Unsettled Loss Alert",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "loss_alert_ack_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Loss Alert Ack At"
+          },
+          "loss_alert_ack_by_name": {
+            "title": "Loss Alert Ack By Name",
+            "type": "string"
+          },
+          "loss_alert_ack_note": {
+            "title": "Loss Alert Ack Note",
+            "type": "string"
+          },
+          "loss_alert_acknowledged": {
+            "title": "Loss Alert Acknowledged",
+            "type": "boolean"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "person_category": {
+            "title": "Person Category",
+            "type": "string"
+          },
+          "person_category_label": {
+            "title": "Person Category Label",
+            "type": "string"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          },
+          "remarks": {
+            "title": "Remarks",
+            "type": "string"
+          },
+          "source_row_no": {
+            "title": "Source Row No",
+            "type": "integer"
+          },
+          "unsettled_loss_snapshot": {
+            "title": "Unsettled Loss Snapshot",
+            "type": "string"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "batch_id",
+          "month",
+          "person_id",
+          "employee_no",
+          "person_name",
+          "person_category",
+          "person_category_label",
+          "finance_commission",
+          "has_unsettled_loss_alert",
+          "unsettled_loss_snapshot",
+          "loss_alert_acknowledged",
+          "loss_alert_ack_note",
+          "loss_alert_ack_by_name",
+          "remarks",
+          "source_row_no",
+          "updated_at"
+        ],
+        "title": "CommissionImportRowOut",
+        "type": "object"
+      },
+      "CommissionImportRowRemarksIn": {
+        "additionalProperties": false,
+        "properties": {
+          "remarks": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Remarks",
+            "type": "string"
+          }
+        },
+        "title": "CommissionImportRowRemarksIn",
+        "type": "object"
+      },
+      "CommissionLossAlertAckIn": {
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "title": "CommissionLossAlertAckIn",
+        "type": "object"
+      },
+      "CommissionMonthQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{4}-[0-9]{2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month"
+          }
+        },
+        "title": "CommissionMonthQuery",
+        "type": "object"
+      },
+      "CommissionOverviewOut": {
+        "additionalProperties": false,
+        "properties": {
+          "active_batch": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CommissionBatchSummaryOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "batches": {
+            "items": {
+              "$ref": "#/components/schemas/CommissionBatchSummaryOut"
+            },
+            "title": "Batches",
+            "type": "array"
+          },
+          "capabilities": {
+            "$ref": "#/components/schemas/CommissionCapabilitiesOut"
+          },
+          "guarantee_hit_count": {
+            "title": "Guarantee Hit Count",
+            "type": "integer"
+          },
+          "guarantee_no_project_count": {
+            "title": "Guarantee No Project Count",
+            "type": "integer"
+          },
+          "has_final_results": {
+            "title": "Has Final Results",
+            "type": "boolean"
+          },
+          "last_calculated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Calculated At"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "positive_manager_pool_count": {
+            "title": "Positive Manager Pool Count",
+            "type": "integer"
+          },
+          "total_final_commission": {
+            "title": "Total Final Commission",
+            "type": "string"
+          },
+          "total_finance_commission": {
+            "title": "Total Finance Commission",
+            "type": "string"
+          },
+          "unacknowledged_loss_alert_count": {
+            "title": "Unacknowledged Loss Alert Count",
+            "type": "integer"
+          },
+          "unsettled_loss_alert_count": {
+            "title": "Unsettled Loss Alert Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "capabilities",
+          "batches",
+          "has_final_results",
+          "total_finance_commission",
+          "total_final_commission",
+          "guarantee_hit_count",
+          "guarantee_no_project_count",
+          "unsettled_loss_alert_count",
+          "unacknowledged_loss_alert_count",
+          "positive_manager_pool_count"
+        ],
+        "title": "CommissionOverviewOut",
+        "type": "object"
+      },
+      "CommissionPreviewErrorOut": {
+        "additionalProperties": false,
+        "properties": {
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          },
+          "row_no": {
+            "title": "Row No",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "row_no",
+          "employee_no",
+          "person_name",
+          "field",
+          "message"
+        ],
+        "title": "CommissionPreviewErrorOut",
+        "type": "object"
+      },
+      "CommissionPreviewRowOut": {
+        "additionalProperties": false,
+        "properties": {
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "finance_commission": {
+            "title": "Finance Commission",
+            "type": "string"
+          },
+          "has_unsettled_loss_alert": {
+            "title": "Has Unsettled Loss Alert",
+            "type": "boolean"
+          },
+          "person_category": {
+            "title": "Person Category",
+            "type": "string"
+          },
+          "person_category_label": {
+            "title": "Person Category Label",
+            "type": "string"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          },
+          "remarks": {
+            "title": "Remarks",
+            "type": "string"
+          },
+          "row_no": {
+            "title": "Row No",
+            "type": "integer"
+          },
+          "unsettled_loss_snapshot": {
+            "title": "Unsettled Loss Snapshot",
+            "type": "string"
+          }
+        },
+        "required": [
+          "row_no",
+          "person_id",
+          "employee_no",
+          "person_name",
+          "person_category",
+          "person_category_label",
+          "finance_commission",
+          "has_unsettled_loss_alert",
+          "unsettled_loss_snapshot",
+          "remarks"
+        ],
+        "title": "CommissionPreviewRowOut",
+        "type": "object"
+      },
+      "CommissionResultsListOut": {
+        "additionalProperties": false,
+        "properties": {
+          "batch_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Id"
+          },
+          "has_final_results": {
+            "title": "Has Final Results",
+            "type": "boolean"
+          },
+          "import_rows": {
+            "items": {
+              "$ref": "#/components/schemas/CommissionImportRowOut"
+            },
+            "title": "Import Rows",
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CommissionFinalResultOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "has_final_results",
+          "total",
+          "items",
+          "import_rows"
+        ],
+        "title": "CommissionResultsListOut",
+        "type": "object"
+      },
+      "CommissionResultsQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "batch_id": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Id"
+          },
+          "hit_source": {
+            "default": "",
+            "maxLength": 32,
+            "title": "Hit Source",
+            "type": "string"
+          },
+          "month": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{4}-[0-9]{2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month"
+          },
+          "only_loss_alerts": {
+            "default": false,
+            "title": "Only Loss Alerts",
+            "type": "boolean"
+          },
+          "person_category": {
+            "default": "",
+            "maxLength": 24,
+            "title": "Person Category",
+            "type": "string"
+          },
+          "search": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Search",
+            "type": "string"
+          }
+        },
+        "title": "CommissionResultsQuery",
+        "type": "object"
+      },
       "CompanyAccountRequestOut": {
         "properties": {
           "reason": {
@@ -58152,6 +59105,480 @@
         "title": "PlanInput",
         "type": "object"
       },
+      "PmLossEntryOut": {
+        "additionalProperties": false,
+        "properties": {
+          "basis_note": {
+            "title": "Basis Note",
+            "type": "string"
+          },
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "ending_balance": {
+            "title": "Ending Balance",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "new_loss_amount": {
+            "title": "New Loss Amount",
+            "type": "string"
+          },
+          "offset_amount": {
+            "title": "Offset Amount",
+            "type": "string"
+          },
+          "opening_balance": {
+            "title": "Opening Balance",
+            "type": "string"
+          },
+          "opening_batch_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opening Batch Id"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          },
+          "source_type": {
+            "title": "Source Type",
+            "type": "string"
+          },
+          "source_type_label": {
+            "title": "Source Type Label",
+            "type": "string"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          },
+          "updated_by_name": {
+            "title": "Updated By Name",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "person_id",
+          "employee_no",
+          "person_name",
+          "month",
+          "opening_balance",
+          "new_loss_amount",
+          "offset_amount",
+          "ending_balance",
+          "basis_note",
+          "source_type",
+          "source_type_label",
+          "version",
+          "updated_by_name",
+          "updated_at"
+        ],
+        "title": "PmLossEntryOut",
+        "type": "object"
+      },
+      "PmLossEntrySaveIn": {
+        "additionalProperties": false,
+        "properties": {
+          "basis_note": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Basis Note",
+            "type": "string"
+          },
+          "month": {
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "title": "Month",
+            "type": "string"
+          },
+          "new_loss_amount": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "default": "0.00",
+            "title": "New Loss Amount"
+          },
+          "offset_amount": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "default": "0.00",
+            "title": "Offset Amount"
+          },
+          "opening_balance": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opening Balance"
+          },
+          "person_id": {
+            "minimum": 1,
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "person_id",
+          "month",
+          "basis_note"
+        ],
+        "title": "PmLossEntrySaveIn",
+        "type": "object"
+      },
+      "PmLossListOut": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PmLossEntryOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "opening_batches": {
+            "items": {
+              "$ref": "#/components/schemas/PmLossOpeningBatchOut"
+            },
+            "title": "Opening Batches",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "total_ending_balance": {
+            "title": "Total Ending Balance",
+            "type": "string"
+          },
+          "unsettled_count": {
+            "title": "Unsettled Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "total",
+          "unsettled_count",
+          "total_ending_balance",
+          "opening_batches",
+          "items"
+        ],
+        "title": "PmLossListOut",
+        "type": "object"
+      },
+      "PmLossListQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{4}-[0-9]{2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month"
+          },
+          "only_unsettled": {
+            "default": false,
+            "title": "Only Unsettled",
+            "type": "boolean"
+          },
+          "search": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Search",
+            "type": "string"
+          }
+        },
+        "title": "PmLossListQuery",
+        "type": "object"
+      },
+      "PmLossOpeningBatchOut": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "imported_by_name": {
+            "title": "Imported By Name",
+            "type": "string"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "source_filename": {
+            "title": "Source Filename",
+            "type": "string"
+          },
+          "source_sha256": {
+            "title": "Source Sha256",
+            "type": "string"
+          },
+          "total_opening_balance": {
+            "title": "Total Opening Balance",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "month",
+          "source_filename",
+          "source_sha256",
+          "row_count",
+          "total_opening_balance",
+          "note",
+          "imported_by_name",
+          "created_at"
+        ],
+        "title": "PmLossOpeningBatchOut",
+        "type": "object"
+      },
+      "PmLossOpeningImportOut": {
+        "additionalProperties": false,
+        "properties": {
+          "audit_log_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audit Log Id"
+          },
+          "batch_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Id"
+          },
+          "error_count": {
+            "title": "Error Count",
+            "type": "integer"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/CommissionPreviewErrorOut"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "imported_count": {
+            "title": "Imported Count",
+            "type": "integer"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "source_filename": {
+            "title": "Source Filename",
+            "type": "string"
+          },
+          "source_sha256": {
+            "title": "Source Sha256",
+            "type": "string"
+          },
+          "total_opening_balance": {
+            "title": "Total Opening Balance",
+            "type": "string"
+          },
+          "total_rows": {
+            "title": "Total Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "source_filename",
+          "source_sha256",
+          "total_rows",
+          "imported_count",
+          "error_count",
+          "total_opening_balance",
+          "errors"
+        ],
+        "title": "PmLossOpeningImportOut",
+        "type": "object"
+      },
+      "PmLossPersonOptionOut": {
+        "additionalProperties": false,
+        "properties": {
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "employment_status": {
+            "title": "Employment Status",
+            "type": "string"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          },
+          "previous_ending_balance": {
+            "title": "Previous Ending Balance",
+            "type": "string"
+          },
+          "previous_month": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Month"
+          }
+        },
+        "required": [
+          "person_id",
+          "employee_no",
+          "person_name",
+          "employment_status",
+          "previous_ending_balance"
+        ],
+        "title": "PmLossPersonOptionOut",
+        "type": "object"
+      },
+      "PmLossPersonOptionsOut": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PmLossPersonOptionOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "items"
+        ],
+        "title": "PmLossPersonOptionsOut",
+        "type": "object"
+      },
+      "PmLossPersonOptionsQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{4}-[0-9]{2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month"
+          },
+          "search": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Search",
+            "type": "string"
+          }
+        },
+        "title": "PmLossPersonOptionsQuery",
+        "type": "object"
+      },
       "PmoApplicationCreate": {
         "additionalProperties": false,
         "properties": {
@@ -60439,6 +61866,113 @@
           "expected_version"
         ],
         "title": "PositionUpdateInput",
+        "type": "object"
+      },
+      "PositiveManagerPoolOut": {
+        "additionalProperties": false,
+        "properties": {
+          "batch_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Id"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PositiveManagerPoolRowOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "total_finance_commission": {
+            "title": "Total Finance Commission",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "total",
+          "total_finance_commission",
+          "items"
+        ],
+        "title": "PositiveManagerPoolOut",
+        "type": "object"
+      },
+      "PositiveManagerPoolRowOut": {
+        "additionalProperties": false,
+        "properties": {
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "final_commission": {
+            "title": "Final Commission",
+            "type": "string"
+          },
+          "finance_commission": {
+            "title": "Finance Commission",
+            "type": "string"
+          },
+          "has_unsettled_loss_alert": {
+            "title": "Has Unsettled Loss Alert",
+            "type": "boolean"
+          },
+          "hit_source": {
+            "title": "Hit Source",
+            "type": "string"
+          },
+          "hit_source_label": {
+            "title": "Hit Source Label",
+            "type": "string"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          },
+          "rank": {
+            "title": "Rank",
+            "type": "integer"
+          },
+          "remarks": {
+            "title": "Remarks",
+            "type": "string"
+          },
+          "unsettled_loss_balance": {
+            "title": "Unsettled Loss Balance",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rank",
+          "person_id",
+          "employee_no",
+          "person_name",
+          "finance_commission",
+          "final_commission",
+          "hit_source",
+          "hit_source_label",
+          "has_unsettled_loss_alert",
+          "unsettled_loss_balance",
+          "remarks"
+        ],
+        "title": "PositiveManagerPoolRowOut",
         "type": "object"
       },
       "PreviousAssignmentCoordinates": {
@@ -163384,6 +164918,1556 @@
           }
         ],
         "summary": "Payroll Attendance Verification Export",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/commissions/batches": {
+      "get": {
+        "operationId": "modules_payroll_api_payroll_commissions_batches",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[0-9]{4}-[0-9]{2}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Month"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommissionBatchesListOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Commissions Batches",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/commissions/calculate": {
+      "post": {
+        "operationId": "modules_payroll_api_payroll_commissions_calculate",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommissionCalculateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommissionCalculateOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Commissions Calculate",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/commissions/export/final": {
+      "post": {
+        "operationId": "modules_payroll_api_payroll_commissions_export_final",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommissionExportIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommissionCsvExportOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Commissions Export Final",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/commissions/export/positive-manager-pool": {
+      "post": {
+        "operationId": "modules_payroll_api_payroll_commissions_export_positive_manager_pool",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommissionExportIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommissionCsvExportOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Commissions Export Positive Manager Pool",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/commissions/import-rows/{row_id}/acknowledge-loss": {
+      "post": {
+        "operationId": "modules_payroll_api_payroll_commissions_acknowledge_loss",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "row_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Row Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommissionLossAlertAckIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommissionImportRowOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Commissions Acknowledge Loss",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/commissions/import-rows/{row_id}/remarks": {
+      "post": {
+        "operationId": "modules_payroll_api_payroll_commissions_row_remarks",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "row_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Row Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommissionImportRowRemarksIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommissionImportRowOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Commissions Row Remarks",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/commissions/import/confirm": {
+      "post": {
+        "operationId": "modules_payroll_api_payroll_commissions_import_confirm",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "title": "Month",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "note",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Note",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "file": {
+                    "format": "binary",
+                    "title": "File",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "title": "FileParams",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommissionImportConfirmOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Commissions Import Confirm",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/commissions/import/preview": {
+      "post": {
+        "operationId": "modules_payroll_api_payroll_commissions_import_preview",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "title": "Month",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "file": {
+                    "format": "binary",
+                    "title": "File",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "title": "FileParams",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommissionImportPreviewOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Commissions Import Preview",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/commissions/overview": {
+      "get": {
+        "operationId": "modules_payroll_api_payroll_commissions_overview",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[0-9]{4}-[0-9]{2}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Month"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommissionOverviewOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Commissions Overview",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/commissions/pm-losses": {
+      "get": {
+        "operationId": "modules_payroll_api_payroll_commissions_pm_losses",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[0-9]{4}-[0-9]{2}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Month"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 120,
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "only_unsettled",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Only Unsettled",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PmLossListOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Commissions Pm Losses",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/commissions/pm-losses/opening-import": {
+      "post": {
+        "operationId": "modules_payroll_api_payroll_commissions_pm_loss_opening_import",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "title": "Month",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "note",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Note",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "file": {
+                    "format": "binary",
+                    "title": "File",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "title": "FileParams",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PmLossOpeningImportOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Commissions Pm Loss Opening Import",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/commissions/pm-losses/person-options": {
+      "get": {
+        "operationId": "modules_payroll_api_payroll_commissions_pm_loss_person_options",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[0-9]{4}-[0-9]{2}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Month"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 120,
+              "title": "Search",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PmLossPersonOptionsOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Commissions Pm Loss Person Options",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/commissions/pm-losses/save": {
+      "post": {
+        "operationId": "modules_payroll_api_payroll_commissions_pm_loss_save",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmLossEntrySaveIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PmLossEntryOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Commissions Pm Loss Save",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/commissions/positive-manager-pool": {
+      "get": {
+        "operationId": "modules_payroll_api_payroll_commissions_positive_manager_pool",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[0-9]{4}-[0-9]{2}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Month"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PositiveManagerPoolOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Commissions Positive Manager Pool",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/commissions/results": {
+      "get": {
+        "operationId": "modules_payroll_api_payroll_commissions_results",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[0-9]{4}-[0-9]{2}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Month"
+            }
+          },
+          {
+            "in": "query",
+            "name": "batch_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Batch Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "person_category",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 24,
+              "title": "Person Category",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "hit_source",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 32,
+              "title": "Hit Source",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 120,
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "only_loss_alerts",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Only Loss Alerts",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommissionResultsListOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Payroll Commissions Results",
         "tags": [
           "payroll"
         ]
