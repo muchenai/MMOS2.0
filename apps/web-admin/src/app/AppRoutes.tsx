@@ -197,7 +197,7 @@ export function AppRoutes({
   }
   if (path === '/payroll/monthly-trial') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
-    return canViewMonthlyTrial(capabilities) ? <MonthlySalaryTrialPage key={user.id} /> : <PageState state="forbidden" />;
+    return canViewMonthlyTrial(capabilities) ? <MonthlySalaryTrialPage key={user.id} capabilities={capabilities} /> : <PageState state="forbidden" />;
   }
   if (path === '/payroll/attendance-fusion') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;

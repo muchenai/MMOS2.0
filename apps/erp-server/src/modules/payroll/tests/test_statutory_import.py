@@ -278,7 +278,7 @@ class TaxPrecheckTests(TestCase):
                     candidate(person_id=1, tax_type=right),
                     candidate(person_id=2, month=PREVIOUS, tax_type=right),
                     candidate(person_id=3, tax_entity_id=10, tax_type=right),
-                    candidate(person_id=4, tax_type=wrong),
+                    candidate(person_id=4, document_number="TST-OTHER-04", tax_type=wrong),
                     candidate(person_id=5, tax_type=right, on_payroll=False),
                 ]
                 result = check([tax_file(k, gross_column=col)], people)

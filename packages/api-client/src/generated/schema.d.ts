@@ -11383,6 +11383,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/monthly-trial/adjustments/{person_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Save Adjustment */
+        post: operations["modules_payroll_draft_api_save_adjustment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/monthly-trial/reconciliation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Reconcile Month */
+        get: operations["modules_payroll_draft_api_reconcile_month"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/position-costs": {
         parameters: {
             query?: never;
@@ -11838,6 +11872,108 @@ export interface paths {
         get: operations["modules_payroll_api_payroll_sensitive_audit_logs"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/statutory-batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Statutory Batch List */
+        get: operations["modules_payroll_draft_api_statutory_batch_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/statutory-batches/entities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Statutory Entities */
+        get: operations["modules_payroll_draft_api_statutory_entities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/statutory-batches/stage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Statutory Batch Stage */
+        post: operations["modules_payroll_draft_api_statutory_batch_stage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/statutory-batches/{batch_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Statutory Batch Detail */
+        get: operations["modules_payroll_draft_api_statutory_batch_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/statutory-batches/{batch_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Statutory Batch Post */
+        post: operations["modules_payroll_draft_api_statutory_batch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/statutory-batches/{batch_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Statutory Batch Review */
+        post: operations["modules_payroll_draft_api_statutory_batch_review"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12460,6 +12596,19 @@ export interface components {
             display_name: string;
             /** Id */
             id: number;
+        };
+        /** AdjustmentAmounts */
+        AdjustmentAmounts: {
+            /** Am */
+            AM: string | null;
+            /** Aq */
+            AQ: string;
+            /** Ar */
+            AR: string;
+            /** As */
+            AS: string;
+            /** At */
+            AT: string;
         };
         /** ApiRootSchema */
         ApiRootSchema: {
@@ -21249,6 +21398,18 @@ export interface components {
             /** Idempotency Key */
             idempotency_key: string;
         };
+        /** DraftEntity */
+        DraftEntity: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
+        /** DraftEntityList */
+        DraftEntityList: {
+            /** Items */
+            items: components["schemas"]["DraftEntity"][];
+        };
         /** EducationCorrectionAccess */
         EducationCorrectionAccess: {
             /** Blocked Reason */
@@ -24392,6 +24553,9 @@ export interface components {
         };
         /** MonthlySalaryTrialRow */
         MonthlySalaryTrialRow: {
+            adjustment: components["schemas"]["SalaryAdjustmentOut"] | null;
+            /** Adjustment Version */
+            adjustment_version: number;
             /** Columns */
             columns: {
                 [key: string]: string | null;
@@ -24400,6 +24564,8 @@ export interface components {
             employee_no: string;
             /** Issues */
             issues: string[];
+            /** Missing Columns */
+            missing_columns: string[];
             /** Name */
             name: string;
             /** Person Id */
@@ -24408,6 +24574,10 @@ export interface components {
             profile_versions: number[];
             /** Salary Line */
             salary_line: string;
+            /** Source Refs */
+            source_refs: {
+                [key: string]: string;
+            };
         };
         /** NoticeReadOut */
         NoticeReadOut: {
@@ -28342,7 +28512,7 @@ export interface components {
              * @default WAGES_SALARIES
              * @enum {string}
              */
-            tax_type: "WAGES_SALARIES" | "LABOR_REMUNERATION" | "INTERN_STIPEND";
+            tax_type: "WAGES_SALARIES" | "CONTINUOUS_LABOR" | "NON_CONTINUOUS_LABOR" | "LABOR_REMUNERATION" | "INTERN_STIPEND";
         };
         /** PayrollProfileDetailOut */
         PayrollProfileDetailOut: {
@@ -28696,7 +28866,7 @@ export interface components {
             /** Salary Line */
             salary_line?: ("PROJECT" | "FUNCTIONAL") | null;
             /** Tax Type */
-            tax_type?: ("WAGES_SALARIES" | "LABOR_REMUNERATION" | "INTERN_STIPEND") | null;
+            tax_type?: ("WAGES_SALARIES" | "CONTINUOUS_LABOR" | "NON_CONTINUOUS_LABOR" | "LABOR_REMUNERATION" | "INTERN_STIPEND") | null;
         };
         /** PayrollProfileVersionRow */
         PayrollProfileVersionRow: {
@@ -34626,6 +34796,23 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** ReconciliationGroup */
+        ReconciliationGroup: {
+            /** Difference */
+            difference: string | null;
+            /** Entity Id */
+            entity_id: number | null;
+            /** Name */
+            name: string;
+            /** People */
+            people: number;
+            /** Ready People */
+            ready_people: number;
+            /** Totals */
+            totals: {
+                [key: string]: string;
+            } | null;
+        };
         /** RecruitmentAssign */
         RecruitmentAssign: {
             /** Hr Person Id */
@@ -35958,6 +36145,85 @@ export interface components {
              * @enum {string}
              */
             state: "ready" | "unknown";
+        };
+        /** SalaryAdjustmentIn */
+        SalaryAdjustmentIn: {
+            amounts: components["schemas"]["AdjustmentAmounts"];
+            /**
+             * Approval Ref
+             * @default
+             */
+            approval_ref: string;
+            /**
+             * Arrears Formula
+             * @default
+             */
+            arrears_formula: string;
+            /** Expected Version */
+            expected_version: number;
+            /**
+             * Idempotency Key
+             * Format: uuid
+             */
+            idempotency_key: string;
+            /** Month */
+            month: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Taxable Arrears Formula
+             * @default
+             */
+            taxable_arrears_formula: string;
+        };
+        /** SalaryAdjustmentOut */
+        SalaryAdjustmentOut: {
+            amounts: components["schemas"]["AdjustmentAmounts"];
+            /**
+             * Approval Ref
+             * @default
+             */
+            approval_ref: string;
+            /**
+             * Arrears Formula
+             * @default
+             */
+            arrears_formula: string;
+            /** Id */
+            id: number;
+            /** Month */
+            month: string;
+            /** Person Id */
+            person_id: number;
+            /** Reason */
+            reason: string;
+            /**
+             * Taxable Arrears Formula
+             * @default
+             */
+            taxable_arrears_formula: string;
+            /** Version */
+            version: number;
+        };
+        /** SalaryReconciliationOut */
+        SalaryReconciliationOut: {
+            /**
+             * Can Lock
+             * @constant
+             */
+            can_lock: false;
+            company: components["schemas"]["ReconciliationGroup"];
+            /** Entities */
+            entities: components["schemas"]["ReconciliationGroup"][];
+            /** Month */
+            month: string;
+            /** Notes */
+            notes: string[];
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "NOT_SEALED" | "EMPTY" | "INCOMPLETE" | "BALANCED";
         };
         /** ScheduleAuditStep */
         ScheduleAuditStep: {
@@ -37491,6 +37757,172 @@ export interface components {
             /** Reason */
             reason: string;
             to_status: components["schemas"]["ProjectStatus"];
+        };
+        /** StatutoryBatchConfirmIn */
+        StatutoryBatchConfirmIn: {
+            /** Expected Version */
+            expected_version: number;
+            /** Idempotency Key */
+            idempotency_key: string;
+        };
+        /** StatutoryBatchListOut */
+        StatutoryBatchListOut: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["StatutoryBatchSummaryOut"][];
+        };
+        /** StatutoryBatchListQuery */
+        StatutoryBatchListQuery: {
+            /**
+             * Limit
+             * @default 20
+             */
+            limit: number;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /** Salary Month */
+            salary_month: string;
+        };
+        /** StatutoryBatchOut */
+        StatutoryBatchOut: {
+            /** Can Confirm */
+            can_confirm: boolean;
+            /** Entity Id */
+            entity_id: number;
+            /** Fee Month */
+            fee_month: string;
+            /** File Count */
+            file_count: number;
+            /** Files */
+            files: components["schemas"]["StatutoryFileOut"][];
+            /** Id */
+            id: number;
+            /** Issues */
+            issues: string[];
+            /** Row Count */
+            row_count: number;
+            /** Rows */
+            rows: components["schemas"]["StatutoryRowOut"][];
+            /** Salary Month */
+            salary_month: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "REVIEW" | "CONFIRMED";
+            totals: components["schemas"]["StatutoryTotalsOut"];
+            /** Version */
+            version: number;
+        };
+        /** StatutoryBatchSummaryOut */
+        StatutoryBatchSummaryOut: {
+            /** Entity Id */
+            entity_id: number;
+            /** Fee Month */
+            fee_month: string;
+            /** File Count */
+            file_count: number;
+            /** Id */
+            id: number;
+            /** Row Count */
+            row_count: number;
+            /** Salary Month */
+            salary_month: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "REVIEW" | "CONFIRMED";
+            /** Version */
+            version: number;
+        };
+        /** StatutoryCandidateOut */
+        StatutoryCandidateOut: {
+            /** Document Tail */
+            document_tail: string | null;
+            /** Employee No */
+            employee_no: string | null;
+            /** Person Id */
+            person_id: number;
+            /** Selectable */
+            selectable: boolean;
+            /** Taxable Wage */
+            taxable_wage: string | null;
+        };
+        /** StatutoryFileOut */
+        StatutoryFileOut: {
+            /** Fingerprint */
+            fingerprint: string;
+            /** Index */
+            index: number;
+            /** Issue */
+            issue: string | null;
+            /** Issues */
+            issues: string[];
+            /** Template */
+            template: string | null;
+        };
+        /** StatutoryRowOut */
+        StatutoryRowOut: {
+            /** Allowed Decisions */
+            allowed_decisions: ("SELECT_CANDIDATE" | "MERGE_TAX_SLIPS")[];
+            /** Candidates */
+            candidates: components["schemas"]["StatutoryCandidateOut"][];
+            /** File Index */
+            file_index: number;
+            /** Id */
+            id: number;
+            /** Issue */
+            issue: string | null;
+            /** Number */
+            number: number;
+            /** Original Issue */
+            original_issue: string | null;
+            /** Person Id */
+            person_id: number | null;
+            /** Reported Employer */
+            reported_employer: string | null;
+            /** Reported Personal */
+            reported_personal: string | null;
+            /** Reported Tax */
+            reported_tax: string | null;
+            /** Reported Wage */
+            reported_wage: string | null;
+            /** Sealed */
+            sealed: boolean;
+            /** Template */
+            template: string;
+        };
+        /** StatutoryRowReviewIn */
+        StatutoryRowReviewIn: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "SELECT_CANDIDATE" | "MERGE_TAX_SLIPS";
+            /** Expected Version */
+            expected_version: number;
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Person Id */
+            person_id?: number | null;
+            /** Reason */
+            reason: string;
+            /** Row Id */
+            row_id: number;
+        };
+        /** StatutoryTotalsOut */
+        StatutoryTotalsOut: {
+            /** Employer Fund */
+            employer_fund: string | null;
+            /** Personal Fund */
+            personal_fund: string | null;
+            /** Tax */
+            tax: string | null;
         };
         /** StructureDeleteInput */
         StructureDeleteInput: {
@@ -91248,6 +91680,144 @@ export interface operations {
             };
         };
     };
+    modules_payroll_draft_api_save_adjustment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SalaryAdjustmentIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalaryAdjustmentOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_draft_api_reconcile_month: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalaryReconciliationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_payroll_api_position_costs: {
         parameters: {
             query?: {
@@ -93328,6 +93898,453 @@ export interface operations {
             };
             /** @description Unprocessable Content */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_draft_api_statutory_batch_list: {
+        parameters: {
+            query: {
+                salary_month: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatutoryBatchListOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_draft_api_statutory_entities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftEntityList"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_draft_api_statutory_batch_stage: {
+        parameters: {
+            query: {
+                salary_month: string;
+                fee_month: string;
+                entity_id: number;
+                idempotency_key: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Files */
+                    files: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatutoryBatchOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_draft_api_statutory_batch_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatutoryBatchOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_draft_api_statutory_batch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatutoryBatchConfirmIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatutoryBatchOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_draft_api_statutory_batch_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatutoryRowReviewIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatutoryBatchOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

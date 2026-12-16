@@ -22,6 +22,7 @@ from erp_server.cli_helpers import (
 from erp_server.command_contracts import OperationSpec, SensitivePreview
 from modules.organization.services import lock_structure_mutation
 
+from . import cli_monthly_draft as draft_cli
 from .cli_attendance_fusion import (
     ATTENDANCE_FUSION_READ_IDS,
     ATTENDANCE_FUSION_READ_SPECS,
@@ -280,6 +281,7 @@ ALL_SPECS: tuple[OperationSpec, ...] = (
     + ATTENDANCE_FUSION_READ_SPECS
     + ATTENDANCE_FUSION_WRITE_SPECS
     + ATTENDANCE_FUSION_UPLOAD_SPECS
+    + draft_cli.DRAFT_SPECS
 )
 SPECS_BY_ID = {spec.command_id: spec for spec in ALL_SPECS}
 
@@ -296,6 +298,8 @@ def cli_operations() -> tuple[OperationSpec, ...]:
 def cli_read(actor, command_id: str, params: dict):
     from . import services
 
+    if command_id in draft_cli.READS:
+        return draft_cli.draft_read(actor, command_id, params)
     if command_id == "payroll.monthly-trial.list":
         return with_pagination(services.monthly_salary_trial(actor, **params), params)
     if command_id in FOUNDATION_READ_IDS:
@@ -332,6 +336,16 @@ def cli_upload_command_with_reference(
 ):
     from . import services
 
+    if command_id == draft_cli.STAGE:
+        out = services.stage_statutory_batch(
+            actor,
+            salary_month=params["salary_month"],
+            fee_month=params["fee_month"],
+            entity_id=params["entity_id"],
+            files=[upload],
+            idempotency_key=str(_derived_uuid(command_id, actor.pk, idempotency_key)),
+        )
+        return {"batch_id": out["id"]}, out
     if command_id == "payroll.position-cost.import.upload":
         out = services.upload_position_cost_import_file(
             actor, upload, source_id=_derived_uuid(command_id, actor.pk, idempotency_key)
@@ -345,6 +359,8 @@ def cli_upload_command_with_reference(
 def cli_upload_result_from_reference(actor, command_id: str, reference: dict):
     from . import services
 
+    if command_id == draft_cli.STAGE:
+        return draft_cli.draft_result(actor, command_id, reference)
     if command_id == "payroll.position-cost.import.upload":
         archive_id = reference.get("archive_id") or reference["snapshot"]["archive_id"]
         return services.position_cost_import_receipt(actor, archive_id, source=True)
@@ -381,6 +397,11 @@ def cli_upload_command_result(actor, command_id: str, idempotency_key: str):
     from .use_cases.position_cost_access import authorize
     from .use_cases.position_cost_projection import require_cost_input
 
+    if command_id == draft_cli.STAGE:
+        from .use_cases.payroll_access import PERM_MANAGE_STATUTORY, require_payroll_permission
+
+        require_payroll_permission(actor, PERM_MANAGE_STATUTORY)
+        return {"status": "NOT_OBSERVED"}
     if command_id == "payroll.position-cost.import.upload":
         authorize(actor, "payroll.view_position_costs", "payroll.import_position_costs")
         require_cost_input(actor)
@@ -399,6 +420,8 @@ def cli_upload_command_result(actor, command_id: str, idempotency_key: str):
 def cli_write(actor, command_id: str, params: dict):
     from . import services
 
+    if command_id in draft_cli.WRITES:
+        return draft_cli.draft_write(actor, command_id, params)
     if command_id in FOUNDATION_WRITE_IDS:
         return foundation_cli_write(actor, command_id, params)
     if command_id in ATTENDANCE_FUSION_WRITE_IDS:
@@ -412,6 +435,8 @@ def cli_write(actor, command_id: str, params: dict):
 def cli_write_result(actor, command_id: str, reference: dict):
     from . import services
 
+    if command_id in draft_cli.WRITES:
+        return draft_cli.draft_result(actor, command_id, reference)
     if command_id in FOUNDATION_WRITE_IDS:
         return foundation_cli_write_result(actor, command_id, reference)
     if command_id in ATTENDANCE_FUSION_WRITE_IDS:
@@ -432,6 +457,8 @@ def cli_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = 
     from .use_cases.position_cost_access import authorize
     from .use_cases.position_cost_projection import require_cost_input
 
+    if command_id == draft_cli.CONFIRM:
+        return draft_cli.confirm_preview(actor, params)
     spec = SPECS_BY_ID[command_id]
     validated = spec.input_schema.model_validate(params)
     canonical = validated.model_dump(mode="json", exclude_unset=True)
@@ -556,6 +583,11 @@ def cli_sensitive_authorize_plan(
     from .use_cases.position_cost_access import authorize
     from .use_cases.position_cost_projection import require_cost_input
 
+    if command_id == draft_cli.CONFIRM:
+        from .use_cases.payroll_access import PERM_CONFIRM_STATUTORY, require_payroll_permission
+
+        require_payroll_permission(actor, PERM_CONFIRM_STATUTORY)
+        return {"ok": True}
     if command_id == "payroll.cost-grade-rates.update":
         current = services.cost_grade_rates(actor, params["month"])
         if not current["can_edit"]:
@@ -593,6 +625,11 @@ def cli_sensitive_execute(actor, command_id: str, params: dict, *, key: str, pre
     spec = SPECS_BY_ID[command_id]
     data = spec.input_schema.model_validate(params).model_dump()
 
+    if command_id == draft_cli.CONFIRM:
+        out = services.confirm_statutory_batch(
+            actor, **data, idempotency_key=str(_derived_uuid(command_id, actor.pk, key))
+        )
+        return {"batch_id": out["id"]}, out
     if command_id == "payroll.cost-grade-rates.update":
         label = data.pop("label")
         out = services.set_cost_grade_rate(actor, label, **data)
@@ -625,6 +662,8 @@ def cli_sensitive_result(actor, command_id: str, reference: dict):
     from .use_cases.position_cost_access import authorize
     from .use_cases.position_cost_projection import require_cost_input
 
+    if command_id == draft_cli.CONFIRM:
+        return draft_cli.draft_result(actor, command_id, reference)
     if command_id == "payroll.cost-grade-rates.update":
         current = services.cost_grade_rates(actor, reference["month"])
         if not current["can_edit"]:

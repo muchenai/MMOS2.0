@@ -14,10 +14,17 @@ from modules.hr import services as hr
 from modules.hr.models import Person
 from modules.organization.services import payroll_calendar_evidence
 
-from ..models import PayrollAttendanceCycle, PayrollAttendanceFusionRow, PayrollProfileVersion
+from ..models import (
+    MonthlySalaryAdjustment,
+    PayrollAttendanceCycle,
+    PayrollAttendanceFusionRow,
+    PayrollProfileVersion,
+)
 from .attendance_fusion import sealed_pay_inputs
-from .attendance_precheck import parse_month_start
+from .monthly_adjustments import adjustment_snapshot, draft_month
 from .monthly_salary_formulas import prorated_allowance, salary_base_columns
+from .monthly_salary_inputs import confirmed_source_inputs, finish_trial_columns
+from .monthly_source_releases import published_people, source_read_scope
 from .payroll_access import PERM_MONTHLY_SALARY_TRIAL, require_payroll_permission
 
 ZERO = Decimal(0)
@@ -27,8 +34,8 @@ COLUMNS = (
     *(f"B{c}" for c in "ABCDEF"),
 )
 PENDING = (
-    "一期补贴资格、五险实缴、最终提成及个税等尚未全部接入。报税、代缴和实发合计不出数。",
-    "范围为封口名单与当月薪资档案并集；未接入的单独补发或应付记录不作为完整发薪名单。",
+    "各行按来源列出缺数；未确认的补贴和税费不计为零。草稿对账不等于锁账。",
+    "核对范围合并封口考勤、有期内档案、权威发布件和已核手工记录；来源不全时不是最终发薪名单。",
 )
 
 
@@ -51,6 +58,8 @@ def _annual(row, start, end):
     if not isinstance(leaves, list):
         return None
     confirmed = ZERO
+    in_month = ZERO
+    seen = set()
     for item in leaves:
         if not isinstance(item, dict):
             return None
@@ -61,19 +70,43 @@ def _annual(row, start, end):
                 date.fromisoformat(item["start_date"]),
                 date.fromisoformat(item["end_date"]),
             )
-            if not start <= first <= last <= end:
+            if not isinstance(item["days"], (str, int, Decimal)) or isinstance(item["days"], bool):
                 return None
             days = Decimal(item["days"])
-            if not days.is_finite() or days < 0:
+            if not days.is_finite() or days < 0 or first > last or days > (last - first).days + 1:
                 return None
+            instance = item.get("instance_code")
+            if instance and instance in seen:
+                return None
+            if instance:
+                seen.add(instance)
             confirmed += days
+            if start <= first <= last <= end:
+                in_month += days
+            else:
+                raw = item.get("paid_workdates")
+                if (
+                    not isinstance(raw, list)
+                    or len(raw) > 366
+                    or not instance
+                    or not re.fullmatch(r"[0-9a-f]{64}", str(item.get("work_calendar_digest", "")))
+                ):
+                    return None
+                dates = {date.fromisoformat(value) for value in raw}
+                if (
+                    len(dates) != days
+                    or len(dates) != len(raw)
+                    or any(not first <= day <= last for day in dates)
+                ):
+                    return None
+                in_month += sum(start <= day <= end for day in dates)
         except (KeyError, TypeError, ValueError, ArithmeticError):
             return None
     # 没有年假记录时，旧版快照未区分「零天」和「来源未接通」，不可据此发薪。
-    if confirmed > 0 and confirmed == row.leave_annual_days:
-        return confirmed
-    if evidence.get("annual_leave_observed") is True and confirmed == row.leave_annual_days:
-        return confirmed
+    if confirmed == row.leave_annual_days and (
+        confirmed > 0 or evidence.get("annual_leave_observed") is True
+    ):
+        return in_month
     return None
 
 
@@ -148,6 +181,7 @@ def _retention(profile, used, kind, month, row, values, issues):
 @sensitive_variables()
 def _trial_row(person, row, versions, cycle, start, end, workdays, statutory, ordinal):
     values = dict.fromkeys(COLUMNS)
+    entity_id = None
     issues = []
     kind = _pay_kind(person.employment_type)
     employee_no = (row.employee_no if row else person.employee_no) or ""
@@ -189,9 +223,22 @@ def _trial_row(person, row, versions, cycle, start, end, workdays, statutory, or
     try:
         segments, used = _segments(versions, kind, start, end, person.hire_date, workdays)
         after = used[-1]
+        entity_id = (
+            after.payroll_entity_id if len({v.payroll_entity_id for v in used}) == 1 else None
+        )
+        types = {v.tax_type for v in used}
+        tax = (
+            {
+                "WAGES_SALARIES": "工资薪金",
+                "CONTINUOUS_LABOR": "连续劳务",
+                "NON_CONTINUOUS_LABOR": "非连续劳务",
+            }.get(after.tax_type)
+            if len(types) == 1
+            else None
+        )
         values.update(
             F=after.payroll_entity_name_snapshot or None,
-            J="工资薪金" if after.tax_type == "WAGES_SALARIES" else None,
+            J=tax,
             U=after.p_amount,
             V=after.a_amount,
             W=after.m_amount,
@@ -246,18 +293,123 @@ def _trial_row(person, row, versions, cycle, start, end, workdays, statutory, or
         "employee_no": employee_no,
         "name": name,
         "salary_line": row.salary_line if row else "",
+        "entity_id": entity_id,
         "profile_versions": [v.version_no for v in versions],
         "columns": {k: _text(v) for k, v in values.items()},
         "issues": issues,
     }
 
 
+def _month_queries(start):
+    end = start.replace(day=calendar.monthrange(start.year, start.month)[1])
+    cycle = PayrollAttendanceCycle.objects.filter(
+        month=start, status="SEALED", sealed_at__isnull=False
+    ).first()
+    versions = PayrollProfileVersion.objects.filter(
+        effective_from__lte=end, status__in=("EFFECTIVE", "CONFLICT_PENDING")
+    ).filter(Q(effective_to__isnull=True) | Q(effective_to__gte=start))
+    if cycle is None:
+        return None, versions, Person.objects.none(), end
+    published_ids, _ = published_people(start)
+    people = Person.objects.filter(
+        Q(pk__in=published_ids)
+        | Exists(cycle.fusion_rows.filter(person_id=OuterRef("pk")))
+        | Exists(versions.filter(profile__person_id=OuterRef("pk")))
+        | Exists(
+            MonthlySalaryAdjustment.objects.filter(draft__cycle=cycle, person_id=OuterRef("pk"))
+        )
+    ).only("person_id", "employee_no", "name", "employment_type", "hire_date")
+    return cycle, versions, people, end
+
+
 @sensitive_variables()
+def _build_trial_rows(cycle, versions, page, start, end, *, offset=0, with_deductions=True):
+    if not page:
+        return []
+    ids = [p.pk for p in page]
+    sealed = {r.person_id: r for r in cycle.fusion_rows.filter(person_id__in=ids)}
+    by_person = defaultdict(list)
+    for v in (
+        versions.filter(profile__person_id__in=ids)
+        .select_related("profile")
+        .order_by("effective_from", "sort_order", "pk")
+    ):
+        by_person[v.profile.person_id].append(v)
+    working, statutory = payroll_calendar_evidence(start, end)
+    adjustments = {
+        r.person_id: adjustment_snapshot(r)
+        for r in MonthlySalaryAdjustment.objects.filter(draft__cycle=cycle, person_id__in=ids)
+        .select_related("draft__cycle")
+        .order_by("person_id", "-version")
+        .distinct("person_id")
+    }
+    facts = confirmed_source_inputs(start, ids)
+    deductions = {}
+    if with_deductions:
+        from .statutory_batches_read import confirmed_deduction_context
+
+        deductions = confirmed_deduction_context(start, ids)
+    items = []
+    for idx, person in enumerate(page, offset + 1):
+        pid = person.pk
+        item = _trial_row(
+            person, sealed.get(pid), by_person[pid], cycle, start, end, working, statutory, idx
+        )
+        adjustment = adjustments.get(pid)
+        proof = deductions.get(pid, {})
+        refs = {
+            **facts[pid].references,
+            **proof.get("refs", {}),
+            "attendance": f"{cycle.pk}@{cycle.version}",
+        }
+        item["issues"].extend(facts[pid].issues)
+        if adjustment:
+            refs["adjustment"] = f"{adjustment['id']}@{adjustment['version']}"
+        item.update(
+            adjustment_version=adjustment["version"] if adjustment else 0,
+            adjustment=adjustment,
+            source_refs=refs,
+            missing_columns=finish_trial_columns(
+                item["columns"],
+                facts[pid],
+                adjustment,
+                proof.get("values", {}),
+                item["issues"],
+                eligible_period=start >= date(2026, 12, 1),
+                labor_wages=proof.get("labor_wages", ()),
+            ),
+        )
+        items.append(item)
+    return items
+
+
+@sensitive_variables()
+@source_read_scope()
+def taxable_wages_for_people(month, person_ids):
+    """受信任的导入服务内部调用；绝不从上传内容读取本期 AU，也不反读本批代扣。"""
+    start = draft_month(month)
+    ids = set(person_ids)
+    if not ids:
+        return {}
+    cycle, versions, people, end = _month_queries(start)
+    values = dict.fromkeys(ids)
+    if cycle is not None:
+        people = people.filter(pk__in=ids).order_by("pk")
+        for batch_start in range(0, len(ids), 500):
+            page = list(people[batch_start : batch_start + 500])
+            if not page:
+                break
+            for item in _build_trial_rows(cycle, versions, page, start, end, with_deductions=False):
+                au = item["columns"]["AU"]
+                values[item["person_id"]] = Decimal(au) if au is not None else None
+    return values
+
+
+@sensitive_variables()
+@source_read_scope()
 def monthly_salary_trial(actor, *, month, employee_no="", offset=0, limit=20):
     require_payroll_permission(actor, PERM_MONTHLY_SALARY_TRIAL)
-    if not isinstance(month, str) or not re.fullmatch(r"[1-9][0-9]{3}-(0[1-9]|1[0-2])", month):
-        raise HttpError(422, "归属月份无效")
-    start = parse_month_start(month)
+    start = draft_month(month)
     if (
         type(offset) is not int
         or type(limit) is not int
@@ -267,12 +419,9 @@ def monthly_salary_trial(actor, *, month, employee_no="", offset=0, limit=20):
         or len(employee_no) > 64
     ):
         raise HttpError(422, "分页或员工编号参数无效")
-    end = start.replace(day=calendar.monthrange(start.year, start.month)[1])
-    cycle = PayrollAttendanceCycle.objects.filter(
-        month=start, status="SEALED", sealed_at__isnull=False
-    ).first()
+    cycle, versions, people, end = _month_queries(start)
     result = {
-        "month": month,
+        "month": start.strftime("%Y-%m"),
         "state": "NOT_SEALED",
         "sealed_at": None,
         "cycle_version": None,
@@ -283,53 +432,19 @@ def monthly_salary_trial(actor, *, month, employee_no="", offset=0, limit=20):
     }
     if cycle is None:
         return result
-    rows = cycle.fusion_rows.all()
-    versions = PayrollProfileVersion.objects.filter(
-        effective_from__lte=end, status__in=("EFFECTIVE", "CONFLICT_PENDING")
-    ).filter(Q(effective_to__isnull=True) | Q(effective_to__gte=start))
-    people = Person.objects.filter(
-        Exists(rows.filter(person_id=OuterRef("pk")))
-        | Exists(versions.filter(profile__person_id=OuterRef("pk")))
-    )
     if employee_no.strip():
         people = people.filter(
             Q(employee_no=employee_no.strip())
-            | Exists(rows.filter(person_id=OuterRef("pk"), employee_no=employee_no.strip()))
+            | Exists(
+                cycle.fusion_rows.filter(person_id=OuterRef("pk"), employee_no=employee_no.strip())
+            )
         )
-    count = people.count()
-    page = list(
-        people.only("person_id", "employee_no", "name", "employment_type", "hire_date").order_by(
-            "employee_no", "pk"
-        )[offset : offset + limit]
-    )
-    ids = [person.pk for person in page]
-    sealed = {r.person_id: r for r in rows.filter(person_id__in=ids)}
-    by_person = defaultdict(list)
-    for version in (
-        versions.filter(profile__person_id__in=ids)
-        .select_related("profile")
-        .order_by("effective_from", "sort_order", "pk")
-    ):
-        by_person[version.profile.person_id].append(version)
-    working, statutory = payroll_calendar_evidence(start, end) if page else (None, None)
+    page = list(people.order_by("employee_no", "pk")[offset : offset + limit])
     result.update(
         state="PREVIEW" if cycle.fusion_rows.exists() else "EMPTY",
         sealed_at=cycle.sealed_at,
         cycle_version=cycle.version,
-        total=count,
-        items=[
-            _trial_row(
-                person,
-                sealed.get(person.pk),
-                by_person[person.pk],
-                cycle,
-                start,
-                end,
-                working,
-                statutory,
-                index,
-            )
-            for index, person in enumerate(page, offset + 1)
-        ],
+        total=people.count(),
+        items=_build_trial_rows(cycle, versions, page, start, end, offset=offset),
     )
     return result

@@ -2021,6 +2021,57 @@
         "title": "ActorInfo",
         "type": "object"
       },
+      "AdjustmentAmounts": {
+        "additionalProperties": false,
+        "properties": {
+          "AM": {
+            "anyOf": [
+              {
+                "maxLength": 16,
+                "pattern": "^-?(0|[1-9][0-9]{0,11})(\\.[0-9]{1,2})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Am"
+          },
+          "AQ": {
+            "maxLength": 16,
+            "pattern": "^-?(0|[1-9][0-9]{0,11})(\\.[0-9]{1,2})?$",
+            "title": "Aq",
+            "type": "string"
+          },
+          "AR": {
+            "maxLength": 16,
+            "pattern": "^-?(0|[1-9][0-9]{0,11})(\\.[0-9]{1,2})?$",
+            "title": "Ar",
+            "type": "string"
+          },
+          "AS": {
+            "maxLength": 16,
+            "pattern": "^-?(0|[1-9][0-9]{0,11})(\\.[0-9]{1,2})?$",
+            "title": "As",
+            "type": "string"
+          },
+          "AT": {
+            "maxLength": 16,
+            "pattern": "^-?(0|[1-9][0-9]{0,11})(\\.[0-9]{1,2})?$",
+            "title": "At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "AM",
+          "AQ",
+          "AR",
+          "AS",
+          "AT"
+        ],
+        "title": "AdjustmentAmounts",
+        "type": "object"
+      },
       "ApiRootSchema": {
         "properties": {
           "docs": {
@@ -29974,6 +30025,40 @@
         "title": "DirectoryPreviewInput",
         "type": "object"
       },
+      "DraftEntity": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "DraftEntity",
+        "type": "object"
+      },
+      "DraftEntityList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DraftEntity"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "DraftEntityList",
+        "type": "object"
+      },
       "EducationCorrectionAccess": {
         "properties": {
           "blocked_reason": {
@@ -39880,6 +39965,20 @@
       },
       "MonthlySalaryTrialRow": {
         "properties": {
+          "adjustment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SalaryAdjustmentOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "adjustment_version": {
+            "title": "Adjustment Version",
+            "type": "integer"
+          },
           "columns": {
             "additionalProperties": {
               "anyOf": [
@@ -39905,6 +40004,13 @@
             "title": "Issues",
             "type": "array"
           },
+          "missing_columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Columns",
+            "type": "array"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -39923,6 +40029,13 @@
           "salary_line": {
             "title": "Salary Line",
             "type": "string"
+          },
+          "source_refs": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Source Refs",
+            "type": "object"
           }
         },
         "required": [
@@ -39931,6 +40044,10 @@
           "name",
           "salary_line",
           "profile_versions",
+          "adjustment_version",
+          "adjustment",
+          "missing_columns",
+          "source_refs",
           "columns",
           "issues"
         ],
@@ -51133,6 +51250,8 @@
             "default": "WAGES_SALARIES",
             "enum": [
               "WAGES_SALARIES",
+              "CONTINUOUS_LABOR",
+              "NON_CONTINUOUS_LABOR",
               "LABOR_REMUNERATION",
               "INTERN_STIPEND"
             ],
@@ -52162,6 +52281,8 @@
               {
                 "enum": [
                   "WAGES_SALARIES",
+                  "CONTINUOUS_LABOR",
+                  "NON_CONTINUOUS_LABOR",
                   "LABOR_REMUNERATION",
                   "INTERN_STIPEND"
                 ],
@@ -70680,6 +70801,68 @@
         "title": "RecommendationRequestOut",
         "type": "object"
       },
+      "ReconciliationGroup": {
+        "properties": {
+          "difference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Difference"
+          },
+          "entity_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Id"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "people": {
+            "title": "People",
+            "type": "integer"
+          },
+          "ready_people": {
+            "title": "Ready People",
+            "type": "integer"
+          },
+          "totals": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Totals"
+          }
+        },
+        "required": [
+          "entity_id",
+          "name",
+          "people",
+          "ready_people",
+          "totals",
+          "difference"
+        ],
+        "title": "ReconciliationGroup",
+        "type": "object"
+      },
       "RecruitmentAssign": {
         "properties": {
           "hr_person_id": {
@@ -74025,6 +74208,171 @@
           "issues"
         ],
         "title": "RuntimeJobSummary",
+        "type": "object"
+      },
+      "SalaryAdjustmentIn": {
+        "additionalProperties": false,
+        "properties": {
+          "amounts": {
+            "$ref": "#/components/schemas/AdjustmentAmounts"
+          },
+          "approval_ref": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Approval Ref",
+            "type": "string"
+          },
+          "arrears_formula": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Arrears Formula",
+            "type": "string"
+          },
+          "expected_version": {
+            "maximum": 2147483646,
+            "minimum": 0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "idempotency_key": {
+            "format": "uuid",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "month": {
+            "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+            "title": "Month",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "taxable_arrears_formula": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Taxable Arrears Formula",
+            "type": "string"
+          }
+        },
+        "required": [
+          "amounts",
+          "reason",
+          "month",
+          "expected_version",
+          "idempotency_key"
+        ],
+        "title": "SalaryAdjustmentIn",
+        "type": "object"
+      },
+      "SalaryAdjustmentOut": {
+        "additionalProperties": false,
+        "properties": {
+          "amounts": {
+            "$ref": "#/components/schemas/AdjustmentAmounts"
+          },
+          "approval_ref": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Approval Ref",
+            "type": "string"
+          },
+          "arrears_formula": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Arrears Formula",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "taxable_arrears_formula": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Taxable Arrears Formula",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "amounts",
+          "reason",
+          "id",
+          "person_id",
+          "month",
+          "version"
+        ],
+        "title": "SalaryAdjustmentOut",
+        "type": "object"
+      },
+      "SalaryReconciliationOut": {
+        "properties": {
+          "can_lock": {
+            "const": false,
+            "title": "Can Lock",
+            "type": "boolean"
+          },
+          "company": {
+            "$ref": "#/components/schemas/ReconciliationGroup"
+          },
+          "entities": {
+            "items": {
+              "$ref": "#/components/schemas/ReconciliationGroup"
+            },
+            "title": "Entities",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "state": {
+            "enum": [
+              "NOT_SEALED",
+              "EMPTY",
+              "INCOMPLETE",
+              "BALANCED"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "state",
+          "company",
+          "notes",
+          "entities",
+          "can_lock"
+        ],
+        "title": "SalaryReconciliationOut",
         "type": "object"
       },
       "ScheduleAuditStep": {
@@ -79392,6 +79740,555 @@
           "reason"
         ],
         "title": "StatusEntry",
+        "type": "object"
+      },
+      "StatutoryBatchConfirmIn": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_version": {
+            "exclusiveMinimum": 0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_version",
+          "idempotency_key"
+        ],
+        "title": "StatutoryBatchConfirmIn",
+        "type": "object"
+      },
+      "StatutoryBatchListOut": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StatutoryBatchSummaryOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "items"
+        ],
+        "title": "StatutoryBatchListOut",
+        "type": "object"
+      },
+      "StatutoryBatchListQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "default": 20,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "salary_month": {
+            "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+            "title": "Salary Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "salary_month"
+        ],
+        "title": "StatutoryBatchListQuery",
+        "type": "object"
+      },
+      "StatutoryBatchOut": {
+        "properties": {
+          "can_confirm": {
+            "title": "Can Confirm",
+            "type": "boolean"
+          },
+          "entity_id": {
+            "title": "Entity Id",
+            "type": "integer"
+          },
+          "fee_month": {
+            "title": "Fee Month",
+            "type": "string"
+          },
+          "file_count": {
+            "title": "File Count",
+            "type": "integer"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/StatutoryFileOut"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "issues": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/StatutoryRowOut"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "salary_month": {
+            "title": "Salary Month",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "REVIEW",
+              "CONFIRMED"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/StatutoryTotalsOut"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "salary_month",
+          "fee_month",
+          "entity_id",
+          "status",
+          "version",
+          "file_count",
+          "row_count",
+          "can_confirm",
+          "issues",
+          "files",
+          "rows",
+          "totals"
+        ],
+        "title": "StatutoryBatchOut",
+        "type": "object"
+      },
+      "StatutoryBatchSummaryOut": {
+        "properties": {
+          "entity_id": {
+            "title": "Entity Id",
+            "type": "integer"
+          },
+          "fee_month": {
+            "title": "Fee Month",
+            "type": "string"
+          },
+          "file_count": {
+            "title": "File Count",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "salary_month": {
+            "title": "Salary Month",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "REVIEW",
+              "CONFIRMED"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "salary_month",
+          "fee_month",
+          "entity_id",
+          "status",
+          "version",
+          "file_count",
+          "row_count"
+        ],
+        "title": "StatutoryBatchSummaryOut",
+        "type": "object"
+      },
+      "StatutoryCandidateOut": {
+        "properties": {
+          "document_tail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Tail"
+          },
+          "employee_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employee No"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "selectable": {
+            "title": "Selectable",
+            "type": "boolean"
+          },
+          "taxable_wage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taxable Wage"
+          }
+        },
+        "required": [
+          "person_id",
+          "employee_no",
+          "document_tail",
+          "taxable_wage",
+          "selectable"
+        ],
+        "title": "StatutoryCandidateOut",
+        "type": "object"
+      },
+      "StatutoryFileOut": {
+        "properties": {
+          "fingerprint": {
+            "title": "Fingerprint",
+            "type": "string"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "issue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue"
+          },
+          "issues": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "template": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template"
+          }
+        },
+        "required": [
+          "index",
+          "fingerprint",
+          "template",
+          "issue",
+          "issues"
+        ],
+        "title": "StatutoryFileOut",
+        "type": "object"
+      },
+      "StatutoryRowOut": {
+        "properties": {
+          "allowed_decisions": {
+            "items": {
+              "enum": [
+                "SELECT_CANDIDATE",
+                "MERGE_TAX_SLIPS"
+              ],
+              "type": "string"
+            },
+            "title": "Allowed Decisions",
+            "type": "array"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/StatutoryCandidateOut"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "file_index": {
+            "title": "File Index",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "issue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "original_issue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Issue"
+          },
+          "person_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Id"
+          },
+          "reported_employer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reported Employer"
+          },
+          "reported_personal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reported Personal"
+          },
+          "reported_tax": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reported Tax"
+          },
+          "reported_wage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reported Wage"
+          },
+          "sealed": {
+            "title": "Sealed",
+            "type": "boolean"
+          },
+          "template": {
+            "title": "Template",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "file_index",
+          "template",
+          "number",
+          "original_issue",
+          "issue",
+          "person_id",
+          "candidates",
+          "allowed_decisions",
+          "sealed",
+          "reported_wage",
+          "reported_tax",
+          "reported_personal",
+          "reported_employer"
+        ],
+        "title": "StatutoryRowOut",
+        "type": "object"
+      },
+      "StatutoryRowReviewIn": {
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "enum": [
+              "SELECT_CANDIDATE",
+              "MERGE_TAX_SLIPS"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "expected_version": {
+            "exclusiveMinimum": 0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "person_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Id"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "row_id": {
+            "exclusiveMinimum": 0,
+            "title": "Row Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "row_id",
+          "expected_version",
+          "decision",
+          "reason",
+          "idempotency_key"
+        ],
+        "title": "StatutoryRowReviewIn",
+        "type": "object"
+      },
+      "StatutoryTotalsOut": {
+        "properties": {
+          "employer_fund": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employer Fund"
+          },
+          "personal_fund": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Personal Fund"
+          },
+          "tax": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax"
+          }
+        },
+        "required": [
+          "tax",
+          "personal_fund",
+          "employer_fund"
+        ],
+        "title": "StatutoryTotalsOut",
         "type": "object"
       },
       "StructureDeleteInput": {
@@ -162096,6 +162993,194 @@
         ]
       }
     },
+    "/api/v1/payroll/monthly-trial/adjustments/{person_id}": {
+      "post": {
+        "operationId": "modules_payroll_draft_api_save_adjustment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Person Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalaryAdjustmentIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalaryAdjustmentOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Save Adjustment",
+        "tags": [
+          "payroll",
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/monthly-trial/reconciliation": {
+      "get": {
+        "operationId": "modules_payroll_draft_api_reconcile_month",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+              "title": "Month",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalaryReconciliationOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Reconcile Month",
+        "tags": [
+          "payroll",
+          "payroll"
+        ]
+      }
+    },
     "/api/v1/payroll/position-costs": {
       "get": {
         "operationId": "modules_payroll_api_position_costs",
@@ -165171,6 +166256,657 @@
         ],
         "summary": "Payroll Sensitive Audit Logs",
         "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/statutory-batches": {
+      "get": {
+        "operationId": "modules_payroll_draft_api_statutory_batch_list",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "salary_month",
+            "required": true,
+            "schema": {
+              "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+              "title": "Salary Month",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatutoryBatchListOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Statutory Batch List",
+        "tags": [
+          "payroll",
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/statutory-batches/entities": {
+      "get": {
+        "operationId": "modules_payroll_draft_api_statutory_entities",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftEntityList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Statutory Entities",
+        "tags": [
+          "payroll",
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/statutory-batches/stage": {
+      "post": {
+        "operationId": "modules_payroll_draft_api_statutory_batch_stage",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "salary_month",
+            "required": true,
+            "schema": {
+              "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+              "title": "Salary Month",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fee_month",
+            "required": true,
+            "schema": {
+              "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+              "title": "Fee Month",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "entity_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Entity Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "idempotency_key",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "title": "Idempotency Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "files": {
+                    "items": {
+                      "format": "binary",
+                      "type": "string"
+                    },
+                    "title": "Files",
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "files"
+                ],
+                "title": "FileParams",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatutoryBatchOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Statutory Batch Stage",
+        "tags": [
+          "payroll",
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/statutory-batches/{batch_id}": {
+      "get": {
+        "operationId": "modules_payroll_draft_api_statutory_batch_detail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Batch Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatutoryBatchOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Statutory Batch Detail",
+        "tags": [
+          "payroll",
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/statutory-batches/{batch_id}/confirm": {
+      "post": {
+        "operationId": "modules_payroll_draft_api_statutory_batch_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Batch Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatutoryBatchConfirmIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatutoryBatchOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Statutory Batch Post",
+        "tags": [
+          "payroll",
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/statutory-batches/{batch_id}/review": {
+      "post": {
+        "operationId": "modules_payroll_draft_api_statutory_batch_review",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Batch Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatutoryRowReviewIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatutoryBatchOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Statutory Batch Review",
+        "tags": [
+          "payroll",
           "payroll"
         ]
       }

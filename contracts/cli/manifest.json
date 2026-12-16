@@ -186318,8 +186318,73 @@
       "operation_revision": "1",
       "output_schema": {
         "$defs": {
+          "AdjustmentAmounts": {
+            "additionalProperties": false,
+            "properties": {
+              "AM": {
+                "anyOf": [
+                  {
+                    "maxLength": 16,
+                    "pattern": "^-?(0|[1-9][0-9]{0,11})(\\.[0-9]{1,2})?$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Am"
+              },
+              "AQ": {
+                "maxLength": 16,
+                "pattern": "^-?(0|[1-9][0-9]{0,11})(\\.[0-9]{1,2})?$",
+                "title": "Aq",
+                "type": "string"
+              },
+              "AR": {
+                "maxLength": 16,
+                "pattern": "^-?(0|[1-9][0-9]{0,11})(\\.[0-9]{1,2})?$",
+                "title": "Ar",
+                "type": "string"
+              },
+              "AS": {
+                "maxLength": 16,
+                "pattern": "^-?(0|[1-9][0-9]{0,11})(\\.[0-9]{1,2})?$",
+                "title": "As",
+                "type": "string"
+              },
+              "AT": {
+                "maxLength": 16,
+                "pattern": "^-?(0|[1-9][0-9]{0,11})(\\.[0-9]{1,2})?$",
+                "title": "At",
+                "type": "string"
+              }
+            },
+            "required": [
+              "AM",
+              "AQ",
+              "AR",
+              "AS",
+              "AT"
+            ],
+            "title": "AdjustmentAmounts",
+            "type": "object"
+          },
           "MonthlySalaryTrialRow": {
             "properties": {
+              "adjustment": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/SalaryAdjustmentOut"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "adjustment_version": {
+                "title": "Adjustment Version",
+                "type": "integer"
+              },
               "columns": {
                 "additionalProperties": {
                   "anyOf": [
@@ -186345,6 +186410,13 @@
                 "title": "Issues",
                 "type": "array"
               },
+              "missing_columns": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Missing Columns",
+                "type": "array"
+              },
               "name": {
                 "title": "Name",
                 "type": "string"
@@ -186363,6 +186435,13 @@
               "salary_line": {
                 "title": "Salary Line",
                 "type": "string"
+              },
+              "source_refs": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "title": "Source Refs",
+                "type": "object"
               }
             },
             "required": [
@@ -186371,10 +186450,72 @@
               "name",
               "salary_line",
               "profile_versions",
+              "adjustment_version",
+              "adjustment",
+              "missing_columns",
+              "source_refs",
               "columns",
               "issues"
             ],
             "title": "MonthlySalaryTrialRow",
+            "type": "object"
+          },
+          "SalaryAdjustmentOut": {
+            "additionalProperties": false,
+            "properties": {
+              "amounts": {
+                "$ref": "#/$defs/AdjustmentAmounts"
+              },
+              "approval_ref": {
+                "default": "",
+                "maxLength": 128,
+                "title": "Approval Ref",
+                "type": "string"
+              },
+              "arrears_formula": {
+                "default": "",
+                "maxLength": 200,
+                "title": "Arrears Formula",
+                "type": "string"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "month": {
+                "title": "Month",
+                "type": "string"
+              },
+              "person_id": {
+                "title": "Person Id",
+                "type": "integer"
+              },
+              "reason": {
+                "maxLength": 500,
+                "minLength": 1,
+                "title": "Reason",
+                "type": "string"
+              },
+              "taxable_arrears_formula": {
+                "default": "",
+                "maxLength": 200,
+                "title": "Taxable Arrears Formula",
+                "type": "string"
+              },
+              "version": {
+                "title": "Version",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "amounts",
+              "reason",
+              "id",
+              "person_id",
+              "month",
+              "version"
+            ],
+            "title": "SalaryAdjustmentOut",
             "type": "object"
           }
         },
@@ -193375,6 +193516,8 @@
             "default": "WAGES_SALARIES",
             "enum": [
               "WAGES_SALARIES",
+              "CONTINUOUS_LABOR",
+              "NON_CONTINUOUS_LABOR",
               "LABOR_REMUNERATION",
               "INTERN_STIPEND"
             ],
@@ -194702,6 +194845,8 @@
               {
                 "enum": [
                   "WAGES_SALARIES",
+                  "CONTINUOUS_LABOR",
+                  "NON_CONTINUOUS_LABOR",
                   "LABOR_REMUNERATION",
                   "INTERN_STIPEND"
                 ],
@@ -203604,6 +203749,2393 @@
       "scope": "payroll:attendance-fusion:write",
       "title_zh": "上传补导历史离职人员飞书考勤表",
       "transport": "multipart"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "monthly-trial",
+        "reconcile"
+      ],
+      "command_id": "payroll.monthly-trial.reconcile",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "GET /api/v1/payroll/monthly-trial/reconciliation",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "MonthIn",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "ReconciliationGroup": {
+            "properties": {
+              "difference": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Difference"
+              },
+              "entity_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Entity Id"
+              },
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "people": {
+                "title": "People",
+                "type": "integer"
+              },
+              "ready_people": {
+                "title": "Ready People",
+                "type": "integer"
+              },
+              "totals": {
+                "anyOf": [
+                  {
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Totals"
+              }
+            },
+            "required": [
+              "entity_id",
+              "name",
+              "people",
+              "ready_people",
+              "totals",
+              "difference"
+            ],
+            "title": "ReconciliationGroup",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "can_lock": {
+            "const": false,
+            "title": "Can Lock",
+            "type": "boolean"
+          },
+          "company": {
+            "$ref": "#/$defs/ReconciliationGroup"
+          },
+          "entities": {
+            "items": {
+              "$ref": "#/$defs/ReconciliationGroup"
+            },
+            "title": "Entities",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "state": {
+            "enum": [
+              "NOT_SEALED",
+              "EMPTY",
+              "INCOMPLETE",
+              "BALANCED"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "state",
+          "company",
+          "notes",
+          "entities",
+          "can_lock"
+        ],
+        "title": "SalaryReconciliationOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "payroll:monthly-trial:read",
+      "title_zh": "整月工资草稿分主体对账"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "statutory",
+        "entities"
+      ],
+      "command_id": "payroll.statutory.entities",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "GET /api/v1/payroll/statutory-batches/entities",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "title": "EmptyInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "DraftEntity": {
+            "properties": {
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "name": {
+                "title": "Name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "title": "DraftEntity",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/DraftEntity"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "DraftEntityList",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "payroll:statutory:read",
+      "title_zh": "列出可选薪税导入主体"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "statutory",
+        "list"
+      ],
+      "command_id": "payroll.statutory.list",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "GET /api/v1/payroll/statutory-batches",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "default": 20,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "salary_month": {
+            "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+            "title": "Salary Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "salary_month"
+        ],
+        "title": "StatutoryBatchListQuery",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "StatutoryBatchSummaryOut": {
+            "properties": {
+              "entity_id": {
+                "title": "Entity Id",
+                "type": "integer"
+              },
+              "fee_month": {
+                "title": "Fee Month",
+                "type": "string"
+              },
+              "file_count": {
+                "title": "File Count",
+                "type": "integer"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "row_count": {
+                "title": "Row Count",
+                "type": "integer"
+              },
+              "salary_month": {
+                "title": "Salary Month",
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "REVIEW",
+                  "CONFIRMED"
+                ],
+                "title": "Status",
+                "type": "string"
+              },
+              "version": {
+                "title": "Version",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "salary_month",
+              "fee_month",
+              "entity_id",
+              "status",
+              "version",
+              "file_count",
+              "row_count"
+            ],
+            "title": "StatutoryBatchSummaryOut",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "has_more": {
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/$defs/StatutoryBatchSummaryOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Next Offset"
+          },
+          "pages_read": {
+            "default": 1,
+            "title": "Pages Read",
+            "type": "integer"
+          },
+          "truncated": {
+            "default": false,
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "has_more",
+          "count",
+          "items"
+        ],
+        "title": "CliPagedStatutoryBatchListOut",
+        "type": "object"
+      },
+      "pagination_mode": "offset",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "payroll:statutory:read",
+      "title_zh": "列出财务导入批次"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "statutory",
+        "detail"
+      ],
+      "command_id": "payroll.statutory.detail",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "GET /api/v1/payroll/statutory-batches/{batch_id}",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "batch_id": {
+            "exclusiveMinimum": 0,
+            "title": "Batch Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "batch_id"
+        ],
+        "title": "BatchIn",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "StatutoryCandidateOut": {
+            "properties": {
+              "document_tail": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Document Tail"
+              },
+              "employee_no": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Employee No"
+              },
+              "person_id": {
+                "title": "Person Id",
+                "type": "integer"
+              },
+              "selectable": {
+                "title": "Selectable",
+                "type": "boolean"
+              },
+              "taxable_wage": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Taxable Wage"
+              }
+            },
+            "required": [
+              "person_id",
+              "employee_no",
+              "document_tail",
+              "taxable_wage",
+              "selectable"
+            ],
+            "title": "StatutoryCandidateOut",
+            "type": "object"
+          },
+          "StatutoryFileOut": {
+            "properties": {
+              "fingerprint": {
+                "title": "Fingerprint",
+                "type": "string"
+              },
+              "index": {
+                "title": "Index",
+                "type": "integer"
+              },
+              "issue": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Issue"
+              },
+              "issues": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Issues",
+                "type": "array"
+              },
+              "template": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Template"
+              }
+            },
+            "required": [
+              "index",
+              "fingerprint",
+              "template",
+              "issue",
+              "issues"
+            ],
+            "title": "StatutoryFileOut",
+            "type": "object"
+          },
+          "StatutoryRowOut": {
+            "properties": {
+              "allowed_decisions": {
+                "items": {
+                  "enum": [
+                    "SELECT_CANDIDATE",
+                    "MERGE_TAX_SLIPS"
+                  ],
+                  "type": "string"
+                },
+                "title": "Allowed Decisions",
+                "type": "array"
+              },
+              "candidates": {
+                "items": {
+                  "$ref": "#/$defs/StatutoryCandidateOut"
+                },
+                "title": "Candidates",
+                "type": "array"
+              },
+              "file_index": {
+                "title": "File Index",
+                "type": "integer"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "issue": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Issue"
+              },
+              "number": {
+                "title": "Number",
+                "type": "integer"
+              },
+              "original_issue": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Original Issue"
+              },
+              "person_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Person Id"
+              },
+              "reported_employer": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Reported Employer"
+              },
+              "reported_personal": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Reported Personal"
+              },
+              "reported_tax": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Reported Tax"
+              },
+              "reported_wage": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Reported Wage"
+              },
+              "sealed": {
+                "title": "Sealed",
+                "type": "boolean"
+              },
+              "template": {
+                "title": "Template",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "file_index",
+              "template",
+              "number",
+              "original_issue",
+              "issue",
+              "person_id",
+              "candidates",
+              "allowed_decisions",
+              "sealed",
+              "reported_wage",
+              "reported_tax",
+              "reported_personal",
+              "reported_employer"
+            ],
+            "title": "StatutoryRowOut",
+            "type": "object"
+          },
+          "StatutoryTotalsOut": {
+            "properties": {
+              "employer_fund": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Employer Fund"
+              },
+              "personal_fund": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Personal Fund"
+              },
+              "tax": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Tax"
+              }
+            },
+            "required": [
+              "tax",
+              "personal_fund",
+              "employer_fund"
+            ],
+            "title": "StatutoryTotalsOut",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "can_confirm": {
+            "title": "Can Confirm",
+            "type": "boolean"
+          },
+          "entity_id": {
+            "title": "Entity Id",
+            "type": "integer"
+          },
+          "fee_month": {
+            "title": "Fee Month",
+            "type": "string"
+          },
+          "file_count": {
+            "title": "File Count",
+            "type": "integer"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/$defs/StatutoryFileOut"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "issues": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/$defs/StatutoryRowOut"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "salary_month": {
+            "title": "Salary Month",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "REVIEW",
+              "CONFIRMED"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/$defs/StatutoryTotalsOut"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "salary_month",
+          "fee_month",
+          "entity_id",
+          "status",
+          "version",
+          "file_count",
+          "row_count",
+          "can_confirm",
+          "issues",
+          "files",
+          "rows",
+          "totals"
+        ],
+        "title": "StatutoryBatchOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "payroll:statutory:read",
+      "title_zh": "财务核对批次与明细"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "monthly-trial",
+        "adjust"
+      ],
+      "command_id": "payroll.monthly-trial.adjust",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": {
+        "mapping": "identity",
+        "must_match": true,
+        "parameter": "idempotency_key"
+      },
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/monthly-trial/adjustments/{person_id}",
+      "idempotency_key_schema": {
+        "format": "uuid",
+        "maxLength": 36,
+        "minLength": 36,
+        "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "$defs": {
+          "AdjustmentAmounts": {
+            "additionalProperties": false,
+            "properties": {
+              "AM": {
+                "anyOf": [
+                  {
+                    "maxLength": 16,
+                    "pattern": "^-?(0|[1-9][0-9]{0,11})(\\.[0-9]{1,2})?$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Am"
+              },
+              "AQ": {
+                "maxLength": 16,
+                "pattern": "^-?(0|[1-9][0-9]{0,11})(\\.[0-9]{1,2})?$",
+                "title": "Aq",
+                "type": "string"
+              },
+              "AR": {
+                "maxLength": 16,
+                "pattern": "^-?(0|[1-9][0-9]{0,11})(\\.[0-9]{1,2})?$",
+                "title": "Ar",
+                "type": "string"
+              },
+              "AS": {
+                "maxLength": 16,
+                "pattern": "^-?(0|[1-9][0-9]{0,11})(\\.[0-9]{1,2})?$",
+                "title": "As",
+                "type": "string"
+              },
+              "AT": {
+                "maxLength": 16,
+                "pattern": "^-?(0|[1-9][0-9]{0,11})(\\.[0-9]{1,2})?$",
+                "title": "At",
+                "type": "string"
+              }
+            },
+            "required": [
+              "AM",
+              "AQ",
+              "AR",
+              "AS",
+              "AT"
+            ],
+            "title": "AdjustmentAmounts",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "amounts": {
+            "$ref": "#/$defs/AdjustmentAmounts"
+          },
+          "approval_ref": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Approval Ref",
+            "type": "string"
+          },
+          "arrears_formula": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Arrears Formula",
+            "type": "string"
+          },
+          "expected_version": {
+            "maximum": 2147483646,
+            "minimum": 0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "idempotency_key": {
+            "format": "uuid",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "month": {
+            "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+            "title": "Month",
+            "type": "string"
+          },
+          "person_id": {
+            "exclusiveMinimum": 0,
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "taxable_arrears_formula": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Taxable Arrears Formula",
+            "type": "string"
+          }
+        },
+        "required": [
+          "amounts",
+          "reason",
+          "month",
+          "expected_version",
+          "idempotency_key",
+          "person_id"
+        ],
+        "title": "AdjustmentCommandIn",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "AdjustmentAmounts": {
+            "additionalProperties": false,
+            "properties": {
+              "AM": {
+                "anyOf": [
+                  {
+                    "maxLength": 16,
+                    "pattern": "^-?(0|[1-9][0-9]{0,11})(\\.[0-9]{1,2})?$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Am"
+              },
+              "AQ": {
+                "maxLength": 16,
+                "pattern": "^-?(0|[1-9][0-9]{0,11})(\\.[0-9]{1,2})?$",
+                "title": "Aq",
+                "type": "string"
+              },
+              "AR": {
+                "maxLength": 16,
+                "pattern": "^-?(0|[1-9][0-9]{0,11})(\\.[0-9]{1,2})?$",
+                "title": "Ar",
+                "type": "string"
+              },
+              "AS": {
+                "maxLength": 16,
+                "pattern": "^-?(0|[1-9][0-9]{0,11})(\\.[0-9]{1,2})?$",
+                "title": "As",
+                "type": "string"
+              },
+              "AT": {
+                "maxLength": 16,
+                "pattern": "^-?(0|[1-9][0-9]{0,11})(\\.[0-9]{1,2})?$",
+                "title": "At",
+                "type": "string"
+              }
+            },
+            "required": [
+              "AM",
+              "AQ",
+              "AR",
+              "AS",
+              "AT"
+            ],
+            "title": "AdjustmentAmounts",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "amounts": {
+            "$ref": "#/$defs/AdjustmentAmounts"
+          },
+          "approval_ref": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Approval Ref",
+            "type": "string"
+          },
+          "arrears_formula": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Arrears Formula",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "taxable_arrears_formula": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Taxable Arrears Formula",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "amounts",
+          "reason",
+          "id",
+          "person_id",
+          "month",
+          "version"
+        ],
+        "title": "SalaryAdjustmentOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:monthly-adjustment:write",
+      "title_zh": "登记月薪草稿手工调整"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "binary_spec": {
+        "file_field": "files",
+        "max_bytes": 5242880
+      },
+      "cli_path": [
+        "payroll",
+        "statutory",
+        "stage"
+      ],
+      "command_id": "payroll.statutory.stage",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/statutory-batches/stage",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "entity_id": {
+            "exclusiveMinimum": 0,
+            "title": "Entity Id",
+            "type": "integer"
+          },
+          "fee_month": {
+            "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+            "title": "Fee Month",
+            "type": "string"
+          },
+          "files": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Files",
+            "type": "string"
+          },
+          "salary_month": {
+            "pattern": "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$",
+            "title": "Salary Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "salary_month",
+          "fee_month",
+          "entity_id",
+          "files"
+        ],
+        "title": "StageIn",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "StatutoryCandidateOut": {
+            "properties": {
+              "document_tail": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Document Tail"
+              },
+              "employee_no": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Employee No"
+              },
+              "person_id": {
+                "title": "Person Id",
+                "type": "integer"
+              },
+              "selectable": {
+                "title": "Selectable",
+                "type": "boolean"
+              },
+              "taxable_wage": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Taxable Wage"
+              }
+            },
+            "required": [
+              "person_id",
+              "employee_no",
+              "document_tail",
+              "taxable_wage",
+              "selectable"
+            ],
+            "title": "StatutoryCandidateOut",
+            "type": "object"
+          },
+          "StatutoryFileOut": {
+            "properties": {
+              "fingerprint": {
+                "title": "Fingerprint",
+                "type": "string"
+              },
+              "index": {
+                "title": "Index",
+                "type": "integer"
+              },
+              "issue": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Issue"
+              },
+              "issues": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Issues",
+                "type": "array"
+              },
+              "template": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Template"
+              }
+            },
+            "required": [
+              "index",
+              "fingerprint",
+              "template",
+              "issue",
+              "issues"
+            ],
+            "title": "StatutoryFileOut",
+            "type": "object"
+          },
+          "StatutoryRowOut": {
+            "properties": {
+              "allowed_decisions": {
+                "items": {
+                  "enum": [
+                    "SELECT_CANDIDATE",
+                    "MERGE_TAX_SLIPS"
+                  ],
+                  "type": "string"
+                },
+                "title": "Allowed Decisions",
+                "type": "array"
+              },
+              "candidates": {
+                "items": {
+                  "$ref": "#/$defs/StatutoryCandidateOut"
+                },
+                "title": "Candidates",
+                "type": "array"
+              },
+              "file_index": {
+                "title": "File Index",
+                "type": "integer"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "issue": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Issue"
+              },
+              "number": {
+                "title": "Number",
+                "type": "integer"
+              },
+              "original_issue": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Original Issue"
+              },
+              "person_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Person Id"
+              },
+              "reported_employer": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Reported Employer"
+              },
+              "reported_personal": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Reported Personal"
+              },
+              "reported_tax": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Reported Tax"
+              },
+              "reported_wage": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Reported Wage"
+              },
+              "sealed": {
+                "title": "Sealed",
+                "type": "boolean"
+              },
+              "template": {
+                "title": "Template",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "file_index",
+              "template",
+              "number",
+              "original_issue",
+              "issue",
+              "person_id",
+              "candidates",
+              "allowed_decisions",
+              "sealed",
+              "reported_wage",
+              "reported_tax",
+              "reported_personal",
+              "reported_employer"
+            ],
+            "title": "StatutoryRowOut",
+            "type": "object"
+          },
+          "StatutoryTotalsOut": {
+            "properties": {
+              "employer_fund": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Employer Fund"
+              },
+              "personal_fund": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Personal Fund"
+              },
+              "tax": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Tax"
+              }
+            },
+            "required": [
+              "tax",
+              "personal_fund",
+              "employer_fund"
+            ],
+            "title": "StatutoryTotalsOut",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "can_confirm": {
+            "title": "Can Confirm",
+            "type": "boolean"
+          },
+          "entity_id": {
+            "title": "Entity Id",
+            "type": "integer"
+          },
+          "fee_month": {
+            "title": "Fee Month",
+            "type": "string"
+          },
+          "file_count": {
+            "title": "File Count",
+            "type": "integer"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/$defs/StatutoryFileOut"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "issues": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/$defs/StatutoryRowOut"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "salary_month": {
+            "title": "Salary Month",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "REVIEW",
+              "CONFIRMED"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/$defs/StatutoryTotalsOut"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "salary_month",
+          "fee_month",
+          "entity_id",
+          "status",
+          "version",
+          "file_count",
+          "row_count",
+          "can_confirm",
+          "issues",
+          "files",
+          "rows",
+          "totals"
+        ],
+        "title": "StatutoryBatchOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:statutory:review",
+      "title_zh": "核验薪税文件并暂存财务批次",
+      "transport": "multipart"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "statutory",
+        "review"
+      ],
+      "command_id": "payroll.statutory.review",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": {
+        "mapping": "identity",
+        "must_match": true,
+        "parameter": "idempotency_key"
+      },
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/statutory-batches/{batch_id}/review",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "batch_id": {
+            "exclusiveMinimum": 0,
+            "title": "Batch Id",
+            "type": "integer"
+          },
+          "decision": {
+            "enum": [
+              "SELECT_CANDIDATE",
+              "MERGE_TAX_SLIPS"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "expected_version": {
+            "exclusiveMinimum": 0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "person_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Person Id"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "row_id": {
+            "exclusiveMinimum": 0,
+            "title": "Row Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "row_id",
+          "expected_version",
+          "decision",
+          "reason",
+          "idempotency_key",
+          "batch_id"
+        ],
+        "title": "ReviewCommandIn",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "StatutoryCandidateOut": {
+            "properties": {
+              "document_tail": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Document Tail"
+              },
+              "employee_no": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Employee No"
+              },
+              "person_id": {
+                "title": "Person Id",
+                "type": "integer"
+              },
+              "selectable": {
+                "title": "Selectable",
+                "type": "boolean"
+              },
+              "taxable_wage": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Taxable Wage"
+              }
+            },
+            "required": [
+              "person_id",
+              "employee_no",
+              "document_tail",
+              "taxable_wage",
+              "selectable"
+            ],
+            "title": "StatutoryCandidateOut",
+            "type": "object"
+          },
+          "StatutoryFileOut": {
+            "properties": {
+              "fingerprint": {
+                "title": "Fingerprint",
+                "type": "string"
+              },
+              "index": {
+                "title": "Index",
+                "type": "integer"
+              },
+              "issue": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Issue"
+              },
+              "issues": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Issues",
+                "type": "array"
+              },
+              "template": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Template"
+              }
+            },
+            "required": [
+              "index",
+              "fingerprint",
+              "template",
+              "issue",
+              "issues"
+            ],
+            "title": "StatutoryFileOut",
+            "type": "object"
+          },
+          "StatutoryRowOut": {
+            "properties": {
+              "allowed_decisions": {
+                "items": {
+                  "enum": [
+                    "SELECT_CANDIDATE",
+                    "MERGE_TAX_SLIPS"
+                  ],
+                  "type": "string"
+                },
+                "title": "Allowed Decisions",
+                "type": "array"
+              },
+              "candidates": {
+                "items": {
+                  "$ref": "#/$defs/StatutoryCandidateOut"
+                },
+                "title": "Candidates",
+                "type": "array"
+              },
+              "file_index": {
+                "title": "File Index",
+                "type": "integer"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "issue": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Issue"
+              },
+              "number": {
+                "title": "Number",
+                "type": "integer"
+              },
+              "original_issue": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Original Issue"
+              },
+              "person_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Person Id"
+              },
+              "reported_employer": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Reported Employer"
+              },
+              "reported_personal": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Reported Personal"
+              },
+              "reported_tax": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Reported Tax"
+              },
+              "reported_wage": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Reported Wage"
+              },
+              "sealed": {
+                "title": "Sealed",
+                "type": "boolean"
+              },
+              "template": {
+                "title": "Template",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "file_index",
+              "template",
+              "number",
+              "original_issue",
+              "issue",
+              "person_id",
+              "candidates",
+              "allowed_decisions",
+              "sealed",
+              "reported_wage",
+              "reported_tax",
+              "reported_personal",
+              "reported_employer"
+            ],
+            "title": "StatutoryRowOut",
+            "type": "object"
+          },
+          "StatutoryTotalsOut": {
+            "properties": {
+              "employer_fund": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Employer Fund"
+              },
+              "personal_fund": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Personal Fund"
+              },
+              "tax": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Tax"
+              }
+            },
+            "required": [
+              "tax",
+              "personal_fund",
+              "employer_fund"
+            ],
+            "title": "StatutoryTotalsOut",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "can_confirm": {
+            "title": "Can Confirm",
+            "type": "boolean"
+          },
+          "entity_id": {
+            "title": "Entity Id",
+            "type": "integer"
+          },
+          "fee_month": {
+            "title": "Fee Month",
+            "type": "string"
+          },
+          "file_count": {
+            "title": "File Count",
+            "type": "integer"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/$defs/StatutoryFileOut"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "issues": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/$defs/StatutoryRowOut"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "salary_month": {
+            "title": "Salary Month",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "REVIEW",
+              "CONFIRMED"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/$defs/StatutoryTotalsOut"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "salary_month",
+          "fee_month",
+          "entity_id",
+          "status",
+          "version",
+          "file_count",
+          "row_count",
+          "can_confirm",
+          "issues",
+          "files",
+          "rows",
+          "totals"
+        ],
+        "title": "StatutoryBatchOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:statutory:review",
+      "title_zh": "记录薪税导入行复核决定"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "statutory",
+        "confirm"
+      ],
+      "command_id": "payroll.statutory.confirm",
+      "confirmation_mode": "session",
+      "domain": "payroll",
+      "domain_idempotency_key": {
+        "mapping": "uuid5-command-actor-key-v1",
+        "must_match": true,
+        "parameter": "idempotency_key"
+      },
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/statutory-batches/{batch_id}/confirm",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "batch_id": {
+            "exclusiveMinimum": 0,
+            "title": "Batch Id",
+            "type": "integer"
+          },
+          "expected_version": {
+            "exclusiveMinimum": 0,
+            "title": "Expected Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "batch_id",
+          "expected_version"
+        ],
+        "title": "ConfirmIn",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "StatutoryCandidateOut": {
+            "properties": {
+              "document_tail": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Document Tail"
+              },
+              "employee_no": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Employee No"
+              },
+              "person_id": {
+                "title": "Person Id",
+                "type": "integer"
+              },
+              "selectable": {
+                "title": "Selectable",
+                "type": "boolean"
+              },
+              "taxable_wage": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Taxable Wage"
+              }
+            },
+            "required": [
+              "person_id",
+              "employee_no",
+              "document_tail",
+              "taxable_wage",
+              "selectable"
+            ],
+            "title": "StatutoryCandidateOut",
+            "type": "object"
+          },
+          "StatutoryFileOut": {
+            "properties": {
+              "fingerprint": {
+                "title": "Fingerprint",
+                "type": "string"
+              },
+              "index": {
+                "title": "Index",
+                "type": "integer"
+              },
+              "issue": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Issue"
+              },
+              "issues": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Issues",
+                "type": "array"
+              },
+              "template": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Template"
+              }
+            },
+            "required": [
+              "index",
+              "fingerprint",
+              "template",
+              "issue",
+              "issues"
+            ],
+            "title": "StatutoryFileOut",
+            "type": "object"
+          },
+          "StatutoryRowOut": {
+            "properties": {
+              "allowed_decisions": {
+                "items": {
+                  "enum": [
+                    "SELECT_CANDIDATE",
+                    "MERGE_TAX_SLIPS"
+                  ],
+                  "type": "string"
+                },
+                "title": "Allowed Decisions",
+                "type": "array"
+              },
+              "candidates": {
+                "items": {
+                  "$ref": "#/$defs/StatutoryCandidateOut"
+                },
+                "title": "Candidates",
+                "type": "array"
+              },
+              "file_index": {
+                "title": "File Index",
+                "type": "integer"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "issue": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Issue"
+              },
+              "number": {
+                "title": "Number",
+                "type": "integer"
+              },
+              "original_issue": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Original Issue"
+              },
+              "person_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Person Id"
+              },
+              "reported_employer": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Reported Employer"
+              },
+              "reported_personal": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Reported Personal"
+              },
+              "reported_tax": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Reported Tax"
+              },
+              "reported_wage": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Reported Wage"
+              },
+              "sealed": {
+                "title": "Sealed",
+                "type": "boolean"
+              },
+              "template": {
+                "title": "Template",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "file_index",
+              "template",
+              "number",
+              "original_issue",
+              "issue",
+              "person_id",
+              "candidates",
+              "allowed_decisions",
+              "sealed",
+              "reported_wage",
+              "reported_tax",
+              "reported_personal",
+              "reported_employer"
+            ],
+            "title": "StatutoryRowOut",
+            "type": "object"
+          },
+          "StatutoryTotalsOut": {
+            "properties": {
+              "employer_fund": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Employer Fund"
+              },
+              "personal_fund": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Personal Fund"
+              },
+              "tax": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Tax"
+              }
+            },
+            "required": [
+              "tax",
+              "personal_fund",
+              "employer_fund"
+            ],
+            "title": "StatutoryTotalsOut",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "can_confirm": {
+            "title": "Can Confirm",
+            "type": "boolean"
+          },
+          "entity_id": {
+            "title": "Entity Id",
+            "type": "integer"
+          },
+          "fee_month": {
+            "title": "Fee Month",
+            "type": "string"
+          },
+          "file_count": {
+            "title": "File Count",
+            "type": "integer"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/$defs/StatutoryFileOut"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "issues": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/$defs/StatutoryRowOut"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "salary_month": {
+            "title": "Salary Month",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "REVIEW",
+              "CONFIRMED"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/$defs/StatutoryTotalsOut"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "salary_month",
+          "fee_month",
+          "entity_id",
+          "status",
+          "version",
+          "file_count",
+          "row_count",
+          "can_confirm",
+          "issues",
+          "files",
+          "rows",
+          "totals"
+        ],
+        "title": "StatutoryBatchOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:statutory:confirm",
+      "title_zh": "确认薪税批次并发布代扣事实"
     },
     {
       "audit_action": "cli_command",
@@ -268779,8 +271311,8 @@
       "order": 30
     },
     {
-      "available_count": 55,
-      "command_count": 55,
+      "available_count": 63,
+      "command_count": 63,
       "domain": "payroll",
       "label": "职位成本与薪资",
       "not_enabled_count": 0,
@@ -271558,14 +274090,15 @@
     {
       "availability": "available",
       "commands": [
-        "payroll.monthly-trial.list"
+        "payroll.monthly-trial.list",
+        "payroll.monthly-trial.reconcile"
       ],
       "confirmation_mode": "none",
       "domain": "payroll",
       "domain_label": "职位成本与薪资",
       "group": "payroll",
       "group_label": "职位成本与薪资",
-      "label": "读取月薪只读试算与缺数原因（受限）",
+      "label": "读取月薪试算与对账（受限）",
       "risk": "read",
       "scope": "payroll:monthly-trial:read"
     },
@@ -271606,6 +274139,22 @@
       "label": "读取个人薪资档案、版本历史、成本定级与特殊方案（受限）",
       "risk": "read",
       "scope": "payroll:profile:read"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "payroll.statutory.detail",
+        "payroll.statutory.entities",
+        "payroll.statutory.list"
+      ],
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_label": "职位成本与薪资",
+      "group": "payroll",
+      "group_label": "职位成本与薪资",
+      "label": "读取受限财务导入批次与复核信息",
+      "risk": "read",
+      "scope": "payroll:statutory:read"
     },
     {
       "availability": "available",
@@ -271676,6 +274225,20 @@
     {
       "availability": "available",
       "commands": [
+        "payroll.monthly-trial.adjust"
+      ],
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_label": "职位成本与薪资",
+      "group": "payroll",
+      "group_label": "职位成本与薪资",
+      "label": "受控登记草稿手工工资项",
+      "risk": "write",
+      "scope": "payroll:monthly-adjustment:write"
+    },
+    {
+      "availability": "available",
+      "commands": [
         "payroll.profile.conflict.resolve",
         "payroll.profile.create",
         "payroll.profile.identity.update",
@@ -271725,6 +274288,21 @@
     {
       "availability": "available",
       "commands": [
+        "payroll.statutory.review",
+        "payroll.statutory.stage"
+      ],
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_label": "职位成本与薪资",
+      "group": "payroll",
+      "group_label": "职位成本与薪资",
+      "label": "预检及复核财务导入草稿",
+      "risk": "write",
+      "scope": "payroll:statutory:review"
+    },
+    {
+      "availability": "available",
+      "commands": [
         "payroll.cost-grade-rates.update"
       ],
       "confirmation_mode": "session",
@@ -271753,6 +274331,20 @@
       "label": "维护、导入与批量变更岗位成本",
       "risk": "write",
       "scope": "payroll:position-cost:write"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "payroll.statutory.confirm"
+      ],
+      "confirmation_mode": "session",
+      "domain": "payroll",
+      "domain_label": "职位成本与薪资",
+      "group": "payroll",
+      "group_label": "职位成本与薪资",
+      "label": "经页面会话确认后将薪税导入记入代扣台账",
+      "risk": "write",
+      "scope": "payroll:statutory:confirm"
     },
     {
       "availability": "available",

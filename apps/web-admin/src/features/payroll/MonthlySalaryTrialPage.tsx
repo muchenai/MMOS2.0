@@ -1,71 +1,123 @@
-import { useCallback, useState } from 'react';
-import type { paths } from '@mmos/api-client';
-import { ScrollableListPage } from '@mmos/ui';
-import { Alert, DatePicker, Descriptions, Input, Space, Table, Typography } from 'antd';
+import { useCallback, useEffect, useState } from 'react';
+import { PageState, ScrollableListPage } from '@mmos/ui';
+import { Alert, Button, DatePicker, Descriptions, Input, Space, Table, Typography } from 'antd';
 import dayjs from 'dayjs';
-import { erpApi } from '../../shared/api/client';
+import { AUTH_EXPIRED_EVENT } from '../../shared/api/client';
 import { formatDateTime } from '../../shared/presentation/dateTime';
-import { result } from '../projects/api';
+import { ApiError, type Capabilities } from '../projects/api';
+import { canOperate, PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
 import { ResourceState } from '../projects/ResourceState';
-import { useResource } from '../projects/useResource';
+import { canViewMonthlyTrial } from './access';
+import { MonthlyAdjustmentModal } from './MonthlyAdjustmentModal';
+import { MonthlyReconciliation } from './MonthlyReconciliation';
+import { monthlyTrialApi, type TrialRow } from './monthlyTrialApi';
+import { trialColumns } from './monthlyTrialColumns';
+import { type OnPayrollDenied, usePayrollRead } from './monthlyTrialRequests';
+import { StatutoryBatches } from './StatutoryBatches';
 
-type Trial = paths['/api/v1/payroll/monthly-trial']['get']['responses'][200]['content']['application/json'];
-type Row = Trial['items'][number];
-const titles: Record<string, string> = {
-  A: '备注', B: '序号', C: '员工编号', D: '招聘入职编号', E: '姓名', F: '发薪主体', G: '用工类型', H: '部门', I: '职位', J: '报税类型', K: '合同开始日',
-  L: '应出勤', M: '总出勤', N: '法定计薪日', O: '计薪天数', P: '加班天数', Q: '带薪年假',
-  R: '档案变动', S: '最近变动日', T: '变动前工作日', U: '变动后基础标准', V: '变动后能力标准', W: '变动后管理标准',
-  X: '变动前基础标准', Y: '变动前能力标准', Z: '变动前管理标准',
-  AA: '实际底薪', AB: '实际能力补贴', AC: '实际管理补贴', AD: '加班工资', AE: '带薪工资',
-  AF: '出勤绩效', AG: '其他额外发放', AH: '项目利润提成', AI: '职能绩效', AJ: '内推奖励', AK: '专项补贴', AL: '通勤补贴', AM: '待岗补贴', AN: '稳岗补贴', AO: '培训补贴', AP: '见习补贴',
-  AQ: '离职赔偿金', AR: '补发', AS: '补发应报税', AT: '扣款', AU: '报税工资', AV: '个人所得税', AW: '养老保险', AX: '医疗保险', AY: '失业保险', AZ: '公积金',
-  BA: '代缴小计', BB: '实发工资', BC: '发薪卡（本页不提供）', BD: '开户行（本页不提供）', BE: '证件号（本页不提供）', BF: '手机号（本页不提供）',
-};
+const pageSize = 20;
+type TrialTab = 'trial' | 'finance';
+type Access = { canAdjust: boolean; canManageImports: boolean; canConfirmImports: boolean };
 
-function Cell({ row, code }: { row: Row; code: string }) {
+function Cell({ row, code }: { row: TrialRow; code: string }) {
   const value = row.columns[code];
   return value == null ? <Typography.Text type="secondary">—</Typography.Text> : <span>{value}</span>;
 }
 
-function TrialRows({ month, number, page, onPage }: { month: string; number: string; page: number; onPage: (page: number) => void }) {
-  const size = 20;
-  const state = useResource(useCallback((signal: AbortSignal) => result(erpApi.GET('/api/v1/payroll/monthly-trial', {
-    params: { query: { month, employee_no: number || undefined, offset: (page - 1) * size, limit: size } },
-    signal, cache: 'no-store',
-  })), [month, number, page]), { refreshOnPermissionsChanged: true });
-  if (state.error || !state.data) return <ResourceState error={state.error} reload={state.reload} />;
-  const data = state.data;
-  if (data.state === 'NOT_SEALED') return <Alert showIcon type="info" title={`${month} 的双线考勤尚未封口`} description="本页不读取未封口的明细，也不会把缺少考勤解释为零出勤。" />;
+function RowDetails({ row }: { row: TrialRow }) {
+  const adjustment = row.adjustment;
   return <Space orientation="vertical" style={{ width: '100%' }}>
-    <Alert showIcon type="warning" title={data.state === 'EMPTY' ? '本月已封口，但考勤底表没有明细' : `核对草稿 · 考勤封口版本 V${data.cycle_version}`} description={<>
-      <div>封口时间：{formatDateTime(data.sealed_at)}。横线表示待补或不适用，不等于 0。</div>
-      {data.missing_sources.map(text => <div key={text}>{text}</div>)}
-    </>} />
-    <Table<Row> size="small" rowKey="person_id" dataSource={data.items} scroll={{ x: 1160 }}
-      locale={{ emptyText: '没有匹配的核对人员' }}
-      pagination={{ current: page, pageSize: size, total: data.total, showSizeChanger: false, onChange: onPage }}
-      columns={[
-        { title: '员工编号', dataIndex: 'employee_no' }, { title: '姓名', dataIndex: 'name' },
-        ...['L', 'M', 'O', 'P', 'AA', 'AD', 'AF', 'AG', 'BB'].map(code => ({ title: `${code} ${titles[code]}`, key: code, render: (_: unknown, row: Row) => <Cell row={row} code={code} /> })),
-        { title: '核对提示', render: (_: unknown, row: Row) => `${row.issues.length} 项` },
-      ]}
-      expandable={{ expandedRowRender: row => <Space orientation="vertical" style={{ width: '100%' }}>
-        <Typography.Text>薪资标准版本：{row.profile_versions.map(v => `V${v}`).join(' → ') || '无有效版本'}</Typography.Text>
-        {row.issues.length > 0 && <ul>{row.issues.map(issue => <li key={issue}>{issue}</li>)}</ul>}
-        <Descriptions size="small" bordered items={Object.entries(titles).map(([code, title]) => ({ key: code, label: `${code} ${title}`, children: <Cell row={row} code={code} /> }))} />
-      </Space> }} />
+    <Typography.Text>薪资标准版本：{row.profile_versions.map(v => `V${v}`).join(' → ') || '无有效版本'}</Typography.Text>
+    {row.source_refs && Object.keys(row.source_refs).length > 0 && <Typography.Text>核对依据：{Object.entries(row.source_refs).map(([key, ref]) => `${({ attendance: '封口考勤', adjustment: '手工调整', benefits: '补贴', performance: '提成与绩效', training: '培训', insurance: '五险', social_fee_month: '五险费款月', tax: '个税批次', fund: '公积金批次' } as Record<string,string>)[key] ?? key} ${ref}`).join('；')}</Typography.Text>}
+    {row.missing_columns.length > 0 && <Typography.Text>待补列：{row.missing_columns.map(code => `${code} ${trialColumns[code] ?? ''}`.trim()).join('、')}</Typography.Text>}
+    {row.issues.length > 0 && <ul>{row.issues.map(issue => <li key={issue}>{issue}</li>)}</ul>}
+    {adjustment && <Descriptions bordered size="small" title={`已保存的薪资调整 V${row.adjustment_version}`} items={[
+      { key: 'reason', label: '调整原因', children: adjustment.reason }, { key: 'approval', label: '审批依据或单号', children: adjustment.approval_ref || '—' },
+      { key: 'arrears', label: '补发计算说明', children: adjustment.arrears_formula || '—' }, { key: 'taxable', label: '补发应报税计算说明', children: adjustment.taxable_arrears_formula || '—' },
+    ]} />}
+    <Descriptions size="small" bordered items={Object.entries(trialColumns).map(([code, title]) => ({ key: code, label: `${code} ${title}`, children: <Cell row={row} code={code} /> }))} />
   </Space>;
 }
 
-export default function MonthlySalaryTrialPage() {
-  const [month, setMonth] = useState(() => dayjs().subtract(1, 'month').format('YYYY-MM'));
+function TrialRows({ month, employeeNo, page, onPage, canAdjust, onDenied }: {
+  month: string; employeeNo: string; page: number; onPage: (page: number) => void; canAdjust: boolean; onDenied: OnPayrollDenied;
+}) {
+  const state = usePayrollRead(useCallback((signal: AbortSignal) => monthlyTrialApi.trial({
+    month, employee_no: employeeNo || undefined, offset: (page - 1) * pageSize, limit: pageSize,
+  }, signal), [month, employeeNo, page]), onDenied);
+  const [editing, setEditing] = useState<number>();
+  const data = state.data;
+  if (state.error || !data) return <ResourceState error={state.error} reload={state.reload} />;
+  if (data.state === 'NOT_SEALED') return <Alert showIcon type="info" title={`${month} 的双线考勤尚未封口`} description="考勤封口后可查看本月试算明细。" />;
+  const selected = data.items.find(row => row.person_id === editing);
+  return <Space orientation="vertical" style={{ width: '100%' }}>
+    <Alert showIcon type="warning" title={data.state === 'EMPTY' ? '本月已封口，但考勤底表没有明细' : `核对草稿 · 考勤封口版本 V${data.cycle_version}`} description={<>
+      <div>封口时间：{formatDateTime(data.sealed_at)}。横线表示待补或不适用。</div>
+      {data.missing_sources.map(text => <div key={text}>{text}</div>)}
+    </>} />
+    <Table<TrialRow> size="small" rowKey="person_id" dataSource={data.items} scroll={{ x: 1400 }}
+      locale={{ emptyText: '没有匹配的核对人员' }}
+      pagination={{ current: page, pageSize, total: data.total, showSizeChanger: false, onChange: onPage }}
+      columns={[
+        { title: '员工编号', dataIndex: 'employee_no' }, { title: '姓名', dataIndex: 'name' },
+        ...['L', 'M', 'O', 'P', 'AA', 'AD', 'AF', 'AG', 'AU', 'BA', 'BB'].map(code => ({ title: `${code} ${trialColumns[code]}`, key: code, render: (_: unknown, row: TrialRow) => <Cell row={row} code={code} /> })),
+        { title: '核对提示', render: (_: unknown, row: TrialRow) => `${row.issues.length} 项` },
+        ...(canAdjust ? [{ title: '操作', key: 'adjust', render: (_: unknown, row: TrialRow) => <Button size="small" onClick={() => setEditing(row.person_id)}>调整薪资</Button> }] : []),
+      ]} expandable={{ expandedRowRender: row => <RowDetails row={row} /> }} />
+    {canAdjust && selected && <MonthlyAdjustmentModal key={`${selected.person_id}/${selected.adjustment_version}`} row={selected} month={month}
+      onClose={() => setEditing(undefined)} onReload={() => { setEditing(undefined); state.reload(); }} onDenied={onDenied} />}
+  </Space>;
+}
+
+function TrialWorkspace({ month, onMonth, tab, onTab, canAdjust, canManageImports, canConfirmImports, onDenied }: Access & {
+  month: string; onMonth: (month: string) => void; tab: TrialTab; onTab: (tab: TrialTab) => void; onDenied: OnPayrollDenied;
+}) {
   const [input, setInput] = useState('');
-  const [number, setNumber] = useState('');
+  const [employeeNo, setEmployeeNo] = useState('');
   const [page, setPage] = useState(1);
-  return <ScrollableListPage title="月薪试算" filters={<Space wrap>
-    <DatePicker picker="month" aria-label="工资归属月" allowClear={false} value={dayjs(`${month}-01`)} onChange={value => { if (value) { setMonth(value.format('YYYY-MM')); setPage(1); } }} />
-    <Input.Search aria-label="员工编号" placeholder="精确查询员工编号" allowClear maxLength={64} value={input} onChange={event => setInput(event.target.value)} onSearch={value => { setNumber(value.trim()); setPage(1); }} />
-  </Space>}>
-    <TrialRows key={`${month}/${number}/${page}`} month={month} number={number} page={page} onPage={setPage} />
+  const [revision, setRevision] = useState(0);
+  const [confirmedBatch, setConfirmedBatch] = useState<number>();
+  const [showReconciliation, setShowReconciliation] = useState(false);
+  const hasFinance = canManageImports || canConfirmImports;
+  return <ScrollableListPage title="月薪试算" activeKey={tab}
+    tabs={hasFinance ? [{ key: 'trial', label: '月薪试算' }, { key: 'finance', label: '财务导入' }] : undefined}
+    onTabChange={key => { setShowReconciliation(false); setConfirmedBatch(undefined); onTab(key === 'finance' ? 'finance' : 'trial'); }}
+    actions={tab === 'trial' && <Space><Button onClick={() => setShowReconciliation(true)}>整月对账</Button><Button onClick={() => setRevision(n => n + 1)}>刷新试算</Button></Space>}
+    filters={<Space wrap>
+      <DatePicker picker="month" aria-label="工资归属月" allowClear={false} value={dayjs(`${month}-01`)} onChange={value => { if (value) onMonth(value.format('YYYY-MM')); }} />
+      {tab === 'trial' && <Input.Search aria-label="员工编号" placeholder="精确查询员工编号" allowClear maxLength={64} value={input}
+        onChange={event => setInput(event.target.value)} onSearch={value => { setEmployeeNo(value.trim()); setPage(1); }} />}
+    </Space>}>
+    {tab === 'finance' ? <StatutoryBatches month={month} canManage={canManageImports} canConfirm={canConfirmImports} onDenied={onDenied}
+      onConfirmed={batchId => { setConfirmedBatch(batchId); onTab('trial'); }} /> : <>
+      {confirmedBatch !== undefined && <Alert type="success" showIcon title={`财务批次 #${confirmedBatch} 已确认导入`} description="已重新查询本月工资试算。" />}
+      <TrialRows key={`${employeeNo}/${page}/${revision}`} month={month} employeeNo={employeeNo} page={page} onPage={setPage} canAdjust={canAdjust} onDenied={onDenied} />
+      {showReconciliation && <MonthlyReconciliation month={month} onClose={() => setShowReconciliation(false)} onDenied={onDenied} />}
+    </>}
   </ScrollableListPage>;
+}
+
+export default function MonthlySalaryTrialPage({ capabilities }: { capabilities: Capabilities }) {
+  const [month, setMonth] = useState(() => dayjs().subtract(1, 'month').format('YYYY-MM'));
+  const [tab, setTab] = useState<TrialTab>('trial');
+  const [denied, setDenied] = useState<Error>();
+  const [revision, setRevision] = useState(0);
+  const canAdjust = canOperate(capabilities, 'payroll.manage_monthly_salary_adjustments');
+  const canManageImports = canOperate(capabilities, 'payroll.manage_statutory_imports');
+  const canConfirmImports = canOperate(capabilities, 'payroll.confirm_statutory_imports');
+  useEffect(() => {
+    const refresh = () => setRevision(n => n + 1);
+    const expire = () => setDenied(new ApiError(401, undefined));
+    window.addEventListener(PERMISSIONS_CHANGED_EVENT, refresh);
+    window.addEventListener(AUTH_EXPIRED_EVENT, expire);
+    return () => {
+      window.removeEventListener(PERMISSIONS_CHANGED_EVENT, refresh);
+      window.removeEventListener(AUTH_EXPIRED_EVENT, expire);
+    };
+  }, []);
+  if (!canViewMonthlyTrial(capabilities)) return <PageState state="forbidden" />;
+  if (denied) return <ResourceState error={denied} reload={() => setDenied(undefined)} />;
+  return <TrialWorkspace key={`${month}/${canAdjust}/${canManageImports}/${canConfirmImports}/${revision}`}
+    month={month} onMonth={setMonth} tab={canManageImports || canConfirmImports ? tab : 'trial'} onTab={setTab}
+    canAdjust={canAdjust} canManageImports={canManageImports} canConfirmImports={canConfirmImports} onDenied={setDenied} />;
 }

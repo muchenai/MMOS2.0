@@ -212,7 +212,11 @@ SCOPE_LABELS: dict[str, str] = {
     "payroll:special-cost:write": "维护员工特殊成本方案与停用回退",
     "payroll:sensitive:export": "受控查看与导出员工薪资/银行卡/身份证明文并记录专属审计",
     "payroll:audit:read": "读取薪资模块专属敏感审计日志（受限）",
-    "payroll:monthly-trial:read": "读取月薪只读试算与缺数原因（受限）",
+    "payroll:monthly-trial:read": "读取月薪试算与对账（受限）",
+    "payroll:monthly-adjustment:write": "受控登记草稿手工工资项",
+    "payroll:statutory:read": "读取受限财务导入批次与复核信息",
+    "payroll:statutory:review": "预检及复核财务导入草稿",
+    "payroll:statutory:confirm": "经页面会话确认后将薪税导入记入代扣台账",
     "payroll:attendance-fusion:read": "读取双线考勤预检异常、核对差异、补导记录与融合底表（受限）",
     "payroll:attendance-fusion:write": (
         "执行双线考勤新版8条预检、推送异常、冻结基线、离职补导与融合封口"

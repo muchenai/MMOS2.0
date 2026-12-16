@@ -16,7 +16,7 @@ test('已授权薪资人员查封口金额，切换工号后清除旧行；未�
     return route.fulfill({ json: { month: query.get('month'), state: 'PREVIEW', cycle_version: 2,
       sealed_at: '2027-01-08T10:00:00+08:00', can_lock: false, missing_sources: ['尚无实缴台账'], total: visible ? 1 : 0,
       items: visible ? [{ person_id: 1, name: '合成核对员工', employee_no: 'MCE-SYN-001', salary_line: 'PROJECT',
-        profile_versions: [1], issues: ['待补年假来源'], columns: { P: '2.0000', AF: '102.35', BB: null } }] : [] } });
+        profile_versions: [1], adjustment_version: 0, adjustment: null, missing_columns: ['BB'], source_refs: {}, issues: ['待补年假来源'], columns: { P: '2.0000', AF: '102.35', BB: null } }] : [] } });
   });
   await page.goto('/payroll/monthly-trial');
   await expect(page.getByRole('cell', { name: 'MCE-SYN-001' })).toBeVisible();

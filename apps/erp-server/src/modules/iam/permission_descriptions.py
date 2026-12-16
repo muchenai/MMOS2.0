@@ -147,6 +147,9 @@ DESCRIPTIONS = {
         "高敏感独立权限：查看员工发薪卡/身份证号明文或导出薪资明文报表，"
         "每次操作强制写入专属不可变审计日志。"
     ),
+    "payroll.manage_monthly_salary_adjustments": "在已封口工资月按人登记调整，保留依据及修订记录。",
+    "payroll.manage_statutory_imports": "预检并复核个税和公积金导入；不附带确认入账权限。",
+    "payroll.confirm_statutory_imports": "核对来源后确认代扣事实；不授予修改工资、锁账或导出。",
     "payroll.view_monthly_salary_trial": (
         "独立查看已封口考勤和档案生成的工资试算；不授予锁账、明文导出或工资条权限。"
     ),

@@ -246,7 +246,98 @@ __all__ += [
     "version_as_of_date",
 ]
 
+from .use_cases.monthly_adjustments import adjustment_receipt, save_monthly_adjustment  # noqa: E402
+from .use_cases.monthly_reconciliation import monthly_salary_reconciliation  # noqa: E402
 from .use_cases.monthly_salary_trial import monthly_salary_trial  # noqa: E402
+
+
+def confirmed_benefits_for_monthly_salary(*, month, person_ids):
+    from .use_cases.monthly_source_releases import read_publication
+
+    return read_publication("benefits", month=month, person_ids=person_ids)
+
+
+def confirmed_performance_for_monthly_salary(*, month, person_ids):
+    from .use_cases.monthly_source_releases import read_publication
+
+    return read_publication("performance", month=month, person_ids=person_ids)
+
+
+def confirmed_training_for_monthly_salary(*, month, person_ids):
+    from .use_cases.monthly_source_releases import read_publication
+
+    return read_publication("training", month=month, person_ids=person_ids)
+
+
+def confirmed_social_for_monthly_salary(*, month, person_ids):
+    from .use_cases.monthly_source_releases import read_publication
+
+    return read_publication("insurance", month=month, person_ids=person_ids)
+
+
+__all__ += [
+    "confirmed_benefits_for_monthly_salary",
+    "confirmed_performance_for_monthly_salary",
+    "confirmed_training_for_monthly_salary",
+    "confirmed_social_for_monthly_salary",
+]
+
+
+def statutory_entity_options(actor):
+    from .use_cases.payroll_access import (
+        PERM_CONFIRM_STATUTORY,
+        PERM_MANAGE_STATUTORY,
+        require_any_payroll_permission,
+    )
+
+    require_any_payroll_permission(actor, PERM_MANAGE_STATUTORY, PERM_CONFIRM_STATUTORY)
+    return {
+        "items": [
+            {"id": row.pk, "name": row.name} for row in list_enabled_payroll_entities_internal()
+        ]
+    }
+
+
+def stage_statutory_batch(actor, **kwargs):
+    from .use_cases.statutory_batches import stage_statutory_batch as stage
+
+    return stage(actor, **kwargs)
+
+
+def list_statutory_batches(actor, **query):
+    from .use_cases.statutory_batches import list_statutory_batches as read
+
+    return read(actor, **query)
+
+
+def get_statutory_batch(actor, batch_id):
+    from .use_cases.statutory_batches import get_statutory_batch as read
+
+    return read(actor, batch_id)
+
+
+def review_statutory_row(actor, batch_id, **values):
+    from .use_cases.statutory_batches import review_statutory_row as review
+
+    return review(actor, batch_id, **values)
+
+
+def confirm_statutory_batch(actor, batch_id, **values):
+    from .use_cases.statutory_batches import confirm_statutory_batch as confirm
+
+    return confirm(actor, batch_id, **values)
+
+
+__all__ += [
+    "monthly_salary_reconciliation",
+    "statutory_entity_options",
+    "stage_statutory_batch",
+    "list_statutory_batches",
+    "get_statutory_batch",
+    "review_statutory_row",
+    "confirm_statutory_batch",
+]
+
 from .use_cases.statutory_import import (  # noqa: E402
     MAX_BATCH_BYTES as STATUTORY_MAX_BATCH_BYTES,
 )
@@ -257,6 +348,8 @@ from .use_cases.statutory_import import inspect_statutory_template  # noqa: E402
 
 __all__ += [
     "monthly_salary_trial",
+    "save_monthly_adjustment",
+    "adjustment_receipt",
     "inspect_statutory_template",
     "StatutoryTemplateError",
     "STATUTORY_MAX_FILES",

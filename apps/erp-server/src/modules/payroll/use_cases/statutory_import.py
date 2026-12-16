@@ -71,6 +71,7 @@ class StatutoryCandidate:
     tax_type: str | None = None
     taxable_wage: Decimal | None = None  # 本次试算 AU，不是上月工资或累计收入。
     fund_entity_id: int | None = None
+    tax_scope_verified: bool = True
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -78,6 +79,7 @@ class CandidateHint:
     employee_no: str | None
     document_tail: str | None
     taxable_wage: Decimal | None
+    person_id: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,6 +94,9 @@ class RowCheck:
     reported_employer: Decimal | None = field(default=None, repr=False)
     candidates: tuple[CandidateHint, ...] = field(default=(), repr=False)
     candidate_count: int = 0
+    reported_wage: Decimal | None = field(default=None, repr=False)
+    # 仅标记当时同主体、同类型、同名且 AU 能逐分对上的完整劳务身份。
+    selectable_ids: tuple[int, ...] = field(default=(), repr=False)
 
     @property
     def tax(self) -> Decimal | None:
@@ -217,6 +222,7 @@ def _hint(candidate: StatutoryCandidate) -> CandidateHint:
         _employee_no(candidate.employee_no),
         doc[-4:] if len(doc) > 4 else None,
         wage if isinstance(wage, Decimal) and wage.is_finite() else None,
+        candidate.person_id,
     )
 
 
@@ -277,6 +283,8 @@ class _Roster:
         if len(pool) != 1:
             return "ambiguous_person", pool
         (c,) = pool
+        if template not in _FUND and not c.tax_scope_verified:
+            return "tax_scope_unconfirmed", pool
         if (
             not _positive_id(c.person_id)
             or not _employee_no(c.employee_no)
@@ -285,6 +293,11 @@ class _Roster:
             return "candidate_identity_incomplete", pool
         if _text(c.name) != name:
             return "name_mismatch", pool
+        if (
+            template in _LABOR_TYPES
+            and (entity_id, _document(c.document_number)) in self.conflicting_tax_docs
+        ):
+            return "duplicate_identity_document", pool
         if template in _LABOR_TYPES and (
             not isinstance(c.taxable_wage, Decimal)
             or not c.taxable_wage.is_finite()
@@ -370,23 +383,42 @@ def _row_check(sheet, number, row, entity, month, rules, roster) -> RowCheck:
             wage = _money(_cell(row, sheet.remuneration_index))
     issue, pool = roster.match(template, entity, name, doc, wage)
     if issue:
+        selectable = ()
+        if issue == "ambiguous_person" and template in _LABOR_TYPES:
+            selectable = tuple(
+                c.person_id
+                for c in pool[:20]
+                if c.tax_scope_verified
+                and _positive_id(c.person_id)
+                and _employee_no(c.employee_no)
+                and _document(c.document_number)
+                and (entity, _document(c.document_number)) not in roster.conflicting_tax_docs
+                and isinstance(c.taxable_wage, Decimal)
+                and c.taxable_wage.is_finite()
+                and c.taxable_wage == wage
+            )
         return RowCheck(
             number,
             issue,
             sealed=sealed,
             reported_tax=tax,
+            reported_wage=wage,
             reported_personal=personal,
             reported_employer=employer,
             candidates=roster.review_hints(pool),
             candidate_count=len(pool),
+            selectable_ids=selectable,
         )
     return RowCheck(
         number,
         person_id=pool[0].person_id,
         sealed=sealed,
         reported_tax=tax,
+        reported_wage=wage,
         reported_personal=personal,
         reported_employer=employer,
+        candidates=roster.review_hints(pool),
+        candidate_count=1,
     )
 
 
@@ -450,9 +482,12 @@ def precheck_statutory_import(
     files: Sequence[StatutoryFile],
     candidates: Sequence[StatutoryCandidate],
     rules: StatutoryRules,
+    fee_month: date | None = None,
 ) -> StatutoryPrecheck:
-    """按本次归属月预检。总计仅含无阻断的预览行，不能据此直接更新 AV、AZ 或单位成本。"""
+    """候选、AU 属工资月；网厅应缴年月对实际费款月。纯预览仍不产生扣款。"""
     if type(month) is not date or month.day != 1:
+        raise ImportProblem("invalid_month")
+    if fee_month is not None and (type(fee_month) is not date or fee_month.day != 1):
         raise ImportProblem("invalid_month")
     if not 1 <= len(files) <= MAX_FILES or len(candidates) > MAX_CANDIDATES:
         raise ImportProblem("batch_limit_exceeded")
@@ -473,5 +508,5 @@ def precheck_statutory_import(
             checked.append(replace(base, issue="duplicate_file"))
         else:
             with localcontext(Context(prec=28)):
-                checked.append(_check_file(source, base, month, rules, roster))
+                checked.append(_check_file(source, base, fee_month or month, rules, roster))
     return StatutoryPrecheck(month, _flag_duplicates(checked))

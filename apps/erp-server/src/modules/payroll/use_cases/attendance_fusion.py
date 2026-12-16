@@ -401,6 +401,33 @@ def _duration_to_days(duration_val, unit_val: str) -> Decimal:
     return num
 
 
+def _cross_month_annual_evidence(first, last, days, unit, calendars):
+    """仅当整日审批恰好覆盖区间全部企业工作日时，分月才无需猜测半天归属。"""
+    if first.strftime("%Y-%m") == last.strftime("%Y-%m") or not 0 < (last - first).days <= 366:
+        return {}
+    if (
+        str(unit).strip().upper() not in {"DAY", "DAYS", "D", "天", "工作日"}
+        or days != days.to_integral_value()
+    ):
+        return {}
+    key = (first, last)
+    if key not in calendars:
+        company = sole_calendar_company_id()
+        projection = company_calendar_projection(company, first, last) if company else None
+        if projection and not projection["missing_days"]:
+            work = [d.isoformat() for d, w in projection["days"].items() if w]
+            digest = hashlib.sha256(
+                json.dumps(projection["versions"], separators=(",", ":")).encode()
+            ).hexdigest()
+            calendars[key] = (work, digest)
+        else:
+            calendars[key] = ([], "")
+    work, digest = calendars[key]
+    if not digest or not work or days != len(work):
+        return {}
+    return {"paid_workdates": work, "work_calendar_digest": digest}
+
+
 def _collect_approved_overtime_and_leaves(
     month_start: date, person_ids: list[int]
 ) -> tuple[dict[int, list[dict]], dict[int, list[dict]]]:
@@ -427,6 +454,7 @@ def _collect_approved_overtime_and_leaves(
 
     overtimes: dict[int, list[dict]] = defaultdict(list)
     leaves: dict[int, list[dict]] = defaultdict(list)
+    calendars = {}
 
     for meta in metas:
         ev = meta.source_event
@@ -480,6 +508,15 @@ def _collect_approved_overtime_and_leaves(
                         "start_date": start_day.isoformat(),
                         "end_date": end_day.isoformat(),
                         "days": format(_q3(days), "f"),
+                        **(
+                            _cross_month_annual_evidence(
+                                start_day, end_day, days, fields.get("duration_unit"), calendars
+                            )
+                            if _classify_leave_category(ltype) == "annual"
+                            and _parse_iso_date(fields.get("start_at")) == start_day
+                            and _parse_iso_date(fields.get("end_at")) == end_day
+                            else {}
+                        ),
                     }
                 )
 
