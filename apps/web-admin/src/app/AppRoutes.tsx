@@ -20,6 +20,7 @@ import {
   canViewAttendanceFusion,
   canViewPayrollEntities,
   canViewSalaryProfiles,
+  canViewSubsidyLedgers,
 } from "../features/payroll/access";
 import { attendanceBookmarkDestination, isRetiredAttendancePath } from "../features/attendance-month/navigation";
 
@@ -50,6 +51,7 @@ const HistoricalContractsDrawer = lazy(() => import('../features/contracts/Histo
 const ContractRenewalsPage = lazy(() => import('../features/hr/ContractRenewalsPage'));
 const PayrollEntitiesPage = lazy(() => import('../features/payroll/PayrollEntitiesPage'));
 const PayrollProfilesPage = lazy(() => import('../features/payroll/PayrollProfilesPage'));
+const SubsidiesWorkbenchPage = lazy(() => import('../features/payroll/SubsidiesWorkbenchPage'));
 const AttendanceFusionPage = lazy(() => import('../features/payroll/AttendanceFusionPage'));
 const PositionCostsPage = lazy(() => import('../features/position-costs/PositionCostsPage'));
 const ProjectGroupSettings = lazy(() => import('../features/project-groups/ProjectGroupSettings'));
@@ -192,6 +194,14 @@ export function AppRoutes({
   if (path === '/payroll/profiles') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
     return canViewSalaryProfiles(capabilities) ? <PayrollProfilesPage key={`payroll-profiles:${user.id}`} /> : <PageState state="forbidden" />;
+  }
+  if (path === '/payroll/subsidies') {
+    if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
+    return canViewSubsidyLedgers(capabilities) ? (
+      <SubsidiesWorkbenchPage key={`payroll-subsidies:${user.id}`} search={window.location.search} />
+    ) : (
+      <PageState state="forbidden" />
+    );
   }
   if (path === '/payroll/attendance-fusion') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;

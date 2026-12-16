@@ -108,6 +108,7 @@ try {
     'payroll:bank-card:read',
     'payroll:audit:read',
     'payroll:attendance-fusion:read',
+    'payroll:subsidies:read',
   ]);
   for (const preset of parsedManifest.scope_presets) {
     for (const scope of preset.scopes ?? []) {

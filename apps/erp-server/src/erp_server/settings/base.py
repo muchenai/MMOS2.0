@@ -514,6 +514,15 @@ PROJECT_INCENTIVE_APPROVAL_CODE = (
     os.getenv("PROJECT_INCENTIVE_APPROVAL_CODE", "3F3054C4-7F77-4C43-BA19-7D9C83726514").strip()
     or "3F3054C4-7F77-4C43-BA19-7D9C83726514"
 )
+# 闭环二专项补贴（AK）唯一来源：飞书「专项补贴/奖金申请通道」审批码（支持逗号分隔多审批码）。
+FEISHU_SPECIAL_SUBSIDY_APPROVAL_CODES = [
+    code.strip()
+    for code in os.getenv(
+        "FEISHU_SPECIAL_SUBSIDY_APPROVAL_CODES",
+        "21CE312F-EE90-4F32-9304-477E56D121E8",
+    ).split(",")
+    if code.strip()
+]
 PROJECT_INCENTIVE_SYNC_ENABLED = (
     os.getenv("PROJECT_INCENTIVE_SYNC_ENABLED", "false").lower() == "true"
 )

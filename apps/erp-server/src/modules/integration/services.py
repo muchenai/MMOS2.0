@@ -1955,6 +1955,17 @@ def run_hr_background_sync(job_id: int):
     return execute(job_id)
 
 
+from .use_cases.special_subsidy_sync import (  # noqa: E402
+    SpecialSubsidyReadError as SpecialSubsidyReadError,
+)
+from .use_cases.special_subsidy_sync import (  # noqa: E402
+    configured_special_subsidy_approval_codes as configured_special_subsidy_approval_codes,
+)
+from .use_cases.special_subsidy_sync import (  # noqa: E402
+    fetch_special_subsidy_approvals as fetch_special_subsidy_approvals,
+)
+
+
 def is_valid_feishu_record_id(value: str) -> bool:
     from .feishu.recruitment_client import identifier
 
@@ -2007,6 +2018,9 @@ def sync_project_master_record(
 
 
 __all__ += [
+    "SpecialSubsidyReadError",
+    "configured_special_subsidy_approval_codes",
+    "fetch_special_subsidy_approvals",
     "ProjectMasterSyncError",
     "is_valid_feishu_record_id",
     "ensure_project_master_name_option",

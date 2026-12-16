@@ -483,3 +483,221 @@ def payroll_attendance_fusion_export(request, payload: AttendanceExportIn):
     return services.export_attendance_fusion_csv(
         request.auth, **payload.model_dump(exclude_unset=True)
     )
+
+
+# ---------------------------------------------------------------------------
+# MMOS 2.16.0 Phase 1 Loop 2 — 补贴资格台账与稳岗累计出勤引擎
+# ---------------------------------------------------------------------------
+
+from .schemas_subsidies import (  # noqa: E402
+    ReferralBonusImportBatchOut,
+    ReferralBonusListOut,
+    ReferralBonusQuery,
+    ReferralMasterSyncIn,
+    ReferralMasterSyncOut,
+    RetentionListOut,
+    RetentionOpeningBatchOut,
+    RetentionPersonDetailOut,
+    RetentionQuery,
+    RetentionSyncMonthIn,
+    RetentionSyncMonthOut,
+    SpecialSubsidyListOut,
+    SpecialSubsidyMonthlyCheckIn,
+    SpecialSubsidyQuery,
+    SpecialSubsidyRecordOut,
+    SpecialSubsidySyncIn,
+    SpecialSubsidySyncOut,
+    SubsidyAnomaliesPushIn,
+    SubsidyAnomalyOut,
+    SubsidyAnomalyResolveIn,
+    SubsidyCsvExportIn,
+    SubsidyCsvExportOut,
+    SubsidyEligibilityOut,
+    SubsidyMonthQuery,
+    SubsidyOverviewOut,
+    SubsidyPoliciesOut,
+    SubsidyPolicyOut,
+    SubsidyPolicyUpdateIn,
+    SubsidyPushLogOut,
+    TrainingSubsidyListOut,
+    TrainingSubsidyQuery,
+)
+
+_MAX_SUBSIDY_UPLOAD_BYTES = 10 * 1024 * 1024
+
+
+@router.get("subsidies/overview", response={200: SubsidyOverviewOut, **ERRORS})
+def payroll_subsidies_overview(request, query: Query[SubsidyMonthQuery]):
+    return services.subsidy_ledgers_overview(request.auth, **query.model_dump())
+
+
+@router.get("subsidies/policies", response={200: SubsidyPoliciesOut, **ERRORS})
+def payroll_subsidies_policies(request):
+    return services.list_subsidy_policies(request.auth)
+
+
+@router.post("subsidies/policies/update", response={200: SubsidyPolicyOut, **ERRORS})
+def payroll_subsidies_policy_update(request, payload: SubsidyPolicyUpdateIn):
+    return services.update_subsidy_policy(request.auth, **payload.model_dump(exclude_unset=True))
+
+
+@router.get("subsidies/special", response={200: SpecialSubsidyListOut, **ERRORS})
+def payroll_subsidies_special_list(request, query: Query[SpecialSubsidyQuery]):
+    return services.list_special_subsidies(request.auth, **query.model_dump())
+
+
+@router.post("subsidies/special/sync", response={200: SpecialSubsidySyncOut, **ERRORS})
+def payroll_subsidies_special_sync(request, payload: SpecialSubsidySyncIn):
+    return services.sync_special_subsidy_approvals(
+        request.auth, **payload.model_dump(exclude_unset=True)
+    )
+
+
+@router.post(
+    "subsidies/special/{record_id}/monthly-check",
+    response={200: SpecialSubsidyRecordOut, **ERRORS},
+)
+def payroll_subsidies_special_monthly_check(
+    request, record_id: PositiveId, payload: SpecialSubsidyMonthlyCheckIn
+):
+    return services.confirm_special_subsidy_monthly_check(
+        request.auth, record_id=record_id, **payload.model_dump(exclude_unset=True)
+    )
+
+
+@router.post("subsidies/special/export", response={200: SubsidyCsvExportOut, **ERRORS})
+def payroll_subsidies_special_export(request, payload: SubsidyCsvExportIn):
+    return services.export_special_subsidies_csv(
+        request.auth, **payload.model_dump(exclude_unset=True)
+    )
+
+
+@router.get("subsidies/referrals", response={200: ReferralBonusListOut, **ERRORS})
+def payroll_subsidies_referrals_list(request, query: Query[ReferralBonusQuery]):
+    return services.list_referral_bonuses(request.auth, **query.model_dump())
+
+
+@router.post("subsidies/referrals/sync-master", response={200: ReferralMasterSyncOut, **ERRORS})
+def payroll_subsidies_referrals_sync_master(request, payload: ReferralMasterSyncIn):
+    return services.sync_referral_bonuses_from_hr_master(request.auth, **payload.model_dump())
+
+
+@router.post("subsidies/referrals/import", response={200: ReferralBonusImportBatchOut, **ERRORS})
+def payroll_subsidies_referrals_import(
+    request, month: str, file: File[UploadedFile], note: str = ""
+):
+    from ninja.errors import HttpError
+
+    raw_bytes = file.read(_MAX_SUBSIDY_UPLOAD_BYTES + 1)
+    if len(raw_bytes) > _MAX_SUBSIDY_UPLOAD_BYTES:
+        raise HttpError(422, "上传文件大小不能超过 10MB")
+    return services.import_referral_bonuses_file(
+        request.auth,
+        month=month,
+        filename=file.name or "referral-bonuses.xlsx",
+        raw_bytes=raw_bytes,
+        note=note,
+    )
+
+
+@router.post("subsidies/referrals/export", response={200: SubsidyCsvExportOut, **ERRORS})
+def payroll_subsidies_referrals_export(request, payload: SubsidyCsvExportIn):
+    return services.export_referral_bonuses_csv(
+        request.auth, **payload.model_dump(exclude_unset=True)
+    )
+
+
+@router.get("subsidies/eligibility", response={200: SubsidyEligibilityOut, **ERRORS})
+def payroll_subsidies_eligibility(request, query: Query[SubsidyMonthQuery]):
+    return services.list_subsidy_eligibility(request.auth, **query.model_dump())
+
+
+@router.post("subsidies/internship/export", response={200: SubsidyCsvExportOut, **ERRORS})
+def payroll_subsidies_internship_export(request, payload: SubsidyCsvExportIn):
+    return services.export_internship_subsidies_csv(
+        request.auth, **payload.model_dump(exclude_unset=True)
+    )
+
+
+@router.post("subsidies/commute/export", response={200: SubsidyCsvExportOut, **ERRORS})
+def payroll_subsidies_commute_export(request, payload: SubsidyCsvExportIn):
+    return services.export_commute_subsidies_csv(
+        request.auth, **payload.model_dump(exclude_unset=True)
+    )
+
+
+@router.post("subsidies/anomalies/scan", response={200: SubsidyEligibilityOut, **ERRORS})
+def payroll_subsidies_anomalies_scan(request, payload: SubsidyMonthQuery):
+    return services.scan_subsidy_anomalies(request.auth, **payload.model_dump())
+
+
+@router.post("subsidies/anomalies/push", response={200: SubsidyPushLogOut, **ERRORS})
+def payroll_subsidies_anomalies_push(request, payload: SubsidyAnomaliesPushIn):
+    return services.push_subsidy_anomalies(request.auth, **payload.model_dump(exclude_unset=True))
+
+
+@router.post(
+    "subsidies/anomalies/{anomaly_id}/resolve",
+    response={200: SubsidyAnomalyOut, **ERRORS},
+)
+def payroll_subsidies_anomaly_resolve(
+    request, anomaly_id: PositiveId, payload: SubsidyAnomalyResolveIn
+):
+    return services.resolve_subsidy_anomaly(
+        request.auth, anomaly_id=anomaly_id, **payload.model_dump()
+    )
+
+
+@router.get("subsidies/retention", response={200: RetentionListOut, **ERRORS})
+def payroll_subsidies_retention_list(request, query: Query[RetentionQuery]):
+    return services.list_retention_tenures(request.auth, **query.model_dump())
+
+
+@router.get("subsidies/retention/{person_id}", response={200: RetentionPersonDetailOut, **ERRORS})
+def payroll_subsidies_retention_detail(request, person_id: PositiveId):
+    return services.retention_person_detail(request.auth, person_id=person_id)
+
+
+@router.post(
+    "subsidies/retention/opening-import",
+    response={200: RetentionOpeningBatchOut, **ERRORS},
+)
+def payroll_subsidies_retention_opening_import(
+    request, cutoff_month: str, file: File[UploadedFile], note: str = ""
+):
+    from ninja.errors import HttpError
+
+    raw_bytes = file.read(_MAX_SUBSIDY_UPLOAD_BYTES + 1)
+    if len(raw_bytes) > _MAX_SUBSIDY_UPLOAD_BYTES:
+        raise HttpError(422, "上传文件大小不能超过 10MB")
+    return services.import_retention_opening_days(
+        request.auth,
+        cutoff_month=cutoff_month,
+        filename=file.name or "retention-opening.xlsx",
+        raw_bytes=raw_bytes,
+        note=note,
+    )
+
+
+@router.post("subsidies/retention/sync-month", response={200: RetentionSyncMonthOut, **ERRORS})
+def payroll_subsidies_retention_sync_month(request, payload: RetentionSyncMonthIn):
+    return services.sync_retention_month(request.auth, **payload.model_dump())
+
+
+@router.post("subsidies/retention/export", response={200: SubsidyCsvExportOut, **ERRORS})
+def payroll_subsidies_retention_export(request, payload: SubsidyCsvExportIn):
+    return services.export_retention_qualified_csv(
+        request.auth, **payload.model_dump(exclude_unset=True)
+    )
+
+
+@router.get("subsidies/training", response={200: TrainingSubsidyListOut, **ERRORS})
+def payroll_subsidies_training_list(request, query: Query[TrainingSubsidyQuery]):
+    return services.list_training_subsidies_readonly(request.auth, **query.model_dump())
+
+
+@router.post("subsidies/training/export", response={200: SubsidyCsvExportOut, **ERRORS})
+def payroll_subsidies_training_export(request, payload: SubsidyCsvExportIn):
+    return services.export_training_subsidies_csv(
+        request.auth, **payload.model_dump(exclude_unset=True)
+    )
