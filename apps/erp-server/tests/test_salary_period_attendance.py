@@ -142,6 +142,7 @@ def test_feishu_punch_and_actual_fusion_seal_require_person_month_leave_coverage
         proof["people"][str(p.pk)] = "0" * 64
     elif mode == "no_code":
         monkeypatch.setattr(fusion, "hr_approval_codes_snapshot", lambda: {})
+    fusion.build_attendance_fusion(user, month=MONTH)
     fusion.seal_attendance_cycle(user, month=MONTH)
     sealed = m.PayrollAttendanceFusionRow.objects.get(cycle__month=MONTH, person=p)
     (item,) = preview(client, p)
@@ -217,6 +218,7 @@ def test_approved_leave_materialization_matches_independent_roster(
             }
         ]
         proof["people"][str(p.pk)] = fusion.leave_coverage_digest(MONTH, code, p.pk, approved)
+    fusion.build_attendance_fusion(user, month=MONTH)
     fusion.seal_attendance_cycle(user, month=MONTH)
     (item,) = preview(client, p)
     q = item["columns"]["Q"]
@@ -247,6 +249,7 @@ def test_historical_intern_and_mixed_conversion_reach_salary_and_funding(
     project_attendance(user, company, p, 21)
     coverage(settings, p)
     assert D(fund_row(p)["components"]["AA"]) == expected
+    fusion.build_attendance_fusion(user, month=MONTH)
     fusion.seal_attendance_cycle(user, month=MONTH)
     (row,) = preview(client, p)
     assert row["columns"]["G"] == "FULL_TIME" and D(row["columns"]["AA"]) == expected
@@ -281,6 +284,7 @@ def test_prior_exit_on_official_last_day_omits_empty_row_but_preserves_actual_ar
             "paid_dates": [END.isoformat()],
         }
     }
+    fusion.build_attendance_fusion(user, month=MONTH)
     fusion.seal_attendance_cycle(user, month=MONTH)
     cycle = m.PayrollAttendanceCycle.objects.get(month=MONTH)
     assert cycle.fusion_rows.filter(person=p).exists() and preview(client, p) == []
@@ -337,6 +341,7 @@ def test_imported_functional_annual_keeps_known_base_and_only_verified_leave(
         assert "AE" not in before["components"] and before["gross"] is None
     else:
         assert D(before["components"]["AE"]) == D(annual) * 300
+    fusion.build_attendance_fusion(user, month=MONTH)
     fusion.seal_attendance_cycle(user, month=MONTH)
     (item,) = preview(client, p)
     if annual:
@@ -381,6 +386,7 @@ def test_next_month_conversion_preserves_prior_month_retention_in_native_collect
     )
     project_attendance(user, company, p, 21)
     coverage(settings, p)
+    fusion.build_attendance_fusion(user, month=MONTH)
     fusion.seal_attendance_cycle(user, month=MONTH)
     rev = services.close_dashboard(user, month="2026-12")["revision"]
     services.collect_native_inputs(
@@ -488,6 +494,7 @@ def test_verified_pending_onboarding_gap_and_manual_same_day_replacement(
 
     assert not any("任职" in msg for msg in fund_row(p)["pending"])
     assert D(fund_row(p)["components"]["AA"]) > 0
+    fusion.build_attendance_fusion(user, month=MONTH)
     fusion.seal_attendance_cycle(user, month=MONTH)
     (row,) = preview(client, p)
     assert D(row["columns"]["O"]) == 18 and D(row["columns"]["AA"]) > 0
@@ -501,6 +508,7 @@ def test_post_seal_leave_supplementation_computes_annual_pay_without_mutating_se
     terms(v, p_amount=6300, a_amount=0, m_amount=0)
     project_attendance(user, company, p, 20)
     settings.PAYROLL_CLOSE_CONFIG = {"periods": {"2026-12": {"rate_approvals": {}}}}
+    fusion.build_attendance_fusion(user, month=MONTH)
     fusion.seal_attendance_cycle(user, month=MONTH)
     cycle = m.PayrollAttendanceCycle.objects.get(month=MONTH)
     sealed = m.PayrollAttendanceFusionRow.objects.get(cycle=cycle, person=p)
@@ -572,6 +580,7 @@ def test_segmented_full_time_paid_holiday_capacity_allows_statutory_day_while_in
     terms(v2, payroll_entity=other_entity, payroll_entity_name_snapshot=other_entity.name)
     project_attendance(user, company, p, 8)
     coverage(settings, p)
+    fusion.build_attendance_fusion(user, month=MONTH)
     fusion.seal_attendance_cycle(user, month=MONTH)
     cycle = m.PayrollAttendanceCycle.objects.get(month=MONTH)
     approve(
@@ -626,6 +635,7 @@ def test_segmented_full_time_paid_holiday_capacity_allows_statutory_day_while_in
     project_attendance(user, company, intern, 8)
     coverage(settings, intern)
     m.PayrollAttendanceCycle.objects.filter(pk=cycle.pk).update(status="OPEN", sealed_at=None)
+    fusion.build_attendance_fusion(user, month=MONTH)
     fusion.seal_attendance_cycle(user, month=MONTH)
     cycle.refresh_from_db()
     approve(

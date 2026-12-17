@@ -23,6 +23,7 @@ from .file_validation import validate_upload
 
 PURPOSES = {"EVIDENCE", "ACCEPTANCE", "PROFIT", "OUTPUT", "SIGNING", "INVOICE"}
 COST_PURPOSES = {"POSITION_COST_IMPORT_SOURCE", "POSITION_COST_IMPORT_CONTENT"}
+SOCIAL_RECEIPT_PURPOSES = {"SOCIAL_SECURITY_RECEIPT"}
 INVOICE_TYPES = {
     "application/pdf",
     "image/png",
@@ -86,7 +87,7 @@ def upload_file(actor, project_id, purpose, upload, *, cli_registration=None):
 
 def canonical_owner_reference(owner_kind, owner_reference):
     reference = str(owner_reference)
-    if owner_kind == "PROJECT":
+    if owner_kind in {"PROJECT", "PAYROLL_SOCIAL_RECEIPT"}:
         if (
             not reference.isascii()
             or not reference.isdecimal()
@@ -121,7 +122,38 @@ def _owner(actor, *, owner_kind, owner_reference, purpose, write=False, lock=Fal
         if access is None:
             raise PermissionDenied("文件归属授权服务未启用")
         return access(actor, reference, write=write, purpose=purpose)
+    if owner_kind == "PAYROLL_SOCIAL_RECEIPT" and purpose in SOCIAL_RECEIPT_PURPOSES:
+        from modules.payroll import services as payroll
+
+        access = getattr(payroll, "social_security_receipt_file_access", None)
+        if access is None:
+            raise PermissionDenied("文件归属授权服务未启用")
+        return access(actor, reference, write=write, purpose=purpose)
     raise HttpError(422, "文件归属或用途不合法")
+
+
+def upload_social_security_receipt(actor, task_id: int, upload):
+    """受控上传社保增减员回执凭证（仅允许 PDF 或常见图片格式，经统一 FileObject 存储）。"""
+    reference = canonical_owner_reference("PAYROLL_SOCIAL_RECEIPT", task_id)
+    _owner(
+        actor,
+        owner_kind="PAYROLL_SOCIAL_RECEIPT",
+        owner_reference=reference,
+        purpose="SOCIAL_SECURITY_RECEIPT",
+        write=True,
+    )
+    data, content_type, extension = validate_upload(upload)
+    if content_type not in INVOICE_TYPES or extension not in INVOICE_EXTENSIONS:
+        raise HttpError(422, "社保办理回执凭证仅支持 PDF、PNG、JPG、WEBP 格式")
+    return store_owned_file(
+        actor,
+        owner_kind="PAYROLL_SOCIAL_RECEIPT",
+        owner_reference=reference,
+        purpose="SOCIAL_SECURITY_RECEIPT",
+        data=data,
+        original_name=upload.name,
+        content_type=content_type,
+    )
 
 
 def store_owned_file(

@@ -34,6 +34,10 @@ PERM_VIEW_ATTENDANCE_FUSION = "payroll.view_attendance_fusion"
 PERM_MANAGE_ATTENDANCE_FUSION = "payroll.manage_attendance_fusion"
 PERM_VIEW_SUBSIDY_LEDGERS = "payroll.view_subsidy_ledgers"
 PERM_MANAGE_SUBSIDY_LEDGERS = "payroll.manage_subsidy_ledgers"
+PERM_VIEW_COMMISSION_LEDGERS = "payroll.view_commission_ledgers"
+PERM_MANAGE_COMMISSION_LEDGERS = "payroll.manage_commission_ledgers"
+PERM_VIEW_SOCIAL_SECURITY = "payroll.view_social_security"
+PERM_MANAGE_SOCIAL_SECURITY = "payroll.manage_social_security"
 
 ALL_PAYROLL_FOUNDATION_PERMS = (
     *sorted(COMPLETION_CODES),
@@ -52,6 +56,10 @@ ALL_PAYROLL_FOUNDATION_PERMS = (
     PERM_MANAGE_ATTENDANCE_FUSION,
     PERM_VIEW_SUBSIDY_LEDGERS,
     PERM_MANAGE_SUBSIDY_LEDGERS,
+    PERM_VIEW_COMMISSION_LEDGERS,
+    PERM_MANAGE_COMMISSION_LEDGERS,
+    PERM_VIEW_SOCIAL_SECURITY,
+    PERM_MANAGE_SOCIAL_SECURITY,
 )
 
 
@@ -105,3 +113,11 @@ def can_manage_attendance_fusion(actor) -> bool:
 
 def can_manage_subsidy_ledgers(actor) -> bool:
     return has_payroll_permission(actor, PERM_MANAGE_SUBSIDY_LEDGERS)
+
+
+def can_manage_commission_ledgers(actor) -> bool:
+    return has_payroll_permission(actor, PERM_MANAGE_COMMISSION_LEDGERS)
+
+
+def can_manage_social_security(actor) -> bool:
+    return has_payroll_permission(actor, PERM_MANAGE_SOCIAL_SECURITY)

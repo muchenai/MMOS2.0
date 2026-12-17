@@ -219,10 +219,10 @@ SCOPE_LABELS: dict[str, str] = {
     "payroll:closing:tax-waiver": "确认个税豁免",
     "payroll:closing:lock": "飞书终审后锁账",
     "payroll:closing:reopen": "反锁重算",
-    "payroll:commissions:read": "查看项目提成（受限）",
-    "payroll:commissions:manage": "核对项目成本和提成",
-    "payroll:commissions:confirm": "确认提成并结转",
-    "payroll:commissions:export": "读取标准提成导出（受限）",
+    "payroll:profit-commissions:read": "查看项目利润提成试算与确认历史（受限）",
+    "payroll:profit-commissions:manage": "核对项目成本底表与项目利润提成试算",
+    "payroll:profit-commissions:confirm": "确认项目利润提成过账、绩效补充发布并结转",
+    "payroll:profit-commissions:export": "读取标准项目利润提成导出（受限）",
     "payroll:funding:read": "读取独立备资预估（受限）",
     "payroll:funding:generate": "生成备资快照",
     "payroll:funding:export": "导出备资快照",
@@ -258,6 +258,22 @@ SCOPE_LABELS: dict[str, str] = {
     "payroll:subsidies:write": "同步专项补贴审批、导入内推与稳岗期初、维护标准配置与按月稳岗核算",
     "payroll:subsidies:export": (
         "受控导出专项补贴、内推奖励、见习/通勤、稳岗或培训补贴标准清单并写入审计日志"
+    ),
+    "payroll:commissions:read": (
+        "读取财务提成导入明细、PM历史亏损台账、Offer保底就高结果及有正提成经理样本池（受限）"
+    ),
+    "payroll:commissions:write": "导入财务提成汇总表、维护PM历史亏损台账并执行Offer保底就高核算",
+    "payroll:commissions:export": (
+        "受控导出PM保底就高最终提成表或有正提成经理样本池CSV并写入审计日志"
+    ),
+    "payroll:social-security:read": (
+        "读取五险参保档案、两轮增减员回执、停保提醒、实缴对账台账与离职逾期费用（受限）"
+    ),
+    "payroll:social-security:write": (
+        "维护五险参保档案、两轮增减员回执办结、双模板批量导入与对账预警核验"
+    ),
+    "payroll:social-security:export": (
+        "受控导出五险增减员申报名单、权威月度台账或公司承担离职逾期费用CSV并写入审计日志"
     ),
     # Phase 4: HR Full Lifecycle
     "hr:recruitment:read": "读取招聘需求与配置选项",

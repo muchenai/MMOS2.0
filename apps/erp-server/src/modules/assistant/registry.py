@@ -50,8 +50,8 @@ RESTRICTED_READ_SCOPES = frozenset(
         "payroll:bank-card:read",
         "payroll:audit:read",
         "payroll:closing:read",
-        "payroll:commissions:read",
-        "payroll:commissions:export",
+        "payroll:profit-commissions:read",
+        "payroll:profit-commissions:export",
         "payroll:funding:read",
         "payroll:coverage:read",
         "payroll:payslips:read",
@@ -64,6 +64,8 @@ RESTRICTED_READ_SCOPES = frozenset(
         "payroll:statutory:read",
         "payroll:attendance-fusion:read",
         "payroll:subsidies:read",
+        "payroll:commissions:read",
+        "payroll:social-security:read",
     }
 )
 

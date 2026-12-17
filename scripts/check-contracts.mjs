@@ -107,8 +107,23 @@ try {
     'payroll:profile:read',
     'payroll:bank-card:read',
     'payroll:audit:read',
+    'payroll:closing:read',
+    'payroll:profit-commissions:read',
+    'payroll:profit-commissions:export',
+    'payroll:funding:read',
+    'payroll:coverage:read',
+    'payroll:payslips:read',
+    'payroll:payslips:summary',
+    'payroll:payslips:reconcile-read',
+    'payroll:payslips:export-read',
+    'payroll:settlement:export-read',
+    'payroll:arrears:template',
+    'payroll:monthly-trial:read',
+    'payroll:statutory:read',
     'payroll:attendance-fusion:read',
     'payroll:subsidies:read',
+    'payroll:commissions:read',
+    'payroll:social-security:read',
   ]);
   for (const preset of parsedManifest.scope_presets) {
     for (const scope of preset.scopes ?? []) {

@@ -20,6 +20,7 @@ import {
   Switch,
   Table,
   Tag,
+  Tooltip,
   Typography,
   Upload,
   message,
@@ -27,6 +28,7 @@ import {
 import dayjs, { type Dayjs } from 'dayjs';
 import { ResourceState } from '../projects/ResourceState';
 import { useResource } from '../projects/useResource';
+import { formatDateTime } from '../../shared/presentation/dateTime';
 import { EnumTag } from '../../shared/presentation/EnumTag';
 import {
   attendanceFusionApi,
@@ -268,6 +270,7 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
   const overview = overviewState.data;
   const canManage = Boolean(overview?.can_manage);
   const isSealed = overview?.status === 'SEALED';
+  const hasFusionRows = (overview?.fusion_row_count ?? 0) > 0;
   const statusMeta = CYCLE_STATUS_META[overview?.status ?? 'COLLECTING'] ?? CYCLE_STATUS_META.COLLECTING;
 
   async function runAction(key: string, fn: () => Promise<void>, fallbackErr: string) {
@@ -782,12 +785,21 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
                     }}
                   />
                 </Space>
-                <Button
-                  loading={actionBusy === 'export-fusion'}
-                  onClick={handleExportFusion}
+                <Tooltip
+                  title={
+                    !hasFusionRows
+                      ? '当前月份尚未生成双线融合底表，请先点击「生成融合底表」后再导出'
+                      : undefined
+                  }
                 >
-                  导出双线融合标准底表
-                </Button>
+                  <Button
+                    disabled={!hasFusionRows}
+                    loading={actionBusy === 'export-fusion'}
+                    onClick={handleExportFusion}
+                  >
+                    导出双线融合标准底表
+                  </Button>
+                </Tooltip>
               </>
             )}
           </Space>
@@ -1030,7 +1042,7 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
                   loading={diffState.loading}
                   dataSource={diffState.data.items}
                   pagination={{ pageSize: 20, showTotal: t => `共 ${t} 行` }}
-                  scroll={{ x: 1180 }}
+                  scroll={{ x: 1400 }}
                   locale={{ emptyText: '当月暂无 PM 有效出勤行' }}
                   columns={[
                     {
@@ -1087,6 +1099,7 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
                     {
                       title: '备注变化',
                       key: 'remarks',
+                      width: 240,
                       render: (_, r) =>
                         renderDiffCell(
                           r,
@@ -1163,7 +1176,12 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
                     },
                     { title: '操作人', dataIndex: 'actor_name', width: 110, render: v => v || '—' },
                     { title: '备注', dataIndex: 'note' },
-                    { title: '操作时间', dataIndex: 'created_at', width: 185 },
+                    {
+                      title: '操作时间',
+                      dataIndex: 'created_at',
+                      width: 165,
+                      render: (v: string) => formatDateTime(v),
+                    },
                   ]}
                 />
               </Space>
@@ -1640,6 +1658,7 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
         cancelText="取消"
         width={520}
         confirmLoading={sealSubmitting}
+        okButtonProps={{ disabled: !hasFusionRows }}
         onOk={handleConfirmSeal}
         onCancel={() => {
           setSealOpen(false);
@@ -1649,11 +1668,19 @@ export function AttendanceFusionPage({ navigate }: { navigate?: (path: string) =
       >
         <Space orientation="vertical" size={12} style={{ width: '100%' }}>
           {sealError && <Alert type="error" showIcon title={sealError} />}
+          {!hasFusionRows && (
+            <Alert
+              type="warning"
+              showIcon
+              title="尚未生成有效的双线融合底表（融合人数为 0）"
+              description="请先点击右上角「生成融合底表」核对当月融合数据，确认人数大于 0 后再执行封口。"
+            />
+          )}
           <Alert
             type="warning"
             showIcon
             title="封口前将自动核验以下全部条件"
-            description="① 当月企业工作日历已配置完整；② 阻断级预检异常（含新版 8 条及培训补贴防重发拦截）全部清零；③ 4–8 日 PM 逾期修正单全部审结；④ 跨 PM 同人同项目疑似重复出勤已核对。封口后融合底表转为只读标准数据供人事导出及下游引用。"
+            description="① 当月企业工作日历已配置完整；② 阻断级预检异常（含新版 8 条及培训补贴防重发拦截）全部清零；③ 4–8 日 PM 逾期修正单全部审结；④ 跨 PM 同人同项目疑似重复出勤已核对；⑤ 已生成双线融合底表且融合人数大于 0。封口后融合底表转为只读标准数据供人事导出及下游引用。"
           />
           <Input.TextArea
             rows={2}

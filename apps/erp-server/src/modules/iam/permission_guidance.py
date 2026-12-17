@@ -54,6 +54,8 @@ def permission_guidance(code, definition, catalog, dependencies):
             "special_cost_plan",
             "attendance_fusion",
             "subsidy_ledger",
+            "commission_ledger",
+            "social_security",
         }:
             scope = (
                 "独立薪资授权，与普通人事及项目角色彻底隔离；未单独授予时所有页面与接口均拒绝访问。"

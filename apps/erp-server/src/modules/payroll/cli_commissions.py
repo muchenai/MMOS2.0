@@ -52,7 +52,7 @@ COMMON = {"domain": "payroll", "group": "payroll"}
 SPECS = (
     write_spec(
         COST,
-        "payroll:commissions:manage",
+        "payroll:profit-commissions:manage",
         CommissionCostCommand,
         CommissionCostReceipt,
         "POST " + ROOT + "/cost-evidence",
@@ -62,7 +62,7 @@ SPECS = (
     ),
     read_spec(
         DETAIL,
-        "payroll:commissions:read",
+        "payroll:profit-commissions:read",
         CommissionDetailCommand,
         CommissionBatchOut,
         "GET " + ROOT,
@@ -71,7 +71,7 @@ SPECS = (
     ),
     write_spec(
         TRIAL,
-        "payroll:commissions:manage",
+        "payroll:profit-commissions:manage",
         CommissionTrialCommand,
         CommissionBatchOut,
         "POST " + ROOT + "/trial",
@@ -81,7 +81,7 @@ SPECS = (
     ),
     write_spec(
         CONFIRM,
-        "payroll:commissions:confirm",
+        "payroll:profit-commissions:confirm",
         CommissionConfirmCommand,
         CommissionBatchOut,
         "POST " + ROOT + "/confirm",
@@ -93,7 +93,7 @@ SPECS = (
     ),
     read_spec(
         EXPORT,
-        "payroll:commissions:export",
+        "payroll:profit-commissions:export",
         CommissionMonth,
         CommissionExportOut,
         "GET " + ROOT + "/export",

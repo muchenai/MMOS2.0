@@ -456,7 +456,7 @@ function ListResults({
         <Drawer
           open
           title={record.case_parts?.length ? '核实详情' : '安排详情'}
-          size={record.case_parts?.length ? 'min(920px, 100vw)' : undefined}
+          size={record.kind === 'CASE' || record.case_parts?.length ? 'min(960px, 100vw)' : undefined}
           onClose={() => {
             setDetail(null);
             // 深链进入时关闭详情回到对应页签的列表。

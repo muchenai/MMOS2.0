@@ -143,7 +143,7 @@ export function AppShell({
         <Layout className="erp-main">
           <Layout.Header className="erp-topbar">
             <span className="erp-topbar-ribbons" aria-hidden="true" />
-            <Space>
+            <div className="erp-topbar-start">
               <Button
                 className="erp-mobile-menu"
                 onClick={() => setMobileOpen(true)}
@@ -154,9 +154,14 @@ export function AppShell({
                 items={breadcrumbs ?? [{ label: title, href: "/" }, ...(currentLabel ? [{ label: currentLabel }] : [])]}
                 onNavigate={onNavigate}
               />
-            </Space>
-            <Space>
-              {headerActions}
+            </div>
+            <div className="erp-topbar-end">
+              {headerActions && (
+                <>
+                  <div className="erp-topbar-actions">{headerActions}</div>
+                  <span className="erp-topbar-divider" aria-hidden="true" />
+                </>
+              )}
               <Dropdown
                 autoFocus
                 trigger={["hover", "click"]}
@@ -195,7 +200,7 @@ export function AppShell({
                   <span className="erp-user-name">{displayName}</span>
                 </Button>
               </Dropdown>
-            </Space>
+            </div>
           </Layout.Header>
           <Layout.Content
             id="main-content"

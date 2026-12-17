@@ -11382,6 +11382,261 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/commissions/batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Commissions Batches */
+        get: operations["modules_payroll_api_payroll_commissions_batches"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/commissions/calculate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Commissions Calculate */
+        post: operations["modules_payroll_api_payroll_commissions_calculate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/commissions/export/final": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Commissions Export Final */
+        post: operations["modules_payroll_api_payroll_commissions_export_final"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/commissions/export/positive-manager-pool": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Commissions Export Positive Manager Pool */
+        post: operations["modules_payroll_api_payroll_commissions_export_positive_manager_pool"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/commissions/import-rows/{row_id}/acknowledge-loss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Commissions Acknowledge Loss */
+        post: operations["modules_payroll_api_payroll_commissions_acknowledge_loss"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/commissions/import-rows/{row_id}/remarks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Commissions Row Remarks */
+        post: operations["modules_payroll_api_payroll_commissions_row_remarks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/commissions/import/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Commissions Import Confirm */
+        post: operations["modules_payroll_api_payroll_commissions_import_confirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/commissions/import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Commissions Import Preview */
+        post: operations["modules_payroll_api_payroll_commissions_import_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/commissions/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Commissions Overview */
+        get: operations["modules_payroll_api_payroll_commissions_overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/commissions/pm-losses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Commissions Pm Losses */
+        get: operations["modules_payroll_api_payroll_commissions_pm_losses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/commissions/pm-losses/opening-import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Commissions Pm Loss Opening Import */
+        post: operations["modules_payroll_api_payroll_commissions_pm_loss_opening_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/commissions/pm-losses/person-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Commissions Pm Loss Person Options */
+        get: operations["modules_payroll_api_payroll_commissions_pm_loss_person_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/commissions/pm-losses/save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Commissions Pm Loss Save */
+        post: operations["modules_payroll_api_payroll_commissions_pm_loss_save"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/commissions/positive-manager-pool": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Commissions Positive Manager Pool */
+        get: operations["modules_payroll_api_payroll_commissions_positive_manager_pool"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/commissions/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Commissions Results */
+        get: operations["modules_payroll_api_payroll_commissions_results"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/commissions/{month}": {
         parameters: {
             query?: never;
@@ -12674,6 +12929,380 @@ export interface paths {
         get: operations["modules_payroll_api_payroll_sensitive_audit_logs"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/social-security/alerts/push": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Social Security Alerts Push */
+        post: operations["modules_payroll_api_payroll_social_security_alerts_push"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/social-security/alerts/{alert_id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Social Security Alert Resolve */
+        post: operations["modules_payroll_api_payroll_social_security_alert_resolve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/social-security/ledger/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Social Security Ledger Export */
+        post: operations["modules_payroll_api_payroll_social_security_ledger_export"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/social-security/overdue-expenses/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Social Security Overdue Export */
+        post: operations["modules_payroll_api_payroll_social_security_overdue_export"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/social-security/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Social Security Overview */
+        get: operations["modules_payroll_api_payroll_social_security_overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/social-security/payments/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Social Security Payments Confirm */
+        post: operations["modules_payroll_api_payroll_social_security_payments_confirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/social-security/payments/ledger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Social Security Payments Ledger */
+        get: operations["modules_payroll_api_payroll_social_security_payments_ledger"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/social-security/payments/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Social Security Payments Preview */
+        post: operations["modules_payroll_api_payroll_social_security_payments_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/social-security/payments/reconcile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Social Security Payments Reconcile */
+        post: operations["modules_payroll_api_payroll_social_security_payments_reconcile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/social-security/people/{person_id}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Social Security Person Summary */
+        get: operations["modules_payroll_api_payroll_social_security_person_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/social-security/profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Social Security Profiles */
+        get: operations["modules_payroll_api_payroll_social_security_profiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/social-security/profiles/person-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Social Security Person Options */
+        get: operations["modules_payroll_api_payroll_social_security_person_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/social-security/profiles/save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Social Security Profile Save */
+        post: operations["modules_payroll_api_payroll_social_security_profile_save"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/social-security/stop-reminders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Social Security Stop Reminders */
+        get: operations["modules_payroll_api_payroll_social_security_stop_reminders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/social-security/stop-reminders/push": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Social Security Stop Reminders Push */
+        post: operations["modules_payroll_api_payroll_social_security_stop_reminders_push"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/social-security/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll Social Security Tasks */
+        get: operations["modules_payroll_api_payroll_social_security_tasks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/social-security/tasks/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Social Security Tasks Export */
+        post: operations["modules_payroll_api_payroll_social_security_tasks_export"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/social-security/tasks/merge-next-month": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Social Security Tasks Merge */
+        post: operations["modules_payroll_api_payroll_social_security_tasks_merge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/social-security/tasks/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Social Security Tasks Sync */
+        post: operations["modules_payroll_api_payroll_social_security_tasks_sync"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/social-security/tasks/{task_id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Social Security Task Complete */
+        post: operations["modules_payroll_api_payroll_social_security_task_complete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/social-security/tasks/{task_id}/fail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Social Security Task Fail */
+        post: operations["modules_payroll_api_payroll_social_security_task_fail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/social-security/tasks/{task_id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payroll Social Security Task Submit */
+        post: operations["modules_payroll_api_payroll_social_security_task_submit"];
         delete?: never;
         options?: never;
         head?: never;
@@ -20332,6 +20961,77 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** CommissionBatchSummaryOut */
+        CommissionBatchSummaryOut: {
+            /** Batch Version */
+            batch_version: number;
+            /** Created At */
+            created_at: string;
+            /** Id */
+            id: number;
+            /** Imported By Name */
+            imported_by_name: string;
+            /** Loss Alert Count */
+            loss_alert_count: number;
+            /** Month */
+            month: string;
+            /** Note */
+            note: string;
+            /** Row Count */
+            row_count: number;
+            /** Source Filename */
+            source_filename: string;
+            /** Source Sha256 */
+            source_sha256: string;
+            /** Status */
+            status: string;
+            /** Total Commission */
+            total_commission: string;
+        };
+        /** CommissionBatchesListOut */
+        CommissionBatchesListOut: {
+            /** Items */
+            items: components["schemas"]["CommissionBatchSummaryOut"][];
+            /** Month */
+            month: string;
+            /** Total */
+            total: number;
+        };
+        /** CommissionCalculateIn */
+        CommissionCalculateIn: {
+            /** Month */
+            month: string;
+        };
+        /** CommissionCalculateOut */
+        CommissionCalculateOut: {
+            /** Audit Log Id */
+            audit_log_id: number;
+            /** Batch Id */
+            batch_id?: number | null;
+            /** Guarantee Hit Count */
+            guarantee_hit_count: number;
+            /** Guarantee No Project Count */
+            guarantee_no_project_count: number;
+            /** Month */
+            month: string;
+            /** Month Working Days */
+            month_working_days: number;
+            /** Positive Manager Pool Count */
+            positive_manager_pool_count: number;
+            /** Result Count */
+            result_count: number;
+            /** Total Final Commission */
+            total_final_commission: string;
+            /** Total Finance Commission */
+            total_finance_commission: string;
+        };
+        /** CommissionCapabilitiesOut */
+        CommissionCapabilitiesOut: {
+            /** Can Manage */
+            can_manage: boolean;
+            /** Can View */
+            can_view: boolean;
+        };
         /** CommissionConfirmIn */
         CommissionConfirmIn: {
             /** Expected Version */
@@ -20371,6 +21071,24 @@ export interface components {
             /** Sha256 */
             sha256: string;
         };
+        /** CommissionCsvExportOut */
+        CommissionCsvExportOut: {
+            /** Audit Log Id */
+            audit_log_id: number;
+            /** Content Csv */
+            content_csv: string;
+            /** Export Sha256 */
+            export_sha256: string;
+            /** Filename */
+            filename: string;
+            /** Row Count */
+            row_count: number;
+        };
+        /** CommissionExportIn */
+        CommissionExportIn: {
+            /** Month */
+            month: string;
+        };
         /** CommissionExportOut */
         CommissionExportOut: {
             /** Csv Content */
@@ -20379,6 +21097,141 @@ export interface components {
             filename: string;
             /** Sha256 */
             sha256: string;
+        };
+        /** CommissionFinalResultOut */
+        CommissionFinalResultOut: {
+            /** Batch Id */
+            batch_id?: number | null;
+            /** Calculated At */
+            calculated_at: string;
+            /** Employee No */
+            employee_no: string;
+            /** Final Commission */
+            final_commission: string;
+            /** Finance Commission */
+            finance_commission: string;
+            /** Guarantee Working Days */
+            guarantee_working_days?: number | null;
+            /** Has Unsettled Loss Alert */
+            has_unsettled_loss_alert: boolean;
+            /** Hit Source */
+            hit_source: string;
+            /** Hit Source Label */
+            hit_source_label: string;
+            /** Id */
+            id: number;
+            /** Import Row Id */
+            import_row_id?: number | null;
+            /** Loss Alert Ack Note */
+            loss_alert_ack_note: string;
+            /** Loss Alert Acknowledged */
+            loss_alert_acknowledged: boolean;
+            /** Month */
+            month: string;
+            /** Month Working Days */
+            month_working_days?: number | null;
+            /** Offer Guarantee Until */
+            offer_guarantee_until?: string | null;
+            /** Offer Monthly Guarantee */
+            offer_monthly_guarantee?: string | null;
+            /** Person Category */
+            person_category: string;
+            /** Person Category Label */
+            person_category_label: string;
+            /** Person Id */
+            person_id: number;
+            /** Person Name */
+            person_name: string;
+            /** Prorated Guarantee */
+            prorated_guarantee: string;
+            /** Remarks */
+            remarks: string;
+            /** Unsettled Loss Balance */
+            unsettled_loss_balance: string;
+        };
+        /** CommissionImportConfirmOut */
+        CommissionImportConfirmOut: {
+            /** Audit Log Id */
+            audit_log_id: number;
+            batch: components["schemas"]["CommissionBatchSummaryOut"];
+            /** Month */
+            month: string;
+            /** Superseded Batch Id */
+            superseded_batch_id?: number | null;
+        };
+        /** CommissionImportPreviewOut */
+        CommissionImportPreviewOut: {
+            /** Can Confirm */
+            can_confirm: boolean;
+            /** Error Count */
+            error_count: number;
+            /** Errors */
+            errors: components["schemas"]["CommissionPreviewErrorOut"][];
+            /** Loss Alert Count */
+            loss_alert_count: number;
+            /** Month */
+            month: string;
+            /** Preview Rows */
+            preview_rows: components["schemas"]["CommissionPreviewRowOut"][];
+            /** Sheet Name */
+            sheet_name: string;
+            /** Source Filename */
+            source_filename: string;
+            /** Source Sha256 */
+            source_sha256: string;
+            /** Total Commission */
+            total_commission: string;
+            /** Total Rows */
+            total_rows: number;
+            /** Valid Rows */
+            valid_rows: number;
+        };
+        /** CommissionImportRowOut */
+        CommissionImportRowOut: {
+            /** Batch Id */
+            batch_id: number;
+            /** Employee No */
+            employee_no: string;
+            /** Finance Commission */
+            finance_commission: string;
+            /** Has Unsettled Loss Alert */
+            has_unsettled_loss_alert: boolean;
+            /** Id */
+            id: number;
+            /** Loss Alert Ack At */
+            loss_alert_ack_at?: string | null;
+            /** Loss Alert Ack By Name */
+            loss_alert_ack_by_name: string;
+            /** Loss Alert Ack Note */
+            loss_alert_ack_note: string;
+            /** Loss Alert Acknowledged */
+            loss_alert_acknowledged: boolean;
+            /** Month */
+            month: string;
+            /** Person Category */
+            person_category: string;
+            /** Person Category Label */
+            person_category_label: string;
+            /** Person Id */
+            person_id: number;
+            /** Person Name */
+            person_name: string;
+            /** Remarks */
+            remarks: string;
+            /** Source Row No */
+            source_row_no: number;
+            /** Unsettled Loss Snapshot */
+            unsettled_loss_snapshot: string;
+            /** Updated At */
+            updated_at: string;
+        };
+        /** CommissionImportRowRemarksIn */
+        CommissionImportRowRemarksIn: {
+            /**
+             * Remarks
+             * @default
+             */
+            remarks: string;
         };
         /** CommissionInputs */
         CommissionInputs: {
@@ -20438,6 +21291,14 @@ export interface components {
             /** Tax Basis */
             tax_basis: string;
         };
+        /** CommissionLossAlertAckIn */
+        CommissionLossAlertAckIn: {
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
         /** CommissionLossOut */
         CommissionLossOut: {
             /** Basis */
@@ -20459,6 +21320,11 @@ export interface components {
             /** Rate */
             rate: string;
         };
+        /** CommissionMonthQuery */
+        CommissionMonthQuery: {
+            /** Month */
+            month?: string | null;
+        };
         /** CommissionOpening */
         CommissionOpening: {
             /** Balance */
@@ -20467,6 +21333,69 @@ export interface components {
             basis: string;
             /** Person Id */
             person_id: number;
+        };
+        /** CommissionOverviewOut */
+        CommissionOverviewOut: {
+            active_batch?: components["schemas"]["CommissionBatchSummaryOut"] | null;
+            /** Batches */
+            batches: components["schemas"]["CommissionBatchSummaryOut"][];
+            capabilities: components["schemas"]["CommissionCapabilitiesOut"];
+            /** Guarantee Hit Count */
+            guarantee_hit_count: number;
+            /** Guarantee No Project Count */
+            guarantee_no_project_count: number;
+            /** Has Final Results */
+            has_final_results: boolean;
+            /** Last Calculated At */
+            last_calculated_at?: string | null;
+            /** Month */
+            month: string;
+            /** Positive Manager Pool Count */
+            positive_manager_pool_count: number;
+            /** Total Final Commission */
+            total_final_commission: string;
+            /** Total Finance Commission */
+            total_finance_commission: string;
+            /** Unacknowledged Loss Alert Count */
+            unacknowledged_loss_alert_count: number;
+            /** Unsettled Loss Alert Count */
+            unsettled_loss_alert_count: number;
+        };
+        /** CommissionPreviewErrorOut */
+        CommissionPreviewErrorOut: {
+            /** Employee No */
+            employee_no: string;
+            /** Field */
+            field: string;
+            /** Message */
+            message: string;
+            /** Person Name */
+            person_name: string;
+            /** Row No */
+            row_no: number;
+        };
+        /** CommissionPreviewRowOut */
+        CommissionPreviewRowOut: {
+            /** Employee No */
+            employee_no: string;
+            /** Finance Commission */
+            finance_commission: string;
+            /** Has Unsettled Loss Alert */
+            has_unsettled_loss_alert: boolean;
+            /** Person Category */
+            person_category: string;
+            /** Person Category Label */
+            person_category_label: string;
+            /** Person Id */
+            person_id: number;
+            /** Person Name */
+            person_name: string;
+            /** Remarks */
+            remarks: string;
+            /** Row No */
+            row_no: number;
+            /** Unsettled Loss Snapshot */
+            unsettled_loss_snapshot: string;
         };
         /** CommissionProjectOut */
         CommissionProjectOut: {
@@ -20516,6 +21445,48 @@ export interface components {
             salary_columns: {
                 [key: string]: string;
             };
+        };
+        /** CommissionResultsListOut */
+        CommissionResultsListOut: {
+            /** Batch Id */
+            batch_id?: number | null;
+            /** Has Final Results */
+            has_final_results: boolean;
+            /** Import Rows */
+            import_rows: components["schemas"]["CommissionImportRowOut"][];
+            /** Items */
+            items: components["schemas"]["CommissionFinalResultOut"][];
+            /** Month */
+            month: string;
+            /** Total */
+            total: number;
+        };
+        /** CommissionResultsQuery */
+        CommissionResultsQuery: {
+            /** Batch Id */
+            batch_id?: number | null;
+            /**
+             * Hit Source
+             * @default
+             */
+            hit_source: string;
+            /** Month */
+            month?: string | null;
+            /**
+             * Only Loss Alerts
+             * @default false
+             */
+            only_loss_alerts: boolean;
+            /**
+             * Person Category
+             * @default
+             */
+            person_category: string;
+            /**
+             * Search
+             * @default
+             */
+            search: string;
         };
         /** CommissionShare */
         CommissionShare: {
@@ -32810,6 +33781,41 @@ export interface components {
             /** Source */
             source: string;
         };
+        /** PersonSocialMonthlyRowOut */
+        PersonSocialMonthlyRowOut: {
+            /** Company Total */
+            company_total: string;
+            /** Fee Month */
+            fee_month: string;
+            /** Has Backpay */
+            has_backpay: boolean;
+            /** Is Company Borne Overdue */
+            is_company_borne_overdue: boolean;
+            /** Payroll Entity Name */
+            payroll_entity_name: string;
+            /** Personal Medical */
+            personal_medical: string;
+            /** Personal Pension */
+            personal_pension: string;
+            /** Personal Total */
+            personal_total: string;
+            /** Personal Unemployment */
+            personal_unemployment: string;
+            /** Reconciliation Status */
+            reconciliation_status: string;
+            /** Reconciliation Status Label */
+            reconciliation_status_label: string;
+        };
+        /** PersonSocialSecuritySummaryOut */
+        PersonSocialSecuritySummaryOut: {
+            /** Has Profile */
+            has_profile: boolean;
+            /** Person Id */
+            person_id: number;
+            profile?: components["schemas"]["SocialSecurityProfileOut"] | null;
+            /** Recent Summaries */
+            recent_summaries: components["schemas"]["PersonSocialMonthlyRowOut"][];
+        };
         /** PersonSourceAttachmentView */
         PersonSourceAttachmentView: {
             /** Current Source Available */
@@ -33155,6 +34161,170 @@ export interface components {
             params: {
                 [key: string]: unknown;
             };
+        };
+        /** PmLossEntryOut */
+        PmLossEntryOut: {
+            /** Basis Note */
+            basis_note: string;
+            /** Employee No */
+            employee_no: string;
+            /** Ending Balance */
+            ending_balance: string;
+            /** Id */
+            id: number;
+            /** Month */
+            month: string;
+            /** New Loss Amount */
+            new_loss_amount: string;
+            /** Offset Amount */
+            offset_amount: string;
+            /** Opening Balance */
+            opening_balance: string;
+            /** Opening Batch Id */
+            opening_batch_id?: number | null;
+            /** Person Id */
+            person_id: number;
+            /** Person Name */
+            person_name: string;
+            /** Source Type */
+            source_type: string;
+            /** Source Type Label */
+            source_type_label: string;
+            /** Updated At */
+            updated_at: string;
+            /** Updated By Name */
+            updated_by_name: string;
+            /** Version */
+            version: number;
+        };
+        /** PmLossEntrySaveIn */
+        PmLossEntrySaveIn: {
+            /** Basis Note */
+            basis_note: string;
+            /** Month */
+            month: string;
+            /**
+             * New Loss Amount
+             * @default 0.00
+             */
+            new_loss_amount: number | string;
+            /**
+             * Offset Amount
+             * @default 0.00
+             */
+            offset_amount: number | string;
+            /** Opening Balance */
+            opening_balance?: number | string | null;
+            /** Person Id */
+            person_id: number;
+            /** Version */
+            version?: number | null;
+        };
+        /** PmLossListOut */
+        PmLossListOut: {
+            /** Items */
+            items: components["schemas"]["PmLossEntryOut"][];
+            /** Month */
+            month: string;
+            /** Opening Batches */
+            opening_batches: components["schemas"]["PmLossOpeningBatchOut"][];
+            /** Total */
+            total: number;
+            /** Total Ending Balance */
+            total_ending_balance: string;
+            /** Unsettled Count */
+            unsettled_count: number;
+        };
+        /** PmLossListQuery */
+        PmLossListQuery: {
+            /** Month */
+            month?: string | null;
+            /**
+             * Only Unsettled
+             * @default false
+             */
+            only_unsettled: boolean;
+            /**
+             * Search
+             * @default
+             */
+            search: string;
+        };
+        /** PmLossOpeningBatchOut */
+        PmLossOpeningBatchOut: {
+            /** Created At */
+            created_at: string;
+            /** Id */
+            id: number;
+            /** Imported By Name */
+            imported_by_name: string;
+            /** Month */
+            month: string;
+            /** Note */
+            note: string;
+            /** Row Count */
+            row_count: number;
+            /** Source Filename */
+            source_filename: string;
+            /** Source Sha256 */
+            source_sha256: string;
+            /** Total Opening Balance */
+            total_opening_balance: string;
+        };
+        /** PmLossOpeningImportOut */
+        PmLossOpeningImportOut: {
+            /** Audit Log Id */
+            audit_log_id?: number | null;
+            /** Batch Id */
+            batch_id?: number | null;
+            /** Error Count */
+            error_count: number;
+            /** Errors */
+            errors: components["schemas"]["CommissionPreviewErrorOut"][];
+            /** Imported Count */
+            imported_count: number;
+            /** Month */
+            month: string;
+            /** Source Filename */
+            source_filename: string;
+            /** Source Sha256 */
+            source_sha256: string;
+            /** Total Opening Balance */
+            total_opening_balance: string;
+            /** Total Rows */
+            total_rows: number;
+        };
+        /** PmLossPersonOptionOut */
+        PmLossPersonOptionOut: {
+            /** Employee No */
+            employee_no: string;
+            /** Employment Status */
+            employment_status: string;
+            /** Person Id */
+            person_id: number;
+            /** Person Name */
+            person_name: string;
+            /** Previous Ending Balance */
+            previous_ending_balance: string;
+            /** Previous Month */
+            previous_month?: string | null;
+        };
+        /** PmLossPersonOptionsOut */
+        PmLossPersonOptionsOut: {
+            /** Items */
+            items: components["schemas"]["PmLossPersonOptionOut"][];
+            /** Month */
+            month: string;
+        };
+        /** PmLossPersonOptionsQuery */
+        PmLossPersonOptionsQuery: {
+            /** Month */
+            month?: string | null;
+            /**
+             * Search
+             * @default
+             */
+            search: string;
         };
         /** PmoApplicationCreate */
         PmoApplicationCreate: {
@@ -33873,6 +35043,44 @@ export interface components {
              * @enum {string}
              */
             status?: "ACTIVE" | "INACTIVE";
+        };
+        /** PositiveManagerPoolOut */
+        PositiveManagerPoolOut: {
+            /** Batch Id */
+            batch_id?: number | null;
+            /** Items */
+            items: components["schemas"]["PositiveManagerPoolRowOut"][];
+            /** Month */
+            month: string;
+            /** Total */
+            total: number;
+            /** Total Finance Commission */
+            total_finance_commission: string;
+        };
+        /** PositiveManagerPoolRowOut */
+        PositiveManagerPoolRowOut: {
+            /** Employee No */
+            employee_no: string;
+            /** Final Commission */
+            final_commission: string;
+            /** Finance Commission */
+            finance_commission: string;
+            /** Has Unsettled Loss Alert */
+            has_unsettled_loss_alert: boolean;
+            /** Hit Source */
+            hit_source: string;
+            /** Hit Source Label */
+            hit_source_label: string;
+            /** Person Id */
+            person_id: number;
+            /** Person Name */
+            person_name: string;
+            /** Rank */
+            rank: number;
+            /** Remarks */
+            remarks: string;
+            /** Unsettled Loss Balance */
+            unsettled_loss_balance: string;
         };
         /** PreviousAssignmentCoordinates */
         PreviousAssignmentCoordinates: {
@@ -40756,6 +41964,861 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** SocialAlertResolveIn */
+        SocialAlertResolveIn: {
+            /** Resolve Note */
+            resolve_note: string;
+        };
+        /** SocialAlertsPushIn */
+        SocialAlertsPushIn: {
+            /** Entity Id */
+            entity_id?: number | null;
+            /** Fee Month */
+            fee_month: string;
+        };
+        /** SocialAlertsPushOut */
+        SocialAlertsPushOut: {
+            /** Fee Month */
+            fee_month: string;
+            /** Notice Ids */
+            notice_ids: number[];
+            /** Open Alert Count */
+            open_alert_count: number;
+            /** Recipient Count */
+            recipient_count: number;
+        };
+        /** SocialBaseHistoryOut */
+        SocialBaseHistoryOut: {
+            /** Changed By Name */
+            changed_by_name: string;
+            /** Created At */
+            created_at: string;
+            /** Effective Month */
+            effective_month: string;
+            /** Id */
+            id: number;
+            /** New Base */
+            new_base: string;
+            /** Previous Base */
+            previous_base?: string | null;
+            /** Reason */
+            reason: string;
+        };
+        /** SocialChangeTaskListOut */
+        SocialChangeTaskListOut: {
+            /** First Half Count */
+            first_half_count: number;
+            /** Items */
+            items: components["schemas"]["SocialChangeTaskOut"][];
+            /** Month */
+            month: string;
+            /** Remove Count */
+            remove_count: number;
+            /** Second Half Count */
+            second_half_count: number;
+            /** Total */
+            total: number;
+        };
+        /** SocialChangeTaskOut */
+        SocialChangeTaskOut: {
+            /** Batch Round */
+            batch_round: string;
+            /** Batch Round Label */
+            batch_round_label: string;
+            /** City */
+            city: string;
+            /** Contribution Base */
+            contribution_base: string;
+            /** Effective Month */
+            effective_month?: string | null;
+            /** Employee No */
+            employee_no: string;
+            /** Employment Status */
+            employment_status: string;
+            /** Failure Reason */
+            failure_reason: string;
+            /** Handled At */
+            handled_at?: string | null;
+            /** Handled By Name */
+            handled_by_name: string;
+            /** Id */
+            id: number;
+            /** Id Number Masked */
+            id_number_masked: string;
+            /** Merged Into Month */
+            merged_into_month?: string | null;
+            /** Month */
+            month: string;
+            /** Note */
+            note: string;
+            /** Payroll Entity Id */
+            payroll_entity_id: number;
+            /** Payroll Entity Name */
+            payroll_entity_name: string;
+            /** Person Id */
+            person_id: number;
+            /** Person Name */
+            person_name: string;
+            /** Profile Id */
+            profile_id?: number | null;
+            /** Receipt Download Url */
+            receipt_download_url: string;
+            /** Receipt File Id */
+            receipt_file_id?: number | null;
+            /** Receipt File Name */
+            receipt_file_name: string;
+            /** Receipt Uploaded At */
+            receipt_uploaded_at?: string | null;
+            /** Status */
+            status: string;
+            /** Status Label */
+            status_label: string;
+            /** Task Type */
+            task_type: string;
+            /** Task Type Label */
+            task_type_label: string;
+            /** Trigger Date */
+            trigger_date?: string | null;
+            /** Trigger Source */
+            trigger_source: string;
+            /** Trigger Source Label */
+            trigger_source_label: string;
+            /** Updated At */
+            updated_at: string;
+            /** Version */
+            version: number;
+        };
+        /** SocialCsvExportOut */
+        SocialCsvExportOut: {
+            /** Audit Log Id */
+            audit_log_id: number;
+            /** Content Csv */
+            content_csv: string;
+            /** Export Sha256 */
+            export_sha256: string;
+            /** Filename */
+            filename: string;
+            /** Row Count */
+            row_count: number;
+        };
+        /** SocialEntityOptionOut */
+        SocialEntityOptionOut: {
+            /** Code */
+            code: string;
+            /** Id */
+            id: number;
+            /** Is Enabled */
+            is_enabled: boolean;
+            /** Name */
+            name: string;
+            /** Region Note */
+            region_note: string;
+        };
+        /** SocialImportBatchOut */
+        SocialImportBatchOut: {
+            /** Backpay Row Count */
+            backpay_row_count: number;
+            /** Company Total */
+            company_total: string;
+            /** Created At */
+            created_at: string;
+            /** Default Month */
+            default_month: string;
+            /** File Count */
+            file_count: number;
+            /** Files Summary */
+            files_summary: {
+                [key: string]: unknown;
+            }[];
+            /** Id */
+            id: number;
+            /** Imported By Name */
+            imported_by_name: string;
+            /** Imported Detail Rows */
+            imported_detail_rows: number;
+            /** Note */
+            note: string;
+            /** Payroll Entity Id */
+            payroll_entity_id: number;
+            /** Payroll Entity Name */
+            payroll_entity_name: string;
+            /** Personal Total */
+            personal_total: string;
+            /** Skipped Duplicate Rows */
+            skipped_duplicate_rows: number;
+            /** Tax Receipt Count */
+            tax_receipt_count: number;
+            /** Total Detail Rows */
+            total_detail_rows: number;
+        };
+        /** SocialImportConfirmOut */
+        SocialImportConfirmOut: {
+            /** Affected Fee Months */
+            affected_fee_months: string[];
+            /** Audit Log Id */
+            audit_log_id: number;
+            batch: components["schemas"]["SocialImportBatchOut"];
+            /** Overdue Company Expense Count */
+            overdue_company_expense_count: number;
+            /** Reconciled Alert Count */
+            reconciled_alert_count: number;
+        };
+        /** SocialImportFileSummaryOut */
+        SocialImportFileSummaryOut: {
+            /** Backpay Count */
+            backpay_count: number;
+            /** Company Total */
+            company_total: string;
+            /** Detected Insurance Type */
+            detected_insurance_type?: string | null;
+            /** Detected Month */
+            detected_month?: string | null;
+            /** Detected Payer Side */
+            detected_payer_side?: string | null;
+            /** Duplicate Count */
+            duplicate_count: number;
+            /** Error Count */
+            error_count: number;
+            /** Filename */
+            filename: string;
+            /** Needs Label Confirmation */
+            needs_label_confirmation: boolean;
+            /** Personal Total */
+            personal_total: string;
+            /** Row Count */
+            row_count: number;
+            /** Tax Receipt Count */
+            tax_receipt_count: number;
+            /** Tax Receipt Total */
+            tax_receipt_total: string;
+            /** Template Label */
+            template_label: string;
+            /** Template Type */
+            template_type: string;
+            /** Valid Count */
+            valid_count: number;
+            /** Warnings */
+            warnings: string[];
+        };
+        /** SocialImportPreviewErrorOut */
+        SocialImportPreviewErrorOut: {
+            /** Field */
+            field: string;
+            /** Filename */
+            filename: string;
+            /** Message */
+            message: string;
+            /** Row No */
+            row_no: number;
+        };
+        /** SocialImportPreviewOut */
+        SocialImportPreviewOut: {
+            /** Backpay Row Count */
+            backpay_row_count: number;
+            /** Can Confirm */
+            can_confirm: boolean;
+            /** Company Total */
+            company_total: string;
+            /** Default Month */
+            default_month: string;
+            /** Error Count */
+            error_count: number;
+            /** Errors */
+            errors: components["schemas"]["SocialImportPreviewErrorOut"][];
+            /** File Count */
+            file_count: number;
+            /** Files */
+            files: components["schemas"]["SocialImportFileSummaryOut"][];
+            /** New Detail Rows */
+            new_detail_rows: number;
+            /** Payroll Entity Id */
+            payroll_entity_id: number;
+            /** Payroll Entity Name */
+            payroll_entity_name: string;
+            /** Personal Total */
+            personal_total: string;
+            /** Skipped Duplicate Rows */
+            skipped_duplicate_rows: number;
+            /** Tax Receipt Count */
+            tax_receipt_count: number;
+            /** Tax Receipt Total */
+            tax_receipt_total: string;
+            /** Total Detail Rows */
+            total_detail_rows: number;
+        };
+        /** SocialLedgerExportIn */
+        SocialLedgerExportIn: {
+            /** Entity Id */
+            entity_id?: number | null;
+            /** Fee Month */
+            fee_month: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+        };
+        /** SocialMonthlySummaryOut */
+        SocialMonthlySummaryOut: {
+            /** Company Total */
+            company_total: string;
+            /** Detail Row Count */
+            detail_row_count: number;
+            /** Employee No */
+            employee_no: string;
+            /** Fee Month */
+            fee_month: string;
+            /** Has Backpay */
+            has_backpay: boolean;
+            /** Id */
+            id: number;
+            /** Id Number Masked */
+            id_number_masked: string;
+            /** Is Company Borne Overdue */
+            is_company_borne_overdue: boolean;
+            /** Payroll Entity Id */
+            payroll_entity_id: number;
+            /** Payroll Entity Name */
+            payroll_entity_name: string;
+            /** Person Id */
+            person_id?: number | null;
+            /** Person Name */
+            person_name: string;
+            /** Personal Medical */
+            personal_medical: string;
+            /** Personal Pension */
+            personal_pension: string;
+            /** Personal Total */
+            personal_total: string;
+            /** Personal Unemployment */
+            personal_unemployment: string;
+            /** Reconciliation Status */
+            reconciliation_status: string;
+            /** Reconciliation Status Label */
+            reconciliation_status_label: string;
+            /** Updated At */
+            updated_at: string;
+        };
+        /** SocialOverdueCompanyExpenseOut */
+        SocialOverdueCompanyExpenseOut: {
+            /** Company Amount */
+            company_amount: string;
+            /** Employee No */
+            employee_no: string;
+            /** Fee Month */
+            fee_month: string;
+            /** Id */
+            id: number;
+            /** Payroll Entity Id */
+            payroll_entity_id: number;
+            /** Payroll Entity Name */
+            payroll_entity_name: string;
+            /** Person Id */
+            person_id: number;
+            /** Person Name */
+            person_name: string;
+            /** Personal Amount */
+            personal_amount: string;
+            /** Reason Note */
+            reason_note: string;
+            /** Resignation Last Working Date */
+            resignation_last_working_date?: string | null;
+            /** Source Type */
+            source_type: string;
+            /** Source Type Label */
+            source_type_label: string;
+            /** Total Amount */
+            total_amount: string;
+            /** Updated At */
+            updated_at: string;
+        };
+        /** SocialOverviewQuery */
+        SocialOverviewQuery: {
+            /** Entity Id */
+            entity_id?: number | null;
+            /** Month */
+            month?: string | null;
+        };
+        /** SocialPaymentsLedgerOut */
+        SocialPaymentsLedgerOut: {
+            /** Alert Counts By Kind */
+            alert_counts_by_kind: {
+                [key: string]: number;
+            };
+            /** Alerts */
+            alerts: components["schemas"]["SocialReconciliationAlertOut"][];
+            /** Batches */
+            batches: components["schemas"]["SocialImportBatchOut"][];
+            /** Company Total */
+            company_total: string;
+            /** Detail Grand Total */
+            detail_grand_total: string;
+            /** Entity Id */
+            entity_id?: number | null;
+            /** Fee Month */
+            fee_month: string;
+            /** Open Alert Count */
+            open_alert_count: number;
+            /** Overdue Expense Count */
+            overdue_expense_count: number;
+            /** Overdue Expense Total */
+            overdue_expense_total: string;
+            /** Overdue Expenses */
+            overdue_expenses: components["schemas"]["SocialOverdueCompanyExpenseOut"][];
+            /** Personal Medical Total */
+            personal_medical_total: string;
+            /** Personal Pension Total */
+            personal_pension_total: string;
+            /** Personal Total */
+            personal_total: string;
+            /** Personal Unemployment Total */
+            personal_unemployment_total: string;
+            /** Summaries */
+            summaries: components["schemas"]["SocialMonthlySummaryOut"][];
+            /** Summary Count */
+            summary_count: number;
+            /** Tax Receipt Count */
+            tax_receipt_count: number;
+            /** Tax Receipt Diff */
+            tax_receipt_diff: string;
+            /** Tax Receipt Total */
+            tax_receipt_total: string;
+            /** Tax Receipts */
+            tax_receipts: components["schemas"]["SocialTaxReceiptOut"][];
+        };
+        /** SocialPaymentsLedgerQuery */
+        SocialPaymentsLedgerQuery: {
+            /** Alert Kind */
+            alert_kind?: string | null;
+            /** Entity Id */
+            entity_id?: number | null;
+            /** Fee Month */
+            fee_month: string;
+        };
+        /** SocialPersonOptionsQuery */
+        SocialPersonOptionsQuery: {
+            /**
+             * Limit
+             * @default 50
+             */
+            limit: number;
+            /** Search */
+            search?: string | null;
+        };
+        /** SocialProfilesQuery */
+        SocialProfilesQuery: {
+            /** City */
+            city?: string | null;
+            /** Entity Id */
+            entity_id?: number | null;
+            /** Search */
+            search?: string | null;
+            /** Status */
+            status?: string | null;
+        };
+        /** SocialReconcileIn */
+        SocialReconcileIn: {
+            /** Entity Id */
+            entity_id?: number | null;
+            /** Fee Month */
+            fee_month: string;
+        };
+        /** SocialReconcileOut */
+        SocialReconcileOut: {
+            /** Entity Ids */
+            entity_ids: number[];
+            /** Fee Month */
+            fee_month: string;
+            /** Open Alert Count */
+            open_alert_count: number;
+            /** Overdue Expense Count */
+            overdue_expense_count: number;
+            /** Summary Count */
+            summary_count: number;
+        };
+        /** SocialReconciliationAlertOut */
+        SocialReconciliationAlertOut: {
+            /** Alert Kind */
+            alert_kind: string;
+            /** Alert Kind Label */
+            alert_kind_label: string;
+            /** Detail Json */
+            detail_json: {
+                [key: string]: unknown;
+            };
+            /** Employee No */
+            employee_no: string;
+            /** Fee Month */
+            fee_month: string;
+            /** Id */
+            id: number;
+            /** Id Number Masked */
+            id_number_masked: string;
+            /** Is Resolved */
+            is_resolved: boolean;
+            /** Payroll Entity Id */
+            payroll_entity_id: number;
+            /** Payroll Entity Name */
+            payroll_entity_name: string;
+            /** Person Id */
+            person_id?: number | null;
+            /** Person Name */
+            person_name: string;
+            /** Resolve Note */
+            resolve_note: string;
+            /** Resolved At */
+            resolved_at?: string | null;
+            /** Resolved By Name */
+            resolved_by_name: string;
+            /** Summary */
+            summary: string;
+            /** Updated At */
+            updated_at: string;
+        };
+        /** SocialSecurityCapabilitiesOut */
+        SocialSecurityCapabilitiesOut: {
+            /** Can Export Sensitive */
+            can_export_sensitive: boolean;
+            /** Can Manage */
+            can_manage: boolean;
+            /** Can View */
+            can_view: boolean;
+        };
+        /** SocialSecurityOverviewOut */
+        SocialSecurityOverviewOut: {
+            /** Backpay Row Count */
+            backpay_row_count: number;
+            /**
+             * Calendar Error
+             * @default
+             */
+            calendar_error: string;
+            /** Calendar Ready */
+            calendar_ready: boolean;
+            capabilities: components["schemas"]["SocialSecurityCapabilitiesOut"];
+            /** Company Total */
+            company_total: string;
+            /** Completed Task Count */
+            completed_task_count: number;
+            /** Deferred Count */
+            deferred_count: number;
+            /** Detail Total */
+            detail_total: string;
+            /** Entities */
+            entities: components["schemas"]["SocialEntityOptionOut"][];
+            /** Entity Id */
+            entity_id?: number | null;
+            /** Exception Count */
+            exception_count: number;
+            /** Failed Task Count */
+            failed_task_count: number;
+            /** First Half Pending Count */
+            first_half_pending_count: number;
+            /** Insured Count */
+            insured_count: number;
+            /** Month */
+            month: string;
+            /** Open Alert Count */
+            open_alert_count: number;
+            /** Overdue Company Expense Count */
+            overdue_company_expense_count: number;
+            /** Overdue Company Expense Total */
+            overdue_company_expense_total: string;
+            /** Pending Add Count */
+            pending_add_count: number;
+            /** Pending Remove Count */
+            pending_remove_count: number;
+            /** Personal Total */
+            personal_total: string;
+            /** Remove Pending Count */
+            remove_pending_count: number;
+            /** Second Half Pending Count */
+            second_half_pending_count: number;
+            /** Stop Reminder Due Count */
+            stop_reminder_due_count: number;
+            /** Stop Reminder Working Day */
+            stop_reminder_working_day?: string | null;
+            /** Stopped Count */
+            stopped_count: number;
+            /** Summary Person Count */
+            summary_person_count: number;
+            /** Tax Receipt Count */
+            tax_receipt_count: number;
+            /** Tax Receipt Diff */
+            tax_receipt_diff: string;
+            /** Tax Receipt Total */
+            tax_receipt_total: string;
+            /** Total Profiles */
+            total_profiles: number;
+        };
+        /** SocialSecurityPersonOptionOut */
+        SocialSecurityPersonOptionOut: {
+            /** Default Entity Id */
+            default_entity_id?: number | null;
+            /** Default Entity Name */
+            default_entity_name: string;
+            /** Employee No */
+            employee_no: string;
+            /** Employment Status */
+            employment_status: string;
+            /** Employment Type */
+            employment_type: string;
+            /** Has Social Profile */
+            has_social_profile: boolean;
+            /** Hire Date */
+            hire_date?: string | null;
+            /** Person Id */
+            person_id: number;
+            /** Person Name */
+            person_name: string;
+        };
+        /** SocialSecurityPersonOptionsOut */
+        SocialSecurityPersonOptionsOut: {
+            /** Items */
+            items: components["schemas"]["SocialSecurityPersonOptionOut"][];
+        };
+        /** SocialSecurityProfileListOut */
+        SocialSecurityProfileListOut: {
+            /** Items */
+            items: components["schemas"]["SocialSecurityProfileOut"][];
+            /** Total */
+            total: number;
+        };
+        /** SocialSecurityProfileOut */
+        SocialSecurityProfileOut: {
+            /** Agency */
+            agency: string;
+            /** Base Histories */
+            base_histories: components["schemas"]["SocialBaseHistoryOut"][];
+            /** City */
+            city: string;
+            /** Contribution Base */
+            contribution_base: string;
+            /** Defer Or Proxy Note */
+            defer_or_proxy_note: string;
+            /** Employee No */
+            employee_no: string;
+            /** Employment Status */
+            employment_status: string;
+            /** Employment Type */
+            employment_type: string;
+            /** Hire Date */
+            hire_date?: string | null;
+            /** Id */
+            id: number;
+            /** Id Number Masked */
+            id_number_masked: string;
+            /** Last Working Date */
+            last_working_date?: string | null;
+            /** Manual Enrolled */
+            manual_enrolled: boolean;
+            /** Payroll Entity Id */
+            payroll_entity_id: number;
+            /** Payroll Entity Name */
+            payroll_entity_name: string;
+            /** Person Id */
+            person_id: number;
+            /** Person Name */
+            person_name: string;
+            /** Start Month */
+            start_month?: string | null;
+            /** Status */
+            status: string;
+            /** Status Label */
+            status_label: string;
+            /** Stop Month */
+            stop_month?: string | null;
+            /** Updated At */
+            updated_at: string;
+            /** Updated By Name */
+            updated_by_name: string;
+            /** Version */
+            version: number;
+        };
+        /** SocialSecurityProfileUpsertIn */
+        SocialSecurityProfileUpsertIn: {
+            /**
+             * Agency
+             * @default
+             */
+            agency: string;
+            /**
+             * Base Change Reason
+             * @default
+             */
+            base_change_reason: string;
+            /** Base Effective Month */
+            base_effective_month?: string | null;
+            /** City */
+            city: string;
+            /**
+             * Contribution Base
+             * @default 0.00
+             */
+            contribution_base: number | string;
+            /**
+             * Defer Or Proxy Note
+             * @default
+             */
+            defer_or_proxy_note: string;
+            /**
+             * Manual Enrolled
+             * @default false
+             */
+            manual_enrolled: boolean;
+            /** Payroll Entity Id */
+            payroll_entity_id: number;
+            /** Person Id */
+            person_id: number;
+            /** Start Month */
+            start_month?: string | null;
+            /** Status */
+            status?: string | null;
+            /** Stop Month */
+            stop_month?: string | null;
+            /** Version */
+            version?: number | null;
+        };
+        /** SocialStopReminderQuery */
+        SocialStopReminderQuery: {
+            /** Month */
+            month: string;
+        };
+        /** SocialTaskExportIn */
+        SocialTaskExportIn: {
+            /** Batch Round */
+            batch_round?: string | null;
+            /** Entity Id */
+            entity_id?: number | null;
+            /**
+             * Include Plaintext Id
+             * @default false
+             */
+            include_plaintext_id: boolean;
+            /** Month */
+            month: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /** Task Type */
+            task_type?: string | null;
+        };
+        /** SocialTaskFailIn */
+        SocialTaskFailIn: {
+            /** Failure Reason */
+            failure_reason: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Version */
+            version: number;
+        };
+        /** SocialTaskSubmitIn */
+        SocialTaskSubmitIn: {
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Version */
+            version: number;
+        };
+        /** SocialTasksMergeNextMonthIn */
+        SocialTasksMergeNextMonthIn: {
+            /** Month */
+            month: string;
+            /** Task Ids */
+            task_ids?: number[];
+        };
+        /** SocialTasksMergeNextMonthOut */
+        SocialTasksMergeNextMonthOut: {
+            /** Merged Count */
+            merged_count: number;
+            /** Merged Task Ids */
+            merged_task_ids: number[];
+            /** Skipped Count */
+            skipped_count: number;
+            /** Source Month */
+            source_month: string;
+            /** Target Month */
+            target_month: string;
+        };
+        /** SocialTasksQuery */
+        SocialTasksQuery: {
+            /** Batch Round */
+            batch_round?: string | null;
+            /** Entity Id */
+            entity_id?: number | null;
+            /** Month */
+            month: string;
+            /** Status */
+            status?: string | null;
+            /** Task Type */
+            task_type?: string | null;
+        };
+        /** SocialTasksSyncIn */
+        SocialTasksSyncIn: {
+            /** Entity Id */
+            entity_id?: number | null;
+            /** Month */
+            month: string;
+        };
+        /** SocialTasksSyncOut */
+        SocialTasksSyncOut: {
+            /** Created Count */
+            created_count: number;
+            /** Entity Transfer Created */
+            entity_transfer_created: number;
+            /** Existing Count */
+            existing_count: number;
+            /** First Half Created */
+            first_half_created: number;
+            /** Month */
+            month: string;
+            /** Remove Created */
+            remove_created: number;
+            /** Second Half Created */
+            second_half_created: number;
+        };
+        /** SocialTaxReceiptOut */
+        SocialTaxReceiptOut: {
+            /** Agency */
+            agency: string;
+            /** Batch Id */
+            batch_id: number;
+            /** Entry Date */
+            entry_date?: string | null;
+            /** Fee Month */
+            fee_month: string;
+            /** Id */
+            id: number;
+            /** Invoice Date */
+            invoice_date?: string | null;
+            /** Levy Item */
+            levy_item: string;
+            /** Levy Project */
+            levy_project: string;
+            /** Paid Amount */
+            paid_amount: string;
+            /** Payment Date */
+            payment_date?: string | null;
+            /** Payroll Entity Id */
+            payroll_entity_id: number;
+            /** Payroll Entity Name */
+            payroll_entity_name: string;
+            /** Period End */
+            period_end: string;
+            /** Period Start */
+            period_start: string;
+            /** Source Filename */
+            source_filename: string;
+            /** Tax Receipt No */
+            tax_receipt_no: string;
+        };
         /** SpecialSubsidyListOut */
         SpecialSubsidyListOut: {
             /** Active Amount */
@@ -41157,6 +43220,64 @@ export interface components {
             personal_fund: string | null;
             /** Tax */
             tax: string | null;
+        };
+        /** StopReminderItemOut */
+        StopReminderItemOut: {
+            /** Employee No */
+            employee_no: string;
+            /** Has Remove Task */
+            has_remove_task: boolean;
+            /** Last Working Date */
+            last_working_date: string;
+            /** Payroll Entity Id */
+            payroll_entity_id?: number | null;
+            /** Payroll Entity Name */
+            payroll_entity_name: string;
+            /** Person Id */
+            person_id: number;
+            /** Person Name */
+            person_name: string;
+            /** Profile Status */
+            profile_status: string;
+            /** Profile Status Label */
+            profile_status_label: string;
+            /** Remove Task Status */
+            remove_task_status: string;
+            /** Remove Task Status Label */
+            remove_task_status_label: string;
+        };
+        /** StopReminderOverviewOut */
+        StopReminderOverviewOut: {
+            /** Is Due Or Past */
+            is_due_or_past: boolean;
+            /** Items */
+            items: components["schemas"]["StopReminderItemOut"][];
+            /** Month */
+            month: string;
+            /** Month Working Days */
+            month_working_days: number;
+            /** Pending Count */
+            pending_count: number;
+            /** Third Last Working Day */
+            third_last_working_day: string;
+        };
+        /** StopReminderPushIn */
+        StopReminderPushIn: {
+            /** Month */
+            month: string;
+        };
+        /** StopReminderPushOut */
+        StopReminderPushOut: {
+            /** Month */
+            month: string;
+            /** Notice Ids */
+            notice_ids: number[];
+            /** Pending Count */
+            pending_count: number;
+            /** Recipient Count */
+            recipient_count: number;
+            /** Third Last Working Day */
+            third_last_working_day: string;
         };
         /** StructureDeleteInput */
         StructureDeleteInput: {
@@ -95209,6 +97330,1067 @@ export interface operations {
             };
         };
     };
+    modules_payroll_api_payroll_commissions_batches: {
+        parameters: {
+            query?: {
+                month?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionBatchesListOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_commissions_calculate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommissionCalculateIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionCalculateOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_commissions_export_final: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommissionExportIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionCsvExportOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_commissions_export_positive_manager_pool: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommissionExportIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionCsvExportOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_commissions_acknowledge_loss: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                row_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommissionLossAlertAckIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionImportRowOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_commissions_row_remarks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                row_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommissionImportRowRemarksIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionImportRowOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_commissions_import_confirm: {
+        parameters: {
+            query: {
+                month: string;
+                note?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * File
+                     * Format: binary
+                     */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionImportConfirmOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_commissions_import_preview: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * File
+                     * Format: binary
+                     */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionImportPreviewOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_commissions_overview: {
+        parameters: {
+            query?: {
+                month?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionOverviewOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_commissions_pm_losses: {
+        parameters: {
+            query?: {
+                month?: string | null;
+                search?: string;
+                only_unsettled?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PmLossListOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_commissions_pm_loss_opening_import: {
+        parameters: {
+            query: {
+                month: string;
+                note?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * File
+                     * Format: binary
+                     */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PmLossOpeningImportOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_commissions_pm_loss_person_options: {
+        parameters: {
+            query?: {
+                month?: string | null;
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PmLossPersonOptionsOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_commissions_pm_loss_save: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PmLossEntrySaveIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PmLossEntryOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_commissions_positive_manager_pool: {
+        parameters: {
+            query?: {
+                month?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PositiveManagerPoolOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_commissions_results: {
+        parameters: {
+            query?: {
+                month?: string | null;
+                batch_id?: number | null;
+                person_category?: string;
+                hit_source?: string;
+                search?: string;
+                only_loss_alerts?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionResultsListOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_payroll_commissions_api_profit_commission_month: {
         parameters: {
             query?: {
@@ -101173,6 +104355,1571 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PayrollSensitiveAuditLogPageOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_social_security_alerts_push: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SocialAlertsPushIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialAlertsPushOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_social_security_alert_resolve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                alert_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SocialAlertResolveIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialReconciliationAlertOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_social_security_ledger_export: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SocialLedgerExportIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialCsvExportOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_social_security_overdue_export: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SocialLedgerExportIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialCsvExportOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_social_security_overview: {
+        parameters: {
+            query?: {
+                month?: string | null;
+                entity_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialSecurityOverviewOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_social_security_payments_confirm: {
+        parameters: {
+            query: {
+                payroll_entity_id: number;
+                default_month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * File Overrides Json
+                     * @default
+                     */
+                    file_overrides_json?: string;
+                    /** Files */
+                    files: string[];
+                    /**
+                     * Note
+                     * @default
+                     */
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialImportConfirmOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_social_security_payments_ledger: {
+        parameters: {
+            query: {
+                fee_month: string;
+                entity_id?: number | null;
+                alert_kind?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialPaymentsLedgerOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_social_security_payments_preview: {
+        parameters: {
+            query: {
+                payroll_entity_id: number;
+                default_month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * File Overrides Json
+                     * @default
+                     */
+                    file_overrides_json?: string;
+                    /** Files */
+                    files: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialImportPreviewOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_social_security_payments_reconcile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SocialReconcileIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialReconcileOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_social_security_person_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonSocialSecuritySummaryOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_social_security_profiles: {
+        parameters: {
+            query?: {
+                entity_id?: number | null;
+                city?: string | null;
+                status?: string | null;
+                search?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialSecurityProfileListOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_social_security_person_options: {
+        parameters: {
+            query?: {
+                search?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialSecurityPersonOptionsOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_social_security_profile_save: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SocialSecurityProfileUpsertIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialSecurityProfileOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_social_security_stop_reminders: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StopReminderOverviewOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_social_security_stop_reminders_push: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StopReminderPushIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StopReminderPushOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_social_security_tasks: {
+        parameters: {
+            query: {
+                month: string;
+                entity_id?: number | null;
+                batch_round?: string | null;
+                task_type?: string | null;
+                status?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialChangeTaskListOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_social_security_tasks_export: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SocialTaskExportIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialCsvExportOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_social_security_tasks_merge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SocialTasksMergeNextMonthIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialTasksMergeNextMonthOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_social_security_tasks_sync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SocialTasksSyncIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialTasksSyncOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_social_security_task_complete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Effective Month */
+                    effective_month?: string | null;
+                    /**
+                     * Note
+                     * @default
+                     */
+                    note?: string;
+                    /**
+                     * Receipt
+                     * Format: binary
+                     */
+                    receipt: string;
+                    /** Version */
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialChangeTaskOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_social_security_task_fail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SocialTaskFailIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialChangeTaskOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_payroll_social_security_task_submit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SocialTaskSubmitIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialChangeTaskOut"];
                 };
             };
             /** @description Unauthorized */

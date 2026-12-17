@@ -324,7 +324,7 @@ MENU_PAGES = (
     MenuPage(
         "profit_commissions",
         ("薪资管理", "项目利润提成"),
-        "/payroll/commissions",
+        "/payroll/profit-commissions",
         entry=(("payroll.view_profit_commissions",),),
     ),
     MenuPage(
@@ -354,6 +354,18 @@ MENU_PAGES = (
         ("薪资管理", "补贴与稳岗台账"),
         "/payroll/subsidies",
         entry=(("payroll.view_subsidy_ledgers",),),
+    ),
+    MenuPage(
+        "payroll_commissions",
+        ("薪资管理", "提成与PM保底台账"),
+        "/payroll/commissions",
+        entry=(("payroll.view_commission_ledgers",),),
+    ),
+    MenuPage(
+        "payroll_social_security",
+        ("薪资管理", "社保（五险）台账"),
+        "/payroll/social-security",
+        entry=(("payroll.view_social_security",),),
     ),
     MenuPage(
         "finance_module",
@@ -475,6 +487,8 @@ OBJECT_PLACEMENTS = {
     "monthly_salary_trial": Placement("monthly_salary_trial"),
     "attendance_fusion": Placement("payroll_attendance_fusion"),
     "subsidy_ledger": Placement("payroll_subsidies"),
+    "commission_ledger": Placement("payroll_commissions"),
+    "social_security": Placement("payroll_social_security", also=("people",)),
     "project": Placement("projects"),
     "project_approval": Placement("project_settings", "项目审批"),
     "project_company": Placement("projects", f"{PROJECT_DETAIL} · 基础资料"),

@@ -23,7 +23,7 @@ import { PersonContractsPanel } from './PersonContractsPanel';
 import { PersonDossierPanel } from './PersonDossierPanel';
 import { PersonBankPanel, PersonBenefitsPanel } from './PersonBenefitsPanel';
 import { CoveragePersonPanel } from '../payroll/coverage/CoveragePersonPanel';
-import { canChangePayrollBankCard, canViewSalaryProfiles } from '../payroll/access';
+import { canChangePayrollBankCard, canViewSalaryProfiles, canViewSocialSecurity } from '../payroll/access';
 import { PersonProjectsPanel } from './PersonProjectsPanel';
 import { PersonAttendancePanel, PersonFeishuSourcePanel, PersonRecruitmentPanel } from './PersonSourcePanels';
 import { HistoricalAssignments } from './HistoricalAssignments';
@@ -101,6 +101,7 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
   const readApprovalRecords = canReadApprovals(capabilities);
   const canChangePayrollCard = canChangePayrollBankCard(capabilities);
   const canViewPayrollProfile = canViewSalaryProfiles(capabilities);
+  const canViewSocial = canViewSocialSecurity(capabilities);
   const [viewState, setViewState] = usePersistedEntityState<PersonDetailViewState>(
     'detail.person',
     id,
@@ -135,7 +136,7 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
         onCardSwitched={state.reload}
       />,
     }] : []),
-    ...(row && (row.benefits?.benefits != null || canViewPayrollProfile || capabilities.operations?.['payroll.view_housing_fund']) ? [{
+    ...(row && (row.benefits?.benefits != null || canViewPayrollProfile || canViewSocial || capabilities.operations?.['payroll.view_housing_fund']) ? [{
       key: 'benefits',
       label: '薪资与保障',
       children: <><PersonBenefitsPanel
@@ -143,6 +144,7 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
         source={source}
         personId={id}
         canViewPayrollProfile={canViewPayrollProfile}
+        canViewSocialSecurity={canViewSocial}
         navigate={navigate}
       />{capabilities.operations?.['payroll.view_housing_fund'] === true && <CoveragePersonPanel key={id} personId={id} />}</>,
     }] : []),

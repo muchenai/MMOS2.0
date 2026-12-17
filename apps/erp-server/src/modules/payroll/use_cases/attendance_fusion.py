@@ -2049,7 +2049,18 @@ def seal_attendance_cycle(
             f"存在 {unreviewed_dups} 组跨 PM 同人同项目疑似重复出勤尚未完成人工核对，无法封口",
         )
 
+    if cycle.fusion_generated_at is None or cycle.fusion_row_count <= 0:
+        raise HttpError(
+            409,
+            "当前月份尚未生成双线融合底表（融合人数为 0），请先点击「生成融合底表」核对后再封口",
+        )
+
     count, required_days, missing_days = _materialize_fusion_rows(cycle)
+    if count <= 0:
+        raise HttpError(
+            409,
+            "当前月份双线融合底表人数为 0，无法执行封口；请先确认当月考勤数据并重新生成融合底表",
+        )
     cycle.status = PayrollAttendanceCycle.Status.SEALED
     cycle.sealed_at = timezone.now()
     cycle.sealed_by = user
@@ -2310,9 +2321,9 @@ def export_attendance_fusion_csv(actor, *, month: str | date, reason: str = "") 
     """§6.5 一键导出「双线融合标准考勤底表」CSV（含 SHA256 审计，财务与人事均可只读导出）。"""
     user = require_payroll_permission(actor, PERM_VIEW_ATTENDANCE_FUSION)
     month_start = parse_month_start(month)
-    cycle = get_object_or_404(PayrollAttendanceCycle, month=month_start)
-    rows = list(cycle.fusion_rows.all().order_by("employee_no", "person_id"))
-    if not rows:
+    cycle = PayrollAttendanceCycle.objects.filter(month=month_start).first()
+    rows = list(cycle.fusion_rows.all().order_by("employee_no", "person_id")) if cycle else []
+    if cycle is None or not rows:
         raise HttpError(409, "当前月份尚未生成双线融合底表，请先执行双线融合或封口")
 
     line_zh = {

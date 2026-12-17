@@ -31,6 +31,7 @@ def _other_sources(actor, *, unread_only=False):
     from modules.hr.services import training_reminder_notifications
     from modules.payroll.services import (
         payroll_attendance_notifications,
+        payroll_social_security_notifications,
         payroll_subsidy_notifications,
     )
 
@@ -47,12 +48,16 @@ def _other_sources(actor, *, unread_only=False):
     payroll_subsidy_notices = payroll_subsidy_notifications(
         actor, unread_only=unread_only
     ).annotate(is_read=Case(When(read_at__isnull=False, then=Value(True)), default=Value(False)))
+    payroll_social_notices = payroll_social_security_notifications(
+        actor, unread_only=unread_only
+    ).annotate(is_read=Case(When(read_at__isnull=False, then=Value(True)), default=Value(False)))
     return {
         "project": projects,
         "schedule": schedules,
         "training": training_reminder_notifications(actor),
         "payroll": payroll_notices,
         "payroll_subsidy": payroll_subsidy_notices,
+        "payroll_social_security": payroll_social_notices,
     }
 
 
@@ -133,7 +138,7 @@ def _filter(source, rows, status, category):
         if source != "reminder":
             mapped_cat = (
                 "operating"
-                if source in {"payroll", "payroll_subsidy"}
+                if source in {"payroll", "payroll_subsidy", "payroll_social_security"}
                 else ("project" if source in {"schedule", "training"} else source)
             )
             if mapped_cat != category:
@@ -226,6 +231,14 @@ def _item(source, row, actor, costs, output_auth, *, schedule_titles=None):
         title = row.title
         reason = row.reason
         kind = "payroll_subsidy_push"
+        target = row.target_url
+        first = last = row.created_at
+        resolved, severity = None, row.severity or "warning"
+    elif source == "payroll_social_security":
+        category, project = "operating", None
+        title = row.title
+        reason = row.reason
+        kind = "payroll_social_security_push"
         target = row.target_url
         first = last = row.created_at
         resolved, severity = None, row.severity or "warning"
@@ -382,6 +395,10 @@ def notification_center_read(actor, notification_id):
         from modules.payroll.services import read_payroll_subsidy_notifications
 
         read_payroll_subsidy_notifications(actor, [pk])
+    elif source == "payroll_social_security":
+        from modules.payroll.services import read_payroll_social_security_notifications
+
+        read_payroll_social_security_notifications(actor, [pk])
     elif source == "project":
         ProjectNotificationRead.objects.get_or_create(notification=row, user=actor)
     elif source == "schedule":
@@ -403,6 +420,7 @@ def notification_center_read_all(actor, *, category="all"):
     from modules.hr.services import read_training_notifications
     from modules.payroll.services import (
         read_payroll_attendance_notifications,
+        read_payroll_social_security_notifications,
         read_payroll_subsidy_notifications,
     )
 
@@ -422,6 +440,7 @@ def notification_center_read_all(actor, *, category="all"):
     if category in {"all", "operating"}:
         read_payroll_attendance_notifications(actor)
         read_payroll_subsidy_notifications(actor)
+        read_payroll_social_security_notifications(actor)
     reminders = _filter("reminder", sources["reminder"], "all", category)
     ReminderRead.objects.bulk_create(
         [

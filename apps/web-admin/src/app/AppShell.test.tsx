@@ -252,4 +252,31 @@ describe("AppShell", () => {
     rerender(<AppShell {...props} routePath="/trials/13">内容</AppShell>);
     expect(within(desktop).getByText("项目管理").closest("li")).toHaveClass("ant-menu-submenu-open");
   });
+
+  it("renders topbar actions and user profile in separate flex groups with a divider", () => {
+    const props = {
+      title: "MMOS",
+      displayName: "程德超",
+      items: [],
+      activeKey: "/",
+      onNavigate: vi.fn(),
+      onLogout: vi.fn(),
+    };
+    const { container, rerender } = render(<AppShell {...props}>内容</AppShell>);
+    expect(container.querySelector(".erp-topbar-start")).not.toBeNull();
+    expect(container.querySelector(".erp-topbar-end")).not.toBeNull();
+    expect(container.querySelector(".erp-topbar-actions")).toBeNull();
+    expect(container.querySelector(".erp-topbar-divider")).toBeNull();
+    expect(within(container.querySelector(".erp-topbar-end") as HTMLElement).getByRole("button", { name: "程德超的个人菜单" })).toBeInTheDocument();
+
+    rerender(
+      <AppShell {...props} headerActions={<button type="button">待办</button>}>
+        内容
+      </AppShell>,
+    );
+    const actions = container.querySelector(".erp-topbar-actions") as HTMLElement;
+    expect(actions).not.toBeNull();
+    expect(within(actions).getByRole("button", { name: "待办" })).toBeInTheDocument();
+    expect(container.querySelector(".erp-topbar-divider")).toHaveAttribute("aria-hidden", "true");
+  });
 });

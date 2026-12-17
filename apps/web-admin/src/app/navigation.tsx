@@ -2,7 +2,7 @@ import { canViewSettlements } from "../features/part-time-settlements/access";
 import { projectPaymentPath } from "../features/part-time-settlements/paths";
 import { financeAllowed } from "../shared/finance/fieldAccess";
 import type { NavigationItem } from "@mmos/ui";
-import { ApartmentOutlined, AuditOutlined, BankOutlined, CalendarOutlined, CheckSquareOutlined, FileDoneOutlined, FileTextOutlined, FolderOpenOutlined, GiftOutlined, HomeOutlined, SafetyOutlined, SettingOutlined, SyncOutlined, TeamOutlined, UserOutlined, WalletOutlined } from "@ant-design/icons";
+import { ApartmentOutlined, AuditOutlined, BankOutlined, CalendarOutlined, CheckSquareOutlined, DollarOutlined, FileDoneOutlined, FileTextOutlined, FolderOpenOutlined, GiftOutlined, HomeOutlined, SafetyOutlined, SettingOutlined, SyncOutlined, TeamOutlined, UserOutlined, WalletOutlined } from "@ant-design/icons";
 import type { Capabilities } from "../features/projects/api";
 import { canViewCustomerSummary, canViewRequirements, hasBusinessAccess } from "../features/projects/permissions";
 import { activeNavigationKey } from "./router";
@@ -16,9 +16,11 @@ import { canViewOutputPersonTypes } from '../features/output-person-types/access
 import { canOpenIncentiveSettings } from '../features/project-incentives/access';
 import {
   canViewAttendanceFusion,
+  canViewCommissionLedgers,
   canViewMonthlyTrial,
   canViewPayrollEntities,
   canViewSalaryProfiles,
+  canViewSocialSecurity,
   canViewSubsidyLedgers,
 } from '../features/payroll/access';
 
@@ -115,11 +117,13 @@ export function buildNavigation({
   if (canViewMonthlyTrial(capabilities)) payrollItems.push({ key: '/payroll/monthly-trial', label: '月薪试算' });
   if (canViewMonthlyTrial(capabilities)) payrollItems.push({ key: '/payroll/closing', label: '月薪归档' });
   if (can('payroll.view_funding_estimates') || can('payroll.export_salary_approval_attachment')) payrollItems.push({ key: '/payroll/funding', label: '备资预估' });
-  if (can('payroll.view_profit_commissions')) payrollItems.push({ key: '/payroll/commissions', label: '项目利润提成' });
+  if (can('payroll.view_profit_commissions')) payrollItems.push({ key: '/payroll/profit-commissions', label: '项目利润提成' });
   if (can('payroll.view_housing_fund') || can('payroll.view_intern_liability')) payrollItems.push({ key: '/payroll/coverage', label: '公积金与责任险' });
   if (can('payroll.view_payslips') || can('payroll.view_payslip_summary') || can('payroll.export_salary_settlement')) payrollItems.push({ key: '/payroll/payslips', label: '每月工资条' });
   if (canViewSubsidyLedgers(capabilities)) payrollItems.push({ key: '/payroll/subsidies', label: '补贴与稳岗台账' });
   if (canViewAttendanceFusion(capabilities)) payrollItems.push({ key: '/payroll/attendance-fusion', label: '双线考勤预检与融合' });
+  if (canViewSocialSecurity(capabilities)) payrollItems.push({ key: '/payroll/social-security', label: '社保（五险）台账' });
+  if (canViewCommissionLedgers(capabilities)) payrollItems.push({ key: '/payroll/commissions', label: '提成与PM保底台账' });
   if (can("organization.view_departments") || can("organization.view_positions") || can("organization.view_work_locations")) organizationItems.push({ key: "/organization", label: "组织与职位维护" });
   if (can("organization.manage_operating_calendar")) organizationItems.push({ key: "/company-calendar", label: "公司工作日历" });
   if (can('integration.view_sync') || can('integration.configure_hr_approvals')) hrItems.push({ key: "/directory-sync", label: "飞书同步中心" });
@@ -171,6 +175,9 @@ const navigationIcons = {
   "/payroll/monthly-trial": WalletOutlined,
   "/payroll/subsidies": GiftOutlined,
   "/payroll/attendance-fusion": CalendarOutlined,
+  "/payroll/social-security": SafetyOutlined,
+  "/payroll/commissions": DollarOutlined,
+  "/payroll/profit-commissions": DollarOutlined,
   "/projects": FolderOpenOutlined,
   "/applications": FileDoneOutlined,
   "/trials": CheckSquareOutlined,

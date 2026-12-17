@@ -502,7 +502,7 @@ requires-dist = [
     { name = "psycopg", extras = ["binary", "pool"], specifier = ">=3.2,<4" },
     { name = "pypdf", specifier = ">=6,<7" },
     { name = "tos", specifier = ">=2.9.2,<3" },
-    { name = "xlrd", specifier = "==2.0.2" },
+    { name = "xlrd", specifier = ">=2.0.2" },
 ]
 
 [package.metadata.requires-dev]

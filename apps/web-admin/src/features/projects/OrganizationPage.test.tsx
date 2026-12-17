@@ -191,7 +191,7 @@ it("filters positions by department and status and resets cleanly", async () => 
   expect(screen.getByText("大客户销售")).toBeInTheDocument();
 });
 
-it("unifies refresh entry across work locations tab, syncs department tree search, and unifies 职位 wording", async () => {
+it("hides redundant page header and refresh button, syncs department tree search, and unifies 职位 wording", async () => {
   get.mockImplementation((path: string) => Promise.resolve(ok(
     path.endsWith("/department-options") ? [{ id: 1, name: "本公司", company_id: 1, kind: "COMPANY", version: 0 }, { id: 2, name: "研发部", company_id: 1, kind: "DEPARTMENT", version: 0 }]
       : path.endsWith("/departments") ? [
@@ -206,6 +206,8 @@ it("unifies refresh entry across work locations tab, syncs department tree searc
   )));
   render(<AppProviders><OrganizationPage capabilities={capabilities} /></AppProviders>);
   expect(await screen.findByRole("cell", { name: "总经办" })).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "组织与职位维护" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "刷新列表" })).not.toBeInTheDocument();
 
   // BUG-ORG-006: searching department filters & expands tree down to matched node
   const treePanel = screen.getByRole("complementary", { name: "部门结构树" });
@@ -226,15 +228,10 @@ it("unifies refresh entry across work locations tab, syncs department tree searc
   expect(screen.queryByRole("button", { name: "删除岗位" })).not.toBeInTheDocument();
   expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(2);
 
-  // BUG-ORG-003 & BUG-ORG-005: 工作地点 has only ONE 刷新列表 button, colored Tag & link actions
+  // 工作地点 tab keeps colored Tag & link actions without any 刷新列表 button
   fireEvent.click(screen.getByRole("tab", { name: "工作地点" }));
   expect(await screen.findByText("金山职场")).toBeInTheDocument();
-  const refreshButtons = screen.getAllByRole("button", { name: "刷新列表" });
-  expect(refreshButtons).toHaveLength(1);
+  expect(screen.queryByRole("button", { name: "刷新列表" })).not.toBeInTheDocument();
   expect(screen.getByText("在用").closest(".ant-tag-green")).not.toBeNull();
   expect(screen.getByRole("button", { name: /^编\s*辑$/ }).closest("button")).toHaveClass("ant-btn-link");
-
-  const locationCallsBefore = get.mock.calls.filter(([path]) => String(path).endsWith("/work-locations")).length;
-  fireEvent.click(refreshButtons[0]);
-  await waitFor(() => expect(get.mock.calls.filter(([path]) => String(path).endsWith("/work-locations")).length).toBe(locationCallsBefore + 1));
 });

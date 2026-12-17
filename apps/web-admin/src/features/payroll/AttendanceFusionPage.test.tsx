@@ -327,4 +327,101 @@ describe('Payroll Phase 1 Loop 3 Frontend', () => {
     expect(screen.getByText('正常打卡')).toBeInTheDocument();
     expect(screen.getByText('免打卡/休息日')).toBeInTheDocument();
   });
+
+  it('disables fusion export when fusion_row_count is 0 and formats functional import created_at in Beijing time', async () => {
+    get.mockImplementation((path: string) => {
+      if (path === '/api/v1/payroll/attendance-fusion/overview') {
+        return Promise.resolve(
+          ok({
+            month: '2026-08',
+            cycle_id: null,
+            status: 'COLLECTING',
+            version: 0,
+            required_work_days: '21.00',
+            calendar_ready: true,
+            calendar_missing_days: [],
+            last_precheck_at: null,
+            blocking_issue_count: 0,
+            warning_issue_count: 0,
+            baseline_frozen_at: null,
+            baseline_mode: '',
+            pending_late_review_count: 0,
+            sealed_at: null,
+            fusion_generated_at: null,
+            fusion_row_count: 0,
+            latest_push: null,
+            latest_functional_import: null,
+            can_manage: true,
+          }),
+        );
+      }
+      if (path === '/api/v1/payroll/attendance-fusion/precheck/issues') {
+        return Promise.resolve(
+          ok({
+            month: '2026-08',
+            cycle_status: 'COLLECTING',
+            run_seq: 0,
+            last_precheck_at: null,
+            blocking_count: 0,
+            warning_count: 0,
+            normal_count: 0,
+            groups: [],
+          }),
+        );
+      }
+      if (path === '/api/v1/payroll/attendance-fusion/baseline/diff') {
+        return Promise.resolve(
+          ok({
+            month: '2026-08',
+            baseline_frozen: false,
+            baseline_frozen_at: null,
+            added_count: 0,
+            modified_count: 0,
+            removed_count: 0,
+            unchanged_count: 0,
+            pending_late_changes: [],
+            items: [],
+          }),
+        );
+      }
+      if (path === '/api/v1/payroll/attendance-fusion/functional/imports') {
+        return Promise.resolve(
+          ok({
+            month: '2026-08',
+            items: [
+              {
+                id: 91,
+                source_kind: 'FEISHU_MANUAL_REREAD',
+                version: 1,
+                filename: 'feishu-reread-2026-08',
+                row_count: 10,
+                matched_count: 10,
+                error_count: 0,
+                actor_name: '薪酬专员',
+                note: '测试重读',
+                created_at: '2026-12-16T08:36:09.883716+00:00',
+                errors: [],
+              },
+            ],
+          }),
+        );
+      }
+      return Promise.resolve(ok({ month: '2026-08', total: 0, items: [] }));
+    });
+
+    render(<AttendanceFusionPage />);
+    await screen.findByText(/尚未执行预检/);
+
+    // 职能线操作时间列应转为北京时间 YYYY-MM-DD HH:mm，不展示 UTC ISO
+    fireEvent.click(screen.getByRole('tab', { name: '职能线考勤与离职补导' }));
+    expect(await screen.findByText('2026-12-16 16:36')).toBeInTheDocument();
+    expect(screen.queryByText(/08:36:09/)).not.toBeInTheDocument();
+
+    // 未生成融合底表时，导出按钮禁用，不触发 404/409 空导出
+    fireEvent.click(screen.getByRole('tab', { name: '双线融合标准底表' }));
+    const exportBtn = await screen.findByRole('button', { name: '导出双线融合标准底表' });
+    expect(exportBtn).toBeDisabled();
+    fireEvent.click(exportBtn);
+    expect(post).not.toHaveBeenCalled();
+  });
 });

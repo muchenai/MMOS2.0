@@ -18,9 +18,11 @@ import { canAccessRecruitment } from "../features/recruitment/access";
 import { canViewFinanceHome } from "../features/finance-home/access";
 import {
   canViewAttendanceFusion,
+  canViewCommissionLedgers,
   canViewMonthlyTrial,
   canViewPayrollEntities,
   canViewSalaryProfiles,
+  canViewSocialSecurity,
   canViewSubsidyLedgers,
 } from "../features/payroll/access";
 import { attendanceBookmarkDestination, isRetiredAttendancePath } from "../features/attendance-month/navigation";
@@ -60,6 +62,8 @@ const PayrollEntitiesPage = lazy(() => import('../features/payroll/PayrollEntiti
 const PayrollProfilesPage = lazy(() => import('../features/payroll/PayrollProfilesPage'));
 const SubsidiesWorkbenchPage = lazy(() => import('../features/payroll/SubsidiesWorkbenchPage'));
 const AttendanceFusionPage = lazy(() => import('../features/payroll/AttendanceFusionPage'));
+const CommissionsWorkbenchPage = lazy(() => import('../features/payroll/CommissionsWorkbenchPage'));
+const SocialSecurityWorkbenchPage = lazy(() => import('../features/payroll/SocialSecurityWorkbenchPage'));
 const PositionCostsPage = lazy(() => import('../features/position-costs/PositionCostsPage'));
 const ProjectGroupSettings = lazy(() => import('../features/project-groups/ProjectGroupSettings'));
 const TodoPage = lazy(() => import("../features/todos/TodoPage"));
@@ -202,13 +206,13 @@ export function AppRoutes({
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
     return canViewSalaryProfiles(capabilities) ? <PayrollProfilesPage key={`payroll-profiles:${user.id}`} /> : <PageState state="forbidden" />;
   }
-  if (['/payroll/closing', '/payroll/funding', '/payroll/commissions', '/payroll/coverage', '/payroll/payslips'].includes(path)) {
+  if (['/payroll/closing', '/payroll/funding', '/payroll/profit-commissions', '/payroll/coverage', '/payroll/payslips'].includes(path)) {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
     const op = (s: string) => capabilities.operations?.[s] === true;
     const pages: Record<string, ReactNode> = {
       '/payroll/closing': canViewMonthlyTrial(capabilities) && <ClosingPage key={user.id} capabilities={capabilities} />,
       '/payroll/funding': (op('payroll.view_funding_estimates') || op('payroll.export_salary_approval_attachment')) && <FundingPage key={user.id} capabilities={capabilities} />,
-      '/payroll/commissions': op('payroll.view_profit_commissions') && <ProfitCommissionsPage key={user.id} capabilities={capabilities} />,
+      '/payroll/profit-commissions': op('payroll.view_profit_commissions') && <ProfitCommissionsPage key={user.id} capabilities={capabilities} />,
       '/payroll/coverage': (op('payroll.view_housing_fund') || op('payroll.view_intern_liability')) && <PayrollCoveragePage key={user.id} capabilities={capabilities} />,
       '/payroll/payslips': (op('payroll.view_payslips') || op('payroll.view_payslip_summary') || op('payroll.export_salary_settlement')) && <PayslipsPage key={user.id} capabilities={capabilities} />,
     };
@@ -230,6 +234,22 @@ export function AppRoutes({
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
     return canViewAttendanceFusion(capabilities) ? (
       <AttendanceFusionPage key={`payroll-attendance-fusion:${user.id}`} navigate={navigate} />
+    ) : (
+      <PageState state="forbidden" />
+    );
+  }
+  if (path === '/payroll/commissions') {
+    if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
+    return canViewCommissionLedgers(capabilities) ? (
+      <CommissionsWorkbenchPage key={`payroll-commissions:${user.id}`} search={window.location.search} />
+    ) : (
+      <PageState state="forbidden" />
+    );
+  }
+  if (path === '/payroll/social-security') {
+    if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
+    return canViewSocialSecurity(capabilities) ? (
+      <SocialSecurityWorkbenchPage key={`payroll-social-security:${user.id}`} search={window.location.search} />
     ) : (
       <PageState state="forbidden" />
     );

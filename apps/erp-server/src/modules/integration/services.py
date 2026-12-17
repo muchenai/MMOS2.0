@@ -60,6 +60,7 @@ from .use_cases.controlled_files import (
     download_file,
     file_info,
     upload_file,
+    upload_social_security_receipt,
     validate_file_reference,
 )
 from .use_cases.directory_accounts import preview_directory_accounts, provision_directory_accounts
@@ -2021,6 +2022,7 @@ def sync_project_master_record(
 
 
 __all__ += [
+    "upload_social_security_receipt",
     "SpecialSubsidyReadError",
     "configured_special_subsidy_approval_codes",
     "fetch_special_subsidy_approvals",

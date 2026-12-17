@@ -639,3 +639,77 @@ it('HXFP-027/185/190/191: 提交遇到 FORBIDDEN 撤权时关闭弹窗并清除�
   expect(screen.queryByText('业务编号')).toBeNull();
   expect(screen.queryByText(/敏感人员甲 ·/)).toBeNull();
 });
+
+it('P3 回归：通知与日志记录时间格式化为 YYYY-MM-DD HH:mm，单项目产出核实详情使用宽抽屉', async () => {
+  vi.mocked(schedulingApi.rows).mockImplementation(async (query) => {
+    if (query.view === 'history') {
+      return {
+        items: [
+          baseRow({
+            key: 'e:901',
+            kind: '发布预计释放',
+            status: 'SENT',
+            recorded_at: '2026-12-16T08:36:09.883716+00:00',
+            delivery_attempts: 1,
+            actions: [],
+          }),
+        ],
+        total: 1,
+        scope_total: 1,
+      };
+    }
+    if (query.view === 'cases') {
+      return {
+        items: [
+          baseRow({
+            key: 'c:55',
+            case_id: 55,
+            kind: 'CASE',
+            status: 'OPEN',
+            reason: 'UNCOVERED',
+            unresolved_count: 1,
+            unresolved_hours: '8',
+            actions: [],
+            details: [
+              {
+                evidence_id: 701,
+                source_version: 'v1',
+                source_revision_id: 12,
+                previous_evidence_id: null,
+                previous_hours: null,
+                work_date: '2026-12-10',
+                attendance_hours: '8',
+                resolved: false,
+                current_reason: 'UNCOVERED',
+                pending: false,
+                source_employee_no: 'A0',
+                source_record_key: 'rk-1',
+              },
+            ],
+          }),
+        ],
+        total: 1,
+        scope_total: 1,
+      };
+    }
+    return { items: [baseRow()], total: 1, scope_total: 1 };
+  });
+
+  render(
+    <ConfigProvider theme={{ token: { motion: false } }}>
+      <ProjectPeoplePage {...pageProps} />
+    </ConfigProvider>,
+  );
+
+  fireEvent.click(await screen.findByRole('tab', { name: '通知与日志' }));
+  expect(await screen.findByText('2026-12-16 16:36')).toBeVisible();
+  expect(screen.queryByText(/883716/)).toBeNull();
+
+  fireEvent.click(screen.getByRole('tab', { name: /产出核实与补办/ }));
+  await screen.findByRole('columnheader', { name: '核实原因' });
+  await waitFor(() => expect(screen.getByText('待补办')).toBeVisible());
+  fireEvent.click(screen.getByRole('button', { name: '详情' }));
+  expect(await screen.findByRole('columnheader', { name: '业务日期' })).toBeVisible();
+  const drawerWrapper = document.querySelector('.ant-drawer-content-wrapper');
+  expect(drawerWrapper?.getAttribute('style')).toContain('960px');
+});

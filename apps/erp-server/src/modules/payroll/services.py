@@ -654,6 +654,233 @@ __all__ += [
     "get_subsidy_export_audit_replay",
 ]
 
+# ---------------------------------------------------------------------------
+# 闭环五：财务提成导入、PM 历史亏损台账与 Offer 保底就高核算
+# ---------------------------------------------------------------------------
+from .use_cases.commissions import (  # noqa: E402
+    acknowledge_commission_loss_alert as acknowledge_commission_loss_alert,
+)
+from .use_cases.commissions import (  # noqa: E402
+    calculate_commissions_for_month as calculate_commissions_for_month,
+)
+from .use_cases.commissions import (  # noqa: E402
+    commissions_overview as commissions_overview,
+)
+from .use_cases.commissions import (  # noqa: E402
+    confirm_commission_import as confirm_commission_import,
+)
+from .use_cases.commissions import (  # noqa: E402
+    export_final_commissions_csv as export_final_commissions_csv,
+)
+from .use_cases.commissions import (  # noqa: E402
+    export_positive_manager_pool_csv as export_positive_manager_pool_csv,
+)
+from .use_cases.commissions import (  # noqa: E402
+    get_commission_calculate_replay as get_commission_calculate_replay,
+)
+from .use_cases.commissions import (  # noqa: E402
+    get_commission_confirm_replay as get_commission_confirm_replay,
+)
+from .use_cases.commissions import (  # noqa: E402
+    get_commission_export_replay as get_commission_export_replay,
+)
+from .use_cases.commissions import (  # noqa: E402
+    get_commission_import_row as get_commission_import_row,
+)
+from .use_cases.commissions import (  # noqa: E402
+    get_pm_loss_entry as get_pm_loss_entry,
+)
+from .use_cases.commissions import (  # noqa: E402
+    get_pm_loss_opening_replay as get_pm_loss_opening_replay,
+)
+from .use_cases.commissions import (  # noqa: E402
+    import_pm_loss_opening as import_pm_loss_opening,
+)
+from .use_cases.commissions import (  # noqa: E402
+    list_commission_batches as list_commission_batches,
+)
+from .use_cases.commissions import (  # noqa: E402
+    list_commission_results as list_commission_results,
+)
+from .use_cases.commissions import (  # noqa: E402
+    list_pm_loss_entries as list_pm_loss_entries,
+)
+from .use_cases.commissions import (  # noqa: E402
+    list_pm_loss_person_options as list_pm_loss_person_options,
+)
+from .use_cases.commissions import (  # noqa: E402
+    list_positive_manager_pool as list_positive_manager_pool,
+)
+from .use_cases.commissions import (  # noqa: E402
+    preview_commission_import as preview_commission_import,
+)
+from .use_cases.commissions import (  # noqa: E402
+    read_positive_manager_commission_pool as read_positive_manager_commission_pool,
+)
+from .use_cases.commissions import (  # noqa: E402
+    save_pm_loss_entry as save_pm_loss_entry,
+)
+from .use_cases.commissions import (  # noqa: E402
+    update_commission_row_remarks as update_commission_row_remarks,
+)
+
+__all__ += [
+    "commissions_overview",
+    "list_commission_batches",
+    "list_commission_results",
+    "preview_commission_import",
+    "confirm_commission_import",
+    "update_commission_row_remarks",
+    "acknowledge_commission_loss_alert",
+    "import_pm_loss_opening",
+    "save_pm_loss_entry",
+    "list_pm_loss_entries",
+    "list_pm_loss_person_options",
+    "calculate_commissions_for_month",
+    "read_positive_manager_commission_pool",
+    "list_positive_manager_pool",
+    "export_final_commissions_csv",
+    "export_positive_manager_pool_csv",
+    "get_commission_import_row",
+    "get_commission_confirm_replay",
+    "get_pm_loss_entry",
+    "get_pm_loss_opening_replay",
+    "get_commission_calculate_replay",
+    "get_commission_export_replay",
+]
+
+from .use_cases.social_security import (  # noqa: E402
+    complete_social_change_task as complete_social_change_task,
+)
+from .use_cases.social_security import (  # noqa: E402
+    confirm_social_payment_import as confirm_social_payment_import,
+)
+from .use_cases.social_security import (  # noqa: E402
+    export_social_change_tasks_csv as export_social_change_tasks_csv,
+)
+from .use_cases.social_security import (  # noqa: E402
+    export_social_monthly_ledger_csv as export_social_monthly_ledger_csv,
+)
+from .use_cases.social_security import (  # noqa: E402
+    export_social_overdue_expenses_csv as export_social_overdue_expenses_csv,
+)
+from .use_cases.social_security import (  # noqa: E402
+    fail_social_change_task as fail_social_change_task,
+)
+from .use_cases.social_security import (  # noqa: E402
+    get_social_change_task as get_social_change_task,
+)
+from .use_cases.social_security import (  # noqa: E402
+    get_social_export_replay as get_social_export_replay,
+)
+from .use_cases.social_security import (  # noqa: E402
+    get_social_import_batch_replay as get_social_import_batch_replay,
+)
+from .use_cases.social_security import (  # noqa: E402
+    get_social_payments_ledger as get_social_payments_ledger,
+)
+from .use_cases.social_security import (  # noqa: E402
+    get_social_reconciliation_alert as get_social_reconciliation_alert,
+)
+from .use_cases.social_security import (  # noqa: E402
+    get_social_security_profile as get_social_security_profile,
+)
+from .use_cases.social_security import (  # noqa: E402
+    get_stop_insurance_reminders as get_stop_insurance_reminders,
+)
+from .use_cases.social_security import (  # noqa: E402
+    list_social_change_tasks as list_social_change_tasks,
+)
+from .use_cases.social_security import (  # noqa: E402
+    list_social_security_person_options as list_social_security_person_options,
+)
+from .use_cases.social_security import (  # noqa: E402
+    list_social_security_profiles as list_social_security_profiles,
+)
+from .use_cases.social_security import (  # noqa: E402
+    merge_second_half_tasks_to_next_month as merge_second_half_tasks_to_next_month,
+)
+from .use_cases.social_security import (  # noqa: E402
+    payroll_social_security_notifications as payroll_social_security_notifications,
+)
+from .use_cases.social_security import (  # noqa: E402
+    person_social_security_summary as person_social_security_summary,
+)
+from .use_cases.social_security import (  # noqa: E402
+    preview_social_payment_import as preview_social_payment_import,
+)
+from .use_cases.social_security import (  # noqa: E402
+    push_social_reconciliation_alerts as push_social_reconciliation_alerts,
+)
+from .use_cases.social_security import (  # noqa: E402
+    push_stop_insurance_reminders as push_stop_insurance_reminders,
+)
+from .use_cases.social_security import (  # noqa: E402
+    read_payroll_social_security_notifications as read_payroll_social_security_notifications,
+)
+from .use_cases.social_security import (  # noqa: E402
+    read_social_security_monthly_ledger as read_social_security_monthly_ledger,
+)
+from .use_cases.social_security import (  # noqa: E402
+    reconcile_social_security_month as reconcile_social_security_month,
+)
+from .use_cases.social_security import (  # noqa: E402
+    record_payroll_overdue_social_expense as record_payroll_overdue_social_expense,
+)
+from .use_cases.social_security import (  # noqa: E402
+    resolve_social_reconciliation_alert as resolve_social_reconciliation_alert,
+)
+from .use_cases.social_security import (  # noqa: E402
+    social_security_overview as social_security_overview,
+)
+from .use_cases.social_security import (  # noqa: E402
+    social_security_receipt_file_access as social_security_receipt_file_access,
+)
+from .use_cases.social_security import (  # noqa: E402
+    submit_social_change_task as submit_social_change_task,
+)
+from .use_cases.social_security import (  # noqa: E402
+    sync_social_change_tasks as sync_social_change_tasks,
+)
+from .use_cases.social_security import (  # noqa: E402
+    upsert_social_security_profile as upsert_social_security_profile,
+)
+
+__all__ += [
+    "social_security_receipt_file_access",
+    "payroll_social_security_notifications",
+    "read_payroll_social_security_notifications",
+    "social_security_overview",
+    "list_social_security_profiles",
+    "get_social_security_profile",
+    "list_social_security_person_options",
+    "upsert_social_security_profile",
+    "person_social_security_summary",
+    "sync_social_change_tasks",
+    "list_social_change_tasks",
+    "get_social_change_task",
+    "merge_second_half_tasks_to_next_month",
+    "submit_social_change_task",
+    "complete_social_change_task",
+    "fail_social_change_task",
+    "export_social_change_tasks_csv",
+    "get_stop_insurance_reminders",
+    "push_stop_insurance_reminders",
+    "preview_social_payment_import",
+    "confirm_social_payment_import",
+    "get_social_import_batch_replay",
+    "reconcile_social_security_month",
+    "resolve_social_reconciliation_alert",
+    "get_social_reconciliation_alert",
+    "push_social_reconciliation_alerts",
+    "get_social_payments_ledger",
+    "export_social_monthly_ledger_csv",
+    "export_social_overdue_expenses_csv",
+    "get_social_export_replay",
+    "read_social_security_monthly_ledger",
+    "record_payroll_overdue_social_expense",
+]
+
 from .cli_delivery import cli_download_command as cli_download_command  # noqa: E402
 from .cli_delivery import (  # noqa: E402
     cli_operations as cli_operations,
