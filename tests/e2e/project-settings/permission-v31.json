@@ -646,13 +646,26 @@
     "organization.set_company_status",
     "organization.view_companies",
     "organization.view_work_locations",
+    "payroll.change_payroll_bank_card",
     "payroll.change_position_costs",
     "payroll.create_position_costs",
     "payroll.delete_position_costs",
+    "payroll.export_sensitive_payroll",
     "payroll.import_position_costs",
     "payroll.maintain_cost_grade_rates",
+    "payroll.manage_attendance_fusion",
+    "payroll.manage_commission_ledgers",
+    "payroll.manage_payroll_entities",
+    "payroll.manage_salary_profiles",
+    "payroll.manage_special_cost_plans",
+    "payroll.manage_subsidy_ledgers",
     "payroll.retry_position_cost_recalculation",
+    "payroll.view_attendance_fusion",
+    "payroll.view_commission_ledgers",
     "payroll.view_current_position_costs",
-    "payroll.view_position_costs"
+    "payroll.view_payroll_entities",
+    "payroll.view_position_costs",
+    "payroll.view_salary_profiles",
+    "payroll.view_subsidy_ledgers"
   ]
 }
