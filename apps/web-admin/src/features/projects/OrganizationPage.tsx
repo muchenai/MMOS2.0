@@ -142,8 +142,6 @@ export function OrganizationPage({ capabilities = EMPTY_CAPABILITIES }: { capabi
   const can = (action: string) => hasBusinessAccess(capabilities, `organization.${action}`);
   const viewDepartments = can("view_departments");
   const viewPositions = can("view_positions");
-  const [locationsRefreshSignal, setLocationsRefreshSignal] = useState(0);
-  const [locationsLoading, setLocationsLoading] = useState(false);
   const state = useResource(useCallback(async (signal: AbortSignal) => {
     const [departments, positions] = await Promise.all([viewDepartments ? api.departments(signal) : Promise.resolve([]), viewPositions ? api.positions(signal) : Promise.resolve([])]);
     return { departments, positions };
@@ -332,15 +330,10 @@ export function OrganizationPage({ capabilities = EMPTY_CAPABILITIES }: { capabi
         { title: "状态", dataIndex: "status", render: (value: string) => <EnumTag domain="organization" value={value} /> }, { title: "操作", render: positionActions },
       ]} />
     </> }] : []),
-    ...(can("view_work_locations") ? [{ key: "locations", label: "工作地点", children: <WorkLocationsPage capabilities={capabilities} embedded refreshSignal={locationsRefreshSignal} onLoadingChange={setLocationsLoading} /> }] : []),
+    ...(can("view_work_locations") ? [{ key: "locations", label: "工作地点", children: <WorkLocationsPage capabilities={capabilities} embedded /> }] : []),
   ];
   const resolvedTab = tabItems.some(tab => tab.key === activeTab) ? activeTab : tabItems[0]?.key;
-  return <EntityListPage title="组织与职位维护" actions={<Space wrap>
-    <Button aria-label="刷新列表" loading={resolvedTab === "locations" ? locationsLoading : state.loading} onClick={() => {
-      if (resolvedTab === "locations") setLocationsRefreshSignal(n => n + 1);
-      else state.reload();
-    }}>刷新列表</Button>
-  </Space>}>
+  return <EntityListPage title="组织与职位维护" showHeader={false}>
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Tabs activeKey={resolvedTab} onChange={key => setOrgState(prev => ({ ...prev, activeTab: key as OrgTab }))} items={tabItems} />}
     {initializing && state.data && <InitialDepartmentsDialog onClose={() => setInitializing(false)} onSaved={() => { setInitializing(false); state.reload(); }} onDenied={error => { setInitializing(false); state.deny(error); }} />}
     {deleting && state.data && <StructureDeleteDialog {...deleting} canSetStatus={can(`set_${deleting.kind}_status`)}

@@ -198,7 +198,7 @@ export function ReminderCenter({ navigate, locationSearch }: { navigate: (path: 
     window.addEventListener(PERMISSIONS_CHANGED_EVENT, invalidateOnPermissionChange);
     return () => { active = false; controller?.abort(); window.clearInterval(timer); document.removeEventListener("visibilitychange", poll); window.removeEventListener(PERMISSIONS_CHANGED_EVENT, invalidateOnPermissionChange); refresh.current = () => undefined; };
   }, []);
-  return <Badge count={count ?? 0} overflowCount={99}><Popover placement="bottomRight" arrow={false} trigger="click" open={open} onOpenChange={next => { if (!next) clearNotificationsQuery(); setOpen(next); if (next) refresh.current(); }} destroyOnHidden classNames={{ root: "notification-popover" }} styles={{ container: { padding: 0 } }} content={<NotificationList navigate={path => { close(); navigate(path); }} onRead={() => refresh.current()} close={close} badgeCount={count} />}>
+  return <Badge count={count ?? 0} overflowCount={99} offset={[-2, 2]}><Popover placement="bottomRight" arrow={false} trigger="click" open={open} onOpenChange={next => { if (!next) clearNotificationsQuery(); setOpen(next); if (next) refresh.current(); }} destroyOnHidden classNames={{ root: "notification-popover" }} styles={{ container: { padding: 0 } }} content={<NotificationList navigate={path => { close(); navigate(path); }} onRead={() => refresh.current()} close={close} badgeCount={count} />}>
     <Button ref={bell} icon={<BellOutlined />} aria-label={`通知${count === undefined ? "" : `，${count} 条未读`}`} aria-expanded={open} aria-haspopup="dialog" title="通知中心" />
   </Popover></Badge>;
 }

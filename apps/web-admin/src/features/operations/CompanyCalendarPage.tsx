@@ -1,21 +1,19 @@
 import { useCallback } from "react";
-import { Typography } from "antd";
-import { PageState } from "@mmos/ui";
+import { EntityListPage, PageState } from "@mmos/ui";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 import { sourceApi } from "./sourceApi";
 import { CompanyCalendarEditor } from "./CompanyCalendarEditor";
-import "./cash.css";
 
 export function CompanyCalendarPage({ canManage }: { canManage: boolean }) {
   return canManage ? <CalendarWorkspace /> : <PageState state="forbidden" />;
 }
-function CalendarWorkspace() {
-  const state = useResource(useCallback(signal => sourceApi.options(signal), []), { refreshOnPermissionsChanged: true });
-  if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
-  return <section className="cash-overview" aria-label="公司工作日历">
-    <Typography.Title level={2}>公司工作日历</Typography.Title>
 
-    <CompanyCalendarEditor companies={state.data.companies} />
-  </section>;
+function CalendarWorkspace() {
+  const state = useResource(useCallback((signal) => sourceApi.options(signal), []), { refreshOnPermissionsChanged: true });
+  return (
+    <EntityListPage title="公司工作日历" showHeader={false}>
+      {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <CompanyCalendarEditor companies={state.data.companies} />}
+    </EntityListPage>
+  );
 }

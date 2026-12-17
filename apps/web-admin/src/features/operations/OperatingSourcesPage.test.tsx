@@ -35,7 +35,7 @@ it("keeps unspecified calendar dates missing and sends each selected day's visib
   fireEvent.click(await screen.findByRole("checkbox", { name: `选择 ${first}` }));
   fireEvent.click(screen.getByRole("checkbox", { name: `选择 ${second}` }));
   expect(screen.getAllByText("未登记").length).toBeGreaterThan(0);
-  fireEvent.click(screen.getByRole("button", { name: "标记选中日为休息日" }));
+  fireEvent.click(screen.getByRole("button", { name: "设为休息日" }));
   await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
   expect(put).toHaveBeenCalledWith(expect.stringContaining("calendar-days/batch"), {
     body: {
